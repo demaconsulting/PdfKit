@@ -1,0 +1,179 @@
+---
+# StandardSecurityHandler Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the StandardSecurityHandler unit of the Security subsystem: reading the
+#   encryption dictionary, authenticating a password, and decrypting the strings and streams of indirect
+#   objects with the crypt filter that applies to each
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Security Subsystem Requirements
+        sections:
+          - title: StandardSecurityHandler Unit Requirements
+            requirements:
+              - id: PdfKitCore-StandardSecurityHandler-Versions
+                title: >-
+                  The StandardSecurityHandler unit shall accept the Standard security handler with algorithm
+                  versions 1, 2, and 4 at revisions 2 to 4 and version 5 at revisions 5 and 6, deriving the key
+                  length from the dictionary.
+                justification: |
+                  These are the combinations ISO 32000-2 §7.6 and its predecessors define; the key length decides
+                  every derived key.
+                tests:
+                  - StandardSecurityHandler_Create_Rc4UserPassword_DecryptsStrings
+                  - StandardSecurityHandler_DecryptObject_Version4CryptFilters_DecryptsStringsAndStreams
+                  - StandardSecurityHandler_DecryptObject_Aes256_DecryptsStringsAndStreams
+
+              - id: PdfKitCore-StandardSecurityHandler-Authentication
+                title: >-
+                  The StandardSecurityHandler unit shall try a password first as the owner password and then as the
+                  user password, treat a missing password as the empty password, and report whether the owner
+                  password was used.
+                justification: |
+                  Either password must open the document, documents with an empty user password must open without
+                  one, and applications need to know which password succeeded.
+                tests:
+                  - StandardSecurityHandler_Create_Rc4UserPassword_DecryptsStrings
+                  - StandardSecurityHandler_Create_OwnerPassword_AuthenticatesAsOwner
+                  - StandardSecurityHandler_Create_EmptyUserPasswordAndNoPassword_Opens
+
+              - id: PdfKitCore-StandardSecurityHandler-WrongPassword
+                title: >-
+                  The StandardSecurityHandler unit shall throw a password exception, whose message does not contain
+                  the password, when the password is neither the owner nor the user password or cannot be encoded
+                  for the revision, with a distinct message when no password was given.
+                justification: |
+                  The exception type lets the application prompt and retry; the message must not leak the password.
+                tests:
+                  - StandardSecurityHandler_Create_WrongOrMissingPassword_ThrowsPdfPasswordException
+                  - StandardSecurityHandler_Create_LegacyPasswordOutsidePdfDocEncoding_ThrowsPdfPasswordException
+
+              - id: PdfKitCore-StandardSecurityHandler-Decryption
+                title: >-
+                  The StandardSecurityHandler unit shall decrypt every string of an indirect object, in nested
+                  arrays and dictionaries and in stream dictionaries, and every stream's data, with RC4, AES-128, or
+                  AES-256 under the object's key, keeping string formats and leaving other values unchanged.
+                justification: |
+                  ISO 32000-2 §7.6.2 encrypts all strings and streams of the file body individually under the key of
+                  the indirect object that holds them.
+                tests:
+                  - StandardSecurityHandler_Create_Rc4UserPassword_DecryptsStrings
+                  - StandardSecurityHandler_DecryptObject_Version4CryptFilters_DecryptsStringsAndStreams
+                  - StandardSecurityHandler_DecryptObject_Aes256_DecryptsStringsAndStreams
+                  - StandardSecurityHandler_DecryptObject_NestedContainers_DecryptsEveryString
+
+              - id: PdfKitCore-StandardSecurityHandler-CryptFilters
+                title: >-
+                  The StandardSecurityHandler unit shall read the named crypt filters of a version 4 or 5 dictionary
+                  and apply the string, stream, and embedded file filters it selects, with the identity filter
+                  leaving data in the clear and the embedded file filter defaulting to the stream filter.
+                justification: |
+                  ISO 32000-2 §7.6.6 lets documents encrypt strings, streams, and embedded files differently, or
+                  not at all.
+                tests:
+                  - StandardSecurityHandler_DecryptObject_Version4CryptFilters_DecryptsStringsAndStreams
+                  - StandardSecurityHandler_DecryptObject_IdentityStringFilter_LeavesStringsInClear
+                  - StandardSecurityHandler_DecryptObject_EmbeddedFileFilter_DecryptsOnlyEmbeddedFiles
+
+              - id: PdfKitCore-StandardSecurityHandler-StreamCryptFilter
+                title: >-
+                  The StandardSecurityHandler unit shall decrypt a stream whose first filter is Crypt with the crypt
+                  filter named in its decode parameters, the identity filter by default, and report a name that the
+                  dictionary does not define as malformed input.
+                justification: |
+                  ISO 32000-2 §7.4.10 lets an individual stream override the document's stream filter.
+                tests:
+                  - StandardSecurityHandler_DecryptStreamData_CryptFilterName_SelectsNamedFilter
+                  - StandardSecurityHandler_DecryptStreamData_UndefinedCryptFilter_ThrowsPdfFormatException
+
+              - id: PdfKitCore-StandardSecurityHandler-EncryptMetadata
+                title: >-
+                  The StandardSecurityHandler unit shall leave metadata streams in the clear when a version 4 or 5
+                  dictionary states that metadata is not encrypted.
+                justification: |
+                  ISO 32000-2 §7.6.4 lets documents keep their XMP metadata readable for indexing; decrypting it
+                  anyway would corrupt it.
+                tests:
+                  - StandardSecurityHandler_DecryptObject_EncryptMetadataFalse_LeavesMetadataInClear
+
+              - id: PdfKitCore-StandardSecurityHandler-ExemptObjects
+                title: >-
+                  The StandardSecurityHandler unit shall leave the encryption dictionary, cross-reference streams
+                  with their dictionaries, and the contents string of signature dictionaries in the clear.
+                justification: |
+                  ISO 32000-2 §7.6.2 exempts these values; they are needed in the clear to authenticate, to locate
+                  objects, and to verify signatures.
+                tests:
+                  - StandardSecurityHandler_DecryptObject_ExemptObjects_LeftInClear
+
+              - id: PdfKitCore-StandardSecurityHandler-TrailerEntries
+                title: >-
+                  The StandardSecurityHandler unit shall create a handler from a trailer only when it has an
+                  encryption entry, following an indirect encryption dictionary and recording its identifier, and
+                  shall use the first document identifier, or an empty one when it is missing.
+                justification: |
+                  The trailer is where a document declares its encryption; the identifier enters the revision 2 to 4
+                  key, and files with a missing identifier are still opened by mainstream readers.
+                tests:
+                  - StandardSecurityHandler_FromTrailer_EncryptEntries_CreatesHandlerWhenEncrypted
+                  - StandardSecurityHandler_FromTrailer_MissingId_UsesEmptyIdentifier
+                  - StandardSecurityHandler_FromTrailer_InvalidEncryptEntry_Throws
+
+              - id: PdfKitCore-StandardSecurityHandler-Permissions
+                title: >-
+                  The StandardSecurityHandler unit shall report the permission flags as a signed 32-bit value,
+                  accepting the unsigned form that some writers produce.
+                justification: |
+                  The flags enter the revision 2 to 4 key as a signed value; writers such as pypdf store them
+                  unsigned, and the wrong interpretation would derive the wrong key.
+                tests:
+                  - StandardSecurityHandler_Create_UnsignedPermissions_ReadAsSigned
+                  - StandardSecurityHandler_Create_Rc4UserPassword_DecryptsStrings
+
+              - id: PdfKitCore-StandardSecurityHandler-Unsupported
+                title: >-
+                  The StandardSecurityHandler unit shall throw an unsupported-feature exception for a security
+                  handler other than the Standard handler and for an unknown algorithm version, revision, or crypt
+                  filter method.
+                justification: |
+                  These documents are valid but cannot be decrypted by PdfKit; the distinct exception tells the
+                  application so.
+                tests:
+                  - StandardSecurityHandler_Create_PublicKeyHandler_ThrowsPdfUnsupportedFeatureException
+                  - StandardSecurityHandler_Create_UnsupportedVersionOrRevision_ThrowsPdfUnsupportedFeatureException
+                  - StandardSecurityHandler_Create_UnsupportedCryptFilterMethod_ThrowsPdfUnsupportedFeatureException
+
+              - id: PdfKitCore-StandardSecurityHandler-MalformedDictionary
+                title: >-
+                  The StandardSecurityHandler unit shall throw a format exception for an encryption dictionary that
+                  is not a dictionary, lacks a required entry, has an entry of the wrong type or a password value
+                  that is too short, states an invalid key length, or selects an undefined crypt filter.
+                justification: |
+                  Such a dictionary cannot be authenticated; reporting it as malformed input distinguishes a damaged
+                  file from a wrong password.
+                tests:
+                  - StandardSecurityHandler_Create_MalformedDictionary_ThrowsPdfFormatException
+                  - StandardSecurityHandler_FromTrailer_InvalidEncryptEntry_Throws
+
+              - id: PdfKitCore-StandardSecurityHandler-DamagedData
+                title: >-
+                  The StandardSecurityHandler unit shall decrypt damaged AES data as far as it goes: data shorter
+                  than the initialization vector yields nothing, a final partial block is ignored, and invalid
+                  padding is kept.
+                justification: |
+                  Truncated and damaged encrypted streams occur in real files; like the stream filters, decryption
+                  returns what can be recovered instead of failing the whole object.
+                tests:
+                  - StandardSecurityHandler_DecryptString_DamagedAesData_DecryptsAvailableBlocks
+
+              - id: PdfKitCore-StandardSecurityHandler-NestingLimit
+                title: >-
+                  The StandardSecurityHandler unit shall report a value nested more than 128 levels deep as malformed
+                  input instead of exhausting the stack.
+                justification: |
+                  Hostile or cyclic structures must not crash the process; parsed objects are never nested this
+                  deeply.
+                tests:
+                  - StandardSecurityHandler_DecryptObject_NestingBeyondLimit_ThrowsPdfFormatException

@@ -45,9 +45,12 @@ files:
 
 # Project-specific technical terms and tool names
 words:
+  - AESV
   - asciihex
   - CCITT
   - CINFO
+  - ciphertext
+  - ciphertexts
   - DEMA
   - demaconsulting
   - distinguishability
@@ -67,12 +70,14 @@ words:
   - pypdf
   - runlength
   - SARIF
+  - SASLprep
   - Sensmetry
   - Setext
   - shopt
   - snupkg
   - sonarscanner
   - startxref
+  - stringprep
   - Syside
   - thirdparty
   - unidirectionality

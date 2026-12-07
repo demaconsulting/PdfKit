@@ -456,6 +456,63 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceRepair.cs"     # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Parsing/CrossReferenceRepairTests.cs"  # unit tests
 
+  # PdfKitCore-Security Review (one per subsystem)
+  - id: PdfKitCore-Security
+    title: Review that PdfKitCore Security Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/security.yaml"                           # subsystem requirements
+      - "docs/design/pdfkit-core/security.md"                                # subsystem design
+      - "docs/verification/pdfkit-core/security.md"                          # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Security/SecuritySubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Security-StandardSecurityHandler Review (one per unit)
+  - id: PdfKitCore-Security-StandardSecurityHandler
+    title: Review that PdfKitCore Security StandardSecurityHandler Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/security.md"
+      - "docs/reqstream/pdfkit-core/security.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/security/standard-security-handler.yaml"  # unit requirements
+      - "docs/design/pdfkit-core/security/standard-security-handler.md"       # unit design
+      - "docs/verification/pdfkit-core/security/standard-security-handler.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Security/StandardSecurityHandler.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Security/StandardSecurityHandlerTests.cs"  # unit tests
+
+  # PdfKitCore-Security-StandardKeyDerivation Review (one per unit)
+  - id: PdfKitCore-Security-StandardKeyDerivation
+    title: Review that PdfKitCore Security StandardKeyDerivation Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/security.md"
+      - "docs/reqstream/pdfkit-core/security.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/security/standard-key-derivation.yaml"   # unit requirements
+      - "docs/design/pdfkit-core/security/standard-key-derivation.md"        # unit design
+      - "docs/verification/pdfkit-core/security/standard-key-derivation.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Security/StandardKeyDerivation.cs"   # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Security/StandardKeyDerivationTests.cs"  # unit tests
+
+  # PdfKitCore-Security-Rc4 Review (one per unit)
+  - id: PdfKitCore-Security-Rc4
+    title: Review that PdfKitCore Security Rc4 Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/security.md"
+      - "docs/reqstream/pdfkit-core/security.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/security/rc4.yaml"                       # unit requirements
+      - "docs/design/pdfkit-core/security/rc4.md"                            # unit design
+      - "docs/verification/pdfkit-core/security/rc4.md"                      # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Security/Rc4.cs"                     # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Security/Rc4Tests.cs"         # unit tests
+
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture
     title: Review that PdfKitTool Architecture Satisfies Requirements

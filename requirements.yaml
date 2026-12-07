@@ -32,6 +32,10 @@ includes:
   - docs/reqstream/pdfkit-core/parsing/cross-reference-reader.yaml
   - docs/reqstream/pdfkit-core/parsing/object-stream-reader.yaml
   - docs/reqstream/pdfkit-core/parsing/cross-reference-repair.yaml
+  - docs/reqstream/pdfkit-core/security.yaml
+  - docs/reqstream/pdfkit-core/security/standard-security-handler.yaml
+  - docs/reqstream/pdfkit-core/security/standard-key-derivation.yaml
+  - docs/reqstream/pdfkit-core/security/rc4.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml

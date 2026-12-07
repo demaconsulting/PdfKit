@@ -1,0 +1,629 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
+using DemaConsulting.PdfKit.Security;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Security;
+
+/// <summary>
+///     Unit tests for the StandardSecurityHandler unit.
+/// </summary>
+/// <remarks>
+///     The encryption dictionaries and the encrypted data come from the independent test encryptor
+///     (<see cref="PdfTestEncryptor"/>); the objects to decrypt are built with the object model.
+/// </remarks>
+public class StandardSecurityHandlerTests
+{
+    /// <summary>
+    ///     The plain text used in strings and streams.
+    /// </summary>
+    private static readonly byte[] PlainText = "BT /F1 12 Tf (Hello) Tj ET"u8.ToArray();
+
+    /// <summary>
+    ///     Proves that RC4 documents of revisions 2 and 3 open with the user password, reporting the dictionary
+    ///     values, and decrypt their strings.
+    /// </summary>
+    /// <param name="revision">The revision.</param>
+    /// <param name="keyBits">The key length in bits.</param>
+    [Theory]
+    [InlineData(2, 40)]
+    [InlineData(3, 40)]
+    [InlineData(3, 128)]
+    public void StandardSecurityHandler_Create_Rc4UserPassword_DecryptsStrings(int revision, int keyBits)
+    {
+        // Arrange: an RC4 document and an encrypted string of object 4
+        var encryptor = PdfTestEncryptor.CreateRc4(revision, keyBits, "user", "owner");
+        var cipher = encryptor.EncryptString(4, 0, PlainText);
+
+        // Act: open with the user password and decrypt
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var plain = handler.DecryptString(new PdfObjectId(4, 0), cipher);
+
+        // Assert: the text is restored and the dictionary values are reported
+        Assert.Equal(PlainText, plain);
+        Assert.Equal(revision, handler.Revision);
+        Assert.Equal(revision == 2 ? 1 : 2, handler.Version);
+        Assert.Equal(PdfTestEncryptor.DefaultPermissions, handler.Permissions);
+        Assert.False(handler.IsOwnerAuthenticated);
+        Assert.Equal(CryptFilterMethod.Rc4, handler.StringMethod);
+    }
+
+    /// <summary>
+    ///     Proves that the owner password opens a document and is reported as the owner password.
+    /// </summary>
+    /// <param name="revision">The revision.</param>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void StandardSecurityHandler_Create_OwnerPassword_AuthenticatesAsOwner(int revision)
+    {
+        // Arrange: a document of the revision with distinct passwords
+        var encryptor = revision switch
+        {
+            2 => PdfTestEncryptor.CreateRc4(2, 40, "user", "owner"),
+            3 => PdfTestEncryptor.CreateRc4(3, 128, "user", "owner"),
+            4 => PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner"),
+            _ => PdfTestEncryptor.CreateAes256(revision, "user", "owner"),
+        };
+        var cipher = encryptor.EncryptString(9, 0, PlainText);
+
+        // Act: open with the owner password and decrypt
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "owner");
+        var plain = handler.DecryptString(new PdfObjectId(9, 0), cipher);
+
+        // Assert: the owner is authenticated and the text is restored
+        Assert.True(handler.IsOwnerAuthenticated);
+        Assert.Equal(PlainText, plain);
+    }
+
+    /// <summary>
+    ///     Proves that a document with an empty user password opens without a password.
+    /// </summary>
+    /// <param name="revision">The revision.</param>
+    [Theory]
+    [InlineData(3)]
+    [InlineData(6)]
+    public void StandardSecurityHandler_Create_EmptyUserPasswordAndNoPassword_Opens(int revision)
+    {
+        // Arrange: a document whose user password is empty
+        var encryptor = revision == 3
+            ? PdfTestEncryptor.CreateRc4(3, 128, string.Empty, "owner")
+            : PdfTestEncryptor.CreateAes256(6, string.Empty, "owner");
+
+        // Act: open without a password
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, null);
+
+        // Assert: the user is authenticated
+        Assert.False(handler.IsOwnerAuthenticated);
+    }
+
+    /// <summary>
+    ///     Proves that a wrong password, and a missing password where one is required, are reported as
+    ///     password failures whose message does not reveal the password.
+    /// </summary>
+    /// <param name="revision">The revision.</param>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(6)]
+    public void StandardSecurityHandler_Create_WrongOrMissingPassword_ThrowsPdfPasswordException(int revision)
+    {
+        // Arrange: a document with non-empty passwords
+        var encryptor = revision switch
+        {
+            2 => PdfTestEncryptor.CreateRc4(2, 40, "user", "owner"),
+            4 => PdfTestEncryptor.CreateVersion4("V2", "user", "owner"),
+            _ => PdfTestEncryptor.CreateAes256(6, "user", "owner"),
+        };
+
+        // Act: open with a wrong password and with none
+        var wrong = Assert.Throws<PdfPasswordException>(
+            () => StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "guess"));
+        var missing = Assert.Throws<PdfPasswordException>(
+            () => StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, null));
+
+        // Assert: distinct messages, neither containing the password tried
+        Assert.DoesNotContain("guess", wrong.Message, StringComparison.Ordinal);
+        Assert.Contains("requires a password", missing.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that a revision 2 to 4 password that PDFDocEncoding cannot represent is reported as a password
+    ///     failure.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_Create_LegacyPasswordOutsidePdfDocEncoding_ThrowsPdfPasswordException()
+    {
+        // Arrange: a revision 3 document
+        var encryptor = PdfTestEncryptor.CreateRc4(3, 128, "user", "owner");
+
+        // Act / Assert: a CJK password cannot be the password
+        var exception = Assert.Throws<PdfPasswordException>(
+            () => StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "\u5BC6"));
+        Assert.Contains("PDFDocEncoding", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that version 4 documents decrypt strings and streams with RC4 and AES-128 crypt filters,
+    ///     whatever the filter is named.
+    /// </summary>
+    /// <param name="method">The crypt filter method.</param>
+    /// <param name="filterName">The crypt filter name.</param>
+    /// <param name="expected">The name of the method the handler reports.</param>
+    [Theory]
+    [InlineData("V2", "StdCF", "Rc4")]
+    [InlineData("AESV2", "StdCF", "AesV2")]
+    [InlineData("AESV2", "MyFilter", "AesV2")]
+    public void StandardSecurityHandler_DecryptObject_Version4CryptFilters_DecryptsStringsAndStreams(
+        string method,
+        string filterName,
+        string expected)
+    {
+        // Arrange: a stream whose dictionary holds an encrypted string
+        var encryptor = PdfTestEncryptor.CreateVersion4(method, "user", "owner", filterName: filterName);
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var dictionary = new PdfDictionary { { "Title", Encrypted(encryptor, 5) } };
+        var stream = new PdfStream(dictionary, encryptor.EncryptStream(5, 0, PlainText));
+
+        // Act: decrypt the object
+        var result = (PdfStream)handler.DecryptObject(new PdfObjectId(5, 0), stream);
+
+        // Assert: the string and the data are restored, with the reported methods
+        Assert.Equal(PlainText, result.EncodedData.ToArray());
+        Assert.Equal(PlainText, ((PdfString)result.Dictionary["Title"]).Bytes.ToArray());
+        Assert.Equal(Enum.Parse<CryptFilterMethod>(expected), handler.StreamMethod);
+        Assert.Equal(Enum.Parse<CryptFilterMethod>(expected), handler.StringMethod);
+    }
+
+    /// <summary>
+    ///     Proves that AES-256 documents of revisions 5 and 6 decrypt strings and streams with the file key.
+    /// </summary>
+    /// <param name="revision">The revision.</param>
+    [Theory]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void StandardSecurityHandler_DecryptObject_Aes256_DecryptsStringsAndStreams(int revision)
+    {
+        // Arrange: an AES-256 document and a stream object
+        var encryptor = PdfTestEncryptor.CreateAes256(revision, "user", "owner");
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var stream = new PdfStream(new PdfDictionary { { "Title", Encrypted(encryptor, 8) } }, encryptor.EncryptStream(8, 0, PlainText));
+
+        // Act: decrypt
+        var result = (PdfStream)handler.DecryptObject(new PdfObjectId(8, 0), stream);
+
+        // Assert: the string and data are restored
+        Assert.Equal(PlainText, result.EncodedData.ToArray());
+        Assert.Equal(PlainText, ((PdfString)result.Dictionary["Title"]).Bytes.ToArray());
+        Assert.Equal(CryptFilterMethod.AesV3, handler.StreamMethod);
+        Assert.Equal(5, handler.Version);
+    }
+
+    /// <summary>
+    ///     Proves that strings nested in arrays and dictionaries are decrypted, keeping their format, while
+    ///     other values and references are left alone.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_DecryptObject_NestedContainers_DecryptsEveryString()
+    {
+        // Arrange: a dictionary with a nested array and dictionary of strings, a reference, and a number
+        var encryptor = PdfTestEncryptor.CreateRc4(3, 128, "user", "owner");
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var reference = new PdfReference(3, 0);
+        var value = new PdfDictionary
+        {
+            { "A", new PdfArray([Encrypted(encryptor, 10), new PdfDictionary { { "B", Encrypted(encryptor, 10) } }]) },
+            { "R", reference },
+            { "N", new PdfInteger(7) },
+        };
+
+        // Act: decrypt
+        var result = (PdfDictionary)handler.DecryptObject(new PdfObjectId(10, 0), value);
+
+        // Assert: both strings are plain, hexadecimal format kept, and the other values are the same instances
+        var array = (PdfArray)result["A"];
+        var first = (PdfString)array[0];
+        Assert.Same(value, result);
+        Assert.Equal(PlainText, first.Bytes.ToArray());
+        Assert.Equal(PdfStringFormat.Hexadecimal, first.Format);
+        Assert.Equal(PlainText, ((PdfString)((PdfDictionary)array[1])["B"]).Bytes.ToArray());
+        Assert.Same(reference, result["R"]);
+        Assert.Equal(7, ((PdfInteger)result["N"]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that the identity string filter leaves strings in the clear while streams are decrypted.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_DecryptObject_IdentityStringFilter_LeavesStringsInClear()
+    {
+        // Arrange: strings use /Identity, streams use the AES filter
+        var encryptor = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner", stringFilter: "Identity");
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var title = new PdfString(PlainText);
+        var stream = new PdfStream(new PdfDictionary { { "Title", title } }, encryptor.EncryptStream(6, 0, PlainText));
+
+        // Act: decrypt
+        var result = (PdfStream)handler.DecryptObject(new PdfObjectId(6, 0), stream);
+
+        // Assert: the string is untouched and the data decrypted
+        Assert.Same(title, result.Dictionary["Title"]);
+        Assert.Equal(PlainText, result.EncodedData.ToArray());
+        Assert.Equal(CryptFilterMethod.None, handler.StringMethod);
+    }
+
+    /// <summary>
+    ///     Proves that with <c>/EncryptMetadata false</c> a metadata stream stays in the clear while other
+    ///     streams are decrypted.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_DecryptObject_EncryptMetadataFalse_LeavesMetadataInClear()
+    {
+        // Arrange: a revision 4 document without metadata encryption
+        var encryptor = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner", encryptMetadata: false);
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var metadata = new PdfStream(
+            new PdfDictionary { { "Type", PdfName.Metadata }, { "Subtype", new PdfName("XML") } }, PlainText);
+        var content = new PdfStream(new PdfDictionary(), encryptor.EncryptStream(7, 0, PlainText));
+
+        // Act: decrypt both
+        var metadataResult = (PdfStream)handler.DecryptObject(new PdfObjectId(11, 0), metadata);
+        var contentResult = (PdfStream)handler.DecryptObject(new PdfObjectId(7, 0), content);
+
+        // Assert: the metadata is the same stream; the content is decrypted
+        Assert.False(handler.EncryptMetadata);
+        Assert.Same(metadata, metadataResult);
+        Assert.Equal(PlainText, contentResult.EncodedData.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that embedded file streams use the <c>/EFF</c> crypt filter.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_DecryptObject_EmbeddedFileFilter_DecryptsOnlyEmbeddedFiles()
+    {
+        // Arrange: streams use /Identity, embedded files the AES filter
+        var encryptor = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner", streamFilter: "Identity", embeddedFileFilter: "StdCF");
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var embedded = new PdfStream(
+            new PdfDictionary { { "Type", new PdfName("EmbeddedFile") } }, encryptor.EncryptStream(12, 0, PlainText, "StdCF"));
+        var content = new PdfStream(new PdfDictionary(), PlainText);
+
+        // Act: decrypt both
+        var embeddedResult = (PdfStream)handler.DecryptObject(new PdfObjectId(12, 0), embedded);
+        var contentResult = (PdfStream)handler.DecryptObject(new PdfObjectId(13, 0), content);
+
+        // Assert: only the embedded file was encrypted and decrypted
+        Assert.Equal(PlainText, embeddedResult.EncodedData.ToArray());
+        Assert.Same(content, contentResult);
+        Assert.Equal(CryptFilterMethod.AesV2, handler.EmbeddedFileMethod);
+    }
+
+    /// <summary>
+    ///     Proves that a stream's <c>/Crypt</c> filter selects the crypt filter named in its parameters, and the
+    ///     identity filter by default.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_DecryptStreamData_CryptFilterName_SelectsNamedFilter()
+    {
+        // Arrange: streams use /Identity by default; one names the AES filter, two use /Identity
+        var encryptor = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner", streamFilter: "Identity");
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var named = new PdfDictionary
+        {
+            { "Filter", new PdfArray([new PdfName("Crypt"), new PdfName("FlateDecode")]) },
+            { "DecodeParms", new PdfArray([new PdfDictionary { { "Name", new PdfName("StdCF") } }, PdfNull.Instance]) },
+        };
+        var unnamed = new PdfDictionary { { "Filter", new PdfName("Crypt") } };
+        var identity = new PdfDictionary
+        {
+            { "Filter", new PdfName("Crypt") },
+            { "DecodeParms", new PdfDictionary { { "Name", new PdfName("Identity") } } },
+        };
+        var cipher = encryptor.EncryptStream(14, 0, PlainText, "StdCF");
+
+        // Act: decrypt the data of each stream
+        var namedData = handler.DecryptStreamData(new PdfObjectId(14, 0), named, cipher);
+        var unnamedData = handler.DecryptStreamData(new PdfObjectId(15, 0), unnamed, PlainText);
+        var identityData = handler.DecryptStreamData(new PdfObjectId(16, 0), identity, PlainText);
+
+        // Assert: the named filter decrypts; the identity filter leaves the data alone
+        Assert.Equal(PlainText, namedData.ToArray());
+        Assert.Equal(PlainText, unnamedData.ToArray());
+        Assert.Equal(PlainText, identityData.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that a stream naming a crypt filter that <c>/CF</c> does not define is reported as malformed.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_DecryptStreamData_UndefinedCryptFilter_ThrowsPdfFormatException()
+    {
+        // Arrange: a stream that names an undefined crypt filter
+        var encryptor = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner");
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var dictionary = new PdfDictionary
+        {
+            { "Filter", new PdfName("Crypt") },
+            { "DecodeParms", new PdfDictionary { { "Name", new PdfName("Missing") } } },
+        };
+
+        // Act / Assert: the filter cannot be found
+        Assert.Throws<PdfFormatException>(() => handler.DecryptStreamData(new PdfObjectId(3, 0), dictionary, PlainText));
+    }
+
+    /// <summary>
+    ///     Proves that the encryption dictionary, a cross-reference stream, and the <c>/Contents</c> of a
+    ///     signature dictionary are left in the clear.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_DecryptObject_ExemptObjects_LeftInClear()
+    {
+        // Arrange: a handler that knows the encryption dictionary is object 20
+        var encryptor = PdfTestEncryptor.CreateRc4(3, 128, "user", "owner");
+        var handler = StandardSecurityHandler.Create(
+            encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user", encryptDictionaryId: new PdfObjectId(20, 0));
+        var encryptString = new PdfString(PlainText);
+        var encryptDictionary = new PdfDictionary { { "O", encryptString } };
+        var xrefString = new PdfString(PlainText);
+        var xref = new PdfStream(new PdfDictionary { { "Type", PdfName.XRef }, { "ID", new PdfArray([xrefString]) } }, PlainText);
+        var signatureContents = new PdfString(PlainText, PdfStringFormat.Hexadecimal);
+        var signature = new PdfDictionary
+        {
+            { "Contents", signatureContents },
+            { "ByteRange", new PdfArray([new PdfInteger(0), new PdfInteger(10)]) },
+            { "Name", Encrypted(encryptor, 22) },
+        };
+
+        // Act: decrypt each
+        var encryptResult = handler.DecryptObject(new PdfObjectId(20, 0), encryptDictionary);
+        var xrefResult = handler.DecryptObject(new PdfObjectId(21, 0), xref);
+        var signatureResult = (PdfDictionary)handler.DecryptObject(new PdfObjectId(22, 0), signature);
+
+        // Assert: the exempt values are untouched; the signer name is decrypted
+        Assert.Same(encryptString, ((PdfDictionary)encryptResult)["O"]);
+        Assert.Same(xref, xrefResult);
+        Assert.Same(xrefString, ((PdfArray)xref.Dictionary["ID"])[0]);
+        Assert.Same(signatureContents, signatureResult["Contents"]);
+        Assert.Equal(PlainText, ((PdfString)signatureResult["Name"]).Bytes.ToArray());
+        Assert.Equal(new PdfObjectId(20, 0), handler.EncryptDictionaryId);
+    }
+
+    /// <summary>
+    ///     Proves that damaged AES data is decrypted as far as it goes: too short for an initialization vector,
+    ///     a partial final block, and invalid padding.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_DecryptString_DamagedAesData_DecryptsAvailableBlocks()
+    {
+        // Arrange: valid ciphertext of 32 plain bytes (three blocks after the vector), and damaged variants
+        var encryptor = PdfTestEncryptor.CreateAes256(6, "user", "owner");
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var plain = Enumerable.Range(0, 32).Select(i => (byte)('a' + (i % 26))).ToArray();
+        var cipher = encryptor.EncryptString(2, 0, plain);
+        var id = new PdfObjectId(2, 0);
+
+        // Act: decrypt short data, data with a partial block, and data whose padding block is missing
+        var tooShort = handler.DecryptString(id, cipher[..10]);
+        var partial = handler.DecryptString(id, cipher[..^5]);
+        var withoutPadding = handler.DecryptString(id, cipher[..^16]);
+
+        // Assert: nothing, the first two blocks, and the first two blocks (no valid padding to remove)
+        Assert.Empty(tooShort);
+        Assert.Equal(plain, partial);
+        Assert.Equal(plain, withoutPadding);
+    }
+
+    /// <summary>
+    ///     Proves that a structure nested deeper than the limit is reported as malformed rather than overflowing
+    ///     the stack.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_DecryptObject_NestingBeyondLimit_ThrowsPdfFormatException()
+    {
+        // Arrange: arrays nested beyond the limit
+        var encryptor = PdfTestEncryptor.CreateRc4(3, 128, "user", "owner");
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        PdfObject value = new PdfString(PlainText);
+        for (var i = 0; i <= StandardSecurityHandler.MaxNestingDepth; i++)
+        {
+            value = new PdfArray([value]);
+        }
+
+        // Act / Assert: the walk stops at the limit
+        Assert.Throws<PdfFormatException>(() => handler.DecryptObject(new PdfObjectId(1, 0), value));
+    }
+
+    /// <summary>
+    ///     Proves that the handler is created from a trailer: absent <c>/Encrypt</c> means no handler, an
+    ///     indirect dictionary is followed and its identifier kept, and the <c>/ID</c> supplies the key input.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_FromTrailer_EncryptEntries_CreatesHandlerWhenEncrypted()
+    {
+        // Arrange: a resolver holding the encryption dictionary as object 30, and two trailers
+        var encryptor = PdfTestEncryptor.CreateRc4(3, 128, "user", "owner");
+        var resolver = new TestObjectResolver();
+        var reference = resolver.Add(30, encryptor.EncryptDictionary);
+        var encrypted = new PdfDictionary
+        {
+            { "Encrypt", reference },
+            { "ID", new PdfArray([new PdfString(PdfTestEncryptor.DocumentId), new PdfString(PdfTestEncryptor.DocumentId)]) },
+        };
+        var plain = new PdfDictionary { { "Size", new PdfInteger(3) } };
+
+        // Act: create handlers from both trailers
+        var handler = StandardSecurityHandler.FromTrailer(encrypted, "user", resolver);
+        var none = StandardSecurityHandler.FromTrailer(plain, "user", resolver);
+
+        // Assert: only the encrypted trailer has a handler, which knows the dictionary's identifier
+        Assert.NotNull(handler);
+        Assert.Equal(new PdfObjectId(30, 0), handler.EncryptDictionaryId);
+        Assert.Null(none);
+    }
+
+    /// <summary>
+    ///     Proves that a missing <c>/ID</c> is tolerated as an empty identifier.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_FromTrailer_MissingId_UsesEmptyIdentifier()
+    {
+        // Arrange: an AES-256 document (which does not use the identifier) without /ID
+        var encryptor = PdfTestEncryptor.CreateAes256(6, "user", "owner");
+        var trailer = new PdfDictionary { { "Encrypt", encryptor.EncryptDictionary } };
+
+        // Act: create the handler
+        var handler = StandardSecurityHandler.FromTrailer(trailer, "user", resolver: null);
+
+        // Assert: the handler exists and the direct dictionary has no identifier
+        Assert.NotNull(handler);
+        Assert.Null(handler.EncryptDictionaryId);
+    }
+
+    /// <summary>
+    ///     Proves that an <c>/Encrypt</c> entry that is not a dictionary is malformed, and that a reference
+    ///     without a resolver is a caller error.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_FromTrailer_InvalidEncryptEntry_Throws()
+    {
+        // Arrange: an /Encrypt number and an /Encrypt reference
+        var number = new PdfDictionary { { "Encrypt", new PdfInteger(5) } };
+        var reference = new PdfDictionary { { "Encrypt", new PdfReference(5, 0) } };
+
+        // Act / Assert: the number is malformed; the reference cannot be followed without a resolver
+        Assert.Throws<PdfFormatException>(() => StandardSecurityHandler.FromTrailer(number, null, null));
+        Assert.Throws<InvalidOperationException>(() => StandardSecurityHandler.FromTrailer(reference, null, null));
+    }
+
+    /// <summary>
+    ///     Proves that security handlers other than the Standard one are reported as unsupported.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_Create_PublicKeyHandler_ThrowsPdfUnsupportedFeatureException()
+    {
+        // Arrange: a public-key encryption dictionary
+        var dictionary = new PdfDictionary
+        {
+            { "Filter", new PdfName("Adobe.PubSec") },
+            { "SubFilter", new PdfName("adbe.pkcs7.s5") },
+            { "V", new PdfInteger(4) },
+        };
+
+        // Act / Assert: the handler is not supported and the message names it
+        var exception = Assert.Throws<PdfUnsupportedFeatureException>(
+            () => StandardSecurityHandler.Create(dictionary, PdfTestEncryptor.DocumentId, null));
+        Assert.Contains("Adobe.PubSec", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that unknown algorithm versions, revisions, and their combinations are reported as unsupported.
+    /// </summary>
+    /// <param name="version">The <c>/V</c> value.</param>
+    /// <param name="revision">The <c>/R</c> value.</param>
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(3, 3)]
+    [InlineData(2, 5)]
+    [InlineData(5, 4)]
+    [InlineData(5, 7)]
+    [InlineData(6, 6)]
+    public void StandardSecurityHandler_Create_UnsupportedVersionOrRevision_ThrowsPdfUnsupportedFeatureException(int version, int revision)
+    {
+        // Arrange: a valid dictionary with the version and revision replaced
+        var dictionary = PdfTestEncryptor.CreateAes256(6, "user", "owner").EncryptDictionary;
+        dictionary["V"] = new PdfInteger(version);
+        dictionary["R"] = new PdfInteger(revision);
+
+        // Act / Assert: the combination is not supported
+        Assert.Throws<PdfUnsupportedFeatureException>(
+            () => StandardSecurityHandler.Create(dictionary, PdfTestEncryptor.DocumentId, "user"));
+    }
+
+    /// <summary>
+    ///     Proves that a crypt filter method that does not belong to the version, or is unknown, is reported as
+    ///     unsupported.
+    /// </summary>
+    /// <param name="method">The crypt filter method.</param>
+    [Theory]
+    [InlineData("AESV3")]
+    [InlineData("Unknown")]
+    public void StandardSecurityHandler_Create_UnsupportedCryptFilterMethod_ThrowsPdfUnsupportedFeatureException(string method)
+    {
+        // Arrange: a version 4 dictionary with the method replaced
+        var dictionary = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner").EncryptDictionary;
+        ((PdfDictionary)((PdfDictionary)dictionary["CF"])["StdCF"])["CFM"] = new PdfName(method);
+
+        // Act / Assert: the method is not supported
+        Assert.Throws<PdfUnsupportedFeatureException>(
+            () => StandardSecurityHandler.Create(dictionary, PdfTestEncryptor.DocumentId, "user"));
+    }
+
+    /// <summary>
+    ///     Proves that missing required entries, short values, and bad key lengths are reported as malformed.
+    /// </summary>
+    /// <param name="change">The defect to introduce.</param>
+    [Theory]
+    [InlineData("no-filter")]
+    [InlineData("no-r")]
+    [InlineData("no-o")]
+    [InlineData("no-u")]
+    [InlineData("no-p")]
+    [InlineData("short-o")]
+    [InlineData("p-not-number")]
+    [InlineData("bad-length")]
+    [InlineData("undefined-stream-filter")]
+    public void StandardSecurityHandler_Create_MalformedDictionary_ThrowsPdfFormatException(string change)
+    {
+        // Arrange: a valid revision 3 (or 4 for the filter case) dictionary with one defect
+        var dictionary = change == "undefined-stream-filter"
+            ? PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner").EncryptDictionary
+            : PdfTestEncryptor.CreateRc4(3, 128, "user", "owner").EncryptDictionary;
+        switch (change)
+        {
+            case "no-filter": dictionary.Remove("Filter"); break;
+            case "no-r": dictionary.Remove("R"); break;
+            case "no-o": dictionary.Remove("O"); break;
+            case "no-u": dictionary.Remove("U"); break;
+            case "no-p": dictionary.Remove("P"); break;
+            case "short-o": dictionary["O"] = new PdfString(new byte[31]); break;
+            case "p-not-number": dictionary["P"] = new PdfName("All"); break;
+            case "bad-length": dictionary["Length"] = new PdfInteger(44); break;
+            default: dictionary["StmF"] = new PdfName("Missing"); break;
+        }
+
+        // Act / Assert: the dictionary is malformed
+        Assert.Throws<PdfFormatException>(
+            () => StandardSecurityHandler.Create(dictionary, PdfTestEncryptor.DocumentId, "user"));
+    }
+
+    /// <summary>
+    ///     Proves that permissions written as an unsigned 32-bit number are read as the signed value the key
+    ///     derivation needs.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_Create_UnsignedPermissions_ReadAsSigned()
+    {
+        // Arrange: /P written as the unsigned form of -3904
+        var encryptor = PdfTestEncryptor.CreateRc4(3, 128, "user", "owner");
+        encryptor.EncryptDictionary["P"] = new PdfInteger(unchecked((uint)PdfTestEncryptor.DefaultPermissions));
+
+        // Act: open the document
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+
+        // Assert: the password authenticated and the signed value is reported
+        Assert.Equal(PdfTestEncryptor.DefaultPermissions, handler.Permissions);
+    }
+
+    /// <summary>
+    ///     Encrypts the plain text as a hexadecimal string of an object.
+    /// </summary>
+    /// <param name="encryptor">The encryptor.</param>
+    /// <param name="number">The object number.</param>
+    /// <returns>The encrypted string.</returns>
+    private static PdfString Encrypted(PdfTestEncryptor encryptor, int number) =>
+        new(encryptor.EncryptString(number, 0, PlainText), PdfStringFormat.Hexadecimal);
+
+}
