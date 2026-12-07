@@ -39,7 +39,7 @@ The system exposes the following public API to external consumers:
 
 The Template DotNet Library has no runtime OTS items and no Shared Packages: it is implemented
 exclusively against the .NET Base Class Library, and its package references (analyzers, SourceLink,
-SBOM generation, and Polyfill) are private build-time assets that do not flow to consumers. The OTS
+and SBOM generation) are private build-time assets that do not flow to consumers. The OTS
 tools that build, test, and document the library never ship; they are the parts of the `Toolchain`
 described in *OTS Integration Design* (`docs/design/ots.md`).
 
@@ -74,12 +74,10 @@ requiring risk control measures (IEC 62304 §5.3.3).
 
 ### Platform Support
 
-The library targets the following frameworks, enabling broad compatibility across modern .NET
-runtimes and legacy environments:
+The library targets the following frameworks, covering the supported modern .NET runtimes:
 
 | Target Framework | Runtime / Environment |
 | --- | --- |
-| `netstandard2.0` | .NET Standard 2.0 (implemented by .NET FX 4.8.1+) |
 | `net8.0` | .NET 8 LTS |
 | `net9.0` | .NET 9 |
 | `net10.0` | .NET 10 LTS |

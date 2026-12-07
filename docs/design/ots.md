@@ -9,7 +9,7 @@ OTS items fall into two categories:
 
 - **Runtime OTS items** are linked into the library and ship with it. The Template DotNet Library
   has none: the `Demo` unit is implemented exclusively against the .NET Base Class Library, and its
-  package references (analyzers, SourceLink, SBOM generation, and Polyfill) are all private
+  package references (analyzers, SourceLink, and SBOM generation) are all private
   build-time assets that do not flow to consumers.
 - **OTS tools** build, test, document, and check the library but never ship. Each one provides a
   stage of the documentation, requirements-traceability, testing, linting, and quality-reporting

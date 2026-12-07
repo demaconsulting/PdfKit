@@ -204,7 +204,7 @@
        not a slogan: the targets, the platforms, or a notable absence, for example
        ".NET 10 and 11 &#183; Windows, Linux, macOS" (BuildMark) or "No Node.js". If nothing short and true
        fits, delete the line. It is at y="568" below a one-line command box and at y="604" below a two-line one. -->
-  <text class="note" x="58" y="604">.NET Standard 2.0 &#183; .NET 8, 9, 10, and 11</text>
+  <text class="note" x="58" y="604">.NET 8, 9, 10, and 11</text>
 
   <!-- TEMPLATE-DIRECTIVE: the right side tells the project's story from top to bottom: what goes in (input
        cards), the project itself (the engine pill), and what comes out (output cards).
