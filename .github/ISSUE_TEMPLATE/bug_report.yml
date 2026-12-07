@@ -1,6 +1,6 @@
 ---
 name: 🐛 Bug Report
-description: Report a bug or issue with the TemplateDotNetLibrary
+description: Report a bug or issue with PdfKit
 title: "[Bug]: "
 labels: ["bug"]
 assignees: []
@@ -26,7 +26,7 @@ body:
       label: Steps to Reproduce
       description: Detailed steps to reproduce the behavior
       placeholder: |
-        1. Use TemplateDotNetLibrary with code '...'
+        1. Use PdfKit (library or pdfkit tool) with code '...'
         2. Call method '...'
         3. Observe error...
       value: |
@@ -68,8 +68,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Library Version
-      description: What version of the TemplateDotNetLibrary are you using?
+      label: PdfKit Version
+      description: What version of PdfKit (DemaConsulting.PdfKit.Core or DemaConsulting.PdfKit.Tool) are you using?
       placeholder: e.g., 1.0.0
     validations:
       required: true

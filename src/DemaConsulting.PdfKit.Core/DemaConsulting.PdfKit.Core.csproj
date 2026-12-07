@@ -12,15 +12,15 @@
     <Version>0.0.0</Version>
     <Authors>DEMA Consulting</Authors>
     <Company>DEMA Consulting</Company>
-    <Description>Template project for DEMA Consulting DotNet Libraries</Description>
+    <Description>PDF reading, writing, and signing library for .NET (early scaffold; PDF features are planned)</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/demaconsulting/PdfKit</PackageProjectUrl>
     <RepositoryUrl>https://github.com/demaconsulting/PdfKit</RepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>Icon.png</PackageIcon>
-    <PackageTags>template;dotnet-library</PackageTags>
+    <PackageTags>pdf;dotnet-library</PackageTags>
     <Copyright>Copyright DEMA Consulting</Copyright>
-    <Title>Template DotNet Library</Title>
+    <Title>PdfKit Core</Title>
     <Product>DemaConsulting.PdfKit.Core</Product>
 
     <!-- Symbol Package Configuration -->

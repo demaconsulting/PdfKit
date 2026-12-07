@@ -1,18 +1,20 @@
 # Introduction
 
-This document contains the requirements for the Template DotNet Library project.
+This document contains the requirements for the PdfKit project.
 
 ## Purpose
 
-Template DotNet Library is a reference implementation demonstrating best practices for DEMA Consulting
-.NET libraries. It provides a standardized approach to library design, self-validation,
-and comprehensive documentation generation.
+PdfKit is a foundational .NET library for reading, building, modifying, extracting content from, and digitally
+signing PDF files, with a companion `pdfkit` dotnet tool for command-line PDF manipulation. The repository is at its
+scaffold stage: the PDF capabilities are planned, and the requirements below cover the placeholder library API and the
+tool's standard options, built-in help, and self-validation.
 
 ## Scope
 
 This requirements document covers:
 
-- Library API and functionality
+- Library API and functionality (PdfKitCore)
+- Command-line tool behavior and built-in help (PdfKitTool)
 - Self-validation framework
 - Test result output formats
 - Multi-platform support
@@ -23,7 +25,7 @@ This requirements document covers:
 
 This document is intended for:
 
-- Software developers working on Template DotNet Library
+- Software developers working on PdfKit
 - Quality assurance teams validating requirements
 - Project stakeholders reviewing project scope
-- Users understanding the library's capabilities
+- Users understanding the capabilities of the library and the tool

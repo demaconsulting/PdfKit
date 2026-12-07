@@ -1,29 +1,28 @@
 # Project Overview
 
-> **Downstream customization required**: Replace the `TODO` values below with
-> values specific to the target repository. These values are the canonical source
-> for project-wide template placeholders used throughout the repository.
-
-- **project-name**: TODO — repository/project name (e.g., `ReqStream`)
-- **organization**: TODO — organization name for document authorship (e.g., `DEMA Consulting`)
-- **project-tagline**: TODO — document subtitle; 4–8 words, noun phrase, no period
-  (e.g., `Requirements traceability for .NET projects`)
-- **description**: TODO — full project description, may be multiple sentences
-- **languages**: TODO — programming languages used (e.g., `C#`, `C++`)
-- **technologies**: TODO — key technologies and frameworks (e.g., `.NET`, `CMake`)
-- **packages**: NuGet package `DemaConsulting.PdfKit.Core` (a library; no tool command)
-- **dotnet**: targets `net8.0`, `net9.0`, `net10.0` and `net11.0`; users need .NET 8 or later (tested on .NET 8 to 11)
-- **tests**: xUnit v3 on Microsoft.Testing.Platform (`global.json` `test.runner`), multi-targeted
-  `net8.0`, `net9.0`, `net10.0` and `net11.0`, in `test/DemaConsulting.PdfKit.Core.Tests/`; main
-  files `PdfKitCoreTests.cs` (system tests) and `DemoTests.cs` (unit tests)
-- **naming**: requirement IDs `Template-{Item}-{Feature}` (e.g., `PdfKitCore-Greeting`, `PdfKitCore-Demo-Prefix`,
+- **project-name**: `PdfKit`
+- **organization**: `DEMA Consulting`
+- **project-tagline**: `PDF reading, writing, and signing for .NET`
+- **description**: DemaConsulting.PdfKit is a foundational .NET library for reading, building, modifying, extracting
+  content from, and digitally signing PDF files without relying on heavy layout engines or restrictive licenses. It is
+  the shared PDF engine for CanvasNet, DocDown, ReviewCenter, and MarkPrint. A companion `pdfkit` dotnet tool provides
+  command-line PDF manipulation.
+- **languages**: `C#`
+- **technologies**: `.NET`
+- **packages**: NuGet `DemaConsulting.PdfKit.Core` (library) and `DemaConsulting.PdfKit.Tool` (dotnet tool, command
+  `pdfkit`)
+- **dotnet**: Core targets `net8.0`, `net9.0`, `net10.0` and `net11.0` (users need .NET 8 or later); Tool targets
+  `net10.0` and `net11.0` with `RollForward` `LatestMajor` (users need .NET 10 or later)
+- **tests**: xUnit v3 on Microsoft.Testing.Platform (`global.json` `test.runner`):
+  `test/DemaConsulting.PdfKit.Core.Tests/` (`net8.0` to `net11.0`; `PdfKitCoreTests.cs` system tests, `DemoTests.cs`
+  unit tests) and `test/DemaConsulting.PdfKit.Tool.Tests/` (`net10.0` and `net11.0`; `PdfKitToolTests.cs` system
+  tests, `*SubsystemTests.cs` subsystem tests, and unit tests per class)
+- **naming**: requirement IDs `{System}-{Item}-{Feature}` with systems `PdfKitCore` and `PdfKitTool` (e.g.,
+  `PdfKitCore-Demo-Greeting`, `PdfKitTool-Cli-Help`), OTS requirement IDs `PdfKit-OTS-{Tool}-{Feature}` (e.g.,
   `PdfKit-OTS-xUnit-Execute`); test names `{Prefix}_{Functionality}_{Scenario}_{ExpectedBehavior}` with prefix
-  `TemplateDotNetLibrary` (system) or the class name (unit, e.g., `Demo`)
+  `PdfKitCore` or `PdfKitTool` (system), `{Subsystem}Subsystem` (subsystem), or the class name (unit, e.g., `Demo`)
 
 # Project Structure
-
-> **Downstream customization required**: Replace `{project}` and
-> `{test-project}` with the actual source and test project folder names.
 
 ```text
 ├── docs/
@@ -40,9 +39,11 @@
 │   └── verification/
 ├── scripts/
 ├── src/
-│   └── {project}/
+│   ├── DemaConsulting.PdfKit.Core/
+│   └── DemaConsulting.PdfKit.Tool/
 └── test/
-    └── {test-project}/
+    ├── DemaConsulting.PdfKit.Core.Tests/
+    └── DemaConsulting.PdfKit.Tool.Tests/
 ```
 
 # Language and Spelling (ALL Agents)

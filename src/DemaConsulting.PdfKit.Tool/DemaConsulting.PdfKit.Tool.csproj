@@ -15,7 +15,7 @@
     <Version>0.0.0</Version>
     <Authors>DEMA Consulting</Authors>
     <Company>DEMA Consulting</Company>
-    <Description>Command-line companion tool for the DemaConsulting.PdfKit PDF library</Description>
+    <Description>Command-line companion tool for the DemaConsulting.PdfKit PDF library (early scaffold; PDF commands are planned)</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/demaconsulting/PdfKit</PackageProjectUrl>
     <RepositoryUrl>https://github.com/demaconsulting/PdfKit</RepositoryUrl>

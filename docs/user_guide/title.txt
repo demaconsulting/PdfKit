@@ -1,13 +1,14 @@
 ---
-title: Template DotNet Library User Guide
-subtitle: A .NET Reference Implementation for Libraries
+title: PdfKit User Guide
+subtitle: PDF reading, writing, and signing for .NET
 author: DEMA Consulting
-description: A .NET Reference Implementation for Libraries
+description: User guide for the PdfKit PDF library and the pdfkit tool
 lang: en-US
 keywords:
-  - Template DotNet Library
+  - PdfKit
+  - PDF
   - .NET
   - Library
   - Documentation
-  - Best Practices
+  - Command-Line Tool
 ---

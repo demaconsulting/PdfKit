@@ -1,10 +1,10 @@
 ## Demo
 
-![Template DotNet Library Structure](PdfKitCoreView.svg)
+![PdfKitCore Structure](PdfKitCoreView.svg)
 
-The `Demo` class is the sole software unit in the Template DotNet Library. It serves as a
-demonstration of how a DEMA Consulting .NET library class should be structured, documented,
-and tested.
+The `Demo` class is the sole software unit in PdfKitCore. It is a temporary placeholder that
+demonstrates how a DEMA Consulting .NET library class should be structured, documented, and tested
+until the first PDF subsystem replaces it.
 
 ### Purpose
 
@@ -68,5 +68,5 @@ N/A - Demo has no dependencies beyond the .NET base class library.
 
 `Demo` has no interactions with other units. It is a self-contained leaf class with no
 dependencies beyond the .NET base class library. It is a public API entry point: it is invoked
-externally by consumers of the Template DotNet Library package, not by any other unit within
+externally by consumers of the `DemaConsulting.PdfKit.Core` package, not by any other unit within
 this system.

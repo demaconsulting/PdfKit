@@ -1,4 +1,4 @@
-# ![TemplateDotNetLibrary: Starter template for .NET class libraries][hero]
+# ![PdfKit: PDF reading, writing, and signing for .NET][hero]
 
 [![GitHub forks][badge-forks]][link-forks]
 [![GitHub stars][badge-stars]][link-stars]
@@ -7,47 +7,61 @@
 [![Build][badge-build]][link-build]
 [![Quality Gate][badge-quality]][link-quality]
 [![Security][badge-security]][link-security]
-[![NuGet][badge-nuget]][link-nuget]
+[![NuGet Core][badge-nuget-core]][link-nuget-core]
+[![NuGet Tool][badge-nuget-tool]][link-nuget-tool]
 
 <!-- IMPORTANT: All links in this file must be absolute URLs.
      This file is distributed in packages and relative links will not resolve. -->
 
-<!-- Downstream customization: make the H1 caption match the AGENTS.md project-tagline, customize
-     docs/images/hero.svg (see its TEMPLATE-DIRECTIVE comments), and run docs/images/render-hero.ps1.
-     Keep the Features bullets to 8-15 one-line user-visible capabilities, keep this README short, and put
-     reference material (API details, formats, migration notes) in the user guide, linked from Learn More. -->
+DemaConsulting.PdfKit is a foundational .NET library for reading, building, modifying, extracting content from, and
+digitally signing PDF files without relying on heavy layout engines or restrictive licenses. It is the shared PDF
+engine for CanvasNet, DocDown, ReviewCenter, and MarkPrint. A companion `pdfkit` dotnet tool provides command-line PDF
+manipulation.
 
-DEMA Consulting template project for DotNet Libraries, demonstrating best practices for building reusable .NET
-libraries.
+> **Status**: PdfKit is an early scaffold. The packages build, ship, and self-validate, but the PDF capabilities are
+> planned and not available yet. The library currently contains only a placeholder `Demo` API.
 
-The diagram below is a placeholder: replace its TODO boxes to show how an application calls your library's
-subsystems, which inputs it takes, and which outputs it produces.
+The diagram below shows how an application calls the library and how a user or CI pipeline runs the `pdfkit` tool;
+dashed parts are planned.
 
-![Placeholder architecture diagram: replace the TODO boxes for your application, library subsystems, support units, dependencies, inputs, and outputs with the real ones][architecture]
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library (today the Demo placeholder; PDF reading, writing, content, and signing planned), and a user or CI pipeline runs the pdfkit tool, which prints help and writes TRX or JUnit validation results; PDF files in and out are planned][architecture]
 
 ## Features
 
-Template DotNet Library provides:
+Available today:
 
-- 👋 **Greeting API**: `Demo.DemoMethod` returns a greeting such as `Hello, World!`
-- 🏷️ **Custom Prefix**: `new Demo("Hi")` replaces the default `Hello` prefix
-- 🔎 **Prefix Property**: `Prefix` reports the prefix an instance uses
-- 🛑 **Argument Checks**: Rejects null or empty names and prefixes with standard exceptions
-- 💬 **IntelliSense Docs**: XML documentation for every public member ships in the package
-- 🐞 **Debuggable**: Symbol package and Source Link let you step into the library source
-- 📋 **SBOM Included**: The package carries a software bill of materials
-- 🧩 **No Dependencies**: Adds no runtime package dependencies to your application
-- 🔄 **Modern .NET**: Targets .NET 8, 9, 10, and 11
+- 📦 **Two Packages**: `DemaConsulting.PdfKit.Core` (library) and `DemaConsulting.PdfKit.Tool` (`pdfkit` command)
+- 👋 **Placeholder API**: The `Demo` class returns a greeting until the PDF API replaces it
+- 🧭 **Standard Options**: `pdfkit` handles `--version`, `--help`, `--silent`, `--log`, and `--depth`
+- 💡 **Built-in Help**: `pdfkit help` serves help topics with runnable examples, searchable and as JSON
+- ✅ **Self-Validation**: `pdfkit --validate` proves the installed tool works and saves TRX or JUnit results
+- 💬 **IntelliSense Docs**: XML documentation for every public member ships in the library package
+- 🐞 **Debuggable**: Symbol packages and Source Link let you step into the source
+- 📋 **SBOM Included**: Each package carries a software bill of materials
+- 🔄 **Modern .NET**: The library targets .NET 8, 9, 10, and 11; the tool runs on .NET 10 or later
 - 🖥️ **Cross-Platform**: Runs on Windows, Linux, and macOS
 - 🛡️ **Continuous Compliance**: CI generates evidence using [Continuous Compliance][link-continuous-compliance]
 
+Planned (not available yet):
+
+- 📖 **Reading**: Parse PDF files and their objects, pages, and metadata
+- ✍️ **Writing**: Build new PDF files and modify existing ones
+- 🔤 **Content and Text**: Extract text and content, with font support
+- 🔏 **Signing**: Digitally sign PDF files
+- 🛠️ **Tool Commands**: Command-line PDF manipulation with `pdfkit`
+
 ## Installation
 
-Targets .NET 8 or later; tested on .NET 8, 9, 10, and 11.
-Install the library using the .NET CLI:
+The library targets .NET 8 or later and is tested on .NET 8, 9, 10, and 11. Install it using the .NET CLI:
 
 ```bash
 dotnet add package DemaConsulting.PdfKit.Core
+```
+
+The tool requires the .NET 10 SDK or later. Install it globally using the .NET CLI:
+
+```bash
+dotnet tool install -g DemaConsulting.PdfKit.Tool
 ```
 
 ## Getting Started
@@ -55,7 +69,7 @@ dotnet add package DemaConsulting.PdfKit.Core
 ```csharp
 using DemaConsulting.PdfKit;
 
-// Greet with the default "Hello" prefix
+// Greet with the default "Hello" prefix (placeholder API)
 var demo = new Demo();
 Console.WriteLine(demo.DemoMethod("World")); // Hello, World!
 
@@ -65,13 +79,34 @@ Console.WriteLine(custom.DemoMethod("Alice")); // Hi, Alice!
 Console.WriteLine(custom.Prefix);              // Hi
 ```
 
+```bash
+# Display the version or the usage
+pdfkit --version
+pdfkit --help
+
+# List the built-in help topics, then read one
+pdfkit help
+pdfkit help getting-started
+```
+
+## Self-Validation
+
+Run the built-in validation tests of the tool, and optionally save the results as TRX (`.trx`) or JUnit (`.xml`).
+The tests check the `--version` and `--help` output, so a passing run is evidence that the installed tool works:
+
+```bash
+pdfkit --validate
+pdfkit --validate --results results.trx
+```
+
 ## Learn More
 
 The [User Guide][link-guide] covers everything else:
 
-- [Basic usage][link-guide-usage]
-- [API reference for the `Demo` class][link-guide-api]
-- [Examples, including error handling][link-guide-examples]
+- [Library usage][link-guide-usage] and the [API reference][link-guide-api]
+- [Command-line options][link-guide-options] and [built-in help][link-guide-help]
+- [Self-validation and the validation report][link-guide-validation]
+- [Examples][link-guide-examples]
 
 ## Documentation
 
@@ -107,7 +142,8 @@ By contributing to this project, you agree that your contributions will be licen
 [badge-build]: https://img.shields.io/github/actions/workflow/status/demaconsulting/PdfKit/build_on_push.yaml?style=plastic
 [badge-quality]: https://sonarcloud.io/api/project_badges/measure?project=demaconsulting_PdfKit&metric=alert_status
 [badge-security]: https://sonarcloud.io/api/project_badges/measure?project=demaconsulting_PdfKit&metric=security_rating
-[badge-nuget]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.Core?style=plastic
+[badge-nuget-core]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.Core?style=plastic&label=PdfKit.Core
+[badge-nuget-tool]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.Tool?style=plastic&label=PdfKit.Tool
 
 <!-- Link References -->
 [link-forks]: https://github.com/demaconsulting/PdfKit/network/members
@@ -117,10 +153,14 @@ By contributing to this project, you agree that your contributions will be licen
 [link-build]: https://github.com/demaconsulting/PdfKit/actions/workflows/build_on_push.yaml
 [link-quality]: https://sonarcloud.io/dashboard?id=demaconsulting_PdfKit
 [link-security]: https://sonarcloud.io/dashboard?id=demaconsulting_PdfKit
-[link-nuget]: https://www.nuget.org/packages/DemaConsulting.PdfKit.Core
+[link-nuget-core]: https://www.nuget.org/packages/DemaConsulting.PdfKit.Core
+[link-nuget-tool]: https://www.nuget.org/packages/DemaConsulting.PdfKit.Tool
 [link-continuous-compliance]: https://github.com/demaconsulting/ContinuousCompliance
 [link-contributing]: https://github.com/demaconsulting/PdfKit/blob/main/CONTRIBUTING.md
 [link-guide]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md
-[link-guide-usage]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#basic-usage
+[link-guide-usage]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#library-usage
 [link-guide-api]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#api-reference
+[link-guide-options]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#command-line-options
+[link-guide-help]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#built-in-help
+[link-guide-validation]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#self-validation
 [link-guide-examples]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#examples

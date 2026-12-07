@@ -1,15 +1,17 @@
 # System Design
 
-This document provides the system-level design for the Template DotNet Library.
+This document provides the system-level design for PdfKitCore, the `DemaConsulting.PdfKit.Core` library.
 
-![Template DotNet Library Structure](PdfKitCoreView.svg)
+![PdfKitCore Structure](PdfKitCoreView.svg)
 
 ## Architecture
 
-The Template DotNet Library is a minimal .NET library template demonstrating DEMA Consulting
-best practices. The system consists of:
+PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and
+digitally signing PDF files. Those PDF capabilities are planned and not yet designed; at this scaffold stage the
+system consists of:
 
-- **Demo Unit**: Simple greeting functionality demonstrating library patterns
+- **Demo Unit**: Temporary placeholder greeting functionality that demonstrates the library patterns until the
+  first PDF subsystem replaces it
 
 There are no subsystems and no relationships between software items beyond the system exposing
 the `Demo` unit directly through its public API; see *Demo Unit Design* for the unit's internal
@@ -37,7 +39,7 @@ The system exposes the following public API to external consumers:
 
 ## Dependencies
 
-The Template DotNet Library has no runtime OTS items and no Shared Packages: it is implemented
+PdfKitCore has no runtime OTS items and no Shared Packages: it is implemented
 exclusively against the .NET Base Class Library, and its package references (analyzers, SourceLink,
 and SBOM generation) are private build-time assets that do not flow to consumers. The OTS
 tools that build, test, and document the library never ship; they are the parts of the `Toolchain`
@@ -45,7 +47,7 @@ described in *OTS Integration Design* (`docs/design/ots.md`).
 
 ## Risk Control Measures
 
-N/A - Template DotNet Library is a demonstration template with no safety-critical functionality
+N/A - PdfKitCore currently provides only placeholder functionality with no safety-critical behavior
 requiring risk control measures (IEC 62304 §5.3.3).
 
 ## Data Flow
@@ -67,7 +69,7 @@ requiring risk control measures (IEC 62304 §5.3.3).
 
 ## Design Constraints
 
-- **Simplicity**: Minimal functionality to serve as template
+- **Simplicity**: Minimal placeholder functionality until the PDF capabilities are designed
 - **Compliance**: All functionality must be traceable to requirements
 - **Quality**: Zero warnings, full test coverage, complete documentation
 - **Portability**: Compatible across supported .NET platforms

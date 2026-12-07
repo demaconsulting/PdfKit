@@ -1,5 +1,5 @@
 ---
-# Software System Requirements for Template DotNet Library
+# Software System Requirements for PdfKitCore (the DemaConsulting.PdfKit.Core library)
 #
 # These requirements describe the externally visible behavior of the library
 # from the perspective of its consumers, without specifying implementation details.
@@ -12,7 +12,7 @@ sections:
         tags: [system]
         justification: |
           Provides a simple demonstration of library functionality following
-          .NET library best practices for DEMA Consulting libraries.
+          .NET library best practices for DEMA Consulting libraries until the PDF capabilities arrive.
         children:
           - PdfKitCore-Demo-Greeting
         tests:

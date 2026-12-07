@@ -4,12 +4,13 @@ package PdfKitCore {
 
     doc
     /*
-     * PdfKitCore is a .NET library template demonstrating DEMA Consulting
-     * best practices for structuring, documenting, and testing a DotNet library.
+     * PdfKitCore is the DemaConsulting.PdfKit.Core library, the foundational PdfKit library for reading,
+     * building, modifying, extracting content from, and digitally signing PDF files. Those capabilities are
+     * planned; today it contains only the Demo placeholder unit.
      */
 
     part def PdfKitCoreSystem {
-        doc /* The Template DotNet Library system as a whole. */
+        doc /* The PdfKitCore library system as a whole. */
 
         metadata info : SoftwareInfo {
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.cs");

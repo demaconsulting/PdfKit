@@ -1,10 +1,11 @@
 # System Verification Design
 
-This document describes the system-level verification strategy for the Template DotNet Library.
+This document describes the system-level verification strategy for PdfKitCore, the
+`DemaConsulting.PdfKit.Core` library.
 
 ## Verification Approach
 
-The Template DotNet Library system is verified through system-level integration tests that
+The PdfKitCore system is verified through system-level integration tests that
 exercise the library as a whole from the perspective of a consumer. Tests instantiate the library
 using its public API and assert on observable outputs, without relying on knowledge of internal
 implementation details. No mocking or stubbing is required at the system level — the entire

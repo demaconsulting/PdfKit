@@ -1,11 +1,12 @@
 ---
-title: Template DotNet Library Verification Design Document
-subtitle: A .NET Reference Implementation for Libraries
+title: PdfKit Verification Design Document
+subtitle: PDF reading, writing, and signing for .NET
 author: DEMA Consulting
-description: Verification design document for the Template DotNet Library
+description: Verification design document for PdfKit
 lang: en-US
 keywords:
-  - Template DotNet Library
+  - PdfKit
+  - PDF
   - .NET
   - Library
   - Verification

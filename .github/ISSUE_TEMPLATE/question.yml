@@ -1,6 +1,6 @@
 ---
 name: ❓ Question / Help
-description: Ask a usage question or get help with the TemplateDotNetLibrary
+description: Ask a usage question or get help with PdfKit
 title: "[Question]: "
 labels: ["question"]
 assignees: []
@@ -44,8 +44,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Library Version
-      description: What version of the TemplateDotNetLibrary are you using?
+      label: PdfKit Version
+      description: What version of PdfKit (DemaConsulting.PdfKit.Core or DemaConsulting.PdfKit.Tool) are you using?
       placeholder: e.g., 1.0.0
     validations:
       required: true

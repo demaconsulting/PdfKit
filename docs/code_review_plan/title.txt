@@ -1,11 +1,12 @@
 ---
-title: Template DotNet Library Review Plan
-subtitle: File Review Plan for the Template DotNet Library
+title: PdfKit Review Plan
+subtitle: File Review Plan for PdfKit
 author: DEMA Consulting
-description: File Review Plan for the Template DotNet Library
+description: File Review Plan for PdfKit
 lang: en-US
 keywords:
-  - Template DotNet Library
+  - PdfKit
+  - PDF
   - Review Plan
   - File Reviews
   - .NET

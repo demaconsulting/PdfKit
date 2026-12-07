@@ -8,69 +8,90 @@
   <rect x="10" y="10" width="935" height="435" rx="28" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
 
   <g transform="translate(30,30)">
-    <rect x="170" y="0" width="520" height="60" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
-    <text x="430" y="27" font-size="16" font-weight="600" fill="#92400e" text-anchor="middle">TODO: Your application</text>
-    <text x="430" y="47" font-size="13" fill="#92400e" text-anchor="middle">Replace with the program or consumer that calls the library</text>
-    <line x1="430" y1="64" x2="430" y2="100" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
-    <text x="442" y="86" font-size="12" fill="#334155">TODO: describe the call</text>
-
-    <rect x="170" y="104" width="520" height="188" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2" stroke-dasharray="8 5"/>
-    <text x="186" y="126" font-size="14" font-weight="600" fill="#2563eb">TODO: DemaConsulting.YourLibrary</text>
-
-    <g font-size="11" fill="#5b21b6" text-anchor="middle">
-      <rect x="190" y="136" width="153" height="68" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
-      <text x="266" y="162" font-size="14" font-weight="600" fill="#4c1d95">TODO: Subsystem A</text>
-      <text x="266" y="182">Replace with a main</text>
-      <text x="266" y="196">subsystem and its role</text>
-      <rect x="353" y="136" width="153" height="68" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
-      <text x="429" y="162" font-size="14" font-weight="600" fill="#4c1d95">TODO: Subsystem B</text>
-      <text x="429" y="182">Replace with a main</text>
-      <text x="429" y="196">subsystem and its role</text>
-      <rect x="516" y="136" width="153" height="68" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
-      <text x="592" y="162" font-size="14" font-weight="600" fill="#4c1d95">TODO: Subsystem C</text>
-      <text x="592" y="182">Replace with a main</text>
-      <text x="592" y="196">subsystem and its role</text>
-    </g>
-
-    <g font-size="11" fill="#1e40af" text-anchor="middle">
-      <rect x="190" y="216" width="236" height="60" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
-      <text x="308" y="242" font-size="14" font-weight="600" fill="#1e3a8a">TODO: Support unit</text>
-      <text x="308" y="262">Replace with a supporting unit</text>
-      <rect x="436" y="216" width="233" height="60" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
-      <text x="552" y="242" font-size="14" font-weight="600" fill="#1e3a8a">TODO: Support unit</text>
-      <text x="552" y="262">Replace with a supporting unit</text>
-    </g>
-
-    <line x1="430" y1="296" x2="430" y2="320" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
-    <text x="442" y="312" font-size="12" fill="#334155">TODO: built on</text>
-
+    <!-- Callers: an application uses the library; a user or CI pipeline runs the tool -->
     <g text-anchor="middle">
-      <rect x="170" y="324" width="166" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
-      <text x="253" y="350" font-size="15" font-weight="600" fill="#334155">TODO: Dependency</text>
-      <text x="253" y="370" font-size="12" fill="#475569">Replace with a library</text>
-      <rect x="347" y="324" width="166" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
-      <text x="430" y="350" font-size="15" font-weight="600" fill="#334155">TODO: Dependency</text>
-      <text x="430" y="370" font-size="12" fill="#475569">Replace with a library</text>
-      <rect x="524" y="324" width="166" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
-      <text x="607" y="350" font-size="15" font-weight="600" fill="#334155">TODO: Dependency</text>
-      <text x="607" y="370" font-size="12" fill="#475569">Replace with a library</text>
+      <rect x="150" y="0" width="250" height="60" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+      <text x="275" y="27" font-size="16" font-weight="600" fill="#92400e">Your application</text>
+      <text x="275" y="47" font-size="13" fill="#92400e">Calls the library API</text>
+      <rect x="460" y="0" width="260" height="60" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+      <text x="590" y="27" font-size="16" font-weight="600" fill="#92400e">User or CI pipeline</text>
+      <text x="590" y="47" font-size="13" fill="#92400e">Runs the pdfkit command</text>
+    </g>
+    <line x1="275" y1="64" x2="275" y2="100" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="287" y="86" font-size="12" fill="#334155">C# API</text>
+    <line x1="590" y1="64" x2="590" y2="100" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="602" y="86" font-size="12" fill="#334155">command line</text>
+
+    <!-- PdfKitCore library -->
+    <rect x="150" y="104" width="250" height="188" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2"/>
+    <text x="166" y="126" font-size="14" font-weight="600" fill="#2563eb">DemaConsulting.PdfKit.Core</text>
+    <g text-anchor="middle">
+      <rect x="166" y="138" width="218" height="56" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+      <text x="275" y="162" font-size="14" font-weight="600" fill="#4c1d95">Demo</text>
+      <text x="275" y="182" font-size="12" fill="#5b21b6">Placeholder greeting API</text>
+      <rect x="166" y="206" width="218" height="72" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4"/>
+      <text x="275" y="228" font-size="13" font-weight="600" fill="#475569">Planned</text>
+      <text x="275" y="248" font-size="12" fill="#475569">Reading, writing, modifying</text>
+      <text x="275" y="266" font-size="12" fill="#475569">Content extraction, signing</text>
     </g>
 
-    <text x="70" y="151" font-size="13" font-weight="600" fill="#475569" text-anchor="middle">Inputs</text>
-    <rect x="0" y="165" width="140" height="66" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
-    <text x="70" y="192" font-size="15" font-weight="600" fill="#334155" text-anchor="middle">TODO: Inputs</text>
-    <text x="70" y="213" font-size="12" fill="#475569" text-anchor="middle">Replace with real inputs</text>
-    <line x1="144" y1="198" x2="166" y2="198" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
-
-    <rect x="720" y="133" width="165" height="130" rx="12" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
-    <text x="802" y="159" font-size="16" font-weight="600" fill="#166534" text-anchor="middle">Outputs</text>
-    <g font-size="13" fill="#14532d" text-anchor="middle">
-      <rect x="734" y="171" width="137" height="26" rx="5" fill="#ffffff" stroke="#16a34a"/>
-      <text x="802" y="189">TODO: Output 1</text>
-      <rect x="734" y="201" width="137" height="26" rx="5" fill="#ffffff" stroke="#16a34a"/>
-      <text x="802" y="219">TODO: Output 2</text>
-      <rect x="734" y="231" width="137" height="26" rx="5" fill="#ffffff" stroke="#16a34a"/>
-      <text x="802" y="249">TODO: Output 3</text>
+    <!-- PdfKitTool dotnet tool -->
+    <rect x="460" y="104" width="260" height="188" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2"/>
+    <text x="476" y="126" font-size="14" font-weight="600" fill="#2563eb">DemaConsulting.PdfKit.Tool</text>
+    <g text-anchor="middle">
+      <rect x="476" y="138" width="108" height="60" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+      <text x="530" y="163" font-size="14" font-weight="600" fill="#1e3a8a">Program</text>
+      <text x="530" y="183" font-size="12" fill="#1e40af">Entry point</text>
+      <rect x="596" y="138" width="108" height="60" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+      <text x="650" y="163" font-size="14" font-weight="600" fill="#1e3a8a">Cli</text>
+      <text x="650" y="183" font-size="12" fill="#1e40af">Options, help</text>
+      <rect x="476" y="210" width="108" height="60" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+      <text x="530" y="235" font-size="14" font-weight="600" fill="#1e3a8a">SelfTest</text>
+      <text x="530" y="255" font-size="12" fill="#1e40af">Validation</text>
+      <rect x="596" y="210" width="108" height="60" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+      <text x="650" y="235" font-size="14" font-weight="600" fill="#1e3a8a">Utilities</text>
+      <text x="650" y="255" font-size="12" fill="#1e40af">Path helpers</text>
     </g>
-    <line x1="694" y1="198" x2="716" y2="198" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
-  </g></svg>
+
+    <!-- The tool package bundles the library; no tool unit calls it yet -->
+    <line x1="456" y1="198" x2="404" y2="198" stroke="#475569" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+    <text x="430" y="190" font-size="12" fill="#334155" text-anchor="middle">bundles</text>
+
+    <!-- Dependencies -->
+    <line x1="275" y1="296" x2="275" y2="320" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="287" y="312" font-size="12" fill="#334155">built on</text>
+    <line x1="590" y1="296" x2="590" y2="320" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="602" y="312" font-size="12" fill="#334155">uses</text>
+    <g text-anchor="middle">
+      <rect x="150" y="324" width="250" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+      <text x="275" y="350" font-size="15" font-weight="600" fill="#334155">.NET Base Class Library</text>
+      <text x="275" y="370" font-size="12" fill="#475569">No runtime packages</text>
+      <rect x="460" y="324" width="124" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+      <text x="522" y="350" font-size="15" font-weight="600" fill="#334155">HelpCards</text>
+      <text x="522" y="370" font-size="12" fill="#475569">Built-in help</text>
+      <rect x="596" y="324" width="124" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+      <text x="658" y="350" font-size="15" font-weight="600" fill="#334155">TestResults</text>
+      <text x="658" y="370" font-size="12" fill="#475569">TRX and JUnit</text>
+    </g>
+
+    <!-- Inputs (planned) -->
+    <text x="55" y="151" font-size="13" font-weight="600" fill="#475569" text-anchor="middle">Inputs</text>
+    <rect x="0" y="165" width="110" height="66" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4"/>
+    <text x="55" y="192" font-size="15" font-weight="600" fill="#334155" text-anchor="middle">PDF files</text>
+    <text x="55" y="213" font-size="12" fill="#475569" text-anchor="middle">(planned)</text>
+    <line x1="114" y1="198" x2="146" y2="198" stroke="#475569" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+
+    <!-- Outputs -->
+    <line x1="724" y1="198" x2="746" y2="198" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <rect x="750" y="120" width="150" height="152" rx="12" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="825" y="146" font-size="16" font-weight="600" fill="#166534" text-anchor="middle">Outputs</text>
+    <g font-size="12" fill="#14532d" text-anchor="middle">
+      <rect x="762" y="158" width="126" height="28" rx="5" fill="#ffffff" stroke="#16a34a"/>
+      <text x="825" y="177">Help and usage</text>
+      <rect x="762" y="194" width="126" height="28" rx="5" fill="#ffffff" stroke="#16a34a"/>
+      <text x="825" y="213">TRX, JUnit results</text>
+      <rect x="762" y="230" width="126" height="28" rx="5" fill="#ffffff" stroke="#16a34a" stroke-dasharray="5 3"/>
+      <text x="825" y="249">PDF, text (planned)</text>
+    </g>
+  </g>
+</svg>

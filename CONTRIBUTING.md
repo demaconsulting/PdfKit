@@ -1,6 +1,6 @@
-# Contributing to Template DotNet Library
+# Contributing to PdfKit
 
-Thank you for your interest in contributing to Template DotNet Library! We welcome contributions from the community and
+Thank you for your interest in contributing to PdfKit! We welcome contributions from the community and
 appreciate your help in making this project better.
 
 ## Code of Conduct
@@ -18,7 +18,7 @@ If you find a bug, please create an issue on GitHub with the following informati
 - **Steps to Reproduce**: Detailed steps to reproduce the issue
 - **Expected Behavior**: What you expected to happen
 - **Actual Behavior**: What actually happened
-- **Environment**: Operating system, .NET version, Template DotNet Library version
+- **Environment**: Operating system, .NET version, PdfKit version
 - **Logs**: Any relevant error messages or logs
 
 ### Suggesting Features
@@ -58,7 +58,7 @@ We follow a standard GitHub workflow for contributions:
 
    ```bash
    git clone https://github.com/demaconsulting/PdfKit.git
-   cd TemplateDotNetLibrary
+   cd PdfKit
    ```
 
 2. Restore dependencies:
@@ -321,7 +321,7 @@ When creating a pull request, include:
 
 ## Requirements Management
 
-Template DotNet Library uses [DemaConsulting.ReqStream][reqstream] for requirements traceability:
+PdfKit uses [DemaConsulting.ReqStream][reqstream] for requirements traceability:
 
 - All requirements are defined in `requirements.yaml`
 - Each requirement should be linked to test cases
@@ -346,9 +346,9 @@ Releases are managed by project maintainers. The process includes:
 
 ## License
 
-By contributing to Template DotNet Library, you agree that your contributions will be licensed under the MIT License.
+By contributing to PdfKit, you agree that your contributions will be licensed under the MIT License.
 
-Thank you for contributing to Template DotNet Library!
+Thank you for contributing to PdfKit!
 
 [code-of-conduct]: https://github.com/demaconsulting/PdfKit/blob/main/CODE_OF_CONDUCT.md
 [dotnet-download]: https://dotnet.microsoft.com/download

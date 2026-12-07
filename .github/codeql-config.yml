@@ -1,7 +1,7 @@
 ---
-# CodeQL configuration for Template DotNet Library
+# CodeQL configuration for PdfKit
 #
 # Do not scope query filters by path: GitHub ignores file-level scoping, so such a filter disables
 # the query for the whole repository.
 
-name: "Template DotNet Library CodeQL Config"
+name: "PdfKit CodeQL Config"
