@@ -1,0 +1,112 @@
+---
+# Software System Requirements for PdfKitCore (the DemaConsulting.PdfKit.Core library)
+#
+# These requirements describe the externally visible behavior of the library
+# from the perspective of its consumers, without specifying implementation details.
+
+sections:
+  - title: Library API
+    requirements:
+      - id: PdfKitCore-Greeting
+        title: The library shall generate a greeting string when given a name.
+        tags: [system]
+        justification: |
+          Provides a simple demonstration of library functionality following
+          .NET library best practices for DEMA Consulting libraries until the PDF capabilities arrive.
+        children:
+          - PdfKitCore-Demo-Greeting
+        tests:
+          - PdfKitCore_SystemIntegration_DefaultConstruction_ReturnsExpectedGreeting
+          - PdfKitCore_SystemCustomization_CustomPrefix_ReturnsExpectedGreeting
+
+      - id: PdfKitCore-GreetingFormat
+        title: The library shall return a greeting string in the format "{prefix}, {name}!".
+        tags: [system]
+        justification: |
+          The format is the core observable contract of the library: callers depend on this
+          specific structure in documentation examples and integration code.
+        children:
+          - PdfKitCore-Demo-Greeting
+        tests:
+          - PdfKitCore_SystemIntegration_DefaultConstruction_ReturnsExpectedGreeting
+          - PdfKitCore_SystemCustomization_CustomPrefix_ReturnsExpectedGreeting
+
+      - id: PdfKitCore-DefaultPrefix
+        title: The library shall use "Hello" as the default greeting prefix.
+        tags: [system]
+        justification: |
+          Callers constructing the library without a prefix argument need a predictable default
+          greeting to rely on in documentation and examples.
+        children:
+          - PdfKitCore-Demo-DefaultPrefix
+        tests:
+          - PdfKitCore_SystemIntegration_DefaultConstruction_ReturnsExpectedGreeting
+
+      - id: PdfKitCore-CustomPrefix
+        title: The library shall support a customizable greeting prefix.
+        tags: [system]
+        justification: |
+          Consumers may need to produce greetings with a prefix other than the
+          default, so the library must allow the prefix to be specified at
+          construction time.
+        children:
+          - PdfKitCore-Demo-AcceptCustomPrefix
+          - PdfKitCore-Demo-Prefix
+        tests:
+          - PdfKitCore_SystemCustomization_CustomPrefix_ReturnsExpectedGreeting
+
+      - id: PdfKitCore-Prefix
+        title: The library shall expose the configured greeting prefix via a read-only property.
+        tags: [system]
+        justification: |
+          Callers may need to inspect the prefix configured at construction time without
+          re-specifying it or relying on the greeting output format to infer it.
+        children:
+          - PdfKitCore-Demo-Prefix
+        tests:
+          - PdfKitCore_SystemIntegration_CustomPrefix_ExposesPrefix
+
+      - id: PdfKitCore-ValidationNull-DemoMethod
+        title: The library shall reject a null name argument to DemoMethod with ArgumentNullException.
+        tags: [system]
+        justification: |
+          Passing null to DemoMethod is a programming error. Throwing ArgumentNullException
+          immediately surfaces the mistake to callers and prevents obscure failures deeper in
+          the call stack.
+        children:
+          - PdfKitCore-Demo-ValidationNull-DemoMethod
+        tests:
+          - PdfKitCore_SystemValidation_DemoMethodNullInput_ThrowsArgumentNullException
+
+      - id: PdfKitCore-ValidationNull-Constructor
+        title: The library shall reject a null prefix argument to the constructor with ArgumentNullException.
+        tags: [system]
+        justification: |
+          Passing null to the constructor is a programming error. Throwing ArgumentNullException
+          immediately surfaces the mistake and prevents invalid instances from being created.
+        children:
+          - PdfKitCore-Demo-ValidationNull-Constructor
+        tests:
+          - PdfKitCore_SystemValidation_ConstructorNullPrefix_ThrowsArgumentNullException
+
+      - id: PdfKitCore-ValidationEmpty-DemoMethod
+        title: The library shall reject an empty-string name argument to DemoMethod with ArgumentException.
+        tags: [system]
+        justification: |
+          Passing an empty string to DemoMethod is a programming error. Throwing ArgumentException
+          immediately surfaces the mistake and prevents malformed output such as "Hello, !".
+        children:
+          - PdfKitCore-Demo-ValidationEmpty-DemoMethod
+        tests:
+          - PdfKitCore_SystemValidation_DemoMethodEmptyInput_ThrowsArgumentException
+
+      - id: PdfKitCore-ValidationEmpty-Constructor
+        title: The library shall reject an empty-string prefix argument to the constructor with ArgumentException.
+        tags: [system]
+        justification: |
+          Passing an empty string to the constructor is a programming error. Throwing ArgumentException
+          immediately surfaces the mistake and prevents malformed output such as ", World!".
+        children:
+          - PdfKitCore-Demo-ValidationEmpty-Constructor
+        tests:
+          - PdfKitCore_SystemValidation_ConstructorEmptyPrefix_ThrowsArgumentException

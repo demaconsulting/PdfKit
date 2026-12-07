@@ -17,13 +17,15 @@ SysML2Tools is verified by two complementary layers of evidence. First, the CI p
 exercises the tool's built-in self-test suite against known-good and known-bad model fixtures
 and writes a TRX file consumed by `reqstream --enforce`.
 
-Second, `lint.ps1` runs `dotnet sysml2tools lint --strict-unresolved 'docs/sysml2/**/*.sysml'` against the actual
-Template DotNet Library model and fails the build on any syntax or reference error. The build-docs job runs
-`dotnet sysml2tools render` to produce one SVG file per declared view under `docs/design/generated/`. FileAssert then
-directly asserts that each declared view's SVG file exists and is well-formed XML with an `<svg>` root element
-(`SysML2Tools_SoftwareStructureViewSvg`, `SysML2Tools_TemplateDotNetLibraryViewSvg`, `SysML2Tools_ToolchainViewSvg`),
-before Pandoc compiles `docs/design/*.md`, which embed those SVG files by filename. A CI build failure at any of these
-steps is evidence that SysML2Tools did not produce the required model validation or diagrams against the real model.
+Second, `lint.ps1` runs `dotnet sysml2tools lint --strict-unresolved 'docs/sysml2/**/*.sysml'` against the actual PdfKit
+model and fails the build on any syntax or reference error. The build-docs job runs `dotnet sysml2tools render` to
+produce one SVG file per declared view under `docs/design/generated/`. FileAssert then directly asserts that each
+declared view's SVG file exists and is well-formed XML with an `<svg>` root element
+(`SysML2Tools_SoftwareStructureViewSvg`, `SysML2Tools_PdfKitCoreViewSvg`, `SysML2Tools_PdfKitToolViewSvg`,
+`SysML2Tools_CliViewSvg`, `SysML2Tools_SelfTestViewSvg`, `SysML2Tools_UtilitiesViewSvg`,
+`SysML2Tools_ToolchainViewSvg`), before Pandoc compiles `docs/design/*.md`, which embed those SVG files by filename. A
+CI build failure at any of these steps is evidence that SysML2Tools did not produce the required model validation or
+diagrams against the real model.
 
 ### Test Scenarios
 
@@ -35,7 +37,7 @@ and a known-bad model fixture as part of its built-in self-test suite.
 **Expected**: Exits 0 with no reported syntax or reference errors for the valid fixture, and
 correctly reports an error for the invalid fixture.
 
-**Requirement coverage**: `Template-OTS-SysML2Tools-Lint`.
+**Requirement coverage**: `PdfKit-OTS-SysML2Tools-Lint`.
 
 #### SysML2Tools_RenderSvgSelfTest
 
@@ -44,44 +46,89 @@ against a known-good model fixture as part of its built-in self-test suite.
 
 **Expected**: Exits 0 and produces a non-empty SVG file for the fixture's declared view.
 
-**Requirement coverage**: `Template-OTS-SysML2Tools-Render`.
+**Requirement coverage**: `PdfKit-OTS-SysML2Tools-Render`.
 
 #### SysML2Tools_SoftwareStructureViewSvg
 
-**Scenario**: The build-docs CI job runs `dotnet sysml2tools render` against the real Template
-DotNet Library model, then FileAssert checks the resulting file at
+**Scenario**: The build-docs CI job runs `dotnet sysml2tools render` against the real PdfKit
+model, then FileAssert checks the resulting file at
 `docs/design/generated/SoftwareStructureView.svg`.
 
 **Expected**: Exactly one file exists at that path, and it is well-formed XML with a root element
 named `svg`.
 
-**Requirement coverage**: `Template-OTS-SysML2Tools-Render`.
+**Requirement coverage**: `PdfKit-OTS-SysML2Tools-Render`.
 
-#### SysML2Tools_TemplateDotNetLibraryViewSvg
+#### SysML2Tools_PdfKitCoreViewSvg
 
-**Scenario**: The build-docs CI job runs `dotnet sysml2tools render` against the real Template
-DotNet Library model, then FileAssert checks the resulting file at
-`docs/design/generated/TemplateDotNetLibraryView.svg`.
+**Scenario**: The build-docs CI job runs `dotnet sysml2tools render` against the real PdfKit
+model, then FileAssert checks the resulting file at
+`docs/design/generated/PdfKitCoreView.svg`.
 
 **Expected**: Exactly one file exists at that path, and it is well-formed XML with a root element
 named `svg`.
 
-**Requirement coverage**: `Template-OTS-SysML2Tools-Render`.
+**Requirement coverage**: `PdfKit-OTS-SysML2Tools-Render`.
+
+#### SysML2Tools_PdfKitToolViewSvg
+
+**Scenario**: The build-docs CI job runs `dotnet sysml2tools render` against the real PdfKit
+model, then FileAssert checks the resulting file at
+`docs/design/generated/PdfKitToolView.svg`.
+
+**Expected**: Exactly one file exists at that path, and it is well-formed XML with a root element
+named `svg`.
+
+**Requirement coverage**: `PdfKit-OTS-SysML2Tools-Render`.
+
+#### SysML2Tools_CliViewSvg
+
+**Scenario**: The build-docs CI job runs `dotnet sysml2tools render` against the real PdfKit
+model, then FileAssert checks the resulting file at
+`docs/design/generated/CliView.svg`.
+
+**Expected**: Exactly one file exists at that path, and it is well-formed XML with a root element
+named `svg`.
+
+**Requirement coverage**: `PdfKit-OTS-SysML2Tools-Render`.
+
+#### SysML2Tools_SelfTestViewSvg
+
+**Scenario**: The build-docs CI job runs `dotnet sysml2tools render` against the real PdfKit
+model, then FileAssert checks the resulting file at
+`docs/design/generated/SelfTestView.svg`.
+
+**Expected**: Exactly one file exists at that path, and it is well-formed XML with a root element
+named `svg`.
+
+**Requirement coverage**: `PdfKit-OTS-SysML2Tools-Render`.
+
+#### SysML2Tools_UtilitiesViewSvg
+
+**Scenario**: The build-docs CI job runs `dotnet sysml2tools render` against the real PdfKit
+model, then FileAssert checks the resulting file at
+`docs/design/generated/UtilitiesView.svg`.
+
+**Expected**: Exactly one file exists at that path, and it is well-formed XML with a root element
+named `svg`.
+
+**Requirement coverage**: `PdfKit-OTS-SysML2Tools-Render`.
 
 #### SysML2Tools_ToolchainViewSvg
 
-**Scenario**: The build-docs CI job runs `dotnet sysml2tools render` against the real Template
-DotNet Library model, then FileAssert checks the resulting file at
+**Scenario**: The build-docs CI job runs `dotnet sysml2tools render` against the real PdfKit
+model, then FileAssert checks the resulting file at
 `docs/design/generated/ToolchainView.svg`.
 
 **Expected**: Exactly one file exists at that path, and it is well-formed XML with a root element
 named `svg`.
 
-**Requirement coverage**: `Template-OTS-SysML2Tools-Render`.
+**Requirement coverage**: `PdfKit-OTS-SysML2Tools-Render`.
 
 ### Requirements Coverage
 
-- **`Template-OTS-SysML2Tools-Lint`**: SysML2Tools_LintSelfTest
-- **`Template-OTS-SysML2Tools-Render`**: SysML2Tools_RenderSvgSelfTest,
-  SysML2Tools_SoftwareStructureViewSvg, SysML2Tools_TemplateDotNetLibraryViewSvg,
-  SysML2Tools_ToolchainViewSvg
+- **`PdfKit-OTS-SysML2Tools-Lint`**: SysML2Tools_LintSelfTest
+- **`PdfKit-OTS-SysML2Tools-Render`**: SysML2Tools_RenderSvgSelfTest,
+  SysML2Tools_SoftwareStructureViewSvg, SysML2Tools_PdfKitCoreViewSvg,
+  SysML2Tools_PdfKitToolViewSvg, SysML2Tools_CliViewSvg, SysML2Tools_SelfTestViewSvg,
+  SysML2Tools_UtilitiesViewSvg, SysML2Tools_ToolchainViewSvg

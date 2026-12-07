@@ -1,0 +1,30 @@
+---
+# DemaConsulting.TestResults OTS Software Requirements
+#
+# Requirements for the DemaConsulting.TestResults library, which writes the self-validation
+# results of the tool as TRX or JUnit XML files.
+
+sections:
+  - title: OTS Software Requirements
+    sections:
+      - title: TestResults Requirements
+        requirements:
+          - id: PdfKit-OTS-TestResults-Trx
+            title: TestResults shall serialize a collection of test results to TRX format.
+            justification: |
+              Self-validation results written with '--validate --results <file>.trx' are consumed by
+              ReqStream and Microsoft test tooling as evidence, so the serializer must produce a
+              valid TRX test run with the outcome of each test.
+            tags: [ots]
+            tests:
+              - TestResults_TrxSerializer_PassedAndFailedResults_WritesValidTrx
+
+          - id: PdfKit-OTS-TestResults-JUnit
+            title: TestResults shall serialize a collection of test results to JUnit XML format.
+            justification: |
+              Self-validation results written with '--validate --results <file>.xml' are consumed by
+              CI systems outside the Microsoft ecosystem, so the serializer must produce a valid
+              JUnit document with the outcome of each test.
+            tags: [ots]
+            tests:
+              - TestResults_JUnitSerializer_PassedAndFailedResults_WritesValidJUnit

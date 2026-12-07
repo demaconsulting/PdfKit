@@ -8,13 +8,15 @@ sections:
     sections:
       - title: xUnit Requirements
         requirements:
-          - id: Template-OTS-xUnit-Execute
+          - id: PdfKit-OTS-xUnit-Execute
             title: xUnit shall discover and execute unit tests.
             justification: |
               xUnit v3 (xunit.v3 and xunit.runner.visualstudio) is the unit-testing framework used
               by the project. It discovers and runs all test methods annotated with [Fact] or
-              [Theory]. Passing tests confirm the framework correctly identifies and executes each
-              test method.
+              [Theory] in the three test projects (DemaConsulting.PdfKit.Core.Tests,
+              DemaConsulting.PdfKit.Tool.Tests, and OtsSoftwareTests); the linked tests include
+              at least one from each project. Passing tests confirm the framework correctly
+              identifies and executes each test method.
             tags: [ots]
             tests:
               - Demo_DemoMethod_DefaultPrefix_ReturnsGreeting
@@ -26,7 +28,9 @@ sections:
               - Demo_DefaultPrefix_Read_IsHello
               - Demo_Prefix_WithCustomConstruction_ReturnsCustomPrefix
               - Demo_DefaultConstructor_WithNoArgs_SetsDefaultPrefix
-          - id: Template-OTS-xUnit-Report
+              - Context_Create_NoArguments_ReturnsDefaultContext
+              - TestResults_TrxSerializer_PassedAndFailedResults_WritesValidTrx
+          - id: PdfKit-OTS-xUnit-Report
             title: xUnit shall record test results in TRX output files.
             justification: |
               xUnit v3 with xunit.runner.visualstudio writes TRX result files that feed into
@@ -44,3 +48,5 @@ sections:
               - Demo_DefaultPrefix_Read_IsHello
               - Demo_Prefix_WithCustomConstruction_ReturnsCustomPrefix
               - Demo_DefaultConstructor_WithNoArgs_SetsDefaultPrefix
+              - Context_Create_NoArguments_ReturnsDefaultContext
+              - TestResults_TrxSerializer_PassedAndFailedResults_WritesValidTrx

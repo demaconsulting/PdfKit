@@ -1,22 +1,38 @@
 # OTS Integration Design
 
-This document describes the overall Off-The-Shelf (OTS) integration strategy for the Template
-DotNet Library repository.
+This document describes the overall Off-The-Shelf (OTS) integration strategy for the PdfKit
+repository.
 
 ## Overview
 
 OTS items fall into two categories:
 
-- **Runtime OTS items** are linked into the library and ship with it. The Template DotNet Library
-  has none: the `Demo` unit is implemented exclusively against the .NET Base Class Library, and its
-  package references (analyzers, SourceLink, SBOM generation, and Polyfill) are all private
-  build-time assets that do not flow to consumers.
-- **OTS tools** build, test, document, and check the library but never ship. Each one provides a
-  stage of the documentation, requirements-traceability, testing, linting, and quality-reporting
-  pipeline invoked by `build.ps1`, `lint.ps1`, `fix.ps1`, and the `.github/workflows/build.yaml` CI
-  workflow. They are the parts of the `Toolchain` in `docs/sysml2/model/tools.sysml`:
+- **Runtime OTS items** are linked into a shipped package. PdfKitCore has none: the `Demo` unit is
+  implemented exclusively against the .NET Base Class Library, and its package references
+  (analyzers, SourceLink, and SBOM generation) are all private build-time assets that do not flow to
+  consumers. PdfKitTool ships the runtime OTS items listed below; its other package references
+  (analyzers, SourceLink, SBOM generation, and Polyfill) are private build-time assets.
+- **OTS tools** build, test, document, and check the library and the tool but never ship. Each one
+  provides a stage of the documentation, requirements-traceability, testing, linting, and
+  quality-reporting pipeline invoked by `build.ps1`, `lint.ps1`, `fix.ps1`, and the
+  `.github/workflows/build.yaml` CI workflow. They are the parts of the `Toolchain` in
+  `docs/sysml2/model/tools.sysml`:
 
 ![OTS Tools](ToolchainView.svg)
+
+## Runtime OTS Items
+
+Runtime OTS items are linked into the `pdfkit` tool and ship with it. They are parts of the
+PdfKitTool system in `docs/sysml2/model/ots.sysml`, and each unit that uses one declares a
+dependency on it:
+
+| Runtime OTS Item | Purpose |
+| --- | --- |
+| HelpCards | Built-in help library, used by `HelpCommand` (see *help-cards.md*) |
+| TestResults | Test-results serialization library, used by `Validation` (see *test-results.md*) |
+
+Each item's requirements and verification evidence are recorded in `docs/reqstream/ots/{ots-name}.yaml`
+and `docs/verification/ots/{ots-name}.md` respectively.
 
 ## OTS Tools
 

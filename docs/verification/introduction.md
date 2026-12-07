@@ -1,15 +1,15 @@
 # Introduction
 
-This document provides the verification design for the Template DotNet Library, a .NET library
-demonstrating best practices for DEMA Consulting DotNet Libraries.
+This document provides the verification design for PdfKit, the DEMA Consulting .NET library for
+reading, writing, and signing PDF files, and its companion `pdfkit` command-line tool.
 
 ## Purpose
 
 The purpose of this document is to serve as the verification design entry point and document how
-requirements will be tested across all software items in the Template DotNet Library system. This
-documentation enables formal review by mapping every requirement to named test scenarios, supports
-compliance auditing by providing clear traceability from requirements through verification design
-to tests, and ensures test completeness can be assessed without reading implementation code.
+requirements will be tested across all software items in the PdfKit systems. This documentation
+enables formal review by mapping every requirement to named test scenarios, supports compliance
+auditing by providing clear traceability from requirements through verification design to tests,
+and ensures test completeness can be assessed without reading implementation code.
 
 This document is intended for:
 
@@ -20,18 +20,30 @@ This document is intended for:
 
 ## Scope
 
-This document covers the verification design for the Template DotNet Library system and its
-constituent software items, specifically:
+This document covers the verification design for the two PdfKit systems and their constituent
+software items. The repository is at its scaffold stage: the PDF capabilities are planned and not
+yet verified.
 
-- **TemplateDotNetLibrary (System)** — The complete .NET library template system
-- **Demo (Unit)** — Demonstration greeting class providing example functionality
+- **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
+  - **Demo (Unit)** — temporary placeholder greeting class that demonstrates the library patterns
+- **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
+  - **Program (Unit)** — entry point and execution orchestrator
+  - **Cli (Subsystem)** — command-line interface
+    - **Context (Unit)** — command-line argument parser and I/O owner
+    - **HelpCommand (Unit)** — built-in help command
+  - **SelfTest (Subsystem)** — self-validation framework
+    - **Validation (Unit)** — self-validation test runner
+  - **Utilities (Subsystem)** — shared utilities
+    - **PathHelpers (Unit)** — safe path combination and output-folder creation
 
-The following OTS items are also covered. All of them are OTS tools that build, test, and
-document the library but never ship with it (the library has no runtime OTS items):
+The following OTS items are also covered. HelpCards and TestResults are runtime OTS items that ship
+with the `pdfkit` tool; all the others are OTS tools that build, test, and document the library and
+the tool but never ship (PdfKitCore has no runtime OTS items):
 
 - **BuildMark** — build-notes documentation tool
 - **CanvasNet** — Pandoc-filter diagram rendering tool
 - **FileAssert** — document assertion tool
+- **HelpCards** — built-in help library (runtime, PdfKitTool)
 - **LintMark** — Markdown lint and auto-fix tool
 - **Pandoc** — Markdown-to-HTML conversion tool
 - **ReqStream** — requirements traceability tool
@@ -40,6 +52,7 @@ document the library but never ship with it (the library has no runtime OTS item
 - **SonarMark** — SonarCloud quality report tool
 - **SonarScanner** — SonarCloud analysis submission tool
 - **SysML2Tools** — architecture model lint and diagram rendering tool
+- **TestResults** — test-results serialization library (runtime, PdfKitTool)
 - **TextLint** — spell-checking tool
 - **VersionMark** — tool-version documentation tool
 - **WeasyPrint** — HTML-to-PDF conversion tool
@@ -48,8 +61,7 @@ document the library but never ship with it (the library has no runtime OTS item
 
 This verification documentation covers the same software items as the design documentation.
 
-Version applicability: This verification design applies to all versions of the Template DotNet
-Library.
+Version applicability: This verification design applies to all versions of PdfKit.
 
 The following topics are explicitly excluded from this verification documentation:
 
@@ -61,11 +73,18 @@ The following topics are explicitly excluded from this verification documentatio
 Each software item covered by this document has corresponding artifacts in parallel directory
 trees. In-house items have artifacts in these parallel locations:
 
-- Requirements: `docs/reqstream/{system}/.../{item}.yaml` (kebab-case)
+- Requirements: `docs/reqstream/{system}/.../{item}.yaml` (kebab-case, `pdfkit-core` or `pdfkit-tool`)
 - Design docs: `docs/design/{system}/.../{item}.md` (kebab-case)
 - Verification design: `docs/verification/{system}/.../{item}.md` (kebab-case)
-- Source code: `src/{System}/.../{Item}.cs` (PascalCase for C#)
-- Tests: `test/{System}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
+- Source code: `src/DemaConsulting.PdfKit.{Core|Tool}/.../{Item}.cs` (PascalCase for C#)
+- Tests: `test/DemaConsulting.PdfKit.{Core|Tool}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
+
+Runtime OTS items have parallel artifacts in:
+
+- Requirements: `docs/reqstream/ots/{ots-name}.yaml` (kebab-case)
+- Verification: `docs/verification/ots/{ots-name}.md` (kebab-case)
+- Integration tests: `test/OtsSoftwareTests/{OtsName}Tests.cs` (PascalCase for C#)
+- SysML2 model: `docs/sysml2/model/ots.sysml`
 
 OTS tools have parallel artifacts in:
 
@@ -77,6 +96,6 @@ Review-sets: defined in `.reviewmark.yaml`
 
 ## References
 
-- Template DotNet Library User Guide — the compiled User Guide document for this repository.
-- Template DotNet Library Repository — the TemplateDotNetLibrary source repository hosted on
-  GitHub.
+- PdfKit User Guide — the compiled User Guide document for this repository.
+- PdfKit Repository (<https://github.com/demaconsulting/PdfKit>) — the PdfKit source repository
+  hosted on GitHub.

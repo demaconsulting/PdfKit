@@ -1,0 +1,233 @@
+---
+# PdfKitTool System-Level Requirements
+#
+# PURPOSE:
+# - Define system-level requirements describing what end-users need the tool to provide
+# - These requirements capture the externally visible behavior of the complete system
+# - System requirements are validated through integration tests that exercise the
+#   published dotnet DLL end-to-end
+
+sections:
+  - title: PdfKitTool Requirements
+    requirements:
+      - id: PdfKitTool-Version
+        title: The tool shall display version information when the version flag is provided.
+        tags: [system]
+        justification: |
+          Users need to quickly identify the version of the tool they are using for
+          troubleshooting and compatibility verification. The version display must
+          work from a standard dotnet invocation without additional configuration.
+        children:
+          - PdfKitTool-Program-Version
+          - PdfKitTool-Cli-Version
+        tests:
+          - PdfKitTool_VersionFlag_Provided_OutputsVersion
+
+      - id: PdfKitTool-Help
+        title: The tool shall display usage information when the help flag is provided.
+        tags: [system]
+        justification: |
+          Users need access to command-line usage documentation without requiring
+          external resources. Help output must be accessible from a standard dotnet
+          invocation and must list the available options so that users can self-serve.
+        children:
+          - PdfKitTool-Program-Help
+          - PdfKitTool-Cli-Help
+        tests:
+          - PdfKitTool_HelpFlag_Provided_OutputsUsageInformation
+
+      - id: PdfKitTool-HelpTopics
+        title: The tool shall list its help topics when run with the `help` command.
+        tags: [system]
+        justification: |
+          Users and AI agents that have only the installed tool must be able to learn how to
+          use it from the tool itself. The short `--help` usage text points to the topic list,
+          and each topic explains a task with worked examples.
+        children:
+          - PdfKitTool-Program-HelpCommand
+          - PdfKitTool-Program-HelpFooter
+          - PdfKitTool-Cli-HelpTopics
+        tests:
+          - PdfKitTool_HelpTopics_HelpVerb_ListsTopics
+
+      - id: PdfKitTool-HelpUnknownTopic
+        title: The tool shall exit with code 2 when the `help` command names an unknown topic.
+        tags: [system]
+        justification: |
+          Scripts and AI agents must be able to tell a mistyped topic from a successful answer,
+          and from the exit code 1 of a failed tool run.
+        children:
+          - PdfKitTool-Program-HelpCommand
+        tests:
+          - PdfKitTool_HelpTopics_UnknownTopic_ReturnsUsageError
+
+      - id: PdfKitTool-HelpExamples
+        title: The tool shall provide help examples that give the result each example states when run.
+        tags: [system]
+        justification: |
+          A worked example in the help is only useful when it works. Running every command
+          example against the built tool, and comparing the exit code and output with what
+          the example states, keeps the help in step with the tool.
+        children:
+          - PdfKit-OTS-HelpCards-Testing
+        tests:
+          - PdfKitTool_HelpExamples_AllCommandExamples_GiveStatedResults
+
+      - id: PdfKitTool-Validate
+        title: The tool shall execute self-validation tests when the validate flag is provided.
+        tags: [system]
+        justification: |
+          Regulated environments require tool qualification evidence to demonstrate
+          that the tool functions correctly in its deployment environment before it
+          is used to generate compliance artifacts. The validation mode exercises
+          core behaviors and produces a structured test result file, providing the
+          qualification evidence required by quality management systems.
+        children:
+          - PdfKitTool-Program-Validate
+          - PdfKitTool-Cli-Validate
+          - PdfKitTool-SelfTest-Qualification
+        tests:
+          - PdfKitTool_ValidateFlag_Provided_RunsValidation
+
+      - id: PdfKitTool-Silent
+        title: The tool shall suppress console output when the silent flag is provided.
+        tags: [system]
+        justification: |
+          Enables automated scripts and CI/CD pipelines to run the tool without
+          cluttering output logs when only the exit code is needed.
+        children:
+          - PdfKitTool-Cli-Silent
+        tests:
+          - PdfKitTool_SilentFlag_Provided_SuppressesOutput
+
+      - id: PdfKitTool-Log
+        title: The tool shall write output to a log file when the log flag is provided.
+        tags: [system]
+        justification: |
+          Provides persistent logging for debugging and compliance audit trails.
+          Log files enable post-run inspection of tool output without requiring
+          console capture.
+        children:
+          - PdfKitTool-Cli-Log
+        tests:
+          - PdfKitTool_LogFlag_Provided_WritesOutputToFile
+
+      - id: PdfKitTool-ErrorHandling
+        title: The tool shall return a non-zero exit code for unrecognized arguments.
+        tags: [system]
+        justification: |
+          A non-zero exit code enables CI/CD pipelines to detect and
+          surface misconfiguration failures automatically.
+        children:
+          - PdfKitTool-Program-ExitCode
+          - PdfKitTool-Cli-ExitCode
+        tests:
+          - PdfKitTool_UnknownArgument_Provided_ReturnsError
+
+      - id: PdfKitTool-ErrorMessage
+        title: The tool shall report an error message for unrecognized arguments.
+        tags: [system]
+        justification: |
+          Clear feedback for unrecognized arguments helps users quickly correct
+          mistakes and prevents silent misconfiguration.
+        children:
+          - PdfKitTool-Cli-InvalidArgs
+          - PdfKitTool-Cli-ErrorOutput
+        tests:
+          - PdfKitTool_UnknownArgument_Provided_ReturnsError
+          - PdfKitTool_LogFlag_FollowedByOption_ReportsMissingValue
+
+      - id: PdfKitTool-ErrorReporting
+        title: >-
+          The tool shall report an expected failure, such as an invalid argument or a file that
+          cannot be written, as an `Error:` message with exit code 1 instead of crashing.
+        tags: [system]
+        justification: |
+          A one-line message that names the problem lets users correct their input, and exit
+          code 1 lets CI/CD pipelines detect the failure. A stack trace or a runtime crash code
+          hides the cause and looks like a defect in the tool.
+        children:
+          - PdfKitTool-Program-ExpectedErrors
+        tests:
+          - PdfKitTool_LogFlag_FollowedByOption_ReportsMissingValue
+          - PdfKitTool_LogFlag_FolderCannotBeCreated_ReportsError
+
+      - id: PdfKitTool-OutputFolder
+        title: >-
+          The tool shall create the missing folder of a log or results file before writing it, and
+          report an error with exit code 1 when the folder cannot be created.
+        tags: [system]
+        justification: |
+          Users and CI pipelines commonly direct output into a folder that a later step collects,
+          such as `artifacts/logs/`. Creating the folder is the conventional behavior of
+          command-line tools; failing with an unhandled exception would lose the run's evidence.
+        children:
+          - PdfKitTool-Utilities-OutputFolder
+        tests:
+          - PdfKitTool_OutputFiles_MissingFolder_CreatesFolders
+          - PdfKitTool_LogFlag_FolderCannotBeCreated_ReportsError
+          - PdfKitTool_ResultsFlag_FolderCannotBeCreated_ReportsError
+
+      - id: PdfKitTool-Results
+        title: >-
+          The tool shall write self-validation results to a standard test result
+          file when the `--results` flag is provided.
+        tags: [system]
+        justification: |
+          Enables integration with CI/CD systems that expect standard test result formats.
+          TRX format is compatible with MSTest; JUnit XML is compatible with many CI tools.
+        children:
+          - PdfKitTool-Cli-Results
+          - PdfKitTool-SelfTest-ResultsOutput
+        tests:
+          - PdfKitTool_ValidateWithTrxResults_Requested_GeneratesTrxFile
+          - PdfKitTool_ValidateWithXmlResults_Requested_GeneratesJUnitFile
+
+      - id: PdfKitTool-Depth
+        title: The tool shall adjust the heading depth of validation output when the `--depth` flag is provided.
+        tags: [system]
+        justification: |
+          Enables validation output to be embedded within larger markdown documents at
+          the appropriate heading level, supporting documentation workflows that combine
+          multiple reports.
+        children:
+          - PdfKitTool-Cli-Depth
+        tests:
+          - PdfKitTool_ValidateFlag_Provided_RunsValidation
+          - PdfKitTool_ValidateWithDepth_DepthThree_OutputsCorrectHeadingLevel
+
+      - id: PdfKitTool-ValidateFailure
+        title: The tool shall return a non-zero exit code when the results file cannot be written.
+        tags: [system]
+        justification: |
+          A non-zero exit code on results-write failure enables CI/CD pipelines to detect
+          and surface output errors automatically, preventing silent loss of validation
+          evidence in compliance-critical workflows.
+        children:
+          - PdfKitTool-SelfTest-InvalidExtension
+        tests:
+          - PdfKitTool_ValidateWithBadExtension_ExtensionInvalid_ReturnsNonZero
+
+      - id: PdfKitTool-DefaultBehavior
+        title: The tool shall display a banner then run the default tool logic when invoked without any action flags.
+        tags: [system]
+        justification: |
+          When a user invokes the tool without any recognized action flag, the tool shall
+          display a banner identifying itself and run its primary logic so that the
+          invocation is never silently empty.
+        children:
+          - PdfKitTool-Cli-ArgumentParsing
+          - PdfKitTool-Cli-OutputChannels
+        tests:
+          - PdfKitTool_NoArguments_Invoked_DisplaysBanner
+
+      - id: PdfKitTool-ResultAlias
+        title: The tool shall accept `--result` as a legacy alias for `--results`.
+        tags: [system]
+        justification: |
+          Backward compatibility with scripts that use the earlier `--result` spelling
+          prevents breakage when upgrading to newer tool versions.
+        children:
+          - PdfKitTool-Cli-ResultAlias
+        tests:
+          - PdfKitTool_ResultAlias_LegacyFlag_WritesResultsFile

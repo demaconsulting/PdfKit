@@ -1,11 +1,12 @@
 ---
-title: Template DotNet Library Requirements
-subtitle: Requirements Specification for the Template DotNet Library
+title: PdfKit Requirements
+subtitle: Requirements Specification for PdfKit
 author: DEMA Consulting
-description: Requirements Specification for the Template DotNet Library
+description: Requirements Specification for PdfKit
 lang: en-US
 keywords:
-  - Template DotNet Library
+  - PdfKit
+  - PDF
   - Requirements
   - Specification
   - .NET

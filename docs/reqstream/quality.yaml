@@ -1,8 +1,8 @@
 ---
-# Quality/process requirements grouping TemplateDotNetLibrary's use of off-the-shelf
+# Quality/process requirements grouping PdfKit's use of off-the-shelf
 # (OTS) process tooling. These requirements exist so that OTS-derived requirements
 # (which describe capabilities the repository's build/quality pipeline relies on
-# from third-party tools, not user-visible library functionality) are not reported
+# from third-party tools, not user-visible library or tool functionality) are not reported
 # as orphans by `dotnet reqstream --requirements requirements.yaml --enforce`.
 sections:
   - title: Quality Requirements
@@ -14,10 +14,10 @@ sections:
           Automated testing depends on xUnit's test execution and reporting
           capabilities. This grouping requirement links the xUnit OTS requirements
           to the quality root so they participate in orphan detection without being
-          falsely reported as disconnected from library functionality.
+          falsely reported as disconnected from library or tool functionality.
         children:
-          - Template-OTS-xUnit-Execute
-          - Template-OTS-xUnit-Report
+          - PdfKit-OTS-xUnit-Execute
+          - PdfKit-OTS-xUnit-Report
 
       - id: Quality-BuildIntegrity
         title: >-
@@ -29,11 +29,11 @@ sections:
           VersionMark's version-tracking capabilities. This grouping requirement
           links those OTS requirements to the quality root so they participate in
           orphan detection without being falsely reported as disconnected from
-          library functionality.
+          library or tool functionality.
         children:
-          - Template-OTS-BuildMark
-          - Template-OTS-VersionMark
-          - Template-OTS-VersionMark-Lint
+          - PdfKit-OTS-BuildMark
+          - PdfKit-OTS-VersionMark
+          - PdfKit-OTS-VersionMark-Lint
 
       - id: Quality-StaticAnalysis
         title: >-
@@ -45,13 +45,13 @@ sections:
           SonarScanner's SonarCloud analysis submission, and SonarMark's SonarCloud
           quality reporting. This grouping requirement links those
           OTS requirements to the quality root so they participate in orphan
-          detection without being falsely reported as disconnected from library
+          detection without being falsely reported as disconnected from library or tool
           functionality.
         children:
-          - Template-OTS-SarifMark
-          - Template-OTS-SarifMark-Enforcement
-          - Template-OTS-SonarMark
-          - Template-OTS-SonarScanner-Analysis
+          - PdfKit-OTS-SarifMark
+          - PdfKit-OTS-SarifMark-Enforcement
+          - PdfKit-OTS-SonarMark
+          - PdfKit-OTS-SonarScanner-Analysis
 
       - id: Quality-PeerReview
         title: The repository shall rely on ReviewMark to enforce peer-review tracking and reporting.
@@ -61,14 +61,14 @@ sections:
           elaboration, linting, and directory-override capabilities. This grouping
           requirement links those OTS requirements to the quality root so they
           participate in orphan detection without being falsely reported as
-          disconnected from library functionality.
+          disconnected from library or tool functionality.
         children:
-          - Template-OTS-ReviewMark
-          - Template-OTS-ReviewMark-IndexScan
-          - Template-OTS-ReviewMark-Enforce
-          - Template-OTS-ReviewMark-Elaborate
-          - Template-OTS-ReviewMark-Lint
-          - Template-OTS-ReviewMark-DirectoryOverride
+          - PdfKit-OTS-ReviewMark
+          - PdfKit-OTS-ReviewMark-IndexScan
+          - PdfKit-OTS-ReviewMark-Enforce
+          - PdfKit-OTS-ReviewMark-Elaborate
+          - PdfKit-OTS-ReviewMark-Lint
+          - PdfKit-OTS-ReviewMark-DirectoryOverride
 
       - id: Quality-DocumentationGeneration
         title: >-
@@ -80,11 +80,11 @@ sections:
           WeasyPrint's PDF rendering, and CanvasNet's Pandoc-filter diagram rendering.
           This grouping requirement links those OTS requirements to the quality root
           so they participate in orphan detection without being falsely reported as
-          disconnected from library functionality.
+          disconnected from library or tool functionality.
         children:
-          - Template-OTS-Pandoc
-          - Template-OTS-WeasyPrint
-          - Template-OTS-CanvasNet-PandocFilter
+          - PdfKit-OTS-Pandoc
+          - PdfKit-OTS-WeasyPrint
+          - PdfKit-OTS-CanvasNet-PandocFilter
 
       - id: Quality-RequirementsTraceability
         title: >-
@@ -96,11 +96,11 @@ sections:
           capabilities, and generated-document verification depends on FileAssert.
           This grouping requirement links those OTS requirements to the quality
           root so they participate in orphan detection without being falsely
-          reported as disconnected from library functionality.
+          reported as disconnected from library or tool functionality.
         children:
-          - Template-OTS-ReqStream
-          - Template-OTS-ReqStream-Lint
-          - Template-OTS-FileAssert
+          - PdfKit-OTS-ReqStream
+          - PdfKit-OTS-ReqStream-Lint
+          - PdfKit-OTS-FileAssert
 
       - id: Quality-SoftwareStructureModeling
         title: The repository shall rely on SysML2Tools to lint and render software-structure models.
@@ -109,11 +109,11 @@ sections:
           Software-structure documentation depends on SysML2Tools' model-linting
           and diagram-rendering capabilities. This grouping requirement links those
           OTS requirements to the quality root so they participate in orphan
-          detection without being falsely reported as disconnected from library
+          detection without being falsely reported as disconnected from library or tool
           functionality.
         children:
-          - Template-OTS-SysML2Tools-Lint
-          - Template-OTS-SysML2Tools-Render
+          - PdfKit-OTS-SysML2Tools-Lint
+          - PdfKit-OTS-SysML2Tools-Render
 
       - id: Quality-Linting
         title: >-
@@ -126,10 +126,10 @@ sections:
           maintainers and reviewers. This grouping requirement links the lint and
           auto-fix tools' OTS requirements to the quality root so they participate
           in orphan detection without being falsely reported as disconnected from
-          library functionality.
+          library or tool functionality.
         children:
-          - Template-OTS-YamlLint-Lint
-          - Template-OTS-YamlLint-Fix
-          - Template-OTS-LintMark-Lint
-          - Template-OTS-LintMark-Fix
-          - Template-OTS-TextLint-SpellCheck
+          - PdfKit-OTS-YamlLint-Lint
+          - PdfKit-OTS-YamlLint-Fix
+          - PdfKit-OTS-LintMark-Lint
+          - PdfKit-OTS-LintMark-Fix
+          - PdfKit-OTS-TextLint-SpellCheck

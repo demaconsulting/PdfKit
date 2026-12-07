@@ -2,16 +2,39 @@
 // Per SysML2Tools syntax, 'expose' is only valid inside a named 'view' usage
 // (not a 'view def' definition), and it - not 'render' - is what scopes the
 // rendered diagram content.
-package TemplateDotNetLibraryDesignViews {
+package PdfKitDesignViews {
     private import StandardViewDefinitions::*;
-    private import TemplateDotNetLibrary::*;
+    private import PdfKitCore::*;
+    private import PdfKitTool::*;
 
+    // Two systems, so the overview exposes each system's part def: every system draws as a
+    // frame with its direct subsystem and unit usages nested inside. Documentation and comments
+    // are filtered out so the overview stays readable.
     view SoftwareStructureView : InterconnectionView {
-        expose TemplateDotNetLibrary::TemplateDotNetLibrarySystem;
+        expose PdfKitCore::PdfKitCoreSystem;
+        expose PdfKitTool::PdfKitToolSystem;
+        filter not (@SysML::Documentation);
+        filter not (@SysML::Comment);
     }
 
-    view TemplateDotNetLibraryView {
-        expose TemplateDotNetLibrarySystem;
+    view PdfKitCoreView {
+        expose PdfKitCoreSystem;
+    }
+
+    view PdfKitToolView {
+        expose PdfKitToolSystem;
+    }
+
+    view CliView {
+        expose CliSubsystem;
+    }
+
+    view SelfTestView {
+        expose SelfTestSubsystem;
+    }
+
+    view UtilitiesView {
+        expose UtilitiesSubsystem;
     }
 
     view ToolchainView : InterconnectionView {

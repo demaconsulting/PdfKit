@@ -1,6 +1,6 @@
-# Contributing to Template DotNet Library
+# Contributing to PdfKit
 
-Thank you for your interest in contributing to Template DotNet Library! We welcome contributions from the community and
+Thank you for your interest in contributing to PdfKit! We welcome contributions from the community and
 appreciate your help in making this project better.
 
 ## Code of Conduct
@@ -18,7 +18,7 @@ If you find a bug, please create an issue on GitHub with the following informati
 - **Steps to Reproduce**: Detailed steps to reproduce the issue
 - **Expected Behavior**: What you expected to happen
 - **Actual Behavior**: What actually happened
-- **Environment**: Operating system, .NET version, Template DotNet Library version
+- **Environment**: Operating system, .NET version, PdfKit version
 - **Logs**: Any relevant error messages or logs
 
 ### Suggesting Features
@@ -49,7 +49,6 @@ We follow a standard GitHub workflow for contributions:
 
 - [.NET SDK][dotnet-download] 11.0 (required to build every target framework)
 - .NET 8.0, 9.0, and 10.0 runtimes (or SDKs) to run the tests on every .NET target
-- .NET Framework 4.8.1 Developer Pack on Windows to build and run the `net481` tests
 - Git
 - A code editor (Visual Studio, VS Code, or Rider recommended)
 
@@ -58,8 +57,8 @@ We follow a standard GitHub workflow for contributions:
 1. Clone the repository:
 
    ```bash
-   git clone https://github.com/demaconsulting/TemplateDotNetLibrary.git
-   cd TemplateDotNetLibrary
+   git clone https://github.com/demaconsulting/PdfKit.git
+   cd PdfKit
    ```
 
 2. Restore dependencies:
@@ -128,7 +127,7 @@ Note the spaces after `///` for proper indentation in summary blocks.
 
 ### Test Framework
 
-We use MSTest v4 for unit and integration tests.
+We use xUnit v3 for unit and integration tests, running on Microsoft.Testing.Platform (selected in `global.json`).
 
 ### Test Naming Convention
 
@@ -143,10 +142,12 @@ Examples:
 ### Writing Tests
 
 - Write tests that are clear and focused
-- Use modern MSTest v4 assertions:
-  - `Assert.HasCount(expectedCount, collection)`
-  - `Assert.IsEmpty(collection)`
-  - `Assert.DoesNotContain(item, collection)`
+- Mark tests with `[Fact]` (or `[Theory]` with `[InlineData]` for data-driven tests)
+- Use xUnit v3 assertions:
+  - `Assert.Equal(expected, actual)`
+  - `Assert.Single(collection)` and `Assert.Empty(collection)`
+  - `Assert.Contains(item, collection)` and `Assert.DoesNotContain(item, collection)`
+  - `Assert.Throws<TException>(() => ...)`
 - Always clean up resources (use `try/finally` for console redirection)
 - Link tests to requirements in `requirements.yaml` when applicable
 
@@ -159,10 +160,18 @@ Examples:
 dotnet test --configuration Release
 
 # Run specific unit test
-dotnet test --filter "FullyQualifiedName~YourTestName"
+dotnet test --configuration Release --filter-method "*YourTestName"
 
 # Run with coverage
-dotnet test --collect "XPlat Code Coverage"
+dotnet test --configuration Release --coverlet --coverlet-output-format opencover
+```
+
+#### Self-Validation Tests
+
+```bash
+# Run self-validation tests
+dotnet run --project src/DemaConsulting.PdfKit.Tool \
+  --configuration Release --framework net10.0 --no-build -- --validate
 ```
 
 ## Documentation
@@ -189,6 +198,48 @@ spell-checking failure. Doing so defeats the purpose of spell-checking and reduc
 - If TextLint flags a word that is a **genuine technical term** (tool name, project identifier, etc.) and is spelled
   correctly, raise a **proposal** (e.g. comment in a pull request) explaining why the word should be added. The
   proposal must be reviewed and approved before the word is added to the list.
+
+### Help Cards
+
+The built-in help (`pdfkit help`) is served from Markdown help cards in
+`src/DemaConsulting.PdfKit.Tool/Help/`, which the DemaConsulting.HelpCards package embeds in the tool
+assembly. `Cli/HelpCommand.cs` is the only code that uses the package.
+
+- **One file per topic.** The path below `Help/`, without `.md`, is the card id. `_source.md` names the source
+  (`name:`) and sets `schema: 2`.
+- **Front matter.** Every card has a `title`, a `summary` (at most 80 characters for a topic, 100 otherwise), and
+  exactly one purpose tag: `tutorial`, `reference`, or `troubleshooting`. Add `aliases` for topic names that users
+  commonly guess, such as `examples`, so `help <name>` finds the card.
+- **New topics.** Add the id of every new top-level card to `HelpCommand.RootCardIds`, the one list of topics; a
+  missing or extra topic fails the tests.
+- **Examples.** Give every task a runnable `command` example, one command per example: no pipes, redirection, or
+  `&&`. Wrap `content` in single quotes and use double quotes inside the command, which bash, PowerShell, and cmd
+  read alike. State the result when it matters with `exit:` (default 0) and `expect:`, a short fragment that must
+  appear somewhere in the console output; `expect` cannot check a file that the command writes. Keep each
+  `description` to one short line.
+- **Getting started.** Say how to install the tool for CI: the .NET version it needs (from `TargetFrameworks`), a
+  local tool manifest, and the global install as the alternative. The CI example must be a complete GitHub Actions
+  steps snippet (`language: yaml`) with `actions/setup-dotnet` for that .NET version, `dotnet tool restore`, and a
+  `dotnet <command>` step that runs the tool's main function; prose alone is not enough. Mark the install and CI
+  examples as `snippet` examples so that the example runner does not run them.
+- **Input files.** Show complete files only for formats that users author, and describe formats that the tool
+  produces (TRX, JUnit) in prose. When an example reads a file that users do not author (for example a SARIF file
+  from an analyzer), keep it in the test project under `TestData/HelpExamples/`, copy it to the test output with
+  `<None Update=…>` (not a second `Include`), and copy it into `invocation.WorkingDirectory` in the example-runner
+  test before running the tool. `save-as` cannot write dotfiles or `.md` names (HelpCards 0.1.0): stage
+  such files from `TestData` or use `.markdown`. Check that `.gitignore` does not hide staged files. Generate binary
+  inputs in the test or link them from `src`. Examples that need a network, a server, or credentials are
+  `kind: snippet` with `save-as`.
+- **Width.** A printed card may not be wider than 120 characters. Links print as full commands (`[[#name]]` as
+  about 50 characters) and `{{version}}` of a development build as about 46, so keep body lines near 75 characters
+  with at most one link each, and avoid one-word wrapped lines.
+- **Text.** Cards are linted and spell-checked like any Markdown file: no body line starting with `#`, no wide
+  tables, and every fenced block names its language.
+
+Run `pwsh ./build.ps1 -Changed -Property Version=0.0.0-run.123` after changing a card, so the tool is stamped with a
+CI-style version. The `HelpCommand` unit tests validate every card, with
+warnings treated as errors, and check its printed width; an integration test runs every command example against
+the built tool and compares the result with the card.
 
 ## Quality Checks
 
@@ -228,7 +279,8 @@ pwsh ./lint.ps1 -All
 
 ### 3. Code Coverage
 
-Maintain or improve code coverage. Use the `--collect "XPlat Code Coverage"` option when running tests.
+Maintain or improve code coverage. Use the `--coverlet` option (provided by the `coverlet.MTP` extension) when running
+tests.
 
 ## Commit Messages
 
@@ -272,7 +324,7 @@ When creating a pull request, include:
 
 ## Requirements Management
 
-Template DotNet Library uses [DemaConsulting.ReqStream][reqstream] for requirements traceability:
+PdfKit uses [DemaConsulting.ReqStream][reqstream] for requirements traceability:
 
 - All requirements are defined in `requirements.yaml`
 - Each requirement should be linked to test cases
@@ -297,14 +349,14 @@ Releases are managed by project maintainers. The process includes:
 
 ## License
 
-By contributing to Template DotNet Library, you agree that your contributions will be licensed under the MIT License.
+By contributing to PdfKit, you agree that your contributions will be licensed under the MIT License.
 
-Thank you for contributing to Template DotNet Library!
+Thank you for contributing to PdfKit!
 
-[code-of-conduct]: https://github.com/demaconsulting/TemplateDotNetLibrary/blob/main/CODE_OF_CONDUCT.md
+[code-of-conduct]: https://github.com/demaconsulting/PdfKit/blob/main/CODE_OF_CONDUCT.md
 [dotnet-download]: https://dotnet.microsoft.com/download
 [csharp-conventions]: https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/coding-conventions
 [reqstream]: https://github.com/demaconsulting/ReqStream
-[discussions]: https://github.com/demaconsulting/TemplateDotNetLibrary/discussions
-[issues]: https://github.com/demaconsulting/TemplateDotNetLibrary/issues
-[security]: https://github.com/demaconsulting/TemplateDotNetLibrary/blob/main/SECURITY.md
+[discussions]: https://github.com/demaconsulting/PdfKit/discussions
+[issues]: https://github.com/demaconsulting/PdfKit/issues
+[security]: https://github.com/demaconsulting/PdfKit/blob/main/SECURITY.md

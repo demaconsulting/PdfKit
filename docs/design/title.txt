@@ -1,11 +1,12 @@
 ---
-title: Template DotNet Library Software Design Document
-subtitle: A .NET Reference Implementation for Libraries
+title: PdfKit Software Design Document
+subtitle: PDF reading, writing, and signing for .NET
 author: DEMA Consulting
-description: Detailed design document for the Template DotNet Library
+description: Detailed design document for PdfKit
 lang: en-US
 keywords:
-  - Template DotNet Library
+  - PdfKit
+  - PDF
   - .NET
   - Library
   - Design
