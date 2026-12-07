@@ -45,19 +45,24 @@ files:
 
 # Project-specific technical terms and tool names
 words:
+  - asciihex
   - DEMA
   - demaconsulting
   - distinguishability
   - lintmark
+  - mediabox
   - ncipollo
   - nestings
   - netstandard
+  - pypdf
+  - runlength
   - SARIF
   - Sensmetry
   - Setext
   - shopt
   - snupkg
   - sonarscanner
+  - startxref
   - Syside
   - thirdparty
   - unidirectionality
