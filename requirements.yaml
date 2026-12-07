@@ -26,6 +26,12 @@ includes:
   - docs/reqstream/pdfkit-core/filters/ascii-hex-filter.yaml
   - docs/reqstream/pdfkit-core/filters/ascii85-filter.yaml
   - docs/reqstream/pdfkit-core/filters/run-length-filter.yaml
+  - docs/reqstream/pdfkit-core/parsing.yaml
+  - docs/reqstream/pdfkit-core/parsing/lexer.yaml
+  - docs/reqstream/pdfkit-core/parsing/object-parser.yaml
+  - docs/reqstream/pdfkit-core/parsing/cross-reference-reader.yaml
+  - docs/reqstream/pdfkit-core/parsing/object-stream-reader.yaml
+  - docs/reqstream/pdfkit-core/parsing/cross-reference-repair.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml

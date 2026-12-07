@@ -26,6 +26,12 @@ input-files:
   - docs/design/pdfkit-core/filters/ascii-hex-filter.md
   - docs/design/pdfkit-core/filters/ascii85-filter.md
   - docs/design/pdfkit-core/filters/run-length-filter.md
+  - docs/design/pdfkit-core/parsing.md
+  - docs/design/pdfkit-core/parsing/lexer.md
+  - docs/design/pdfkit-core/parsing/object-parser.md
+  - docs/design/pdfkit-core/parsing/cross-reference-reader.md
+  - docs/design/pdfkit-core/parsing/object-stream-reader.md
+  - docs/design/pdfkit-core/parsing/cross-reference-repair.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md

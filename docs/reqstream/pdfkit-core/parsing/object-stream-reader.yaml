@@ -1,0 +1,67 @@
+---
+# ObjectStreamReader Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ObjectStreamReader unit of the Parsing subsystem: reading the objects stored
+#   compressed in object streams, including Extends chains, within an output limit
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Parsing Subsystem Requirements
+        sections:
+          - title: ObjectStreamReader Unit Requirements
+            requirements:
+              - id: PdfKitCore-ObjectStreamReader-ReadObjects
+                title: >-
+                  The ObjectStreamReader unit shall decode an object stream and parse the object at a given index,
+                  reading direct or indirect N and First entries.
+                justification: |
+                  An object stream (ISO 32000-2 §7.5.7) lists its objects by index after a header of number and
+                  offset pairs; compressed cross-reference entries locate objects by stream and index.
+                tests:
+                  - ObjectStreamReader_ReadObject_ByIndex_ReturnsObjects
+                  - ObjectStreamReader_Constructor_IndirectParameters_UsesResolver
+
+              - id: PdfKitCore-ObjectStreamReader-MismatchedEntries
+                title: >-
+                  The ObjectStreamReader unit shall find an object by its number in the stream header when the
+                  entry at the given index names another object, and report an object that is not in the stream.
+                justification: |
+                  Damaged cross-reference streams sometimes carry wrong indexes; the header still says where each
+                  object is.
+                tests:
+                  - ObjectStreamReader_ReadObject_IndexNamesOtherObject_FindsByNumber
+                  - ObjectStreamReader_ReadObject_ObjectNotInStream_ThrowsPdfFormatException
+
+              - id: PdfKitCore-ObjectStreamReader-Extends
+                title: >-
+                  The ObjectStreamReader unit shall search an object stream and the streams it extends for an
+                  object, reporting a cyclic Extends chain as malformed input.
+                justification: |
+                  Object streams may extend others (ISO 32000-2 §7.5.7) when an object's stream is not known; a
+                  cyclic chain in a hostile file must not loop forever.
+                tests:
+                  - ObjectStreamReader_ReadObjectFromChain_ObjectInExtendedStream_ReturnsObject
+                  - ObjectStreamReader_ReadObjectFromChain_CyclicOrExhaustedChain_ThrowsPdfFormatException
+
+              - id: PdfKitCore-ObjectStreamReader-MalformedData
+                title: >-
+                  The ObjectStreamReader unit shall report a stream of another type, missing or invalid N and First
+                  entries, a short header, data that cannot be decoded, and entries outside the data as malformed
+                  input.
+                justification: |
+                  Object streams in damaged or hostile files must produce a documented exception rather than an
+                  index error.
+                tests:
+                  - ObjectStreamReader_Constructor_InvalidStream_ThrowsPdfFormatException
+                  - ObjectStreamReader_ReadObject_BadEntry_ThrowsPdfFormatException
+
+              - id: PdfKitCore-ObjectStreamReader-OutputLimit
+                title: >-
+                  The ObjectStreamReader unit shall refuse an object stream that decodes to more than a
+                  caller-specified number of bytes.
+                justification: |
+                  A small compressed object stream could otherwise expand to exhaust memory.
+                tests:
+                  - ObjectStreamReader_Constructor_DecodedBeyondLimit_ThrowsPdfFormatException

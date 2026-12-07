@@ -1,0 +1,100 @@
+---
+# CrossReferenceReader Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the CrossReferenceReader unit of the Parsing subsystem: reading classic tables,
+#   cross-reference streams, hybrid files, and the incremental update chain, and recording the revisions
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Parsing Subsystem Requirements
+        sections:
+          - title: CrossReferenceReader Unit Requirements
+            requirements:
+              - id: PdfKitCore-CrossReferenceReader-ClassicTables
+                title: >-
+                  The CrossReferenceReader unit shall read classic cross-reference tables with any two-byte entry
+                  end-of-line and their trailer dictionaries.
+                justification: |
+                  Classic tables (ISO 32000-2 §7.5.4) are the original and still most common cross-reference
+                  form; writers use all three permitted end-of-line forms.
+                tests:
+                  - CrossReferenceReader_Read_ClassicTable_LocatesObjects
+                  - CrossReferenceReader_Read_ClassicFixture_LocatesObjects
+                  - CrossReferenceReader_Read_EntryEndOfLineForms_ReadsEntries
+
+              - id: PdfKitCore-CrossReferenceReader-Streams
+                title: >-
+                  The CrossReferenceReader unit shall read cross-reference streams with their field widths and
+                  subsection ranges, locating both direct and compressed objects.
+                justification: |
+                  Cross-reference streams (ISO 32000-2 §7.5.8) are required for files with object streams and are
+                  used by most modern writers.
+                tests:
+                  - CrossReferenceReader_Read_CrossReferenceStream_LocatesObjectsAndCompressedObjects
+                  - CrossReferenceReader_Read_StreamFixture_LocatesObjects
+                  - CrossReferenceReader_Read_StreamWithUnusableLength_FindsEndstream
+
+              - id: PdfKitCore-CrossReferenceReader-HybridFiles
+                title: >-
+                  The CrossReferenceReader unit shall merge the cross-reference stream named by a classic trailer's
+                  XRefStm entry, filling in the objects the classic table omits or marks free.
+                justification: |
+                  Hybrid-reference files (ISO 32000-2 §7.5.8.4) hide their compressed objects from older readers;
+                  without the hybrid stream those objects would be missing.
+                tests:
+                  - CrossReferenceReader_Read_HybridFile_MergesStreamEntries
+                  - CrossReferenceReader_Read_HybridFixture_LocatesCompressedObject
+
+              - id: PdfKitCore-CrossReferenceReader-UpdateChain
+                title: >-
+                  The CrossReferenceReader unit shall follow the Prev chain across classic and stream sections, keep
+                  the newest entry for each object number, and stop when a section offset repeats.
+                justification: |
+                  Each incremental update adds a section linked to the previous one (ISO 32000-2 §7.5.6); a cyclic
+                  chain in a damaged or hostile file must not loop forever.
+                tests:
+                  - CrossReferenceReader_Read_IncrementalUpdate_NewestEntryWins
+                  - CrossReferenceReader_Read_IncrementalUpdateMixedKinds_FollowsPrevChain
+                  - CrossReferenceReader_Read_PrevCycle_StopsAtRepeatedSection
+
+              - id: PdfKitCore-CrossReferenceReader-Revisions
+                title: >-
+                  The CrossReferenceReader unit shall record each section, oldest first, with its offset, whether it
+                  is a stream, its hybrid stream offset, its previous section offset, its trailer, and the offset
+                  just past the end-of-file marker that ends its revision (or -1 when there is none).
+                justification: |
+                  Appending incremental updates and verifying signatures need the exact byte extent and trailer of
+                  every revision.
+                tests:
+                  - CrossReferenceReader_Read_IncrementalUpdate_RecordsRevisions
+                  - CrossReferenceReader_Read_RevisionWithoutEndMarker_ReportsUnknownEnd
+                  - CrossReferenceReader_Read_HybridFile_MergesStreamEntries
+
+              - id: PdfKitCore-CrossReferenceReader-WriterDefects
+                title: >-
+                  The CrossReferenceReader unit shall correct offsets shifted by junk before the header, renumber a
+                  first subsection that wrongly starts at 1, accept subsections with fewer entries than declared,
+                  and read unusable entries as free.
+                justification: |
+                  These are common writer and transport defects that mainstream readers correct; reading them avoids
+                  falling back to the slower and less precise repair scan.
+                tests:
+                  - CrossReferenceReader_Read_SubsectionStartsAtOne_CorrectsNumbering
+                  - CrossReferenceReader_Read_JunkBeforeHeader_CorrectsOffsets
+                  - CrossReferenceReader_Read_ShortSubsection_StopsAtTrailer
+                  - CrossReferenceReader_Read_UnusableEntries_ReadAsFree
+
+              - id: PdfKitCore-CrossReferenceReader-MalformedData
+                title: >-
+                  The CrossReferenceReader unit shall report a missing or misdirected startxref, malformed entries,
+                  trailers, and stream parameters, truncated or undecodable stream data, and sections declaring more
+                  than 8,388,608 entries as malformed input.
+                justification: |
+                  The caller repairs the table by scanning when the cross-reference data cannot be trusted; the
+                  entry limit prevents a few compressed bytes from exhausting memory.
+                tests:
+                  - CrossReferenceReader_Read_BadStartXref_ThrowsPdfFormatException
+                  - CrossReferenceReader_Read_MalformedClassicTable_ThrowsPdfFormatException
+                  - CrossReferenceReader_Read_MalformedStream_ThrowsPdfFormatException

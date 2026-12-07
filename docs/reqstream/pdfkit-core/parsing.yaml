@@ -1,0 +1,151 @@
+---
+# Parsing Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfKitCore Parsing subsystem: reading PDF object syntax, locating objects through
+#   the cross-reference data and object streams, tracking revisions, and repairing damaged files
+# - Subsystem requirements describe the parsing behavior as a whole and list the unit requirements that
+#   decompose them
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Parsing Subsystem Requirements
+        requirements:
+          - id: PdfKitCore-Parsing-ObjectSyntax
+            title: >-
+              The Parsing subsystem shall read PDF object syntax (numbers, strings, names, arrays, dictionaries,
+              references, and indirect objects) into the object model.
+            justification: |
+              Every part of a PDF file is written in this syntax (ISO 32000-2 §7.2 and §7.3); nothing in a
+              document can be used until it is parsed into objects.
+            children:
+              - PdfKitCore-Lexer-Whitespace
+              - PdfKitCore-Lexer-Numbers
+              - PdfKitCore-Lexer-Names
+              - PdfKitCore-Lexer-LiteralStrings
+              - PdfKitCore-Lexer-HexStrings
+              - PdfKitCore-Lexer-Lookahead
+              - PdfKitCore-ObjectParser-DirectObjects
+              - PdfKitCore-ObjectParser-References
+              - PdfKitCore-ObjectParser-IndirectObjects
+            tests:
+              - ParsingSubsystem_ReadObjects_ClassicFile_ParsesEveryObject
+
+          - id: PdfKitCore-Parsing-CommonDefects
+            title: >-
+              The Parsing subsystem shall read the common syntax and cross-reference mistakes of PDF writers the
+              way mainstream PDF readers read them.
+            justification: |
+              Many files in circulation contain small writer mistakes (doubled signs, dictionary keys without
+              values, junk before the header, wrongly numbered subsections); mainstream readers accept them, so
+              rejecting them would make PdfKit less useful than the tools users compare it with.
+            children:
+              - PdfKitCore-Lexer-MalformedNumbers
+              - PdfKitCore-ObjectParser-DictionaryDefects
+              - PdfKitCore-CrossReferenceReader-WriterDefects
+            tests:
+              - ParsingSubsystem_CommonDefects_WriterMistakes_AreRead
+
+          - id: PdfKitCore-Parsing-CrossReference
+            title: >-
+              The Parsing subsystem shall locate the objects of a file through its classic cross-reference tables,
+              its cross-reference streams, or both in a hybrid-reference file.
+            justification: |
+              Objects are found by their byte offsets in the cross-reference data (ISO 32000-2 §7.5.4, §7.5.8);
+              all three forms are in common use, the hybrid form for compatibility with older readers.
+            children:
+              - PdfKitCore-CrossReferenceReader-ClassicTables
+              - PdfKitCore-CrossReferenceReader-Streams
+              - PdfKitCore-CrossReferenceReader-HybridFiles
+            tests:
+              - ParsingSubsystem_ReadObjects_ClassicFile_ParsesEveryObject
+              - ParsingSubsystem_ReadObjects_CompressedObject_ParsesThroughObjectStream
+              - ParsingSubsystem_ReadObjects_HybridFile_ParsesCompressedObject
+
+          - id: PdfKitCore-Parsing-IncrementalUpdates
+            title: >-
+              The Parsing subsystem shall follow the chain of incremental updates of a file so that the newest
+              version of each object is used.
+            justification: |
+              Edits and signatures are appended to a file as incremental updates (ISO 32000-2 §7.5.6); only the
+              newest version of a changed object reflects the document's current content.
+            children:
+              - PdfKitCore-CrossReferenceReader-UpdateChain
+            tests:
+              - ParsingSubsystem_IncrementalUpdates_ThreeRevisions_ReportsRevisionsAndNewestObjects
+
+          - id: PdfKitCore-Parsing-Revisions
+            title: >-
+              The Parsing subsystem shall report each revision of a file with its cross-reference offset and kind,
+              its hybrid stream offset, the offset where it ends, and its trailer.
+            justification: |
+              Appending further incremental updates and verifying signatures both need to know where each revision
+              of the file starts and ends and what its trailer says.
+            children:
+              - PdfKitCore-CrossReferenceReader-Revisions
+            tests:
+              - ParsingSubsystem_IncrementalUpdates_ThreeRevisions_ReportsRevisionsAndNewestObjects
+
+          - id: PdfKitCore-Parsing-ObjectStreams
+            title: The Parsing subsystem shall read objects stored compressed in object streams.
+            justification: |
+              Modern writers store most non-stream objects in compressed object streams (ISO 32000-2 §7.5.7);
+              such files cannot be read without them.
+            children:
+              - PdfKitCore-ObjectStreamReader-ReadObjects
+              - PdfKitCore-ObjectStreamReader-MismatchedEntries
+              - PdfKitCore-ObjectStreamReader-Extends
+            tests:
+              - ParsingSubsystem_ReadObjects_CompressedObject_ParsesThroughObjectStream
+              - ParsingSubsystem_ReadObjects_HybridFile_ParsesCompressedObject
+
+          - id: PdfKitCore-Parsing-StreamLength
+            title: >-
+              The Parsing subsystem shall delimit stream data by its direct or indirect length, and by searching for
+              the end of the stream when the length is missing or wrong.
+            justification: |
+              Stream data may contain any bytes, so its length is the reliable delimiter; but wrong lengths are a
+              frequent defect and mainstream readers recover from them by searching for the endstream keyword.
+            children:
+              - PdfKitCore-ObjectParser-StreamLength
+              - PdfKitCore-ObjectParser-StreamRecovery
+            tests:
+              - ParsingSubsystem_StreamLength_DirectIndirectAndWrong_DelimitsData
+
+          - id: PdfKitCore-Parsing-Repair
+            title: >-
+              The Parsing subsystem shall locate the objects and trailer of a file by scanning it when its
+              cross-reference data is missing or damaged.
+            justification: |
+              Truncated downloads, broken editors, and concatenated files often have missing or wrong
+              cross-reference data while the objects themselves are intact; mainstream readers rebuild the table
+              by scanning.
+            children:
+              - PdfKitCore-CrossReferenceRepair-ObjectScan
+              - PdfKitCore-CrossReferenceRepair-DecoyMarkers
+              - PdfKitCore-CrossReferenceRepair-Trailer
+              - PdfKitCore-CrossReferenceRepair-ObjectStreams
+              - PdfKitCore-Lexer-KeywordSearch
+            tests:
+              - ParsingSubsystem_Repair_BrokenCrossReference_RecoversObjects
+              - ParsingSubsystem_Repair_ObjectStreamWithoutCrossReference_RecoversCompressedObject
+
+          - id: PdfKitCore-Parsing-MalformedInput
+            title: >-
+              The Parsing subsystem shall report input it cannot read as malformed, and shall finish in bounded time
+              and memory on cyclic, deeply nested, or oversized input.
+            justification: |
+              PDF files are untrusted input; a hostile file must produce a documented exception rather than a hang,
+              a stack overflow, memory exhaustion, or an unexpected exception type.
+            children:
+              - PdfKitCore-Lexer-InvalidTokens
+              - PdfKitCore-ObjectParser-NestingLimit
+              - PdfKitCore-ObjectParser-InvalidSyntax
+              - PdfKitCore-CrossReferenceReader-MalformedData
+              - PdfKitCore-ObjectStreamReader-MalformedData
+              - PdfKitCore-ObjectStreamReader-OutputLimit
+              - PdfKitCore-CrossReferenceRepair-Robustness
+            tests:
+              - ParsingSubsystem_MalformedInput_DeepNestingAndPrevCycle_ReportOrTerminate
+              - ParsingSubsystem_Repair_BrokenCrossReference_RecoversObjects

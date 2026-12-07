@@ -1,0 +1,98 @@
+### ObjectParser
+
+#### Verification Approach
+
+The `ObjectParser` unit is verified with unit tests in `Parsing/ObjectParserTests.cs`. Each test parses literal PDF
+text through a real `Lexer`, the parser's documented dependency, and checks the object-model values, identities,
+offsets, and stream data returned. Indirect stream lengths are supplied by the in-memory `TestObjectResolver` double,
+which also counts lookups and can hold a reference cycle.
+
+#### Test Environment
+
+N/A - standard test environment.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- Every direct object type parses into its object-model type, with the string form and the key order kept.
+- References parse, and out-of-range references read as null.
+- A key without a value reads as null, and a duplicated key keeps its last value.
+- Indirect objects parse with identity and extent. A missing `endobj` and an empty body are tolerated; a wrong number
+  or an invalid header is reported.
+- Stream data is delimited by direct and indirect lengths, and by `endstream` when the length is wrong or cannot be
+  resolved.
+- Nesting is accepted to 64 levels and reported beyond, without exhausting the stack.
+- Invalid syntax is reported as `PdfFormatException`.
+
+#### Test Scenarios
+
+**ObjectParser_ParseObject_ScalarObjects_ReturnsObjectTypes**: an array of every scalar type parses into the
+matching types and values. This scenario is tested by `ObjectParser_ParseObject_ScalarObjects_ReturnsObjectTypes`.
+
+**ObjectParser_ParseObject_StringForms_RecordsFormat**: the same bytes as literal and hexadecimal strings keep their
+forms. This scenario is tested by `ObjectParser_ParseObject_StringForms_RecordsFormat`.
+
+**ObjectParser_ParseObject_NestedArraysAndDictionaries_ReturnsStructure**: nested containers keep structure and key
+order. This scenario is tested by `ObjectParser_ParseObject_NestedArraysAndDictionaries_ReturnsStructure`.
+
+**ObjectParser_ParseObject_Reference_ReturnsReference**: `12 0 R` and a reference split over lines parse as
+references between plain integers. This scenario is tested by `ObjectParser_ParseObject_Reference_ReturnsReference`.
+
+**ObjectParser_ParseObject_OutOfRangeReference_ReturnsNull** (error path): references with a negative number, a
+generation above 65535, or a number above 32 bits read as null (three cases). This scenario is tested by
+`ObjectParser_ParseObject_OutOfRangeReference_ReturnsNull`.
+
+**ObjectParser_ParseObject_DictionaryKeyWithoutValue_ReadsNull** (error path): a last key without a value is null.
+This scenario is tested by `ObjectParser_ParseObject_DictionaryKeyWithoutValue_ReadsNull`.
+
+**ObjectParser_ParseObject_DuplicateKey_KeepsLastValue** (error path): a duplicated key keeps the last value. This
+scenario is tested by `ObjectParser_ParseObject_DuplicateKey_KeepsLastValue`.
+
+**ObjectParser_ParseObject_NestingAtLimit_Succeeds** (boundary): arrays nested 64 deep parse. This scenario is tested
+by `ObjectParser_ParseObject_NestingAtLimit_Succeeds`.
+
+**ObjectParser_ParseObject_NestingBeyondLimit_ThrowsPdfFormatException** (boundary): 65 and 100,000 levels are
+reported with an offset (two cases). This scenario is tested by
+`ObjectParser_ParseObject_NestingBeyondLimit_ThrowsPdfFormatException`.
+
+**ObjectParser_ParseObject_InvalidSyntax_ThrowsPdfFormatException** (error path): unterminated containers, a numeric
+key, an unexpected keyword, a stray `]`, and empty input are reported (six cases). This scenario is tested by
+`ObjectParser_ParseObject_InvalidSyntax_ThrowsPdfFormatException`.
+
+**ObjectParser_ParseIndirectObject_Object_ReturnsIdValueAndExtent**: an object with generation 3 returns its
+identity, value, header offset, and end after `endobj`. This scenario is tested by
+`ObjectParser_ParseIndirectObject_Object_ReturnsIdValueAndExtent`.
+
+**ObjectParser_ParseIndirectObject_MissingEndobjAndEmptyBody_AreTolerated** (error path): an object without `endobj`
+and an empty object both parse. This scenario is tested by
+`ObjectParser_ParseIndirectObject_MissingEndobjAndEmptyBody_AreTolerated`.
+
+**ObjectParser_ParseIndirectObject_WrongNumber_ThrowsPdfFormatException** (error path): object 5 where 6 is expected
+is reported before its invalid body is read. This scenario is tested by
+`ObjectParser_ParseIndirectObject_WrongNumber_ThrowsPdfFormatException`.
+
+**ObjectParser_ParseIndirectObject_InvalidHeader_ThrowsPdfFormatException** (error path): headers that are missing,
+references, negative, too high in generation, or real are reported (five cases). This scenario is tested by
+`ObjectParser_ParseIndirectObject_InvalidHeader_ThrowsPdfFormatException`.
+
+**ObjectParser_ParseIndirectObject_StreamWithDirectLength_ReturnsData**: data containing `endstream` is kept whole by
+its direct length. This scenario is tested by `ObjectParser_ParseIndirectObject_StreamWithDirectLength_ReturnsData`.
+
+**ObjectParser_ParseIndirectObject_StreamWithIndirectLength_ResolvesLength**: an indirect length is resolved with one
+lookup. This scenario is tested by `ObjectParser_ParseIndirectObject_StreamWithIndirectLength_ResolvesLength`.
+
+**ObjectParser_ParseIndirectObject_StreamEndOfLineForms_SkipsMarker** (boundary): CR LF, LF, CR, and spaces before CR
+LF after `stream` are skipped (four cases). This scenario is tested by
+`ObjectParser_ParseIndirectObject_StreamEndOfLineForms_SkipsMarker`.
+
+**ObjectParser_ParseIndirectObject_WrongLength_FindsEndstream** (error path): too long, too short, negative,
+non-numeric, and missing lengths fall back to `endstream` (five cases). This scenario is tested by
+`ObjectParser_ParseIndirectObject_WrongLength_FindsEndstream`.
+
+**ObjectParser_ParseIndirectObject_UnresolvableLength_FindsEndstream** (error path): an indirect length without a
+resolver, with a missing object, and with a cycle falls back to `endstream`. This scenario is tested by
+`ObjectParser_ParseIndirectObject_UnresolvableLength_FindsEndstream`.
+
+**ObjectParser_ParseIndirectObject_StreamWithoutEndstream_ThrowsPdfFormatException** (error path): a truncated stream
+is reported at the start of its data. This scenario is tested by
+`ObjectParser_ParseIndirectObject_StreamWithoutEndstream_ThrowsPdfFormatException`.

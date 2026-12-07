@@ -364,6 +364,98 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Filters/RunLengthFilter.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Filters/RunLengthFilterTests.cs"  # unit tests
 
+  # PdfKitCore-Parsing Review (one per subsystem)
+  - id: PdfKitCore-Parsing
+    title: Review that PdfKitCore Parsing Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/parsing.yaml"                            # subsystem requirements
+      - "docs/design/pdfkit-core/parsing.md"                                 # subsystem design
+      - "docs/verification/pdfkit-core/parsing.md"                           # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Parsing/ParsingSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Parsing-Lexer Review (one per unit)
+  - id: PdfKitCore-Parsing-Lexer
+    title: Review that PdfKitCore Parsing Lexer Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/parsing.md"
+      - "docs/reqstream/pdfkit-core/parsing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/parsing/lexer.yaml"                      # unit requirements
+      - "docs/design/pdfkit-core/parsing/lexer.md"                           # unit design
+      - "docs/verification/pdfkit-core/parsing/lexer.md"                     # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Parsing/Lexer.cs"                    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Parsing/Token.cs"                    # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Parsing/LexerTests.cs"        # unit tests
+
+  # PdfKitCore-Parsing-ObjectParser Review (one per unit)
+  - id: PdfKitCore-Parsing-ObjectParser
+    title: Review that PdfKitCore Parsing ObjectParser Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/parsing.md"
+      - "docs/reqstream/pdfkit-core/parsing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/parsing/object-parser.yaml"              # unit requirements
+      - "docs/design/pdfkit-core/parsing/object-parser.md"                   # unit design
+      - "docs/verification/pdfkit-core/parsing/object-parser.md"             # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Parsing/ObjectParser.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Core/Parsing/IndirectObject.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Parsing/ObjectParserTests.cs"  # unit tests
+
+  # PdfKitCore-Parsing-CrossReferenceReader Review (one per unit)
+  - id: PdfKitCore-Parsing-CrossReferenceReader
+    title: Review that PdfKitCore Parsing CrossReferenceReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/parsing.md"
+      - "docs/reqstream/pdfkit-core/parsing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/parsing/cross-reference-reader.yaml"     # unit requirements
+      - "docs/design/pdfkit-core/parsing/cross-reference-reader.md"          # unit design
+      - "docs/verification/pdfkit-core/parsing/cross-reference-reader.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceReader.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceEntry.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceSection.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceTable.cs"      # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Parsing/CrossReferenceReaderTests.cs"  # unit tests
+
+  # PdfKitCore-Parsing-ObjectStreamReader Review (one per unit)
+  - id: PdfKitCore-Parsing-ObjectStreamReader
+    title: Review that PdfKitCore Parsing ObjectStreamReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/parsing.md"
+      - "docs/reqstream/pdfkit-core/parsing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/parsing/object-stream-reader.yaml"       # unit requirements
+      - "docs/design/pdfkit-core/parsing/object-stream-reader.md"            # unit design
+      - "docs/verification/pdfkit-core/parsing/object-stream-reader.md"      # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Parsing/ObjectStreamReader.cs"       # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Parsing/ObjectStreamReaderTests.cs"  # unit tests
+
+  # PdfKitCore-Parsing-CrossReferenceRepair Review (one per unit)
+  - id: PdfKitCore-Parsing-CrossReferenceRepair
+    title: Review that PdfKitCore Parsing CrossReferenceRepair Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/parsing.md"
+      - "docs/reqstream/pdfkit-core/parsing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/parsing/cross-reference-repair.yaml"     # unit requirements
+      - "docs/design/pdfkit-core/parsing/cross-reference-repair.md"          # unit design
+      - "docs/verification/pdfkit-core/parsing/cross-reference-repair.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceRepair.cs"     # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Parsing/CrossReferenceRepairTests.cs"  # unit tests
+
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture
     title: Review that PdfKitTool Architecture Satisfies Requirements

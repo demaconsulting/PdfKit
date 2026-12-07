@@ -1,0 +1,72 @@
+### ObjectStreamReader
+
+![Parsing Structure](ParsingView.svg)
+
+#### Purpose
+
+The `ObjectStreamReader` unit reads the objects stored compressed in an object stream (`/Type /ObjStm`, ISO 32000-2
+§7.5.7). It decodes the stream once and parses objects by index, falling back to lookup by number. It can also
+search an `/Extends` chain.
+
+Source file: `src/DemaConsulting.PdfKit.Core/Parsing/ObjectStreamReader.cs`.
+
+#### Data Model
+
+An immutable instance per object stream holds:
+
+- the stream identity (`Id`);
+- the decoded data;
+- the `/First` offset;
+- the header entries (object number and relative offset) in order;
+- a map from object number to its first index;
+- the `/Extends` reference.
+
+`Count` is the number of header entries (`/N`).
+
+#### Key Methods
+
+**ObjectStreamReader(id, stream, resolver, maxDecodedBytes)**: opens the stream. The stream must already be
+decrypted, because objects inside an object stream are not encrypted individually.
+
+1. Reject a `/Type` other than `/ObjStm`.
+2. Read `/N` and `/First` as non-negative integers, directly or through the resolver.
+3. Decode the data with `FilterPipeline` under the output limit (512 MiB by default). The result must be complete
+   and at least `/First` bytes long.
+4. Read `/N` integer pairs from the header, which is the data before `/First`.
+
+**ReadObject(index)** and **ReadObject(index, expectedNumber)**: parse the object at `/First` plus the entry's
+relative offset with `ObjectParser.ParseObject`. When the entry at the index names another number, the object is
+looked up by number instead.
+
+**ReadObjectFromChain(start, objectNumber, openStream)**: searches the stream and then each stream named by
+`/Extends`, opened through the callback, stopping with an error at a stream already visited.
+
+**GetObjectNumber(index)** and **TryFindIndex(objectNumber, out index)**: header queries used by repair.
+
+#### Error Handling
+
+`PdfFormatException` is thrown for:
+
+- a wrong `/Type`;
+- a missing, negative, or non-integer `/N` or `/First`;
+- data that cannot be decoded completely or is shorter than `/First`;
+- a header with fewer than `/N` valid pairs;
+- an index out of range, or an entry offset outside the data;
+- a malformed object;
+- an object number not in the stream or its chain;
+- a cyclic `/Extends` chain.
+
+`PdfUnsupportedFeatureException` propagates for an unknown filter. Header and object parsing are bounded by the data,
+so a hostile `/N` cannot force large allocations.
+
+#### Dependencies
+
+- **ObjectParser** and **Lexer** — the header and the objects.
+- **FilterPipeline** — decoding.
+- **PdfStream**, **PdfDictionary**, **PdfName**, **PdfObject** — the stream and its values.
+- **PdfException** — `PdfFormatException`.
+
+#### Callers
+
+- **CrossReferenceRepair** — registers compressed objects and finds a compressed catalog.
+- **ObjectStore** (Document subsystem, planned) — loads compressed objects.

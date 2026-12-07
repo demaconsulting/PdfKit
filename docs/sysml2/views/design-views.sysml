@@ -33,6 +33,10 @@ package PdfKitDesignViews {
         expose FiltersSubsystem;
     }
 
+    view ParsingView {
+        expose ParsingSubsystem;
+    }
+
     view CliView {
         expose CliSubsystem;
     }
