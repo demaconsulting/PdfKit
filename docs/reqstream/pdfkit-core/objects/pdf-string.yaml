@@ -1,0 +1,68 @@
+---
+# PdfString Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfString unit of the Objects subsystem: PDF string objects and the
+#   decoding of PDF text strings (UTF-16BE, UTF-8, and PDFDocEncoding)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Objects Subsystem Requirements
+        sections:
+          - title: PdfString Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfString-Bytes
+                title: >-
+                  The PdfString unit shall keep the bytes of a string and whether it is written as a literal or a
+                  hexadecimal string.
+                justification: |
+                  Strings hold binary data (such as file identifiers) as well as text, so the bytes must be kept
+                  exactly; recording the syntax form lets a writer reproduce the original file.
+                tests:
+                  - PdfString_Constructor_BytesAndFormat_Preserved
+                  - PdfString_Constructor_DefaultFormat_IsLiteral
+                  - PdfString_Constructor_UndefinedFormat_ThrowsArgumentOutOfRangeException
+
+              - id: PdfKitCore-PdfString-Utf16Text
+                title: >-
+                  The PdfString unit shall decode text strings that start with the UTF-16BE byte order mark as
+                  UTF-16BE, removing language escape sequences and ignoring a trailing odd byte.
+                justification: |
+                  UTF-16BE is the PDF encoding for text outside PDFDocEncoding; language escapes are metadata, not
+                  text, and a damaged string must still yield its readable part.
+                tests:
+                  - PdfString_ToText_Utf16BeBom_DecodesUtf16
+                  - PdfString_ToText_Utf16BeSurrogatePair_DecodesSupplementaryCharacter
+                  - PdfString_ToText_Utf16BeOddLength_IgnoresTrailingByte
+                  - PdfString_ToText_Utf16BeLanguageEscape_RemovesEscape
+                  - PdfString_ToText_Utf16BeUnpairedEscape_DropsEscapeOnly
+                  - PdfString_ToText_EmptyOrBomOnly_ReturnsEmpty
+
+              - id: PdfKitCore-PdfString-Utf8Text
+                title: >-
+                  The PdfString unit shall decode text strings that start with the UTF-8 byte order mark as UTF-8,
+                  replacing invalid sequences with the Unicode replacement character.
+                justification: |
+                  PDF 2.0 added UTF-8 text strings; a damaged string must still yield its readable part instead of
+                  failing.
+                tests:
+                  - PdfString_ToText_Utf8Bom_DecodesUtf8
+                  - PdfString_ToText_InvalidUtf8_UsesReplacementCharacter
+                  - PdfString_ToText_EmptyOrBomOnly_ReturnsEmpty
+
+              - id: PdfKitCore-PdfString-PdfDocEncodingText
+                title: >-
+                  The PdfString unit shall decode text strings without a byte order mark as PDFDocEncoding, mapping
+                  undefined codes to the Unicode replacement character.
+                justification: |
+                  PDFDocEncoding is the default PDF text encoding and differs from Latin-1 in its symbol and
+                  diacritic ranges, so it must be decoded with its own table.
+                tests:
+                  - PdfString_ToText_AsciiBytes_DecodesAscii
+                  - PdfString_ToText_PdfDocEncodingSymbols_DecodesSymbols
+                  - PdfString_ToText_PdfDocEncodingDiacritics_DecodesDiacritics
+                  - PdfString_ToText_Latin1RangeAndControls_DecodesUnchanged
+                  - PdfString_ToText_UndefinedCodes_DecodeToReplacementCharacter
+                  - PdfString_ToText_LongPdfDocEncodingText_DecodesAllBytes
+                  - PdfString_ToText_EmptyOrBomOnly_ReturnsEmpty

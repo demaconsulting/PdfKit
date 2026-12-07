@@ -1,0 +1,27 @@
+---
+# PdfStream Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfStream unit of the Objects subsystem: the PDF stream object,
+#   which pairs a stream dictionary with its encoded data
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Objects Subsystem Requirements
+        sections:
+          - title: PdfStream Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfStream-DictionaryAndData
+                title: >-
+                  The PdfStream unit shall pair a stream dictionary with the stream's encoded data, keeping both
+                  exactly as given and treating the data length as authoritative over the length entry.
+                justification: |
+                  Stream data cannot be decoded without its dictionary; files often declare a wrong length, so the
+                  data actually held must be what counts.
+                tests:
+                  - PdfStream_Constructor_DictionaryAndData_Retained
+                  - PdfStream_Constructor_EmptyData_Allowed
+                  - PdfStream_Constructor_WrongLengthEntry_DataLengthIsAuthoritative
+                  - PdfStream_Dictionary_Modified_VisibleThroughStream
+                  - PdfStream_Constructor_NullDictionary_ThrowsArgumentNullException

@@ -1,0 +1,63 @@
+---
+# PdfDictionary Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfDictionary unit of the Objects subsystem: the mutable PDF
+#   dictionary object, its insertion order, and its typed entry access
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Objects Subsystem Requirements
+        sections:
+          - title: PdfDictionary Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfDictionary-Entries
+                title: >-
+                  The PdfDictionary unit shall map names to PDF objects, allowing entries to be added, read, replaced,
+                  and removed by name or by name text, and reporting absent entries without failing.
+                justification: |
+                  Dictionaries carry almost all PDF structure; reading needs lookups by well-known key, and modifying
+                  documents needs the standard dictionary operations.
+                tests:
+                  - PdfDictionary_Add_NewKey_StoresValue
+                  - PdfDictionary_ContainsKey_ParsedName_MatchesTextKey
+                  - PdfDictionary_Add_DuplicateKey_ThrowsArgumentException
+                  - PdfDictionary_Lookup_MissingKey_ReportsAbsence
+                  - PdfDictionary_Remove_MiddleKey_KeepsOrderOfOthers
+                  - PdfDictionary_Clear_NonEmpty_RemovesAllEntries
+                  - PdfDictionary_CollectionInterface_KeyValuePairs_BehaveAsCollection
+                  - PdfDictionary_ToString_SelfContainingDictionary_ReturnsCount
+
+              - id: PdfKitCore-PdfDictionary-InsertionOrder
+                title: >-
+                  The PdfDictionary unit shall enumerate entries in insertion order, keeping an entry's position when
+                  its value is replaced.
+                justification: |
+                  Preserving the order of a parsed dictionary lets a modified document be written back with minimal
+                  differences and makes output deterministic.
+                tests:
+                  - PdfDictionary_Enumerate_ReplacedValue_KeepsInsertionOrder
+                  - PdfDictionary_Remove_MiddleKey_KeepsOrderOfOthers
+                  - PdfDictionary_Clear_NonEmpty_RemovesAllEntries
+
+              - id: PdfKitCore-PdfDictionary-NoNullValues
+                title: The PdfDictionary unit shall reject null keys and null values, requiring the PDF null object
+                  instead.
+                justification: |
+                  A single representation of PDF null keeps every consumer free of null checks on dictionary values.
+                tests:
+                  - PdfDictionary_NullKeyOrValue_AnyPath_ThrowsArgumentNullException
+
+              - id: PdfKitCore-PdfDictionary-TypedAccess
+                title: >-
+                  The PdfDictionary unit shall return an entry as a requested object type, following references only
+                  when given a resolver, and return nothing for an absent entry, a null-valued entry, or another type.
+                justification: |
+                  Reading code needs "the entry as a dictionary, wherever it is stored"; ISO 32000-2 treats a null
+                  value as an absent entry, and returning nothing for malformed data lets readers tolerate damaged
+                  files without exception handling.
+                tests:
+                  - PdfDictionary_Get_TypedAccess_ReturnsMatchingTypeOnly
+                  - PdfDictionary_Get_NullValuedEntry_TreatedAsAbsentForSpecificType
+                  - PdfDictionary_Get_ReferenceValue_FollowsOnlyWithResolver

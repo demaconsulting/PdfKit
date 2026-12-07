@@ -1,0 +1,50 @@
+---
+# PdfName Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfName unit of the Objects subsystem: PDF name objects, their
+#   byte-exact equality, their text presentation, and the predefined well-known names
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Objects Subsystem Requirements
+        sections:
+          - title: PdfName Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfName-ByteEquality
+                title: >-
+                  The PdfName unit shall treat two names as equal, including through the equality operators, exactly
+                  when their bytes are identical.
+                justification: |
+                  PDF names are case-sensitive byte sequences; equality by value lets a name read from a file be
+                  compared with, and used as a key alongside, a name created in code.
+                tests:
+                  - PdfName_Equals_SameBytesDifferentInstances_ReturnsTrue
+                  - PdfName_EqualityOperator_ParsedAndPredefined_ReturnsTrue
+                  - PdfName_Equals_CaseDiffers_ReturnsFalse
+
+              - id: PdfKitCore-PdfName-Text
+                title: >-
+                  The PdfName unit shall create names from UTF-8 text or from raw bytes, and present a name as UTF-8
+                  text when its bytes are valid UTF-8 and byte for byte otherwise.
+                justification: |
+                  PDF 2.0 recommends UTF-8 for names, but older files contain arbitrary bytes; presenting those byte
+                  for byte keeps distinct names distinguishable and loses no information.
+                tests:
+                  - PdfName_Constructor_Text_EncodesUtf8Bytes
+                  - PdfName_FromBytes_ValidUtf8_ReturnsUtf8Value
+                  - PdfName_FromBytes_InvalidUtf8_ReturnsLatin1Value
+                  - PdfName_FromBytes_SourceModified_NameUnchanged
+                  - PdfName_Constructor_EmptyText_CreatesEmptyName
+                  - PdfName_Constructor_Null_ThrowsArgumentNullException
+                  - PdfName_ToString_Called_ReturnsSlashPrefixedName
+
+              - id: PdfKitCore-PdfName-Predefined
+                title: The PdfName unit shall provide predefined names for the dictionary keys used to read PDF
+                  structure.
+                justification: |
+                  Code that navigates documents uses the same structural keys repeatedly; predefined names avoid
+                  spelling mistakes and repeated allocations.
+                tests:
+                  - PdfName_PredefinedNames_Read_HaveExpectedValues

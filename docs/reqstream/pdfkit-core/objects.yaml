@@ -1,0 +1,105 @@
+---
+# Objects Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfKitCore Objects subsystem: the public PDF object model that every
+#   other part of the library reads into and that consumers navigate
+# - Subsystem requirements describe the behavior of the object model as a whole and list the unit
+#   requirements that decompose them
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Objects Subsystem Requirements
+        requirements:
+          - id: PdfKitCore-Objects-ObjectTypes
+            title: >-
+              The Objects subsystem shall represent each basic PDF object type (null, boolean, integer, real,
+              string, name, array, dictionary, and stream) and indirect references as distinct types.
+            justification: |
+              Consumers and the rest of the library must be able to tell every kind of PDF value apart, including
+              integers from reals and references from the objects they point to, so that a document can be
+              interpreted and later written back faithfully.
+            children:
+              - PdfKitCore-PdfObject-Null
+              - PdfKitCore-PdfObject-Boolean
+              - PdfKitCore-PdfObject-Numbers
+              - PdfKitCore-PdfObject-FiniteReal
+              - PdfKitCore-PdfObject-ObjectId
+              - PdfKitCore-PdfObject-Reference
+              - PdfKitCore-PdfString-Bytes
+              - PdfKitCore-PdfArray-Elements
+              - PdfKitCore-PdfDictionary-Entries
+              - PdfKitCore-PdfStream-DictionaryAndData
+            tests:
+              - ObjectsSubsystem_ObjectGraph_AllTypes_RepresentedDistinctly
+
+          - id: PdfKitCore-Objects-NameKeys
+            title: >-
+              The Objects subsystem shall match dictionary keys by the exact bytes of the name, regardless of
+              whether the name was created from text or read from a file.
+            justification: |
+              PDF names are byte sequences and are case-sensitive; dictionary lookups must find an entry whenever
+              the key bytes match, so that code written with well-known key names works on parsed documents.
+            children:
+              - PdfKitCore-PdfName-ByteEquality
+              - PdfKitCore-PdfName-Text
+              - PdfKitCore-PdfName-Predefined
+              - PdfKitCore-PdfDictionary-Entries
+            tests:
+              - ObjectsSubsystem_DictionaryLookup_ParsedNameBytes_MatchesPredefinedName
+
+          - id: PdfKitCore-Objects-TextStrings
+            title: >-
+              The Objects subsystem shall decode PDF text strings written in UTF-16BE, UTF-8, or PDFDocEncoding
+              to the same text.
+            justification: |
+              Titles, authors, bookmarks, and other text in a PDF may use any of the three text-string encodings
+              of ISO 32000-2; consumers need the text, not the encoding.
+            children:
+              - PdfKitCore-PdfString-Utf16Text
+              - PdfKitCore-PdfString-Utf8Text
+              - PdfKitCore-PdfString-PdfDocEncodingText
+            tests:
+              - ObjectsSubsystem_TextStrings_AllEncodings_DecodeToSameText
+
+          - id: PdfKitCore-Objects-ReferenceResolution
+            title: >-
+              The Objects subsystem shall follow indirect references through a caller-supplied resolver,
+              returning values of the requested type and reporting reference cycles as malformed input.
+            justification: |
+              Most structure in a PDF is linked by indirect references; consumers need to navigate from one object
+              to the next without writing the reference-following and type-checking code themselves, and a
+              hostile file must not make navigation loop forever.
+            children:
+              - PdfKitCore-PdfObject-ReferenceChain
+              - PdfKitCore-PdfArray-TypedAccess
+              - PdfKitCore-PdfDictionary-TypedAccess
+            tests:
+              - ObjectsSubsystem_ReferenceResolution_NestedReferences_ResolveToTypedTargets
+              - ObjectsSubsystem_ReferenceResolution_Cycle_ThrowsPdfFormatException
+
+          - id: PdfKitCore-Objects-Editing
+            title: >-
+              The Objects subsystem shall allow arrays and dictionaries to be modified in place, preserving the
+              order of dictionary entries.
+            justification: |
+              Modifying documents (a planned library capability) edits the object graph in place; keeping the
+              entry order lets a modified document be written back with minimal differences.
+            children:
+              - PdfKitCore-PdfArray-Elements
+              - PdfKitCore-PdfArray-NoNullElements
+              - PdfKitCore-PdfDictionary-InsertionOrder
+              - PdfKitCore-PdfDictionary-NoNullValues
+            tests:
+              - ObjectsSubsystem_Editing_NestedContainers_ChangesVisibleThroughGraph
+
+          - id: PdfKitCore-Objects-StreamData
+            title: The Objects subsystem shall keep each stream's dictionary together with its encoded data.
+            justification: |
+              Stream data cannot be interpreted without the filters and parameters in its dictionary, so the two
+              must always travel together through the object graph.
+            children:
+              - PdfKitCore-PdfStream-DictionaryAndData
+            tests:
+              - ObjectsSubsystem_StreamData_StoredInGraph_RetainsDictionaryAndData

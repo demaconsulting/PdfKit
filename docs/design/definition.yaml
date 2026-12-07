@@ -10,6 +10,14 @@ input-files:
   - docs/design/introduction.md
   - docs/design/pdfkit-core.md
   - docs/design/pdfkit-core/demo.md
+  - docs/design/pdfkit-core/pdf-exception.md
+  - docs/design/pdfkit-core/objects.md
+  - docs/design/pdfkit-core/objects/pdf-object.md
+  - docs/design/pdfkit-core/objects/pdf-name.md
+  - docs/design/pdfkit-core/objects/pdf-string.md
+  - docs/design/pdfkit-core/objects/pdf-array.md
+  - docs/design/pdfkit-core/objects/pdf-dictionary.md
+  - docs/design/pdfkit-core/objects/pdf-stream.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md

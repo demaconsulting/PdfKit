@@ -1,0 +1,284 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Objects;
+
+/// <summary>
+///     Unit tests for the PdfDictionary unit.
+/// </summary>
+public class PdfDictionaryTests
+{
+    /// <summary>
+    ///     Proves that entries added by name can be read back by name or by text.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_Add_NewKey_StoresValue()
+    {
+        // Arrange: an empty dictionary and a value
+        var dictionary = new PdfDictionary();
+        var value = new PdfInteger(3);
+
+        // Act: add by predefined name and by text
+        dictionary.Add(PdfName.Count, value);
+        dictionary.Add("Type", PdfName.Pages);
+
+        // Assert: both entries are readable through every lookup form
+        Assert.Equal(2, dictionary.Count);
+        Assert.Same(value, dictionary["Count"]);
+        Assert.Same(value, dictionary[PdfName.Count]);
+        Assert.Same(PdfName.Pages, dictionary.Get(PdfName.Type));
+        Assert.True(dictionary.ContainsKey("Type"));
+        Assert.True(dictionary.TryGetValue("Count", out var found));
+        Assert.Same(value, found);
+        Assert.False(dictionary.IsReadOnly);
+    }
+
+    /// <summary>
+    ///     Proves that a key read from a file matches the same key given as text.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_ContainsKey_ParsedName_MatchesTextKey()
+    {
+        // Arrange: an entry keyed by a name created from bytes, as a parser does
+        var dictionary = new PdfDictionary { { PdfName.FromBytes("MediaBox"u8), new PdfArray() } };
+
+        // Act: look it up by text and by predefined name
+        var byText = dictionary.ContainsKey("MediaBox");
+        var byName = dictionary.TryGetValue(PdfName.MediaBox, out _);
+
+        // Assert: both lookups find the entry
+        Assert.True(byText);
+        Assert.True(byName);
+    }
+
+    /// <summary>
+    ///     Proves that adding a duplicate key is rejected and leaves the dictionary unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_Add_DuplicateKey_ThrowsArgumentException()
+    {
+        // Arrange: a dictionary with one entry
+        var dictionary = new PdfDictionary { { "Type", PdfName.Page } };
+
+        // Act / Assert: the duplicate is rejected and the original value remains
+        Assert.Throws<ArgumentException>(() => dictionary.Add(PdfName.Type, PdfName.Pages));
+        Assert.Single(dictionary);
+        Assert.Same(PdfName.Page, dictionary["Type"]);
+    }
+
+    /// <summary>
+    ///     Proves that reading a missing key throws through the indexer but returns null or false through the
+    ///     lookup methods.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_Lookup_MissingKey_ReportsAbsence()
+    {
+        // Arrange: an empty dictionary
+        var dictionary = new PdfDictionary();
+
+        // Act / Assert: each lookup form reports the absence in its own way
+        Assert.Throws<KeyNotFoundException>(() => dictionary["Missing"]);
+        Assert.Null(dictionary.Get("Missing"));
+        Assert.False(dictionary.TryGetValue(PdfName.Root, out var value));
+        Assert.Null(value);
+        Assert.False(dictionary.ContainsKey(PdfName.Root));
+    }
+
+    /// <summary>
+    ///     Proves that entries enumerate in insertion order and replacing a value keeps its position.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_Enumerate_ReplacedValue_KeepsInsertionOrder()
+    {
+        // Arrange: entries added in a deliberately non-alphabetical order
+        var dictionary = new PdfDictionary
+        {
+            { "Type", PdfName.Page },
+            { "Parent", new PdfReference(1, 0) },
+            { "Contents", new PdfReference(4, 0) },
+        };
+        var replacement = new PdfReference(9, 0);
+
+        // Act: replace the middle value and add a new key
+        dictionary["Parent"] = replacement;
+        dictionary[PdfName.MediaBox] = new PdfArray();
+
+        // Assert: the order is insertion order with the replaced value in place
+        Assert.Equal(
+            ["Type", "Parent", "Contents", "MediaBox"],
+            dictionary.Select(entry => entry.Key.Value).ToList());
+        Assert.Equal(["Type", "Parent", "Contents", "MediaBox"], dictionary.Keys.Select(key => key.Value).ToList());
+        Assert.Same(replacement, dictionary.Values.ElementAt(1));
+    }
+
+    /// <summary>
+    ///     Proves that removing an entry keeps the order of the others.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_Remove_MiddleKey_KeepsOrderOfOthers()
+    {
+        // Arrange: three entries
+        var dictionary = new PdfDictionary
+        {
+            { "A", new PdfInteger(1) },
+            { "B", new PdfInteger(2) },
+            { "C", new PdfInteger(3) },
+        };
+
+        // Act: remove the middle entry, and try to remove a missing one
+        var removed = dictionary.Remove("B");
+        var missing = dictionary.Remove(PdfName.Type);
+
+        // Assert: the remaining entries keep their order
+        Assert.True(removed);
+        Assert.False(missing);
+        Assert.Equal(["A", "C"], dictionary.Keys.Select(key => key.Value).ToList());
+    }
+
+    /// <summary>
+    ///     Proves that clearing removes every entry and new entries start a fresh order.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_Clear_NonEmpty_RemovesAllEntries()
+    {
+        // Arrange: a dictionary with entries
+        var dictionary = new PdfDictionary { { "A", PdfNull.Instance }, { "B", PdfNull.Instance } };
+
+        // Act: clear it and add one entry
+        dictionary.Clear();
+        dictionary.Add("C", PdfNull.Instance);
+
+        // Assert: only the new entry remains
+        Assert.Equal(["C"], dictionary.Keys.Select(key => key.Value).ToList());
+    }
+
+    /// <summary>
+    ///     Proves that null keys and values are rejected.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_NullKeyOrValue_AnyPath_ThrowsArgumentNullException()
+    {
+        // Arrange: an empty dictionary
+        var dictionary = new PdfDictionary();
+
+        // Act / Assert: every write path rejects null
+        Assert.Throws<ArgumentNullException>(() => dictionary.Add(PdfName.Type, null!));
+        Assert.Throws<ArgumentNullException>(() => dictionary.Add((PdfName)null!, PdfNull.Instance));
+        Assert.Throws<ArgumentNullException>(() => dictionary["Type"] = null!);
+        Assert.Throws<ArgumentNullException>(() => dictionary[(PdfName)null!] = PdfNull.Instance);
+        Assert.Empty(dictionary);
+    }
+
+    /// <summary>
+    ///     Proves that the PDF null object is stored as given but is not returned for a specific type.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_Get_NullValuedEntry_TreatedAsAbsentForSpecificType()
+    {
+        // Arrange: an entry whose value is the PDF null object
+        var dictionary = new PdfDictionary { { "Info", PdfNull.Instance } };
+
+        // Act: read it untyped and typed
+        var raw = dictionary.Get("Info");
+        var typed = dictionary.Get<PdfDictionary>("Info");
+
+        // Assert: the entry exists, but typed access reports no dictionary
+        Assert.Same(PdfNull.Instance, raw);
+        Assert.Null(typed);
+    }
+
+    /// <summary>
+    ///     Proves that typed access returns a value of the requested type and null for another type.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_Get_TypedAccess_ReturnsMatchingTypeOnly()
+    {
+        // Arrange: a dictionary with a number entry
+        var dictionary = new PdfDictionary { { PdfName.Rotate, new PdfInteger(90) } };
+
+        // Act: read it as a number, as an integer, and as a name, plus a missing key
+        var asNumber = dictionary.Get<PdfNumber>(PdfName.Rotate);
+        var asInteger = dictionary.Get<PdfInteger>("Rotate");
+        var asName = dictionary.Get<PdfName>(PdfName.Rotate);
+        var missing = dictionary.Get<PdfNumber>(PdfName.Count);
+
+        // Assert: only matching types are returned
+        Assert.NotNull(asNumber);
+        Assert.Equal(90, asInteger?.Value);
+        Assert.Null(asName);
+        Assert.Null(missing);
+    }
+
+    /// <summary>
+    ///     Proves that typed access follows a reference only when a resolver is given, and never consults the
+    ///     resolver for a missing entry.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_Get_ReferenceValue_FollowsOnlyWithResolver()
+    {
+        // Arrange: an entry referring to a dictionary in the resolver
+        var resolver = new TestObjectResolver();
+        var pages = new PdfDictionary { { PdfName.Type, PdfName.Pages } };
+        var reference = resolver.Add(2, pages);
+        var catalog = new PdfDictionary { { PdfName.Pages, reference } };
+
+        // Act: read with and without the resolver, and read a missing entry with the resolver
+        var resolved = catalog.Get<PdfDictionary>(PdfName.Pages, resolver);
+        var unresolved = catalog.Get<PdfReference>("Pages");
+        var missing = catalog.Get<PdfDictionary>(new PdfName("Outlines"), resolver);
+
+        // Assert: only the resolver path reaches the target, and the missing entry did no lookup
+        Assert.Same(pages, resolved);
+        Assert.Same(reference, unresolved);
+        Assert.Null(missing);
+        Assert.Equal(1, resolver.GetObjectCalls);
+    }
+
+    /// <summary>
+    ///     Proves that the generic collection interface reports and removes exact key-value pairs.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_CollectionInterface_KeyValuePairs_BehaveAsCollection()
+    {
+        // Arrange: a dictionary used through its collection interface
+        var value = new PdfInteger(1);
+        ICollection<KeyValuePair<PdfName, PdfObject>> collection = new PdfDictionary();
+        collection.Add(new KeyValuePair<PdfName, PdfObject>(PdfName.Size, value));
+        collection.Add(new KeyValuePair<PdfName, PdfObject>(PdfName.Root, PdfNull.Instance));
+        var buffer = new KeyValuePair<PdfName, PdfObject>[3];
+
+        // Act: test containment, copy, and remove pairs
+        var containsExact = collection.Contains(new KeyValuePair<PdfName, PdfObject>(PdfName.Size, value));
+        var containsOtherValue = collection.Contains(new KeyValuePair<PdfName, PdfObject>(PdfName.Size, new PdfInteger(1)));
+        collection.CopyTo(buffer, 1);
+        var removedOther = collection.Remove(new KeyValuePair<PdfName, PdfObject>(PdfName.Size, PdfNull.Instance));
+        var removedExact = collection.Remove(new KeyValuePair<PdfName, PdfObject>(PdfName.Size, value));
+
+        // Assert: only exact pairs match, and the copy follows insertion order
+        Assert.True(containsExact);
+        Assert.False(containsOtherValue);
+        Assert.Equal(PdfName.Size, buffer[1].Key);
+        Assert.Equal(PdfName.Root, buffer[2].Key);
+        Assert.False(removedOther);
+        Assert.True(removedExact);
+        Assert.Single(collection);
+        Assert.Throws<ArgumentException>(() => collection.CopyTo(new KeyValuePair<PdfName, PdfObject>[1], 1));
+    }
+
+    /// <summary>
+    ///     Proves that the diagnostic text summarizes the dictionary without formatting its values.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_ToString_SelfContainingDictionary_ReturnsCount()
+    {
+        // Arrange: a dictionary that contains itself
+        var dictionary = new PdfDictionary();
+        dictionary.Add("Self", dictionary);
+
+        // Act: format it
+        var text = dictionary.ToString();
+
+        // Assert: the summary is returned without endless recursion
+        Assert.Equal("<<1 entries>>", text);
+    }
+}

@@ -1,0 +1,46 @@
+---
+# PdfArray Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfArray unit of the Objects subsystem: the mutable, ordered PDF
+#   array object and its typed element access
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Objects Subsystem Requirements
+        sections:
+          - title: PdfArray Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfArray-Elements
+                title: >-
+                  The PdfArray unit shall hold an ordered sequence of PDF objects that can be added, inserted,
+                  replaced, found, removed, cleared, and copied.
+                justification: |
+                  Arrays carry ordered data such as rectangles and page lists; reading needs indexed access and
+                  modifying documents needs the standard list operations.
+                tests:
+                  - PdfArray_Add_Elements_PreservesOrder
+                  - PdfArray_Constructor_Sequence_CopiesElements
+                  - PdfArray_Mutation_InsertReplaceRemove_UpdatesElements
+                  - PdfArray_Mutation_RemoveAtClearCopyTo_UpdatesElements
+                  - PdfArray_ToString_SelfContainingArray_ReturnsCount
+
+              - id: PdfKitCore-PdfArray-NoNullElements
+                title: The PdfArray unit shall reject null elements, requiring the PDF null object instead.
+                justification: |
+                  A single representation of PDF null keeps every consumer free of null checks on array elements.
+                tests:
+                  - PdfArray_NullElement_AnyPath_ThrowsArgumentNullException
+
+              - id: PdfKitCore-PdfArray-TypedAccess
+                title: >-
+                  The PdfArray unit shall return an element as a requested object type, following references only
+                  when given a resolver, and return nothing for an absent element or another type.
+                justification: |
+                  Reading code needs "the element as a dictionary, wherever it is stored"; returning nothing for
+                  malformed data lets readers tolerate damaged files without exception handling.
+                tests:
+                  - PdfArray_Get_MatchingType_ReturnsElement
+                  - PdfArray_Get_OtherTypeOrOutOfRange_ReturnsNull
+                  - PdfArray_Get_ReferenceElement_FollowsOnlyWithResolver

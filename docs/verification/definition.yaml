@@ -7,6 +7,14 @@ input-files:
   - docs/verification/introduction.md
   - docs/verification/pdfkit-core.md
   - docs/verification/pdfkit-core/demo.md
+  - docs/verification/pdfkit-core/pdf-exception.md
+  - docs/verification/pdfkit-core/objects.md
+  - docs/verification/pdfkit-core/objects/pdf-object.md
+  - docs/verification/pdfkit-core/objects/pdf-name.md
+  - docs/verification/pdfkit-core/objects/pdf-string.md
+  - docs/verification/pdfkit-core/objects/pdf-array.md
+  - docs/verification/pdfkit-core/objects/pdf-dictionary.md
+  - docs/verification/pdfkit-core/objects/pdf-stream.md
   - docs/verification/pdfkit-tool.md
   - docs/verification/pdfkit-tool/program.md
   - docs/verification/pdfkit-tool/cli.md

@@ -1,0 +1,186 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Objects;
+
+/// <summary>
+///     Subsystem tests for the Objects subsystem: the object model units working together as a graph.
+/// </summary>
+public class ObjectsSubsystemTests
+{
+    /// <summary>
+    ///     Proves that every basic PDF object type and references can be combined in one graph and told apart
+    ///     by type.
+    /// </summary>
+    [Fact]
+    public void ObjectsSubsystem_ObjectGraph_AllTypes_RepresentedDistinctly()
+    {
+        // Arrange: a dictionary holding one value of every object type
+        var stream = new PdfStream(new PdfDictionary(), "BT ET"u8.ToArray());
+        var graph = new PdfDictionary
+        {
+            { "Null", PdfNull.Instance },
+            { "Boolean", PdfBoolean.True },
+            { "Integer", new PdfInteger(7) },
+            { "Real", new PdfReal(0.25) },
+            { "String", new PdfString("text"u8.ToArray()) },
+            { "Name", PdfName.Page },
+            { "Array", new PdfArray { new PdfInteger(1) } },
+            { "Dictionary", new PdfDictionary() },
+            { "Stream", stream },
+            { "Reference", new PdfReference(3, 0) },
+        };
+
+        // Act: classify each value by its concrete type
+        var kinds = graph.Select(entry => entry.Value switch
+        {
+            PdfNull => "Null",
+            PdfBoolean => "Boolean",
+            PdfInteger => "Integer",
+            PdfReal => "Real",
+            PdfString => "String",
+            PdfName => "Name",
+            PdfArray => "Array",
+            PdfDictionary => "Dictionary",
+            PdfStream => "Stream",
+            PdfReference => "Reference",
+            _ => "Unknown",
+        }).ToList();
+
+        // Assert: each value is recognized as the type its key names
+        Assert.Equal(graph.Keys.Select(key => key.Value).ToList(), kinds);
+    }
+
+    /// <summary>
+    ///     Proves that a dictionary key built from file bytes finds the entry stored under a predefined name.
+    /// </summary>
+    [Fact]
+    public void ObjectsSubsystem_DictionaryLookup_ParsedNameBytes_MatchesPredefinedName()
+    {
+        // Arrange: a page dictionary built with predefined names
+        var page = new PdfDictionary { { PdfName.Type, PdfName.Page }, { PdfName.Rotate, new PdfInteger(90) } };
+
+        // Act: look up with names created from bytes, as a parser creates them
+        var type = page.Get<PdfName>(PdfName.FromBytes("Type"u8));
+        var rotate = page.Get<PdfInteger>(PdfName.FromBytes("Rotate"u8));
+
+        // Assert: byte-equal names match regardless of how they were created
+        Assert.True(type == PdfName.FromBytes("Page"u8));
+        Assert.Equal(90, rotate?.Value);
+    }
+
+    /// <summary>
+    ///     Proves that the same text stored in each text-string encoding decodes to the same text.
+    /// </summary>
+    [Fact]
+    public void ObjectsSubsystem_TextStrings_AllEncodings_DecodeToSameText()
+    {
+        // Arrange: "Café €" in PDFDocEncoding, UTF-16BE, and UTF-8
+        var info = new PdfDictionary
+        {
+            { PdfName.Title, new PdfString(new byte[] { 0x43, 0x61, 0x66, 0xE9, 0x20, 0xA0 }) },
+            {
+                PdfName.Author,
+                new PdfString(
+                    new byte[] { 0xFE, 0xFF, 0x00, 0x43, 0x00, 0x61, 0x00, 0x66, 0x00, 0xE9, 0x00, 0x20, 0x20, 0xAC },
+                    PdfStringFormat.Hexadecimal)
+            },
+            {
+                PdfName.Subject,
+                new PdfString(new byte[] { 0xEF, 0xBB, 0xBF, 0x43, 0x61, 0x66, 0xC3, 0xA9, 0x20, 0xE2, 0x82, 0xAC })
+            },
+        };
+
+        // Act: decode every entry as text
+        var texts = info.Values.Cast<PdfString>().Select(value => value.ToText()).ToList();
+
+        // Assert: all three encodings produce the same text
+        Assert.All(texts, text => Assert.Equal("Caf\u00e9 \u20ac", text));
+    }
+
+    /// <summary>
+    ///     Proves that references inside nested containers resolve to typed targets through a resolver.
+    /// </summary>
+    [Fact]
+    public void ObjectsSubsystem_ReferenceResolution_NestedReferences_ResolveToTypedTargets()
+    {
+        // Arrange: catalog -> pages (by reference) -> kids array -> page (by reference)
+        var resolver = new TestObjectResolver();
+        var page = new PdfDictionary { { PdfName.Type, PdfName.Page } };
+        var pageReference = resolver.Add(3, page);
+        var pages = new PdfDictionary { { PdfName.Kids, new PdfArray { pageReference } } };
+        var catalog = new PdfDictionary { { PdfName.Pages, resolver.Add(2, pages) } };
+
+        // Act: walk the graph through the typed accessors
+        var firstPage = catalog
+            .Get<PdfDictionary>(PdfName.Pages, resolver)?
+            .Get<PdfArray>(PdfName.Kids, resolver)?
+            .Get<PdfDictionary>(0, resolver);
+
+        // Assert: the walk reaches the page dictionary
+        Assert.Same(page, firstPage);
+    }
+
+    /// <summary>
+    ///     Proves that a reference cycle is reported as malformed input.
+    /// </summary>
+    [Fact]
+    public void ObjectsSubsystem_ReferenceResolution_Cycle_ThrowsPdfFormatException()
+    {
+        // Arrange: object 1 refers to object 2, which refers back to object 1
+        var resolver = new TestObjectResolver();
+        var first = resolver.Add(1, new PdfReference(2, 0));
+        resolver.Add(2, first);
+
+        // Act / Assert: the shared chain resolution reports the cycle
+        Assert.Throws<PdfFormatException>(() => PdfReference.ResolveChain(resolver, first));
+    }
+
+    /// <summary>
+    ///     Proves that nested containers can be edited and the edits are visible through the graph.
+    /// </summary>
+    [Fact]
+    public void ObjectsSubsystem_Editing_NestedContainers_ChangesVisibleThroughGraph()
+    {
+        // Arrange: a page with a media box array and a resources dictionary
+        var mediaBox = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(612), new PdfInteger(792) };
+        var page = new PdfDictionary
+        {
+            { PdfName.Type, PdfName.Page },
+            { PdfName.MediaBox, mediaBox },
+            { PdfName.Resources, new PdfDictionary() },
+        };
+
+        // Act: edit the nested array and dictionary, and replace a top-level value
+        page.Get<PdfArray>(PdfName.MediaBox)![3] = new PdfReal(842.5);
+        page.Get<PdfDictionary>(PdfName.Resources)!.Add("ProcSet", new PdfArray());
+        page[PdfName.Type] = PdfName.Page;
+
+        // Assert: every edit is visible and the key order is unchanged
+        Assert.Equal(842.5, page.Get<PdfArray>(PdfName.MediaBox)!.Get<PdfNumber>(3)!.ToDouble());
+        Assert.True(page.Get<PdfDictionary>(PdfName.Resources)!.ContainsKey("ProcSet"));
+        Assert.Equal(["Type", "MediaBox", "Resources"], page.Keys.Select(key => key.Value).ToList());
+    }
+
+    /// <summary>
+    ///     Proves that a stream keeps its dictionary and encoded data together inside a graph.
+    /// </summary>
+    [Fact]
+    public void ObjectsSubsystem_StreamData_StoredInGraph_RetainsDictionaryAndData()
+    {
+        // Arrange: a content stream referenced from a page through a resolver
+        var resolver = new TestObjectResolver();
+        var content = new PdfStream(
+            new PdfDictionary { { PdfName.Length, new PdfInteger(5) } },
+            "0 0 m"u8.ToArray());
+        var page = new PdfDictionary { { PdfName.Contents, resolver.Add(4, content) } };
+
+        // Act: reach the stream through the page
+        var stream = page.Get<PdfStream>(PdfName.Contents, resolver);
+
+        // Assert: dictionary and data travel together
+        Assert.NotNull(stream);
+        Assert.Equal(5, stream.Dictionary.Get<PdfInteger>(PdfName.Length)?.Value);
+        Assert.Equal("0 0 m"u8.ToArray(), stream.EncodedData.ToArray());
+    }
+}

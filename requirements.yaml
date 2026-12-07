@@ -10,6 +10,14 @@ includes:
   - docs/reqstream/quality.yaml
   - docs/reqstream/pdfkit-core.yaml
   - docs/reqstream/pdfkit-core/demo.yaml
+  - docs/reqstream/pdfkit-core/pdf-exception.yaml
+  - docs/reqstream/pdfkit-core/objects.yaml
+  - docs/reqstream/pdfkit-core/objects/pdf-object.yaml
+  - docs/reqstream/pdfkit-core/objects/pdf-name.yaml
+  - docs/reqstream/pdfkit-core/objects/pdf-string.yaml
+  - docs/reqstream/pdfkit-core/objects/pdf-array.yaml
+  - docs/reqstream/pdfkit-core/objects/pdf-dictionary.yaml
+  - docs/reqstream/pdfkit-core/objects/pdf-stream.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml

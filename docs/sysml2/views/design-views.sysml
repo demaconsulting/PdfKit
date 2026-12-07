@@ -25,6 +25,10 @@ package PdfKitDesignViews {
         expose PdfKitToolSystem;
     }
 
+    view ObjectsView {
+        expose ObjectsSubsystem;
+    }
+
     view CliView {
         expose CliSubsystem;
     }
