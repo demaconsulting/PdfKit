@@ -1,0 +1,325 @@
+using System.Text;
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Document;
+
+/// <summary>
+///     Subsystem tests for the Document subsystem.
+/// </summary>
+/// <remarks>
+///     Each test drives the subsystem through its entry point, <see cref="PdfDocument"/>, so the object store,
+///     page tree, pages, document information, and date parsing work together over the real parsing, filter, and
+///     security subsystems. Inputs are the hand-authored and pypdf fixtures and files from the independent
+///     <see cref="PdfTestFileBuilder"/>; nothing is mocked.
+/// </remarks>
+public class DocumentSubsystemTests
+{
+    /// <summary>
+    ///     Proves that a stream, a file, a byte array, and read-only memory holding the same file open the same
+    ///     document, and that the stream is left open.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Open_AllSources_ReadSameDocument()
+    {
+        // Arrange: the same fixture as a stream, a file, an array, and memory
+        var data = FixtureLoader.Load("multi-page-mixed-mediabox-rotate.pdf");
+        using var stream = new MemoryStream(data);
+        var path = Path.Combine(Path.GetTempPath(), $"pdfkit-subsystem-{Guid.NewGuid():N}.pdf");
+        File.WriteAllBytes(path, data);
+        try
+        {
+            // Act: open the four documents
+            using var fromStream = PdfDocument.Open(stream);
+            using var fromFile = PdfDocument.Open(path);
+            using var fromArray = PdfDocument.Open(data);
+            using var fromMemory = PdfDocument.Open(new ReadOnlyMemory<byte>(data));
+
+            // Assert: the same pages from every source, and the stream still open
+            PdfDocument[] documents = [fromStream, fromFile, fromArray, fromMemory];
+            Assert.All(documents, document => Assert.Equal(3, document.PageCount));
+            Assert.All(documents, document => Assert.Equal(new PdfRectangle(0, 0, 400, 100), document.Pages[1].MediaBox));
+            Assert.True(stream.CanRead);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    ///     Proves that the trailer, catalog, and objects are reached through the document, with caching, typed
+    ///     resolution, and the null object for missing objects.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_ObjectAccess_CatalogAndReferences_ResolvesObjects()
+    {
+        // Arrange: the classic fixture
+        using var document = PdfDocument.Open(FixtureLoader.Load("classic-xref-single-page.pdf"));
+
+        // Act: follow the trailer to the catalog and the catalog to the page tree
+        var catalog = document.Resolve<PdfDictionary>(document.Trailer[PdfName.Root]);
+        var pages = document.Resolve<PdfDictionary>(document.Catalog[PdfName.Pages]);
+
+        // Assert: the catalog, the cached page tree, and the null object for a missing number
+        Assert.Same(document.Catalog, catalog);
+        Assert.Same(pages, document.GetObject(new PdfObjectId(2, 0)));
+        Assert.Equal(PdfName.Pages, pages![PdfName.Type]);
+        Assert.Same(PdfNull.Instance, document.GetObject(new PdfObjectId(77, 0)));
+    }
+
+    /// <summary>
+    ///     Proves that the header version is reported and that the catalog version takes precedence when later.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Version_HeaderAndCatalog_ReportsEffectiveVersion()
+    {
+        // Arrange: a PDF 1.3 header and a catalog that declares 2.0
+        var data = new PdfTestFileBuilder("%PDF-1.3\n")
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Version /2.0 >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+        // Act: open the document
+        using var document = PdfDocument.Open(data);
+
+        // Assert: both versions
+        Assert.Equal(new Version(1, 3), document.HeaderVersion);
+        Assert.Equal(new Version(2, 0), document.Version);
+    }
+
+    /// <summary>
+    ///     Proves that the page of each kind of cross-reference fixture is found with its geometry.
+    /// </summary>
+    /// <param name="fileName">The fixture.</param>
+    /// <param name="width">The expected media box width.</param>
+    /// <param name="height">The expected media box height.</param>
+    [Theory]
+    [InlineData("classic-xref-single-page.pdf", 200, 300)]
+    [InlineData("xref-stream-single-page.pdf", 200, 300)]
+    [InlineData("hybrid-xref.pdf", 250, 350)]
+    [InlineData("object-stream.pdf", 220, 320)]
+    public void DocumentSubsystem_ReadPages_CrossReferenceKinds_FindsPage(string fileName, int width, int height)
+    {
+        // Arrange: the fixture
+        var data = FixtureLoader.Load(fileName);
+
+        // Act: open it and read its pages
+        using var document = PdfDocument.Open(data);
+        var page = Assert.Single(document.Pages);
+
+        // Assert: the inherited media box, without repair
+        Assert.Equal(new PdfRectangle(0, 0, width, height), page.MediaBox);
+        Assert.False(document.IsRepaired);
+        Assert.Single(document.Revisions);
+    }
+
+    /// <summary>
+    ///     Proves that pages report their own or inherited media box and rotation.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_PageGeometry_MixedPages_ReportsEffectiveGeometry()
+    {
+        // Arrange: three pages with their own, own, and inherited media boxes and three rotations
+        using var document = PdfDocument.Open(FixtureLoader.Load("multi-page-mixed-mediabox-rotate.pdf"));
+
+        // Act: read the pages
+        var pages = document.Pages;
+
+        // Assert: each page's effective geometry
+        Assert.Equal(3, document.PageCount);
+        Assert.Equal(new PdfRectangle(0, 0, 200, 300), pages[0].MediaBox);
+        Assert.Equal(new PdfRectangle(0, 0, 400, 100), pages[1].MediaBox);
+        Assert.Equal(new PdfRectangle(0, 0, 150, 250), pages[2].MediaBox);
+        Assert.Equal([0, 90, 180], pages.Select(page => page.Rotation));
+        Assert.All(pages, page => Assert.Equal(page.MediaBox, page.CropBox));
+    }
+
+    /// <summary>
+    ///     Proves that content encoded with each standard filter decodes to the same content.
+    /// </summary>
+    /// <param name="fileName">The fixture.</param>
+    [Theory]
+    [InlineData("content-stream-ascii85.pdf")]
+    [InlineData("content-stream-asciihex.pdf")]
+    [InlineData("content-stream-lzw.pdf")]
+    [InlineData("content-stream-runlength.pdf")]
+    public void DocumentSubsystem_PageContent_FilteredStreams_DecodesContent(string fileName)
+    {
+        // Arrange: the fixture
+        using var document = PdfDocument.Open(FixtureLoader.Load(fileName));
+
+        // Act: decode the page content
+        var content = Encoding.ASCII.GetString(document.Pages[0].GetContentData());
+
+        // Assert: the filled rectangle
+        Assert.Equal("1 0 0 rg 10 10 80 80 re f", content.Trim());
+    }
+
+    /// <summary>
+    ///     Proves that a contents array is joined and that a page without contents is blank.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_PageContent_ArrayAndBlankPage_JoinsOrIsEmpty()
+    {
+        // Arrange: the fixtures with two content streams and with none
+        using var twoStreams = PdfDocument.Open(FixtureLoader.Load("contents-array-two-streams.pdf"));
+        using var blank = PdfDocument.Open(FixtureLoader.Load("no-contents-page.pdf"));
+
+        // Act: decode the content of both
+        var joined = Encoding.ASCII.GetString(twoStreams.Pages[0].GetContentData());
+        var empty = blank.Pages[0].GetContentData();
+
+        // Assert: the parts joined by a line feed, and nothing for the blank page
+        Assert.Equal(2, twoStreams.Pages[0].GetContentStreams().Count);
+        Assert.Equal("10 10 40\n40 re f", joined);
+        Assert.Empty(empty);
+    }
+
+    /// <summary>
+    ///     Proves that the document information is read with text and dates decoded.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_DocumentInfo_InfoDictionary_ReportsTextAndDates()
+    {
+        // Arrange: an information dictionary with a UTF-16 title and both dates
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Object(3, "<< /Title <FEFF005200650070006F00720074> /Author (A. Author) /Producer 4 0 R " +
+                "/CreationDate (D:20230405060708+02'00') /ModDate (D:2024) >>")
+            .Object(4, "(PdfKit Tests)")
+            .ClassicXref("/Root 1 0 R /Info 3 0 R")
+            .Build();
+
+        // Act: open the document and read the information
+        using var document = PdfDocument.Open(data);
+        var info = document.Info;
+
+        // Assert: decoded text, the indirect producer, and both dates
+        Assert.Equal("Report", info.Title);
+        Assert.Equal("A. Author", info.Author);
+        Assert.Equal("PdfKit Tests", info.Producer);
+        Assert.Equal(new DateTimeOffset(2023, 4, 5, 6, 7, 8, TimeSpan.FromHours(2)), info.CreationDate);
+        Assert.Equal(new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero), info.ModificationDate);
+    }
+
+    /// <summary>
+    ///     Proves that every pypdf-encrypted fixture opens with its user password and decrypts its content and
+    ///     information.
+    /// </summary>
+    /// <param name="fileName">The fixture.</param>
+    /// <param name="password">The user password; null for the empty password.</param>
+    [Theory]
+    [InlineData("encrypted-rc4-40-r2-user-password.pdf", "user-secret")]
+    [InlineData("encrypted-rc4-128-r3-user-password.pdf", "user-secret")]
+    [InlineData("encrypted-aes128-r4-user-password.pdf", "user-secret")]
+    [InlineData("encrypted-aes256-r5-user-password.pdf", "user-secret")]
+    [InlineData("encrypted-aes256-r6-user-password.pdf", "user-secret")]
+    [InlineData("encrypted-aes256-r6-empty-user-password.pdf", null)]
+    [InlineData("encrypted-aes256-r6-utf8-password.pdf", "p\u00e4ssw\u00f6rd\u20ac")]
+    public void DocumentSubsystem_Decryption_PypdfFixtures_DecryptsContentAndInfo(string fileName, string? password)
+    {
+        // Arrange: the fixture
+        var data = FixtureLoader.Load(fileName);
+
+        // Act: open it and read the content and producer
+        using var document = PdfDocument.Open(data, password);
+        var content = Encoding.ASCII.GetString(document.Pages[0].GetContentData());
+
+        // Assert: the plain content and producer
+        Assert.True(document.IsEncrypted);
+        Assert.Equal("0 0 1 rg 20 20 60 60 re f", content);
+        Assert.Equal("pypdf", document.Info.Producer);
+    }
+
+    /// <summary>
+    ///     Proves that damaged files are repaired and their pages found.
+    /// </summary>
+    /// <param name="fileName">The fixture.</param>
+    /// <param name="width">The expected media box width.</param>
+    [Theory]
+    [InlineData("malformed-startxref.pdf", 180)]
+    [InlineData("linear-scan-stream-noise.pdf", 150)]
+    [InlineData("object-stream-linear-scan-fallback.pdf", 100)]
+    public void DocumentSubsystem_Repair_DamagedFixtures_FindsPages(string fileName, int width)
+    {
+        // Arrange: the fixture
+        var data = FixtureLoader.Load(fileName);
+
+        // Act: open it and read the page
+        using var document = PdfDocument.Open(data);
+        var page = Assert.Single(document.Pages);
+
+        // Assert: repaired, with the page found
+        Assert.True(document.IsRepaired);
+        Assert.Equal(width, page.MediaBox.Width);
+    }
+
+    /// <summary>
+    ///     Proves that an incremental update that replaces a page is read at its newest version, with every
+    ///     revision reported.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_IncrementalUpdate_ReplacedPage_ReadsNewestVersion()
+    {
+        // Arrange: an original page, then an update that rotates it and replaces its content
+        var builder = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>")
+            .Stream(4, string.Empty, Encoding.ASCII.GetBytes("(original) Tj"))
+            .ClassicXref("/Root 1 0 R")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R /Rotate 90 >>")
+            .Stream(5, string.Empty, Encoding.ASCII.GetBytes("(updated) Tj"))
+            .ClassicXref("/Root 1 0 R");
+        var data = builder.Build();
+
+        // Act: open the document and read the page
+        using var document = PdfDocument.Open(data);
+        var page = Assert.Single(document.Pages);
+
+        // Assert: the updated page and both revisions
+        Assert.Equal(90, page.Rotation);
+        Assert.Equal("(updated) Tj", Encoding.ASCII.GetString(page.GetContentData()));
+        Assert.Equal(builder.RevisionEndOffsets, document.Revisions.Select(revision => revision.EndOffset));
+    }
+
+    /// <summary>
+    ///     Proves that a page tree that contains itself is walked without hanging.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact(Timeout = 10_000)]
+    public async Task DocumentSubsystem_MalformedInput_CyclicPageTree_EndsWalk()
+    {
+        // Arrange: the fixture whose page tree node lists itself as its only kid
+        using var document = PdfDocument.Open(FixtureLoader.Load("cyclic-page-tree.pdf"));
+
+        // Act: read the pages on a worker, so a hang fails the test instead of the run
+        var pages = await Task.Run(() => document.Pages, TestContext.Current.CancellationToken);
+
+        // Assert: the tree has no pages
+        Assert.Empty(pages);
+    }
+
+    /// <summary>
+    ///     Proves that the document and its pages refuse content access after disposal, while captured page
+    ///     values stay readable.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Disposal_DocumentAndPages_RefuseContentAccess()
+    {
+        // Arrange: a document and its page
+        var document = PdfDocument.Open(FixtureLoader.Load("contents-array-two-streams.pdf"));
+        var page = document.Pages[0];
+
+        // Act: dispose the document
+        document.Dispose();
+
+        // Assert: the page geometry is kept; content and document access are refused
+        Assert.Equal(new PdfRectangle(0, 0, 100, 100), page.MediaBox);
+        Assert.Throws<ObjectDisposedException>(() => page.GetContentData());
+        Assert.Throws<ObjectDisposedException>(() => document.GetObject(new PdfObjectId(1, 0)));
+    }
+}

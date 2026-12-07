@@ -41,6 +41,10 @@ package PdfKitDesignViews {
         expose SecuritySubsystem;
     }
 
+    view DocumentView {
+        expose DocumentSubsystem;
+    }
+
     view CliView {
         expose CliSubsystem;
     }

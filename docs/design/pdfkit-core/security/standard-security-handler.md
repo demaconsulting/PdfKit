@@ -82,5 +82,5 @@ valid PKCS #7 padding (1 to 16 bytes each holding the count) is removed.
 
 #### Callers
 
-- **ObjectStore** (Document subsystem, planned) — creates the handler from the trailer when a document is opened and
+- **ObjectStore** (Document subsystem) — creates the handler from the trailer when a document is opened and
   calls `DecryptObject` for every indirect object loaded from the file body.

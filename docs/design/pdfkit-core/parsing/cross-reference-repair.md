@@ -75,5 +75,5 @@ taken for an object. This is a documented limitation shared with other readers.
 
 #### Callers
 
-- **ObjectStore** (Document subsystem, planned) — when reading the cross-reference data fails, and for per-object
+- **ObjectStore** (Document subsystem) — when reading the cross-reference data fails, and for per-object
   fallback when an entry does not point at the expected header.

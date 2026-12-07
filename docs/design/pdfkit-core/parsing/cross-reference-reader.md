@@ -100,4 +100,4 @@ stops at the repeated offset.
 
 #### Callers
 
-- **ObjectStore** (Document subsystem, planned) — when a document is opened.
+- **ObjectStore** (Document subsystem) — when a document is opened.

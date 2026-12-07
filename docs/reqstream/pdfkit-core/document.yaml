@@ -1,0 +1,216 @@
+---
+# Document Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfKitCore Document subsystem: opening a PDF document and exposing its version,
+#   objects, revisions, pages, and document information, on top of the parsing, filter, and security subsystems
+# - Subsystem requirements describe the document behavior as a whole and list the unit requirements that
+#   decompose them
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        requirements:
+          - id: PdfKitCore-Document-Open
+            title: >-
+              The Document subsystem shall open a document from a stream, a file path, a byte array, or read-only
+              memory, with an optional password.
+            justification: |
+              Applications hold PDF files in all of these forms; each must lead to the same document without the
+              application converting between them.
+            children:
+              - PdfKitCore-PdfDocument-OpenStream
+              - PdfKitCore-PdfDocument-OpenFile
+              - PdfKitCore-PdfDocument-OpenMemory
+            tests:
+              - DocumentSubsystem_Open_AllSources_ReadSameDocument
+
+          - id: PdfKitCore-Document-Ownership
+            title: >-
+              The Document subsystem shall leave the caller's stream open, hold no file open, and use caller memory
+              without copying it.
+            justification: |
+              The caller owns its streams, files, and buffers; the library must neither close nor lock them, nor
+              double the memory needed for a file already in memory.
+            children:
+              - PdfKitCore-PdfDocument-StreamOwnership
+              - PdfKitCore-PdfDocument-OpenMemory
+            tests:
+              - DocumentSubsystem_Open_AllSources_ReadSameDocument
+
+          - id: PdfKitCore-Document-Disposal
+            title: >-
+              The Document subsystem shall release a document's data when it is disposed and refuse further use of
+              the document and of its pages' content.
+            justification: |
+              Disposal releases the memory a document holds deterministically, and refusing later use surfaces
+              use-after-dispose bugs instead of returning stale data.
+            children:
+              - PdfKitCore-PdfDocument-Disposal
+              - PdfKitCore-PdfPage-Disposal
+            tests:
+              - DocumentSubsystem_Disposal_DocumentAndPages_RefuseContentAccess
+
+          - id: PdfKitCore-Document-Version
+            title: >-
+              The Document subsystem shall report the header version and the effective version of a document, and
+              refuse data without a PDF header.
+            justification: |
+              The effective version tells applications which features to expect (ISO 32000-2 §7.7.2); data without a
+              header is not a PDF file.
+            children:
+              - PdfKitCore-PdfDocument-Version
+              - PdfKitCore-PdfDocument-InvalidHeader
+            tests:
+              - DocumentSubsystem_Version_HeaderAndCatalog_ReportsEffectiveVersion
+
+          - id: PdfKitCore-Document-ObjectAccess
+            title: >-
+              The Document subsystem shall expose the trailer and catalog and load any object by identifier or
+              reference, returning the same instance each time and the null object for objects that do not exist.
+            justification: |
+              Everything beyond pages and document information is reached by walking the object graph from the
+              trailer and catalog; stable instances let later steps modify objects in place.
+            children:
+              - PdfKitCore-PdfDocument-TrailerAndCatalog
+              - PdfKitCore-PdfDocument-ObjectAccess
+              - PdfKitCore-PdfDocument-LazyAccess
+              - PdfKitCore-ObjectStore-CrossReference
+              - PdfKitCore-ObjectStore-Caching
+              - PdfKitCore-ObjectStore-NullObjects
+            tests:
+              - DocumentSubsystem_ObjectAccess_CatalogAndReferences_ResolvesObjects
+
+          - id: PdfKitCore-Document-CompressedObjects
+            title: The Document subsystem shall load objects stored in object streams like any other object.
+            justification: |
+              Object streams hide most objects of modern files, including pages; consumers must not need to know
+              where an object is stored.
+            children:
+              - PdfKitCore-ObjectStore-ObjectStreams
+            tests:
+              - DocumentSubsystem_ReadPages_CrossReferenceKinds_FindsPage
+
+          - id: PdfKitCore-Document-Revisions
+            title: >-
+              The Document subsystem shall read the newest version of every object of an incrementally updated file
+              and report each revision with its offsets.
+            justification: |
+              Incremental updates replace objects by appending new versions; later steps append updates and verify
+              signatures per revision.
+            children:
+              - PdfKitCore-PdfDocument-Revisions
+            tests:
+              - DocumentSubsystem_IncrementalUpdate_ReplacedPage_ReadsNewestVersion
+              - DocumentSubsystem_ReadPages_CrossReferenceKinds_FindsPage
+
+          - id: PdfKitCore-Document-Repair
+            title: >-
+              The Document subsystem shall open damaged files by rebuilding the cross-reference table or locating
+              individual misplaced objects, and report that the document was repaired.
+            justification: |
+              Damaged files are common and other readers open them; the application may warn that a repaired file
+              may be incomplete.
+            children:
+              - PdfKitCore-ObjectStore-TableRepair
+              - PdfKitCore-ObjectStore-ObjectFallback
+              - PdfKitCore-PdfDocument-EncryptionAndRepair
+            tests:
+              - DocumentSubsystem_Repair_DamagedFixtures_FindsPages
+
+          - id: PdfKitCore-Document-Decryption
+            title: >-
+              The Document subsystem shall open encrypted documents with their user or owner password, decrypt every
+              object as it is loaded, and report that the document is encrypted.
+            justification: |
+              Encrypted documents are common; decrypting at load time lets the rest of the library and the
+              application work on plain objects.
+            children:
+              - PdfKitCore-ObjectStore-Decryption
+              - PdfKitCore-PdfDocument-EncryptionAndRepair
+            tests:
+              - DocumentSubsystem_Decryption_PypdfFixtures_DecryptsContentAndInfo
+
+          - id: PdfKitCore-Document-Pages
+            title: The Document subsystem shall list a document's pages in document order.
+            justification: |
+              Pages are the unit of almost every PDF task: counting, rendering, extracting, and splitting.
+            children:
+              - PdfKitCore-PageTree-Order
+              - PdfKitCore-PdfPage-Properties
+            tests:
+              - DocumentSubsystem_ReadPages_CrossReferenceKinds_FindsPage
+              - DocumentSubsystem_PageGeometry_MixedPages_ReportsEffectiveGeometry
+
+          - id: PdfKitCore-Document-PageGeometry
+            title: >-
+              The Document subsystem shall report each page's effective media box, crop box, and rotation, inherited
+              from the page tree where the page does not define them, normalized, and defaulted when absent.
+            justification: |
+              Page size and orientation are needed to lay out, render, or print a page, and most writers store them
+              on an ancestor of the page.
+            children:
+              - PdfKitCore-PageTree-Inheritance
+              - PdfKitCore-PageTree-Defaults
+              - PdfKitCore-PageTree-Rotation
+              - PdfKitCore-PdfPage-Rectangle
+            tests:
+              - DocumentSubsystem_PageGeometry_MixedPages_ReportsEffectiveGeometry
+
+          - id: PdfKitCore-Document-PageResources
+            title: The Document subsystem shall report each page's effective resource dictionary.
+            justification: |
+              The fonts, images, and other resources a page's content names are found through its resources, which
+              are usually inherited from the page tree.
+            children:
+              - PdfKitCore-PageTree-Inheritance
+              - PdfKitCore-PageTree-Defaults
+              - PdfKitCore-PdfPage-Properties
+            tests:
+              - DocumentSubsystem_PageGeometry_MixedPages_ReportsEffectiveGeometry
+
+          - id: PdfKitCore-Document-PageContent
+            title: >-
+              The Document subsystem shall return each page's content streams and their decoded content joined in
+              order.
+            justification: |
+              Content extraction and rendering (later steps) interpret the decoded content of a page as one stream.
+            children:
+              - PdfKitCore-PdfPage-ContentStreams
+              - PdfKitCore-PdfPage-ContentData
+            tests:
+              - DocumentSubsystem_PageContent_FilteredStreams_DecodesContent
+              - DocumentSubsystem_PageContent_ArrayAndBlankPage_JoinsOrIsEmpty
+
+          - id: PdfKitCore-Document-DocumentInfo
+            title: >-
+              The Document subsystem shall report the document information entries as decoded text and the creation
+              and modification dates as dates.
+            justification: |
+              Title, author, and dates identify documents in search indexes and document management systems.
+            children:
+              - PdfKitCore-PdfDocumentInfo-TextEntries
+              - PdfKitCore-PdfDocumentInfo-Dates
+              - PdfKitCore-PdfDocumentInfo-InvalidEntries
+              - PdfKitCore-PdfDate-Format
+              - PdfKitCore-PdfDate-Tolerance
+              - PdfKitCore-PdfDate-InvalidDates
+            tests:
+              - DocumentSubsystem_DocumentInfo_InfoDictionary_ReportsTextAndDates
+
+          - id: PdfKitCore-Document-MalformedInput
+            title: >-
+              The Document subsystem shall read damaged page trees as far as they make sense, end cyclic structures
+              instead of hanging, and report other malformed input with the documented PDF exceptions only.
+            justification: |
+              Hostile and damaged files must neither hang nor crash the application, and callers should only need to
+              handle PdfKit's exception types.
+            children:
+              - PdfKitCore-PageTree-DamagedTree
+              - PdfKitCore-PageTree-Limits
+              - PdfKitCore-ObjectStore-LoadingGuard
+              - PdfKitCore-ObjectStore-ErrorMapping
+              - PdfKitCore-PdfDocument-InvalidHeader
+            tests:
+              - DocumentSubsystem_MalformedInput_CyclicPageTree_EndsWalk

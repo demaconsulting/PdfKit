@@ -1,112 +1,362 @@
 ---
 # Software System Requirements for PdfKitCore (the DemaConsulting.PdfKit.Core library)
 #
-# These requirements describe the externally visible behavior of the library
-# from the perspective of its consumers, without specifying implementation details.
+# PURPOSE:
+# - Define the externally visible behavior of the library from the perspective of its consumers, without
+#   specifying implementation details
+# - Each system requirement is decomposed into the subsystem requirements (and the system-level PdfException
+#   unit requirements) listed as its children, and is verified by the system tests in PdfKitCoreTests.cs
 
 sections:
-  - title: Library API
+  - title: PdfKitCore Requirements
     requirements:
-      - id: PdfKitCore-Greeting
-        title: The library shall generate a greeting string when given a name.
+      - id: PdfKitCore-OpenStream
+        title: The library shall open a PDF document from a readable stream, with an optional password.
         tags: [system]
         justification: |
-          Provides a simple demonstration of library functionality following
-          .NET library best practices for DEMA Consulting libraries until the PDF capabilities arrive.
+          Applications receive PDF files from uploads, archives, and network responses as streams, and must be able
+          to read them without first saving them to disk.
         children:
-          - PdfKitCore-Demo-Greeting
+          - PdfKitCore-Document-Open
         tests:
-          - PdfKitCore_SystemIntegration_DefaultConstruction_ReturnsExpectedGreeting
-          - PdfKitCore_SystemCustomization_CustomPrefix_ReturnsExpectedGreeting
+          - PdfKitCore_Open_Stream_ReadsDocumentAndLeavesStreamOpen
 
-      - id: PdfKitCore-GreetingFormat
-        title: The library shall return a greeting string in the format "{prefix}, {name}!".
+      - id: PdfKitCore-OpenFile
+        title: The library shall open a PDF document from a file path, with an optional password.
         tags: [system]
         justification: |
-          The format is the core observable contract of the library: callers depend on this
-          specific structure in documentation examples and integration code.
+          Opening a file by path is the simplest and most common way to read a PDF document.
         children:
-          - PdfKitCore-Demo-Greeting
+          - PdfKitCore-Document-Open
         tests:
-          - PdfKitCore_SystemIntegration_DefaultConstruction_ReturnsExpectedGreeting
-          - PdfKitCore_SystemCustomization_CustomPrefix_ReturnsExpectedGreeting
+          - PdfKitCore_Open_FilePath_ReadsDocumentWithoutLockingFile
 
-      - id: PdfKitCore-DefaultPrefix
-        title: The library shall use "Hello" as the default greeting prefix.
+      - id: PdfKitCore-OpenMemory
+        title: >-
+          The library shall open a PDF document from a byte array or read-only memory, with an optional password.
         tags: [system]
         justification: |
-          Callers constructing the library without a prefix argument need a predictable default
-          greeting to rely on in documentation and examples.
+          Applications that already hold the file in memory, for example from a database, must not have to wrap it
+          in a stream.
         children:
-          - PdfKitCore-Demo-DefaultPrefix
+          - PdfKitCore-Document-Open
         tests:
-          - PdfKitCore_SystemIntegration_DefaultConstruction_ReturnsExpectedGreeting
+          - PdfKitCore_Open_ByteArray_ReportsPageCount
+          - PdfKitCore_Open_ReadOnlyMemory_SharesBuffer
 
-      - id: PdfKitCore-CustomPrefix
-        title: The library shall support a customizable greeting prefix.
+      - id: PdfKitCore-StreamOwnership
+        title: >-
+          The library shall leave the caller's stream open, shall not keep a file open after opening a document, and
+          shall not copy memory the caller supplies.
         tags: [system]
         justification: |
-          Consumers may need to produce greetings with a prefix other than the
-          default, so the library must allow the prefix to be specified at
-          construction time.
+          The caller owns its streams, files, and buffers: closing the stream, locking the file, or doubling the
+          memory a large file needs would surprise callers and waste resources.
         children:
-          - PdfKitCore-Demo-AcceptCustomPrefix
-          - PdfKitCore-Demo-Prefix
+          - PdfKitCore-Document-Ownership
         tests:
-          - PdfKitCore_SystemCustomization_CustomPrefix_ReturnsExpectedGreeting
+          - PdfKitCore_Open_Stream_ReadsDocumentAndLeavesStreamOpen
+          - PdfKitCore_Open_FilePath_ReadsDocumentWithoutLockingFile
+          - PdfKitCore_Open_ReadOnlyMemory_SharesBuffer
 
-      - id: PdfKitCore-Prefix
-        title: The library shall expose the configured greeting prefix via a read-only property.
+      - id: PdfKitCore-Disposal
+        title: >-
+          The library shall release a document's resources when it is disposed and refuse further use of the
+          document with ObjectDisposedException.
         tags: [system]
         justification: |
-          Callers may need to inspect the prefix configured at construction time without
-          re-specifying it or relying on the greeting output format to infer it.
+          Documents hold the whole file and its parsed objects in memory; applications that process many files need
+          to release them deterministically, and use after disposal must be detected.
         children:
-          - PdfKitCore-Demo-Prefix
+          - PdfKitCore-Document-Disposal
         tests:
-          - PdfKitCore_SystemIntegration_CustomPrefix_ExposesPrefix
+          - PdfKitCore_Dispose_OpenDocument_RejectsFurtherUse
 
-      - id: PdfKitCore-ValidationNull-DemoMethod
-        title: The library shall reject a null name argument to DemoMethod with ArgumentNullException.
+      - id: PdfKitCore-Version
+        title: >-
+          The library shall report the PDF version from the file header and the effective version, which a later
+          catalog version overrides.
         tags: [system]
         justification: |
-          Passing null to DemoMethod is a programming error. Throwing ArgumentNullException
-          immediately surfaces the mistake to callers and prevents obscure failures deeper in
-          the call stack.
+          Applications use the version to decide which features a document may use; ISO 32000-2 §7.7.2 lets an
+          incremental update raise the version through the catalog.
         children:
-          - PdfKitCore-Demo-ValidationNull-DemoMethod
+          - PdfKitCore-Document-Version
         tests:
-          - PdfKitCore_SystemValidation_DemoMethodNullInput_ThrowsArgumentNullException
+          - PdfKitCore_Version_CatalogVersionInUpdate_RaisesVersion
 
-      - id: PdfKitCore-ValidationNull-Constructor
-        title: The library shall reject a null prefix argument to the constructor with ArgumentNullException.
+      - id: PdfKitCore-ObjectModel
+        title: >-
+          The library shall expose the trailer, the catalog, and every object of a document as a typed, editable
+          object model of booleans, numbers, strings, names, arrays, dictionaries, streams, null, and references.
         tags: [system]
         justification: |
-          Passing null to the constructor is a programming error. Throwing ArgumentNullException
-          immediately surfaces the mistake and prevents invalid instances from being created.
+          Low-level access to the object graph is the foundation for every feature beyond pages and document
+          information, for consumers and for the later writing, content, and signing steps of PdfKit.
         children:
-          - PdfKitCore-Demo-ValidationNull-Constructor
+          - PdfKitCore-Objects-ObjectTypes
+          - PdfKitCore-Objects-NameKeys
+          - PdfKitCore-Objects-Editing
+          - PdfKitCore-Objects-StreamData
+          - PdfKitCore-Parsing-ObjectSyntax
+          - PdfKitCore-Parsing-CommonDefects
+          - PdfKitCore-Document-ObjectAccess
         tests:
-          - PdfKitCore_SystemValidation_ConstructorNullPrefix_ThrowsArgumentNullException
+          - PdfKitCore_ObjectModel_CatalogEntries_ResolveToTypedObjects
 
-      - id: PdfKitCore-ValidationEmpty-DemoMethod
-        title: The library shall reject an empty-string name argument to DemoMethod with ArgumentException.
+      - id: PdfKitCore-ResolveReferences
+        title: >-
+          The library shall resolve indirect references to the objects they name, resolve references to objects
+          that do not exist to the null object, and report reference cycles as malformed input.
         tags: [system]
         justification: |
-          Passing an empty string to DemoMethod is a programming error. Throwing ArgumentException
-          immediately surfaces the mistake and prevents malformed output such as "Hello, !".
+          Most values in a PDF file are reached through references; ISO 32000-2 §7.3.10 defines references to
+          missing objects as null, and a cycle must not hang the application.
         children:
-          - PdfKitCore-Demo-ValidationEmpty-DemoMethod
+          - PdfKitCore-Objects-ReferenceResolution
+          - PdfKitCore-Document-ObjectAccess
         tests:
-          - PdfKitCore_SystemValidation_DemoMethodEmptyInput_ThrowsArgumentException
+          - PdfKitCore_ObjectModel_CatalogEntries_ResolveToTypedObjects
 
-      - id: PdfKitCore-ValidationEmpty-Constructor
-        title: The library shall reject an empty-string prefix argument to the constructor with ArgumentException.
+      - id: PdfKitCore-TextStrings
+        title: >-
+          The library shall decode text strings written in PDFDocEncoding, UTF-16, or UTF-8 into .NET strings.
         tags: [system]
         justification: |
-          Passing an empty string to the constructor is a programming error. Throwing ArgumentException
-          immediately surfaces the mistake and prevents malformed output such as ", World!".
+          Titles, bookmarks, form values, and other text are stored in any of these encodings (ISO 32000-2
+          §7.9.2.2); applications need readable text.
         children:
-          - PdfKitCore-Demo-ValidationEmpty-Constructor
+          - PdfKitCore-Objects-TextStrings
         tests:
-          - PdfKitCore_SystemValidation_ConstructorEmptyPrefix_ThrowsArgumentException
+          - PdfKitCore_TextStrings_InfoEncodings_DecodesText
+
+      - id: PdfKitCore-CrossReference
+        title: >-
+          The library shall locate objects through classic cross-reference tables, cross-reference streams, and
+          hybrid-reference files.
+        tags: [system]
+        justification: |
+          All three forms are in common use (ISO 32000-2 §7.5.4, §7.5.8); a reader that supports only some of them
+          cannot open many real files.
+        children:
+          - PdfKitCore-Parsing-CrossReference
+        tests:
+          - PdfKitCore_CrossReference_SectionKinds_OpensWithoutRepair
+
+      - id: PdfKitCore-IncrementalUpdates
+        title: >-
+          The library shall read incrementally updated files, using the newest version of every object.
+        tags: [system]
+        justification: |
+          Editing, form filling, and signing append incremental updates (ISO 32000-2 §7.5.6); reading an older
+          version of an object would show outdated content.
+        children:
+          - PdfKitCore-Parsing-IncrementalUpdates
+          - PdfKitCore-Document-Revisions
+        tests:
+          - PdfKitCore_IncrementalUpdates_ChangedTitle_ReadsNewestVersion
+
+      - id: PdfKitCore-Revisions
+        title: >-
+          The library shall report each revision of a file, oldest first, with the offset and kind of its
+          cross-reference section, the offset where it ends, and its trailer.
+        tags: [system]
+        justification: |
+          Later steps append incremental updates after the last revision and verify each signature against the
+          revision it covers; both need the revision boundaries.
+        children:
+          - PdfKitCore-Parsing-Revisions
+          - PdfKitCore-Document-Revisions
+        tests:
+          - PdfKitCore_Revisions_UpdatedFile_ReportsEachRevision
+
+      - id: PdfKitCore-ObjectStreams
+        title: The library shall read objects stored in compressed object streams.
+        tags: [system]
+        justification: |
+          PDF 1.5 and later writers store most objects, including pages, in object streams (ISO 32000-2 §7.5.7).
+        children:
+          - PdfKitCore-Parsing-ObjectStreams
+          - PdfKitCore-Document-CompressedObjects
+        tests:
+          - PdfKitCore_ObjectStreams_CompressedPage_ReadsPage
+
+      - id: PdfKitCore-Repair
+        title: >-
+          The library shall open files whose cross-reference data is missing, damaged, or wrong by scanning the file
+          for objects, and shall report that the document was repaired.
+        tags: [system]
+        justification: |
+          Damaged and truncated files are common and other readers recover them; the application may warn that a
+          repaired file may be incomplete.
+        children:
+          - PdfKitCore-Parsing-Repair
+          - PdfKitCore-Parsing-StreamLength
+          - PdfKitCore-Document-Repair
+        tests:
+          - PdfKitCore_Repair_DamagedFiles_OpensAsRepaired
+
+      - id: PdfKitCore-StreamDecoding
+        title: >-
+          The library shall decode stream data compressed or encoded with the standard non-image filters, including
+          filter chains and predictors.
+        tags: [system]
+        justification: |
+          Page content, fonts, metadata, and object streams are stored compressed (ISO 32000-2 §7.4); they are
+          useless until decoded.
+        children:
+          - PdfKitCore-Filters-StandardFilters
+          - PdfKitCore-Filters-FilterChains
+          - PdfKitCore-Filters-Predictors
+          - PdfKitCore-Filters-CryptFilter
+          - PdfKitCore-Filters-UnsupportedFilter
+          - PdfKitCore-Objects-StreamDecoding
+          - PdfKitCore-PdfException-UnsupportedFeature
+        tests:
+          - PdfKitCore_StreamDecoding_FilteredContent_DecodesContent
+
+      - id: PdfKitCore-ImageFilterPassThrough
+        title: >-
+          The library shall decode image streams up to their image compression filter and return that data with
+          the remaining filters instead of failing.
+        tags: [system]
+        justification: |
+          JPEG, JPEG 2000, CCITT, and JBIG2 data is consumed by image codecs, not by PdfKit; applications need the
+          compressed image bytes to pass on.
+        children:
+          - PdfKitCore-Filters-ImageFilters
+          - PdfKitCore-Objects-StreamDecoding
+        tests:
+          - PdfKitCore_ImageFilterPassThrough_JpegImage_ReturnsUndecodedImageData
+
+      - id: PdfKitCore-Decryption
+        title: >-
+          The library shall open documents encrypted with the Standard security handler, revisions 2 to 6, with
+          either the user or the owner password, or without a password when the user password is empty, and shall
+          decrypt their strings and streams.
+        tags: [system]
+        justification: |
+          Many documents are encrypted, often only to restrict permissions with an empty user password; none of
+          their content can be read without decryption.
+        children:
+          - PdfKitCore-Security-StandardHandler
+          - PdfKitCore-Security-Passwords
+          - PdfKitCore-Security-CryptFilters
+          - PdfKitCore-Security-UnencryptedObjects
+          - PdfKitCore-Document-Decryption
+        tests:
+          - PdfKitCore_Decryption_UserPassword_DecryptsContentAndInfo
+          - PdfKitCore_Decryption_OwnerPassword_DecryptsContent
+
+      - id: PdfKitCore-WrongPassword
+        title: >-
+          The library shall report a wrong or missing password for an encrypted document as a password exception.
+        tags: [system]
+        justification: |
+          Applications must be able to tell a password problem from a damaged file so that they can ask the user
+          for a password and try again.
+        children:
+          - PdfKitCore-Security-WrongPassword
+          - PdfKitCore-PdfException-PasswordFailure
+          - PdfKitCore-PdfException-CommonBase
+        tests:
+          - PdfKitCore_WrongPassword_EncryptedFile_ThrowsPdfPasswordException
+
+      - id: PdfKitCore-UnsupportedEncryption
+        title: >-
+          The library shall report encryption it does not support, such as the public-key security handlers, as an
+          unsupported feature.
+        tags: [system]
+        justification: |
+          Distinguishing a valid file that PdfKit cannot decrypt from a damaged file tells the application to use
+          another tool rather than report corruption.
+        children:
+          - PdfKitCore-Security-UnsupportedEncryption
+          - PdfKitCore-PdfException-UnsupportedFeature
+        tests:
+          - PdfKitCore_UnsupportedEncryption_PublicKeyHandler_ThrowsPdfUnsupportedFeatureException
+
+      - id: PdfKitCore-Pages
+        title: The library shall report a document's pages in document order and their number.
+        tags: [system]
+        justification: |
+          Counting and enumerating pages is the most basic task of a PDF reader and the start of rendering,
+          extraction, and splitting.
+        children:
+          - PdfKitCore-Document-Pages
+        tests:
+          - PdfKitCore_Pages_MultiPageDocument_ListsPagesInOrder
+          - PdfKitCore_Open_ByteArray_ReportsPageCount
+
+      - id: PdfKitCore-PageGeometry
+        title: >-
+          The library shall report each page's effective media box, crop box, and rotation, including values
+          inherited from the page tree.
+        tags: [system]
+        justification: |
+          Page size and orientation are needed to lay out, render, or print a page; most writers store them on an
+          ancestor of the page (ISO 32000-2 §7.7.3.4).
+        children:
+          - PdfKitCore-Document-PageGeometry
+        tests:
+          - PdfKitCore_PageGeometry_InheritedAndOwnValues_ReportsEffectiveGeometry
+
+      - id: PdfKitCore-PageResources
+        title: The library shall report each page's effective resource dictionary, including inherited resources.
+        tags: [system]
+        justification: |
+          The fonts and images a page's content uses are named in its resources, which are usually inherited from
+          the page tree.
+        children:
+          - PdfKitCore-Document-PageResources
+        tests:
+          - PdfKitCore_PageResources_InheritedResources_ReportsResources
+
+      - id: PdfKitCore-PageContent
+        title: >-
+          The library shall return each page's content streams and its content decoded and joined into one
+          sequence of bytes.
+        tags: [system]
+        justification: |
+          Text extraction and rendering interpret a page's content as one stream, although it may be split over
+          several streams (ISO 32000-2 §7.8.2).
+        children:
+          - PdfKitCore-Document-PageContent
+        tests:
+          - PdfKitCore_PageContent_ContentsArray_JoinsStreams
+
+      - id: PdfKitCore-DocumentInfo
+        title: >-
+          The library shall report the document information: title, author, subject, keywords, creator, producer,
+          and the creation and modification dates.
+        tags: [system]
+        justification: |
+          Document information identifies and describes documents in search indexes, file managers, and document
+          management systems.
+        children:
+          - PdfKitCore-Document-DocumentInfo
+        tests:
+          - PdfKitCore_DocumentInfo_InfoDictionary_ReportsEntries
+
+      - id: PdfKitCore-MalformedInput
+        title: >-
+          The library shall read malformed or hostile input without hanging or exhausting resources, recovering
+          what it can, and shall report input it cannot read only with PDF format exceptions that carry the cause.
+        tags: [system]
+        justification: |
+          PDF files come from untrusted sources; a reader must neither crash the application with unexpected
+          exception types nor hang or exhaust memory on damaged or crafted input.
+        children:
+          - PdfKitCore-Parsing-MalformedInput
+          - PdfKitCore-Filters-DamagedData
+          - PdfKitCore-Filters-OutputLimit
+          - PdfKitCore-Filters-InvalidData
+          - PdfKitCore-Security-MalformedEncryption
+          - PdfKitCore-Document-MalformedInput
+          - PdfKitCore-PdfException-CommonBase
+          - PdfKitCore-PdfException-Cause
+          - PdfKitCore-PdfException-FormatOffset
+        tests:
+          - PdfKitCore_MalformedInput_NotADocument_ThrowsPdfFormatException
+          - PdfKitCore_MalformedInput_TruncatedFiles_ThrowOnlyPdfExceptions
+          - PdfKitCore_MalformedInput_CyclicPageTree_ReturnsWithoutHanging

@@ -9,8 +9,14 @@ input-files:
   - docs/design/title.txt
   - docs/design/introduction.md
   - docs/design/pdfkit-core.md
-  - docs/design/pdfkit-core/demo.md
   - docs/design/pdfkit-core/pdf-exception.md
+  - docs/design/pdfkit-core/document.md
+  - docs/design/pdfkit-core/document/pdf-document.md
+  - docs/design/pdfkit-core/document/object-store.md
+  - docs/design/pdfkit-core/document/page-tree.md
+  - docs/design/pdfkit-core/document/pdf-page.md
+  - docs/design/pdfkit-core/document/pdf-document-info.md
+  - docs/design/pdfkit-core/document/pdf-date.md
   - docs/design/pdfkit-core/objects.md
   - docs/design/pdfkit-core/objects/pdf-object.md
   - docs/design/pdfkit-core/objects/pdf-name.md

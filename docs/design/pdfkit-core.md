@@ -7,72 +7,119 @@ This document provides the system-level design for PdfKitCore, the `DemaConsulti
 ## Architecture
 
 PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and
-digitally signing PDF files. Those PDF capabilities are planned and not yet designed; at this scaffold stage the
-system consists of:
+digitally signing PDF files. Today it reads PDF documents at the structure level; writing, content extraction, and
+signing are planned. The system consists of five subsystems and one unit:
 
-- **Demo Unit**: Temporary placeholder greeting functionality that demonstrates the library patterns until the
-  first PDF subsystem replaces it
+- **Document Subsystem**: Opens a document and presents its version, trailer, catalog, objects, revisions, pages, and
+  document information; its internal object store loads, decrypts, and caches objects and repairs damaged files
+- **Objects Subsystem**: The public PDF object model (null, boolean, numbers, strings, names, arrays, dictionaries,
+  streams, references) through which all other parts exchange values
+- **Parsing Subsystem**: Reads PDF syntax, cross-reference tables and streams, incremental updates, and object
+  streams, records revisions, and rebuilds damaged cross-reference data by scanning
+- **Filters Subsystem**: Decodes stream data through the standard non-image filters and predictors, stopping before
+  image compression filters
+- **Security Subsystem**: Authenticates passwords against the Standard security handler and decrypts strings and
+  streams
+- **PdfException Unit**: The exception types that report malformed input, wrong passwords, and unsupported features
 
-There are no subsystems and no relationships between software items beyond the system exposing
-the `Demo` unit directly through its public API; see *Demo Unit Design* for the unit's internal
-collaboration (none — `Demo` is a self-contained leaf class).
+The subsystems collaborate in layers. Applications call the `Document` subsystem. Its `ObjectStore` drives the
+`Parsing` subsystem to locate and parse objects and the `Security` subsystem to decrypt them; streams are decoded by
+the `Filters` subsystem when `PdfStream.Decode` is called. Every subsystem produces and consumes `Objects` types and
+reports failures with `PdfException` types.
+
+```mermaid
+flowchart TD
+    App[Application] --> Document
+    Document --> Parsing
+    Document --> Security
+    Document --> Objects
+    Parsing --> Filters
+    Parsing --> Objects
+    Security --> Objects
+    Objects --> Filters
+```
+
+Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`, `PdfDocumentInfo`, `PdfDate`,
+`PdfRevision`, and the exceptions) are in the root namespace `DemaConsulting.PdfKit`; the object model is in
+`DemaConsulting.PdfKit.Objects`; the Parsing, Filters, and Security subsystems are internal, in
+`DemaConsulting.PdfKit.Parsing`, `.Filters`, and `.Security`, so they can change without breaking consumers.
 
 ## External Interfaces
 
 The system exposes the following public API to external consumers:
 
-- **Demo()**: Default constructor; initializes the instance with the default prefix `"Hello"`
-- **Demo(string prefix)**: Custom-prefix constructor; initializes the instance with the specified
-  prefix. Throws `ArgumentNullException` if `prefix` is null; throws `ArgumentException` if
-  `prefix` is an empty string.
-- **Demo.Prefix**: Read-only property that returns the greeting prefix configured at construction
-- **Demo.DemoMethod(string name)**: Returns a greeting string in the format `{prefix}, {name}!`.
-  Throws `ArgumentNullException` if `name` is null; throws `ArgumentException` if `name` is an
-  empty string.
+- **PdfDocument.Open**: Opens a document from a `Stream`, a file path, a `byte[]`, or `ReadOnlyMemory<byte>`, with an
+  optional password
+- **PdfDocument**: `HeaderVersion`, `Version`, `Trailer`, `Catalog`, `Info`, `Pages`, `PageCount`, `Revisions`,
+  `IsEncrypted`, `IsRepaired`, `GetObject`, `Resolve`, `Resolve<T>`, and `Dispose`
+- **PdfPage**: `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation`, `Resources`,
+  `GetContentStreams()`, and `GetContentData()`
+- **PdfDocumentInfo**, **PdfDate**, **PdfRectangle**, and **PdfRevision**: document information, date parsing,
+  rectangles, and revisions
+- **Object model**: `PdfObject` and its derived types, `PdfObjectId`, `IPdfObjectResolver`, `PdfStream.Decode`, and
+  `PdfStreamDecodeResult`
+- **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |
 | --- | --- | --- | --- |
-| `Demo()` | Inbound | Constructor call | None; always succeeds |
-| `Demo(string prefix)` | Inbound | Constructor call | `prefix` non-null, non-empty |
-| `Demo.Prefix` | Outbound | `string` property read | None; always succeeds |
-| `Demo.DemoMethod(string name)` | Inbound/Outbound | Method call / `string` return | `name` non-null, non-empty |
+| `PdfDocument.Open(Stream, string?)` | Inbound | PDF bytes from the stream's position | Readable stream; left open |
+| `PdfDocument.Open(string, string?)` | Inbound | PDF file on disk | Non-empty path; file closed on return |
+| `PdfDocument.Open(byte[] / ReadOnlyMemory<byte>, string?)` | Inbound | PDF file bytes | Not copied; must not change |
+| `PdfDocument` members | Outbound | Object model, pages, information, revisions | Not thread-safe; disposable |
+| `PdfPage.GetContentData()` | Outbound | Decoded content bytes | Document not disposed |
+| Exceptions | Outbound | `PdfException` hierarchy | Documented per member |
 
 ## Dependencies
 
-PdfKitCore has no runtime OTS items and no Shared Packages: it is implemented
-exclusively against the .NET Base Class Library, and its package references (analyzers, SourceLink,
-and SBOM generation) are private build-time assets that do not flow to consumers. The OTS
-tools that build, test, and document the library never ship; they are the parts of the `Toolchain`
+PdfKitCore has no runtime OTS items and no Shared Packages: it is implemented exclusively against the .NET Base Class
+Library (including `System.Security.Cryptography` for MD5, SHA-2, and AES), and its package references (analyzers,
+SourceLink, and SBOM generation) are private build-time assets that do not flow to consumers. RC4 and the Flate
+decoder are implemented in the library because the BCL either lacks them or does not report partial output of damaged
+data. The OTS tools that build, test, and document the library never ship; they are the parts of the `Toolchain`
 described in *OTS Integration Design* (`docs/design/ots.md`).
 
 ## Risk Control Measures
 
-N/A - PdfKitCore currently provides only placeholder functionality with no safety-critical behavior
-requiring risk control measures (IEC 62304 §5.3.3).
+N/A - PdfKitCore is a general-purpose library with no safety-critical behavior requiring segregation for risk control
+(IEC 62304 §5.3.3). Its security-relevant behavior is defensive reading of untrusted input: resource limits (nesting
+depth 64, page tree depth 64, decoded output 512 MiB per filter, 8,388,608 entries per cross-reference section),
+visited sets for every chain, a loading guard against self-referencing objects, and the rule that only documented
+exception types escape. These are design measures within the library, not segregated items.
 
 ## Data Flow
 
-**Construction path:**
+**Opening path:**
 
-1. **Input**: Constructor parameter `prefix` (optional; defaults to `"Hello"` when using `Demo()`)
-2. **Validation**: `Demo(string prefix)` rejects null with `ArgumentNullException`; rejects empty
-   string with `ArgumentException`
-3. **Storage**: Valid prefix stored for use in subsequent greeting calls
+1. **Input**: PDF file bytes from a stream, file, or memory, and an optional password
+2. **Header**: the `%PDF-` header and version are found in the first 1024 bytes
+3. **Cross-reference**: the sections are read from `startxref` back through `/Prev`; on failure, or when they lead to
+   no catalog, the table is rebuilt by scanning the file
+4. **Security**: an encryption dictionary named by the trailer is read and the password authenticated
+5. **Output**: a `PdfDocument` with its versions, trailer, catalog, and revisions
 
-**Method-call path:**
+**Object path:**
 
-1. **Input**: Method parameter `name` (required, non-empty string)
-2. **Validation**: `DemoMethod` rejects null with `ArgumentNullException`; rejects empty string
-   with `ArgumentException`
-3. **Processing**: Simple string formatting combining stored prefix and supplied name
-4. **Output**: Formatted greeting string in the format `{prefix}, {name}!`
+1. **Input**: an object identifier or a reference
+2. **Lookup**: the cache, then the cross-reference table (free, missing, or stale entries give the null object)
+3. **Parsing**: at the entry's offset (or where a scan finds it), or from the decoded object stream
+4. **Decryption**: strings and streams of objects from the file body, with the object's key
+5. **Output**: the cached object instance
+
+**Page path:**
+
+1. **Input**: the catalog's `/Pages` tree
+2. **Walk**: kids in order, with inherited resources, media box, crop box, and rotation
+3. **Output**: `PdfPage` instances; `GetContentData` loads, decodes, and joins the content streams on request
 
 ## Design Constraints
 
-- **Simplicity**: Minimal placeholder functionality until the PDF capabilities are designed
+- **Robustness**: Untrusted input must never hang, exhaust memory or the stack, or raise undocumented exceptions
+- **Tolerance**: Damage is recovered where the intent is clear; otherwise `PdfFormatException` is thrown
 - **Compliance**: All functionality must be traceable to requirements
 - **Quality**: Zero warnings, full test coverage, complete documentation
 - **Portability**: Compatible across supported .NET platforms
+- **Forward compatibility**: Object instances are stable and mutable, and revisions are recorded, so that the
+  modification and signing steps can build on the reader
 
 ### Platform Support
 

@@ -76,4 +76,4 @@ its length is also wrong; this residual ambiguity is inherent in PDF, and other 
 - **CrossReferenceReader** — trailers and cross-reference stream objects.
 - **ObjectStreamReader** — objects inside object streams.
 - **CrossReferenceRepair** — every object and trailer found by the scan.
-- **ObjectStore** (Document subsystem, planned) — every indirect object loaded on demand.
+- **ObjectStore** (Document subsystem) — every indirect object loaded on demand.

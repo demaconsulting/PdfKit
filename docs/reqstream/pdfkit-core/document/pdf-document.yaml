@@ -1,0 +1,142 @@
+---
+# PdfDocument Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfDocument unit of the Document subsystem: the public entry point that opens a
+#   PDF file and exposes its version, trailer, catalog, objects, pages, document information, and revisions
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfDocument Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfDocument-OpenStream
+                title: >-
+                  The PdfDocument unit shall open a document from a readable stream, reading it from its current
+                  position to its end, and shall reject a null or unreadable stream as a caller error.
+                justification: |
+                  Applications receive PDF files from uploads, archives, and network responses as streams; the
+                  stream's current position is where the caller's data begins.
+                tests:
+                  - PdfDocument_Open_Stream_ReadsFromPositionAndLeavesStreamOpen
+                  - PdfDocument_Open_InvalidArguments_ThrowArgumentExceptions
+
+              - id: PdfKitCore-PdfDocument-OpenFile
+                title: >-
+                  The PdfDocument unit shall open a document from a file path, reading the whole file and closing it
+                  before returning, and shall report a missing file with the standard file system exception.
+                justification: |
+                  Opening a file by path is the simplest use; holding the file open would lock it on some platforms
+                  for as long as the document is in use.
+                tests:
+                  - PdfDocument_Open_FilePath_ReadsFileAndReleasesIt
+                  - PdfDocument_Open_MissingFile_ThrowsFileNotFoundException
+                  - PdfDocument_Open_InvalidArguments_ThrowArgumentExceptions
+
+              - id: PdfKitCore-PdfDocument-OpenMemory
+                title: >-
+                  The PdfDocument unit shall open a document from a byte array or read-only memory without copying
+                  the data, so that several documents can share one buffer.
+                justification: |
+                  Callers that already hold the file in memory should not pay for a second copy, and tools that open
+                  the same file repeatedly can share the buffer.
+                tests:
+                  - PdfDocument_Open_ArrayAndMemory_ShareTheBuffer
+                  - PdfDocument_Open_InvalidArguments_ThrowArgumentExceptions
+
+              - id: PdfKitCore-PdfDocument-StreamOwnership
+                title: >-
+                  The PdfDocument unit shall leave the caller's stream open and keep no file handle or stream after
+                  opening a document.
+                justification: |
+                  The caller owns the stream and may need it afterwards; a library that closed it, or kept a file
+                  locked, would surprise callers and leak resources.
+                tests:
+                  - PdfDocument_Open_Stream_ReadsFromPositionAndLeavesStreamOpen
+                  - PdfDocument_Open_FilePath_ReadsFileAndReleasesIt
+
+              - id: PdfKitCore-PdfDocument-Disposal
+                title: >-
+                  The PdfDocument unit shall release its data when disposed and shall then refuse every member with
+                  ObjectDisposedException; disposing more than once shall have no further effect.
+                justification: |
+                  A document holds the whole file and its parsed objects in memory; disposal lets the application
+                  release them deterministically, and a clear error after disposal surfaces use-after-dispose bugs.
+                tests:
+                  - PdfDocument_Dispose_Members_ThrowObjectDisposedException
+
+              - id: PdfKitCore-PdfDocument-Version
+                title: >-
+                  The PdfDocument unit shall report the version from the file header, tolerating bytes before the
+                  header, and the effective version, which is the catalog's version when that is later.
+                justification: |
+                  ISO 32000-2 §7.7.2 lets an incremental update raise the version through the catalog; applications
+                  use the version to decide which features to expect. Some transports prepend bytes to the file.
+                tests:
+                  - PdfDocument_Version_HeaderAndCatalog_ReportsLaterVersion
+                  - PdfDocument_Open_JunkBeforeHeader_OpensDocument
+
+              - id: PdfKitCore-PdfDocument-InvalidHeader
+                title: >-
+                  The PdfDocument unit shall report data without a PDF header and version in its first 1024 bytes as
+                  malformed input.
+                justification: |
+                  Rejecting other file formats at once gives callers a clear error instead of a slow scan of data
+                  that cannot be a PDF document.
+                tests:
+                  - PdfDocument_Open_MissingOrInvalidHeader_ThrowsPdfFormatException
+
+              - id: PdfKitCore-PdfDocument-TrailerAndCatalog
+                title: The PdfDocument unit shall expose the trailer dictionary and the document catalog.
+                justification: |
+                  The trailer and the catalog are the roots of the document's object hierarchy; every feature beyond
+                  pages and document information starts from them.
+                tests:
+                  - PdfDocument_TrailerAndCatalog_Read_ReturnDictionaries
+
+              - id: PdfKitCore-PdfDocument-ObjectAccess
+                title: >-
+                  The PdfDocument unit shall load objects by identifier and resolve references, optionally to an
+                  expected type, reporting a reference cycle as malformed input.
+                justification: |
+                  Consumers walk the object graph by following references; typed resolution avoids casts, and a
+                  cycle must not hang the application.
+                tests:
+                  - PdfDocument_GetObjectAndResolve_References_ReturnObjects
+                  - PdfDocument_Resolve_ReferenceCycle_ThrowsPdfFormatException
+
+              - id: PdfKitCore-PdfDocument-LazyAccess
+                title: >-
+                  The PdfDocument unit shall build the page list and the document information on first access and
+                  return the same instances afterwards, reporting a document without information as empty.
+                justification: |
+                  Many uses need neither the pages nor the information; building them on demand keeps opening fast,
+                  and returning the same instances keeps changes made to them.
+                tests:
+                  - PdfDocument_PagesAndInfo_RepeatedAccess_ReturnSameInstances
+                  - PdfDocument_Info_NoInfoDictionary_ReturnsEmptyInformation
+
+              - id: PdfKitCore-PdfDocument-Revisions
+                title: >-
+                  The PdfDocument unit shall report the revisions of the file, oldest first, each with the offset and
+                  kind of its cross-reference section, its hybrid stream offset, the offset just past its end-of-file
+                  marker, and its trailer; a repaired document shall report no revisions.
+                justification: |
+                  Incremental updates append to the end of a revision, and signature verification needs the byte
+                  range each signed revision covers; the offsets of a rebuilt table are not reliable.
+                tests:
+                  - PdfDocument_Revisions_IncrementalUpdates_DescribesEachRevision
+                  - PdfDocument_Revisions_RepairedDocument_IsEmpty
+
+              - id: PdfKitCore-PdfDocument-EncryptionAndRepair
+                title: >-
+                  The PdfDocument unit shall report whether the document is encrypted and whether it had to be
+                  repaired, and shall refuse an encrypted document without a valid password.
+                justification: |
+                  Applications may treat encrypted or damaged documents differently, for example by warning that a
+                  repaired file may be incomplete or by asking for a password.
+                tests:
+                  - PdfDocument_Open_EncryptedDocument_ReportsEncryption
+                  - PdfDocument_Revisions_RepairedDocument_IsEmpty

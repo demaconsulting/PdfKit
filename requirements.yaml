@@ -9,7 +9,6 @@ root-tags: [system, quality]
 includes:
   - docs/reqstream/quality.yaml
   - docs/reqstream/pdfkit-core.yaml
-  - docs/reqstream/pdfkit-core/demo.yaml
   - docs/reqstream/pdfkit-core/pdf-exception.yaml
   - docs/reqstream/pdfkit-core/objects.yaml
   - docs/reqstream/pdfkit-core/objects/pdf-object.yaml
@@ -36,6 +35,13 @@ includes:
   - docs/reqstream/pdfkit-core/security/standard-security-handler.yaml
   - docs/reqstream/pdfkit-core/security/standard-key-derivation.yaml
   - docs/reqstream/pdfkit-core/security/rc4.yaml
+  - docs/reqstream/pdfkit-core/document.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-document.yaml
+  - docs/reqstream/pdfkit-core/document/object-store.yaml
+  - docs/reqstream/pdfkit-core/document/page-tree.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-page.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-document-info.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-date.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml

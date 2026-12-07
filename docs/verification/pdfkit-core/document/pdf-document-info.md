@@ -1,0 +1,37 @@
+### PdfDocumentInfo
+
+#### Verification Approach
+
+The `PdfDocumentInfo` unit is verified with unit tests in `Document/PdfDocumentInfoTests.cs`. Information dictionaries
+are built in memory and indirect entries supplied by the `TestObjectResolver` double, so the unit is tested without
+the document or the parser. `PdfString` decoding and `PdfDate` parsing are real.
+
+#### Test Environment
+
+N/A - standard test environment.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- Text entries in PDFDocEncoding, UTF-16BE, UTF-8, and hexadecimal form are decoded, and the dictionary is exposed.
+- Both dates are parsed, including the apostrophe form; indirect entries are resolved.
+- Missing entries, entries of the wrong type, invalid dates, and dangling references read as null.
+- Null arguments are refused.
+
+#### Test Scenarios
+
+**PdfDocumentInfo_Constructor_TextEntries_DecodesEveryEntry**: the six text entries in four encodings and forms. This
+scenario is tested by `PdfDocumentInfo_Constructor_TextEntries_DecodesEveryEntry`.
+
+**PdfDocumentInfo_Constructor_Dates_ParsesDates**: a full date with a `+01'00'` offset and a partial date with `Z`.
+This scenario is tested by `PdfDocumentInfo_Constructor_Dates_ParsesDates`.
+
+**PdfDocumentInfo_Constructor_IndirectEntries_ResolvesReferences**: a title and a date stored as separate objects.
+This scenario is tested by `PdfDocumentInfo_Constructor_IndirectEntries_ResolvesReferences`.
+
+**PdfDocumentInfo_Constructor_MissingOrInvalidEntries_ReadAsNull** (error path): a name, a number, an invalid date,
+and a dangling reference, with the other entries missing, all read as null. This scenario is tested by
+`PdfDocumentInfo_Constructor_MissingOrInvalidEntries_ReadAsNull`.
+
+**PdfDocumentInfo_Constructor_NullArgument_ThrowsArgumentNullException** (error path): both arguments are required.
+This scenario is tested by `PdfDocumentInfo_Constructor_NullArgument_ThrowsArgumentNullException`.

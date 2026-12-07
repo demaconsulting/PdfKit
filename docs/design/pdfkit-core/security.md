@@ -32,7 +32,7 @@ from the .NET base class library; the subsystem has no package dependencies.
 - *Type*: In-process internal static methods,
   `FromTrailer(PdfDictionary trailer, string? password, IPdfObjectResolver? resolver)` and
   `Create(PdfDictionary encryptDictionary, ReadOnlySpan<byte> documentId, string? password, IPdfObjectResolver? resolver, PdfObjectId? encryptDictionaryId)`.
-- *Role*: Provider, consumed by the object store of the Document subsystem (planned) when a document is opened.
+- *Role*: Provider, consumed by the object store of the Document subsystem when a document is opened.
 - *Contract*: `FromTrailer` returns null when the trailer has no `/Encrypt` entry; otherwise it follows the entry,
   remembers the dictionary's object identifier, takes the first `/ID` element (empty when missing), and calls `Create`.
   `Create` tries the password as the owner password, then as the user password; null means the empty password.

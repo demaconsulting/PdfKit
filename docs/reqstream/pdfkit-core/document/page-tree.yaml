@@ -1,0 +1,83 @@
+---
+# PageTree Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PageTree unit of the Document subsystem: walking the page tree to produce the
+#   pages in document order with their inherited attributes
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PageTree Unit Requirements
+            requirements:
+              - id: PdfKitCore-PageTree-Order
+                title: >-
+                  The PageTree unit shall list the pages of the page tree in document order, with their positions and
+                  object identifiers, classifying a node without a type as a page tree node when it has kids and as a
+                  page otherwise.
+                justification: |
+                  Page order is defined by the order of the kids in the tree (ISO 32000-2 §7.7.3); some writers omit
+                  the /Type entry of nodes or write pages directly inside /Kids.
+                tests:
+                  - PageTree_Build_NestedTree_ListsPagesInDocumentOrder
+                  - PageTree_Build_UntypedAndDirectNodes_ClassifiedByKids
+
+              - id: PdfKitCore-PageTree-Inheritance
+                title: >-
+                  The PageTree unit shall give each page the resources, media box, crop box, and rotation of its
+                  nearest ancestor that defines them when the page does not define them itself.
+                justification: |
+                  ISO 32000-2 §7.7.3.4 makes these attributes inheritable, and most writers store them once on the
+                  root of the page tree.
+                tests:
+                  - PageTree_Build_InheritableAttributes_UsesNearestAncestor
+
+              - id: PdfKitCore-PageTree-Defaults
+                title: >-
+                  The PageTree unit shall use the US Letter media box, a crop box equal to the media box, no
+                  rotation, and empty resources when no ancestor defines them, and shall limit the crop box to its
+                  overlap with the media box.
+                justification: |
+                  A page always has a size, even when a faulty writer omits it; ISO 32000-2 §14.11.2 defines the crop
+                  box as the media box by default and limits it to the media box.
+                tests:
+                  - PageTree_Build_NoAttributes_UsesDefaults
+                  - PageTree_Build_CropBoxBeyondMediaBox_LimitsToMediaBox
+
+              - id: PdfKitCore-PageTree-Rotation
+                title: >-
+                  The PageTree unit shall normalize a page's rotation to 0, 90, 180, or 270 degrees, reading a
+                  rotation that is not a multiple of 90 as 0.
+                justification: |
+                  Writers produce negative and large rotations; consumers need one of the four orientations the
+                  standard allows.
+                tests:
+                  - PageTree_Build_RotationValues_NormalizesRotation
+
+              - id: PdfKitCore-PageTree-DamagedTree
+                title: >-
+                  The PageTree unit shall ignore invalid attribute values in favor of the inherited ones, skip kids
+                  that are not dictionaries, and visit a node reached a second time only once, so that a cyclic tree
+                  ends and no page is listed twice.
+                justification: |
+                  Damaged page trees must not stop a document from being read, and a cycle must not hang the reader
+                  or repeat pages.
+                tests:
+                  - PageTree_Build_InvalidAttributes_UsesInheritedValues
+                  - PageTree_Build_InvalidKids_AreSkipped
+                  - PageTree_Build_CycleAndRepeatedKids_VisitsEachNodeOnce
+
+              - id: PdfKitCore-PageTree-Limits
+                title: >-
+                  The PageTree unit shall walk trees nested up to 64 levels below the root and report deeper trees,
+                  and a catalog without a page tree root, as malformed input.
+                justification: |
+                  A hostile chain of distinct nodes would otherwise exhaust the stack; real trees are a few levels
+                  deep. A document without a page tree root has no pages to read.
+                tests:
+                  - PageTree_Build_DepthAtLimit_ListsPage
+                  - PageTree_Build_DepthBeyondLimit_ThrowsPdfFormatException
+                  - PageTree_Build_MissingRoot_ThrowsPdfFormatException
+                  - PageTree_Build_NullArgument_ThrowsArgumentNullException

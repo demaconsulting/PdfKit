@@ -69,4 +69,4 @@ so a hostile `/N` cannot force large allocations.
 #### Callers
 
 - **CrossReferenceRepair** — registers compressed objects and finds a compressed catalog.
-- **ObjectStore** (Document subsystem, planned) — loads compressed objects.
+- **ObjectStore** (Document subsystem) — loads compressed objects.
