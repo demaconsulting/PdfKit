@@ -19,8 +19,10 @@ sections:
               assembly so the tool package needs no loose files.
             tags: [ots]
             tests:
-              - HelpCommand_TryRun_HelpVerb_PrintsTopicIndexAndReturnsZero
-              - PdfKitTool_HelpTopics_HelpVerb_ListsTopics
+              - HelpCards_HelpCli_HelpVerb_PrintsTopicIndexFromEmbeddedCards
+              - HelpCards_HelpCli_HelpVerbWithTopic_PrintsEmbeddedCard
+              - HelpCards_HelpCli_UnknownTopic_ReturnsUsageError
+              - HelpCards_HelpCli_NonHelpArguments_LeavesThemToTheTool
 
           - id: PdfKit-OTS-HelpCards-Testing
             title: >-
@@ -32,5 +34,7 @@ sections:
               no longer gives the result its card states.
             tags: [ots]
             tests:
-              - HelpCommand_CreateOptions_ShippedCatalog_PassesValidation
-              - PdfKitTool_HelpExamples_AllCommandExamples_GiveStatedResults
+              - HelpCards_HelpCardValidator_EmbeddedCards_PassesValidation
+              - HelpCards_HelpCardValidator_DefectiveCard_ReportsProblem
+              - HelpCards_HelpExampleRunner_StatedResults_Succeeds
+              - HelpCards_HelpExampleRunner_DifferentResults_ReportsProblems

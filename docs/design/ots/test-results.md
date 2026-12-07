@@ -22,5 +22,6 @@ uses, it is produced by another repository and is treated as an OTS item.
 `Validation` is the only unit that uses the package. It builds a `TestResults` collection while the
 self-validation tests run, serializes it in the format selected by the extension of the results path,
 and writes the text to that path. No TestResults type appears in any public signature. The package
-version is pinned in the project file; upgrading it requires re-running the tests and a review of
-this design.
+version is pinned in the project files of the tool and of the OTS integration tests
+(`test/OtsSoftwareTests/`); upgrading it requires updating both, re-running the tests, and a review
+of this design.

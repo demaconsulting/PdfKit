@@ -15,12 +15,14 @@
   `net10.0` and `net11.0` with `RollForward` `LatestMajor` (users need .NET 10 or later)
 - **tests**: xUnit v3 on Microsoft.Testing.Platform (`global.json` `test.runner`):
   `test/DemaConsulting.PdfKit.Core.Tests/` (`net8.0` to `net11.0`; `PdfKitCoreTests.cs` system tests, `DemoTests.cs`
-  unit tests) and `test/DemaConsulting.PdfKit.Tool.Tests/` (`net10.0` and `net11.0`; `PdfKitToolTests.cs` system
-  tests, `*SubsystemTests.cs` subsystem tests, and unit tests per class)
+  unit tests), `test/DemaConsulting.PdfKit.Tool.Tests/` (`net10.0` and `net11.0`; `PdfKitToolTests.cs` system
+  tests, `*SubsystemTests.cs` subsystem tests, and unit tests per class), and `test/OtsSoftwareTests/` (`net10.0`
+  and `net11.0`; runtime OTS integration tests, one `{OtsName}Tests.cs` per item)
 - **naming**: requirement IDs `{System}-{Item}-{Feature}` with systems `PdfKitCore` and `PdfKitTool` (e.g.,
   `PdfKitCore-Demo-Greeting`, `PdfKitTool-Cli-Help`), OTS requirement IDs `PdfKit-OTS-{Tool}-{Feature}` (e.g.,
   `PdfKit-OTS-xUnit-Execute`); test names `{Prefix}_{Functionality}_{Scenario}_{ExpectedBehavior}` with prefix
-  `PdfKitCore` or `PdfKitTool` (system), `{Subsystem}Subsystem` (subsystem), or the class name (unit, e.g., `Demo`)
+  `PdfKitCore` or `PdfKitTool` (system), `{Subsystem}Subsystem` (subsystem), the class name (unit, e.g., `Demo`), or
+  the OTS item name (runtime OTS integration tests, e.g., `HelpCards`)
 
 # Project Structure
 
@@ -43,7 +45,8 @@
 │   └── DemaConsulting.PdfKit.Tool/
 └── test/
     ├── DemaConsulting.PdfKit.Core.Tests/
-    └── DemaConsulting.PdfKit.Tool.Tests/
+    ├── DemaConsulting.PdfKit.Tool.Tests/
+    └── OtsSoftwareTests/
 ```
 
 # Language and Spelling (ALL Agents)

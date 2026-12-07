@@ -9,8 +9,10 @@ Every OTS item used to build and verify this repository is verified through a co
 self-validation CLI flags (where the tool provides a `--validate` or equivalent self-test mode),
 pipeline-evidence-based verification (where a passing CI pipeline run, having produced and
 validated the expected output at each stage, constitutes proof that the tool executed correctly),
-and, for the runtime OTS items that ship with the `pdfkit` tool, the tool's own unit and system
-tests. PdfKitCore has no runtime OTS items. Each item's individual verification document
+and, for the runtime OTS items that ship with the `pdfkit` tool, integration tests in the
+repository-level `test/OtsSoftwareTests/` project, one test file per item. That project references
+each package directly rather than through the tool, so the OTS evidence stays distinct from the
+tests of PdfKitTool. PdfKitCore has no runtime OTS items. Each item's individual verification document
 (`docs/verification/ots/{ots-name}.md` for runtime OTS items and
 `docs/verification/ots/tools/{tool-name}.md` for OTS tools) records the detailed approach and named
 test scenarios.
@@ -19,8 +21,8 @@ test scenarios.
 
 | Runtime OTS Item | Verification Approach |
 | --- | --- |
-| HelpCards | PdfKitTool unit and system tests of the built-in help and its help cards |
-| TestResults | PdfKitTool unit and system tests of the TRX and JUnit self-validation results |
+| HelpCards | Integration tests in `test/OtsSoftwareTests/HelpCardsTests.cs` of help and test helpers |
+| TestResults | Integration tests in `test/OtsSoftwareTests/TestResultsTests.cs` of TRX and JUnit output |
 
 ## OTS Tools
 

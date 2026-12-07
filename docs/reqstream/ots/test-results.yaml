@@ -17,8 +17,7 @@ sections:
               valid TRX test run with the outcome of each test.
             tags: [ots]
             tests:
-              - Validation_Run_WithTrxResultsFile_WritesTrxFile
-              - PdfKitTool_ValidateWithTrxResults_Requested_GeneratesTrxFile
+              - TestResults_TrxSerializer_PassedAndFailedResults_WritesValidTrx
 
           - id: PdfKit-OTS-TestResults-JUnit
             title: TestResults shall serialize a collection of test results to JUnit XML format.
@@ -28,5 +27,4 @@ sections:
               JUnit document with the outcome of each test.
             tags: [ots]
             tests:
-              - Validation_Run_WithXmlResultsFile_WritesXmlFile
-              - PdfKitTool_ValidateWithXmlResults_Requested_GeneratesJUnitFile
+              - TestResults_JUnitSerializer_PassedAndFailedResults_WritesValidJUnit

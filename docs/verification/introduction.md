@@ -83,6 +83,7 @@ Runtime OTS items have parallel artifacts in:
 
 - Requirements: `docs/reqstream/ots/{ots-name}.yaml` (kebab-case)
 - Verification: `docs/verification/ots/{ots-name}.md` (kebab-case)
+- Integration tests: `test/OtsSoftwareTests/{OtsName}Tests.cs` (PascalCase for C#)
 - SysML2 model: `docs/sysml2/model/ots.sysml`
 
 OTS tools have parallel artifacts in:

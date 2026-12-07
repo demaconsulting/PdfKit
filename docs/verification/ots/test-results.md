@@ -10,16 +10,24 @@ the self-validation results of the tool to TRX and JUnit XML files.
 
 ### Verification Approach
 
-TestResults is a runtime library with no self-validation mode, so it is verified by integration test
-evidence from the tests of the tool, which run the real self-validation with the real package and
-check the files it writes, in-process and through the built tool. The package is not mocked.
+TestResults is a runtime library with no self-validation mode, so it is verified by integration tests
+in `test/OtsSoftwareTests/TestResultsTests.cs`, the repository-level project for runtime OTS
+evidence. The project references the package directly, at the version that the tool pins, and not
+through the tool, so the evidence stays separate from the tests of PdfKitTool. The tests fill a
+result collection the way the self-validation of the tool does (a name, class name, code base,
+outcome, duration, and error message per test), serialize it with the real package, and check the
+XML both as a document and by reading it back through the package. The package is not mocked.
+
+The tests of PdfKitTool separately verify that `--validate --results` writes these files; they are
+evidence for the PdfKitTool requirements, not for this item.
 
 ### Test Scenarios
 
-**TRX Results**: A self-validation run with a `.trx` results path writes a TRX test run. This
-scenario is tested by `Validation_Run_WithTrxResultsFile_WritesTrxFile` and
-`PdfKitTool_ValidateWithTrxResults_Requested_GeneratesTrxFile`.
+**TRX Results**: A collection of one passed and one failed test serializes to a TRX `TestRun`
+with one `UnitTestResult` per test that keeps its name and outcome, and the names and outcomes
+survive a round trip. This scenario is tested by
+`TestResults_TrxSerializer_PassedAndFailedResults_WritesValidTrx`.
 
-**JUnit Results**: A self-validation run with a `.xml` results path writes a JUnit document. This
-scenario is tested by `Validation_Run_WithXmlResultsFile_WritesXmlFile` and
-`PdfKitTool_ValidateWithXmlResults_Requested_GeneratesJUnitFile`.
+**JUnit Results**: The same collection serializes to a JUnit document with one `testcase` per test
+and a `failure` element only for the failed test, and the names and outcomes survive a round trip.
+This scenario is tested by `TestResults_JUnitSerializer_PassedAndFailedResults_WritesValidJUnit`.

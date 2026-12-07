@@ -31,9 +31,11 @@ and `HelpCli` performs no I/O and needs no disposal. `Program.Main` calls `HelpC
 before `Context.Create`, and the package builds the catalog only when the first argument is `help`.
 
 The tool project references the package directly, because only a project with its own package
-reference embeds cards; the test project receives the test helpers through its project reference to
-the tool. The package is stable, so the project file pins its exact version; upgrading it requires
-re-running the help tests and a review of this design.
+reference embeds cards; the tool test project receives the test helpers through its project
+reference to the tool. The OTS integration tests (`test/OtsSoftwareTests/`) reference the package
+directly at the same version and embed their own sample cards. The package is stable, so the
+project files pin its exact version; upgrading it requires updating both references, re-running
+the help and OTS tests, and a review of this design.
 
 The root topic index prints the header `Help topics (pdfkit help <topic>):` followed by one
 `id  description` row per root topic, so the help tests assert the header and match each root

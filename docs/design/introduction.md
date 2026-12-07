@@ -142,6 +142,7 @@ OTS items have integration and usage documentation parallel to the system folder
 - Requirements: `docs/reqstream/ots/{ots-name}.yaml`
 - Design: `docs/design/ots/{ots-name}.md`
 - Verification: `docs/verification/ots/{ots-name}.md`
+- Integration tests (runtime OTS items only): `test/OtsSoftwareTests/{OtsName}Tests.cs`
 - OTS tools use the same paths under an `ots/tools/` subfolder
 
 Review-sets: defined in `.reviewmark.yaml`

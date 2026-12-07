@@ -78,7 +78,7 @@ $RuntimeReads = [ordered]@{}
 # [PROJECT-SPECIFIC] Short -Project names that no resolution rule can derive (exact name, unique dot-segment suffix,
 # Core), as data: alias = project name. Empty by default. Example:
 #   $ProjectAliases = @{ Ots = 'OtsSoftwareTests'; App = 'DemaConsulting.Foo' }
-$ProjectAliases = @{}
+$ProjectAliases = @{ Ots = 'OtsSoftwareTests' }
 
 # [PROJECT-SPECIFIC] Folders scanned for projects. List every root once here when projects live outside src/, test/,
 # and tools/ (for example demo, samples, benchmarks); leave out folders of fixture projects that are test inputs.

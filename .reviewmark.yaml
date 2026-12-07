@@ -15,6 +15,8 @@ needs-review:
   - "docs/user_guide/**/*.md"    # User guide documentation
   - "docs/sysml2/**/*.sysml"     # SysML2 architecture model
   - "src/**/Help/**"              # Built-in help cards
+  - "test/OtsSoftwareTests/Help/**"  # Sample help cards of the HelpCards OTS tests
+  - "test/OtsSoftwareTests/*.csproj"  # Pins the runtime OTS versions under test
   - "!**/obj/**"                  # Exclude build output
   - "!**/bin/**"                  # Exclude build output
   - "!node_modules/**"           # Exclude npm dependencies
@@ -304,6 +306,10 @@ reviews:
       - "docs/reqstream/ots/help-cards.yaml"                        # OTS requirements
       - "docs/design/ots/help-cards.md"                             # OTS integration design
       - "docs/verification/ots/help-cards.md"                       # OTS verification
+      - "test/OtsSoftwareTests/HelpCardsTests.cs"                   # OTS integration tests
+      - "test/OtsSoftwareTests/Help/**"                             # sample help cards the tests embed
+      - "test/OtsSoftwareTests/OtsSoftwareTests.csproj"             # pins the OTS versions under test
+
   # OTS-LintMark Review (one per OTS item)
   - id: OTS-LintMark
     title: Review that LintMark Provides Required Functionality
@@ -375,6 +381,9 @@ reviews:
       - "docs/reqstream/ots/test-results.yaml"                      # OTS requirements
       - "docs/design/ots/test-results.md"                           # OTS integration design
       - "docs/verification/ots/test-results.md"                     # OTS verification
+      - "test/OtsSoftwareTests/TestResultsTests.cs"                 # OTS integration tests
+      - "test/OtsSoftwareTests/OtsSoftwareTests.csproj"             # pins the OTS versions under test
+
   # OTS-TextLint Review (one per OTS item)
   - id: OTS-TextLint
     title: Review that TextLint Provides Required Functionality
