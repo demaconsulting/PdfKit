@@ -5,22 +5,23 @@
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <RootNamespace>DemaConsulting.PdfKit</RootNamespace>
 
     <!-- NuGet Package Configuration -->
-    <PackageId>DemaConsulting.TemplateDotNetLibrary</PackageId>
+    <PackageId>DemaConsulting.PdfKit.Core</PackageId>
     <Version>0.0.0</Version>
     <Authors>DEMA Consulting</Authors>
     <Company>DEMA Consulting</Company>
     <Description>Template project for DEMA Consulting DotNet Libraries</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/demaconsulting/TemplateDotNetLibrary</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/demaconsulting/TemplateDotNetLibrary</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/demaconsulting/PdfKit</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/demaconsulting/PdfKit</RepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>Icon.png</PackageIcon>
     <PackageTags>template;dotnet-library</PackageTags>
     <Copyright>Copyright DEMA Consulting</Copyright>
     <Title>Template DotNet Library</Title>
-    <Product>TemplateDotNetLibrary</Product>
+    <Product>DemaConsulting.PdfKit.Core</Product>
 
     <!-- Symbol Package Configuration -->
     <IncludeSymbols>true</IncludeSymbols>
@@ -76,7 +77,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="DemaConsulting.TemplateDotNetLibrary.Tests" />
+    <InternalsVisibleTo Include="DemaConsulting.PdfKit.Core.Tests" />
   </ItemGroup>
 
   <ItemGroup>

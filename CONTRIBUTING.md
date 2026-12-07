@@ -58,7 +58,7 @@ We follow a standard GitHub workflow for contributions:
 1. Clone the repository:
 
    ```bash
-   git clone https://github.com/demaconsulting/TemplateDotNetLibrary.git
+   git clone https://github.com/demaconsulting/PdfKit.git
    cd TemplateDotNetLibrary
    ```
 
@@ -301,10 +301,10 @@ By contributing to Template DotNet Library, you agree that your contributions wi
 
 Thank you for contributing to Template DotNet Library!
 
-[code-of-conduct]: https://github.com/demaconsulting/TemplateDotNetLibrary/blob/main/CODE_OF_CONDUCT.md
+[code-of-conduct]: https://github.com/demaconsulting/PdfKit/blob/main/CODE_OF_CONDUCT.md
 [dotnet-download]: https://dotnet.microsoft.com/download
 [csharp-conventions]: https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/coding-conventions
 [reqstream]: https://github.com/demaconsulting/ReqStream
-[discussions]: https://github.com/demaconsulting/TemplateDotNetLibrary/discussions
-[issues]: https://github.com/demaconsulting/TemplateDotNetLibrary/issues
-[security]: https://github.com/demaconsulting/TemplateDotNetLibrary/blob/main/SECURITY.md
+[discussions]: https://github.com/demaconsulting/PdfKit/discussions
+[issues]: https://github.com/demaconsulting/PdfKit/issues
+[security]: https://github.com/demaconsulting/PdfKit/blob/main/SECURITY.md

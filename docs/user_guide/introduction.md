@@ -40,7 +40,7 @@ compliance evidence is generated automatically on every CI run.
 Install the library using the .NET CLI:
 
 ```bash
-dotnet add package DemaConsulting.TemplateDotNetLibrary
+dotnet add package DemaConsulting.PdfKit.Core
 ```
 
 The package targets .NET Standard 2.0, .NET 8, 9, 10, and 11, so it runs on .NET Framework 4.8.1 and on
@@ -51,7 +51,7 @@ The package targets .NET Standard 2.0, .NET 8, 9, 10, and 11, so it runs on .NET
 ## Basic Usage
 
 ```csharp
-using TemplateDotNetLibrary;
+using DemaConsulting.PdfKit;
 
 var demo = new Demo();
 var result = demo.DemoMethod("World");
@@ -147,7 +147,7 @@ var greeting = demo.DemoMethod("World");
 ## Example 1: Basic Greeting
 
 ```csharp
-using TemplateDotNetLibrary;
+using DemaConsulting.PdfKit;
 
 var demo = new Demo();
 var result = demo.DemoMethod("Alice");
@@ -158,7 +158,7 @@ Console.WriteLine(result);
 ## Example 2: Custom Prefix
 
 ```csharp
-using TemplateDotNetLibrary;
+using DemaConsulting.PdfKit;
 
 var demo = new Demo("Hi");
 var result = demo.DemoMethod("Alice");
@@ -169,7 +169,7 @@ Console.WriteLine(result);
 ## Example 3: Error Handling
 
 ```csharp
-using TemplateDotNetLibrary;
+using DemaConsulting.PdfKit;
 
 var demo = new Demo();
 try

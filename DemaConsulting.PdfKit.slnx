@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DemaConsulting.PdfKit.Core/DemaConsulting.PdfKit.Core.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/DemaConsulting.PdfKit.Core.Tests/DemaConsulting.PdfKit.Core.Tests.csproj" />
+  </Folder>
+</Solution>

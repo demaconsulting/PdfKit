@@ -1,4 +1,4 @@
-namespace TemplateDotNetLibrary;
+namespace DemaConsulting.PdfKit;
 
 /// <summary>
 ///     Demonstration class for the template library.

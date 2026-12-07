@@ -86,7 +86,7 @@ The source code folder structure mirrors the software structure organization, wi
 and descriptions as follows:
 
 ```text
-src/DemaConsulting.TemplateDotNetLibrary/
+src/DemaConsulting.PdfKit.Core/
 └── Demo.cs                     — Demonstration greeting class implementing template functionality
 ```
 

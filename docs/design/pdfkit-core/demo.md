@@ -1,6 +1,6 @@
 ## Demo
 
-![Template DotNet Library Structure](TemplateDotNetLibraryView.svg)
+![Template DotNet Library Structure](PdfKitCoreView.svg)
 
 The `Demo` class is the sole software unit in the Template DotNet Library. It serves as a
 demonstration of how a DEMA Consulting .NET library class should be structured, documented,

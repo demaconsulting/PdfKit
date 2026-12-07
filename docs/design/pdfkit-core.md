@@ -2,7 +2,7 @@
 
 This document provides the system-level design for the Template DotNet Library.
 
-![Template DotNet Library Structure](TemplateDotNetLibraryView.svg)
+![Template DotNet Library Structure](PdfKitCoreView.svg)
 
 ## Architecture
 

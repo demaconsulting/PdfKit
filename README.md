@@ -47,13 +47,13 @@ Targets .NET Standard 2.0 and .NET 8 or later; tested on .NET Framework 4.8.1 an
 Install the library using the .NET CLI:
 
 ```bash
-dotnet add package DemaConsulting.TemplateDotNetLibrary
+dotnet add package DemaConsulting.PdfKit.Core
 ```
 
 ## Getting Started
 
 ```csharp
-using TemplateDotNetLibrary;
+using DemaConsulting.PdfKit;
 
 // Greet with the default "Hello" prefix
 var demo = new Demo();
@@ -96,31 +96,31 @@ Copyright (c) DEMA Consulting. Licensed under the MIT License. See [LICENSE][lin
 By contributing to this project, you agree that your contributions will be licensed under the MIT License.
 
 <!-- Image References -->
-[hero]: https://raw.githubusercontent.com/demaconsulting/TemplateDotNetLibrary/main/docs/images/hero.png
-[architecture]: https://raw.githubusercontent.com/demaconsulting/TemplateDotNetLibrary/main/docs/images/architecture.png
+[hero]: https://raw.githubusercontent.com/demaconsulting/PdfKit/main/docs/images/hero.png
+[architecture]: https://raw.githubusercontent.com/demaconsulting/PdfKit/main/docs/images/architecture.png
 
 <!-- Badge References -->
-[badge-forks]: https://img.shields.io/github/forks/demaconsulting/TemplateDotNetLibrary?style=plastic
-[badge-stars]: https://img.shields.io/github/stars/demaconsulting/TemplateDotNetLibrary?style=plastic
-[badge-contributors]: https://img.shields.io/github/contributors/demaconsulting/TemplateDotNetLibrary?style=plastic
-[badge-license]: https://img.shields.io/github/license/demaconsulting/TemplateDotNetLibrary?style=plastic
-[badge-build]: https://img.shields.io/github/actions/workflow/status/demaconsulting/TemplateDotNetLibrary/build_on_push.yaml?style=plastic
-[badge-quality]: https://sonarcloud.io/api/project_badges/measure?project=demaconsulting_TemplateDotNetLibrary&metric=alert_status
-[badge-security]: https://sonarcloud.io/api/project_badges/measure?project=demaconsulting_TemplateDotNetLibrary&metric=security_rating
-[badge-nuget]: https://img.shields.io/nuget/v/DemaConsulting.TemplateDotNetLibrary?style=plastic
+[badge-forks]: https://img.shields.io/github/forks/demaconsulting/PdfKit?style=plastic
+[badge-stars]: https://img.shields.io/github/stars/demaconsulting/PdfKit?style=plastic
+[badge-contributors]: https://img.shields.io/github/contributors/demaconsulting/PdfKit?style=plastic
+[badge-license]: https://img.shields.io/github/license/demaconsulting/PdfKit?style=plastic
+[badge-build]: https://img.shields.io/github/actions/workflow/status/demaconsulting/PdfKit/build_on_push.yaml?style=plastic
+[badge-quality]: https://sonarcloud.io/api/project_badges/measure?project=demaconsulting_PdfKit&metric=alert_status
+[badge-security]: https://sonarcloud.io/api/project_badges/measure?project=demaconsulting_PdfKit&metric=security_rating
+[badge-nuget]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.Core?style=plastic
 
 <!-- Link References -->
-[link-forks]: https://github.com/demaconsulting/TemplateDotNetLibrary/network/members
-[link-stars]: https://github.com/demaconsulting/TemplateDotNetLibrary/stargazers
-[link-contributors]: https://github.com/demaconsulting/TemplateDotNetLibrary/graphs/contributors
-[link-license]: https://github.com/demaconsulting/TemplateDotNetLibrary/blob/main/LICENSE
-[link-build]: https://github.com/demaconsulting/TemplateDotNetLibrary/actions/workflows/build_on_push.yaml
-[link-quality]: https://sonarcloud.io/dashboard?id=demaconsulting_TemplateDotNetLibrary
-[link-security]: https://sonarcloud.io/dashboard?id=demaconsulting_TemplateDotNetLibrary
-[link-nuget]: https://www.nuget.org/packages/DemaConsulting.TemplateDotNetLibrary
+[link-forks]: https://github.com/demaconsulting/PdfKit/network/members
+[link-stars]: https://github.com/demaconsulting/PdfKit/stargazers
+[link-contributors]: https://github.com/demaconsulting/PdfKit/graphs/contributors
+[link-license]: https://github.com/demaconsulting/PdfKit/blob/main/LICENSE
+[link-build]: https://github.com/demaconsulting/PdfKit/actions/workflows/build_on_push.yaml
+[link-quality]: https://sonarcloud.io/dashboard?id=demaconsulting_PdfKit
+[link-security]: https://sonarcloud.io/dashboard?id=demaconsulting_PdfKit
+[link-nuget]: https://www.nuget.org/packages/DemaConsulting.PdfKit.Core
 [link-continuous-compliance]: https://github.com/demaconsulting/ContinuousCompliance
-[link-contributing]: https://github.com/demaconsulting/TemplateDotNetLibrary/blob/main/CONTRIBUTING.md
-[link-guide]: https://github.com/demaconsulting/TemplateDotNetLibrary/blob/main/docs/user_guide/introduction.md
-[link-guide-usage]: https://github.com/demaconsulting/TemplateDotNetLibrary/blob/main/docs/user_guide/introduction.md#basic-usage
-[link-guide-api]: https://github.com/demaconsulting/TemplateDotNetLibrary/blob/main/docs/user_guide/introduction.md#api-reference
-[link-guide-examples]: https://github.com/demaconsulting/TemplateDotNetLibrary/blob/main/docs/user_guide/introduction.md#examples
+[link-contributing]: https://github.com/demaconsulting/PdfKit/blob/main/CONTRIBUTING.md
+[link-guide]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md
+[link-guide-usage]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#basic-usage
+[link-guide-api]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#api-reference
+[link-guide-examples]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#examples

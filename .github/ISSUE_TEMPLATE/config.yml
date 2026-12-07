@@ -2,8 +2,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: 📚 Documentation
-    url: https://github.com/demaconsulting/TemplateDotNetLibrary
+    url: https://github.com/demaconsulting/PdfKit
     about: Read the documentation for TemplateDotNetLibrary
   - name: 💬 Discussions
-    url: https://github.com/demaconsulting/TemplateDotNetLibrary/discussions
+    url: https://github.com/demaconsulting/PdfKit/discussions
     about: Ask questions and discuss with the community
