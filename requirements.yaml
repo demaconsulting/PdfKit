@@ -18,6 +18,14 @@ includes:
   - docs/reqstream/pdfkit-core/objects/pdf-array.yaml
   - docs/reqstream/pdfkit-core/objects/pdf-dictionary.yaml
   - docs/reqstream/pdfkit-core/objects/pdf-stream.yaml
+  - docs/reqstream/pdfkit-core/filters.yaml
+  - docs/reqstream/pdfkit-core/filters/filter-pipeline.yaml
+  - docs/reqstream/pdfkit-core/filters/flate-filter.yaml
+  - docs/reqstream/pdfkit-core/filters/predictor.yaml
+  - docs/reqstream/pdfkit-core/filters/lzw-filter.yaml
+  - docs/reqstream/pdfkit-core/filters/ascii-hex-filter.yaml
+  - docs/reqstream/pdfkit-core/filters/ascii85-filter.yaml
+  - docs/reqstream/pdfkit-core/filters/run-length-filter.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml

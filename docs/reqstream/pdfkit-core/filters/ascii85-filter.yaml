@@ -1,0 +1,58 @@
+---
+# Ascii85Filter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the Ascii85Filter unit of the Filters subsystem: decoding ASCII base-85 encoded
+#   data within an output limit
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Filters Subsystem Requirements
+        sections:
+          - title: Ascii85Filter Unit Requirements
+            requirements:
+              - id: PdfKitCore-Ascii85Filter-Decode
+                title: >-
+                  The Ascii85Filter unit shall decode groups of five base-85 digits into four bytes, a final partial
+                  group into one byte fewer than its digits, and 'z' into four zero bytes, ignoring white space.
+                justification: |
+                  These are the decoding rules of ASCII85Decode in ISO 32000-2 §7.4.3.
+                tests:
+                  - Ascii85Filter_Decode_FullGroups_ReturnsBytes
+                  - Ascii85Filter_Decode_EncodedData_ReturnsOriginal
+                  - Ascii85Filter_Decode_ZeroGroup_ReturnsFourZeros
+                  - Ascii85Filter_Decode_WhiteSpace_Ignored
+
+              - id: PdfKitCore-Ascii85Filter-LooseEnd
+                title: >-
+                  The Ascii85Filter unit shall decode all data when the end-of-data marker is missing or incomplete
+                  or a start marker precedes the data, ignoring a final group of a single digit.
+                justification: |
+                  Producers and truncated files often get the markers wrong; a single trailing digit cannot encode a
+                  byte, so ignoring it loses nothing.
+                tests:
+                  - Ascii85Filter_Decode_LooseEndOfData_DecodesAllData
+                  - Ascii85Filter_Decode_SingleFinalDigit_Ignored
+
+              - id: PdfKitCore-Ascii85Filter-InvalidData
+                title: >-
+                  The Ascii85Filter unit shall report a character outside the base-85 alphabet, a 'z' inside a group,
+                  and a group whose value exceeds 2^32 - 1 as malformed input.
+                justification: |
+                  Such data is not ASCII base-85 at all; decoding it would produce garbage.
+                tests:
+                  - Ascii85Filter_Decode_InvalidCharacter_ThrowsPdfFormatException
+                  - Ascii85Filter_Decode_ZeroInsideGroup_ThrowsPdfFormatException
+                  - Ascii85Filter_Decode_GroupValueTooLarge_ThrowsPdfFormatException
+
+              - id: PdfKitCore-Ascii85Filter-OutputLimit
+                title: >-
+                  The Ascii85Filter unit shall refuse to produce more than a caller-specified number of bytes,
+                  reporting larger output as malformed input.
+                justification: |
+                  Each 'z' expands one character to four bytes, so the output must be bounded like every other
+                  expanding filter.
+                tests:
+                  - Ascii85Filter_Decode_OutputAtLimit_ReturnsData
+                  - Ascii85Filter_Decode_OutputBeyondLimit_ThrowsPdfFormatException

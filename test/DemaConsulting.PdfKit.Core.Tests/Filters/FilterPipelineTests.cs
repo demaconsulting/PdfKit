@@ -1,0 +1,446 @@
+using System.Text;
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Filters;
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Filters;
+
+/// <summary>
+///     Unit tests for the FilterPipeline unit.
+/// </summary>
+public class FilterPipelineTests
+{
+    /// <summary>
+    ///     The original data most tests encode and expect back.
+    /// </summary>
+    private static readonly byte[] Original = TestEncoders.CreateSampleData(600);
+
+    /// <summary>
+    ///     Proves that a dictionary without a filter leaves the data unchanged and complete.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_NoFilter_ReturnsDataUnchanged()
+    {
+        // Arrange: data in a memory block, and a dictionary with no /Filter
+        var data = new ReadOnlyMemory<byte>(Original);
+
+        // Act: decode it
+        var result = FilterPipeline.Decode(new PdfDictionary(), data, null);
+
+        // Assert: the data is returned as is and nothing remains
+        Assert.True(result.IsComplete);
+        Assert.True(result.Data.Equals(data));
+        Assert.Empty(result.RemainingFilters);
+        Assert.Empty(result.RemainingDecodeParms);
+    }
+
+    /// <summary>
+    ///     Proves that a null /Filter entry means no filter.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_NullFilter_ReturnsDataUnchanged()
+    {
+        // Arrange: a /Filter entry holding the null object
+        var dictionary = new PdfDictionary { { PdfName.Filter, PdfNull.Instance } };
+
+        // Act: decode
+        var result = FilterPipeline.Decode(dictionary, Original, null);
+
+        // Assert: the data is unchanged
+        Assert.True(result.IsComplete);
+        Assert.Equal(Original, result.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that each standard filter, named by its full or abbreviated name, decodes its data.
+    /// </summary>
+    /// <param name="filterName">The filter name.</param>
+    [Theory]
+    [InlineData("FlateDecode")]
+    [InlineData("Fl")]
+    [InlineData("LZWDecode")]
+    [InlineData("LZW")]
+    [InlineData("ASCIIHexDecode")]
+    [InlineData("AHx")]
+    [InlineData("ASCII85Decode")]
+    [InlineData("A85")]
+    [InlineData("RunLengthDecode")]
+    [InlineData("RL")]
+    public void FilterPipeline_Decode_StandardFilterNames_DecodeData(string filterName)
+    {
+        // Arrange: data encoded for the filter
+        var encoded = Encode(filterName, Original);
+        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfName(filterName) } };
+
+        // Act: decode it
+        var result = FilterPipeline.Decode(dictionary, encoded, null);
+
+        // Assert: the original data is restored
+        Assert.True(result.IsComplete);
+        Assert.Equal(Original, result.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that an array of filters is applied in order.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_FilterArray_AppliesInOrder()
+    {
+        // Arrange: compressed, then hexadecimal-encoded data; decoding must undo the hex first
+        var encoded = Encoding.ASCII.GetBytes(Convert.ToHexString(TestEncoders.ZlibCompress(Original)) + ">");
+        var dictionary = new PdfDictionary
+        {
+            { PdfName.Filter, new PdfArray([new PdfName("ASCIIHexDecode"), new PdfName("FlateDecode")]) },
+        };
+
+        // Act: decode it
+        var result = FilterPipeline.Decode(dictionary, encoded, null);
+
+        // Assert: the original data is restored
+        Assert.Equal(Original, result.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that a parameter array with null entries aligns each parameter dictionary with its filter.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_DecodeParmsArrayWithNull_AlignsParameters()
+    {
+        // Arrange: PNG-predicted, compressed, then base-85 data; only the second filter has parameters
+        var encoded = TestEncoders.Ascii85Encode(TestEncoders.ZlibCompress(TestEncoders.PngPredict(Original, 6, 3, 2)));
+        var dictionary = new PdfDictionary
+        {
+            { PdfName.Filter, new PdfArray([new PdfName("ASCII85Decode"), new PdfName("FlateDecode")]) },
+            { PdfName.DecodeParms, new PdfArray([PdfNull.Instance, PngParameters(colors: 3, columns: 2)]) },
+        };
+
+        // Act: decode it
+        var result = FilterPipeline.Decode(dictionary, encoded, null);
+
+        // Assert: the predictor was applied after the second filter
+        Assert.Equal(Original, result.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that one parameter dictionary given for an array of filters applies to every filter.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_SingleDecodeParmsForFilterArray_AppliesToEachFilter()
+    {
+        // Arrange: PNG-predicted, compressed, then base-85 data with one shared parameter dictionary
+        var encoded = TestEncoders.Ascii85Encode(TestEncoders.ZlibCompress(TestEncoders.PngPredict(Original, 6, 3, 4)));
+        var dictionary = new PdfDictionary
+        {
+            { PdfName.Filter, new PdfArray([new PdfName("A85"), new PdfName("Fl")]) },
+            { PdfName.DecodeParms, PngParameters(colors: 3, columns: 2) },
+        };
+
+        // Act: decode it
+        var result = FilterPipeline.Decode(dictionary, encoded, null);
+
+        // Assert: the predictor was applied after the compression filter
+        Assert.Equal(Original, result.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that filters beyond a short parameter array have no parameters.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_ShortDecodeParmsArray_RemainingFiltersWithoutParameters()
+    {
+        // Arrange: hexadecimal, then compressed data, with a parameter array of one null entry
+        var encoded = Encoding.ASCII.GetBytes(Convert.ToHexString(TestEncoders.ZlibCompress(Original)));
+        var dictionary = new PdfDictionary
+        {
+            { PdfName.Filter, new PdfArray([new PdfName("AHx"), new PdfName("Fl")]) },
+            { PdfName.DecodeParms, new PdfArray([PdfNull.Instance]) },
+        };
+
+        // Act: decode it
+        var result = FilterPipeline.Decode(dictionary, encoded, null);
+
+        // Assert: both filters were applied without a predictor
+        Assert.Equal(Original, result.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that indirect filter names, parameter dictionaries, and parameter values are resolved.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_IndirectEntries_ResolvedThroughResolver()
+    {
+        // Arrange: every entry the pipeline reads is an indirect reference
+        var resolver = new TestObjectResolver();
+        var filterName = resolver.Add(1, new PdfName("FlateDecode"));
+        var filters = resolver.Add(2, new PdfArray([filterName]));
+        var columns = resolver.Add(3, new PdfInteger(2));
+        var parms = resolver.Add(4, new PdfDictionary
+        {
+            { "Predictor", new PdfInteger(12) },
+            { "Colors", new PdfInteger(3) },
+            { "Columns", columns },
+        });
+        var dictionary = new PdfDictionary { { PdfName.Filter, filters }, { PdfName.DecodeParms, parms } };
+        var encoded = TestEncoders.ZlibCompress(TestEncoders.PngPredict(Original, 6, 3, 1));
+
+        // Act: decode with the resolver
+        var result = FilterPipeline.Decode(dictionary, encoded, resolver);
+
+        // Assert: the original data is restored
+        Assert.Equal(Original, result.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that an indirect entry without a resolver is reported as a caller error.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_IndirectEntryWithoutResolver_ThrowsInvalidOperationException()
+    {
+        // Arrange: a /Filter entry that is a reference
+        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfReference(1, 0) } };
+
+        // Act / Assert: decoding without a resolver is refused
+        Assert.Throws<InvalidOperationException>(() => FilterPipeline.Decode(dictionary, Original, null));
+    }
+
+    /// <summary>
+    ///     Proves that the TIFF predictor is reversed after LZW decoding, and that /EarlyChange 0 is honored.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_LzwWithTiffPredictorAndLateWidening_ReturnsOriginal()
+    {
+        // Arrange: one row of 600 one-byte samples, TIFF-predicted, then LZW-encoded with late widening
+        var predicted = (byte[])Original.Clone();
+        for (var i = predicted.Length - 1; i > 0; i--)
+        {
+            predicted[i] = (byte)(predicted[i] - predicted[i - 1]);
+        }
+
+        var encoded = TestEncoders.LzwEncode(predicted, earlyChange: false);
+        var dictionary = new PdfDictionary
+        {
+            { PdfName.Filter, new PdfName("LZWDecode") },
+            {
+                PdfName.DecodeParms,
+                new PdfDictionary
+                {
+                    { "Predictor", new PdfInteger(2) },
+                    { "Columns", new PdfInteger(600) },
+                    { "EarlyChange", new PdfInteger(0) },
+                }
+            },
+        };
+
+        // Act: decode it
+        var result = FilterPipeline.Decode(dictionary, encoded, null);
+
+        // Assert: the original data is restored
+        Assert.Equal(Original, result.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that a parameter written as a real number is used as an integer.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_RealParameter_UsedAsInteger()
+    {
+        // Arrange: PNG parameters with /Columns written as 2.0
+        var encoded = TestEncoders.ZlibCompress(TestEncoders.PngPredict(Original, 6, 3, 2));
+        var parms = PngParameters(colors: 3, columns: 2);
+        parms["Columns"] = new PdfReal(2.0);
+        var dictionary = new PdfDictionary
+        {
+            { PdfName.Filter, new PdfName("FlateDecode") },
+            { PdfName.DecodeParms, parms },
+        };
+
+        // Act: decode it
+        var result = FilterPipeline.Decode(dictionary, encoded, null);
+
+        // Assert: the original data is restored
+        Assert.Equal(Original, result.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that decoding stops before an image filter and reports it with its parameters.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_ImageFilterAfterFlate_StopsWithRemainingFilters()
+    {
+        // Arrange: compressed data followed by an image filter with parameters
+        var imageParms = new PdfDictionary { { "ColorTransform", new PdfInteger(0) } };
+        var dictionary = new PdfDictionary
+        {
+            { PdfName.Filter, new PdfArray([new PdfName("FlateDecode"), new PdfName("DCTDecode")]) },
+            { PdfName.DecodeParms, new PdfArray([PdfNull.Instance, imageParms]) },
+        };
+
+        // Act: decode it
+        var result = FilterPipeline.Decode(dictionary, TestEncoders.ZlibCompress(Original), null);
+
+        // Assert: the compression was undone, and the image filter and its parameters remain
+        Assert.False(result.IsComplete);
+        Assert.Equal(Original, result.Data.ToArray());
+        Assert.Equal("DCTDecode", Assert.Single(result.RemainingFilters).Value);
+        Assert.Same(imageParms, Assert.Single(result.RemainingDecodeParms));
+    }
+
+    /// <summary>
+    ///     Proves that every image filter stops decoding and is reported by its full name.
+    /// </summary>
+    /// <param name="filterName">The image filter name as written.</param>
+    /// <param name="fullName">The full name expected in the result.</param>
+    [Theory]
+    [InlineData("DCTDecode", "DCTDecode")]
+    [InlineData("DCT", "DCTDecode")]
+    [InlineData("JPXDecode", "JPXDecode")]
+    [InlineData("CCITTFaxDecode", "CCITTFaxDecode")]
+    [InlineData("CCF", "CCITTFaxDecode")]
+    [InlineData("JBIG2Decode", "JBIG2Decode")]
+    public void FilterPipeline_Decode_ImageFilters_StopBeforeThem(string filterName, string fullName)
+    {
+        // Arrange: a stream whose only filter is an image filter
+        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfName(filterName) } };
+
+        // Act: decode it
+        var result = FilterPipeline.Decode(dictionary, Original, null);
+
+        // Assert: the data is untouched and the filter is reported by its full name, without parameters
+        Assert.False(result.IsComplete);
+        Assert.Equal(Original, result.Data.ToArray());
+        Assert.Equal(fullName, Assert.Single(result.RemainingFilters).Value);
+        Assert.Same(PdfNull.Instance, Assert.Single(result.RemainingDecodeParms));
+    }
+
+    /// <summary>
+    ///     Proves that filters after an image filter are reported as remaining, even unknown ones.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_FiltersAfterImageFilter_ReportedAsRemaining()
+    {
+        // Arrange: an image filter followed by a filter PdfKit does not know
+        var dictionary = new PdfDictionary
+        {
+            { PdfName.Filter, new PdfArray([new PdfName("JPXDecode"), new PdfName("FutureDecode")]) },
+        };
+
+        // Act: decode it
+        var result = FilterPipeline.Decode(dictionary, Original, null);
+
+        // Assert: both filters remain, in order
+        Assert.Equal(new[] { "JPXDecode", "FutureDecode" }, result.RemainingFilters.Select(name => name.Value));
+        Assert.Equal(2, result.RemainingDecodeParms.Count);
+    }
+
+    /// <summary>
+    ///     Proves that the Crypt filter passes data through, since decryption happens when objects are loaded.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_CryptFilter_PassesThrough()
+    {
+        // Arrange: an Identity crypt filter followed by compression
+        var dictionary = new PdfDictionary
+        {
+            { PdfName.Filter, new PdfArray([new PdfName("Crypt"), new PdfName("FlateDecode")]) },
+            {
+                PdfName.DecodeParms,
+                new PdfArray([new PdfDictionary { { "Name", new PdfName("Identity") } }, PdfNull.Instance])
+            },
+        };
+
+        // Act: decode it
+        var result = FilterPipeline.Decode(dictionary, TestEncoders.ZlibCompress(Original), null);
+
+        // Assert: only the compression was undone
+        Assert.True(result.IsComplete);
+        Assert.Equal(Original, result.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that a filter PdfKit does not know is reported as an unsupported feature.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_UnknownFilter_ThrowsPdfUnsupportedFeatureException()
+    {
+        // Arrange: a filter name that is not defined
+        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfName("FutureDecode") } };
+
+        // Act / Assert: the filter is unsupported
+        Assert.Throws<PdfUnsupportedFeatureException>(() => FilterPipeline.Decode(dictionary, Original, null));
+    }
+
+    /// <summary>
+    ///     Proves that a /Filter entry that is not a name or an array of names is reported as malformed.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_FilterNotName_ThrowsPdfFormatException()
+    {
+        // Arrange: an integer filter, and an array holding an integer
+        var integerFilter = new PdfDictionary { { PdfName.Filter, new PdfInteger(5) } };
+        var arrayFilter = new PdfDictionary { { PdfName.Filter, new PdfArray([new PdfInteger(5)]) } };
+
+        // Act / Assert: both are malformed
+        Assert.Throws<PdfFormatException>(() => FilterPipeline.Decode(integerFilter, Original, null));
+        Assert.Throws<PdfFormatException>(() => FilterPipeline.Decode(arrayFilter, Original, null));
+    }
+
+    /// <summary>
+    ///     Proves that a decode parameter that is not a number is reported as malformed.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_ParameterNotInteger_ThrowsPdfFormatException()
+    {
+        // Arrange: a /Predictor written as a string
+        var dictionary = new PdfDictionary
+        {
+            { PdfName.Filter, new PdfName("FlateDecode") },
+            { PdfName.DecodeParms, new PdfDictionary { { "Predictor", new PdfString("12"u8.ToArray()) } } },
+        };
+
+        // Act / Assert: the parameter is malformed
+        Assert.Throws<PdfFormatException>(
+            () => FilterPipeline.Decode(dictionary, TestEncoders.ZlibCompress(Original), null));
+    }
+
+    /// <summary>
+    ///     Proves that a filter whose output exceeds the limit is refused.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_OutputBeyondLimit_ThrowsPdfFormatException()
+    {
+        // Arrange: 1,000 zero bytes, compressed
+        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") } };
+        var encoded = TestEncoders.ZlibCompress(new byte[1000]);
+
+        // Act / Assert: a limit one byte too small is reported as malformed input
+        Assert.Throws<PdfFormatException>(() => FilterPipeline.Decode(dictionary, encoded, null, 999));
+    }
+
+    /// <summary>
+    ///     Creates PNG predictor parameters for 8-bit samples.
+    /// </summary>
+    /// <param name="colors">The number of components per sample.</param>
+    /// <param name="columns">The number of samples per row.</param>
+    /// <returns>The parameter dictionary.</returns>
+    private static PdfDictionary PngParameters(int colors, int columns) => new()
+    {
+        { "Predictor", new PdfInteger(12) },
+        { "Colors", new PdfInteger(colors) },
+        { "Columns", new PdfInteger(columns) },
+    };
+
+    /// <summary>
+    ///     Encodes data for a standard filter with the independent test encoders.
+    /// </summary>
+    /// <param name="filterName">The full or abbreviated filter name.</param>
+    /// <param name="data">The data to encode.</param>
+    /// <returns>The encoded data.</returns>
+    private static byte[] Encode(string filterName, byte[] data) => filterName switch
+    {
+        "FlateDecode" or "Fl" => TestEncoders.ZlibCompress(data),
+        "LZWDecode" or "LZW" => TestEncoders.LzwEncode(data),
+        "ASCIIHexDecode" or "AHx" => Encoding.ASCII.GetBytes(Convert.ToHexString(data) + ">"),
+        "ASCII85Decode" or "A85" => TestEncoders.Ascii85Encode(data),
+        _ => [.. data.Chunk(128).SelectMany(chunk => new[] { (byte)(chunk.Length - 1) }.Concat(chunk)), 128],
+    };
+}

@@ -1,0 +1,65 @@
+---
+# FlateFilter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the FlateFilter unit of the Filters subsystem: decoding zlib/deflate-compressed
+#   data tolerantly and within an output limit
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Filters Subsystem Requirements
+        sections:
+          - title: FlateFilter Unit Requirements
+            requirements:
+              - id: PdfKitCore-FlateFilter-Decode
+                title: >-
+                  The FlateFilter unit shall decode zlib-compressed data made of stored, fixed-Huffman, and
+                  dynamic-Huffman blocks.
+                justification: |
+                  FlateDecode (zlib, RFC 1950/1951) is the compression used by almost every modern PDF; compressors
+                  choose freely among the three block types.
+                tests:
+                  - FlateFilter_Decode_ZlibData_ReturnsOriginal
+                  - FlateFilter_Decode_KnownZlibVectors_ReturnsText
+                  - FlateFilter_Decode_EmptyData_ReturnsEmpty
+
+              - id: PdfKitCore-FlateFilter-RawDeflate
+                title: The FlateFilter unit shall decode compressed data that lacks the zlib header.
+                justification: |
+                  Some producers write raw deflate data without the two-byte zlib header; other readers accept it.
+                tests:
+                  - FlateFilter_Decode_RawDeflateWithoutHeader_ReturnsOriginal
+
+              - id: PdfKitCore-FlateFilter-Checksum
+                title: The FlateFilter unit shall decode compressed data whose checksum is wrong or missing.
+                justification: |
+                  Producers sometimes write a wrong or placeholder checksum while the compressed data is intact;
+                  mainstream readers ignore the checksum, so rejecting such data would make PdfKit less tolerant.
+                tests:
+                  - FlateFilter_Decode_WrongChecksum_ReturnsOriginal
+                  - FlateFilter_Decode_MissingChecksum_ReturnsOriginal
+
+              - id: PdfKitCore-FlateFilter-DamagedData
+                title: >-
+                  The FlateFilter unit shall return the data decoded before the point where compressed data ends
+                  early or becomes invalid.
+                justification: |
+                  Truncated and corrupted streams are common in damaged files; the content decoded before the damage
+                  is usually still useful.
+                tests:
+                  - FlateFilter_Decode_TruncatedData_ReturnsDecodedPrefix
+                  - FlateFilter_Decode_CorruptBlock_ReturnsDataBeforeCorruption
+                  - FlateFilter_Decode_DistanceBeforeStart_ReturnsDataBeforeCorruption
+
+              - id: PdfKitCore-FlateFilter-OutputLimit
+                title: >-
+                  The FlateFilter unit shall refuse to produce more than a caller-specified number of bytes,
+                  reporting larger output as malformed input.
+                justification: |
+                  Deflate can expand data about a thousandfold, so a small hostile stream could otherwise exhaust
+                  memory.
+                tests:
+                  - FlateFilter_Decode_OutputAtLimit_ReturnsData
+                  - FlateFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException
+                  - FlateFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException

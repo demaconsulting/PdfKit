@@ -15,6 +15,14 @@ input-files:
   - docs/verification/pdfkit-core/objects/pdf-array.md
   - docs/verification/pdfkit-core/objects/pdf-dictionary.md
   - docs/verification/pdfkit-core/objects/pdf-stream.md
+  - docs/verification/pdfkit-core/filters.md
+  - docs/verification/pdfkit-core/filters/filter-pipeline.md
+  - docs/verification/pdfkit-core/filters/flate-filter.md
+  - docs/verification/pdfkit-core/filters/predictor.md
+  - docs/verification/pdfkit-core/filters/lzw-filter.md
+  - docs/verification/pdfkit-core/filters/ascii-hex-filter.md
+  - docs/verification/pdfkit-core/filters/ascii85-filter.md
+  - docs/verification/pdfkit-core/filters/run-length-filter.md
   - docs/verification/pdfkit-tool.md
   - docs/verification/pdfkit-tool/program.md
   - docs/verification/pdfkit-tool/cli.md

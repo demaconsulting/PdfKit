@@ -19,10 +19,11 @@ units:
 - **PdfString** — string objects and PDF text-string decoding, including the internal PDFDocEncoding table.
 - **PdfArray** — the mutable array object.
 - **PdfDictionary** — the mutable, insertion-ordered dictionary object.
-- **PdfStream** — the stream object, which pairs a dictionary with encoded data.
+- **PdfStream** — the stream object, which pairs a dictionary with encoded data and gives access to the decoded data
+  (with `PdfStreamDecodeResult`).
 
-The subsystem does no I/O, parsing, decoding of stream filters, or decryption. Those belong to other parts of the
-library, which create objects of these types.
+The subsystem does no I/O, parsing, or decryption. Those belong to other parts of the library, which create objects of
+these types. Stream decoding is offered on `PdfStream` but performed by the *Filters* subsystem.
 
 ### Interfaces
 
@@ -43,6 +44,15 @@ library, which create objects of these types.
   `Resolve(PdfObject?)` returns the direct object at the end of a reference chain.
 - *Constraints*: Implementations follow chains with the shared `PdfReference.ResolveChain` helper so that cycles are
   reported the same way everywhere.
+
+**Stream decoding**: `PdfStream.Decode` and `PdfStream.GetDecodedData`.
+
+- *Type*: In-process .NET public methods.
+- *Role*: Provider (implemented by consuming the *Filters* subsystem).
+- *Contract*: `Decode` returns a `PdfStreamDecodeResult` with the decoded data and any remaining image filters and
+  parameters; `GetDecodedData` returns a new array of fully decoded data.
+- *Constraints*: Throw `PdfFormatException`, `PdfUnsupportedFeatureException`, or `InvalidOperationException` as
+  described in *PdfStream*.
 
 **Typed accessors**: `PdfDictionary.Get<T>` and `PdfArray.Get<T>`.
 
@@ -69,5 +79,9 @@ Text and bytes are kept apart. Names and strings store bytes; `PdfName.Value` an
 as text by the rules of ISO 32000-2 (UTF-8 for names, and UTF-16BE, UTF-8, or PDFDocEncoding for text strings).
 Equality of names is byte-exact so that dictionary lookups match the file.
 
-`PdfStream` keeps the data after decryption but before the stream filters are applied. Decoding the filters is not
-part of this subsystem.
+`PdfStream` keeps the data after decryption but before the stream filters are applied. Its `Decode` and
+`GetDecodedData` methods delegate to the *Filters* subsystem's `FilterPipeline`, passing the stream dictionary, the
+encoded data, and the caller's resolver; the result type `PdfStreamDecodeResult` belongs to this subsystem because it
+is part of the public object model. This is the only dependency of the object model on another subsystem. It is
+mutual at the unit level (`PdfStream` calls `FilterPipeline`, which returns the `PdfStream` unit's result type), but
+no other `Filters` unit uses the object model, and `FilterPipeline` never uses the `PdfStream` class itself.

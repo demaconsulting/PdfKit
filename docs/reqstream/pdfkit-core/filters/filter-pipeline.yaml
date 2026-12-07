@@ -1,0 +1,131 @@
+---
+# FilterPipeline Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the FilterPipeline unit of the Filters subsystem: interpreting a stream's filter
+#   and decode-parameter entries and applying the filters in order
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Filters Subsystem Requirements
+        sections:
+          - title: FilterPipeline Unit Requirements
+            requirements:
+              - id: PdfKitCore-FilterPipeline-NoFilter
+                title: >-
+                  The FilterPipeline unit shall return stream data unchanged and fully decoded when the stream
+                  names no filter.
+                justification: |
+                  Many streams are stored without encoding; their data must be usable as it is.
+                tests:
+                  - FilterPipeline_Decode_NoFilter_ReturnsDataUnchanged
+                  - FilterPipeline_Decode_NullFilter_ReturnsDataUnchanged
+
+              - id: PdfKitCore-FilterPipeline-FilterNames
+                title: >-
+                  The FilterPipeline unit shall apply each standard filter whether it is named in full or by its
+                  standard abbreviation (Fl, LZW, AHx, A85, RL).
+                justification: |
+                  The abbreviations are defined for inline images but some producers also write them in stream
+                  dictionaries; accepting both spellings everywhere reads such files without harm.
+                tests:
+                  - FilterPipeline_Decode_StandardFilterNames_DecodeData
+
+              - id: PdfKitCore-FilterPipeline-FilterChain
+                title: The FilterPipeline unit shall apply an array of filters in the order listed.
+                justification: |
+                  ISO 32000-2 §7.3.8.2 defines the filter array as the order in which the filters are applied to
+                  decode the data.
+                tests:
+                  - FilterPipeline_Decode_FilterArray_AppliesInOrder
+
+              - id: PdfKitCore-FilterPipeline-DecodeParms
+                title: >-
+                  The FilterPipeline unit shall pair each filter with its decode parameters, given either as one
+                  dictionary for all filters or as an array aligned with the filters in which null, missing, or
+                  non-dictionary entries mean no parameters, and shall accept numeric parameters written as real
+                  numbers.
+                justification: |
+                  ISO 32000-2 allows a single dictionary or an aligned array with null entries; real files also
+                  contain short arrays, a single dictionary for an array of filters, and integers written as reals,
+                  which readers are expected to tolerate.
+                tests:
+                  - FilterPipeline_Decode_DecodeParmsArrayWithNull_AlignsParameters
+                  - FilterPipeline_Decode_SingleDecodeParmsForFilterArray_AppliesToEachFilter
+                  - FilterPipeline_Decode_ShortDecodeParmsArray_RemainingFiltersWithoutParameters
+                  - FilterPipeline_Decode_RealParameter_UsedAsInteger
+
+              - id: PdfKitCore-FilterPipeline-IndirectEntries
+                title: >-
+                  The FilterPipeline unit shall follow indirect references in the filter entry, the decode
+                  parameters, and the parameter values through a caller-supplied resolver, and shall report a caller
+                  error when a reference is found but no resolver was supplied.
+                justification: |
+                  Any value in a stream dictionary may be an indirect reference; a stream created without a document
+                  has no way to follow one, which is a misuse the caller must be told about.
+                tests:
+                  - FilterPipeline_Decode_IndirectEntries_ResolvedThroughResolver
+                  - FilterPipeline_Decode_IndirectEntryWithoutResolver_ThrowsInvalidOperationException
+
+              - id: PdfKitCore-FilterPipeline-Predictors
+                title: >-
+                  The FilterPipeline unit shall reverse the predictor named in the decode parameters of the
+                  FlateDecode and LZWDecode filters, and shall honor the LZWDecode code-width setting.
+                justification: |
+                  The predictor and code-width parameters are part of how these two filters encode data (ISO 32000-2
+                  Table 8); ignoring them yields wrong data.
+                tests:
+                  - FilterPipeline_Decode_LzwWithTiffPredictorAndLateWidening_ReturnsOriginal
+                  - FilterPipeline_Decode_DecodeParmsArrayWithNull_AlignsParameters
+
+              - id: PdfKitCore-FilterPipeline-ImageFilters
+                title: >-
+                  The FilterPipeline unit shall stop before the first image compression filter, providing the data
+                  decoded so far, the remaining filters by their full names, and their decode parameters.
+                justification: |
+                  Image compression filters are decoded by image libraries, which need the image data and its
+                  parameters exactly as the file defines them; reporting one spelling per filter keeps callers simple.
+                tests:
+                  - FilterPipeline_Decode_ImageFilterAfterFlate_StopsWithRemainingFilters
+                  - FilterPipeline_Decode_ImageFilters_StopBeforeThem
+                  - FilterPipeline_Decode_FiltersAfterImageFilter_ReportedAsRemaining
+
+              - id: PdfKitCore-FilterPipeline-CryptFilter
+                title: The FilterPipeline unit shall pass data through the Crypt filter unchanged.
+                justification: |
+                  Streams are decrypted when they are loaded, so the Crypt filter has no work left when the filters
+                  are applied.
+                tests:
+                  - FilterPipeline_Decode_CryptFilter_PassesThrough
+
+              - id: PdfKitCore-FilterPipeline-UnknownFilter
+                title: >-
+                  The FilterPipeline unit shall report a filter it does not know, when that filter must be applied,
+                  as an unsupported feature.
+                justification: |
+                  An unknown filter means PdfKit lacks a capability the file needs, which the caller must be able to
+                  distinguish from a damaged file.
+                tests:
+                  - FilterPipeline_Decode_UnknownFilter_ThrowsPdfUnsupportedFeatureException
+
+              - id: PdfKitCore-FilterPipeline-MalformedEntries
+                title: >-
+                  The FilterPipeline unit shall report a filter entry that is not a name or an array of names, and a
+                  decode parameter that is not a number, as malformed input.
+                justification: |
+                  Such entries cannot be interpreted; reporting them as malformed input lets the caller handle them
+                  like any other damaged file.
+                tests:
+                  - FilterPipeline_Decode_FilterNotName_ThrowsPdfFormatException
+                  - FilterPipeline_Decode_ParameterNotInteger_ThrowsPdfFormatException
+
+              - id: PdfKitCore-FilterPipeline-OutputLimit
+                title: >-
+                  The FilterPipeline unit shall limit the output of every filter to a maximum size, reporting larger
+                  output as malformed input.
+                justification: |
+                  Every filter that can expand its data must be bounded so that a decompression bomb cannot exhaust
+                  memory.
+                tests:
+                  - FilterPipeline_Decode_OutputBeyondLimit_ThrowsPdfFormatException

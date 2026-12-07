@@ -5,9 +5,11 @@
 #### Purpose
 
 The `PdfStream` unit represents PDF stream objects, which carry page content, images, fonts, and other bulk data.
-Its single responsibility is to keep a stream dictionary and the stream's encoded data together.
+Its single responsibility is to keep a stream dictionary and the stream's encoded data together and to give access to
+the decoded data.
 
-Source file: `src/DemaConsulting.PdfKit.Core/Objects/PdfStream.cs`.
+Source files: `src/DemaConsulting.PdfKit.Core/Objects/PdfStream.cs` and
+`src/DemaConsulting.PdfKit.Core/Objects/PdfStreamDecodeResult.cs`.
 
 #### Data Model
 
@@ -20,12 +22,33 @@ stream does not keep `/Length` in step, and a writer derives `/Length` from the 
 
 The stream is not synchronized: concurrent reads are safe, modifying its dictionary needs exclusive access.
 
+**PdfStreamDecodeResult**: the immutable outcome of decoding.
+
+- **Data**: `ReadOnlyMemory<byte>` — fully decoded data, or the input expected by the first remaining filter. With no
+  filter to apply it is the stream's encoded data itself.
+- **RemainingFilters**: `IReadOnlyList<PdfName>` — the filters not applied, by full name, starting with an image
+  filter; empty when decoding is complete.
+- **RemainingDecodeParms**: `IReadOnlyList<PdfObject>` — one entry per remaining filter: its parameter dictionary (the
+  stream's own object, not a copy) or `PdfNull.Instance`.
+- **IsComplete**: `bool` — `true` exactly when `RemainingFilters` is empty.
+- *Invariant*: the two lists have the same length (checked by the internal constructor). The constructor is internal
+  because only the library produces results.
+
 #### Key Methods
 
 **PdfStream(PdfDictionary dictionary, ReadOnlyMemory<byte> encodedData)**: stores both as given.
 
 - *Preconditions*: `dictionary` is not null; `encodedData` may be empty.
 - *Postconditions*: `Dictionary` is the same instance; `EncodedData` is the same memory.
+
+**Decode(IPdfObjectResolver? resolver = null)**: decodes the data through the filters named in the dictionary.
+
+- *Algorithm*: delegates to `FilterPipeline.Decode` (see *FilterPipeline*) with the default output limit.
+- *Postconditions*: The stream is unchanged; every call decodes afresh (nothing is cached, which keeps the stream
+  immutable apart from its dictionary).
+
+**GetDecodedData(IPdfObjectResolver? resolver = null)**: calls `Decode`; when an image filter remains it throws
+`PdfUnsupportedFeatureException` naming that filter, otherwise it returns the data as a new array the caller owns.
 
 **ToString()**: returns the encoded data length (`stream (120 bytes)`).
 
@@ -34,11 +57,20 @@ The stream is not synchronized: concurrent reads are safe, modifying its diction
 The constructor throws `ArgumentNullException` for a null dictionary. A `/Length` entry that disagrees with the data
 is not an error: files often declare a wrong length, so the data actually held is what counts.
 
+`Decode` and `GetDecodedData` propagate what `FilterPipeline` throws: `PdfFormatException` for malformed filter
+entries, parameters, or data and for output beyond the limit, `PdfUnsupportedFeatureException` for an unknown filter,
+and `InvalidOperationException` when an entry is an indirect reference and no resolver was given. `GetDecodedData`
+also throws `PdfUnsupportedFeatureException` when an image filter prevents full decoding.
+
 #### Dependencies
 
 - **PdfObject** — base class.
 - **PdfDictionary** — the stream dictionary.
+- **PdfName** — the remaining filter names of a decode result.
+- **FilterPipeline** — decoding the data (see *Filters*).
+- **PdfException** — `PdfUnsupportedFeatureException` from `GetDecodedData`.
 
 #### Callers
 
-- **Consumers** read stream dictionaries and encoded data, for example page content streams.
+- **Consumers** read stream dictionaries, encoded data, and decoded data, for example page content streams.
+- **FilterPipeline** constructs `PdfStreamDecodeResult` instances.

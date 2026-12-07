@@ -1,0 +1,232 @@
+using System.IO.Compression;
+using System.Text;
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Filters;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Filters;
+
+/// <summary>
+///     Unit tests for the FlateFilter unit.
+/// </summary>
+public class FlateFilterTests
+{
+    /// <summary>
+    ///     A limit large enough for every test that does not test the limit itself.
+    /// </summary>
+    private const long Limit = 16 * 1024 * 1024;
+
+    /// <summary>
+    ///     Proves that zlib data written by an independent compressor decodes to the original data for every
+    ///     block type (stored, fixed, and dynamic Huffman) and for data spanning several blocks.
+    /// </summary>
+    /// <param name="level">The compression level, which selects the block types.</param>
+    /// <param name="length">The original data length.</param>
+    [Theory]
+    [InlineData(CompressionLevel.NoCompression, 100)]
+    [InlineData(CompressionLevel.NoCompression, 150_000)]
+    [InlineData(CompressionLevel.Fastest, 10)]
+    [InlineData(CompressionLevel.Fastest, 150_000)]
+    [InlineData(CompressionLevel.Optimal, 1)]
+    [InlineData(CompressionLevel.Optimal, 300_000)]
+    [InlineData(CompressionLevel.SmallestSize, 300_000)]
+    public void FlateFilter_Decode_ZlibData_ReturnsOriginal(CompressionLevel level, int length)
+    {
+        // Arrange: compress sample data with the .NET compressor
+        var original = TestEncoders.CreateSampleData(length);
+        var compressed = TestEncoders.ZlibCompress(original, level);
+
+        // Act: decode it
+        var decoded = FlateFilter.Decode(compressed, Limit);
+
+        // Assert: the original data is restored
+        Assert.Equal(original, decoded);
+    }
+
+    /// <summary>
+    ///     Proves that the published zlib encodings of short strings decode correctly (fixed-Huffman blocks).
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Decode_KnownZlibVectors_ReturnsText()
+    {
+        // Arrange: the zlib encodings of "a" and "hello" produced by the zlib reference library
+        byte[] encodedA = [0x78, 0x9C, 0x4B, 0x04, 0x00, 0x00, 0x62, 0x00, 0x62];
+        byte[] encodedHello = [0x78, 0x9C, 0xCB, 0x48, 0xCD, 0xC9, 0xC9, 0x07, 0x00, 0x06, 0x2C, 0x02, 0x15];
+
+        // Act: decode both
+        var a = FlateFilter.Decode(encodedA, Limit);
+        var hello = FlateFilter.Decode(encodedHello, Limit);
+
+        // Assert: the text is restored
+        Assert.Equal("a", Encoding.ASCII.GetString(a));
+        Assert.Equal("hello", Encoding.ASCII.GetString(hello));
+    }
+
+    /// <summary>
+    ///     Proves that deflate data without the zlib header is decoded as raw deflate data.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Decode_RawDeflateWithoutHeader_ReturnsOriginal()
+    {
+        // Arrange: raw deflate data, as written by producers that omit the zlib header
+        var original = TestEncoders.CreateSampleData(5000);
+        var compressed = TestEncoders.DeflateCompress(original);
+
+        // Act: decode it
+        var decoded = FlateFilter.Decode(compressed, Limit);
+
+        // Assert: the original data is restored
+        Assert.Equal(original, decoded);
+    }
+
+    /// <summary>
+    ///     Proves that a wrong Adler-32 checksum does not prevent decoding.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Decode_WrongChecksum_ReturnsOriginal()
+    {
+        // Arrange: zlib data whose checksum bytes are corrupted
+        var original = TestEncoders.CreateSampleData(2000);
+        var compressed = TestEncoders.ZlibCompress(original);
+        for (var i = compressed.Length - 4; i < compressed.Length; i++)
+        {
+            compressed[i] ^= 0xFF;
+        }
+
+        // Act: decode it
+        var decoded = FlateFilter.Decode(compressed, Limit);
+
+        // Assert: the original data is restored
+        Assert.Equal(original, decoded);
+    }
+
+    /// <summary>
+    ///     Proves that zlib data whose checksum is missing entirely is decoded completely.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Decode_MissingChecksum_ReturnsOriginal()
+    {
+        // Arrange: zlib data with the four checksum bytes removed
+        var original = TestEncoders.CreateSampleData(2000);
+        var compressed = TestEncoders.ZlibCompress(original)[..^4];
+
+        // Act: decode it
+        var decoded = FlateFilter.Decode(compressed, Limit);
+
+        // Assert: the original data is restored
+        Assert.Equal(original, decoded);
+    }
+
+    /// <summary>
+    ///     Proves that truncated data yields the data decoded before the end of the input.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Decode_TruncatedData_ReturnsDecodedPrefix()
+    {
+        // Arrange: compressed data cut in half
+        var original = TestEncoders.CreateSampleData(100_000);
+        var compressed = TestEncoders.ZlibCompress(original);
+        var truncated = compressed[..(compressed.Length / 2)];
+
+        // Act: decode it
+        var decoded = FlateFilter.Decode(truncated, Limit);
+
+        // Assert: a substantial prefix of the original is returned, and nothing else
+        Assert.InRange(decoded.Length, 1, original.Length - 1);
+        Assert.Equal(original[..decoded.Length], decoded);
+    }
+
+    /// <summary>
+    ///     Proves that corrupt data yields exactly the data decoded before the corruption.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Decode_CorruptBlock_ReturnsDataBeforeCorruption()
+    {
+        // Arrange: a zlib header, a complete stored block of 20 bytes, then a block with the invalid type 3
+        var payload = "Hello, stored block!"u8.ToArray();
+        var data = new List<byte> { 0x78, 0x9C, 0x00, (byte)payload.Length, 0x00, (byte)~payload.Length, 0xFF };
+        data.AddRange(payload);
+        data.Add(0x07);
+        data.AddRange(new byte[8]);
+
+        // Act: decode it
+        var decoded = FlateFilter.Decode([.. data], Limit);
+
+        // Assert: the stored block is returned in full
+        Assert.Equal(payload, decoded);
+    }
+
+    /// <summary>
+    ///     Proves that a back-reference reaching before the start of the output stops decoding.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Decode_DistanceBeforeStart_ReturnsDataBeforeCorruption()
+    {
+        // Arrange: a final fixed-Huffman block holding the literal 'A' (code 01110001), then the length
+        // symbol 257 (code 0000001) and distance symbol 3 (code 00011, a distance of 4) although only one
+        // byte has been written. Bits are packed least significant first; Huffman codes most significant first
+        var bits = "1" + "10" + "01110001" + "0000001" + "00011";
+        var bytes = new byte[(bits.Length + 7) / 8];
+        for (var i = 0; i < bits.Length; i++)
+        {
+            bytes[i / 8] |= (byte)((bits[i] - '0') << (i % 8));
+        }
+
+        // Act: decode it as raw deflate data
+        var decoded = FlateFilter.Decode(bytes, Limit);
+
+        // Assert: only the literal is returned
+        Assert.Equal("A"u8.ToArray(), decoded);
+    }
+
+    /// <summary>
+    ///     Proves that empty data decodes to nothing.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Decode_EmptyData_ReturnsEmpty()
+    {
+        // Arrange / Act: decode no data
+        var decoded = FlateFilter.Decode([], Limit);
+
+        // Assert: the output is empty
+        Assert.Empty(decoded);
+    }
+
+    /// <summary>
+    ///     Proves that output of exactly the limit is accepted.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Decode_OutputAtLimit_ReturnsData()
+    {
+        // Arrange: 10,000 zero bytes, compressed
+        var compressed = TestEncoders.ZlibCompress(new byte[10_000]);
+
+        // Act: decode with a limit of exactly 10,000 bytes
+        var decoded = FlateFilter.Decode(compressed, 10_000);
+
+        // Assert: the data is returned
+        Assert.Equal(10_000, decoded.Length);
+    }
+
+    /// <summary>
+    ///     Proves that data expanding beyond the limit (a decompression bomb) is refused.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException()
+    {
+        // Arrange: one megabyte of zeros compresses to about a kilobyte
+        var compressed = TestEncoders.ZlibCompress(new byte[1024 * 1024]);
+
+        // Act / Assert: a limit one byte too small is reported as malformed input
+        Assert.Throws<PdfFormatException>(() => FlateFilter.Decode(compressed, (1024 * 1024) - 1));
+    }
+
+    /// <summary>
+    ///     Proves that a negative limit is rejected.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException()
+    {
+        // Arrange / Act / Assert: the limit cannot be negative
+        Assert.Throws<ArgumentOutOfRangeException>(() => FlateFilter.Decode([], -1));
+    }
+}

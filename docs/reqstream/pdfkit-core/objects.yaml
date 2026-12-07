@@ -103,3 +103,16 @@ sections:
               - PdfKitCore-PdfStream-DictionaryAndData
             tests:
               - ObjectsSubsystem_StreamData_StoredInGraph_RetainsDictionaryAndData
+
+          - id: PdfKitCore-Objects-StreamDecoding
+            title: >-
+              The Objects subsystem shall give access to the decoded data of each stream, following indirect decode
+              parameters through the same resolver used to navigate the graph.
+            justification: |
+              Streams reached through the object graph are useful only once decoded; consumers should not need to
+              interpret filter entries themselves.
+            children:
+              - PdfKitCore-PdfStream-Decode
+              - PdfKitCore-PdfStream-DecodedData
+            tests:
+              - ObjectsSubsystem_StreamDecoding_CompressedStreamInGraph_DecodesData

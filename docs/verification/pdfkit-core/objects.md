@@ -5,12 +5,13 @@
 The `Objects` subsystem is verified with integration tests in `Objects/ObjectsSubsystemTests.cs`. Each test builds a
 small object graph from several units of the subsystem (dictionaries holding arrays, names, strings, streams, and
 references) and asserts on the behavior of the graph as a whole: type discrimination, key matching, text decoding,
-reference navigation, editing, and stream data.
+reference navigation, editing, stream data, and stream decoding.
 
 The only test double is `TestObjectResolver` (`TestSupport/TestObjectResolver.cs`), an in-memory implementation of
 `IPdfObjectResolver` that stands in for a document at the subsystem boundary. It follows references with its own
 loop, independent of the production chain-following code, so it cannot hide a defect there; the cycle scenario calls
-the production `PdfReference.ResolveChain` directly.
+the production `PdfReference.ResolveChain` directly. The stream-decoding scenario uses the real *Filters* subsystem
+(a documented dependency of `PdfStream`) with data compressed by the .NET compression library.
 
 ### Test Environment
 
@@ -25,6 +26,7 @@ N/A - standard test environment.
 - References in nested containers resolve to typed targets, and a reference cycle is reported as
   `PdfFormatException`.
 - Edits to nested containers are visible through the graph and dictionary order is preserved.
+- A compressed stream reached through the graph decodes, with indirect parameters resolved by the same resolver.
 
 ### Test Scenarios
 
@@ -55,3 +57,7 @@ scenario is tested by `ObjectsSubsystem_Editing_NestedContainers_ChangesVisibleT
 **ObjectsSubsystem_StreamData_StoredInGraph_RetainsDictionaryAndData**: a content stream is reached from a page
 through a reference; its dictionary and data arrive together. This scenario is tested by
 `ObjectsSubsystem_StreamData_StoredInGraph_RetainsDictionaryAndData`.
+
+**ObjectsSubsystem_StreamDecoding_CompressedStreamInGraph_DecodesData**: a page's compressed content stream with an
+indirect parameter dictionary is reached through a reference and decoded to its text. This scenario is tested by
+`ObjectsSubsystem_StreamDecoding_CompressedStreamInGraph_DecodesData`.

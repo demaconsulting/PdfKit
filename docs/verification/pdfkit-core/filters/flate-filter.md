@@ -1,0 +1,62 @@
+### FlateFilter
+
+#### Verification Approach
+
+The `FlateFilter` unit is verified with unit tests in `Filters/FlateFilterTests.cs`. The unit has no dependencies
+beyond the exception types, so no mocking is used. Compressed test data is produced by the .NET compression library
+(`ZLibStream` and `DeflateStream` in `TestSupport/TestEncoders.cs`), an independent zlib implementation, at every
+compression level so that stored, fixed-Huffman, and dynamic-Huffman blocks are all exercised. Published zlib vectors
+and hand-built bit streams cover specific cases.
+
+#### Test Environment
+
+N/A - standard test environment.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- Data compressed at every level, including multi-block data, decodes to the original.
+- Raw deflate data and data with a wrong or missing checksum decode completely.
+- Truncated and corrupt data yield exactly the data decoded before the damage.
+- Output of exactly the limit is accepted; one byte more is refused with `PdfFormatException`.
+
+#### Test Scenarios
+
+**FlateFilter_Decode_ZlibData_ReturnsOriginal**: sample data from 1 to 300,000 bytes compressed with no compression,
+fastest, optimal, and smallest size decodes to the original (seven cases). This scenario is tested by
+`FlateFilter_Decode_ZlibData_ReturnsOriginal`.
+
+**FlateFilter_Decode_KnownZlibVectors_ReturnsText**: the reference-library encodings of "a" and "hello" decode to the
+text. This scenario is tested by `FlateFilter_Decode_KnownZlibVectors_ReturnsText`.
+
+**FlateFilter_Decode_RawDeflateWithoutHeader_ReturnsOriginal**: deflate data without the zlib header decodes. This
+scenario is tested by `FlateFilter_Decode_RawDeflateWithoutHeader_ReturnsOriginal`.
+
+**FlateFilter_Decode_WrongChecksum_ReturnsOriginal** (error path): corrupted checksum bytes do not prevent decoding.
+This scenario is tested by `FlateFilter_Decode_WrongChecksum_ReturnsOriginal`.
+
+**FlateFilter_Decode_MissingChecksum_ReturnsOriginal** (boundary): data without its checksum decodes completely. This
+scenario is tested by `FlateFilter_Decode_MissingChecksum_ReturnsOriginal`.
+
+**FlateFilter_Decode_TruncatedData_ReturnsDecodedPrefix** (error path): data cut in half yields a non-empty prefix of
+the original. This scenario is tested by `FlateFilter_Decode_TruncatedData_ReturnsDecodedPrefix`.
+
+**FlateFilter_Decode_CorruptBlock_ReturnsDataBeforeCorruption** (error path): a complete 20-byte stored block
+followed by a block of the invalid type 3 yields exactly the 20 bytes. This scenario is tested by
+`FlateFilter_Decode_CorruptBlock_ReturnsDataBeforeCorruption`.
+
+**FlateFilter_Decode_DistanceBeforeStart_ReturnsDataBeforeCorruption** (error path): a back-reference four bytes back
+after one literal yields only the literal. This scenario is tested by
+`FlateFilter_Decode_DistanceBeforeStart_ReturnsDataBeforeCorruption`.
+
+**FlateFilter_Decode_EmptyData_ReturnsEmpty** (boundary): no data decodes to nothing. This scenario is tested by
+`FlateFilter_Decode_EmptyData_ReturnsEmpty`.
+
+**FlateFilter_Decode_OutputAtLimit_ReturnsData** (boundary): 10,000 bytes decode with a limit of 10,000. This
+scenario is tested by `FlateFilter_Decode_OutputAtLimit_ReturnsData`.
+
+**FlateFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException** (boundary): one megabyte of zeros with a limit one
+byte smaller is refused. This scenario is tested by `FlateFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException`.
+
+**FlateFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException** (error path): a negative limit is rejected.
+This scenario is tested by `FlateFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException`.

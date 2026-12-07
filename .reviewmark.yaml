@@ -245,7 +245,124 @@ reviews:
       - "docs/design/pdfkit-core/objects/pdf-stream.md"                     # unit design
       - "docs/verification/pdfkit-core/objects/pdf-stream.md"               # unit verification
       - "src/DemaConsulting.PdfKit.Core/Objects/PdfStream.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfStreamDecodeResult.cs"   # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Objects/PdfStreamTests.cs"   # unit tests
+  # PdfKitCore-Filters Review (one per subsystem)
+  - id: PdfKitCore-Filters
+    title: Review that PdfKitCore Filters Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters.yaml"                           # subsystem requirements
+      - "docs/design/pdfkit-core/filters.md"                                # subsystem design
+      - "docs/verification/pdfkit-core/filters.md"                          # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/FiltersSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Filters-FilterPipeline Review (one per unit)
+  - id: PdfKitCore-Filters-FilterPipeline
+    title: Review that PdfKitCore Filters FilterPipeline Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/filters.md"
+      - "docs/reqstream/pdfkit-core/filters.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters/filter-pipeline.yaml"           # unit requirements
+      - "docs/design/pdfkit-core/filters/filter-pipeline.md"                # unit design
+      - "docs/verification/pdfkit-core/filters/filter-pipeline.md"          # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Filters/FilterPipeline.cs"          # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/FilterPipelineTests.cs"  # unit tests
+
+  # PdfKitCore-Filters-FlateFilter Review (one per unit)
+  - id: PdfKitCore-Filters-FlateFilter
+    title: Review that PdfKitCore Filters FlateFilter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/filters.md"
+      - "docs/reqstream/pdfkit-core/filters.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters/flate-filter.yaml"              # unit requirements
+      - "docs/design/pdfkit-core/filters/flate-filter.md"                   # unit design
+      - "docs/verification/pdfkit-core/filters/flate-filter.md"             # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Filters/FlateFilter.cs"             # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/FlateFilterTests.cs"  # unit tests
+
+  # PdfKitCore-Filters-Predictor Review (one per unit)
+  - id: PdfKitCore-Filters-Predictor
+    title: Review that PdfKitCore Filters Predictor Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/filters.md"
+      - "docs/reqstream/pdfkit-core/filters.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters/predictor.yaml"                 # unit requirements
+      - "docs/design/pdfkit-core/filters/predictor.md"                      # unit design
+      - "docs/verification/pdfkit-core/filters/predictor.md"                # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Filters/Predictor.cs"               # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/PredictorTests.cs"   # unit tests
+
+  # PdfKitCore-Filters-LzwFilter Review (one per unit)
+  - id: PdfKitCore-Filters-LzwFilter
+    title: Review that PdfKitCore Filters LzwFilter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/filters.md"
+      - "docs/reqstream/pdfkit-core/filters.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters/lzw-filter.yaml"                # unit requirements
+      - "docs/design/pdfkit-core/filters/lzw-filter.md"                     # unit design
+      - "docs/verification/pdfkit-core/filters/lzw-filter.md"               # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Filters/LzwFilter.cs"               # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/LzwFilterTests.cs"   # unit tests
+
+  # PdfKitCore-Filters-AsciiHexFilter Review (one per unit)
+  - id: PdfKitCore-Filters-AsciiHexFilter
+    title: Review that PdfKitCore Filters AsciiHexFilter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/filters.md"
+      - "docs/reqstream/pdfkit-core/filters.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters/ascii-hex-filter.yaml"          # unit requirements
+      - "docs/design/pdfkit-core/filters/ascii-hex-filter.md"               # unit design
+      - "docs/verification/pdfkit-core/filters/ascii-hex-filter.md"         # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Filters/AsciiHexFilter.cs"          # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/AsciiHexFilterTests.cs"  # unit tests
+
+  # PdfKitCore-Filters-Ascii85Filter Review (one per unit)
+  - id: PdfKitCore-Filters-Ascii85Filter
+    title: Review that PdfKitCore Filters Ascii85Filter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/filters.md"
+      - "docs/reqstream/pdfkit-core/filters.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters/ascii85-filter.yaml"            # unit requirements
+      - "docs/design/pdfkit-core/filters/ascii85-filter.md"                 # unit design
+      - "docs/verification/pdfkit-core/filters/ascii85-filter.md"           # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Filters/Ascii85Filter.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/Ascii85FilterTests.cs"  # unit tests
+
+  # PdfKitCore-Filters-RunLengthFilter Review (one per unit)
+  - id: PdfKitCore-Filters-RunLengthFilter
+    title: Review that PdfKitCore Filters RunLengthFilter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/filters.md"
+      - "docs/reqstream/pdfkit-core/filters.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters/run-length-filter.yaml"         # unit requirements
+      - "docs/design/pdfkit-core/filters/run-length-filter.md"              # unit design
+      - "docs/verification/pdfkit-core/filters/run-length-filter.md"        # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Filters/RunLengthFilter.cs"         # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/RunLengthFilterTests.cs"  # unit tests
 
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture

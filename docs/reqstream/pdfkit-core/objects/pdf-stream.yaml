@@ -3,7 +3,7 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfStream unit of the Objects subsystem: the PDF stream object,
-#   which pairs a stream dictionary with its encoded data
+#   which pairs a stream dictionary with its encoded data and gives access to the decoded data
 
 sections:
   - title: PdfKitCore Requirements
@@ -25,3 +25,28 @@ sections:
                   - PdfStream_Constructor_WrongLengthEntry_DataLengthIsAuthoritative
                   - PdfStream_Dictionary_Modified_VisibleThroughStream
                   - PdfStream_Constructor_NullDictionary_ThrowsArgumentNullException
+
+              - id: PdfKitCore-PdfStream-Decode
+                title: >-
+                  The PdfStream unit shall decode its data through the filters named in its dictionary, providing
+                  the data decoded so far together with any remaining image filters and their parameters, without
+                  changing the stream.
+                justification: |
+                  Consumers need the content a stream carries, not its encoding; images stay partially encoded for an
+                  image decoder, which needs to know which filters and parameters remain.
+                tests:
+                  - PdfStream_Decode_FlateStream_ReturnsDecodedData
+                  - PdfStream_Decode_NoFilter_ReturnsEncodedData
+                  - PdfStream_Decode_ImageFilter_ReturnsRemainingFilters
+                  - PdfStream_Decode_IndirectDecodeParms_UsesResolver
+
+              - id: PdfKitCore-PdfStream-DecodedData
+                title: >-
+                  The PdfStream unit shall provide its fully decoded data as a new byte array, reporting an
+                  unsupported feature when an image filter prevents full decoding.
+                justification: |
+                  Most consumers of content, font, and metadata streams simply want the decoded bytes; a stream that
+                  cannot be fully decoded must say so rather than return data that is still encoded.
+                tests:
+                  - PdfStream_GetDecodedData_FlateStream_ReturnsDecodedBytes
+                  - PdfStream_GetDecodedData_ImageFilter_ThrowsPdfUnsupportedFeatureException

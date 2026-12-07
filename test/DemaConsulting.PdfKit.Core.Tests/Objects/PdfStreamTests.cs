@@ -1,3 +1,4 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Core.Tests.Objects;
@@ -80,5 +81,131 @@ public class PdfStreamTests
     {
         // Arrange / Act / Assert: the dictionary is mandatory
         Assert.Throws<ArgumentNullException>(() => new PdfStream(null!, ReadOnlyMemory<byte>.Empty));
+    }
+
+    /// <summary>
+    ///     Proves that decoding a compressed stream returns its decoded data and leaves the stream unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfStream_Decode_FlateStream_ReturnsDecodedData()
+    {
+        // Arrange: a stream of compressed content
+        var content = "BT /F1 12 Tf (Hello) Tj ET"u8.ToArray();
+        var encoded = TestEncoders.ZlibCompress(content);
+        var stream = new PdfStream(new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") } }, encoded);
+
+        // Act: decode it
+        var result = stream.Decode();
+
+        // Assert: the content is decoded completely and the encoded data is untouched
+        Assert.True(result.IsComplete);
+        Assert.Equal(content, result.Data.ToArray());
+        Assert.Equal(encoded, stream.EncodedData.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that a stream without filters decodes to its encoded data.
+    /// </summary>
+    [Fact]
+    public void PdfStream_Decode_NoFilter_ReturnsEncodedData()
+    {
+        // Arrange: a stream with no filter
+        var stream = new PdfStream(new PdfDictionary(), new byte[] { 1, 2, 3 });
+
+        // Act: decode it
+        var result = stream.Decode();
+
+        // Assert: the data is the encoded data
+        Assert.True(result.IsComplete);
+        Assert.True(result.Data.Equals(stream.EncodedData));
+    }
+
+    /// <summary>
+    ///     Proves that decoding stops before an image filter and reports the remaining filter and parameters.
+    /// </summary>
+    [Fact]
+    public void PdfStream_Decode_ImageFilter_ReturnsRemainingFilters()
+    {
+        // Arrange: hexadecimal-encoded JPEG bytes with the JPEG parameters
+        var parms = new PdfDictionary { { "ColorTransform", new PdfInteger(0) } };
+        var stream = new PdfStream(
+            new PdfDictionary
+            {
+                { PdfName.Filter, new PdfArray([new PdfName("ASCIIHexDecode"), new PdfName("DCTDecode")]) },
+                { PdfName.DecodeParms, new PdfArray([PdfNull.Instance, parms]) },
+            },
+            "FFD8FFD9>"u8.ToArray());
+
+        // Act: decode it
+        var result = stream.Decode();
+
+        // Assert: the hexadecimal was decoded and the image filter remains
+        Assert.False(result.IsComplete);
+        Assert.Equal(new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 }, result.Data.ToArray());
+        Assert.Equal("DCTDecode", Assert.Single(result.RemainingFilters).Value);
+        Assert.Same(parms, Assert.Single(result.RemainingDecodeParms));
+    }
+
+    /// <summary>
+    ///     Proves that indirect decode parameters are followed through the resolver.
+    /// </summary>
+    [Fact]
+    public void PdfStream_Decode_IndirectDecodeParms_UsesResolver()
+    {
+        // Arrange: a stream whose parameters (a TIFF predictor) are an indirect object
+        var resolver = new TestObjectResolver();
+        var parms = resolver.Add(
+            7,
+            new PdfDictionary { { "Predictor", new PdfInteger(2) }, { "Columns", new PdfInteger(3) } });
+        var stream = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, new PdfName("AHx") }, { PdfName.DecodeParms, parms } },
+            "010101>"u8.ToArray());
+
+        // Act: decode it with the resolver
+        var result = stream.Decode(resolver);
+
+        // Assert: hexadecimal decoding is complete (the predictor applies only after compression filters)
+        Assert.Equal(new byte[] { 1, 1, 1 }, result.Data.ToArray());
+        Assert.True(resolver.GetObjectCalls > 0);
+    }
+
+    /// <summary>
+    ///     Proves that the fully decoded data of a compressed stream is returned as a new array.
+    /// </summary>
+    [Fact]
+    public void PdfStream_GetDecodedData_FlateStream_ReturnsDecodedBytes()
+    {
+        // Arrange: a stream of compressed content
+        var content = "q 1 0 0 1 0 0 cm Q"u8.ToArray();
+        var stream = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") } },
+            TestEncoders.ZlibCompress(content));
+
+        // Act: get the decoded data twice
+        var first = stream.GetDecodedData();
+        var second = stream.GetDecodedData();
+
+        // Assert: both are the content, in separate arrays
+        Assert.Equal(content, first);
+        Assert.Equal(content, second);
+        Assert.NotSame(first, second);
+    }
+
+    /// <summary>
+    ///     Proves that a stream using an image filter cannot be fully decoded.
+    /// </summary>
+    [Fact]
+    public void PdfStream_GetDecodedData_ImageFilter_ThrowsPdfUnsupportedFeatureException()
+    {
+        // Arrange: a stream compressed with the JPEG 2000 image filter
+        var stream = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, new PdfName("JPXDecode") } },
+            new byte[] { 0, 0, 0, 12 });
+
+        // Act: request the fully decoded data
+        var exception = Assert.Throws<PdfUnsupportedFeatureException>(() => stream.GetDecodedData());
+
+        // Assert: the message names the image filter
+        Assert.Contains("JPXDecode", exception.Message, StringComparison.Ordinal);
     }
 }

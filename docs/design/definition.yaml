@@ -18,6 +18,14 @@ input-files:
   - docs/design/pdfkit-core/objects/pdf-array.md
   - docs/design/pdfkit-core/objects/pdf-dictionary.md
   - docs/design/pdfkit-core/objects/pdf-stream.md
+  - docs/design/pdfkit-core/filters.md
+  - docs/design/pdfkit-core/filters/filter-pipeline.md
+  - docs/design/pdfkit-core/filters/flate-filter.md
+  - docs/design/pdfkit-core/filters/predictor.md
+  - docs/design/pdfkit-core/filters/lzw-filter.md
+  - docs/design/pdfkit-core/filters/ascii-hex-filter.md
+  - docs/design/pdfkit-core/filters/ascii85-filter.md
+  - docs/design/pdfkit-core/filters/run-length-filter.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md

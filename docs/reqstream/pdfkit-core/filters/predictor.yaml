@@ -1,0 +1,68 @@
+---
+# Predictor Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the Predictor unit of the Filters subsystem: reversing the PNG and TIFF
+#   predictors applied before FlateDecode and LZWDecode compression
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Filters Subsystem Requirements
+        sections:
+          - title: Predictor Unit Requirements
+            requirements:
+              - id: PdfKitCore-Predictor-NoPrediction
+                title: The Predictor unit shall return the data unchanged for predictor 1 (no prediction).
+                justification: |
+                  Predictor 1 is the default and means the data was not predicted.
+                tests:
+                  - Predictor_Decode_PredictorOne_ReturnsDataUnchanged
+
+              - id: PdfKitCore-Predictor-Png
+                title: >-
+                  The Predictor unit shall reverse PNG prediction (None, Sub, Up, Average, and Paeth) using the
+                  filter named by each row's own tag byte, for any PNG predictor value from 10 to 15.
+                justification: |
+                  ISO 32000-2 §7.4.4.4 states that each PNG-predicted row carries its own filter type and that the
+                  predictor value only announces PNG prediction; cross-reference streams and images rely on it.
+                tests:
+                  - Predictor_Decode_PngFilterTypes_ReturnsOriginal
+                  - Predictor_Decode_AnyPngPredictorValue_UsesRowTags
+
+              - id: PdfKitCore-Predictor-Tiff
+                title: >-
+                  The Predictor unit shall reverse TIFF prediction (predictor 2) for components of 1, 2, 4, 8, and 16
+                  bits, leaving the padding bits at the end of a row unchanged.
+                justification: |
+                  ISO 32000-2 allows the TIFF predictor with every component size the BitsPerComponent parameter
+                  permits.
+                tests:
+                  - Predictor_Decode_TiffEightBit_ReturnsOriginal
+                  - Predictor_Decode_TiffSixteenBit_ReturnsOriginal
+                  - Predictor_Decode_TiffFourBit_ReturnsOriginal
+                  - Predictor_Decode_TiffTwoBit_ReturnsOriginal
+                  - Predictor_Decode_TiffOneBit_ReturnsOriginalAndKeepsPadding
+
+              - id: PdfKitCore-Predictor-PartialRow
+                title: >-
+                  The Predictor unit shall restore a final row cut short by truncated data as far as it goes.
+                justification: |
+                  Truncated compressed data ends part-way through a row; the complete rows and the start of the last
+                  row are still valid and should not be lost.
+                tests:
+                  - Predictor_Decode_PngPartialFinalRow_ReturnsAvailableBytes
+                  - Predictor_Decode_TiffPartialFinalRow_ReturnsAvailableBytes
+                  - Predictor_Decode_RowLargerThanData_DecodesAvailableBytes
+
+              - id: PdfKitCore-Predictor-InvalidParameters
+                title: >-
+                  The Predictor unit shall report an undefined predictor value, a non-positive Colors or Columns
+                  value, a BitsPerComponent value other than 1, 2, 4, 8, or 16, an excessive row size, and an unknown
+                  PNG row tag as malformed input.
+                justification: |
+                  These values come straight from the file; validating them prevents wrong output, arithmetic
+                  overflow, and excessive memory use from hostile parameters.
+                tests:
+                  - Predictor_Decode_InvalidParameters_ThrowsPdfFormatException
+                  - Predictor_Decode_PngUnknownTag_ThrowsPdfFormatException

@@ -46,16 +46,22 @@ files:
 # Project-specific technical terms and tool names
 words:
   - asciihex
+  - CCITT
+  - CINFO
   - DEMA
   - demaconsulting
   - distinguishability
+  - FDICT
   - Flate
+  - JBIG
   - lintmark
   - mediabox
   - ncipollo
   - nestings
   - netstandard
+  - NLEN
   - ogonek
+  - Paeth
   - Parms
   - pypdf
   - runlength

@@ -1,4 +1,5 @@
 using System.Globalization;
+using DemaConsulting.PdfKit.Filters;
 
 namespace DemaConsulting.PdfKit.Objects;
 
@@ -11,6 +12,7 @@ namespace DemaConsulting.PdfKit.Objects;
 ///         data is normally compressed or otherwise encoded by the filters named in the <c>/Filter</c> entry of
 ///         <see cref="Dictionary"/>. <see cref="EncodedData"/> holds the data exactly as those filters left it:
 ///         in an encrypted document it is already decrypted, but it is still filter-encoded.
+///         <see cref="Decode"/> and <see cref="GetDecodedData"/> apply the filters on demand.
 ///     </para>
 ///     <para>
 ///         The stream does not keep <c>/Length</c> in step with <see cref="EncodedData"/>; the data length is
@@ -49,6 +51,88 @@ public sealed class PdfStream : PdfObject
     ///     Gets the stream data after decryption and before the stream filters are applied.
     /// </summary>
     public ReadOnlyMemory<byte> EncodedData { get; }
+
+    /// <summary>
+    ///     Decodes the stream data through the filters named in <see cref="Dictionary"/>, stopping before the
+    ///     first image compression filter.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The <c>/Filter</c> entry names the filters to apply in order and <c>/DecodeParms</c> their
+    ///         parameters. <c>FlateDecode</c> (with PNG or TIFF predictors), <c>LZWDecode</c>,
+    ///         <c>ASCIIHexDecode</c>, <c>ASCII85Decode</c>, and <c>RunLengthDecode</c> are applied, abbreviated
+    ///         names included; <c>Crypt</c> passes the data through because it is already decrypted. Decoding
+    ///         stops before <c>DCTDecode</c>, <c>JPXDecode</c>, <c>CCITTFaxDecode</c>, or <c>JBIG2Decode</c>,
+    ///         whose output is pixels: the result then holds the data that filter expects together with the
+    ///         remaining filters and parameters (see <see cref="PdfStreamDecodeResult"/>).
+    ///     </para>
+    ///     <para>
+    ///         Damaged data is decoded as far as it goes: compressed data that ends early or becomes invalid,
+    ///         a wrong checksum, and a missing end-of-data marker all yield the data decoded before that point.
+    ///         Each filter's output is limited in size so that a decompression bomb is reported rather than
+    ///         exhausting memory. Every call decodes afresh; nothing is cached and the stream is not changed.
+    ///         The call is safe to make concurrently while nobody modifies the dictionary.
+    ///     </para>
+    /// </remarks>
+    /// <param name="resolver">
+    ///     The resolver used when <c>/Filter</c>, <c>/DecodeParms</c>, or a parameter value is an indirect
+    ///     reference, normally the document that holds the stream; may be null when there are no references.
+    /// </param>
+    /// <returns>The decoded data and any filters that remain to be applied.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when an entry needed for decoding is an indirect reference and <paramref name="resolver"/> is
+    ///     null.
+    /// </exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the filter entries or parameters are malformed, the data is not valid for its filter (for
+    ///     example a character outside the alphabet of <c>ASCII85Decode</c>), or the decoded data exceeds the
+    ///     size limit.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">
+    ///     Thrown when a filter that must be applied is not one PdfKit knows.
+    /// </exception>
+    public PdfStreamDecodeResult Decode(IPdfObjectResolver? resolver = null) =>
+        FilterPipeline.Decode(Dictionary, EncodedData, resolver);
+
+    /// <summary>
+    ///     Decodes the stream data through all of its filters.
+    /// </summary>
+    /// <remarks>
+    ///     This is the convenient form of <see cref="Decode"/> for streams that carry content rather than
+    ///     compressed images, for example page content streams, fonts, and metadata. A stream that uses an
+    ///     image compression filter cannot be fully decoded by PdfKit; use <see cref="Decode"/> to obtain its
+    ///     partially decoded data instead. Every call decodes afresh and returns a new array that the caller
+    ///     owns.
+    /// </remarks>
+    /// <param name="resolver">
+    ///     The resolver used when <c>/Filter</c>, <c>/DecodeParms</c>, or a parameter value is an indirect
+    ///     reference; may be null when there are no references.
+    /// </param>
+    /// <returns>A new array holding the fully decoded data.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when an entry needed for decoding is an indirect reference and <paramref name="resolver"/> is
+    ///     null.
+    /// </exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the filter entries, parameters, or data are malformed, or the decoded data exceeds the
+    ///     size limit (see <see cref="Decode"/>).
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">
+    ///     Thrown when a filter is not one PdfKit knows, or the stream uses an image compression filter.
+    /// </exception>
+    public byte[] GetDecodedData(IPdfObjectResolver? resolver = null)
+    {
+        // Decode as far as possible, then refuse when an image filter is left over
+        var result = Decode(resolver);
+        if (!result.IsComplete)
+        {
+            throw new PdfUnsupportedFeatureException(
+                $"The stream uses the image filter /{result.RemainingFilters[0].Value}, which PdfKit does not " +
+                "decode; use Decode to obtain the partially decoded data.");
+        }
+
+        return result.Data.ToArray();
+    }
 
     /// <summary>
     ///     Returns a short summary of the stream, for diagnostics.

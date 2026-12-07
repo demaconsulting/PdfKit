@@ -183,4 +183,27 @@ public class ObjectsSubsystemTests
         Assert.Equal(5, stream.Dictionary.Get<PdfInteger>(PdfName.Length)?.Value);
         Assert.Equal("0 0 m"u8.ToArray(), stream.EncodedData.ToArray());
     }
+
+    /// <summary>
+    ///     Proves that a compressed stream reached through the graph gives access to its decoded data, with its
+    ///     indirect decode parameters followed through the same resolver.
+    /// </summary>
+    [Fact]
+    public void ObjectsSubsystem_StreamDecoding_CompressedStreamInGraph_DecodesData()
+    {
+        // Arrange: a page whose content stream is compressed and whose parameters are an indirect object
+        var resolver = new TestObjectResolver();
+        var text = "BT /F1 24 Tf (Decoded) Tj ET"u8.ToArray();
+        var parms = resolver.Add(5, new PdfDictionary { { "Predictor", new PdfInteger(1) } });
+        var content = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") }, { PdfName.DecodeParms, parms } },
+            TestEncoders.ZlibCompress(text));
+        var page = new PdfDictionary { { PdfName.Contents, resolver.Add(4, content) } };
+
+        // Act: reach the stream through the page and decode it
+        var decoded = page.Get<PdfStream>(PdfName.Contents, resolver)?.GetDecodedData(resolver);
+
+        // Assert: the content text is returned
+        Assert.Equal(text, decoded);
+    }
 }
