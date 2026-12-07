@@ -127,7 +127,7 @@ Note the spaces after `///` for proper indentation in summary blocks.
 
 ### Test Framework
 
-We use MSTest v4 for unit and integration tests.
+We use xUnit v3 for unit and integration tests, running on Microsoft.Testing.Platform (selected in `global.json`).
 
 ### Test Naming Convention
 
@@ -142,10 +142,12 @@ Examples:
 ### Writing Tests
 
 - Write tests that are clear and focused
-- Use modern MSTest v4 assertions:
-  - `Assert.HasCount(expectedCount, collection)`
-  - `Assert.IsEmpty(collection)`
-  - `Assert.DoesNotContain(item, collection)`
+- Mark tests with `[Fact]` (or `[Theory]` with `[InlineData]` for data-driven tests)
+- Use xUnit v3 assertions:
+  - `Assert.Equal(expected, actual)`
+  - `Assert.Single(collection)` and `Assert.Empty(collection)`
+  - `Assert.Contains(item, collection)` and `Assert.DoesNotContain(item, collection)`
+  - `Assert.Throws<TException>(() => ...)`
 - Always clean up resources (use `try/finally` for console redirection)
 - Link tests to requirements in `requirements.yaml` when applicable
 
@@ -158,10 +160,10 @@ Examples:
 dotnet test --configuration Release
 
 # Run specific unit test
-dotnet test --filter "FullyQualifiedName~YourTestName"
+dotnet test --configuration Release --filter-method "*YourTestName"
 
 # Run with coverage
-dotnet test --collect "XPlat Code Coverage"
+dotnet test --configuration Release --coverlet --coverlet-output-format opencover
 ```
 
 #### Self-Validation Tests
@@ -277,7 +279,8 @@ pwsh ./lint.ps1 -All
 
 ### 3. Code Coverage
 
-Maintain or improve code coverage. Use the `--collect "XPlat Code Coverage"` option when running tests.
+Maintain or improve code coverage. Use the `--coverlet` option (provided by the `coverlet.MTP` extension) when running
+tests.
 
 ## Commit Messages
 

@@ -160,10 +160,11 @@
     <text class="label" x="1400.5" y="190">PDF files</text>
   </g>
 
-  <!-- Flows into the engine -->
+  <!-- Flows into the engine; the pdfkit command flow is dashed because the tool references the library but does
+       not use it yet, matching the dashed Tool-to-Core arrow in the architecture diagram -->
   <g class="flow">
     <path d="M739,206 C739,236 990,226 990,253" stroke="#fbbf24" marker-end="url(#headAmber)"/>
-    <path d="M1069.5,206 C1069.5,236 1070,226 1070,253" stroke="#22d3ee" marker-end="url(#headCyan)"/>
+    <path d="M1069.5,206 C1069.5,236 1070,226 1070,253" stroke="#22d3ee" stroke-dasharray="8 8" marker-end="url(#headCyan)"/>
     <path d="M1400.5,206 C1400.5,236 1150,226 1150,253" stroke="#f472b6" stroke-dasharray="8 8" marker-end="url(#headPink)"/>
   </g>
   <g stroke="#0a1022" stroke-width="2">
