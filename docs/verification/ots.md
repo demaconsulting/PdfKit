@@ -1,18 +1,26 @@
 # OTS Verification Evidence
 
-This document describes the overall Off-The-Shelf (OTS) verification strategy for the Template
-DotNet Library repository.
+This document describes the overall Off-The-Shelf (OTS) verification strategy for the PdfKit
+repository.
 
 ## Overview
 
 Every OTS item used to build and verify this repository is verified through a combination of
-self-validation CLI flags (where the tool provides a `--validate` or equivalent self-test mode)
-and pipeline-evidence-based verification (where a passing CI pipeline run, having produced and
-validated the expected output at each stage, constitutes proof that the tool executed correctly).
-The library has no runtime OTS items; every OTS item is an OTS tool that never ships, verified by
-the evidence it produces in CI. Each tool's individual verification document
-(`docs/verification/ots/tools/{tool-name}.md`) records the detailed approach and named test
-scenarios.
+self-validation CLI flags (where the tool provides a `--validate` or equivalent self-test mode),
+pipeline-evidence-based verification (where a passing CI pipeline run, having produced and
+validated the expected output at each stage, constitutes proof that the tool executed correctly),
+and, for the runtime OTS items that ship with the `pdfkit` tool, the tool's own unit and system
+tests. PdfKitCore has no runtime OTS items. Each item's individual verification document
+(`docs/verification/ots/{ots-name}.md` for runtime OTS items and
+`docs/verification/ots/tools/{tool-name}.md` for OTS tools) records the detailed approach and named
+test scenarios.
+
+## Runtime OTS Items
+
+| Runtime OTS Item | Verification Approach |
+| --- | --- |
+| HelpCards | PdfKitTool unit and system tests of the built-in help and its help cards |
+| TestResults | PdfKitTool unit and system tests of the TRX and JUnit self-validation results |
 
 ## OTS Tools
 

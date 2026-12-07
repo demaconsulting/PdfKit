@@ -85,4 +85,3 @@ sections:
           ensures the library works for users as they adopt the newest .NET version.
         tests:
           - "net11.0@PdfKitCore_SystemIntegration_DefaultConstruction_ReturnsExpectedGreeting"
-

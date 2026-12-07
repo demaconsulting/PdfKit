@@ -27,4 +27,8 @@ sections:
               - SysML2Tools_RenderSvgSelfTest
               - SysML2Tools_SoftwareStructureViewSvg
               - SysML2Tools_PdfKitCoreViewSvg
+              - SysML2Tools_PdfKitToolViewSvg
+              - SysML2Tools_CliViewSvg
+              - SysML2Tools_SelfTestViewSvg
+              - SysML2Tools_UtilitiesViewSvg
               - SysML2Tools_ToolchainViewSvg

@@ -7,7 +7,18 @@ input-files:
   - docs/verification/introduction.md
   - docs/verification/pdfkit-core.md
   - docs/verification/pdfkit-core/demo.md
+  - docs/verification/pdfkit-tool.md
+  - docs/verification/pdfkit-tool/program.md
+  - docs/verification/pdfkit-tool/cli.md
+  - docs/verification/pdfkit-tool/cli/context.md
+  - docs/verification/pdfkit-tool/cli/help-command.md
+  - docs/verification/pdfkit-tool/self-test.md
+  - docs/verification/pdfkit-tool/self-test/validation.md
+  - docs/verification/pdfkit-tool/utilities.md
+  - docs/verification/pdfkit-tool/utilities/path-helpers.md
   - docs/verification/ots.md
+  - docs/verification/ots/help-cards.md
+  - docs/verification/ots/test-results.md
   - docs/verification/ots/tools/buildmark.md
   - docs/verification/ots/tools/canvasnet.md
   - docs/verification/ots/tools/fileassert.md

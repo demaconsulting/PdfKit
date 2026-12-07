@@ -11,6 +11,18 @@ includes:
   - docs/reqstream/pdfkit-core.yaml
   - docs/reqstream/pdfkit-core/demo.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
+  - docs/reqstream/pdfkit-tool.yaml
+  - docs/reqstream/pdfkit-tool/program.yaml
+  - docs/reqstream/pdfkit-tool/cli.yaml
+  - docs/reqstream/pdfkit-tool/cli/context.yaml
+  - docs/reqstream/pdfkit-tool/cli/help-command.yaml
+  - docs/reqstream/pdfkit-tool/self-test.yaml
+  - docs/reqstream/pdfkit-tool/self-test/validation.yaml
+  - docs/reqstream/pdfkit-tool/utilities.yaml
+  - docs/reqstream/pdfkit-tool/utilities/path-helpers.yaml
+  - docs/reqstream/pdfkit-tool/platform-requirements.yaml
+  - docs/reqstream/ots/help-cards.yaml
+  - docs/reqstream/ots/test-results.yaml
   - docs/reqstream/ots/tools/xunit.yaml
   - docs/reqstream/ots/tools/reqstream.yaml
   - docs/reqstream/ots/tools/buildmark.yaml

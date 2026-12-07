@@ -14,6 +14,7 @@ needs-review:
   - "docs/verification/**/*.md"  # Verification documentation files
   - "docs/user_guide/**/*.md"    # User guide documentation
   - "docs/sysml2/**/*.sysml"     # SysML2 architecture model
+  - "src/**/Help/**"              # Built-in help cards
   - "!**/obj/**"                  # Exclude build output
   - "!**/bin/**"                  # Exclude build output
   - "!node_modules/**"           # Exclude npm dependencies
@@ -45,7 +46,7 @@ reviews:
 
   # Decomposition Review (only one per repository)
   - id: Decomposition
-    title: Review that PdfKitCore Decomposition Addresses the Stated Purpose
+    title: Review that PdfKit Decomposition Addresses the Stated Purpose
     context:
       - "README.md"
       - "docs/user_guide/**/*.md"
@@ -62,12 +63,12 @@ reviews:
       - "README.md"
       - "docs/user_guide/**/*.md"
     paths:
-      - "docs/reqstream/pdfkit-core.yaml"                      # system requirements
-      - "docs/design/introduction.md"                                           # design introduction
-      - "docs/design/pdfkit-core.md"                               # system design
-      - "docs/verification/introduction.md"                                    # verification introduction
-      - "docs/verification/pdfkit-core.md"                        # system verification
-      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.cs"  # integration tests
+      - "docs/reqstream/pdfkit-core.yaml"                                   # system requirements
+      - "docs/design/introduction.md"                                       # design introduction
+      - "docs/design/pdfkit-core.md"                                        # system design
+      - "docs/verification/introduction.md"                                 # verification introduction
+      - "docs/verification/pdfkit-core.md"                                  # system verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.cs"          # system integration tests
 
   # PdfKitCore-Design Review (one per system)
   - id: PdfKitCore-Design
@@ -75,10 +76,10 @@ reviews:
     context:
       - "docs/reqstream/pdfkit-core.yaml"
     paths:
-      - "docs/reqstream/pdfkit-core/platform-requirements.yaml"  # platform requirements
+      - "docs/reqstream/pdfkit-core/platform-requirements.yaml"             # platform requirements
       - "docs/design/introduction.md"                                       # design introduction
-      - "docs/design/pdfkit-core.md"                           # system design
-      - "docs/design/pdfkit-core/**/*.md"                      # all system design documents
+      - "docs/design/pdfkit-core.md"                                        # system design
+      - "docs/design/pdfkit-core/**/*.md"                                   # all system design documents
       - "docs/design/ots.md"                                                # OTS overview
 
   # PdfKitCore-Verification Review (one per system)
@@ -88,8 +89,8 @@ reviews:
       - "docs/reqstream/pdfkit-core.yaml"
     paths:
       - "docs/verification/introduction.md"                                 # verification introduction
-      - "docs/verification/pdfkit-core.md"                     # system verification
-      - "docs/verification/pdfkit-core/**/*.md"               # all verification documents
+      - "docs/verification/pdfkit-core.md"                                  # system verification
+      - "docs/verification/pdfkit-core/**/*.md"                             # all verification documents
       - "docs/verification/ots.md"                                          # OTS overview
 
   # PdfKitCore-AllRequirements Review (one per system)
@@ -99,8 +100,7 @@ reviews:
       - "docs/design/pdfkit-core.md"
       - "docs/reqstream/pdfkit-core.yaml"
     paths:
-      - "requirements.yaml"                                                 # root requirements file
-      - "docs/reqstream/**/*.yaml"                                          # all requirements files
+      - "docs/reqstream/pdfkit-core/**/*.yaml"                              # all subsystem/unit requirements
 
   # PdfKitCore-Demo Review (one per unit)
   - id: PdfKitCore-Demo
@@ -109,11 +109,169 @@ reviews:
       - "docs/design/pdfkit-core.md"
       - "docs/reqstream/pdfkit-core.yaml"
     paths:
-      - "docs/reqstream/pdfkit-core/demo.yaml"                 # unit requirements
-      - "docs/design/pdfkit-core/demo.md"                     # unit design
-      - "docs/verification/pdfkit-core/demo.md"               # unit verification
-      - "src/DemaConsulting.PdfKit.Core/Demo.cs"                  # unit source
-      - "test/DemaConsulting.PdfKit.Core.Tests/DemoTests.cs"      # unit tests
+      - "docs/reqstream/pdfkit-core/demo.yaml"                              # unit requirements
+      - "docs/design/pdfkit-core/demo.md"                                   # unit design
+      - "docs/verification/pdfkit-core/demo.md"                             # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Demo.cs"                            # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/DemoTests.cs"                # unit tests
+
+  # PdfKitTool-Architecture Review (one per system)
+  - id: PdfKitTool-Architecture
+    title: Review that PdfKitTool Architecture Satisfies Requirements
+    context:
+      - "README.md"
+      - "docs/user_guide/**/*.md"
+    paths:
+      - "docs/reqstream/pdfkit-tool.yaml"                                   # system requirements
+      - "docs/design/introduction.md"                                       # design introduction
+      - "docs/design/pdfkit-tool.md"                                        # system design
+      - "docs/verification/introduction.md"                                 # verification introduction
+      - "docs/verification/pdfkit-tool.md"                                  # system verification
+      - "test/DemaConsulting.PdfKit.Tool.Tests/PdfKitToolTests.cs"          # system integration tests
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Runner.cs"                   # system test process runner
+      - "test/DemaConsulting.PdfKit.Tool.Tests/AssemblyInfo.cs"             # test assembly configuration
+
+  # PdfKitTool-Design Review (one per system)
+  - id: PdfKitTool-Design
+    title: Review that PdfKitTool Design is Consistent and Complete
+    context:
+      - "docs/reqstream/pdfkit-tool.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/platform-requirements.yaml"             # platform requirements
+      - "docs/design/introduction.md"                                       # design introduction
+      - "docs/design/pdfkit-tool.md"                                        # system design
+      - "docs/design/pdfkit-tool/**/*.md"                                   # all system design documents
+      - "docs/design/ots.md"                                                # OTS overview
+
+  # PdfKitTool-Verification Review (one per system)
+  - id: PdfKitTool-Verification
+    title: Review that PdfKitTool Verification is Consistent and Complete
+    context:
+      - "docs/reqstream/pdfkit-tool.yaml"
+    paths:
+      - "docs/verification/introduction.md"                                 # verification introduction
+      - "docs/verification/pdfkit-tool.md"                                  # system verification
+      - "docs/verification/pdfkit-tool/**/*.md"                             # all verification documents
+      - "docs/verification/ots.md"                                          # OTS overview
+
+  # PdfKitTool-AllRequirements Review (one per system)
+  - id: PdfKitTool-AllRequirements
+    title: Review that All PdfKitTool Requirements are Complete
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/**/*.yaml"                              # all subsystem/unit requirements
+
+  # PdfKitTool-Program Review (one per unit)
+  - id: PdfKitTool-Program
+    title: Review that PdfKitTool Program Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/program.yaml"                           # unit requirements
+      - "docs/design/pdfkit-tool/program.md"                                # unit design
+      - "docs/verification/pdfkit-tool/program.md"                          # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Program.cs"                         # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/ProgramTests.cs"             # unit tests
+
+  # PdfKitTool-Cli Review (one per subsystem)
+  - id: PdfKitTool-Cli
+    title: Review that PdfKitTool Cli Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/cli.yaml"                               # subsystem requirements
+      - "docs/design/pdfkit-tool/cli.md"                                    # subsystem design
+      - "docs/verification/pdfkit-tool/cli.md"                              # subsystem verification
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Cli/CliSubsystemTests.cs"    # subsystem tests
+
+  # PdfKitTool-Cli-Context Review (one per unit)
+  - id: PdfKitTool-Cli-Context
+    title: Review that PdfKitTool Cli Context Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/cli.md"
+      - "docs/reqstream/pdfkit-tool/cli.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/cli/context.yaml"                       # unit requirements
+      - "docs/design/pdfkit-tool/cli/context.md"                            # unit design
+      - "docs/verification/pdfkit-tool/cli/context.md"                      # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Cli/Context.cs"                     # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Cli/ContextTests.cs"         # unit tests
+
+  # PdfKitTool-Cli-HelpCommand Review (one per unit)
+  - id: PdfKitTool-Cli-HelpCommand
+    title: Review that PdfKitTool Cli HelpCommand Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/cli.md"
+      - "docs/reqstream/pdfkit-tool/cli.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/cli/help-command.yaml"                  # unit requirements
+      - "docs/design/pdfkit-tool/cli/help-command.md"                       # unit design
+      - "docs/verification/pdfkit-tool/cli/help-command.md"                 # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Cli/HelpCommand.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Tool/Help/**"                            # built-in help cards
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Cli/HelpCommandTests.cs"     # unit tests
+
+  # PdfKitTool-SelfTest Review (one per subsystem)
+  - id: PdfKitTool-SelfTest
+    title: Review that PdfKitTool SelfTest Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/self-test.yaml"                         # subsystem requirements
+      - "docs/design/pdfkit-tool/self-test.md"                              # subsystem design
+      - "docs/verification/pdfkit-tool/self-test.md"                        # subsystem verification
+      - "test/DemaConsulting.PdfKit.Tool.Tests/SelfTest/SelfTestSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitTool-SelfTest-Validation Review (one per unit)
+  - id: PdfKitTool-SelfTest-Validation
+    title: Review that PdfKitTool SelfTest Validation Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/self-test.md"
+      - "docs/reqstream/pdfkit-tool/self-test.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/self-test/validation.yaml"              # unit requirements
+      - "docs/design/pdfkit-tool/self-test/validation.md"                   # unit design
+      - "docs/verification/pdfkit-tool/self-test/validation.md"             # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/SelfTest/Validation.cs"             # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/SelfTest/ValidationTests.cs"  # unit tests
+
+  # PdfKitTool-Utilities Review (one per subsystem)
+  - id: PdfKitTool-Utilities
+    title: Review that PdfKitTool Utilities Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/utilities.yaml"                         # subsystem requirements
+      - "docs/design/pdfkit-tool/utilities.md"                              # subsystem design
+      - "docs/verification/pdfkit-tool/utilities.md"                        # subsystem verification
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Utilities/UtilitiesSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitTool-Utilities-PathHelpers Review (one per unit)
+  - id: PdfKitTool-Utilities-PathHelpers
+    title: Review that PdfKitTool Utilities PathHelpers Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/utilities.md"
+      - "docs/reqstream/pdfkit-tool/utilities.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/utilities/path-helpers.yaml"            # unit requirements
+      - "docs/design/pdfkit-tool/utilities/path-helpers.md"                 # unit design
+      - "docs/verification/pdfkit-tool/utilities/path-helpers.md"           # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Utilities/PathHelpers.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Utilities/PathHelpersTests.cs"  # unit tests
 
   # OTS-BuildMark Review (one per OTS item)
   - id: OTS-BuildMark
@@ -139,6 +297,13 @@ reviews:
       - "docs/design/ots/tools/fileassert.md"                       # OTS integration design
       - "docs/verification/ots/tools/fileassert.md"                 # OTS verification
 
+  # OTS-HelpCards Review (one per OTS item)
+  - id: OTS-HelpCards
+    title: Review that HelpCards Provides Required Functionality
+    paths:
+      - "docs/reqstream/ots/help-cards.yaml"                        # OTS requirements
+      - "docs/design/ots/help-cards.md"                             # OTS integration design
+      - "docs/verification/ots/help-cards.md"                       # OTS verification
   # OTS-LintMark Review (one per OTS item)
   - id: OTS-LintMark
     title: Review that LintMark Provides Required Functionality
@@ -203,6 +368,13 @@ reviews:
       - "docs/design/ots/tools/sysml2tools.md"                      # OTS integration design
       - "docs/verification/ots/tools/sysml2tools.md"                # OTS verification
 
+  # OTS-TestResults Review (one per OTS item)
+  - id: OTS-TestResults
+    title: Review that TestResults Provides Required Functionality
+    paths:
+      - "docs/reqstream/ots/test-results.yaml"                      # OTS requirements
+      - "docs/design/ots/test-results.md"                           # OTS integration design
+      - "docs/verification/ots/test-results.md"                     # OTS verification
   # OTS-TextLint Review (one per OTS item)
   - id: OTS-TextLint
     title: Review that TextLint Provides Required Functionality

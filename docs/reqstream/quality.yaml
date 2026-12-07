@@ -2,7 +2,7 @@
 # Quality/process requirements grouping PdfKit's use of off-the-shelf
 # (OTS) process tooling. These requirements exist so that OTS-derived requirements
 # (which describe capabilities the repository's build/quality pipeline relies on
-# from third-party tools, not user-visible library functionality) are not reported
+# from third-party tools, not user-visible library or tool functionality) are not reported
 # as orphans by `dotnet reqstream --requirements requirements.yaml --enforce`.
 sections:
   - title: Quality Requirements
@@ -14,7 +14,7 @@ sections:
           Automated testing depends on xUnit's test execution and reporting
           capabilities. This grouping requirement links the xUnit OTS requirements
           to the quality root so they participate in orphan detection without being
-          falsely reported as disconnected from library functionality.
+          falsely reported as disconnected from library or tool functionality.
         children:
           - PdfKit-OTS-xUnit-Execute
           - PdfKit-OTS-xUnit-Report
@@ -29,7 +29,7 @@ sections:
           VersionMark's version-tracking capabilities. This grouping requirement
           links those OTS requirements to the quality root so they participate in
           orphan detection without being falsely reported as disconnected from
-          library functionality.
+          library or tool functionality.
         children:
           - PdfKit-OTS-BuildMark
           - PdfKit-OTS-VersionMark
@@ -45,7 +45,7 @@ sections:
           SonarScanner's SonarCloud analysis submission, and SonarMark's SonarCloud
           quality reporting. This grouping requirement links those
           OTS requirements to the quality root so they participate in orphan
-          detection without being falsely reported as disconnected from library
+          detection without being falsely reported as disconnected from library or tool
           functionality.
         children:
           - PdfKit-OTS-SarifMark
@@ -61,7 +61,7 @@ sections:
           elaboration, linting, and directory-override capabilities. This grouping
           requirement links those OTS requirements to the quality root so they
           participate in orphan detection without being falsely reported as
-          disconnected from library functionality.
+          disconnected from library or tool functionality.
         children:
           - PdfKit-OTS-ReviewMark
           - PdfKit-OTS-ReviewMark-IndexScan
@@ -80,7 +80,7 @@ sections:
           WeasyPrint's PDF rendering, and CanvasNet's Pandoc-filter diagram rendering.
           This grouping requirement links those OTS requirements to the quality root
           so they participate in orphan detection without being falsely reported as
-          disconnected from library functionality.
+          disconnected from library or tool functionality.
         children:
           - PdfKit-OTS-Pandoc
           - PdfKit-OTS-WeasyPrint
@@ -96,7 +96,7 @@ sections:
           capabilities, and generated-document verification depends on FileAssert.
           This grouping requirement links those OTS requirements to the quality
           root so they participate in orphan detection without being falsely
-          reported as disconnected from library functionality.
+          reported as disconnected from library or tool functionality.
         children:
           - PdfKit-OTS-ReqStream
           - PdfKit-OTS-ReqStream-Lint
@@ -109,7 +109,7 @@ sections:
           Software-structure documentation depends on SysML2Tools' model-linting
           and diagram-rendering capabilities. This grouping requirement links those
           OTS requirements to the quality root so they participate in orphan
-          detection without being falsely reported as disconnected from library
+          detection without being falsely reported as disconnected from library or tool
           functionality.
         children:
           - PdfKit-OTS-SysML2Tools-Lint
@@ -126,7 +126,7 @@ sections:
           maintainers and reviewers. This grouping requirement links the lint and
           auto-fix tools' OTS requirements to the quality root so they participate
           in orphan detection without being falsely reported as disconnected from
-          library functionality.
+          library or tool functionality.
         children:
           - PdfKit-OTS-YamlLint-Lint
           - PdfKit-OTS-YamlLint-Fix

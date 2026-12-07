@@ -1,0 +1,84 @@
+---
+# Software Unit Requirements for the Program Class
+#
+# The Program unit is the top-level command dispatcher for the tool.
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Program Unit Requirements
+        requirements:
+          - id: PdfKitTool-Program-Version
+            title: The Program class shall support -v and --version flags to display version information.
+            justification: |
+              Users need to quickly identify the version of the tool they are using for
+              troubleshooting and compatibility verification.
+            tests:
+              - Program_Run_WithVersionFlag_DisplaysVersionOnly
+              - Program_Run_WithShortVersionFlag_DisplaysVersion
+              - Program_Version_ReturnsNonEmptyString
+
+          - id: PdfKitTool-Program-Help
+            title: The Program class shall support -?, -h, and --help flags to display usage information.
+            justification: |
+              Users need access to command-line usage documentation without requiring
+              external resources.
+            tests:
+              - Program_Run_WithHelpFlag_DisplaysUsageInformation
+              - Program_Run_WithShortHelpFlag_DisplaysUsage
+              - Program_Run_WithQuestionMarkFlag_DisplaysUsage
+
+          - id: PdfKitTool-Program-Validate
+            title: The Program class shall support --validate flag to invoke the self-validation framework.
+            justification: |
+              Provides a built-in mechanism to verify the tool is functioning correctly
+              in the deployment environment.
+            tests:
+              - Program_Run_WithValidateFlag_RunsValidation
+
+          - id: PdfKitTool-Program-HelpCommand
+            title: >-
+              The Program class shall answer the `help` command before the command-line options are
+              parsed and return its exit code.
+            justification: |
+              The `help` command is not an option, so the option parser would reject it. Offering
+              the arguments to the help command first lets `pdfkit help` work while every
+              other run continues to the option parser unchanged.
+            tests:
+              - Program_Main_WithHelpVerb_PrintsHelpIndex
+
+          - id: PdfKitTool-Program-HelpFooter
+            title: The Program class shall end its usage information with a pointer to the help command.
+            justification: |
+              The short usage text stays short and still tells a reader where the help topics
+              with worked examples are.
+            tests:
+              - Program_Run_WithHelpFlag_DisplaysUsageInformation
+
+          - id: PdfKitTool-Program-ExitCode
+            title: The Program class shall return a non-zero exit code on failure.
+            justification: |
+              Callers (scripts, CI/CD pipelines) must be able to detect failure conditions
+              programmatically via the process exit code.
+            tests:
+              - Program_Main_WithInvalidArgs_ReturnsNonZeroExitCode
+
+          - id: PdfKitTool-Program-ExpectedErrors
+            title: >-
+              The Program class shall report a failure caused by arguments, files, or input data as
+              a single `Error:` line on standard error and return exit code 1.
+            justification: |
+              These failures come from what the user supplied, so they are reported as a plain
+              message rather than as an unexpected error with a stack trace. Any other failure is
+              still reported as an unexpected error and re-thrown so the runtime records it.
+              The `Program_Main_*` tests verify the report and exit code end to end with an argument
+              failure, a file failure, and malformed (NUL character) log and results paths; the
+              `Program_IsExpectedError_*` tests verify which failure types take that same path, since
+              the tool has no real input yet that raises the others.
+            tests:
+              - Program_Main_WithInvalidArgs_ReportsErrorWithoutParameterName
+              - Program_Main_WithBlockedLogFolder_ReportsErrorAndReturnsOne
+              - Program_Main_LogPathWithNulCharacter_ReportsErrorAndReturnsOne
+              - Program_Main_ResultsPathWithNulCharacter_ReportsErrorAndReturnsOne
+              - Program_IsExpectedError_ExpectedFailure_ReturnsTrue
+              - Program_IsExpectedError_UnexpectedFailure_ReturnsFalse
