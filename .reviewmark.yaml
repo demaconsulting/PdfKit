@@ -871,6 +871,7 @@ reviews:
       - "docs/design/pdfkit-core/fonts/standard-encodings.md"               # unit design
       - "docs/verification/pdfkit-core/fonts/standard-encodings.md"         # unit verification
       - "src/DemaConsulting.PdfKit.Core/Fonts/StandardEncodings.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/BaseEncodingTables.cs"        # unit source (encoding data)
       - "src/DemaConsulting.PdfKit.Core/Fonts/FontDataResources.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/StandardEncodingsTests.cs"  # unit tests
 
