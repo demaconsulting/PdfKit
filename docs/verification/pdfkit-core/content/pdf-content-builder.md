@@ -23,6 +23,10 @@ N/A - standard test environment.
   zero-length edges, and fall back to `re`.
 - Text is encoded with the font in effect, kerned with the font's values, substituted or rejected as configured;
   glyphs are recorded as used only when every item of the operation is valid.
+- Text shown with an embedded font by `Tj`, `TJ`, `'`, or `"` is wrapped whole in an ActualText span holding the
+  shown text exactly when the recorded ToUnicode texts of its glyphs, in the order shown, do not give it back (a shared
+  glyph, a glyph mapped first by a glyph run, or a `.notdef` substitute); text that maps back, empty text, and text in
+  standard fonts are written without a span.
 - The font in effect and the text rise follow `q` and `Q`; showing text needs a font.
 - Glyph runs are written as their glyph IDs with the layout's adjustments and with `Ts` for vertical offsets, return
   to the rise in effect, record their glyphs and cluster texts, are wrapped in an ActualText span exactly when the
@@ -82,6 +86,25 @@ default value is a zero adjustment. This scenario is tested by `PdfTextItem_Conv
 **PdfContentBuilder_ShowText_UnmappableAndSymbolic_SubstitutesOrThrows**: α and β in Symbol are `(ab)`, a CJK
 character in Helvetica becomes `?`, and with rejection selected it throws naming U+4E2D and writes nothing. This
 scenario is tested by `PdfContentBuilder_ShowText_UnmappableAndSymbolic_SubstitutesOrThrows`.
+
+**PdfContentBuilder_ShowText_EmbeddedFontSharedGlyph_WritesActualTextSpan**: with the synthetic embedded font, whose
+space and no-break space share one glyph, "A B" is written without a span and records the space for the glyph; "A",
+no-break space, "B" with `Tj`, "AV" and a no-break space kerned as a `TJ` with 80 between A and V, the items "A",
+-50, and a no-break space as `TJ`, a no-break space with `'`, and one with `"` are each wrapped whole in
+`/Span <</ActualText <FEFF…>>> BDC … EMC` holding the shown text in UTF-16BE, and the glyph keeps the space as its
+text. This scenario is tested by `PdfContentBuilder_ShowText_EmbeddedFontSharedGlyph_WritesActualTextSpan`.
+
+**PdfContentBuilder_ShowText_EmbeddedFontGlyphMappedByGlyphRun_WritesActualTextSpan**: after a glyph run whose cluster
+maps the A glyph to A with a combining dieresis, "A" is wrapped in `/Span <</ActualText (A)>> BDC … EMC`, while "V", an
+emoji beyond the Basic Multilingual Plane (one glyph for a surrogate pair), and an empty text are written without a
+span, and the completed ToUnicode map keeps the glyph run's text for A. This scenario is tested by
+`PdfContentBuilder_ShowText_EmbeddedFontGlyphMappedByGlyphRun_WritesActualTextSpan`.
+
+**PdfContentBuilder_ShowText_EmbeddedFontUnmappable_WritesOriginalTextAsActualText** (error path): "A" with a CJK
+character the font lacks and "A" with a lone surrogate are shown as A and `.notdef` and wrapped in spans whose
+ActualText is the original text (`<FEFF00414E2D>`) and A with U+FFFD (`<FEFF0041FFFD>`); with rejection selected a CJK
+character throws and writes nothing, and `.notdef` has no text in the completed map. This scenario is tested by
+`PdfContentBuilder_ShowText_EmbeddedFontUnmappable_WritesOriginalTextAsActualText`.
 
 **PdfContentBuilder_SetFont_RestoredByRestoreState_TracksFontInEffect**: a font set inside `q … Q` is gone after `Q`,
 so showing text is refused until a font is set again. This scenario is tested by

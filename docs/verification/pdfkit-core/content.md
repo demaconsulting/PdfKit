@@ -21,6 +21,8 @@ N/A - standard test environment; all inputs are created in memory.
 - Graphics state, colors, transformations (including matrix products), and shapes are written as exact operators.
 - Text in Times-Roman, Symbol, and ZapfDingbats is encoded with each font, kerned with the font's values, and each
   font registered under its own name.
+- Text shown with an embedded font is written in an ActualText span holding the shown text when the ToUnicode map
+  would not give it back, and without a span when it would.
 - A font, an image, and a graphics state used by two targets of one document are one object each, named in both.
 - An embedded font shown on two targets of one document is one resource whose completion covers the glyphs of both.
 - A shaped glyph run with an embedded font is written with its adjustments and text rise, in an ActualText span when
@@ -42,6 +44,12 @@ even-odd rule, are written as the exact operators. This scenario is tested by
 **ContentSubsystem_TextOperators_StandardFontsKerned_EncodedAndRegistered**: kerned Times-Roman "AV" is written as
 `[(A) 135 (V)] TJ`, π in Symbol as `(p)`, and a check mark in ZapfDingbats as `(3)`, with the fonts named `/F1` to
 `/F3`. This scenario is tested by `ContentSubsystem_TextOperators_StandardFontsKerned_EncodedAndRegistered`.
+
+**ContentSubsystem_TextOperators_EmbeddedFontTextNotMappedBack_WrittenInActualTextSpan**: with the synthetic embedded
+font, whose space and no-break space share one glyph, "A B" is written as a bare `Tj`, and "A", no-break space, "B" is
+written in `/Span <</ActualText <FEFF004100A00042>>> BDC … EMC`, because the completed ToUnicode map gives the shared
+glyph the space recorded first. This scenario is tested by
+`ContentSubsystem_TextOperators_EmbeddedFontTextNotMappedBack_WrittenInActualTextSpan`.
 
 **ContentSubsystem_Resources_SharedAcrossTargets_OneObjectPerResource**: two targets sharing a cache each use the same
 graphics state, image, and font; the document holds three objects and both targets name them `/GS1`, `/Im1`, and

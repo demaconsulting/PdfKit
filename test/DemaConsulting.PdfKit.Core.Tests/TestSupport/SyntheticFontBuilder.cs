@@ -47,7 +47,10 @@ internal sealed class SyntheticFontBuilder
     /// <summary>The glyph ID of <c>Z</c> (U+005A) in <see cref="Font"/>.</summary>
     public const int ZGlyph = 7;
 
-    /// <summary>The glyph ID of the space (U+0020), an empty glyph, in <see cref="Font"/>.</summary>
+    /// <summary>
+    ///     The glyph ID of the space (U+0020), an empty glyph that the no-break space (U+00A0) shares, in
+    ///     <see cref="Font"/>.
+    /// </summary>
     public const int SpaceGlyph = 8;
 
     /// <summary>The kerning of the pair A V in <see cref="Font"/>, in font units.</summary>
@@ -72,8 +75,8 @@ internal sealed class SyntheticFontBuilder
     /// </summary>
     public static IReadOnlyList<(int CodePoint, int GlyphId)> FontMappings { get; } =
     [
-        (0x20, SpaceGlyph), (0x41, AGlyph), (0x42, BGlyph), (0x56, VGlyph), (0x5A, ZGlyph), (0xC4, ADieresisGlyph),
-        (0x1F600, SmileGlyph),
+        (0x20, SpaceGlyph), (0x41, AGlyph), (0x42, BGlyph), (0x56, VGlyph), (0x5A, ZGlyph), (0xA0, SpaceGlyph),
+        (0xC4, ADieresisGlyph), (0x1F600, SmileGlyph),
     ];
 
     /// <summary>

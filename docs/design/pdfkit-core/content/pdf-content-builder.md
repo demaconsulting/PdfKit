@@ -77,6 +77,30 @@ item and maps every text first, then records the glyphs of each text with `Recor
 so a refused item leaves both the content and the record of used glyphs unchanged (a font that embeds a subset must
 not include glyphs that are never drawn).
 
+After recording, and before writing the operator, each of the four calls passes its glyphs in the order shown and the
+shown text to `BeginActualText`, and calls `EndActualText` after the operator; these two helpers hold the one
+replacement-text rule shared with `ShowGlyphs` (step 4 below). With an embedded font (`PdfEmbeddedFont`), the
+operator is wrapped in `/Span <</ActualText (text)>> BDC … EMC` when the text is not empty and the recorded
+ToUnicode texts of its glyphs do not give it back. Because the check follows `RecordUse`, it sees the texts recorded
+by the call itself: in a space followed by a no-break space, the no-break space shares the space glyph, which has just
+received the space as its text, so the text does not map back. The decisions are:
+
+- **Substituted characters.** A character the font lacks, a lone surrogate, or a code point out of range is shown as
+  `.notdef`, which never has a recorded text, so such text is always wrapped, with the caller's original text as
+  ActualText. Readers that support replacement text extract what the caller wrote; readers that ignore it extract
+  nothing for `.notdef`, as before. A lone surrogate cannot be encoded and appears as U+FFFD in the ActualText.
+- **Item arrays.** `ShowText(params PdfTextItem[])` joins the texts of the items in order and the glyphs of the items
+  in order, and one span wraps the whole `TJ`. The joined glyphs and text are built only for an embedded font, so
+  other fonts allocate nothing more.
+- **`'` and `"`.** The span wraps the whole operator, operands included (`BDC … (codes) ' EMC` and
+  `BDC … aw ac (codes) " EMC`); the line move and the spacing are graphics state and are not affected by marked
+  content.
+- **Kerned text.** One span wraps the whole `TJ` array.
+- **Empty text.** No span. A character beyond the Basic Multilingual Plane is one glyph with a two-unit text, so it
+  maps back and gets no span.
+- **Other fonts.** Standard fonts, and any font that is not a `PdfEmbeddedFont`, never get a span: their codes are
+  read back through the font's encoding, not a ToUnicode map with one text per glyph.
+
 **ShowGlyphs(run)**: requires a text object and a font, refuses (`InvalidOperationException`) a font in effect that is
 not a `PdfEmbeddedFont`, and refuses (`ArgumentException`) a glyph ID not less than the font's `GlyphCount`, all before
 anything is recorded or written. It then:
@@ -87,26 +111,29 @@ anything is recorded or written. It then:
 2. lays the run out with these widths (`PdfGlyphRun.Layout`);
 3. records all glyphs with one `RecordUse` call, which adds them to the subset and their texts to the ToUnicode map
    (the first text recorded for a glyph ID is kept);
-4. when the run has a text, decides whether the ToUnicode map gives that text back: it goes through the glyphs in
-   array order, which is the order they are shown (the layout's segments are consecutive slices of the run), gets
-   each glyph's recorded text with `EmbeddedFontResource.TryGetText`, and matches it with an ordinal comparison at the
-   position the previous texts reached in the run's text. The run maps back when every glyph has a recorded text and
-   the texts together cover exactly the run's text. Recorded texts are the first ones and never change, so this
-   holds in every save; a glyph without a recorded text has an empty entry that a later text can replace, so such a
-   run never maps back. When the run does not map back (a glyph without text, such as the other glyphs of a
-   multi-glyph cluster; a right-to-left run in visual order, whose clusters decrease; or a glyph mapped earlier to
-   another text), it writes `/Span <</ActualText <FEFF…>>> BDC` with the run's whole text as a UTF-16BE text string,
-   which readers that support replacement text (ISO 32000-2 §14.9.4) extract instead of its glyphs. The font maps a
+4. calls `BeginActualText`, the helper shared with the text operators, with the glyphs and the run's text. When the
+   font is a `PdfEmbeddedFont` and the text is not empty, `MapsBack` decides whether the ToUnicode map gives that
+   text back: it goes through the glyphs in array order, which is the order they are shown (the layout's segments
+   are consecutive slices of the run), gets each glyph's recorded text with `EmbeddedFontResource.TryGetText`, and
+   matches it with an ordinal comparison at the position the previous texts reached in the text. The text maps back
+   when every glyph has a recorded text and the texts together cover exactly the text. Recorded texts are the first
+   ones and never change, so this holds in every save; a glyph without a recorded text has an empty entry that a
+   later text can replace, so such a text never maps back. When the run does not map back (a glyph without text,
+   such as the other glyphs of a multi-glyph cluster; a right-to-left run in visual order, whose clusters decrease;
+   or a glyph mapped earlier to another text), the helper writes `/Span <</ActualText (…)>> BDC` with the run's
+   whole text as a text string (PDFDocEncoding when it can encode the text, otherwise UTF-16BE `<FEFF…>`), which
+   readers that support replacement text (ISO 32000-2 §14.9.4) extract instead of its glyphs. The font maps a
    glyph that never received a text in the document to no text (an empty ToUnicode destination), so readers that
    ignore replacement text (pypdf, for example) extract nothing for it; such readers extract the other runs from the
    map, in the order shown and with each glyph's first text;
 5. writes each segment: when its offset differs from the offset written last (starting at 0), `Ts` with
    `_textRise + offset × size / 1000`; then `Tj` when the segment holds only glyphs, otherwise a `TJ` array of strings
    of consecutive glyph codes and the adjustments;
-6. writes `Ts` with `_textRise` when the last offset written is not 0, and `EMC` when it wrote the span.
+6. writes `Ts` with `_textRise` when the last offset written is not 0, and `EMC` (with `EndActualText`) when it wrote
+   the span.
 
-The span is written directly and closed within the call, so it does not touch the builder's marked-content stack and
-nests inside any sequence the caller has open.
+The span of a glyph run or of shown text is written directly and closed within the call, so it does not touch the
+builder's marked-content stack and nests inside any sequence the caller has open.
 
 The rise is tracked only within the builder: in a form XObject the rise inherited from the content that draws the form
 is unknown and taken as 0, so a form drawn while a rise is in effect shows its runs offset by that rise and restores
@@ -146,11 +173,12 @@ thread-safe.
 - **PdfExtGState** — the graphics state parameters of `gs`.
 - **PdfFormXObject** — forms to draw (their reference and document).
 - **PdfFont** (Fonts subsystem) — `MapText`, `GetKerning`, `GetCodeBytes`, and `PdfFontResource.RecordUse`.
-- **PdfEmbeddedFont** (Fonts subsystem) — `GlyphCount` and `GetGlyph` for glyph runs.
+- **PdfEmbeddedFont** (Fonts subsystem) — `GlyphCount` and `GetGlyph` for glyph runs, and the check of whether shown
+  text maps back through its ToUnicode texts.
 - **PdfGlyphRun** — the glyph IDs, glyph texts, and layout of glyph runs.
 - **PdfImage** (Images subsystem) — images to draw, added through the cache.
-- **ObjectSerializer** (Writing subsystem) — serializes property lists, and the replacement-text span of glyph runs,
-  before they are written.
+- **ObjectSerializer** (Writing subsystem) — serializes property lists, and the replacement-text span of glyph runs and
+  shown text, before they are written.
 - **PdfName**, **PdfDictionary**, **PdfArray**, **PdfInteger**, **PdfReference**, **PdfStream**, **PdfString**, and
   **PdfObject** (Objects subsystem) — tags, property lists, replacement text, and the check for indirect values.
 

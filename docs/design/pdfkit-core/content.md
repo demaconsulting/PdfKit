@@ -121,8 +121,14 @@ strings, and property lists are serialized by `ObjectSerializer.ToBytes`, so esc
 characters the font cannot encode), records the glyphs with the font's resource, and writes the glyph codes. With
 kerning, the text is split wherever `PdfFont.GetKerning` is non-zero and written as `TJ` with the negated kerning value
 between the runs (`[(A) 70 (V)] TJ` for Helvetica), so the drawn width equals `MeasureWidth` with kerning. Embedded
-fonts work the same way with two-byte glyph ID codes, so the builder needs no font-specific code; word spacing (`Tw`)
-applies only to the one-byte code 32 (ISO 32000-2 §9.3.3) and so does not affect text in embedded fonts.
+fonts are encoded and written the same way with two-byte glyph ID codes; only the replacement-text decision depends on
+the font. With an embedded font, whose ToUnicode map holds one text per glyph (the first recorded in the document), the
+operator is wrapped in `/Span <</ActualText (text)>> BDC … EMC` when the recorded texts of the glyphs, in the order
+shown, do not give the shown text back: a glyph shared by two characters (a space and a no-break space), a glyph
+mapped earlier to another text (for example by a glyph run), or a `.notdef` substitute for a character the font lacks,
+whose original character stays extractable this way. The rule is the one glyph runs use, applied by the same helper.
+Standard fonts are read back through their encoding and never get a span. Word spacing (`Tw`) applies only to the
+one-byte code 32 (ISO 32000-2 §9.3.3) and so does not affect text in embedded fonts.
 
 **Glyph runs.** `ShowGlyphs` shows a `PdfGlyphRun` with the embedded font in effect, whose two-byte codes are glyph
 IDs; with a standard font it is refused. The builder checks every glyph ID against the font's glyph count, makes each

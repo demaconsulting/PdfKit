@@ -865,10 +865,18 @@ page.BeginContent()
 - **Kerning.** `ShowText(text, kerning: true)` and `MeasureWidth(text, size, kerning: true)` apply the pairs of the
   font's `kern` table. Many modern fonts (Open Sans among them) keep their kerning only in the `GPOS` table, which
   PdfKit does not apply; for them, kerning changes nothing unless the text is shaped and drawn as a glyph run.
+- **Extraction.** Readers extract shown text through the font's ToUnicode map, which holds one text per glyph: the
+  first text shown with that glyph in the document. When that map would not give a shown text back (two characters
+  that share a glyph, such as the space and the no-break space in many fonts; a glyph an earlier glyph run mapped to
+  other text; or a `.notdef` substitute), PdfKit wraps the operator in a `/Span` marked-content sequence with the shown
+  text as its `/ActualText`. Readers that support replacement text extract exactly what was shown; readers that ignore
+  it get each glyph's first text, or nothing for `.notdef`. Text in the standard fonts never needs the span.
 - **Missing characters.** A character the font lacks is drawn as `.notdef` (glyph 0, often an empty box), or rejected
-  when `UnmappableCharacters` is `Throw`.
+  when `UnmappableCharacters` is `Throw`. A substituted character stays extractable through the `/ActualText` of the
+  span around its text (a lone surrogate appears there as U+FFFD).
 - **Word spacing.** `SetWordSpacing` (`Tw`) applies only to one-byte codes, so it has no effect on embedded fonts;
-  space words with `ShowText(params PdfTextItem[])` adjustments or `SetCharacterSpacing` instead.
+  space words with `ShowText(params PdfTextItem[])` adjustments or `SetCharacterSpacing` instead. Adjustments add no
+  text to a replacement-text span, so keep the space character in a text item when an adjustment widens a word gap.
 - **No shaping.** Text is mapped one character to one glyph, with no ligatures, contextual forms, mark positioning,
   or reordering. Latin, Greek, Cyrillic, and similar scripts draw correctly this way; Arabic, Hebrew, Indic and other
   complex scripts, and typographic ligatures, need a shaping engine and *Glyph Runs*.

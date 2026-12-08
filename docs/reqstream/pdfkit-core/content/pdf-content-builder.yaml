@@ -91,6 +91,26 @@ sections:
                 tests:
                   - PdfContentBuilder_ShowText_Kerning_WritesAdjustmentsFromFont
 
+              - id: PdfKitCore-PdfContentBuilder-ShowTextActualText
+                title: >-
+                  The PdfContentBuilder unit shall wrap text shown with an embedded font by Tj, TJ, ', or " in a
+                  marked-content span whose ActualText is the shown text when the recorded ToUnicode texts of its
+                  glyphs, in the order shown, do not give the text back (a glyph shared by characters, a glyph mapped
+                  earlier to another text, or a substituted .notdef), and shall not wrap text in other fonts.
+                justification: |
+                  A ToUnicode map gives each glyph one text for the whole document, the first one recorded, so a glyph
+                  shared by two characters (such as the space and the no-break space) or mapped earlier to another text
+                  extracts as that first text, and the .notdef glyph that replaces a character the font lacks has no
+                  text at all. Replacement text (ISO 32000-2 §14.9.4) gives readers that support it the text the caller
+                  showed wherever the map would not. The codes of the standard fonts are read back through their
+                  encoding, which gives each code its own character, so their text needs no replacement text.
+                tests:
+                  - PdfContentBuilder_ShowText_EmbeddedFontSharedGlyph_WritesActualTextSpan
+                  - PdfContentBuilder_ShowText_EmbeddedFontGlyphMappedByGlyphRun_WritesActualTextSpan
+                  - PdfContentBuilder_ShowText_EmbeddedFontUnmappable_WritesOriginalTextAsActualText
+                  - PdfContentBuilder_ShowText_UnmappableAndSymbolic_SubstitutesOrThrows
+                  - PdfContentBuilder_ShowText_Kerning_WritesAdjustmentsFromFont
+
               - id: PdfKitCore-PdfContentBuilder-FontState
                 title: >-
                   The PdfContentBuilder unit shall keep the font set with Tf as part of the graphics state, restored by

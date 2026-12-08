@@ -1,5 +1,7 @@
 using DemaConsulting.PdfKit.Content;
 using DemaConsulting.PdfKit.Fonts;
+using DemaConsulting.PdfKit.Objects;
+using DemaConsulting.PdfKit.Writing;
 
 namespace DemaConsulting.PdfKit;
 
@@ -8,6 +10,17 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 public sealed partial class PdfContentBuilder
 {
+    /// <summary>
+    ///     The marked-content tag of the replacement-text span around shown text or a glyph run
+    ///     (ISO 32000-2 §14.9.4).
+    /// </summary>
+    private static readonly PdfName SpanTag = new("Span");
+
+    /// <summary>
+    ///     The property-list key of a span's replacement text.
+    /// </summary>
+    private static readonly PdfName ActualTextKey = new("ActualText");
+
     /// <summary>
     ///     Begins a text object (<c>BT</c>), which resets the text matrix to the identity.
     /// </summary>
@@ -226,11 +239,26 @@ public sealed partial class PdfContentBuilder
     ///     Shows a text in the current font (<c>Tj</c>, or <c>TJ</c> with kerning).
     /// </summary>
     /// <remarks>
-    ///     The text is encoded with the font in effect; characters it cannot encode are handled as
-    ///     <see cref="UnmappableCharacters"/> selects. With <paramref name="kerning"/>, the font's kerning pairs are
-    ///     applied as <c>TJ</c> position adjustments between the glyphs (for example <c>[(A) 70 (V)] TJ</c>), so the
-    ///     drawn width matches <see cref="PdfFont.MeasureWidth"/> with kerning; a text without kerned pairs is written
-    ///     with <c>Tj</c>.
+    ///     <para>
+    ///         The text is encoded with the font in effect; characters it cannot encode are handled as
+    ///         <see cref="UnmappableCharacters"/> selects. With <paramref name="kerning"/>, the font's kerning pairs
+    ///         are applied as <c>TJ</c> position adjustments between the glyphs (for example <c>[(A) 70 (V)] TJ</c>),
+    ///         so the drawn width matches <see cref="PdfFont.MeasureWidth"/> with kerning; a text without kerned pairs
+    ///         is written with <c>Tj</c>.
+    ///     </para>
+    ///     <para>
+    ///         <strong>Text.</strong> With an embedded font (<see cref="PdfEmbeddedFont"/>), each glyph's character
+    ///         is recorded for the font's ToUnicode map, which holds the first text recorded for each glyph in the
+    ///         document. When the recorded texts of the glyphs, in the order shown, do not give the text back, the
+    ///         operator is wrapped in a marked-content sequence
+    ///         <c>/Span &lt;&lt;/ActualText (text)&gt;&gt; BDC … EMC</c> holding the text (ISO 32000-2 §14.9.4), so
+    ///         readers that support replacement text extract it: for
+    ///         example when two characters share a glyph (a space and a no-break space), when a glyph was mapped
+    ///         earlier to another text (such as by <see cref="ShowGlyphs"/>), or when a character the font lacks was
+    ///         substituted by <c>.notdef</c>, which has no text, so the original character stays extractable (a lone
+    ///         surrogate appears as U+FFFD). Text that maps back, an empty text, and text in a font that is not
+    ///         embedded (whose codes are read back through the font's encoding) are written without the span.
+    ///     </para>
     /// </remarks>
     /// <param name="text">The text; must not be null.</param>
     /// <param name="kerning">Whether to apply the font's kerning.</param>
@@ -247,8 +275,10 @@ public sealed partial class PdfContentBuilder
     {
         ArgumentNullException.ThrowIfNull(text);
         var font = RequireFont("Tj");
-        var glyphs = font.Font.MapText(text, _unmappableCharacters);
-        font.Resource.RecordUse(glyphs);
+        var glyphs = MapAndRecord(font, text);
+
+        // Give readers the text when the ToUnicode texts of its glyphs, in the order shown, do not give it back
+        var span = BeginActualText(font, glyphs, text);
 
         // Split the glyphs where the font kerns a pair; without such a pair the text is one Tj string
         var breaks = kerning ? FindKerning(font.Font, glyphs) : [];
@@ -256,22 +286,25 @@ public sealed partial class PdfContentBuilder
         {
             _writer.String(PdfFont.GetCodeBytes(glyphs));
             _writer.Operator("Tj");
-            return this;
         }
-
-        // [(run) adjustment (run) …] TJ, where the adjustment is the negated kerning value
-        _writer.BeginArray();
-        var start = 0;
-        foreach (var (index, kern) in breaks)
+        else
         {
-            _writer.String(PdfFont.GetCodeBytes(glyphs.AsSpan(start, index - start)));
-            _writer.Number(-kern);
-            start = index;
+            // [(run) adjustment (run) …] TJ, where the adjustment is the negated kerning value
+            _writer.BeginArray();
+            var start = 0;
+            foreach (var (index, kern) in breaks)
+            {
+                _writer.String(PdfFont.GetCodeBytes(glyphs.AsSpan(start, index - start)));
+                _writer.Number(-kern);
+                start = index;
+            }
+
+            _writer.String(PdfFont.GetCodeBytes(glyphs.AsSpan(start)));
+            _writer.EndArray();
+            _writer.Operator("TJ");
         }
 
-        _writer.String(PdfFont.GetCodeBytes(glyphs.AsSpan(start)));
-        _writer.EndArray();
-        _writer.Operator("TJ");
+        EndActualText(span);
         return this;
     }
 
@@ -279,10 +312,20 @@ public sealed partial class PdfContentBuilder
     ///     Shows texts with explicit position adjustments between them (<c>TJ</c>).
     /// </summary>
     /// <remarks>
-    ///     Each text is encoded with the current font. An adjustment is in thousandths of the text space unit and is
-    ///     subtracted from the position: a positive value moves the next glyph to the left. Every item is checked and
-    ///     mapped to glyphs before the glyphs are recorded as used by the font and anything is written, so a bad
-    ///     item leaves both the content and the record of used glyphs unchanged.
+    ///     <para>
+    ///         Each text is encoded with the current font. An adjustment is in thousandths of the text space unit and
+    ///         is subtracted from the position: a positive value moves the next glyph to the left. Every item is
+    ///         checked and mapped to glyphs before the glyphs are recorded as used by the font and anything is
+    ///         written, so a bad item leaves both the content and the record of used glyphs unchanged.
+    ///     </para>
+    ///     <para>
+    ///         <strong>Text.</strong> With an embedded font, the whole <c>TJ</c> is wrapped in one replacement-text
+    ///         span holding the texts of the items joined in order, under the rule described for
+    ///         <see cref="ShowText(string, bool)"/>: when the ToUnicode texts of all the glyphs, in the order shown,
+    ///         do not give that joined text back. Text in a font that is not embedded is never wrapped. Adjustments
+    ///         add nothing to the joined text, so when an adjustment stands for a word gap, include the space
+    ///         character in a text item for readers that use the replacement text to see the gap.
+    ///     </para>
     /// </remarks>
     /// <param name="items">The texts and adjustments, for example <c>"A", 70, "V"</c>; must not be null.</param>
     /// <returns>This builder.</returns>
@@ -313,6 +356,14 @@ public sealed partial class PdfContentBuilder
             font.Resource.RecordUse(glyphs);
         }
 
+        // With an embedded font, give readers the joined text when the glyphs of all items do not give it back; the
+        // joined glyphs and text are only built for such a font, so other fonts allocate nothing more
+        var span = font.Font is PdfEmbeddedFont &&
+                   BeginActualText(
+                       font,
+                       mapped.OfType<PdfGlyph[]>().SelectMany(itemGlyphs => itemGlyphs).ToArray(),
+                       string.Concat(items.Where(item => item.IsText).Select(item => item.Text)));
+
         // [(text) adjustment …] TJ
         _writer.BeginArray();
         for (var index = 0; index < items.Length; index++)
@@ -329,6 +380,7 @@ public sealed partial class PdfContentBuilder
 
         _writer.EndArray();
         _writer.Operator("TJ");
+        EndActualText(span);
         return this;
     }
 
@@ -336,6 +388,11 @@ public sealed partial class PdfContentBuilder
     ///     Moves to the next line and shows a text (<c>'</c>), like <see cref="NextLine"/> followed by
     ///     <see cref="ShowText(string, bool)"/>.
     /// </summary>
+    /// <remarks>
+    ///     <strong>Text.</strong> With an embedded font, the whole operator is wrapped in a replacement-text span
+    ///     holding the text under the rule described for <see cref="ShowText(string, bool)"/>; the line move is not
+    ///     affected by the span. Text in a font that is not embedded is never wrapped.
+    /// </remarks>
     /// <param name="text">The text; must not be null.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="text"/> is null.</exception>
@@ -346,15 +403,26 @@ public sealed partial class PdfContentBuilder
     public PdfContentBuilder NextLineShowText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var bytes = EncodeText(RequireFont("'"), text);
-        _writer.String(bytes);
+        var font = RequireFont("'");
+        var glyphs = MapAndRecord(font, text);
+
+        // Wrap the operator when the ToUnicode map would not give the text back
+        var span = BeginActualText(font, glyphs, text);
+        _writer.String(PdfFont.GetCodeBytes(glyphs));
         _writer.Operator("'");
+        EndActualText(span);
         return this;
     }
 
     /// <summary>
     ///     Sets the word and character spacing, moves to the next line, and shows a text (<c>"</c>).
     /// </summary>
+    /// <remarks>
+    ///     <strong>Text.</strong> With an embedded font, the whole operator, spacing operands included, is wrapped in
+    ///     a replacement-text span holding the text under the rule described for
+    ///     <see cref="ShowText(string, bool)"/>; the spacing and the line move are graphics state and are not
+    ///     affected by the span. Text in a font that is not embedded is never wrapped.
+    /// </remarks>
     /// <param name="wordSpacing">The word spacing, as with <see cref="SetWordSpacing"/>; must be finite.</param>
     /// <param name="characterSpacing">The character spacing, as with <see cref="SetCharacterSpacing"/>; must be finite.</param>
     /// <param name="text">The text; must not be null.</param>
@@ -370,10 +438,15 @@ public sealed partial class PdfContentBuilder
         ArgumentNullException.ThrowIfNull(text);
         RequireFinite(wordSpacing);
         RequireFinite(characterSpacing);
-        var bytes = EncodeText(RequireFont("\""), text);
+        var font = RequireFont("\"");
+        var glyphs = MapAndRecord(font, text);
+
+        // Wrap the operator when the ToUnicode map would not give the text back
+        var span = BeginActualText(font, glyphs, text);
         _writer.Numbers(wordSpacing, characterSpacing);
-        _writer.String(bytes);
+        _writer.String(PdfFont.GetCodeBytes(glyphs));
         _writer.Operator("\"");
+        EndActualText(span);
         return this;
     }
 
@@ -424,17 +497,110 @@ public sealed partial class PdfContentBuilder
     }
 
     /// <summary>
-    ///     Encodes a text with the font in effect and records the glyphs it uses.
+    ///     Maps a text to glyphs with the font in effect and records the glyphs it uses.
     /// </summary>
+    /// <remarks>
+    ///     The glyphs are recorded before anything is written, so the ToUnicode texts of this call are already known
+    ///     when <see cref="BeginActualText"/> decides whether the text maps back.
+    /// </remarks>
     /// <param name="font">The font in effect.</param>
     /// <param name="text">The text.</param>
-    /// <returns>The font codes.</returns>
+    /// <returns>The glyphs, in the order they are shown.</returns>
     /// <exception cref="ArgumentException">Thrown when a character cannot be encoded and substitution is off.</exception>
-    private byte[] EncodeText(FontState font, string text)
+    private PdfGlyph[] MapAndRecord(FontState font, string text)
     {
         var glyphs = font.Font.MapText(text, _unmappableCharacters);
         font.Resource.RecordUse(glyphs);
-        return PdfFont.GetCodeBytes(glyphs);
+        return glyphs;
+    }
+
+    /// <summary>
+    ///     Begins a replacement-text span (<c>/Span &lt;&lt;/ActualText (text)&gt;&gt; BDC</c>) around shown text
+    ///     or a glyph run when the font's ToUnicode map would not give the text back.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This is the one rule shared by the text operators and <see cref="ShowGlyphs"/>. The ToUnicode map of
+    ///         an embedded font holds one text per glyph, the first recorded in the document, so text whose glyphs
+    ///         are shared with other characters, were mapped earlier to another text, have no text (such as a
+    ///         substituted <c>.notdef</c>), or are shown in visual order would extract wrongly; the span gives
+    ///         readers that support replacement text (ISO 32000-2 §14.9.4) the intended text instead.
+    ///     </para>
+    ///     <para>
+    ///         No span is written for a font that is not a <see cref="PdfEmbeddedFont"/> (its codes are read back
+    ///         through the font's encoding), for a null or empty text, or when the recorded texts give the text back.
+    ///         The span is not tracked as a caller's marked-content sequence: the caller ends it with
+    ///         <see cref="EndActualText"/> right after the showing operator. A lone surrogate in the text is written
+    ///         as U+FFFD.
+    ///     </para>
+    /// </remarks>
+    /// <param name="font">The font in effect, whose glyphs are already recorded as used.</param>
+    /// <param name="glyphs">The glyphs, in the order they are shown.</param>
+    /// <param name="text">The shown text; null or empty for a run without text.</param>
+    /// <returns>True when a span was begun and must be ended; otherwise false, and nothing was written.</returns>
+    private bool BeginActualText(FontState font, ReadOnlySpan<PdfGlyph> glyphs, string? text)
+    {
+        // Only embedded-font text with something to give back can need a span
+        if (font.Font is not PdfEmbeddedFont ||
+            text is not { Length: > 0 } ||
+            (font.Resource is EmbeddedFontResource resource && MapsBack(resource, glyphs, text)))
+        {
+            return false;
+        }
+
+        // /Span <</ActualText (text)>> BDC
+        _writer.Name(SpanTag);
+        _writer.Raw(ObjectSerializer.ToBytes(
+            new PdfDictionary { [ActualTextKey] = PdfString.FromText(text) },
+            SerializerSettings.Plain));
+        _writer.Operator("BDC");
+        return true;
+    }
+
+    /// <summary>
+    ///     Ends a replacement-text span begun by <see cref="BeginActualText"/> (<c>EMC</c>).
+    /// </summary>
+    /// <param name="open">The result of <see cref="BeginActualText"/>; nothing is written when false.</param>
+    private void EndActualText(bool open)
+    {
+        if (open)
+        {
+            _writer.Operator("EMC");
+        }
+    }
+
+    /// <summary>
+    ///     Determines whether the ToUnicode map gives back a shown text: whether the texts recorded for its glyphs,
+    ///     joined in the order the glyphs are shown, equal the text.
+    /// </summary>
+    /// <remarks>
+    ///     The glyphs of a glyph run are shown in their order in the run, since the segments of a laid-out run are
+    ///     consecutive slices of it. A recorded text never changes, so a text that maps back now maps back in every
+    ///     save; a glyph without a recorded text has an empty entry that a later text can replace, so such a text
+    ///     never counts as mapping back. The texts are compared piece by piece against the shown text, without
+    ///     joining them.
+    /// </remarks>
+    /// <param name="resource">The font's resource, holding the recorded texts.</param>
+    /// <param name="glyphs">The glyphs, in the order they are shown, already recorded as used.</param>
+    /// <param name="text">The shown text; not empty.</param>
+    /// <returns>True when the recorded texts give back exactly <paramref name="text"/>; otherwise false.</returns>
+    private static bool MapsBack(EmbeddedFontResource resource, ReadOnlySpan<PdfGlyph> glyphs, string text)
+    {
+        // Match each glyph's recorded text at the position the previous ones reached
+        var position = 0;
+        foreach (var glyph in glyphs)
+        {
+            if (!resource.TryGetText((int)glyph.Code, out var mapped) ||
+                !text.AsSpan(position).StartsWith(mapped, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            position += mapped.Length;
+        }
+
+        // The texts must also cover the whole text, not only a beginning of it
+        return position == text.Length;
     }
 
     /// <summary>

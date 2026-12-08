@@ -57,14 +57,15 @@ package PdfKitCore_PdfContentBuilder {
     dependency PdfContentBuilder to PdfFont;
     dependency PdfContentBuilder to PdfImage;
 
-    // Shows shaped glyph runs: checks their glyph IDs against the embedded font, makes their glyphs, and writes their layout
+    // Shows shaped glyph runs (checks glyph IDs, makes glyphs, writes their layout) and checks whether text shown with
+    // an embedded font maps back through its ToUnicode texts
     dependency PdfContentBuilder to PdfGlyphRun;
     dependency PdfContentBuilder to PdfEmbeddedFont;
 
     // Serializes marked-content property lists before writing them
     dependency PdfContentBuilder to ObjectSerializer;
 
-    // Tags, property lists, the replacement text of glyph runs, and the check that property lists hold no references or streams
+    // Tags, property lists, the replacement text of shown text and glyph runs, and the check that property lists hold no references or streams
     dependency PdfContentBuilder to PdfObject;
     dependency PdfContentBuilder to PdfName;
     dependency PdfContentBuilder to PdfDictionary;

@@ -47,18 +47,23 @@ sections:
           - id: PdfKitCore-Content-Text
             title: >-
               The Content subsystem shall write the text object, text state, text positioning, and text showing
-              operators, encode shown text with the font set for it, apply the font's kerning on request, and accept
-              explicit text arrays with position adjustments.
+              operators, encode shown text with the font set for it, apply the font's kerning on request, accept
+              explicit text arrays with position adjustments, and give text shown with an embedded font as
+              replacement text when the ToUnicode map would not give it back.
             justification: |
               Content shows text as font codes (ISO 32000-2 §9.4); encoding with the font in effect is the only way the
-              drawn glyphs match the text, and kerning makes the drawn width match the measured width.
+              drawn glyphs match the text, and kerning makes the drawn width match the measured width. An embedded
+              font's ToUnicode map holds one text per glyph, so text whose glyphs are shared or have no text needs
+              replacement text (ISO 32000-2 §14.9.4) to stay extractable.
             children:
               - PdfKitCore-PdfContentBuilder-TextObjects
               - PdfKitCore-PdfContentBuilder-ShowText
               - PdfKitCore-PdfContentBuilder-Kerning
+              - PdfKitCore-PdfContentBuilder-ShowTextActualText
               - PdfKitCore-PdfContentBuilder-FontState
             tests:
               - ContentSubsystem_TextOperators_StandardFontsKerned_EncodedAndRegistered
+              - ContentSubsystem_TextOperators_EmbeddedFontTextNotMappedBack_WrittenInActualTextSpan
 
           - id: PdfKitCore-Content-GlyphRuns
             title: >-

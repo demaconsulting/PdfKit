@@ -1,7 +1,5 @@
 using DemaConsulting.PdfKit.Content;
 using DemaConsulting.PdfKit.Fonts;
-using DemaConsulting.PdfKit.Objects;
-using DemaConsulting.PdfKit.Writing;
 
 namespace DemaConsulting.PdfKit;
 
@@ -10,15 +8,6 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 public sealed partial class PdfContentBuilder
 {
-    /// <summary>
-    ///     The marked-content tag of the replacement-text span around a glyph run (ISO 32000-2 §14.9.4).
-    /// </summary>
-    private static readonly PdfName SpanTag = new("Span");
-
-    /// <summary>
-    ///     The property-list key of a span's replacement text.
-    /// </summary>
-    private static readonly PdfName ActualTextKey = new("ActualText");
     /// <summary>
     ///     Shows a shaped glyph run in the current embedded font (<c>TJ</c>, with <c>Ts</c> for vertical offsets).
     /// </summary>
@@ -58,7 +47,9 @@ public sealed partial class PdfContentBuilder
     ///         the glyphs are in visual order (a right-to-left run, whose clusters decrease), or when a glyph was
     ///         mapped earlier to another text. Readers that support replacement text extract the span's text instead
     ///         of the glyphs. A run whose glyphs' texts, in the order shown, give back the run's text, or that has no
-    ///         text, is written without the span, and readers get its text from the map.
+    ///         text, is written without the span, and readers get its text from the map. Text shown with
+    ///         <see cref="ShowText(string, bool)"/> and the other text operators in an embedded font follows the same
+    ///         rule.
     ///     </para>
     ///     <para>
     ///         Every glyph ID is checked against the font before the glyphs are recorded as used by the font and
@@ -115,18 +106,7 @@ public sealed partial class PdfContentBuilder
         font.Resource.RecordUse(glyphs);
 
         // Give readers the run's whole text when the ToUnicode texts of its glyphs, in the order shown, do not give it
-        var actualText = run.Text is { Length: > 0 } text &&
-                         !(font.Resource is EmbeddedFontResource resource && MapsBack(resource, glyphs, text))
-            ? text
-            : null;
-        if (actualText is not null)
-        {
-            _writer.Name(SpanTag);
-            _writer.Raw(ObjectSerializer.ToBytes(
-                new PdfDictionary { [ActualTextKey] = PdfString.FromText(actualText) },
-                SerializerSettings.Plain));
-            _writer.Operator("BDC");
-        }
+        var span = BeginActualText(font, glyphs, run.Text);
 
         // Show each segment at its rise, then return to the rise in effect; segments differ in offset by construction
         var writtenOffset = 0.0;
@@ -148,45 +128,8 @@ public sealed partial class PdfContentBuilder
             _writer.Operator("Ts");
         }
 
-        if (actualText is not null)
-        {
-            _writer.Operator("EMC");
-        }
-
+        EndActualText(span);
         return this;
-    }
-
-    /// <summary>
-    ///     Determines whether the ToUnicode map gives back a run's text: whether the texts recorded for its glyphs,
-    ///     joined in the order the glyphs are shown, equal the text.
-    /// </summary>
-    /// <remarks>
-    ///     The glyphs are shown in their order in the run, since the segments of a laid-out run are consecutive slices
-    ///     of it. A recorded text never changes, so a run that maps back now maps back in every save; a glyph without
-    ///     a recorded text has an empty entry that a later text can replace, so such a run never counts as mapping
-    ///     back. The texts are compared piece by piece against the run's text, without joining them.
-    /// </remarks>
-    /// <param name="resource">The font's resource, holding the recorded texts.</param>
-    /// <param name="glyphs">The glyphs of the run, in the order they are shown, already recorded as used.</param>
-    /// <param name="text">The run's text; not empty.</param>
-    /// <returns>True when the recorded texts give back exactly <paramref name="text"/>; otherwise false.</returns>
-    private static bool MapsBack(EmbeddedFontResource resource, PdfGlyph[] glyphs, string text)
-    {
-        // Match each glyph's recorded text at the position the previous ones reached
-        var position = 0;
-        foreach (var glyph in glyphs)
-        {
-            if (!resource.TryGetText((int)glyph.Code, out var mapped) ||
-                !text.AsSpan(position).StartsWith(mapped, StringComparison.Ordinal))
-            {
-                return false;
-            }
-
-            position += mapped.Length;
-        }
-
-        // The texts must also cover the whole text, not only a beginning of it
-        return position == text.Length;
     }
 
     /// <summary>

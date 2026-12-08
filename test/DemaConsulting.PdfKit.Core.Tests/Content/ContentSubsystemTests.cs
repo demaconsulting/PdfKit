@@ -170,6 +170,42 @@ public class ContentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that text shown with an embedded font whose ToUnicode map would not give it back (a no-break space
+    ///     on the glyph a space was recorded for first) is written in a replacement-text span, while text that maps
+    ///     back is written without one.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_TextOperators_EmbeddedFontTextNotMappedBack_WrittenInActualTextSpan()
+    {
+        // Arrange: a target and the synthetic embedded font, whose space and no-break space share one glyph
+        var target = new RecordingContentTarget();
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+
+        // Act: show "A B", then "A" no-break space "B", and complete the document's fonts
+        new PdfContentBuilder(target).BeginText().SetFont(font, 10).ShowText("A B").ShowText("A\u00A0B").EndText().Finish();
+        target.ResourceCache.CompleteFonts((id, value) => target.Objects.Objects[id.Number - 1] = value);
+
+        // Assert: the map gives the shared glyph the space, the first text recorded for it
+        var type0 = Assert.IsType<PdfDictionary>(target.Objects.Objects[0]);
+        var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(target.Objects.GetStream(type0["ToUnicode"])));
+        Assert.Equal(
+            new Dictionary<int, string>
+            {
+                [0] = string.Empty,
+                [SyntheticFontBuilder.AGlyph] = "A",
+                [SyntheticFontBuilder.BGlyph] = "B",
+                [SyntheticFontBuilder.SpaceGlyph] = " ",
+            },
+            map);
+
+        // Assert: the first text is shown bare; the second, which would extract a space, is in a span with its text
+        Assert.Equal(
+            "BT\n/F1 10 Tf\n(\0\u0001\0\b\0\u0002) Tj\n" +
+            "/Span <</ActualText <FEFF004100A00042>>> BDC\n(\0\u0001\0\b\0\u0002) Tj\nEMC\nET\n",
+            target.Text);
+    }
+
+    /// <summary>
     ///     Proves that a target whose resources already use a name gets the next free name.
     /// </summary>
     [Fact]
