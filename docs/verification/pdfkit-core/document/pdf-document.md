@@ -30,7 +30,8 @@ environment.
   written; incremental saves keep the original prefix and write only changed objects, or nothing new when nothing
   changed; the documented refusals throw the documented exceptions.
 - Version setting writes the header of a created document or the catalog version of an opened one, and refuses
-  values that are not PDF versions; information set on a document without it is added to the trailer.
+  values that are not PDF versions; information set on a document without it, or holding it directly in the trailer,
+  is added to the trailer as an object.
 - Pages are added, inserted, moved, and removed as requested, the returned pages accept content, and positions
   outside the page list are refused; imported pages are inserted in the requested order at the requested position,
   and invalid imports are refused before anything is copied.
@@ -148,6 +149,12 @@ removes the catalog version; 1.8, 2.1, 3.0, 1.7.0, and null are refused. This sc
 **PdfDocument_Info_FirstChange_AddsInformationDictionary**: reading the information of a created document does not
 add `/Info`; setting the title adds the dictionary as an object named by the trailer, and the saved file reports the
 title. This scenario is tested by `PdfDocument_Info_FirstChange_AddsInformationDictionary`.
+
+**PdfDocument_Info_DirectDictionary_PromotedOnFirstChange** (boundary): a file whose trailer holds `/Info` directly
+reports its title, and an incremental save after only reading writes the original bytes; setting the author makes
+`/Info` a reference to the same dictionary, and both a full and an incremental save read back with the title and the
+author, the update as a second revision. This scenario is tested by
+`PdfDocument_Info_DirectDictionary_PromotedOnFirstChange`.
 
 **PdfDocument_PageOperations_CreatedDocument_EditsPageList**: Letter and A4 pages are added, A5 inserted first and
 moved last, A4 removed, and the first page given content; the document and its saved copy have Letter (with content)

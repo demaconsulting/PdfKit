@@ -275,7 +275,10 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// </summary>
     /// <remarks>
     ///     Read on first access. A document without <c>/Info</c> has an empty dictionary and null values; the
-    ///     first property set adds the dictionary to the document as a new object and names it in the trailer.
+    ///     first property set adds the dictionary to the document as a new object and names it in the trailer. An
+    ///     information dictionary held directly in the trailer (not as a reference) is likewise added as a new
+    ///     object, with its entries, on the first property set, so that an incremental save writes the change; a
+    ///     full save always writes it as an object of its own.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when the information dictionary cannot be loaded.</exception>
@@ -286,11 +289,16 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
             ThrowIfDisposed();
             if (_info is null)
             {
-                // An existing dictionary belongs to the document; a missing one is added on its first change
-                var existing = Resolve(_trailer.Get(PdfName.Info)) as PdfDictionary;
-                _info = existing is not null
-                    ? new PdfDocumentInfo(existing, this)
-                    : new PdfDocumentInfo(new PdfDictionary(), this, dictionary => _trailer[PdfName.Info] = AddObject(dictionary));
+                // An existing dictionary held directly in the trailer is promoted to an object on its first change,
+                // so that an incremental save can carry the change; a missing one is added on its first change
+                var entry = _trailer.Get(PdfName.Info);
+                var existing = Resolve(entry) as PdfDictionary;
+                _info = existing switch
+                {
+                    null => new PdfDocumentInfo(new PdfDictionary(), this, AttachInformation),
+                    _ when entry is PdfDictionary => new PdfDocumentInfo(existing, this, AttachInformation),
+                    _ => new PdfDocumentInfo(existing, this),
+                };
             }
 
             return _info;
@@ -677,4 +685,11 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// </summary>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+
+    /// <summary>
+    ///     Adds an information dictionary to the document as a new object and names it in the trailer.
+    /// </summary>
+    /// <param name="dictionary">The information dictionary: a new one, or the one held directly in the trailer.</param>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private void AttachInformation(PdfDictionary dictionary) => _trailer[PdfName.Info] = AddObject(dictionary);
 }

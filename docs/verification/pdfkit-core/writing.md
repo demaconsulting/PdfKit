@@ -29,9 +29,10 @@ N/A - standard test environment. Files are written to memory streams.
   part.
 - Placeholders patched at their reported positions with values of equal length read back with the new values.
 - A full save reads back with the same pages, content, and information in every format, writing only reachable
-  objects numbered densely.
+  objects numbered densely; information held directly in the trailer is written as an object.
 - An incremental update keeps the original bytes and adds a revision that reads back with the changes.
-- Encrypted documents and invalid options are refused before anything is written.
+- Encrypted documents and invalid options are refused before anything is written; a decrypted copy names no crypt
+  filter.
 
 ### Test Scenarios
 
@@ -65,6 +66,10 @@ title is saved with a classic table (compressed and uncompressed), a cross-refer
 (compressed and uncompressed); each file reads back with the same page tree, media box, decoded content, title, and
 section kind. This scenario is tested by `WritingSubsystem_FullSave_Document_ReadsBackSamePagesAndContent`.
 
+**WritingSubsystem_FullSave_DirectInfo_KeepsDocumentInformation** (boundary): a trailer holding the information
+dictionary directly is saved; the new trailer refers to an object holding the title and author. This scenario is
+tested by `WritingSubsystem_FullSave_DirectInfo_KeepsDocumentInformation`.
+
 **WritingSubsystem_Renumber_SparseAndUnreachable_WritesDenseReachableObjects**: a catalog at 500 and a page tree at
 90,000 become objects 1 and 2, an orphan is not written, and a reference to a missing object reads as null. This
 scenario is tested by `WritingSubsystem_Renumber_SparseAndUnreachable_WritesDenseReachableObjects`.
@@ -78,6 +83,11 @@ offset, and reads back with the rotation and title. This scenario is tested by
 incremental update of an encrypted document are refused with `PdfUnsupportedFeatureException` and no output; the
 decrypted full copy has no `/Encrypt`. This scenario is tested by
 `WritingSubsystem_Encryption_EncryptedDocument_RefusedUnlessDecryptedCopy`.
+
+**WritingSubsystem_Encryption_DecryptedCopy_WritesStreamsWithoutCryptFilters**: the decrypted copy of a document whose
+streams name a crypt filter alone (with its parameters) and before Flate has no `/Crypt` filter and no decode
+parameters, and both streams decode to their content. This scenario is tested by
+`WritingSubsystem_Encryption_DecryptedCopy_WritesStreamsWithoutCryptFilters`.
 
 **WritingSubsystem_Options_InvalidCombination_RefusedBeforeWriting** (error path): object streams with a classic
 table are refused with `ArgumentException` and nothing is written. This scenario is tested by

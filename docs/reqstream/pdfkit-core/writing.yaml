@@ -120,8 +120,10 @@ sections:
               - PdfKitCore-CrossReferenceWriter-StartXref
               - PdfKitCore-TrailerBuilder-FullTrailer
               - PdfKitCore-PdfSaveResult-Offsets
+              - PdfKitCore-DocumentWriter-DirectInfo
             tests:
               - WritingSubsystem_FullSave_Document_ReadsBackSamePagesAndContent
+              - WritingSubsystem_FullSave_DirectInfo_KeepsDocumentInformation
 
           - id: PdfKitCore-Writing-Renumber
             title: >-
@@ -160,7 +162,8 @@ sections:
           - id: PdfKitCore-Writing-Encryption
             title: >-
               The Writing subsystem shall refuse to save an encrypted document unless a decrypted full copy is
-              requested, and shall always refuse an incremental update of an encrypted document.
+              requested, shall write that copy without encryption or crypt filters, and shall always refuse an
+              incremental update of an encrypted document.
             justification: |
               Writing encryption is not supported, so saving an encrypted document would silently remove its
               protection; that must only happen when the caller asks for it, and an update cannot be mixed into an
@@ -168,8 +171,11 @@ sections:
             children:
               - PdfKitCore-DocumentWriter-Encryption
               - PdfKitCore-IncrementalWriter-Refusals
+              - PdfKitCore-DocumentWriter-DecryptedStreams
+              - PdfKitCore-ObjectSerializer-RemoveCryptFilters
             tests:
               - WritingSubsystem_Encryption_EncryptedDocument_RefusedUnlessDecryptedCopy
+              - WritingSubsystem_Encryption_DecryptedCopy_WritesStreamsWithoutCryptFilters
 
           - id: PdfKitCore-Writing-Options
             title: >-

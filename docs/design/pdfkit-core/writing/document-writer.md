@@ -17,14 +17,14 @@ Source files: `src/DemaConsulting.PdfKit.Core/Writing/DocumentWriter.cs` and
 
 - **Resolver**: `IPdfObjectResolver` — returns the current value of each in-memory identity (new and replaced objects
   first, then the loaded file), or `PdfNull.Instance` for an identity without an object.
-- **Trailer**: `PdfDictionary` — the in-memory trailer; `/Root` (required reference), `/Info` (optional reference),
-  and `/ID` (optional) are read.
+- **Trailer**: `PdfDictionary` — the in-memory trailer; `/Root` (required reference), `/Info` (optional reference
+  or direct dictionary), and `/ID` (optional) are read.
 - **Version**: `Version` — the document version for the header.
 - **IsEncrypted**: `bool` — whether the source is encrypted (its objects are held decrypted).
 
-**SavePlan** (private record): the reachable objects in breadth-first order with their values, the remap from
-in-memory to written identity, the set of objects that may be packed into object streams, and the catalog and
-information references.
+**SavePlan** (private record): the reachable objects in breadth-first order with their written identities and
+values, the remap from in-memory to written identity, the written identities of the objects that may be packed into
+object streams, and the catalog and information references with their written identities.
 
 **CrossReferenceStreamVersion** (1.5): the lowest version allowed with a cross-reference stream.
 
@@ -36,30 +36,36 @@ The unit is a static class; a call keeps its state in local variables.
 
 - *Algorithm*:
   1. Validate the options; refuse an encrypted input unless `RemoveEncryption` is set. Nothing is written yet.
-  2. Plan the save (see `Plan`), and create the serializer with the plan's remap, the compression choice, and the
-     tracked values.
+  2. Plan the save (see `Plan`), and create the serializer with the plan's remap, the compression choice, the
+     tracked values, and — for an encrypted input, whose copy is decrypted — the removal of crypt filters.
   3. Start the digest and write the header `%PDF-x.y` (the version, raised to 1.5 for a cross-reference stream) and
      the binary comment line `%âãÏÓ`.
   4. Write each planned object with its new identity, unless object streams are on and it is packable; collect an
      in-use entry per object.
   5. Pack the remaining objects into object streams of at most 100 (`ObjectStreamWriter`), numbered after the body
      objects, with their bodies from `ObjectSerializer.ToBytes`; collect a compressed entry per packed object.
-  6. Build the trailer with `TrailerBuilder.BuildFull` from the original `/Root`, the `/Info` reference when it was
-     written, `/Size` (one past the highest number, counting a cross-reference stream), the source `/ID`, and the
-     digest of everything written so far.
+  6. Build the trailer with `TrailerBuilder.BuildFull` from the written `/Root` reference, the written `/Info`
+     reference when information was written, `/Size` (one past the highest number, counting a cross-reference
+     stream), the source `/ID`, and the digest of everything written so far.
   7. Write a classic table or a cross-reference stream (numbered last) with the free-list head, then the end lines.
+     The trailer already holds written identities, so it is written by a second serializer over the same output
+     with the same settings but no remap.
 - *Postconditions*: the output holds one complete revision; the document's objects are unchanged. The result reports
   the total length, a start offset of 0, the section offset, the header offset of every directly written object, the
   remap, and the tracked positions.
 
 **Plan(input, tracked)**: walks the reachable objects.
 
-- *Algorithm*: start from `/Root` (which must be a reference) and then `/Info`; dequeue an identity, read its value
-  through the resolver (a `PdfNull` value means no object: it is skipped and references to it become `null`), assign
-  the next number, and queue the references found by `CollectReferences` that were not seen before. An object is
-  packable when it is not a stream and contains no tracked value.
-- *Postconditions*: the catalog has number 1; numbers are dense and in breadth-first order; every reference in the
-  written file points at a written object or is `null`.
+- *Algorithm*: start from `/Root` (which must be a reference) and then `/Info`; a queue item is an in-memory
+  identity or, for an `/Info` dictionary held directly in the trailer, that dictionary itself. Dequeue an item, read
+  an identity's value through the resolver (a `PdfNull` value means no object: it is skipped and references to it
+  become `null`), assign the next number, record the remap for an identity (a direct `/Info` has none; its new
+  number becomes the trailer's `/Info`), and queue the references found by `CollectReferences` that were not seen
+  before. An object is packable when it is not a stream and contains no tracked value.
+- *Postconditions*: the catalog has number 1 and the information, when present, number 2 unless the catalog refers
+  to it first; numbers are dense and in breadth-first order; every reference in the written file points at a
+  written object or is `null`; a direct `/Info` is never dropped, because ISO 32000-2 §7.5.5 expects an indirect
+  reference and the rebuilt trailer would otherwise lose it.
 
 **CollectReferences(value, tracked, out containsTracked)**: an explicit-stack walk of an object's direct value in
 serialization order (dictionary entries in insertion order, array elements in order), skipping a stream's `/Length`,

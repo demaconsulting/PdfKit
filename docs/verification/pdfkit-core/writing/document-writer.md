@@ -20,7 +20,8 @@ N/A - standard test environment. Files are written to memory streams.
 - Only reachable objects are written, renumbered densely, with references to missing objects written as null.
 - Both section formats read back, with the reported offsets; object streams hold every packable object, at most 100
   per stream.
-- Encrypted inputs are refused without output unless a decrypted copy is requested.
+- An information dictionary held directly in the trailer is written as an object the new trailer refers to.
+- Encrypted inputs are refused without output unless a decrypted copy is requested; the copy names no crypt filter.
 - Equal inputs give identical bytes; invalid inputs are reported.
 
 #### Test Scenarios
@@ -53,6 +54,16 @@ scenario is tested by `DocumentWriter_Write_ObjectStreams_PacksNonStreamObjects`
 **DocumentWriter_Write_EncryptedInput_RequiresRemoveEncryption** (error path): an encrypted input is refused with
 `PdfUnsupportedFeatureException` and nothing written; with `RemoveEncryption` the copy has no `/Encrypt` and no
 encryption dictionary. This scenario is tested by `DocumentWriter_Write_EncryptedInput_RequiresRemoveEncryption`.
+
+**DocumentWriter_Write_DirectInfo_WritesInformationObject** (boundary): with a table and with a cross-reference
+stream, a trailer holding the information directly, with a title and an author stored as an object, is saved; the
+new trailer's `/Info` refers to object 2, which holds the title and refers to the author; the trailer in memory is
+unchanged. This scenario is tested by `DocumentWriter_Write_DirectInfo_WritesInformationObject`.
+
+**DocumentWriter_Write_DecryptedCopy_RemovesCryptFilters**: a decrypted copy of a stream filtered by
+`[/Crypt /FlateDecode]` with parameters `[<</Name /StdCF>> null]` is written with `[/FlateDecode]` and no decode
+parameters, and decodes to its content. This scenario is tested by
+`DocumentWriter_Write_DecryptedCopy_RemovesCryptFilters`.
 
 **DocumentWriter_Write_SameInputTwice_ProducesIdenticalBytes**: saving the same document twice with a table, and with
 a cross-reference stream and object streams, gives identical bytes. This scenario is tested by

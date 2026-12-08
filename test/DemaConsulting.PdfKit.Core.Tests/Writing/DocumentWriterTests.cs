@@ -202,6 +202,66 @@ public class DocumentWriterTests
     }
 
     /// <summary>
+    ///     Proves that an information dictionary held directly in the trailer is written as an object of its own,
+    ///     named by the new trailer, with its entries and the objects it refers to.
+    /// </summary>
+    /// <param name="format">The cross-reference format.</param>
+    [Theory]
+    [InlineData(PdfCrossReferenceFormat.Table)]
+    [InlineData(PdfCrossReferenceFormat.Stream)]
+    public void DocumentWriter_Write_DirectInfo_WritesInformationObject(PdfCrossReferenceFormat format)
+    {
+        // Arrange: a trailer holding the information directly, with a title and an author stored as an object
+        var document = MinimalDocument();
+        document.Resolver.Add(7, PdfString.FromText("Indirect Author"));
+        var info = new PdfDictionary { { PdfName.Title, PdfString.FromText("Direct") }, { PdfName.Author, new PdfReference(7, 0) } };
+        document.Trailer[PdfName.Info] = info;
+
+        // Act: save and read back
+        var parsed = new ParsedPdf(Save(document.Input(), new PdfSaveOptions { CrossReferenceFormat = format }));
+
+        // Assert: /Info is a reference to a new object 2, right after the catalog as for a referenced /Info, with
+        // both entries; the trailer in memory is unchanged
+        var reference = Assert.IsType<PdfReference>(parsed.Trailer[PdfName.Info]);
+        Assert.Equal(new PdfObjectId(2, 0), reference.Id);
+        var written = Assert.IsType<PdfDictionary>(parsed.Resolve(reference));
+        Assert.Equal("Direct", written.Get<PdfString>(PdfName.Title)!.ToText());
+        Assert.Equal("Indirect Author", Assert.IsType<PdfString>(parsed.Resolve(written[PdfName.Author])).ToText());
+        Assert.Same(info, document.Trailer[PdfName.Info]);
+    }
+
+    /// <summary>
+    ///     Proves that a decrypted copy is written without the crypt filters of its streams, while the decrypted
+    ///     data still decodes.
+    /// </summary>
+    [Fact]
+    public void DocumentWriter_Write_DecryptedCopy_RemovesCryptFilters()
+    {
+        // Arrange: an encrypted document with a Flate stream whose first filter is a named crypt filter
+        var document = MinimalDocument();
+        var content = "0 0 m 10 10 l S"u8.ToArray();
+        var cryptParameters = new PdfDictionary { { "Name", new PdfName("StdCF") } };
+        var stream = new PdfStream(
+            new PdfDictionary
+            {
+                { PdfName.Filter, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode } },
+                { PdfName.DecodeParms, new PdfArray { cryptParameters, PdfNull.Instance } },
+            },
+            TestEncoders.ZlibCompress(content));
+        document.Catalog["Content"] = document.Resolver.Add(4, stream);
+        var input = document.Input() with { IsEncrypted = true };
+
+        // Act: write a decrypted copy and read the stream back
+        var parsed = new ParsedPdf(Save(input, new PdfSaveOptions { RemoveEncryption = true }));
+        var written = Assert.IsType<PdfStream>(parsed.Resolve(parsed.Catalog["Content"]));
+
+        // Assert: only Flate remains, the parameters are gone, and the data decodes
+        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(written.Dictionary[PdfName.Filter]));
+        Assert.False(written.Dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.Equal(content, written.GetDecodedData());
+    }
+
+    /// <summary>
     ///     Proves that saving the same document twice gives identical bytes.
     /// </summary>
     /// <param name="format">The cross-reference format.</param>

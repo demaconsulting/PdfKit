@@ -426,6 +426,67 @@ public class WritingSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that a decrypted copy names no crypt filter in its streams, which still decode to their content.
+    /// </summary>
+    [Fact]
+    public void WritingSubsystem_Encryption_DecryptedCopy_WritesStreamsWithoutCryptFilters()
+    {
+        // Arrange: an encrypted document state whose content streams name crypt filters, alone and before Flate
+        var content = "BT /F1 12 Tf (Hello) Tj ET"u8.ToArray();
+        var resolver = new TestObjectResolver();
+        var single = resolver.Add(3, new PdfStream(
+            new PdfDictionary { { PdfName.Filter, new PdfName("Crypt") }, { PdfName.DecodeParms, new PdfDictionary { { "Name", new PdfName("StdCF") } } } },
+            content));
+        var chained = resolver.Add(4, new PdfStream(
+            new PdfDictionary { { PdfName.Filter, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode } } },
+            TestEncoders.ZlibCompress(content)));
+        resolver.Add(1, new PdfDictionary { { PdfName.Type, PdfName.Catalog }, { "Streams", new PdfArray { single, chained } } });
+        var trailer = new PdfDictionary { { PdfName.Root, new PdfReference(1, 0) }, { PdfName.Encrypt, new PdfReference(2, 0) } };
+        var input = new FullSaveInput(resolver, trailer, new Version(1, 7), true);
+
+        // Act: write the decrypted copy and read the streams back
+        using var memory = new MemoryStream();
+        DocumentWriter.Write(memory, input, new PdfSaveOptions { RemoveEncryption = true });
+        var parsed = new ParsedPdf(memory.ToArray());
+        var streams = parsed.Catalog.Get<PdfArray>("Streams")!.Select(value => Assert.IsType<PdfStream>(parsed.Resolve(value))).ToList();
+
+        // Assert: no crypt filter or its parameters remain, and both streams decode to the content
+        Assert.All(streams, stream => Assert.DoesNotContain(new PdfName("Crypt"), stream.Dictionary.Get(PdfName.Filter) as PdfArray ?? []));
+        Assert.All(streams, stream => Assert.NotEqual(new PdfName("Crypt"), stream.Dictionary.Get(PdfName.Filter)));
+        Assert.All(streams, stream => Assert.False(stream.Dictionary.ContainsKey(PdfName.DecodeParms)));
+        Assert.All(streams, stream => Assert.Equal(content, stream.GetDecodedData()));
+    }
+
+    /// <summary>
+    ///     Proves that a full save keeps document information held directly in the trailer, as an object the new
+    ///     trailer names.
+    /// </summary>
+    [Fact]
+    public void WritingSubsystem_FullSave_DirectInfo_KeepsDocumentInformation()
+    {
+        // Arrange: a document state whose trailer holds the information directly
+        var resolver = new TestObjectResolver();
+        resolver.Add(1, new PdfDictionary { { PdfName.Type, PdfName.Catalog } });
+        var trailer = new PdfDictionary
+        {
+            { PdfName.Root, new PdfReference(1, 0) },
+            { PdfName.Info, new PdfDictionary { { PdfName.Title, PdfString.FromText("Direct") }, { PdfName.Author, PdfString.FromText("Me") } } },
+        };
+        var input = new FullSaveInput(resolver, trailer, new Version(1, 7), false);
+
+        // Act: save and read back
+        using var memory = new MemoryStream();
+        DocumentWriter.Write(memory, input, new PdfSaveOptions());
+        var parsed = new ParsedPdf(memory.ToArray());
+
+        // Assert: /Info is a reference to an object holding both entries
+        Assert.IsType<PdfReference>(parsed.Trailer[PdfName.Info]);
+        var info = parsed.Trailer.Get<PdfDictionary>(PdfName.Info, parsed)!;
+        Assert.Equal("Direct", info.Get<PdfString>(PdfName.Title)!.ToText());
+        Assert.Equal("Me", info.Get<PdfString>(PdfName.Author)!.ToText());
+    }
+
+    /// <summary>
     ///     Proves that invalid save options are refused before anything is written.
     /// </summary>
     [Fact]

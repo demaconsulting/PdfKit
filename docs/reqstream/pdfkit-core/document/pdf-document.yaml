@@ -235,6 +235,18 @@ sections:
                 tests:
                   - PdfDocument_Info_FirstChange_AddsInformationDictionary
 
+              - id: PdfKitCore-PdfDocument-PromoteInformation
+                title: >-
+                  The PdfDocument unit shall, when a property of an information dictionary held directly in the
+                  trailer is first set, add that dictionary with its entries as a new object named by the trailer, and
+                  shall not do so when it is only read.
+                justification: |
+                  An incremental save writes objects, not trailer edits alone, so an edit of a direct information
+                  dictionary would otherwise be lost; full and incremental saves must both keep the existing entries
+                  and the change.
+                tests:
+                  - PdfDocument_Info_DirectDictionary_PromotedOnFirstChange
+
               - id: PdfKitCore-PdfDocument-PageOperations
                 title: >-
                   The PdfDocument unit shall add a blank page of a given size at the end, insert one at a position,

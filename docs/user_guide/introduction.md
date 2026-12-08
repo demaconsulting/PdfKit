@@ -397,9 +397,12 @@ PdfKit does not check that the document's features fit the version, so choose on
 The properties of `Info` can be set on any document. Text is written in PDFDocEncoding when every character fits and
 as UTF-16 otherwise; dates are written in the PDF date format, to whole seconds, with their offset. Setting `null`
 removes the entry. A document without document information gets a new information dictionary on the first property
-set, so merely reading `Info` never changes a document. Nothing is stamped automatically: set `Producer` and
+set, so merely reading `Info` never changes a document. Some files hold the dictionary directly in the trailer instead
+of as an object; the first property set then makes it an object, with its existing entries, so that full saves and
+incremental updates both keep them and the change. Nothing is stamped automatically: set `Producer` and
 `ModificationDate` yourself when you want them. Custom entries can be added to `Info.Dictionary`; for a document that
-had no information dictionary, set a property first so that the dictionary becomes part of the document.
+had no information dictionary, or held it directly in the trailer, set a property first so that the dictionary becomes
+an object of the document and an incremental update writes it.
 `PdfDate.Format` writes a date in the PDF format for use elsewhere, for example `D:20240131154500+01'00'`.
 
 A created document has no original file, so it can only be saved in full (see *Saving*).
@@ -589,7 +592,8 @@ new. `PdfSaveOptions` selects the form of the output:
   `true` by default. Streams that already have a filter are never re-encoded, and the document in memory is not
   changed.
 - `RemoveEncryption`: writes a decrypted copy of an encrypted document; `false` by default, and saving an encrypted
-  document is then refused.
+  document is then refused. The copy has no encryption at all: streams that named a crypt filter are written without
+  it.
 - `TrackedObjects`: values whose written positions the result reports (see *Incremental Updates*); empty by default.
 
 ```csharp

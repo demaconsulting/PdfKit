@@ -11,9 +11,10 @@ namespace DemaConsulting.PdfKit.Writing;
 ///     <para>
 ///         A full save writes only what the document needs: the objects reachable from the catalog and the
 ///         document information, renumbered densely from 1 in the order a breadth-first walk meets them, all
-///         with generation 0. Unreachable objects, free entries, and old revisions are left behind, so a full
-///         save also compacts and repairs a document. References to objects that are not written become
-///         <c>null</c>.
+///         with generation 0. An information dictionary held directly in the trailer is written as an object of
+///         its own, which the new trailer names. Unreachable objects, free entries, and old revisions are left
+///         behind, so a full save also compacts and repairs a document. References to objects that are not
+///         written become <c>null</c>.
 ///     </para>
 ///     <para>
 ///         The file has a header with the document version (raised to 1.5 for a cross-reference stream), the
@@ -24,8 +25,10 @@ namespace DemaConsulting.PdfKit.Writing;
 ///     </para>
 ///     <para>
 ///         Encrypted documents are refused unless the caller asks for a decrypted copy, so that protection is
-///         never removed by accident; writing encryption is not supported. The document's objects are never
-///         changed. The class is stateless; one call must not run concurrently with changes to the document.
+///         never removed by accident; writing encryption is not supported. A decrypted copy has no
+///         <c>/Encrypt</c>, so its streams are written without their <c>/Crypt</c> filters. The document's
+///         objects are never changed. The class is stateless; one call must not run concurrently with changes to
+///         the document.
 ///     </para>
 /// </remarks>
 internal static class DocumentWriter
@@ -68,10 +71,11 @@ internal static class DocumentWriter
                 "decrypted copy.");
         }
 
-        // Decide what is written and under which identities before writing anything
+        // Decide what is written and under which identities before writing anything; a decrypted copy has no
+        // /Encrypt, so its streams must not name crypt filters either
         var tracked = new HashSet<PdfObject>(options.TrackedObjects, ReferenceEqualityComparer.Instance);
         var plan = Plan(input, tracked);
-        var settings = new SerializerSettings(options.CompressStreams, plan.Remap, options.TrackedObjects);
+        var settings = new SerializerSettings(options.CompressStreams, plan.Remap, options.TrackedObjects, input.IsEncrypted);
         var useStream = options.CrossReferenceFormat == PdfCrossReferenceFormat.Stream;
 
         using var pdf = new PdfOutput(output);
@@ -87,10 +91,9 @@ internal static class DocumentWriter
         var entries = new List<(int Number, CrossReferenceEntry Entry)>();
         var offsets = new Dictionary<PdfObjectId, long>();
         var packed = new List<(PdfObjectId Id, PdfObject Value)>();
-        foreach (var (oldId, value) in plan.Objects)
+        foreach (var (newId, value) in plan.Objects)
         {
-            var newId = plan.Remap[oldId];
-            if (options.UseObjectStreams && plan.Packable.Contains(oldId))
+            if (options.UseObjectStreams && plan.Packable.Contains(newId))
             {
                 packed.Add((newId, value));
                 continue;
@@ -115,13 +118,15 @@ internal static class DocumentWriter
             }
         }
 
-        // Trailer from the digest of everything written so far, then the section and the end of the file
+        // Trailer from the digest of everything written so far, then the section and the end of the file; its
+        // references already hold the written identities, so it is written without the remap
         var xrefNumber = nextNumber;
         var size = useStream ? xrefNumber + 1 : xrefNumber;
         var trailer = TrailerBuilder.BuildFull(plan.Root, plan.Info, size, ReadExistingId(input), pdf.GetHash());
+        var trailerSerializer = new ObjectSerializer(pdf, settings with { Remap = null });
         var xrefOffset = useStream
-            ? CrossReferenceWriter.WriteStream(serializer, xrefNumber, entries, trailer, 0, options.CompressStreams, includeFreeListHead: true)
-            : CrossReferenceWriter.WriteTable(serializer, entries, trailer, includeFreeListHead: true);
+            ? CrossReferenceWriter.WriteStream(trailerSerializer, xrefNumber, entries, trailer, 0, options.CompressStreams, includeFreeListHead: true)
+            : CrossReferenceWriter.WriteTable(trailerSerializer, entries, trailer, includeFreeListHead: true);
         if (useStream)
         {
             offsets[new PdfObjectId(xrefNumber, 0)] = xrefOffset;
@@ -139,7 +144,9 @@ internal static class DocumentWriter
     /// <remarks>
     ///     The walk starts at <c>/Root</c>, then <c>/Info</c>, and follows every reference in an object's direct
     ///     value in serialization order, except a stream's <c>/Length</c>, which the serializer writes directly.
-    ///     An identity that holds no object is not written, so references to it become <c>null</c>.
+    ///     An identity that holds no object is not written, so references to it become <c>null</c>. An
+    ///     information dictionary held directly in the trailer is written as an object of its own, so that it is
+    ///     never lost.
     /// </remarks>
     /// <param name="input">The document state.</param>
     /// <param name="tracked">The tracked values, by reference identity.</param>
@@ -147,58 +154,86 @@ internal static class DocumentWriter
     /// <exception cref="PdfFormatException">Thrown when there is no catalog or a reachable object cannot be read.</exception>
     private static SavePlan Plan(FullSaveInput input, HashSet<PdfObject> tracked)
     {
-        // The catalog must be an indirect object; the information dictionary is optional
+        // The catalog must be an indirect object; the information dictionary is optional and may be direct
         if (input.Trailer.Get(PdfName.Root) is not PdfReference root)
         {
             throw new PdfFormatException("The document has no catalog reference in its trailer.");
         }
 
-        var info = input.Trailer.Get(PdfName.Info) as PdfReference;
+        var infoEntry = input.Trailer.Get(PdfName.Info);
 
-        // Breadth-first walk from the catalog and the information dictionary
+        // Breadth-first walk from the catalog and the information dictionary; a queued item is an in-memory
+        // identity, or the direct information dictionary, which has none
         var objects = new List<(PdfObjectId Id, PdfObject Value)>();
         var remap = new Dictionary<PdfObjectId, PdfObjectId>();
         var packable = new HashSet<PdfObjectId>();
         var seen = new HashSet<PdfObjectId>();
-        var queue = new Queue<PdfObjectId>();
+        var queue = new Queue<(PdfObjectId? Id, PdfDictionary? Direct)>();
         seen.Add(root.Id);
-        queue.Enqueue(root.Id);
-        if (info is not null && seen.Add(info.Id))
+        queue.Enqueue((root.Id, null));
+        switch (infoEntry)
         {
-            queue.Enqueue(info.Id);
+            case PdfReference reference when seen.Add(reference.Id):
+                queue.Enqueue((reference.Id, null));
+                break;
+
+            case PdfDictionary direct:
+                queue.Enqueue((null, direct));
+                break;
+
+            default:
+                break;
         }
 
-        while (queue.TryDequeue(out var id))
+        PdfObjectId? directInfoId = null;
+        while (queue.TryDequeue(out var item))
         {
             // A missing or free object is not written; references to it become null
-            var value = input.Resolver.GetObject(id);
+            var value = item.Id is { } oldId ? input.Resolver.GetObject(oldId) : item.Direct!;
             if (value is PdfNull)
             {
                 continue;
             }
 
-            objects.Add((id, value));
-            remap[id] = new PdfObjectId(objects.Count, 0);
+            var newId = new PdfObjectId(objects.Count + 1, 0);
+            objects.Add((newId, value));
+            if (item.Id is { } id)
+            {
+                remap[id] = newId;
+            }
+            else
+            {
+                directInfoId = newId;
+            }
 
             // Queue the references of the direct value, and note whether it may go into an object stream
             var references = CollectReferences(value, tracked, out var containsTracked);
             foreach (var reference in references.Where(seen.Add))
             {
-                queue.Enqueue(reference);
+                queue.Enqueue((reference, null));
             }
 
             if (value is not PdfStream && !containsTracked)
             {
-                packable.Add(id);
+                packable.Add(newId);
             }
         }
 
-        if (!remap.ContainsKey(root.Id))
+        if (!remap.TryGetValue(root.Id, out var writtenRoot))
         {
             throw new PdfFormatException("The document catalog does not exist.");
         }
 
-        return new SavePlan(objects, remap, packable, root, info is not null && remap.ContainsKey(info.Id) ? info : null);
+        // The trailer names the written identities
+        PdfObjectId? writtenInfo = infoEntry is PdfReference infoReference && remap.TryGetValue(infoReference.Id, out var written)
+            ? written
+            : directInfoId;
+        return new SavePlan(
+            objects,
+            remap,
+            packable,
+            new PdfReference(writtenRoot),
+            writtenInfo is { } infoId ? new PdfReference(infoId) : null);
     }
 
     /// <summary>
@@ -273,11 +308,11 @@ internal static class DocumentWriter
     /// <summary>
     ///     The objects a full save writes and the identities it writes them with.
     /// </summary>
-    /// <param name="Objects">The reachable objects in breadth-first order, by in-memory identity.</param>
-    /// <param name="Remap">The new identity of each reachable object.</param>
-    /// <param name="Packable">The objects that may be stored in an object stream.</param>
-    /// <param name="Root">The catalog reference, as held in memory.</param>
-    /// <param name="Info">The document information reference when it is written; otherwise null.</param>
+    /// <param name="Objects">The reachable objects in breadth-first order, by written identity.</param>
+    /// <param name="Remap">The new identity of each reachable in-memory object.</param>
+    /// <param name="Packable">The written identities of the objects that may be stored in an object stream.</param>
+    /// <param name="Root">The catalog reference, with its written identity.</param>
+    /// <param name="Info">The document information reference, with its written identity, when it is written; otherwise null.</param>
     private sealed record SavePlan(
         List<(PdfObjectId Id, PdfObject Value)> Objects,
         Dictionary<PdfObjectId, PdfObjectId> Remap,

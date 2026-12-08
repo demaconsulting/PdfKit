@@ -10,7 +10,7 @@ package PdfKitCore_ObjectSerializer {
     private import PdfKitCore_ObjectParser::*;
 
     part def ObjectSerializer {
-        doc /* Writes every PDF object type, indirect objects, and streams in PDF syntax to a positioned output that can hash what it writes, renumbering references, compressing streams on output, and recording the positions of tracked values. */
+        doc /* Writes every PDF object type, indirect objects, and streams in PDF syntax to a positioned output that can hash what it writes, renumbering references, compressing streams on output, leaving crypt filters out of decrypted copies, and recording the positions of tracked values. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

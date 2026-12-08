@@ -311,10 +311,12 @@ sections:
           - id: PdfKitCore-Document-EditDocumentInfo
             title: >-
               The Document subsystem shall set and remove the document information entries as text strings and PDF
-              dates, adding an information dictionary when the document has none.
+              dates, adding an information dictionary when the document has none and keeping the existing entries of
+              one held directly in the trailer.
             justification: |
               Created and edited documents must carry their own title, author, and dates; a document without an
-              information dictionary must be able to gain one.
+              information dictionary must be able to gain one, and an edit must never lose the information a file
+              already has, whichever way the file stores it.
             children:
               - PdfKitCore-PdfDocumentInfo-Update
               - PdfKitCore-PdfDocumentInfo-RemoveEntry
@@ -322,8 +324,10 @@ sections:
               - PdfKitCore-PdfDocumentInfo-DeferredAttach
               - PdfKitCore-PdfDate-Write
               - PdfKitCore-PdfDocument-AddInformation
+              - PdfKitCore-PdfDocument-PromoteInformation
             tests:
               - DocumentSubsystem_EditDocumentInfo_SetAndRemove_Saved
+              - DocumentSubsystem_EditDocumentInfo_DirectInfoDictionary_Saved
 
           - id: PdfKitCore-Document-SetVersion
             title: >-

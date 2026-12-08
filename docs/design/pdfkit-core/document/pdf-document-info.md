@@ -23,8 +23,9 @@ called. Invariant: each property equals what its entry reads as.
 
 **PdfDocumentInfo(dictionary, resolver, attach)**: for each text entry, resolves the value and, when it is a
 `PdfString`, decodes it with `PdfString.ToText` (UTF-16BE, UTF-8, or PDFDocEncoding); for each date, parses the
-decoded text with `PdfDate.TryParse`. `attach` is null when the dictionary belongs to the document, and otherwise adds
-it to the document.
+decoded text with `PdfDate.TryParse`. `attach` is null when the dictionary is already an object of the document, and
+otherwise adds it to the document as a new object named by the trailer: a new dictionary for a document without
+information, or a dictionary held directly in the trailer, whose entries are kept.
 
 **Text property setters**: call the attach action once if present, then remove the entry for null, or write
 `PdfString.FromText(value)` (PDFDocEncoding literal when every character is representable, otherwise UTF-16BE with a
@@ -49,4 +50,4 @@ thread-safe, like the document.
 #### Callers
 
 - **PdfDocument** — creates the instance on first access to `Info`, with an attach action when the document has no
-  information dictionary.
+  information dictionary or holds it directly in the trailer.

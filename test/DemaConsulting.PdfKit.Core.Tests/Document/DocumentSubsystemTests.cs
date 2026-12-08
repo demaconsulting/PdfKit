@@ -593,6 +593,40 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that document information held directly in the trailer survives a full save unedited, and that
+    ///     an edit of it is written by both a full and an incremental save together with the existing entries.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_EditDocumentInfo_DirectInfoDictionary_Saved()
+    {
+        // Arrange: a cross-reference stream file whose trailer holds the information directly
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .StreamXref(4, "/Root 1 0 R /Info << /Title (Direct) /Producer (Tool) >>")
+            .Build();
+        using var unedited = PdfDocument.Open(data);
+        using var edited = PdfDocument.Open(data);
+
+        // Act: save one unedited, and set the author of the other and save it both ways
+        using var copy = PdfDocument.Open(unedited.ToArray());
+        edited.Info.Author = "Me";
+        using var full = PdfDocument.Open(edited.ToArray());
+        using var updated = PdfDocument.Open(edited.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: the unedited copy keeps the information, as an object
+        Assert.Equal(("Direct", "Tool"), (copy.Info.Title, copy.Info.Producer));
+        Assert.IsType<PdfReference>(copy.Trailer[PdfName.Info]);
+
+        // Assert: both saves of the edit carry the existing entries and the author, the update as a new revision
+        Assert.Equal(("Direct", "Tool", "Me"), (full.Info.Title, full.Info.Producer, full.Info.Author));
+        Assert.Equal(("Direct", "Tool", "Me"), (updated.Info.Title, updated.Info.Producer, updated.Info.Author));
+        Assert.Equal(2, updated.Revisions.Count);
+        Assert.False(updated.IsRepaired);
+    }
+
+    /// <summary>
     ///     Proves that a version set on a created document is written in the header of a full save, and a raised
     ///     version of an opened document is carried by an incremental save.
     /// </summary>

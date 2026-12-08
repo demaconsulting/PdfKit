@@ -74,9 +74,11 @@ sections:
               - id: PdfKitCore-PdfDocumentInfo-DeferredAttach
                 title: >-
                   The PdfDocumentInfo unit shall request that its dictionary be added to the document once, before its
-                  first change, when the dictionary does not yet belong to the document, and never when only read.
+                  first change, when the dictionary is not yet an object of the document, and never when only read.
                 justification: |
-                  A document without information must gain a dictionary when information is set, while reading must
-                  leave the document unchanged.
+                  A document without information must gain a dictionary when information is set, and one held directly
+                  in the trailer must become an object so that saves carry the change, while reading must leave the
+                  document unchanged.
                 tests:
                   - PdfDocumentInfo_Setters_DetachedDictionary_AttachesOnFirstChange
+                  - PdfDocumentInfo_Setters_ExistingDetachedDictionary_AttachesWithExistingEntries

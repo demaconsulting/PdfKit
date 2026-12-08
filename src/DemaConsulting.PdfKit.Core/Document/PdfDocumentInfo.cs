@@ -19,8 +19,10 @@ namespace DemaConsulting.PdfKit;
 ///         <see cref="Dictionary"/> (text with <see cref="PdfString.FromText"/>, dates with
 ///         <see cref="PdfDate.Format"/>) and reads the property back from it, so the property always reports what
 ///         a save writes; setting <see langword="null"/> removes the entry. When the document had no information
-///         dictionary, the first change adds <see cref="Dictionary"/> to the document as a new object and names it
-///         in the trailer, so that merely reading the information never changes the document. Nothing is stamped
+///         dictionary, or held it directly in the trailer rather than as an object, the first change adds
+///         <see cref="Dictionary"/> to the document as a new object and names it in the trailer, so that an
+///         incremental save writes the change and merely reading the information never changes the document.
+///         Nothing is stamped
 ///         automatically (for example no producer or modification date). Like the document, an instance is not
 ///         thread-safe; <see cref="Dictionary"/> is the document's own mutable dictionary and gives access to
 ///         custom entries.
@@ -34,8 +36,8 @@ public sealed class PdfDocumentInfo
     private readonly IPdfObjectResolver _resolver;
 
     /// <summary>
-    ///     The action that adds the dictionary to the document on the first change; <see langword="null"/> once
-    ///     done or when the dictionary already belongs to the document.
+    ///     The action that adds the dictionary to the document as an object on the first change;
+    ///     <see langword="null"/> once done or when the dictionary already is an object of the document.
     /// </summary>
     private Action<PdfDictionary>? _attach;
 
@@ -46,9 +48,9 @@ public sealed class PdfDocumentInfo
     /// <param name="dictionary">The document information dictionary; must not be null (empty when absent).</param>
     /// <param name="resolver">The resolver for entries written as indirect references; must not be null.</param>
     /// <param name="attach">
-    ///     The action that adds <paramref name="dictionary"/> to the document and names it in the trailer, called
-    ///     once before the first change; <see langword="null"/> when the dictionary already belongs to the
-    ///     document.
+    ///     The action that adds <paramref name="dictionary"/> to the document as an object and names it in the
+    ///     trailer, called once before the first change; <see langword="null"/> when the dictionary already is an
+    ///     object of the document.
     /// </param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="dictionary"/> or <paramref name="resolver"/> is null.</exception>
     /// <exception cref="PdfFormatException">Thrown when loading an indirect entry fails.</exception>

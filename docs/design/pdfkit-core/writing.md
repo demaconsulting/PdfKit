@@ -75,7 +75,8 @@ The subsystem does not encrypt: writing encryption is out of scope.
   its newest section, its offset base, the newest trailer as held in memory, the previous size, and the changed
   objects. Both return a `PdfSaveResult`. The output stream must be writable, need not be seekable, and is left open.
 - *Constraints*: Options are validated before any byte is written (`ArgumentException`). Encrypted documents are
-  refused with `PdfUnsupportedFeatureException` (a full save allows a decrypted copy on request). A missing catalog or
+  refused with `PdfUnsupportedFeatureException` (a full save allows a decrypted copy on request, whose streams are
+  written without `/Crypt` filters). A missing catalog or
   an unreadable reachable object is reported as `PdfFormatException`; objects that cannot be written as
   `InvalidOperationException`.
 
@@ -104,11 +105,13 @@ validate the options and refuse encrypted documents before writing the first byt
 partial file behind.
 
 `DocumentWriter` first plans the save: a breadth-first walk from `/Root`, then `/Info`, follows every reference in
-serialization order (except a stream's `/Length`, which the serializer writes directly) and assigns new numbers
-1..N in the order objects are met. The plan becomes the serializer's remap, so every reference in the file follows
-the new numbering. The leading bytes are the header with the version (raised to 1.5 for a cross-reference stream)
-and a binary comment line. With object streams, every object that is not a stream and holds no tracked value is
-packed, 100 per stream, after the directly written objects; the cross-reference stream takes the next number.
+serialization order (except a stream's `/Length`, which the serializer writes directly) and assigns new numbers 1..N in
+the order objects are met. An `/Info` dictionary held directly in the trailer is written as an object of its own and the
+new trailer refers to it, so the information is never dropped with the old trailer. The plan becomes the serializer's
+remap, so every reference in the file follows the new numbering. The leading bytes are the header with the version
+(raised to 1.5 for a cross-reference stream) and a binary comment line. With object streams, every object that is not a
+stream and holds no tracked value is packed, 100 per stream, after the directly written objects; the cross-reference
+stream takes the next number.
 
 `IncrementalWriter` writes the original bytes unchanged, a line feed when the original does not end with a line
 break, the changed objects in ascending number order with their own identities, and a section of the same kind as the

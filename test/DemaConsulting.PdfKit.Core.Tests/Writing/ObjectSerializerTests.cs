@@ -252,6 +252,62 @@ public class ObjectSerializerTests
     }
 
     /// <summary>
+    ///     Proves that, when asked, streams are written without their crypt filters and the decode parameters at
+    ///     the same positions, leaving the other filters, their parameters, and the dictionaries in memory alone.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteIndirectObject_RemoveCryptFilters_DropsCryptFiltersAndAlignedParameters()
+    {
+        // Arrange: crypt filters alone, before Flate in an array with aligned parameters, with a single parameter
+        // dictionary, and as the whole array; plus a stream with no crypt filter
+        var crypt = new PdfName("Crypt");
+        var cryptParameters = new PdfDictionary { { PdfName.Type, new PdfName("CryptFilterDecodeParms") }, { "Name", new PdfName("StdCF") } };
+        var flateParameters = new PdfDictionary { { "Predictor", new PdfInteger(12) }, { "Columns", new PdfInteger(4) } };
+        var alone = new PdfStream(new PdfDictionary { { PdfName.Filter, crypt }, { PdfName.DecodeParms, cryptParameters } }, "data"u8.ToArray());
+        var aligned = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, new PdfArray { crypt, PdfName.FlateDecode } }, { PdfName.DecodeParms, new PdfArray { cryptParameters, flateParameters } } },
+            "data"u8.ToArray());
+        var cryptOnlyParameters = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, new PdfArray { crypt, PdfName.FlateDecode } }, { PdfName.DecodeParms, new PdfArray { cryptParameters, PdfNull.Instance } } },
+            "data"u8.ToArray());
+        var single = new PdfStream(new PdfDictionary { { PdfName.Filter, new PdfArray { crypt, PdfName.FlateDecode } }, { PdfName.DecodeParms, cryptParameters } }, "data"u8.ToArray());
+        var onlyCrypt = new PdfStream(new PdfDictionary { { PdfName.Filter, new PdfArray { crypt } } }, "data"u8.ToArray());
+        var untouched = new PdfStream(new PdfDictionary { { PdfName.Filter, PdfName.FlateDecode }, { PdfName.DecodeParms, flateParameters } }, "data"u8.ToArray());
+        var settings = new SerializerSettings(false, null, [], RemoveCryptFilters: true);
+
+        // Act: write each and parse it back, and write one without the setting
+        var results = new[] { alone, aligned, cryptOnlyParameters, single, onlyCrypt, untouched }
+            .Select(stream => ReadStream(Write(s => s.WriteIndirectObject(new PdfObjectId(1, 0), stream), settings)).Dictionary)
+            .ToList();
+        var kept = ReadStream(Write(s => s.WriteIndirectObject(new PdfObjectId(1, 0), aligned))).Dictionary;
+
+        // Assert: a lone crypt filter goes with its parameters
+        Assert.False(results[0].ContainsKey(PdfName.Filter));
+        Assert.False(results[0].ContainsKey(PdfName.DecodeParms));
+
+        // Assert: in an array, the parameters stay aligned with the remaining filters
+        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(results[1][PdfName.Filter]));
+        var remaining = Assert.Single(Assert.IsType<PdfArray>(results[1][PdfName.DecodeParms]));
+        Assert.Equal(12L, Assert.IsType<PdfDictionary>(remaining).Get<PdfInteger>("Predictor")!.Value);
+
+        // Assert: parameters left with only nulls, and a single dictionary of the crypt filter, are dropped
+        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(results[2][PdfName.Filter]));
+        Assert.False(results[2].ContainsKey(PdfName.DecodeParms));
+        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(results[3][PdfName.Filter]));
+        Assert.False(results[3].ContainsKey(PdfName.DecodeParms));
+
+        // Assert: an array of only the crypt filter is dropped; other filters are untouched
+        Assert.False(results[4].ContainsKey(PdfName.Filter));
+        Assert.Equal(PdfName.FlateDecode, results[5][PdfName.Filter]);
+        Assert.IsType<PdfDictionary>(results[5][PdfName.DecodeParms]);
+
+        // Assert: without the setting the crypt filter is written, and the dictionaries in memory are unchanged
+        Assert.Equal([crypt, PdfName.FlateDecode], Assert.IsType<PdfArray>(kept[PdfName.Filter]));
+        Assert.Equal(2, ((PdfArray)aligned.Dictionary[PdfName.DecodeParms]).Count);
+        Assert.Equal(crypt, alone.Dictionary[PdfName.Filter]);
+    }
+
+    /// <summary>
     ///     Proves that objects that cannot be read back are refused: a container that contains itself, nesting
     ///     beyond the parser limit, a direct stream, and a name with a NUL byte.
     /// </summary>

@@ -731,6 +731,43 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that an information dictionary held directly in the trailer is read without changing the
+    ///     document, and on the first change becomes a new object named by the trailer, so that both a full and an
+    ///     incremental save keep the existing entries and the change.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Info_DirectDictionary_PromotedOnFirstChange()
+    {
+        // Arrange: a file whose trailer holds the information directly; read it before changing it
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .ClassicXref("/Root 1 0 R /Info << /Title (Direct) >>")
+            .Build();
+        using var document = PdfDocument.Open(data);
+        var title = document.Info.Title;
+        var unchanged = document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+
+        // Act: add an author, then save in full and incrementally
+        document.Info.Author = "Me";
+        using var full = PdfDocument.Open(document.ToArray());
+        using var incremental = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: reading wrote no update; the change made /Info a reference to the same dictionary
+        Assert.Equal("Direct", title);
+        Assert.Equal(data, unchanged);
+        var reference = Assert.IsType<PdfReference>(document.Trailer[PdfName.Info]);
+        Assert.Same(document.Info.Dictionary, document.GetObject(reference.Id));
+
+        // Assert: both saves keep the title and add the author; the update is a new revision
+        Assert.Equal(("Direct", "Me"), (full.Info.Title, full.Info.Author));
+        Assert.Equal(("Direct", "Me"), (incremental.Info.Title, incremental.Info.Author));
+        Assert.Equal(2, incremental.Revisions.Count);
+        Assert.IsType<PdfReference>(incremental.Trailer[PdfName.Info]);
+    }
+
+    /// <summary>
     ///     Proves that pages can be added, inserted, moved, and removed, that the returned pages accept content,
     ///     and that the saved document has the edited page list.
     /// </summary>

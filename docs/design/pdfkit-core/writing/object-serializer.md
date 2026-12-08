@@ -19,7 +19,9 @@ Source files: `src/DemaConsulting.PdfKit.Core/Writing/ObjectSerializer.cs` (with
 - **Remap**: `IReadOnlyDictionary<PdfObjectId, PdfObjectId>?` — written identity of each in-memory object;
   `null` writes references unchanged.
 - **TrackedObjects**: `IReadOnlyCollection<PdfObject>` — values whose positions are recorded, by reference identity.
-- **Plain** (static): no compression, no remap, nothing tracked.
+- **RemoveCryptFilters**: `bool`, default `false` — whether streams are written without their `/Crypt` filters, for
+  a decrypted copy, which has no `/Encrypt`.
+- **Plain** (static): no compression, no remap, nothing tracked, crypt filters kept.
 
 **ObjectSerializer** (one instance per save, not thread-safe):
 
@@ -68,10 +70,22 @@ any other target as `null`; without a remap the identity is written unchanged.
 `WriteStream`), a line feed, and `endobj` with a line feed; returns the header offset. The identity is written as
 given (it is already the written identity).
 
-**WriteStream(PdfStream stream)** (private): when `ShouldCompress` (compression on, no `/Filter`, no `/DecodeParms`,
-and not `/Type /Metadata`) the data is encoded with `FlateFilter.Encode` and `/Filter /FlateDecode` is appended. The
-dictionary is written with `/Length` replaced in place (or appended) by a direct integer equal to the data written;
-these overrides exist only in the output. Then `stream`, a line feed, the data, a line feed, and `endstream`.
+**WriteStream(PdfStream stream)** (private): when `RemoveCryptFilters` is set, `TryRemoveCryptFilters` computes the
+`/Filter` and `/DecodeParms` to write without the crypt filters, and an override omits or replaces each entry. Then,
+when `ShouldCompress` (compression on, no `/Filter` and no `/DecodeParms` as written, and not `/Type /Metadata`) the
+data is encoded with `FlateFilter.Encode` and `/Filter /FlateDecode` is written. The dictionary is written with
+`/Length` replaced in place (or appended) by a direct integer equal to the data written; these overrides exist only
+in the output, and an override without a value omits its entry. Then `stream`, a line feed, the data, a line feed,
+and `endstream`.
+
+**TryRemoveCryptFilters(filter, parameters, out newFilter, out newParameters)** (private, static, pure): a `/Filter`
+that is the name `/Crypt` is dropped with its `/DecodeParms`. A filter array loses every `/Crypt` element and a
+parameter array loses the elements at the same positions (ISO 32000-2 §7.4.10 matches them by position); a single
+parameter dictionary belongs to the first filter and is dropped when that filter is `/Crypt`. A filter array that
+becomes empty, and a parameter array that becomes empty or holds only nulls, are omitted. Values given as indirect
+references are not followed, because the serializer has no resolver, and are written as they are. Returns
+`false`, with the inputs unchanged, when there is no crypt filter. The stream's data is already decrypted by the
+reader, which keeps `/Crypt` in `/Filter` and passes it through when decoding.
 
 **ToBytes(PdfObject value, SerializerSettings settings)** (static): serializes a direct value into a new array through
 a temporary output, with tracking disabled (bytes inside a compressed object stream cannot be patched).

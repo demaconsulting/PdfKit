@@ -35,7 +35,8 @@ afterwards; otherwise N/A - standard test environment.
   the same pages, geometry, and content.
 - Incremental saves keep the original bytes and append a section of the original's kind in its offset convention,
   rewrite compressed objects as plain objects, and write only edited objects; the documented refusals apply.
-- Added and replaced objects, information, and versions are written by the saves.
+- Added and replaced objects, information, and versions are written by the saves, including edits of information
+  held directly in the trailer.
 - Pages inserted, moved out of their subtree, and removed keep their effective attributes after saving, with correct
   counts and no empty nodes; page geometry and content edits are saved; pages imported in separate calls share one
   copy of their common font, links to pages that were not imported are removed, and only the needed objects are
@@ -135,6 +136,11 @@ tested by `DocumentSubsystem_ChangeTracking_NestedEdit_OnlyEditedObjectWritten`.
 added to a fixture without information and saved incrementally; an author is set and a subject set and removed on a
 created document saved in full; all read back as set. This scenario is tested by
 `DocumentSubsystem_EditDocumentInfo_SetAndRemove_Saved`.
+
+**DocumentSubsystem_EditDocumentInfo_DirectInfoDictionary_Saved** (boundary): a cross-reference stream file whose
+trailer holds the title and producer directly keeps both in an unedited full save, as an object; after setting the
+author, a full save and an incremental save (a second revision, not repaired) both read back with all three entries.
+This scenario is tested by `DocumentSubsystem_EditDocumentInfo_DirectInfoDictionary_Saved`.
 
 **DocumentSubsystem_SetVersion_CreatedAndOpened_SavedVersion**: version 1.5 is the header of a saved created
 document; version 2.0 set on a 1.7 fixture is the effective version of its incremental update, whose header stays

@@ -83,10 +83,13 @@ indexes. It then gets or creates the mapping for the source, calls `ObjectImport
 pages, inserts the copies with `PageEditor.InsertAt`, rebuilds the page list, and returns the new pages.
 **ImportPages(source, indexes)** inserts at the end and **AppendDocument(source)** imports every source page in order.
 
-**Info**: on first access, resolves the trailer's `/Info`. An existing dictionary is passed to `PdfDocumentInfo`
-as is; otherwise a new empty dictionary is passed with an attach action that adds it with `AddObject` and sets the
-trailer's `/Info` to the reference, which `PdfDocumentInfo` calls before its first change. Reading therefore never
-changes the document.
+**Info**: on first access, resolves the trailer's `/Info`. A dictionary that is an object of the document (the
+entry is a reference) is passed to `PdfDocumentInfo` as is. Otherwise the dictionary is passed with an attach action,
+`AttachInformation`, that adds it with `AddObject` and sets the trailer's `/Info` to the reference, which
+`PdfDocumentInfo` calls before its first change: a new empty dictionary when there is none, or the dictionary held
+directly in the trailer, with its entries. Promoting a direct dictionary is needed because an incremental save
+writes only objects, so an edit of a direct dictionary would otherwise be lost. Reading therefore never changes the
+document.
 
 **Version (set)**: accepts 1.0 to 1.7 and 2.0 with major and minor parts only. For a created document it also sets
 the header version. For an opened document, a version later than the header version is written to the catalog's

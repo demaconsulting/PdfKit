@@ -19,7 +19,8 @@ N/A - standard test environment.
 - Missing entries, entries of the wrong type, invalid dates, and dangling references read as null.
 - Null arguments are refused.
 - Setting properties writes text strings and PDF dates that read back as set (dates to the whole second); null
-  removes entries; non-Latin text is written as UTF-16; a detached dictionary is attached once, on the first change.
+  removes entries; non-Latin text is written as UTF-16; a detached dictionary, empty or with entries, is attached
+  once, on the first change, with its entries kept.
 
 #### Test Scenarios
 
@@ -53,3 +54,8 @@ PDFDocEncoding and a Greek author as UTF-16 with a byte order mark. This scenari
 **PdfDocumentInfo_Setters_DetachedDictionary_AttachesOnFirstChange**: reading does not attach the dictionary; two
 changes attach it exactly once. This scenario is tested by
 `PdfDocumentInfo_Setters_DetachedDictionary_AttachesOnFirstChange`.
+
+**PdfDocumentInfo_Setters_ExistingDetachedDictionary_AttachesWithExistingEntries** (boundary): a detached dictionary
+with a title, as held directly in a trailer, reads its title without attaching; setting the author attaches the same
+dictionary once, holding both entries. This scenario is tested by
+`PdfDocumentInfo_Setters_ExistingDetachedDictionary_AttachesWithExistingEntries`.

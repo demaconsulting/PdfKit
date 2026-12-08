@@ -232,6 +232,31 @@ public class PdfDocumentInfoTests
     }
 
     /// <summary>
+    ///     Proves that an existing information dictionary that is not yet an object of the document (held directly
+    ///     in the trailer) is attached once, on the first change, as the same dictionary with its existing entries.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Setters_ExistingDetachedDictionary_AttachesWithExistingEntries()
+    {
+        // Arrange: a dictionary with a title and an attach action that records its calls
+        var dictionary = new PdfDictionary { [PdfName.Title] = Text("Direct") };
+        var attached = new List<PdfDictionary>();
+        var info = new PdfDocumentInfo(dictionary, new TestObjectResolver(), attached.Add);
+        var titleBeforeChange = info.Title;
+        var callsAfterReading = attached.Count;
+
+        // Act: add an author
+        info.Author = "Me";
+
+        // Assert: read without attaching, then attached once as the same dictionary holding both entries
+        Assert.Equal("Direct", titleBeforeChange);
+        Assert.Equal(0, callsAfterReading);
+        Assert.Same(dictionary, Assert.Single(attached));
+        Assert.Equal("Direct", info.Title);
+        Assert.Equal("Me", dictionary.Get<PdfString>(PdfName.Author)!.ToText());
+    }
+
+    /// <summary>
     ///     Creates a literal string from text.
     /// </summary>
     /// <param name="text">The ASCII text.</param>

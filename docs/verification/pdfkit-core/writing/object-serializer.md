@@ -19,6 +19,8 @@ N/A - standard test environment.
 - Reals never use an exponent and always contain a decimal point.
 - Streams carry a direct, exact `/Length`, and only eligible streams are compressed on output, without changing the
   objects in memory.
+- When asked, crypt filters are left out with the decode parameters at their positions, the other filters and
+  parameters are kept aligned, and the objects in memory are unchanged.
 - Unwritable objects are refused with `InvalidOperationException`.
 - Positions, tracked placeholders, and the digest cover exactly the expected bytes.
 
@@ -74,6 +76,14 @@ unfiltered stream gains `/Filter /FlateDecode`, while an already filtered stream
 with decode parameters are written unchanged; every stream decodes to the content and the in-memory stream is
 unchanged. This scenario is tested by
 `ObjectSerializer_WriteIndirectObject_CompressStreams_CompressesOnlyEligibleStreams`.
+
+**ObjectSerializer_WriteIndirectObject_RemoveCryptFilters_DropsCryptFiltersAndAlignedParameters** (boundary): with
+crypt-filter removal on, a lone `/Crypt` filter is dropped with its parameters; `[/Crypt /FlateDecode]` with
+`[<<crypt>> <<Predictor 12>>]` becomes `[/FlateDecode]` with `[<<Predictor 12>>]`; parameters left holding only null,
+and a single parameter dictionary of a leading crypt filter, are dropped; `[/Crypt]` alone is dropped; a stream
+without a crypt filter is unchanged. Without the setting the crypt filter is written, and the dictionaries in memory
+never change. This scenario is tested by
+`ObjectSerializer_WriteIndirectObject_RemoveCryptFilters_DropsCryptFiltersAndAlignedParameters`.
 
 **ObjectSerializer_WriteValue_UnwritableObjects_ThrowsInvalidOperationException** (error path): a self-containing
 array, 65 nested arrays, a stream nested as a direct value, and a name with a NUL byte are refused. This scenario is

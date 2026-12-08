@@ -31,6 +31,16 @@ sections:
                 tests:
                   - DocumentWriter_Write_UnreachableObjects_AreOmitted
 
+              - id: PdfKitCore-DocumentWriter-DirectInfo
+                title: >-
+                  The DocumentWriter unit shall write a document information dictionary held directly in the trailer
+                  as an indirect object of its own, named by the trailer it writes, with all its entries.
+                justification: |
+                  Some files hold the information dictionary directly in the trailer; a full save rebuilds the trailer,
+                  so the dictionary must be carried into the new file instead of being dropped with the old trailer.
+                tests:
+                  - DocumentWriter_Write_DirectInfo_WritesInformationObject
+
               - id: PdfKitCore-DocumentWriter-Renumber
                 title: >-
                   The DocumentWriter unit shall number the written objects densely from 1 with generation 0, report
@@ -80,6 +90,15 @@ sections:
                   that must be the caller's explicit choice.
                 tests:
                   - DocumentWriter_Write_EncryptedInput_RequiresRemoveEncryption
+
+              - id: PdfKitCore-DocumentWriter-DecryptedStreams
+                title: >-
+                  The DocumentWriter unit shall write the streams of a decrypted copy without crypt filters.
+                justification: |
+                  A decrypted copy has no encryption dictionary, so a stream that still named a crypt filter such as
+                  /StdCF would refer to encryption the file does not have, and readers may reject it.
+                tests:
+                  - DocumentWriter_Write_DecryptedCopy_RemovesCryptFilters
 
               - id: PdfKitCore-DocumentWriter-Deterministic
                 title: >-

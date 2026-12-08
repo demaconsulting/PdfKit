@@ -15,8 +15,8 @@ namespace DemaConsulting.PdfKit.Writing;
 ///     loaded file); returns <see cref="PdfNull.Instance"/> for an identity that holds no object.
 /// </param>
 /// <param name="Trailer">
-///     The in-memory trailer: <c>/Root</c> (required, a reference to the catalog), <c>/Info</c> (optional), and
-///     <c>/ID</c> (optional, whose permanent part is kept).
+///     The in-memory trailer: <c>/Root</c> (required, a reference to the catalog), <c>/Info</c> (optional, a
+///     reference or a direct dictionary), and <c>/ID</c> (optional, whose permanent part is kept).
 /// </param>
 /// <param name="Version">The PDF version to write in the header, for example 1.7.</param>
 /// <param name="IsEncrypted">Whether the source document is encrypted (its objects are held decrypted).</param>
