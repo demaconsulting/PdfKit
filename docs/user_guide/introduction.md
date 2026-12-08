@@ -3,7 +3,7 @@
 The following diagram shows how an application uses the `DemaConsulting.PdfKit.Core` library and how a user or CI
 pipeline runs the `pdfkit` tool. Capabilities drawn dashed are planned and not yet available.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), builds page content (shapes, text in the standard fonts, images, forms, and transparency), and is built on the .NET Base Class Library; TrueType fonts, text extraction, tagged PDF, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), builds page content (shapes, text in the standard and embedded TrueType and OpenType fonts, glyph runs, images, forms, and transparency), and is built on the .NET Base Class Library; text extraction, tagged PDF, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
 
 ## Purpose
 
@@ -24,13 +24,15 @@ Today the packages provide:
     imports pages from other documents, edits any object, and saves the result as a complete new file or as an
     incremental update appended to the original file.
   - **Content**: it draws page and form XObject content with a checked, fluent builder: shapes, colors, line styles,
-    transformations, clipping, text in the 14 standard fonts with text measurement and kerning, JPEG, PNG, and raw
-    pixel images, reusable form XObjects, opacity, blend modes, transparency groups, and marked content.
+    transformations, clipping, text in the 14 standard fonts and in embedded TrueType and OpenType fonts (subset to the
+    glyphs used) with text measurement and kerning, shaped glyph runs, JPEG, PNG, and raw pixel images, reusable form
+    XObjects, opacity, blend modes, transparency groups, and marked content.
 - `DemaConsulting.PdfKit.Tool`: the `pdfkit` command with the standard options, built-in help, and self-validation.
 
-TrueType font embedding, text extraction, tagged PDF and layout, digital signing, and the PDF commands of the tool are
-planned and are not available yet. Until layout arrives, the application decides where text goes: the library
-measures text, and the application breaks it into lines (see *Text and Fonts*).
+Text extraction, tagged PDF and layout, digital signing, and the PDF commands of the tool are planned and are not
+available yet. PdfKit does not shape text: it embeds fonts and draws the glyphs it is given, and scripts that need
+shaping are shaped by the application (see *Embedded Fonts*). Until layout arrives, the application decides where text
+goes: the library measures text, and the application breaks it into lines (see *Text and Fonts*).
 
 ## Scope
 
@@ -39,8 +41,8 @@ This user guide covers:
 - Installation of the library and the tool
 - Reading PDF documents with the library
 - Creating, editing, merging, and saving PDF documents with the library, including incremental updates
-- Drawing page content with the library: shapes, text and fonts, images, form XObjects, transparency, and marked
-  content
+- Drawing page content with the library: shapes, text and fonts, embedded TrueType and OpenType fonts and glyph runs,
+  images, form XObjects, transparency, and marked content
 - The API reference of the library
 - The `pdfkit` command, its built-in `pdfkit help` command, and its options
 - Practical examples for various scenarios
@@ -782,7 +784,7 @@ thousandths of the font size, and a positive one moves the next glyph to the lef
 ### Characters a Font Cannot Encode
 
 A font encodes only the characters its encoding covers; text beyond the WinAnsi character set, such as Greek in
-Helvetica or Chinese in any standard font, needs an embedded TrueType font, which is planned. By default a character
+Helvetica or Chinese in any standard font, needs an embedded font (see *Embedded Fonts*). By default a character
 the font cannot encode is replaced by a question mark (a space in ZapfDingbats, which has no question mark), and
 `MeasureWidth` measures it the same way. `CanEncode` checks a text first, and `Encode` returns the character codes:
 
@@ -795,6 +797,226 @@ var codes = font.Encode("R = 10 kΩ");               // the codes of "R = 10 k?"
 
 To be told instead, set the builder's `UnmappableCharacters` to `PdfUnmappableCharacterHandling.Throw`: showing such a
 text then throws `ArgumentException`, naming the character and its position, and writes nothing.
+
+## Embedded Fonts
+
+`PdfEmbeddedFont` draws text in a TrueType or OpenType font that the application supplies, so documents can use any
+typeface and any script the font covers. The font is embedded in the documents that show text with it: a subset
+holding only the glyphs shown for fonts with TrueType outlines, or the whole font otherwise. PdfKit ships no fonts;
+the application loads the font files it is licensed to embed.
+
+### Loading Fonts
+
+`PdfEmbeddedFont.Load` reads a `.ttf`, `.otf`, `.ttc`, or `.otc` font from a path, a `Stream` (read to its end and
+left open), a `byte[]`, or a `ReadOnlySpan<byte>`; the data is copied, so the caller's buffer can be reused. For a
+collection, `GetFaceCount` tells how many faces it holds and the `faceIndex` argument selects one:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+var openSans = PdfEmbeddedFont.Load("OpenSans-Regular.ttf");
+Console.WriteLine($"{openSans.BaseFontName}, {openSans.OutlineFormat}, {openSans.GlyphCount} glyphs, " +
+    $"{openSans.UnitsPerEm} units per em, weight {openSans.Weight}, subset: {openSans.IsSubsettable}");
+// OpenSans-Regular, TrueType, 1140 glyphs, 2048 units per em, weight 400, subset: True
+
+var collection = File.ReadAllBytes("fonts.ttc");
+for (var face = 0; face < PdfEmbeddedFont.GetFaceCount(collection); face++)
+{
+    Console.WriteLine(PdfEmbeddedFont.Load(collection, face).BaseFontName);
+}
+```
+
+The font is checked completely when it is loaded, so drawing and saving never fail because of it. Malformed data
+throws `PdfFormatException`; formats PdfKit cannot embed (CFF2 outlines, CID-keyed CFF fonts, fonts without
+outlines such as bitmap-only or color-bitmap fonts, and WOFF or WOFF2 files, which must be decompressed first) throw
+`PdfUnsupportedFeatureException`; and fonts whose license forbids embedding throw `PdfFontLicenseException` (see
+*Font Licensing*). A loaded font is immutable and thread-safe, and can be used in any number of documents.
+
+`Metrics` reports the font-wide values in 1/1000 of the font size, as for the standard fonts: the ascent and descent
+come from the `OS/2` typographic values when the font asks for them (`USE_TYPO_METRICS`), and from the `hhea` table
+otherwise. `BaseFontName` is the PostScript name, `OutlineFormat` is `TrueType` or `Cff`, `Weight` is the
+`usWeightClass` (400 when absent), and `IsSubsettable` tells whether documents embed a subset.
+
+### Drawing and Measuring Text
+
+An embedded font is used like a standard font: `SetFont` selects it, and `ShowText`, `MeasureWidth`,
+`GetLineHeight`, `CanEncode`, and `Encode` work as described in *Text and Fonts*. Each character is mapped to one
+glyph through the font's Unicode character map (`cmap`), including characters beyond the Basic Multilingual Plane such
+as emoji, and each glyph is written as a two-byte glyph ID:
+
+```csharp
+var font = PdfEmbeddedFont.Load("OpenSans-Regular.ttf");
+const string greeting = "R = 4.7 kΩ ± 5 %, π ≈ 3.14159";
+Console.WriteLine(font.CanEncode(greeting));              // True
+Console.WriteLine(font.MeasureWidth(greeting, 14));       // the width in points
+
+page.BeginContent()
+    .BeginText()
+    .SetFont(font, 14)
+    .MoveText(72, 720)
+    .ShowText(greeting)
+    .EndText()
+    .Finish();
+```
+
+- **Widths.** Glyph widths are the font's advances converted to 1/1000 of the font size and rounded to whole units,
+  the values the saved font states, so `MeasureWidth` matches what readers draw. `TryGetGlyphId(codePoint, out
+  glyphId)` and `GetAdvanceWidth(glyphId)` give the glyph of a character and its width.
+- **Kerning.** `ShowText(text, kerning: true)` and `MeasureWidth(text, size, kerning: true)` apply the pairs of the
+  font's `kern` table. Many modern fonts (Open Sans among them) keep their kerning only in the `GPOS` table, which
+  PdfKit does not apply; for them, kerning changes nothing unless the text is shaped and drawn as a glyph run.
+- **Extraction.** Readers extract shown text through the font's ToUnicode map, which holds one text per glyph: the
+  first text shown with that glyph in the document. When that map would not give a shown text back (two characters
+  that share a glyph, such as the space and the no-break space in many fonts; a glyph an earlier glyph run mapped to
+  other text; or a `.notdef` substitute), PdfKit wraps the operator in a `/Span` marked-content sequence with the shown
+  text as its `/ActualText`. Readers that support replacement text extract exactly what was shown; readers that ignore
+  it get each glyph's first text, or nothing for `.notdef`. Text in the standard fonts never needs the span.
+- **Missing characters.** A character the font lacks is drawn as `.notdef` (glyph 0, often an empty box), or rejected
+  when `UnmappableCharacters` is `Throw`. A substituted character stays extractable through the `/ActualText` of the
+  span around its text (a lone surrogate appears there as U+FFFD).
+- **Word spacing.** `SetWordSpacing` (`Tw`) applies only to one-byte codes, so it has no effect on embedded fonts;
+  space words with `ShowText(params PdfTextItem[])` adjustments or `SetCharacterSpacing` instead. Adjustments add no
+  text to a replacement-text span, so keep the space character in a text item when an adjustment widens a word gap.
+- **No shaping.** Text is mapped one character to one glyph, with no ligatures, contextual forms, mark positioning,
+  or reordering. Latin, Greek, Cyrillic, and similar scripts draw correctly this way; Arabic, Hebrew, Indic and other
+  complex scripts, and typographic ligatures, need a shaping engine and *Glyph Runs*.
+
+### Subsetting and Saving
+
+The first `SetFont` with a font in a document adds a composite font to the document (`Type0` with `Identity-H`
+encoding and a `CIDFontType2` or `CIDFontType0` descendant), shared by every page and form of that document. The
+font's program, its widths (`/W`), and its ToUnicode map, which maps each glyph back to its text so that the text can be
+searched and copied, are written when the document is saved, by `Save`, `ToArray`, complete and incremental saves
+alike:
+
+- Fonts with TrueType outlines are embedded as a subset holding the glyphs the document shows, the glyphs they are
+  built from, and `.notdef`, under a tagged name such as `ABCDEF+OpenSans-Regular`. Glyph IDs are kept, so content
+  written before saving stays valid.
+- Fonts with CFF outlines (`.otf` files with `OutlineFormat` `Cff`), and fonts whose license forbids subsetting, are
+  embedded whole. PdfKit does not subset CFF outlines, so such fonts can add hundreds of kilobytes to a document.
+- A face of a collection is embedded as a standalone font.
+- Saving again after more text was drawn writes a new, larger subset with a new tag in the same objects.
+- `ImportPages` and `AppendDocument` complete the source document's fonts before copying them; text drawn in the
+  source after its pages were imported does not reach the copies already made.
+- Fonts already embedded in an opened document cannot be used to draw new text; load the font file instead.
+
+The document version is not raised automatically. A created document is version 1.7, which covers embedded fonts, but
+for an opened older document raise it yourself: composite TrueType fonts need PDF 1.3 and embedded OpenType (CFF)
+font programs PDF 1.6:
+
+```csharp
+var needed = font.OutlineFormat == PdfFontOutlineFormat.Cff ? new Version(1, 6) : new Version(1, 3);
+if (document.Version < needed)
+{
+    document.Version = needed;
+}
+```
+
+### Glyph Runs
+
+Applications that shape text with a shaping engine draw its output with `ShowGlyphs` and a `PdfGlyphRun`: the glyph
+IDs the engine chose, optionally with an advance and an offset for each glyph, and the Unicode text each cluster of
+glyphs stands for. PdfKit draws exactly these glyphs at exactly these positions and saves the text for extraction;
+it never substitutes or moves glyphs itself. The font in effect must be a `PdfEmbeddedFont`.
+
+- **Units.** Advances and offsets are in 1/1000 of the font size, like font metrics and `PdfTextItem` adjustments.
+  Shaping engines report font units: multiply them by `1000.0 / font.UnitsPerEm`.
+- **Advances.** Without advances, each glyph advances by its width in the font. With them, the next glyph starts at
+  the sum of the previous advances, and the text position after the run is the sum of all advances, so text shown next
+  follows the run.
+- **Offsets.** A `PdfGlyphOffset(X, Y)` moves one glyph without moving the glyphs after it: positive `X` to the
+  right and positive `Y` up, for example to place a mark over its base letter.
+- **Clusters.** `clusters[i]` is the index in `text` (in UTF-16 code units, as most engines report with UTF-16 input)
+  where the characters of glyph `i`'s cluster start. One character may become one glyph, several characters one glyph
+  (a ligature), one character several glyphs, or several characters several glyphs; a cluster's text runs to the next
+  greater cluster start. Clusters increase for left-to-right runs and decrease for right-to-left runs given in visual
+  order, and must start at index 0 of the text. Without clusters, the text must have one character (Unicode scalar
+  value) per glyph; without text, the glyphs carry no text and cannot be extracted. The text must be valid UTF-16:
+  a text with an unpaired surrogate is refused with an `ArgumentException`.
+
+```csharp
+// "shaped" is the output of the application's shaping engine for text in this font, in font units
+var scale = 1000.0 / font.UnitsPerEm;
+var run = new PdfGlyphRun(
+    glyphIds: shaped.Select(glyph => glyph.GlyphId).ToArray(),
+    text: text,
+    clusters: shaped.Select(glyph => glyph.Cluster).ToArray(),
+    advances: shaped.Select(glyph => glyph.XAdvance * scale).ToArray(),
+    offsets: shaped.Select(glyph => new PdfGlyphOffset(glyph.XOffset * scale, glyph.YOffset * scale)).ToArray());
+
+page.BeginContent()
+    .BeginText()
+    .SetFont(font, 12)
+    .MoveText(72, 700)
+    .ShowGlyphs(run)
+    .EndText()
+    .Finish();
+```
+
+Without an engine, a run can also be built by hand. This draws "office Å" with the "fi" ligature of Open Sans and a
+combining ring (U+030A) placed over the A, and the text maps back to "office A" followed by the combining ring:
+
+```csharp
+var font = PdfEmbeddedFont.Load("OpenSans-Regular.ttf");
+int Glyph(int codePoint) => font.TryGetGlyphId(codePoint, out var id) ? id : 0;
+
+var run = new PdfGlyphRun(
+    [Glyph('o'), Glyph('f'), Glyph(0xFB01), Glyph('c'), Glyph('e'), Glyph(' '), Glyph('A'), Glyph(0x030A)],
+    "office A\u030A",
+    clusters: [0, 1, 2, 4, 5, 6, 7, 7],                  // "fi" is one cluster; A and the ring are another
+    offsets: [default, default, default, default, default, default, default,
+        new PdfGlyphOffset(-316, 180)]);                  // the ring (advance 0) moved back over the A and up
+```
+
+The run is written as its glyph IDs with `TJ` adjustments wherever a glyph's position differs from where the
+previous glyph's width leaves it. Glyphs with a vertical offset are drawn at a text rise (`Ts`) raised by the offset,
+and the rise in effect is restored after the run. Some notes:
+
+- **Extraction.** Each cluster's text is saved in the ToUnicode map with the first glyph of the cluster. The map has
+  one text per glyph ID, and the first text saved for a glyph in a document wins, so a glyph used for different texts
+  (for example the same ligature glyph for "fi" in two spellings) maps back to the first. The other glyphs of a
+  cluster have no text of their own, so the ToUnicode map maps them to no text, and readers extract nothing for them
+  instead of a stray character. A run whose text the map would not give back is also wrapped in a `/Span` with the
+  run's text as `/ActualText`, which readers that support replacement text (MuPDF, for example) extract instead of
+  the glyphs. Such runs include runs with glyphs without text, right-to-left runs given in visual order (the map reads
+  them backwards), and runs with a glyph that an earlier run mapped to another text. Both MuPDF and pypdf extract the
+  characters of runs with glyphs without text exactly. Readers that ignore `/ActualText` extract the other wrapped
+  runs from the map, so they get a visual-order run in the order shown and a reused glyph with its first text. Readers
+  that guess word spaces from position adjustments (pypdf adds a space for any `TJ` adjustment of about a space width
+  or more) may add a space after a glyph moved by a large offset.
+- **Character spacing.** Readers add the character spacing (`SetCharacterSpacing`) after every glyph, which shifts
+  the run; keep it at 0 while drawing glyph runs. Horizontal scaling scales the whole run evenly.
+- **Text rise in forms.** The builder tracks the text rise set with `SetTextRise` and restored by `RestoreState`. In
+  a form XObject the rise in effect where the form is drawn is unknown and taken as 0, so a form drawn at a non-zero
+  rise shows its runs offset by that rise.
+- **Horizontal text only.** Runs are laid out horizontally; vertical writing is not supported.
+
+### Font Licensing
+
+A font states in its `OS/2` table (`fsType`) whether it may be embedded. PdfKit follows it when the font is loaded:
+
+| `fsType` | Meaning | PdfKit |
+| --- | --- | --- |
+| 0 | Installable embedding | Loads and subsets |
+| Bit 1 (0x0002) without bit 2 or 3 | Restricted License embedding | Throws `PdfFontLicenseException` |
+| Bit 2 (0x0004) or bit 3 (0x0008) | Preview and Print, or Editable embedding | Loads and subsets |
+| Bit 8 (0x0100) | No subsetting | Loads and embeds the whole font |
+| Bit 9 (0x0200) | Bitmap embedding only | Throws `PdfFontLicenseException` |
+
+`PdfFontLicenseException` is a `PdfException`, and its `EmbeddingPermissions` holds the font's `fsType` value, so an
+application can catch it and fall back to another font. There is no way to override a refusal. The `fsType` value is
+only what the font declares: the application remains responsible for licensing every font it embeds.
+
+### Limitations
+
+- No text shaping: no `GSUB` substitutions (ligatures, contextual and positional forms), no `GPOS` positioning (mark
+  placement, `GPOS` kerning), and no bidirectional reordering; shape with an engine and draw glyph runs.
+- Kerning only from the `kern` table (format 0).
+- CFF outlines are embedded whole, never subset; CFF2 and CID-keyed CFF fonts are refused.
+- Variable fonts are embedded at their default instance.
+- Horizontal writing only.
+- Fonts embedded in opened documents cannot be reused for new text, and text drawn in a document after its pages were
+  imported elsewhere does not reach the imported copies.
 
 ## Images
 
@@ -1449,7 +1671,8 @@ from `PdfPage.BeginContent` or `PdfFormXObject.BeginContent`. Every drawing meth
   `SetHorizontalScaling(percent)`, `SetTextLeading`, `SetTextRenderingMode(PdfTextRenderingMode)`, `SetTextRise`,
   `MoveText(tx, ty)`, `MoveTextAndSetLeading(tx, ty)`, `SetTextMatrix(PdfMatrix)`, `NextLine()`,
   `ShowText(string text, bool kerning = false)`, `ShowText(params PdfTextItem[] items)`, `NextLineShowText(string)`,
-  and `NextLineShowText(double wordSpacing, double characterSpacing, string text)`.
+  `NextLineShowText(double wordSpacing, double characterSpacing, string text)`, and `ShowGlyphs(PdfGlyphRun run)`
+  (embedded fonts only).
 - Images and forms: `DrawImage(PdfImage)`, `DrawImage(PdfImage, x, y, width, height)`, `DrawForm(PdfFormXObject)`,
   and `DrawForm(PdfFormXObject, x, y)`.
 - Marked content: `BeginMarkedContent(PdfName tag)`, `BeginMarkedContent(PdfName tag, PdfDictionary properties)`,
@@ -1498,6 +1721,35 @@ from a `string` or a `double`; `bool IsText`, `string? Text`, and `double Adjust
 - `static PdfStandardFont Get(PdfStandardFontName name)` and `PdfStandardFontName Name`.
 
 `public enum PdfUnmappableCharacterHandling`: `Substitute` or `Throw`.
+
+### PdfEmbeddedFont
+
+`public sealed class PdfEmbeddedFont : PdfFont`: a TrueType or OpenType font embedded in the documents that use it.
+
+- `static PdfEmbeddedFont Load(string path, int faceIndex = 0)`, `Load(Stream stream, int faceIndex = 0)`,
+  `Load(byte[] data, int faceIndex = 0)`, and `Load(ReadOnlySpan<byte> data, int faceIndex = 0)`: load and check a
+  font, or a face of a collection; throw `PdfFormatException`, `PdfUnsupportedFeatureException`, or
+  `PdfFontLicenseException`.
+- `static int GetFaceCount(ReadOnlySpan<byte> data)`: 1 for a single font, the number of faces for a collection.
+- `PdfFontOutlineFormat OutlineFormat` (`TrueType` or `Cff`), `int GlyphCount`, `int UnitsPerEm` (16 to 16384),
+  `int Weight`, and `bool IsSubsettable`.
+- `bool TryGetGlyphId(int codePoint, out int glyphId)`: the glyph of a character, `false` for `.notdef`.
+- `double GetAdvanceWidth(int glyphId)`: the rounded width in 1/1000 of the font size.
+
+### PdfGlyphRun and PdfGlyphOffset
+
+`public sealed class PdfGlyphRun`: a shaped run of glyphs for `PdfContentBuilder.ShowGlyphs`, checked when created and
+immutable.
+
+- `PdfGlyphRun(IReadOnlyList<int> glyphIds, string? text = null, IReadOnlyList<int>? clusters = null,
+  IReadOnlyList<double>? advances = null, IReadOnlyList<PdfGlyphOffset>? offsets = null)`: glyph IDs from 0 to 65535,
+  and per glyph a cluster start (a UTF-16 index in `text`), an advance, and an offset in 1/1000 of the font size;
+  invalid combinations throw argument exceptions.
+- `IReadOnlyList<int> GlyphIds`, `string? Text`, `IReadOnlyList<int>? Clusters`, `IReadOnlyList<double>? Advances`,
+  `IReadOnlyList<PdfGlyphOffset>? Offsets`, `int Count`, and `const int MaxClusterTextLength` (256).
+
+`public readonly record struct PdfGlyphOffset(double X, double Y)`: the displacement of one glyph, right and up, in
+1/1000 of the font size.
 
 ### PdfImage
 
@@ -1567,6 +1819,8 @@ belongs to a document is saved with it.
 - `PdfFormatException`: malformed input; `long? Offset` is the byte position when known.
 - `PdfPasswordException`: a wrong or missing password.
 - `PdfUnsupportedFeatureException`: a feature PdfKit does not support.
+- `PdfFontLicenseException`: a font whose embedding permissions forbid embedding; `int EmbeddingPermissions` is the
+  font's `fsType` value.
 
 # Command-Line Tool
 
@@ -1928,6 +2182,47 @@ pdfkit --validate --results validation-results.trx
 pdfkit --silent --log tool-output.log
 ```
 
+## Example 10: Embedded Font with a Fallback
+
+Draw a heading with characters beyond the WinAnsi set in an embedded font, falling back to Helvetica (and plain ASCII
+text) when the font cannot be loaded or embedded:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+PdfFont font;
+string heading;
+try
+{
+    font = PdfEmbeddedFont.Load("NotoSans-Regular.ttf");
+    heading = "Tolerance: 4.7 kΩ ± 5 %";
+}
+catch (Exception ex) when (ex is PdfException or IOException)
+{
+    // PdfFontLicenseException, PdfFormatException, and PdfUnsupportedFeatureException are PdfExceptions
+    Console.Error.WriteLine($"Using Helvetica: {ex.Message}");
+    font = PdfStandardFont.Helvetica;
+    heading = "Tolerance: 4.7 kOhm +/- 5 %";
+}
+
+using var document = PdfDocument.Create();
+document.AddPage(PdfPageSize.A4).BeginContent()
+    .BeginText()
+    .SetFont(font, 20)
+    .MoveText(72, 770)
+    .ShowText(heading)
+    .EndText()
+    .Finish();
+document.Save("multilingual.pdf");
+```
+
+When the font loads, the saved document embeds a subset of it holding only the glyphs of the heading, with a
+ToUnicode map, so the heading can be searched and copied.
+
 # References
 
 - [REF-1] Continuous Compliance Methodology (<https://github.com/demaconsulting/ContinuousCompliance>)
+- [REF-2] OpenType Specification, Microsoft (<https://learn.microsoft.com/typography/opentype/spec/>), including the
+  `OS/2` table's `fsType` embedding permissions
+- [REF-3] Adobe Technical Note 5411, ToUnicode Mapping File Tutorial
+- [REF-4] ISO 32000-2:2020, Document management — Portable document format — Part 2: PDF 2.0

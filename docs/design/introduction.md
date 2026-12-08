@@ -22,9 +22,11 @@ This document is intended for:
 
 This document covers the detailed design of the two PdfKit systems and their constituent software items. PdfKitCore
 reads, creates, edits, merges, and saves PDF documents, including incremental updates, provides the 14 standard fonts
-for encoding and measuring text, creates images from JPEG, PNG, and pixel data, and builds page and form XObject content
-with checked operators and shared resources; TrueType font embedding, text extraction, tagged PDF and layout, and
-signing are planned and not yet designed. PdfKitTool has its standard options, built-in help,
+and embedded TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped
+glyph runs that callers produce with their own shaping engine, creates images from JPEG, PNG, and pixel data, and
+builds page and form XObject content with checked operators and shared resources; text extraction, tagged PDF and
+layout, and signing are planned and not yet designed. PdfKit does not shape text (no OpenType `GSUB`, `GPOS`, or
+bidirectional processing) and does not subset CFF outlines. PdfKitTool has its standard options, built-in help,
 and self-validation; its PDF commands are planned.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
@@ -76,18 +78,27 @@ and self-validation; its PDF commands are planned.
     - **IncrementalWriter (Unit)** — incremental update appended to the original file
     - **PdfSaveOptions (Unit)** — public save options
     - **PdfSaveResult (Unit)** — public report of what a save wrote
-  - **Fonts (Subsystem)** — the standard 14 fonts, text encoding, and text measurement
+  - **Fonts (Subsystem)** — the standard 14 fonts, embedded TrueType and OpenType fonts, text encoding, text
+    measurement, and the font programs and font dictionaries documents embed
     - **PdfFont (Unit)** — public font abstraction: encoding, measurement, line height, and per-document resources
     - **PdfStandardFont (Unit)** — the 14 standard fonts with Adobe metrics, kerning, and font dictionaries
     - **AfmParser (Unit)** — Adobe Font Metrics file reader
     - **StandardEncodings (Unit)** — WinAnsiEncoding, the Symbol and ZapfDingbats encodings, and the embedded font
       data
+    - **SfntReader (Unit)** — TrueType and OpenType font and collection reader: tables, metrics, names, and kerning
+    - **CmapTable (Unit)** — Unicode character map of a font face
+    - **TrueTypeSubsetter (Unit)** — glyph data validation, TrueType subsets, whole-face font programs, and the sfnt
+      writer
+    - **ToUnicodeCMapWriter (Unit)** — ToUnicode CMaps that map glyph codes back to text
+    - **PdfEmbeddedFont (Unit)** — public embedded TrueType or OpenType font: loading, embedding permissions, glyph ID
+      codes, and the composite font completed with a subset when a document is saved
   - **Images (Subsystem)** — images from JPEG, PNG, and pixel data, with their masks and image XObjects
     - **PdfImage (Unit)** — public image: factories, properties, and the image XObject added to a document
     - **JpegReader (Unit)** — JPEG frame header and Adobe marker reader for unchanged embedding
     - **PngReader (Unit)** — PNG chunk reader that passes gray, RGB, and palette image data through undecoded
     - **RawImageEncoder (Unit)** — pixel and alpha buffer checks, alpha separation, and sample compression
-  - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, and transparency
+  - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, transparency, and glyph
+    runs
     - **PdfContentBuilder (Unit)** — public checked, fluent builder of content-stream operators, with colors and text
       items
     - **PdfMatrix (Unit)** — public transformation matrix
@@ -95,6 +106,7 @@ and self-validation; its PDF commands are planned.
     - **ResourceRegistry (Unit)** — unique resource names per page or form, and per-document resource objects
     - **PdfExtGState (Unit)** — public opacity and blend mode parameter sets
     - **PdfFormXObject (Unit)** — public form XObjects with optional transparency groups
+    - **PdfGlyphRun (Unit)** — public shaped glyph runs with advances, offsets, and cluster text, and their layout
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -166,7 +178,7 @@ how an application calls the library, how a user or CI pipeline runs the `pdfkit
 inputs, outputs, and dependencies they involve. Capabilities that are planned but not yet
 implemented are drawn dashed and labeled as planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), builds page content (shapes, text in the standard fonts, images, forms, and transparency), and is built on the .NET Base Class Library; TrueType fonts, text extraction, tagged PDF, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), builds page content (shapes, text in the standard and embedded TrueType and OpenType fonts, glyph runs, images, forms, and transparency), and is built on the .NET Base Class Library; text extraction, tagged PDF, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
 
 ## Folder Layout
 
@@ -177,7 +189,7 @@ and descriptions as follows:
 src/
 ├── DemaConsulting.PdfKit.Core/   — PdfKitCore library
 │   ├── PdfException.cs           — PdfException unit (also PdfFormatException.cs, PdfPasswordException.cs,
-│   │                               PdfUnsupportedFeatureException.cs)
+│   │                               PdfUnsupportedFeatureException.cs, PdfFontLicenseException.cs)
 │   ├── Document/                 — Document subsystem (PdfDocument.cs, PdfDocument.Editing.cs,
 │   │                               PdfDocument.Saving.cs, PdfRevision.cs, ObjectStore.cs, ChangeTracker.cs,
 │   │                               PageTree.cs, PdfPage.cs, PdfRectangle.cs, PdfPageSize.cs, PageEditor.cs,
@@ -195,16 +207,20 @@ src/
 │   │                               PdfSaveResult.cs, PdfByteRange.cs)
 │   ├── Fonts/                    — Fonts subsystem (PdfFont.cs, PdfFontMetrics.cs, PdfGlyph.cs, PdfFontResource.cs,
 │   │   │                           PdfUnmappableCharacterHandling.cs, PdfStandardFont.cs, PdfStandardFontName.cs,
-│   │   │                           AfmParser.cs, AfmFontMetrics.cs, StandardEncodings.cs, FontDataResources.cs)
+│   │   │                           AfmParser.cs, AfmFontMetrics.cs, StandardEncodings.cs, FontDataResources.cs,
+│   │   │                           SfntReader.cs, SfntFace.cs, SfntKernTable.cs, CmapTable.cs, GlyfTable.cs,
+│   │   │                           TrueTypeSubsetter.cs, SfntWriter.cs, ToUnicodeCMapWriter.cs,
+│   │   │                           PdfEmbeddedFont.cs, PdfFontOutlineFormat.cs, EmbeddedFontResource.cs)
 │   │   └── thirdparty/           — unmodified third-party font data: Adobe Core14 AFM files with Adobe's notice,
 │   │                               and the Adobe glyph lists (embedded in the assembly; see its README)
 │   ├── Images/                   — Images subsystem (PdfImage.cs, PdfPixelFormat.cs, PdfImageColorSpace.cs,
 │   │                               JpegReader.cs, PngReader.cs, RawImageEncoder.cs)
-│   └── Content/                  — Content subsystem (PdfContentBuilder.cs and its .Paths, .Text, and .XObjects parts,
-│                                   IContentTarget.cs, PdfColor.cs, PdfGraphicsEnums.cs, PdfTextItem.cs,
-│                                   PdfContentPlacement.cs, PdfMatrix.cs, ContentWriter.cs, ResourceRegistry.cs,
-│                                   DocumentResourceCache.cs, PdfExtGState.cs, PdfBlendMode.cs, PdfFormXObject.cs,
-│                                   PdfTransparencyGroup.cs)
+│   └── Content/                  — Content subsystem (PdfContentBuilder.cs and its .Paths, .Text, .Glyphs, and
+│                                   .XObjects parts, IContentTarget.cs, PdfColor.cs, PdfGraphicsEnums.cs,
+│                                   PdfTextItem.cs, PdfContentPlacement.cs, PdfMatrix.cs, ContentWriter.cs,
+│                                   ResourceRegistry.cs, DocumentResourceCache.cs, PdfExtGState.cs, PdfBlendMode.cs,
+│                                   PdfFormXObject.cs, PdfTransparencyGroup.cs, PdfGlyphRun.cs, PdfGlyphOffset.cs,
+│                                   GlyphRunSegment.cs)
 └── DemaConsulting.PdfKit.Tool/   — PdfKitTool dotnet tool (command pdfkit)
     ├── Program.cs                — entry point and execution orchestrator
     ├── Cli/                      — command-line interface subsystem (Context.cs, HelpCommand.cs)
@@ -260,6 +276,10 @@ Review-sets: defined in `.reviewmark.yaml`
 - ISO 32000-2:2020 — Document management — Portable document format — Part 2: PDF 2.0.
 - Adobe Technical Note 5004 — Adobe Font Metrics File Format Specification.
 - Adobe Glyph List and ITC Zapf Dingbats Glyph List (<https://github.com/adobe-type-tools/agl-aglfn>).
+- ISO/IEC 14496-22 — Information technology — Coding of audio-visual objects — Part 22: Open Font Format (the
+  OpenType specification, including the `cmap`, `glyf`, `kern`, `OS/2`, and `post` tables and font collections).
+- Adobe Technical Note 5176 — The Compact Font Format Specification.
+- Adobe Technical Note 5411 — ToUnicode Mapping File Tutorial.
 - ISO/IEC 15948:2004 — Information technology — Computer graphics and image processing — Portable Network Graphics
   (PNG): Functional specification.
 - ITU-T Recommendation T.81 — Information technology — Digital compression and coding of continuous-tone still images

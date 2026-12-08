@@ -22,7 +22,7 @@ package PdfKitCore_PdfDocument {
     private import PdfKitCore_PdfMatrix::*;
 
     part def PdfDocument {
-        doc /* Public entry point: opens a document from a stream, file, or memory or creates an empty one, reports its versions, trailer, catalog, revisions, encryption, and repair, resolves, adds, and replaces objects, sets the version, edits and imports pages, creates form XObjects and the per-document resource cache shared by its pages and forms, builds the page list and document information on first access, and saves the document in full or incrementally. */
+        doc /* Public entry point: opens a document from a stream, file, or memory or creates an empty one, reports its versions, trailer, catalog, revisions, encryption, and repair, resolves, adds, and replaces objects, sets the version, edits and imports pages, creates form XObjects and the per-document resource cache shared by its pages and forms, builds the page list and document information on first access, and saves the document in full or incrementally, completing its embedded fonts before every save and before its pages are imported elsewhere. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -59,7 +59,7 @@ package PdfKitCore_PdfDocument {
     dependency PdfDocument to PdfPage;
     dependency PdfDocument to PdfDocumentInfo;
 
-    // Creates form XObjects and the resource cache shared by every page and form of the document
+    // Creates form XObjects and the resource cache shared by every page and form of the document; completes the embedded fonts through the cache before saving and importing
     dependency PdfDocument to PdfFormXObject;
     dependency PdfDocument to ResourceRegistry;
     dependency PdfDocument to PdfMatrix;

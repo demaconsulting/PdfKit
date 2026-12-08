@@ -19,6 +19,7 @@ public class PdfExceptionTests
             new PdfFormatException("format"),
             new PdfPasswordException("password"),
             new PdfUnsupportedFeatureException("unsupported"),
+            new PdfFontLicenseException("license", 0x0002),
         ];
 
         // Act: throw each one and catch it through the common base type
@@ -68,6 +69,7 @@ public class PdfExceptionTests
             new PdfFormatException(),
             new PdfPasswordException(),
             new PdfUnsupportedFeatureException(),
+            new PdfFontLicenseException(),
         ];
 
         // Assert: every message is meaningful text
@@ -163,5 +165,29 @@ public class PdfExceptionTests
         Assert.False(damage.IsRefusal);
         Assert.Null(normal);
         Assert.True(Assert.IsType<PdfFormatException>(exhausted).IsRefusal);
+    }
+
+    /// <summary>
+    ///     Proves that a font license exception keeps its message, cause, and the font's embedding permissions, and
+    ///     reports 0 permissions when none are given.
+    /// </summary>
+    [Fact]
+    public void PdfException_FontLicenseException_Constructors_PreserveMessageAndPermissions()
+    {
+        // Arrange: a cause
+        var inner = new InvalidOperationException("cause");
+
+        // Act: construct the exception with each constructor
+        var withPermissions = new PdfFontLicenseException("restricted", 0x0202);
+        var withInner = new PdfFontLicenseException("refused", inner);
+        var withMessage = new PdfFontLicenseException("refused");
+        var withDefaults = new PdfFontLicenseException();
+
+        // Assert: the values given are kept, permissions default to 0, and it is not a format exception
+        Assert.Equal(("restricted", 0x0202), (withPermissions.Message, withPermissions.EmbeddingPermissions));
+        Assert.Same(inner, withInner.InnerException);
+        Assert.Equal(("refused", 0), (withMessage.Message, withMessage.EmbeddingPermissions));
+        Assert.Equal(0, withDefaults.EmbeddingPermissions);
+        Assert.IsNotType<PdfFormatException>(withPermissions, exactMatch: false);
     }
 }

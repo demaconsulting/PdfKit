@@ -3,8 +3,8 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfKitCore Content subsystem: building the content streams of pages and form XObjects
-#   with checked operators, naming and sharing the resources that content uses, transparency, marked content, and
-#   form XObjects
+#   with checked operators, naming and sharing the resources that content uses, transparency, marked content, form
+#   XObjects, and shaped glyph runs
 # - Subsystem requirements describe the content building behavior as a whole and list the unit requirements that
 #   decompose them
 
@@ -47,18 +47,44 @@ sections:
           - id: PdfKitCore-Content-Text
             title: >-
               The Content subsystem shall write the text object, text state, text positioning, and text showing
-              operators, encode shown text with the font set for it, apply the font's kerning on request, and accept
-              explicit text arrays with position adjustments.
+              operators, encode shown text with the font set for it, apply the font's kerning on request, accept
+              explicit text arrays with position adjustments, and give text shown with an embedded font as
+              replacement text when the ToUnicode map would not give it back.
             justification: |
               Content shows text as font codes (ISO 32000-2 §9.4); encoding with the font in effect is the only way the
-              drawn glyphs match the text, and kerning makes the drawn width match the measured width.
+              drawn glyphs match the text, and kerning makes the drawn width match the measured width. An embedded
+              font's ToUnicode map holds one text per glyph, so text whose glyphs are shared or have no text needs
+              replacement text (ISO 32000-2 §14.9.4) to stay extractable.
             children:
               - PdfKitCore-PdfContentBuilder-TextObjects
               - PdfKitCore-PdfContentBuilder-ShowText
               - PdfKitCore-PdfContentBuilder-Kerning
+              - PdfKitCore-PdfContentBuilder-ShowTextActualText
               - PdfKitCore-PdfContentBuilder-FontState
             tests:
               - ContentSubsystem_TextOperators_StandardFontsKerned_EncodedAndRegistered
+              - ContentSubsystem_TextOperators_EmbeddedFontTextNotMappedBack_WrittenInActualTextSpan
+
+          - id: PdfKitCore-Content-GlyphRuns
+            title: >-
+              The Content subsystem shall show shaped glyph runs in embedded fonts: glyph IDs at the positions given by
+              optional per-glyph advances and horizontal and vertical offsets in thousandths of the font size, with
+              the Unicode text of each cluster (one to one, ligatures, decompositions, and many to many) recorded
+              once for text extraction, with the run's whole text as replacement text when the ToUnicode map would not
+              give back the run's text, and shall track the text rise across q and Q to return to it after a run.
+            justification: |
+              Complex scripts, ligatures, and mark positioning need shaping (OpenType GSUB and GPOS), which PdfKit
+              leaves to callers such as CanvasNet and MarkPrint; they need to draw the shaped result exactly and keep
+              the document's text extractable (ISO 32000-2 §9.4.3, §9.10).
+            children:
+              - PdfKitCore-PdfContentBuilder-ShowGlyphs
+              - PdfKitCore-PdfContentBuilder-TextRiseTracking
+              - PdfKitCore-PdfGlyphRun-Validation
+              - PdfKitCore-PdfGlyphRun-Immutable
+              - PdfKitCore-PdfGlyphRun-ClusterText
+              - PdfKitCore-PdfGlyphRun-Layout
+            tests:
+              - ContentSubsystem_GlyphRuns_ShapedRunWithEmbeddedFont_PositionedAndMappedBack
 
           - id: PdfKitCore-Content-XObjects
             title: >-
@@ -119,6 +145,19 @@ sections:
             tests:
               - ContentSubsystem_Resources_SharedAcrossTargets_OneObjectPerResource
               - ContentSubsystem_Resources_ExistingNames_NotOverwritten
+
+          - id: PdfKitCore-Content-FontCompletion
+            title: >-
+              The Content subsystem shall record the glyphs that content of a document shows with each font in the
+              one font resource of that document, and complete every font of the document on request.
+            justification: |
+              An embedded font is shared by every page and form of a document, so its subset must hold the glyphs of
+              all of them, and it can only be written when the document asks for its final objects.
+            children:
+              - PdfKitCore-ResourceRegistry-CompleteFonts
+              - PdfKitCore-ResourceRegistry-DocumentCache
+            tests:
+              - ContentSubsystem_FontCompletion_EmbeddedFontOnTwoTargets_CompletesSharedFont
 
           - id: PdfKitCore-Content-Transparency
             title: >-

@@ -16,6 +16,8 @@ N/A - standard test environment.
 - All unit tests pass with zero failures on every target framework.
 - Every derived exception type can be caught as `PdfException`.
 - Password and unsupported-feature exceptions are not format exceptions.
+- A font license exception keeps its message, cause, and embedding permissions (0 when not given) and is not a format
+  exception.
 - A format exception reports the offset it was given, reports no offset when none was given, and rejects a negative
   offset.
 - Refusals are marked as such and other format exceptions are not; the stack check passes on a normal stack and
@@ -52,3 +54,7 @@ tested by `PdfException_PasswordAndUnsupported_MessageAndInner_PreservesBoth`.
 and no offset, an ordinary format exception is not marked, the stack check passes on a normal stack, and with the
 stack nearly exhausted it throws a refusal. This scenario is tested by
 `PdfException_FormatException_StackCheckAndRefusal_MarksRefusals`.
+
+**PdfException_FontLicenseException_Constructors_PreserveMessageAndPermissions**: each constructor keeps the message,
+cause, and permissions it is given, the permissions default to 0, and the exception is not a format exception. This
+scenario is tested by `PdfException_FontLicenseException_Constructors_PreserveMessageAndPermissions`.

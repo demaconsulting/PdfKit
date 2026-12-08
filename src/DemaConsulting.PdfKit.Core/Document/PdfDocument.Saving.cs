@@ -21,9 +21,13 @@ public sealed partial class PdfDocument
     ///         unchanged and reports no new revision when nothing changed.
     ///     </para>
     ///     <para>
-    ///         Edits to the trailer alone are written only together with a changed object. The document in memory
-    ///         is not changed by saving, and keeps describing the file it was opened from, so a second incremental
-    ///         save writes an update of the original file again; to chain updates, open the saved file. A seekable
+    ///         Edits to the trailer alone are written only together with a changed object. Saving completes the
+    ///         objects of the embedded fonts the document uses (<see cref="PdfEmbeddedFont"/>): their font programs
+    ///         (subsets of the glyphs shown so far), widths, and ToUnicode maps are written into the objects reserved
+    ///         for them when the fonts were first used, so a later save after more text was drawn rewrites the same
+    ///         objects with a larger subset. Apart from that, the document in memory is not changed by saving, and
+    ///         keeps describing the file it was opened from, so a second incremental save writes an update of the
+    ///         original file again; to chain updates, open the saved file. A seekable
     ///         stream must be at its start (position 0), so that the offsets the file records and the positions the
     ///         result reports are both file offsets and stream positions; a non-seekable stream is written as it
     ///         is, and the offsets count from the first byte written. The stream is left open.
@@ -68,9 +72,14 @@ public sealed partial class PdfDocument
         // Check the options before choosing the writer, so invalid options never produce output
         options ??= new PdfSaveOptions();
         options.Validate();
-        return options.Mode == PdfSaveMode.Incremental
-            ? SaveIncremental(output, options)
-            : DocumentWriter.Write(output, new FullSaveInput(this, _trailer, _version, IsEncrypted), options);
+        if (options.Mode == PdfSaveMode.Incremental)
+        {
+            return SaveIncremental(output, options);
+        }
+
+        // Write the embedded fonts' programs, widths, and ToUnicode maps for the glyphs shown so far
+        CompleteEmbeddedFonts();
+        return DocumentWriter.Write(output, new FullSaveInput(this, _trailer, _version, IsEncrypted), options);
     }
 
     /// <summary>
@@ -150,6 +159,9 @@ public sealed partial class PdfDocument
             throw new InvalidOperationException(
                 "A repaired document has no reliable cross-reference data to update; save it in full instead.");
         }
+
+        // Complete the embedded fonts before collecting the changes, so their final objects are written
+        CompleteEmbeddedFonts();
 
         // Append to the newest section, in the original's offset convention
         var newest = store.Sections[^1];

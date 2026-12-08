@@ -68,6 +68,12 @@
     <EmbeddedResource Include="Fixtures/*.pdf" />
   </ItemGroup>
 
+  <!-- OFL-licensed font test fixtures (see Fixtures/README.md for provenance and licenses), embedded
+       for the font tests only; the test project is not packable, so no font ships in any package -->
+  <ItemGroup>
+    <EmbeddedResource Include="Fixtures/Fonts/*.ttf;Fixtures/Fonts/*.otf" />
+  </ItemGroup>
+
   <!-- Project References -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\DemaConsulting.PdfKit.Core\DemaConsulting.PdfKit.Core.csproj" />

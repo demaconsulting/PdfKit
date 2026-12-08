@@ -31,6 +31,11 @@ internal sealed class DocumentResourceCache
     private readonly Dictionary<PdfFont, PdfFontResource> _fonts = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
+    ///     The font resources in the order they were added, the order in which they are completed.
+    /// </summary>
+    private readonly List<PdfFontResource> _fontOrder = [];
+
+    /// <summary>
     ///     The image XObjects added so far, by image instance.
     /// </summary>
     private readonly Dictionary<PdfImage, PdfReference> _images = new(ReferenceEqualityComparer.Instance);
@@ -81,9 +86,30 @@ internal sealed class DocumentResourceCache
         {
             resource = font.CreateResource(AddObject);
             _fonts[font] = resource;
+            _fontOrder.Add(resource);
         }
 
         return resource;
+    }
+
+    /// <summary>
+    ///     Completes the objects of every font added to the document, so that they reflect every glyph shown so far.
+    /// </summary>
+    /// <remarks>
+    ///     The document calls this before every save and before its pages are imported into another document,
+    ///     because embedded fonts write their font program, widths, and ToUnicode map only then (see
+    ///     <see cref="PdfFontResource.Complete"/>). Fonts are completed in the order they were added, so the result
+    ///     is deterministic. Fonts that embed nothing are unaffected.
+    /// </remarks>
+    /// <param name="setObject">Replaces an indirect object of the document by identity; must not be null.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="setObject"/> is null.</exception>
+    public void CompleteFonts(Action<PdfObjectId, PdfObject> setObject)
+    {
+        ArgumentNullException.ThrowIfNull(setObject);
+        foreach (var resource in _fontOrder)
+        {
+            resource.Complete(setObject);
+        }
     }
 
     /// <summary>

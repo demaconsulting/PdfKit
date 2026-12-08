@@ -277,6 +277,20 @@ sections:
             tests:
               - DocumentSubsystem_SaveRefusals_UnsupportedSaves_Refused
 
+          - id: PdfKitCore-Document-CompleteFontsOnSave
+            title: >-
+              The Document subsystem shall write the embedded fonts that its content uses, completed for every glyph
+              shown so far, in full saves, incremental saves, and the copies of imported pages, keeping their object
+              numbers across saves.
+            justification: |
+              Content is drawn before the glyphs a document shows are known, so the fonts can only be finished when the
+              document's objects are written or copied; stable numbers keep repeated saves and incremental updates
+              consistent.
+            children:
+              - PdfKitCore-PdfDocument-CompleteFonts
+            tests:
+              - DocumentSubsystem_CompleteFontsOnSave_FullIncrementalAndImport_WriteCompletedFonts
+
           - id: PdfKitCore-Document-EditObjects
             title: >-
               The Document subsystem shall add new indirect objects under unused object numbers and replace existing

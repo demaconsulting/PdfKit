@@ -3,10 +3,10 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfException unit of PdfKitCore: the family of exception types that
-#   report PDF-specific failures (PdfException, PdfFormatException, PdfPasswordException, and
-#   PdfUnsupportedFeatureException)
+#   report PDF-specific failures (PdfException, PdfFormatException, PdfPasswordException,
+#   PdfUnsupportedFeatureException, and PdfFontLicenseException)
 # - The unit sits directly under the system; its requirements are children of the system-level
-#   malformed-input, password, and unsupported-encryption requirements
+#   malformed-input, password, unsupported-encryption, and font-licensing requirements
 
 sections:
   - title: PdfKitCore Requirements
@@ -82,3 +82,14 @@ sections:
               input itself; marking it lets the library avoid remembering it as a permanent property of an object.
             tests:
               - PdfException_FormatException_StackCheckAndRefusal_MarksRefusals
+
+          - id: PdfKitCore-PdfException-FontLicense
+            title: >-
+              The PdfException unit shall report a font whose license does not permit embedding with a distinct
+              exception type that carries the font's embedding permissions and is not a malformed-input exception.
+            justification: |
+              An application must be able to tell a font it may not embed apart from a damaged font, for example to
+              fall back to another font, and the permissions tell it which restriction applies.
+            tests:
+              - PdfException_FontLicenseException_Constructors_PreserveMessageAndPermissions
+              - PdfException_DerivedTypes_CaughtAsBase_AllAreCaught

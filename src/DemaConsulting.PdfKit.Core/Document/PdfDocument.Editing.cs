@@ -237,8 +237,11 @@ public sealed partial class PdfDocument
     ///         not encrypted.
     ///     </para>
     ///     <para>
-    ///         The source is read but not changed, and may be disposed afterwards. <see cref="PdfPage"/> instances of
-    ///         this document obtained before the call are out of date afterwards.
+    ///         The source is read but not changed, except that the embedded fonts it uses are completed for the
+    ///         glyphs it shows so far, as saving it would (see <see cref="Save(Stream, PdfSaveOptions?)"/>); text the
+    ///         source shows with an embedded font after its pages were imported does not reach the copies already made
+    ///         of that font. The source may be disposed afterwards. <see cref="PdfPage"/> instances of this document
+    ///         obtained before the call are out of date afterwards.
     ///     </para>
     /// </remarks>
     /// <param name="source">The document to copy from; must not be this document.</param>
@@ -279,6 +282,9 @@ public sealed partial class PdfDocument
         {
             return [];
         }
+
+        // Complete the source's embedded fonts, so the copies hold their font programs rather than placeholders
+        source.CompleteEmbeddedFonts();
 
         // Copy the pages and their objects, then link the copies into the page tree
         var shared = _importMaps.GetValue(source, _ => []);
@@ -335,6 +341,17 @@ public sealed partial class PdfDocument
         ThrowIfDisposed();
         return new PdfFormXObject(ResourceCache, boundingBox, matrix ?? PdfMatrix.Identity, group);
     }
+
+    /// <summary>
+    ///     Completes the objects of the embedded fonts the document uses, so that they hold the font programs,
+    ///     widths, and ToUnicode maps of every glyph shown so far.
+    /// </summary>
+    /// <remarks>
+    ///     Called before every save and before pages are imported from this document. The streams are replaced
+    ///     under the identities reserved when each font was first used, so object numbers stay stable. Does nothing
+    ///     when the document has not used a font.
+    /// </remarks>
+    private void CompleteEmbeddedFonts() => _resourceCache?.CompleteFonts(_tracker.Set);
 
     /// <summary>
     ///     Rewrites the page tree counts after a structural edit and replaces the page list with the new one.

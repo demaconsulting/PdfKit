@@ -3,7 +3,8 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfContentBuilder unit of the Content subsystem: the checked, fluent builder of
-#   content streams with its colors, text items, graphics enumerations, placements, and content target contract
+#   content streams with its colors, text items, graphics enumerations, placements, content target contract, and
+#   glyph-run showing
 
 sections:
   - title: PdfKitCore Requirements
@@ -90,6 +91,26 @@ sections:
                 tests:
                   - PdfContentBuilder_ShowText_Kerning_WritesAdjustmentsFromFont
 
+              - id: PdfKitCore-PdfContentBuilder-ShowTextActualText
+                title: >-
+                  The PdfContentBuilder unit shall wrap text shown with an embedded font by Tj, TJ, ', or " in a
+                  marked-content span whose ActualText is the shown text when the recorded ToUnicode texts of its
+                  glyphs, in the order shown, do not give the text back (a glyph shared by characters, a glyph mapped
+                  earlier to another text, or a substituted .notdef), and shall not wrap text in other fonts.
+                justification: |
+                  A ToUnicode map gives each glyph one text for the whole document, the first one recorded, so a glyph
+                  shared by two characters (such as the space and the no-break space) or mapped earlier to another text
+                  extracts as that first text, and the .notdef glyph that replaces a character the font lacks has no
+                  text at all. Replacement text (ISO 32000-2 §14.9.4) gives readers that support it the text the caller
+                  showed wherever the map would not. The codes of the standard fonts are read back through their
+                  encoding, which gives each code its own character, so their text needs no replacement text.
+                tests:
+                  - PdfContentBuilder_ShowText_EmbeddedFontSharedGlyph_WritesActualTextSpan
+                  - PdfContentBuilder_ShowText_EmbeddedFontGlyphMappedByGlyphRun_WritesActualTextSpan
+                  - PdfContentBuilder_ShowText_EmbeddedFontUnmappable_WritesOriginalTextAsActualText
+                  - PdfContentBuilder_ShowText_UnmappableAndSymbolic_SubstitutesOrThrows
+                  - PdfContentBuilder_ShowText_Kerning_WritesAdjustmentsFromFont
+
               - id: PdfKitCore-PdfContentBuilder-FontState
                 title: >-
                   The PdfContentBuilder unit shall keep the font set with Tf as part of the graphics state, restored by
@@ -99,6 +120,45 @@ sections:
                   without a font cannot be encoded.
                 tests:
                   - PdfContentBuilder_SetFont_RestoredByRestoreState_TracksFontInEffect
+
+              - id: PdfKitCore-PdfContentBuilder-ShowGlyphs
+                title: >-
+                  The PdfContentBuilder unit shall show a glyph run in the embedded font in effect as its glyph IDs,
+                  written with Tj, or with TJ and the run's position adjustments, and with Ts at the text rise in
+                  effect plus each vertical offset scaled by the font size, then restore the rise in effect; it shall
+                  record the run's glyphs and the text of each cluster with the font's resource, wrap a run with text
+                  whose recorded ToUnicode texts, in the order shown, do not give back the run's text (a glyph without
+                  text, a run in visual order, or a glyph whose first text differs) in a marked-content span whose
+                  ActualText is the run's text, and shall refuse, before recording or writing anything, a run when the
+                  font in effect is not an embedded font and a run with a glyph ID the font does not have.
+                justification: |
+                  Callers that shape text need the exact glyphs at the exact positions they computed, and readers need
+                  the cluster texts to extract the text; a ToUnicode map gives each glyph one text for the whole
+                  document, the first one recorded, so the other glyphs of a cluster may have no text and a glyph may
+                  carry a text from elsewhere in the document, and readers extract the texts in the order the glyphs
+                  are shown, which for a right-to-left run in visual order is backwards. Replacement text
+                  (ISO 32000-2 §14.9.4) gives readers that support it the run's exact text wherever the map would not.
+                  Glyph IDs only have a meaning in a font whose codes are glyph IDs, and a glyph the font lacks cannot
+                  be embedded or drawn.
+                tests:
+                  - PdfContentBuilder_ShowGlyphs_AdvancesAndOffsets_WritesTjAndRestoresRise
+                  - PdfContentBuilder_ShowGlyphs_Clusters_RecordsGlyphsAndClusterText
+                  - PdfContentBuilder_ShowGlyphs_RightToLeftVisualOrder_WritesActualTextSpan
+                  - PdfContentBuilder_ShowGlyphs_GlyphMappedToOtherText_WritesActualTextSpan
+                  - PdfContentBuilder_ShowGlyphs_RecordedTextsGiveRunText_WritesNoSpan
+                  - PdfContentBuilder_ShowGlyphs_StandardFontOrUnknownGlyph_ThrowsAndRecordsNothing
+
+              - id: PdfKitCore-PdfContentBuilder-TextRiseTracking
+                title: >-
+                  The PdfContentBuilder unit shall keep the text rise set with Ts as part of the graphics state,
+                  starting at 0 and restored by Q to the rise in effect at the matching q.
+                justification: |
+                  The text rise is part of the text state, which q and Q save and restore (ISO 32000-2 §8.4.1 and
+                  §9.3.1); glyph runs raise single glyphs with it and must return to the rise in effect, so the builder
+                  must know that rise.
+                tests:
+                  - PdfContentBuilder_SetTextRise_RestoredByRestoreState_TracksRiseInEffect
+                  - PdfContentBuilder_ShowGlyphs_AdvancesAndOffsets_WritesTjAndRestoresRise
 
               - id: PdfKitCore-PdfContentBuilder-XObjects
                 title: >-

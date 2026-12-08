@@ -11,7 +11,8 @@ allows it, text without a font, unbalanced or improperly nested pairs, and inval
 when it is complete.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.cs` (state, graphics state, colors, marked
-content, and `Finish`), `PdfContentBuilder.Paths.cs`, `PdfContentBuilder.Text.cs`, `PdfContentBuilder.XObjects.cs`,
+content, and `Finish`), `PdfContentBuilder.Paths.cs`, `PdfContentBuilder.Text.cs`, `PdfContentBuilder.Glyphs.cs`,
+`PdfContentBuilder.XObjects.cs`,
 `IContentTarget.cs`, `PdfColor.cs` (with `PdfColorSpace`), `PdfGraphicsEnums.cs` (`PdfLineCap`, `PdfLineJoin`,
 `PdfFillRule`, `PdfTextRenderingMode`), `PdfTextItem.cs`, and `PdfContentPlacement.cs`.
 
@@ -23,7 +24,9 @@ content, and `Finish`), `PdfContentBuilder.Paths.cs`, `PdfContentBuilder.Text.cs
 - `_writer` (`ContentWriter`): the bytes written so far.
 - `_object` (private enumeration `PageLevel`, `Path`, `ClipPending`, `Text`): the graphics object the content is in.
 - `_font` (`FontState?`, a private record of the `PdfFont`, its `PdfFontResource`, and the size): the font in effect.
-- `_savedFonts` (`Stack<FontState?>`): the font at each open `q`; its count is `StateDepth`.
+- `_textRise` (`double`): the text rise in effect, set by `SetTextRise`, starting at 0.
+- `_savedStates` (`Stack<SavedState>`, a private record struct of the font state and the text rise): the tracked
+  graphics state at each open `q`; its count is `StateDepth`.
 - `_markedContent` (`Stack<bool>`): the open marked-content sequences, `true` for one begun in the current text object.
 - `_unmappableCharacters`: the handling of characters the font cannot encode (`Substitute` by default).
 - `IsFinished`: set once the target has stored the content.
@@ -42,8 +45,8 @@ named factories `FromString` and `FromDouble`. `IContentTarget` has `ResourceCac
 
 **Graphics state** (`SaveState`, `RestoreState`, `Transform`, `Translate`, `Scale`, `Rotate`, `SetLineWidth`,
 `SetLineCap`, `SetLineJoin`, `SetMiterLimit`, `SetDashPattern`): check the state (`q`, `Q`, `cm` at page level; the
-others at page level or in a text object) and operands, then write the operator. `SaveState` pushes the font in effect;
-`RestoreState` pops it and refuses an empty stack. The helpers build matrices with `PdfMatrix`.
+others at page level or in a text object) and operands, then write the operator. `SaveState` pushes the font and the
+text rise in effect; `RestoreState` pops them and refuses an empty stack. The helpers build matrices with `PdfMatrix`.
 
 **Colors** (`SetFillColor`, `SetStrokeColor`): choose `g`, `rg`, or `k` by the color space (uppercase for stroking) and
 write the components.
@@ -63,7 +66,7 @@ the limited radius is exactly half a side, the comparison is exact.
 `SetTextLeading`, `SetTextRenderingMode`, `SetTextRise`, `MoveText`, `MoveTextAndSetLeading`, `SetTextMatrix`,
 `NextLine`): `BT` at page level enters the text object, `ET` leaves it (refused while a sequence begun in it is open);
 `SetFont` gets the font's resource from the document cache, names it with prefix `F`, writes `Tf`, and records the
-font state.
+font state. `SetTextRise` writes `Ts` and records the rise.
 
 **ShowText(text, kerning)**, **ShowText(params PdfTextItem[])**, **NextLineShowText(text)**, and
 **NextLineShowText(wordSpacing, characterSpacing, text)**: require a text object and a font, map the text with
@@ -73,6 +76,69 @@ written as `TJ` with the negated kerning values; without such a pair `Tj` is wri
 item and maps every text first, then records the glyphs of each text with `RecordUse`, and only then writes the array,
 so a refused item leaves both the content and the record of used glyphs unchanged (a font that embeds a subset must
 not include glyphs that are never drawn).
+
+After recording, and before writing the operator, each of the four calls passes its glyphs in the order shown and the
+shown text to `BeginActualText`, and calls `EndActualText` after the operator; these two helpers hold the one
+replacement-text rule shared with `ShowGlyphs` (step 4 below). With an embedded font (`PdfEmbeddedFont`), the
+operator is wrapped in `/Span <</ActualText (text)>> BDC … EMC` when the text is not empty and the recorded
+ToUnicode texts of its glyphs do not give it back. Because the check follows `RecordUse`, it sees the texts recorded
+by the call itself: in a space followed by a no-break space, the no-break space shares the space glyph, which has just
+received the space as its text, so the text does not map back. The decisions are:
+
+- **Substituted characters.** A character the font lacks, a lone surrogate, or a code point out of range is shown as
+  `.notdef`, which never has a recorded text, so such text is always wrapped, with the caller's original text as
+  ActualText. Readers that support replacement text extract what the caller wrote; readers that ignore it extract
+  nothing for `.notdef`, as before. A lone surrogate cannot be encoded and appears as U+FFFD in the ActualText.
+- **Item arrays.** `ShowText(params PdfTextItem[])` joins the texts of the items in order and the glyphs of the items
+  in order, and one span wraps the whole `TJ`. The joined glyphs and text are built only for an embedded font, so
+  other fonts allocate nothing more.
+- **`'` and `"`.** The span wraps the whole operator, operands included (`BDC … (codes) ' EMC` and
+  `BDC … aw ac (codes) " EMC`); the line move and the spacing are graphics state and are not affected by marked
+  content.
+- **Kerned text.** One span wraps the whole `TJ` array.
+- **Empty text.** No span. A character beyond the Basic Multilingual Plane is one glyph with a two-unit text, so it
+  maps back and gets no span.
+- **Other fonts.** Standard fonts, and any font that is not a `PdfEmbeddedFont`, never get a span: their codes are
+  read back through the font's encoding, not a ToUnicode map with one text per glyph.
+
+**ShowGlyphs(run)**: requires a text object and a font, refuses (`InvalidOperationException`) a font in effect that is
+not a `PdfEmbeddedFont`, and refuses (`ArgumentException`) a glyph ID not less than the font's `GlyphCount`, all before
+anything is recorded or written. It then:
+
+1. makes each glyph with `PdfEmbeddedFont.GetGlyph(glyphId, text)`, the text being the run's glyph text (the cluster
+   text on the first glyph of each cluster, none on the others), so the code is the glyph ID and the width the `/W`
+   value;
+2. lays the run out with these widths (`PdfGlyphRun.Layout`);
+3. records all glyphs with one `RecordUse` call, which adds them to the subset and their texts to the ToUnicode map
+   (the first text recorded for a glyph ID is kept);
+4. calls `BeginActualText`, the helper shared with the text operators, with the glyphs and the run's text. When the
+   font is a `PdfEmbeddedFont` and the text is not empty, `MapsBack` decides whether the ToUnicode map gives that
+   text back: it goes through the glyphs in array order, which is the order they are shown (the layout's segments
+   are consecutive slices of the run), gets each glyph's recorded text with `EmbeddedFontResource.TryGetText`, and
+   matches it with an ordinal comparison at the position the previous texts reached in the text. The text maps back
+   when every glyph has a recorded text and the texts together cover exactly the text. Recorded texts are the first
+   ones and never change, so this holds in every save; a glyph without a recorded text has an empty entry that a
+   later text can replace, so such a text never maps back. When the run does not map back (a glyph without text,
+   such as the other glyphs of a multi-glyph cluster; a right-to-left run in visual order, whose clusters decrease;
+   or a glyph mapped earlier to another text), the helper writes `/Span <</ActualText (…)>> BDC` with the run's
+   whole text as a text string (PDFDocEncoding when it can encode the text, otherwise UTF-16BE `<FEFF…>`), which
+   readers that support replacement text (ISO 32000-2 §14.9.4) extract instead of its glyphs. The font maps a
+   glyph that never received a text in the document to no text (an empty ToUnicode destination), so readers that
+   ignore replacement text (pypdf, for example) extract nothing for it; such readers extract the other runs from the
+   map, in the order shown and with each glyph's first text;
+5. writes each segment: when its offset differs from the offset written last (starting at 0), `Ts` with
+   `_textRise + offset × size / 1000`; then `Tj` when the segment holds only glyphs, otherwise a `TJ` array of strings
+   of consecutive glyph codes and the adjustments;
+6. writes `Ts` with `_textRise` when the last offset written is not 0, and `EMC` (with `EndActualText`) when it wrote
+   the span.
+
+The span of a glyph run or of shown text is written directly and closed within the call, so it does not touch the
+builder's marked-content stack and nests inside any sequence the caller has open.
+
+The rise is tracked only within the builder: in a form XObject the rise inherited from the content that draws the form
+is unknown and taken as 0, so a form drawn while a rise is in effect shows its runs offset by that rise and restores
+its own rise afterwards (documented in the method's XmlDoc). Character spacing (`Tc`) is added after every glyph by
+readers and shifts glyph runs; callers keep it at 0.
 
 **DrawImage(image[, x, y, width, height])** and **DrawForm(form[, x, y])**: at page level, register the image (cache,
 prefix `Im`) or the form (same cache instance as the target, else `ArgumentException`; finished, else
@@ -91,12 +157,13 @@ text object boundary.
 #### Error Handling
 
 All checks happen before writing. `InvalidOperationException` reports a call that is not allowed in the current state,
-text without a font, `Q` or `EMC` without a match, an unfinished form, an incomplete `Finish`, and any call after
-`Finish`. `ArgumentOutOfRangeException` reports numbers that are not finite and values outside their range (line width,
-miter limit, dash lengths and phase, radii, MCID, enumerations), `ArgumentException` an all-zero dash pattern, a
-property list with indirect values, a null text item, an character that cannot be encoded with `Throw` handling, and a
-form of another document, and `ArgumentNullException` null arguments. `ObjectDisposedException` from the document cache
-or the target propagates. Not thread-safe.
+text without a font, a glyph run without an embedded font, `Q` or `EMC` without a match, an unfinished form, an
+incomplete `Finish`, and any call after `Finish`. `ArgumentOutOfRangeException` reports numbers that are not finite and
+values outside their range (line width, miter limit, dash lengths and phase, radii, MCID, enumerations),
+`ArgumentException` an all-zero dash pattern, a property list with indirect values, a null text item, an character that
+cannot be encoded with `Throw` handling, a glyph ID the font does not have, and a form of another document, and
+`ArgumentNullException` null arguments. `ObjectDisposedException` from the document cache or the target propagates. Not
+thread-safe.
 
 #### Dependencies
 
@@ -106,10 +173,14 @@ or the target propagates. Not thread-safe.
 - **PdfExtGState** — the graphics state parameters of `gs`.
 - **PdfFormXObject** — forms to draw (their reference and document).
 - **PdfFont** (Fonts subsystem) — `MapText`, `GetKerning`, `GetCodeBytes`, and `PdfFontResource.RecordUse`.
+- **PdfEmbeddedFont** (Fonts subsystem) — `GlyphCount` and `GetGlyph` for glyph runs, and the check of whether shown
+  text maps back through its ToUnicode texts.
+- **PdfGlyphRun** — the glyph IDs, glyph texts, and layout of glyph runs.
 - **PdfImage** (Images subsystem) — images to draw, added through the cache.
-- **ObjectSerializer** (Writing subsystem) — serializes property lists before they are written.
-- **PdfName**, **PdfDictionary**, **PdfArray**, **PdfInteger**, **PdfReference**, **PdfStream**, and **PdfObject**
-  (Objects subsystem) — tags, property lists, and the check for indirect values.
+- **ObjectSerializer** (Writing subsystem) — serializes property lists, and the replacement-text span of glyph runs and
+  shown text, before they are written.
+- **PdfName**, **PdfDictionary**, **PdfArray**, **PdfInteger**, **PdfReference**, **PdfStream**, **PdfString**, and
+  **PdfObject** (Objects subsystem) — tags, property lists, replacement text, and the check for indirect values.
 
 #### Callers
 

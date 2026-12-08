@@ -81,9 +81,22 @@ sections:
               - id: PdfKitCore-PdfFont-FontResource
                 title: >-
                   The PdfFont unit shall provide a font resource that holds the reference to a font's dictionary in a
-                  document and accepts the record of the glyphs that content shows.
+                  document, accepts the record of the glyphs that content shows, and completes the font's objects on
+                  request, replacing nothing for a font that embeds nothing.
                 justification: |
                   One font serves many documents, but each document refers to its own font dictionary; fonts that embed
-                  a font program need the glyphs used to write a subset.
+                  a font program need the glyphs used to write a subset, which they can only write when the document
+                  asks for its final objects.
                 tests:
                   - PdfFontResource_Constructor_Reference_KeptAndRequired
+                  - PdfFontResource_Complete_BaseResource_ReplacesNothing
+
+              - id: PdfKitCore-PdfFont-GlyphText
+                title: >-
+                  The PdfFont unit shall let a glyph carry the Unicode text it shows, which is absent unless the font
+                  sets it.
+                justification: |
+                  Embedded fonts record the text of each glyph shown to write their ToUnicode maps, while the standard
+                  fonts need no text.
+                tests:
+                  - PdfGlyph_Text_DefaultAndInitialized_NullOrKept

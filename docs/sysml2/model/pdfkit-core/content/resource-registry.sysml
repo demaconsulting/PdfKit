@@ -8,7 +8,7 @@ package PdfKitCore_ResourceRegistry {
     private import PdfKitCore_PdfDictionary::*;
 
     part def ResourceRegistry {
-        doc /* Names resource references uniquely per category in the resource dictionary of a page or form, reusing existing names and never overwriting them, and keeps the per-document cache that adds each font, image, and graphics state to a document once. */
+        doc /* Names resource references uniquely per category in the resource dictionary of a page or form, reusing existing names and never overwriting them, and keeps the per-document cache that adds each font, image, and graphics state to a document once and completes the document's fonts, in first-use order, when the document asks for its final objects. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -22,7 +22,7 @@ package PdfKitCore_ResourceRegistry {
         }
     }
 
-    // Adds fonts, images, and graphics state dictionaries to a document through their per-document hooks
+    // Adds fonts, images, and graphics state dictionaries to a document through their per-document hooks, and completes the fonts
     dependency ResourceRegistry to PdfFont;
     dependency ResourceRegistry to PdfImage;
     dependency ResourceRegistry to PdfExtGState;

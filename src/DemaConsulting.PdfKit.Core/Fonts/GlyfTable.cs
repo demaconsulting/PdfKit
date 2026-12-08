@@ -1,0 +1,385 @@
+namespace DemaConsulting.PdfKit.Fonts;
+
+/// <summary>
+///     The validated glyph locations and composite structure of a TrueType face's <c>glyf</c> and <c>loca</c> tables.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The subsetter copies glyph data by range and must know which glyphs each composite glyph is built from.
+///         This class finds both without interpreting outlines: it reads the <c>loca</c> offsets, and of each glyph
+///         only the header and, for a composite glyph, the component records.
+///     </para>
+///     <para>
+///         Everything is validated when the table is read, so later subsetting cannot fail on font data: the offsets
+///         must not decrease and must stay inside <c>glyf</c>; every non-empty glyph must hold its 10-byte header;
+///         every component record must fit in its glyph and name a glyph ID below the glyph count; and the composite
+///         graph must be free of cycles and at most <see cref="MaxCompositeDepth"/> levels deep. The walk uses an
+///         explicit stack, so hostile nesting cannot exhaust the call stack. Violations are reported as
+///         <see cref="PdfFormatException"/>. The class is immutable and thread-safe.
+///     </para>
+/// </remarks>
+internal sealed class GlyfTable
+{
+    /// <summary>
+    ///     The maximum nesting depth of composite glyphs: a composite of simple glyphs has depth 1.
+    /// </summary>
+    public const int MaxCompositeDepth = 16;
+
+    /// <summary>
+    ///     The size in bytes of a glyph header (number of contours and bounding box).
+    /// </summary>
+    private const int GlyphHeaderSize = 10;
+
+    /// <summary>
+    ///     Component flag: the arguments are 16-bit words instead of bytes.
+    /// </summary>
+    private const int Arg1And2AreWords = 0x0001;
+
+    /// <summary>
+    ///     Component flag: a single F2Dot14 scale follows the arguments.
+    /// </summary>
+    private const int WeHaveAScale = 0x0008;
+
+    /// <summary>
+    ///     Component flag: another component record follows.
+    /// </summary>
+    private const int MoreComponents = 0x0020;
+
+    /// <summary>
+    ///     Component flag: separate x and y F2Dot14 scales follow the arguments.
+    /// </summary>
+    private const int WeHaveAnXAndYScale = 0x0040;
+
+    /// <summary>
+    ///     Component flag: a 2 by 2 F2Dot14 transformation follows the arguments.
+    /// </summary>
+    private const int WeHaveATwoByTwo = 0x0080;
+
+    /// <summary>
+    ///     The <c>loca</c> offsets relative to the start of <c>glyf</c>; glyph <c>i</c> spans
+    ///     <c>[offsets[i], offsets[i + 1])</c>.
+    /// </summary>
+    private readonly long[] _offsets;
+
+    /// <summary>
+    ///     The component glyph IDs of each composite glyph in record order; empty for simple and empty glyphs.
+    /// </summary>
+    private readonly int[][] _components;
+
+    /// <summary>
+    ///     The <c>yMax</c> of each glyph's header, or <see langword="null"/> for an empty glyph.
+    /// </summary>
+    private readonly short?[] _yMax;
+
+    /// <summary>
+    ///     Initializes a new table from validated values.
+    /// </summary>
+    /// <param name="glyf">The position of the <c>glyf</c> table in the font data.</param>
+    /// <param name="offsets">The validated glyph offsets.</param>
+    /// <param name="components">The components of each glyph.</param>
+    /// <param name="yMax">The top of each glyph.</param>
+    private GlyfTable(SfntTable glyf, long[] offsets, int[][] components, short?[] yMax)
+    {
+        Glyf = glyf;
+        _offsets = offsets;
+        _components = components;
+        _yMax = yMax;
+    }
+
+    /// <summary>
+    ///     Gets the position of the <c>glyf</c> table in the font data.
+    /// </summary>
+    public SfntTable Glyf { get; }
+
+    /// <summary>
+    ///     Gets the number of glyphs, equal to the glyph count of the face.
+    /// </summary>
+    public int GlyphCount => _components.Length;
+
+    /// <summary>
+    ///     Reads and validates the <c>glyf</c> and <c>loca</c> tables of a face.
+    /// </summary>
+    /// <param name="face">A face with TrueType outlines. Must not be null.</param>
+    /// <returns>The validated table.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="face"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when the face has CFF outlines.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when <c>loca</c> is too short, an offset decreases or points past <c>glyf</c>, a glyph is shorter
+    ///     than its header, a component record is truncated or names a glyph ID at or above the glyph count, or the
+    ///     composite glyphs form a cycle or nest deeper than <see cref="MaxCompositeDepth"/>.
+    /// </exception>
+    public static GlyfTable Read(SfntFace face)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        if (face.IsCff || !face.TryGetTable("glyf", out var glyf) || !face.TryGetTable("loca", out var loca))
+        {
+            throw new ArgumentException("The face has no TrueType outlines.", nameof(face));
+        }
+
+        // Read and validate the glyph locations, then each glyph's header and components
+        var offsets = ReadOffsets(face, glyf, loca);
+        var components = new int[face.GlyphCount][];
+        var yMax = new short?[face.GlyphCount];
+        for (var glyph = 0; glyph < face.GlyphCount; glyph++)
+        {
+            components[glyph] = ReadGlyph(face, glyf, offsets, glyph, out yMax[glyph]);
+        }
+
+        // Reject cycles and excessive nesting once, so the subsetter's closure is always finite and shallow
+        ValidateCompositeGraph(components, glyf.Offset);
+        return new GlyfTable(glyf, offsets, components, yMax);
+    }
+
+    /// <summary>
+    ///     Gets the byte range of a glyph's data within the <c>glyf</c> table.
+    /// </summary>
+    /// <param name="glyphId">The glyph ID, below <see cref="GlyphCount"/>.</param>
+    /// <returns>The offset relative to the start of <c>glyf</c> and the length; the length is 0 for an empty glyph.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="glyphId"/> is out of range.</exception>
+    public (int Offset, int Length) GetGlyphRange(int glyphId)
+    {
+        CheckGlyphId(glyphId);
+        return ((int)_offsets[glyphId], (int)(_offsets[glyphId + 1] - _offsets[glyphId]));
+    }
+
+    /// <summary>
+    ///     Gets the glyphs a composite glyph is built from.
+    /// </summary>
+    /// <param name="glyphId">The glyph ID, below <see cref="GlyphCount"/>.</param>
+    /// <returns>The direct component glyph IDs in record order; empty for a simple or empty glyph.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="glyphId"/> is out of range.</exception>
+    public IReadOnlyList<int> GetComponents(int glyphId)
+    {
+        CheckGlyphId(glyphId);
+        return _components[glyphId];
+    }
+
+    /// <summary>
+    ///     Gets the top of a glyph's bounding box as stated in its header.
+    /// </summary>
+    /// <remarks>
+    ///     Used to estimate the cap height and x-height of fonts whose <c>OS/2</c> table does not state them.
+    /// </remarks>
+    /// <param name="glyphId">The glyph ID, below <see cref="GlyphCount"/>.</param>
+    /// <param name="yMax">The <c>yMax</c> of the glyph in font units, or 0 for an empty glyph.</param>
+    /// <returns><see langword="true"/> when the glyph has outline data; <see langword="false"/> for an empty glyph.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="glyphId"/> is out of range.</exception>
+    public bool TryGetYMax(int glyphId, out int yMax)
+    {
+        CheckGlyphId(glyphId);
+        yMax = _yMax[glyphId] ?? 0;
+        return _yMax[glyphId].HasValue;
+    }
+
+    /// <summary>
+    ///     Rejects a glyph ID outside the table.
+    /// </summary>
+    /// <param name="glyphId">The glyph ID to check.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the glyph ID is negative or not below the count.</exception>
+    private void CheckGlyphId(int glyphId)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(glyphId);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(glyphId, GlyphCount);
+    }
+
+    /// <summary>
+    ///     Reads and validates the <c>loca</c> offsets.
+    /// </summary>
+    /// <param name="face">The face.</param>
+    /// <param name="glyf">The position of the <c>glyf</c> table.</param>
+    /// <param name="loca">The position of the <c>loca</c> table.</param>
+    /// <returns>The glyph count plus one offsets, relative to the start of <c>glyf</c>.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when <c>loca</c> is too short, or an offset decreases or points past <c>glyf</c>.
+    /// </exception>
+    private static long[] ReadOffsets(SfntFace face, SfntTable glyf, SfntTable loca)
+    {
+        // Short offsets are stored halved; long offsets are stored as is
+        var isLong = face.IndexToLocFormat == 1;
+        var entrySize = isLong ? 4 : 2;
+        var count = face.GlyphCount + 1;
+        if ((long)count * entrySize > loca.Length)
+        {
+            throw SfntReader.Malformed("the 'loca' table is shorter than the glyph count requires", loca.Offset);
+        }
+
+        var offsets = new long[count];
+        for (var index = 0; index < count; index++)
+        {
+            var position = loca.Offset + index * entrySize;
+            offsets[index] = isLong ? SfntReader.ReadUInt32(face.Data, position) : 2L * SfntReader.ReadUInt16(face.Data, position);
+            if ((index > 0 && offsets[index] < offsets[index - 1]) || offsets[index] > glyf.Length)
+            {
+                throw SfntReader.Malformed("a 'loca' offset decreases or points past the 'glyf' table", position);
+            }
+        }
+
+        return offsets;
+    }
+
+    /// <summary>
+    ///     Reads the header and component records of one glyph.
+    /// </summary>
+    /// <param name="face">The face.</param>
+    /// <param name="glyf">The position of the <c>glyf</c> table.</param>
+    /// <param name="offsets">The validated glyph offsets.</param>
+    /// <param name="glyph">The glyph ID.</param>
+    /// <param name="yMax">The glyph's <c>yMax</c>, or <see langword="null"/> for an empty glyph.</param>
+    /// <returns>The component glyph IDs; empty for a simple or empty glyph.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the glyph is shorter than its header, or a component record is truncated or names a glyph
+    ///     ID at or above the glyph count.
+    /// </exception>
+    private static int[] ReadGlyph(SfntFace face, SfntTable glyf, long[] offsets, int glyph, out short? yMax)
+    {
+        // An empty glyph (for example the space) has no data at all
+        yMax = null;
+        var length = offsets[glyph + 1] - offsets[glyph];
+        if (length == 0)
+        {
+            return [];
+        }
+
+        var start = glyf.Offset + (int)offsets[glyph];
+        if (length < GlyphHeaderSize)
+        {
+            throw SfntReader.Malformed("a glyph is shorter than its header", start);
+        }
+
+        // A non-negative contour count marks a simple glyph, whose outline is copied without being read
+        var data = face.Data.AsSpan(start, (int)length);
+        yMax = SfntReader.ReadInt16(data, 8);
+        if (SfntReader.ReadInt16(data, 0) >= 0)
+        {
+            return [];
+        }
+
+        return ReadComponents(data, start, face.GlyphCount);
+    }
+
+    /// <summary>
+    ///     Reads the component records of a composite glyph.
+    /// </summary>
+    /// <param name="data">The glyph data, at least its header long.</param>
+    /// <param name="start">The absolute position of the glyph, for error offsets.</param>
+    /// <param name="glyphCount">The glyph count of the face.</param>
+    /// <returns>The component glyph IDs in record order.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when a record does not fit in the glyph or names a glyph ID at or above the glyph count.
+    /// </exception>
+    private static int[] ReadComponents(ReadOnlySpan<byte> data, int start, int glyphCount)
+    {
+        var components = new List<int>();
+        var position = GlyphHeaderSize;
+        int flags;
+        do
+        {
+            // Each record is flags, glyph index, two arguments, and an optional transformation
+            if (position + 4 > data.Length)
+            {
+                throw SfntReader.Malformed("a composite glyph record is truncated", start + (long)position);
+            }
+
+            flags = SfntReader.ReadUInt16(data, position);
+            var component = SfntReader.ReadUInt16(data, position + 2);
+            if (component >= glyphCount)
+            {
+                throw SfntReader.Malformed("a composite glyph refers to a glyph the font does not have", start + (long)position + 2);
+            }
+
+            var recordLength = 4 + ((flags & Arg1And2AreWords) != 0 ? 4 : 2) + TransformationLength(flags);
+            if (position + recordLength > data.Length)
+            {
+                throw SfntReader.Malformed("a composite glyph record is truncated", start + (long)position);
+            }
+
+            components.Add(component);
+            position += recordLength;
+        }
+        while ((flags & MoreComponents) != 0);
+
+        return [.. components];
+    }
+
+    /// <summary>
+    ///     Gets the length of the optional transformation of a component record.
+    /// </summary>
+    /// <param name="flags">The component flags.</param>
+    /// <returns>0, 2, 4, or 8 bytes of F2Dot14 values.</returns>
+    private static int TransformationLength(int flags)
+    {
+        if ((flags & WeHaveATwoByTwo) != 0)
+        {
+            return 8;
+        }
+
+        if ((flags & WeHaveAnXAndYScale) != 0)
+        {
+            return 4;
+        }
+
+        return (flags & WeHaveAScale) != 0 ? 2 : 0;
+    }
+
+    /// <summary>
+    ///     Validates that the composite glyphs form no cycle and nest at most <see cref="MaxCompositeDepth"/> deep.
+    /// </summary>
+    /// <remarks>
+    ///     An iterative depth-first walk colors each glyph while it is on the stack; reaching a glyph that is on the
+    ///     stack is a cycle. The depth of a finished glyph is one more than its deepest component, so each glyph is
+    ///     walked once and the whole check is linear in the number of component references.
+    /// </remarks>
+    /// <param name="components">The component glyph IDs of each glyph.</param>
+    /// <param name="glyfOffset">The position of the <c>glyf</c> table, for error offsets.</param>
+    /// <exception cref="PdfFormatException">Thrown on a cycle or excessive nesting.</exception>
+    private static void ValidateCompositeGraph(int[][] components, int glyfOffset)
+    {
+        // Depth −1 marks an unvisited glyph and −2 a glyph on the current walk
+        const int unvisited = -1;
+        const int onStack = -2;
+        var depth = new int[components.Length];
+        Array.Fill(depth, unvisited);
+        var stack = new Stack<(int Glyph, int Next)>();
+        for (var root = 0; root < components.Length; root++)
+        {
+            if (depth[root] != unvisited)
+            {
+                continue;
+            }
+
+            depth[root] = onStack;
+            stack.Push((root, 0));
+            while (stack.Count > 0)
+            {
+                var (glyph, next) = stack.Pop();
+                if (next < components[glyph].Length)
+                {
+                    // Descend into the next component, or detect that it closes a cycle
+                    stack.Push((glyph, next + 1));
+                    var component = components[glyph][next];
+                    if (depth[component] == onStack)
+                    {
+                        throw SfntReader.Malformed("composite glyphs refer to each other in a cycle", glyfOffset);
+                    }
+
+                    if (depth[component] == unvisited)
+                    {
+                        depth[component] = onStack;
+                        stack.Push((component, 0));
+                    }
+
+                    continue;
+                }
+
+                // All components are finished: the depth is one more than the deepest of them
+                var glyphDepth = components[glyph].Length == 0 ? 0 : 1 + components[glyph].Max(component => depth[component]);
+                if (glyphDepth > MaxCompositeDepth)
+                {
+                    throw SfntReader.Malformed("composite glyphs are nested too deeply", glyfOffset);
+                }
+
+                depth[glyph] = glyphDepth;
+            }
+        }
+    }
+}

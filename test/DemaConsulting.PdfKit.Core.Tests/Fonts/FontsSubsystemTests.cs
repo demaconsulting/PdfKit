@@ -1,3 +1,4 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Fonts;
 using DemaConsulting.PdfKit.Objects;
 
@@ -9,7 +10,9 @@ namespace DemaConsulting.PdfKit.Core.Tests.Fonts;
 /// <remarks>
 ///     Each test drives the subsystem through its interface (the standard fonts as <see cref="PdfFont"/> and the
 ///     font dictionary they add to a document) with the real units and embedded data; nothing is mocked. The
-///     object model is a documented dependency.
+///     object model is a documented dependency. The embedded-font tests drive the font program units (reading,
+///     character maps, subsetting, and ToUnicode maps) together on the real OFL font fixtures, checking the programs
+///     written with the independent <see cref="SfntTestReader"/> and <see cref="ToUnicodeTestParser"/>.
 /// </remarks>
 public class FontsSubsystemTests
 {
@@ -192,5 +195,286 @@ public class FontsSubsystemTests
         Assert.True(stored * 3 <= restored, $"The font data is stored in {stored} of {restored} bytes.");
         Assert.Equal("86136B527A5ACEE0C3283D56A6B68FC6A3D60982EB3BB0FB6CC54E83ECC8D77A", hash);
         Assert.Equal(683, PdfStandardFont.TimesRoman.Metrics.Ascent);
+    }
+
+    /// <summary>
+    ///     Proves that real TrueType and OpenType fonts are read with their names, outlines, and embedding
+    ///     permissions.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_EmbeddedFontLoading_OpenSansAndSourceSans3_ReadNamesAndOutlines()
+    {
+        // Act: read the two real fonts
+        var openSans = SfntReader.ReadFace(FontFixtures.OpenSans(), 0);
+        var sourceSans = SfntReader.ReadFace(FontFixtures.SourceSans3(), 0);
+
+        // Assert: names, outline formats, glyph counts, units per em, and unrestricted embedding
+        Assert.Equal((FontFixtures.OpenSansName, false, 1140, 2048), (openSans.PostScriptName, openSans.IsCff, openSans.GlyphCount, openSans.UnitsPerEm));
+        Assert.Equal((FontFixtures.SourceSans3Name, true, 2478, 1000), (sourceSans.PostScriptName, sourceSans.IsCff, sourceSans.GlyphCount, sourceSans.UnitsPerEm));
+        Assert.Equal(0, openSans.Os2!.EmbeddingPermissions);
+        Assert.Equal(0, sourceSans.Os2!.EmbeddingPermissions);
+    }
+
+    /// <summary>
+    ///     Proves that each face of a real two-face collection is read as the font it was assembled from.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_FontCollections_TwoFaceCollection_ReadsEachFace()
+    {
+        // Arrange: the collection of Open Sans and Source Sans 3
+        var collection = FontFixtures.Collection();
+
+        // Act: count and read the faces
+        var count = SfntReader.GetFaceCount(collection);
+        var first = SfntReader.ReadFace(collection, 0);
+        var second = SfntReader.ReadFace(collection, 1);
+
+        // Assert: two faces with the names and advances of the standalone fonts
+        Assert.Equal(2, count);
+        Assert.Equal(FontFixtures.OpenSansName, first.PostScriptName);
+        Assert.Equal(FontFixtures.SourceSans3Name, second.PostScriptName);
+        Assert.Equal(1295, first.GetAdvanceWidth(36));
+        Assert.Equal(544, second.GetAdvanceWidth(2));
+    }
+
+    /// <summary>
+    ///     Proves that the font-wide metrics and glyph advances of a real font are read as the font states them.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_EmbeddedMetrics_OpenSans_ReadsFontMetrics()
+    {
+        // Act: read Open Sans
+        var face = SfntReader.ReadFace(FontFixtures.OpenSans(), 0);
+
+        // Assert: the values fontTools reports for the fixture, in font units
+        Assert.Equal((-1124, -557, 2460, 2146), (face.XMin, face.YMin, face.XMax, face.YMax));
+        Assert.Equal((2189, -600, 0), (face.Ascender, face.Descender, face.LineGap));
+        Assert.Equal(new SfntOs2(4, 0, 400, 0x01C0, 0, 2189, -600, 0, 1096, 1462), face.Os2);
+        Assert.Equal((0.0, false, -100, 50), (face.ItalicAngle, face.IsFixedPitch, face.UnderlinePosition, face.UnderlineThickness));
+        Assert.Equal(1229, face.GetAdvanceWidth(0));
+        Assert.Equal(1295, face.GetAdvanceWidth(36));
+    }
+
+    /// <summary>
+    ///     Proves that text maps to the glyphs of real fonts through their character maps, and characters a font
+    ///     lacks map to .notdef.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_CharacterMap_OpenSans_MapsTextToGlyphs()
+    {
+        // Arrange: the character maps of both real fonts
+        var openSans = CmapTable.Read(SfntReader.ReadFace(FontFixtures.OpenSans(), 0));
+        var sourceSans = CmapTable.Read(SfntReader.ReadFace(FontFixtures.SourceSans3(), 0));
+
+        // Act / Assert: A, H, x, e acute, euro, and A dieresis; a supplementary character Open Sans lacks
+        Assert.Equal([36, 43, 91, 171, 539, 134], "AHx\u00E9\u20AC\u00C4".Select(character => openSans.GetGlyphId(character)));
+        Assert.Equal(0, openSans.GetGlyphId(0x1F600));
+        Assert.Equal([2, 2118], "A\u20AC".Select(character => sourceSans.GetGlyphId(character)));
+    }
+
+    /// <summary>
+    ///     Proves that kerning pairs are reported from a font's kern table, and fonts without one are not kerned.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_EmbeddedKerning_KernTable_ReportsPairAdjustments()
+    {
+        // Act: read the synthetic font's kern table and Open Sans, which has none
+        var kerned = SfntReader.ReadFace(SyntheticFontBuilder.Font().Build(), 0).Kerning;
+        var plain = SfntReader.ReadFace(FontFixtures.OpenSans(), 0).Kerning;
+
+        // Assert: the synthetic pairs, and no pairs for Open Sans
+        Assert.Equal(SyntheticFontBuilder.KernAV, kerned.GetKerning(SyntheticFontBuilder.AGlyph, SyntheticFontBuilder.VGlyph));
+        Assert.Equal(0, plain.PairCount);
+        Assert.Equal(0, plain.GetKerning(36, 57));
+    }
+
+    /// <summary>
+    ///     Proves that a subset of a real TrueType font is a valid font program that holds only the glyphs shown and
+    ///     their components, at their original glyph IDs.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_Subsetting_OpenSans_KeepsUsedGlyphsAndComponents()
+    {
+        // Arrange: Open Sans and the glyphs of "A\u00C4" (A dieresis is a composite of A and the dieresis, glyph 106)
+        var data = FontFixtures.OpenSans();
+        var face = SfntReader.ReadFace(data, 0);
+        var cmap = CmapTable.Read(face);
+        var used = "A\u00C4".Select(character => cmap.GetGlyphId(character)).ToList();
+
+        // Act: subset the font
+        var subset = TrueTypeSubsetter.Subset(face, GlyfTable.Read(face), used);
+
+        // Assert: a small valid program whose kept glyphs hold the original outlines and whose others are empty (the
+        // .notdef glyph of Open Sans is itself empty, so it has no data to keep)
+        var reader = SfntTestReader.Parse(subset);
+        var original = SfntTestReader.Parse(data);
+        Assert.True(reader.TableChecksumsValid());
+        Assert.True(reader.FileChecksumValid());
+        Assert.Equal(135, reader.GlyphCount);
+        var kept = Enumerable.Range(0, reader.GlyphCount).Where(glyph => reader.GetGlyphLengths()[glyph] > 0);
+        Assert.Equal([36, 106, 134], kept);
+        Assert.Equal(original.GetGlyph(134), reader.GetGlyph(134)[..original.GetGlyph(134).Length]);
+        Assert.True(subset.Length * 10 < data.Length, $"The subset has {subset.Length} of {data.Length} bytes.");
+        Assert.False(reader.Tables.ContainsKey("cmap"));
+    }
+
+    /// <summary>
+    ///     Proves that both faces of a real collection are extracted into standalone font programs.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_WholeEmbedding_CollectionFaces_StandaloneFontPrograms()
+    {
+        // Arrange: the collection
+        var collection = FontFixtures.Collection();
+
+        // Act: extract both faces
+        var trueType = TrueTypeSubsetter.ExtractFace(SfntReader.ReadFace(collection, 0));
+        var cff = TrueTypeSubsetter.ExtractFace(SfntReader.ReadFace(collection, 1));
+
+        // Assert: valid programs that read back as the original fonts, the CFF one without its signature
+        var trueTypeReader = SfntTestReader.Parse(trueType);
+        var cffReader = SfntTestReader.Parse(cff);
+        Assert.True(trueTypeReader.FileChecksumValid());
+        Assert.True(cffReader.FileChecksumValid());
+        Assert.Equal(SfntTestReader.Parse(FontFixtures.OpenSans()).GetTable("glyf"), trueTypeReader.GetTable("glyf"));
+        Assert.Equal(SfntTestReader.Parse(FontFixtures.SourceSans3()).GetTable("CFF "), cffReader.GetTable("CFF "));
+        Assert.False(cffReader.Tables.ContainsKey("DSIG"));
+        Assert.Equal((FontFixtures.OpenSansName, 1140), (SfntReader.ReadFace(trueType, 0).PostScriptName, SfntReader.ReadFace(trueType, 0).GlyphCount));
+        Assert.True(SfntReader.ReadFace(cff, 0).IsCff);
+    }
+
+    /// <summary>
+    ///     Proves that a ToUnicode CMap maps the glyph IDs of text shown with a real font back to the text, and a
+    ///     glyph that shows no text of its own to no text.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_ToUnicode_GlyphTexts_MapBackToText()
+    {
+        // Arrange: the glyphs of a text in Open Sans, each with the character it shows, plus a ligature glyph and a
+        // combining ring glyph that shows no text of its own (the second glyph of a cluster)
+        const string text = "H\u00E9 \u20AC";
+        var cmap = CmapTable.Read(SfntReader.ReadFace(FontFixtures.OpenSans(), 0));
+        var glyphs = text.Select(character => cmap.GetGlyphId(character)).ToList();
+        var map = glyphs.Zip(text).DistinctBy(pair => pair.First).ToDictionary(pair => pair.First, pair => pair.Second.ToString());
+        map[1000] = "ffi";
+        var ring = cmap.GetGlyphId(0x030A);
+
+        // Act: write the CMap and parse it with the independent parser
+        var parsed = ToUnicodeTestParser.Parse(ToUnicodeCMapWriter.Write(map, [ring]));
+
+        // Assert: the glyph sequence maps back to the text, the ligature to its three characters, and the ring to
+        // nothing, so the glyphs with the ring still extract as the text
+        Assert.Equal(text, string.Concat(glyphs.Select(glyph => parsed[glyph])));
+        Assert.Equal("ffi", parsed[1000]);
+        Assert.Equal(text, string.Concat(glyphs.Append(ring).Select(glyph => parsed[glyph])));
+    }
+
+    /// <summary>
+    ///     Proves that damaged real fonts and unsupported fonts are rejected with the documented exceptions.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_MalformedFonts_DamagedOrUnsupported_Rejected()
+    {
+        // Arrange: a truncated Open Sans, an Open Sans whose head magic number is damaged, a CID-keyed CFF font, and
+        // a font whose composite glyph refers to itself
+        var truncated = FontFixtures.OpenSans()[..1000];
+        var damaged = FontFixtures.OpenSans();
+        damaged[SfntTestReader.Parse(damaged).Tables["head"].Offset + 12] ^= 0xFF;
+        var cidKeyed = SyntheticFontBuilder.CffFont(includeRos: true).Build();
+        var cyclic = SyntheticFontBuilder.GlyphFont([
+            SyntheticFontBuilder.FillerGlyph(12),
+            SyntheticFontBuilder.CompositeGlyph([new SyntheticFontBuilder.CompositeComponent(1, 0, 0)]),
+        ]).Build();
+
+        // Act / Assert: damage is a format error and unsupported outlines are an unsupported feature
+        Assert.Throws<PdfFormatException>(() => SfntReader.ReadFace(truncated, 0));
+        Assert.Throws<PdfFormatException>(() => SfntReader.ReadFace(damaged, 0));
+        Assert.Throws<PdfUnsupportedFeatureException>(() => SfntReader.ReadFace(cidKeyed, 0));
+        Assert.Throws<PdfFormatException>(() => GlyfTable.Read(SfntReader.ReadFace(cyclic, 0)));
+    }
+
+    /// <summary>
+    ///     Proves that an embedded font adds a Type0 composite font with its descendant, descriptor, font program,
+    ///     and ToUnicode map to a document, and completes them with a subset, widths, and text for the glyphs shown.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_CompositeFontDictionary_OpenSans_AddsAndCompletesType0Font()
+    {
+        // Arrange: Open Sans and a collector standing in for a document
+        PdfFont font = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        var objects = new TestImageCollector();
+
+        // Act: add the font, record the glyphs of a text, and complete the font
+        var resource = font.CreateResource(objects.Add);
+        resource.RecordUse(font.MapText("H\u00E9", PdfUnmappableCharacterHandling.Substitute));
+        resource.Complete((id, value) => objects.Objects[id.Number - 1] = value);
+
+        // Assert: five objects linked as a Type0 font over a CIDFontType2 with an identity CID-to-GID map
+        Assert.Equal(5, objects.Objects.Count);
+        var type0 = Assert.IsType<PdfDictionary>(objects.Objects[resource.Reference.Id.Number - 1]);
+        Assert.Equal((new PdfName("Type0"), new PdfName("Identity-H")), (type0["Subtype"], type0["Encoding"]));
+        var cidFont = Assert.IsType<PdfDictionary>(objects.Objects[1]);
+        Assert.Equal((new PdfName("CIDFontType2"), new PdfName("Identity")), (cidFont["Subtype"], cidFont["CIDToGIDMap"]));
+        Assert.Equal(new[] { 0L, 43, 171 }, Assert.IsType<PdfArray>(cidFont["W"]).OfType<PdfInteger>().Select(item => item.Value));
+
+        // Assert: the subset program and the ToUnicode map of H (43) and é (171)
+        var descriptor = Assert.IsType<PdfDictionary>(objects.Objects[2]);
+        var program = SfntTestReader.Parse(TestImageCollector.Inflate(objects.GetStream(descriptor["FontFile2"])));
+        Assert.Equal(172, program.GlyphCount);
+        var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(objects.GetStream(type0["ToUnicode"])));
+        Assert.Equal(new Dictionary<int, string> { [0] = string.Empty, [43] = "H", [171] = "\u00E9" }, map);
+    }
+
+    /// <summary>
+    ///     Proves that embedding permissions refuse restricted and bitmap-only fonts with the license exception, and
+    ///     that a font forbidding subsetting is embedded whole.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_EmbeddingPermissions_FsTypeVariants_RefusedOrEmbeddedWhole()
+    {
+        // Act / Assert: restricted and bitmap-only fonts are refused, with their permissions
+        Assert.Equal(0x0002, Assert.Throws<PdfFontLicenseException>(() => PdfEmbeddedFont.Load(SyntheticFontBuilder.Font(fsType: 0x0002).Build())).EmbeddingPermissions);
+        Assert.Equal(0x0200, Assert.Throws<PdfFontLicenseException>(() => PdfEmbeddedFont.Load(SyntheticFontBuilder.Font(fsType: 0x0200).Build())).EmbeddingPermissions);
+
+        // Act: embed a font that forbids subsetting and show one glyph
+        var whole = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font(fsType: 0x0104).Build());
+        var objects = new TestImageCollector();
+        var resource = whole.CreateResource(objects.Add);
+        resource.RecordUse(whole.MapText("A", PdfUnmappableCharacterHandling.Substitute));
+        resource.Complete((id, value) => objects.Objects[id.Number - 1] = value);
+
+        // Assert: the program holds every glyph of the face and the name has no subset tag
+        var program = SfntTestReader.Parse(TestImageCollector.Inflate(Assert.IsType<PdfStream>(objects.Objects[3])));
+        Assert.Equal(9, program.GlyphCount);
+        Assert.Equal(new PdfName("Synthetic-Regular"), Assert.IsType<PdfDictionary>(objects.Objects[0])["BaseFont"]);
+    }
+
+    /// <summary>
+    ///     Proves that text shown with an embedded font is encoded as two-byte glyph IDs that address the same glyphs
+    ///     in the subset, so content written before the subset stays valid.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_GlyphIdentifiers_OpenSans_CodesAddressSubsetGlyphs()
+    {
+        // Arrange: Open Sans and the original font program
+        var data = FontFixtures.OpenSans();
+        var font = PdfEmbeddedFont.Load(data);
+        var original = SfntTestReader.Parse(data);
+
+        // Act: encode Ä and €, then subset the font for them through its resource
+        var codes = font.Encode("\u00C4\u20AC", PdfUnmappableCharacterHandling.Throw);
+        var objects = new TestImageCollector();
+        var resource = font.CreateResource(objects.Add);
+        resource.RecordUse(font.MapText("\u00C4\u20AC", PdfUnmappableCharacterHandling.Throw));
+        resource.Complete((id, value) => objects.Objects[id.Number - 1] = value);
+        var subset = SfntTestReader.Parse(TestImageCollector.Inflate(Assert.IsType<PdfStream>(objects.Objects[3])));
+
+        // Assert: the codes are the glyph IDs 134 and 539, whose outlines the subset holds at the same IDs
+        Assert.Equal([0, 134, 2, 27], codes);
+        foreach (var glyph in new[] { 134, 539 })
+        {
+            Assert.Equal(original.GetGlyph(glyph), subset.GetGlyph(glyph)[..original.GetGlyph(glyph).Length]);
+            Assert.Equal(original.GetAdvanceWidth(glyph), subset.GetAdvanceWidth(glyph));
+        }
     }
 }

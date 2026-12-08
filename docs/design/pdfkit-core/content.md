@@ -9,12 +9,13 @@ applications a checked, fluent builder that writes graphics state, color, path, 
 and marked-content operators, refuses operators that are out of place or have invalid operands before anything is
 written, and registers every font, image, form, and graphics state that the content uses: each is added to the
 document once and named in the resources of each page or form that uses it. Form XObjects, reusable content painted on
-any number of pages, are built with the same builder.
+any number of pages, are built with the same builder. Shaped glyph runs, produced by the caller's own shaping engine,
+are shown with embedded fonts at the positions the caller computed.
 
 The subsystem lives in the `Content/` source folder. Its consumer-facing types are in the root namespace
-`DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Content`. It contains six units:
+`DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Content`. It contains seven units:
 
-- **PdfContentBuilder** — the public builder (`PdfContentBuilder` in four partial files), with the value types it uses
+- **PdfContentBuilder** — the public builder (`PdfContentBuilder` in five partial files), with the value types it uses
   (`PdfColor`, `PdfColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`, `PdfTextItem`, and
   `PdfContentPlacement`) and the internal `IContentTarget` contract with the page or form it writes to.
 - **PdfMatrix** — the public transformation matrix.
@@ -23,11 +24,14 @@ The subsystem lives in the `Content/` source folder. Its consumer-facing types a
   internal per-document cache of resource objects (`DocumentResourceCache`).
 - **PdfExtGState** — the public graphics state parameter set for opacity and blend mode, with `PdfBlendMode`.
 - **PdfFormXObject** — the public form XObject, with `PdfTransparencyGroup`.
+- **PdfGlyphRun** — the public shaped glyph run, with `PdfGlyphOffset` and the internal layout segments.
 
 The subsystem does not know pages or documents: a page target (`PageContentTarget`, a part of the PdfPage unit of the
 Document subsystem) and the form's own target implement `IContentTarget`, and the per-document cache receives the
-document's "add object" callback. It does not read or interpret existing content, embed fonts, or raise the document
-version for features that need a later one (transparency needs PDF 1.4).
+document's "add object" callback. It does not read or interpret existing content, shape text (glyph substitution,
+glyph positioning, and bidirectional reordering are the caller's), build font programs (the Fonts subsystem does,
+when the cache completes the document's fonts), or raise the document version for features that need a later one
+(transparency needs PDF 1.4, embedded OpenType font programs PDF 1.6).
 
 ### Interfaces
 
@@ -39,7 +43,8 @@ version for features that need a later one (transparency needs PDF 1.4).
   `Translate`, `Scale`, `Rotate`), `w`, `J`, `j`, `M`, `d`, `gs`, `g`/`rg`/`k` and `G`/`RG`/`K` (`SetFillColor`,
   `SetStrokeColor`), `m`, `l`, `c`, `v`, `y`, `h`, `re`, the shape helpers `RoundedRectangle`, `Ellipse`, and `Circle`,
   `S`, `s`, `f`, `f*`, `B`, `B*`, `b`, `b*`, `n`, `W`, `W*`, `BT`, `ET`, `Tf`, `Tc`, `Tw`, `Tz`, `TL`, `Tr`, `Ts`, `Td`,
-  `TD`, `Tm`, `T*`, `Tj`/`TJ` (`ShowText` with optional kerning, or explicit `PdfTextItem` arrays), `'`, `"`, `Do`
+  `TD`, `Tm`, `T*`, `Tj`/`TJ` (`ShowText` with optional kerning, or explicit `PdfTextItem` arrays, and `ShowGlyphs`
+  for glyph runs), `'`, `"`, `Do`
   (`DrawImage`, `DrawForm`, in place or placed), `BMC`, `BDC` (property list or MCID), and `EMC`; `Finish()` stores the
   content once; `IsFinished`, `StateDepth`, `InTextObject`, and `UnmappableCharacters` report and configure state.
 - *Constraints*: Not thread-safe. Misuse throws `InvalidOperationException` (state), `ArgumentOutOfRangeException`,
@@ -53,8 +58,17 @@ version for features that need a later one (transparency needs PDF 1.4).
 - *Contract*: `BoundingBox`, `Matrix`, `Group`, `IsFinished`, `Reference`, and `BeginContent()` (once).
 - *Constraints*: Belongs to one document; must be finished before it is drawn.
 
-**PdfMatrix**, **PdfColor**, **PdfTextItem**, **PdfExtGState**, **PdfTransparencyGroup**, and the enumerations:
-immutable public values with value equality, checked when they are created.
+**PdfGlyphRun**: the public shaped glyph run.
+
+- *Type*: Public sealed class with a public constructor taking the glyph IDs and the optional text, clusters,
+  advances, and offsets (`PdfGlyphOffset`), all in glyph space units (1/1000 em).
+- *Role*: Provider, consumed by applications that shape text and by `PdfContentBuilder.ShowGlyphs`.
+- *Contract*: `GlyphIds`, `Text`, `Clusters`, `Advances`, `Offsets`, `Count`, and `MaxClusterTextLength`; internally
+  `GetGlyphTexts()` and `Layout(fontWidths)`.
+- *Constraints*: Checked completely when created (argument exceptions); immutable and thread-safe.
+
+**PdfMatrix**, **PdfColor**, **PdfTextItem**, **PdfGlyphOffset**, **PdfExtGState**, **PdfTransparencyGroup**, and the
+enumerations: immutable public values with value equality, checked when they are created.
 
 **IContentTarget**: the internal contract between the builder and the page or form it writes to.
 
@@ -64,10 +78,12 @@ immutable public values with value equality, checked when they are created.
   nested target.
 
 **DocumentResourceCache**: the internal per-document cache, created lazily by `PdfDocument` with its `AddObject`
-callback and handed to its pages and forms.
+callback and handed to its pages and forms. `CompleteFonts(Action<PdfObjectId, PdfObject> setObject)` completes every
+font the document has used, in first-use order; `PdfDocument` calls it before saving and before its pages are imported.
 
-**Consumed**: `PdfFont` (`MapText`, `GetKerning`, `GetCodeBytes`, `CreateResource`) and `PdfFontResource`
-(`Reference`, `RecordUse`) from the *Fonts* subsystem; `PdfImage.AddTo` from the *Images* subsystem;
+**Consumed**: `PdfFont` (`MapText`, `GetKerning`, `GetCodeBytes`, `CreateResource`), `PdfFontResource` (`Reference`,
+`RecordUse`, `Complete`), and `PdfEmbeddedFont` (`GlyphCount` and `GetGlyph`, for glyph runs) from the *Fonts*
+subsystem; `PdfImage.AddTo` from the *Images* subsystem;
 `ObjectSerializer.FormatReal` and `ObjectSerializer.ToBytes` from the *Writing* subsystem; the object model from the
 *Objects* subsystem; `PdfRectangle` from the PdfPage unit of the *Document* subsystem.
 
@@ -90,8 +106,9 @@ stateDiagram-v2
 Special graphics state (`q`, `Q`, `cm`) and XObjects (`Do`) are allowed at page level only; general graphics state,
 colors, text state, `gs`, and marked content at page level and in a text object; text positioning and showing only in a
 text object. Every method checks the state and its operands first and writes afterwards, so a refused call leaves the
-content unchanged. The builder also keeps a stack of the font in effect at each open `q` (the font is part of the
-graphics state), so text can be shown only when `Tf` has set a font that `Q` has not undone, and a stack of open
+content unchanged. The builder also keeps a stack of the tracked graphics state at each open `q` (the font in effect and
+the text rise, both part of the graphics state), so text can be shown only when `Tf` has set a font that `Q` has not
+undone and glyph runs know the rise to return to, and a stack of open
 marked-content sequences, each marked with whether it was begun inside the current text object. `Finish` refuses an
 open path, a pending clip, an open text object, an open `q`, or an open sequence, and then hands the bytes to the
 target once.
@@ -103,7 +120,41 @@ strings, and property lists are serialized by `ObjectSerializer.ToBytes`, so esc
 **Text.** `ShowText` maps the text to glyphs with the font in effect (`PdfFont.MapText`, substituting or rejecting
 characters the font cannot encode), records the glyphs with the font's resource, and writes the glyph codes. With
 kerning, the text is split wherever `PdfFont.GetKerning` is non-zero and written as `TJ` with the negated kerning value
-between the runs (`[(A) 70 (V)] TJ` for Helvetica), so the drawn width equals `MeasureWidth` with kerning.
+between the runs (`[(A) 70 (V)] TJ` for Helvetica), so the drawn width equals `MeasureWidth` with kerning. Embedded
+fonts are encoded and written the same way with two-byte glyph ID codes; only the replacement-text decision depends on
+the font. With an embedded font, whose ToUnicode map holds one text per glyph (the first recorded in the document), the
+operator is wrapped in `/Span <</ActualText (text)>> BDC … EMC` when the recorded texts of the glyphs, in the order
+shown, do not give the shown text back: a glyph shared by two characters (a space and a no-break space), a glyph
+mapped earlier to another text (for example by a glyph run), or a `.notdef` substitute for a character the font lacks,
+whose original character stays extractable this way. The rule is the one glyph runs use, applied by the same helper.
+Standard fonts are read back through their encoding and never get a span. Word spacing (`Tw`) applies only to the
+one-byte code 32 (ISO 32000-2 §9.3.3) and so does not affect text in embedded fonts.
+
+**Glyph runs.** `ShowGlyphs` shows a `PdfGlyphRun` with the embedded font in effect, whose two-byte codes are glyph
+IDs; with a standard font it is refused. The builder checks every glyph ID against the font's glyph count, makes each
+glyph with `PdfEmbeddedFont.GetGlyph` carrying the text the run gives it (the cluster text on the first glyph of each
+cluster), lays the run out with the glyphs' widths (`PdfGlyphRun.Layout`), records the glyphs with the font's
+resource, and writes each segment as `Tj` or as `TJ` with the layout's adjustments. The other glyphs of a multi-glyph
+cluster carry no text; the font's ToUnicode map maps them to no text unless they received a text elsewhere in the
+document. When the run has a text that the ToUnicode map would not give back (the recorded texts of its glyphs, in the
+order shown, differ from it: a glyph without text, a right-to-left run in visual order, or a glyph mapped earlier to
+another text), the run is also wrapped in a `/Span` marked-content sequence whose `/ActualText` is the run's whole
+text, which readers that support replacement text extract instead. Vertical offsets use the text rise:
+a segment with offset *y* is preceded by `Ts` at the tracked rise plus *y* × font size / 1000, and the tracked rise is
+written again after the run. The rise starts at 0, which is right for page content (isolated from earlier content);
+in a form XObject the rise of the drawing content is unknown and also taken as 0, a documented limitation.
+
+```mermaid
+flowchart LR
+    Run[PdfGlyphRun] -->|glyph texts| Glyphs[PdfEmbeddedFont.GetGlyph]
+    Glyphs -->|widths| Layout[PdfGlyphRun.Layout]
+    Glyphs -->|RecordUse| Resource[font resource: subset and ToUnicode]
+    Layout -->|segments| Writer[Ts, Tj or TJ]
+```
+
+**Font completion.** Every page and form of a document records the glyphs it shows in the one font resource the cache
+holds for each font, so an embedded font's resource knows every glyph of the document. `CompleteFonts` asks each
+resource, in the order the fonts were first used, to write its final objects through the callback.
 
 **Resources.** A resource is first made an object of the document by `DocumentResourceCache`: fonts through
 `PdfFont.CreateResource` and images through `PdfImage.AddTo`, keyed by instance, and graphics states through

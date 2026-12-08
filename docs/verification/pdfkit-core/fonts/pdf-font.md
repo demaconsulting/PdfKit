@@ -6,7 +6,7 @@ The `PdfFont` unit is verified with unit tests in `Fonts/PdfFontTests.cs`. The a
 test double that derives from it, as the library's font kinds do: it maps `A` and `B` to one-byte codes with widths 500
 and 600, an emoji to the two-byte code 0x0102 with width 1000, kerns the pair A-B by −50, substitutes code 0x3F with
 width 250, and has ascent 800 and descent −200. Every expected code and width is therefore computed by hand, and the
-two-byte code covers the composite fonts planned for TrueType support. `PdfFontResource` is tested directly.
+two-byte code covers the composite fonts of embedded fonts. `PdfFontResource` and `PdfGlyph` are tested directly.
 
 #### Test Environment
 
@@ -23,7 +23,9 @@ N/A - standard test environment.
   measure as the substitute.
 - Line heights are the ascent minus the descent scaled by the font size.
 - Invalid arguments are rejected with the documented exceptions.
-- A font resource keeps its reference and accepts glyph records.
+- A font resource keeps its reference and accepts glyph records; the base resource completes without replacing any
+  object.
+- A glyph carries no text unless one is given.
 
 #### Test Scenarios
 
@@ -67,3 +69,11 @@ rejected. This scenario is tested by `PdfFont_GetLineHeight_FontSize_ScalesAscen
 
 **PdfFontResource_Constructor_Reference_KeptAndRequired**: a resource keeps its reference, accepts a glyph record, and
 rejects a null reference. This scenario is tested by `PdfFontResource_Constructor_Reference_KeptAndRequired`.
+
+**PdfFontResource_Complete_BaseResource_ReplacesNothing** (boundary): completing a base resource after a recorded use
+calls the replacement callback for no object, and a null callback is rejected. This scenario is tested by
+`PdfFontResource_Complete_BaseResource_ReplacesNothing`.
+
+**PdfGlyph_Text_DefaultAndInitialized_NullOrKept**: a glyph created without a text has none, a glyph given an emoji
+keeps it, and the text takes part in equality. This scenario is tested by
+`PdfGlyph_Text_DefaultAndInitialized_NullOrKept`.

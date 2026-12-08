@@ -1,0 +1,23 @@
+package PdfKitCore_SfntReader {
+    private import SoftwareItemMetadata::*;
+    private import PdfKitCore_PdfException::*;
+
+    part def SfntReader {
+        doc /* Reads and validates one face of a TrueType or OpenType font or collection: the table directory, the header, metrics, OS/2, post, and name values, the advance widths, the kerning pairs, and a probe of the CFF table, rejecting malformed and unsupported fonts. */
+
+        metadata info : SoftwareInfo {
+            sourceFiles = (
+                "src/DemaConsulting.PdfKit.Core/Fonts/SfntReader.cs",
+                "src/DemaConsulting.PdfKit.Core/Fonts/SfntFace.cs",
+                "src/DemaConsulting.PdfKit.Core/Fonts/SfntKernTable.cs"
+            );
+            testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Fonts/SfntReaderTests.cs");
+            designFiles = ("docs/design/pdfkit-core/fonts/sfnt-reader.md");
+            verificationFiles = ("docs/verification/pdfkit-core/fonts/sfnt-reader.md");
+            requirementFiles = ("docs/reqstream/pdfkit-core/fonts/sfnt-reader.yaml");
+        }
+    }
+
+    // Reports malformed fonts and fonts that cannot be embedded
+    dependency SfntReader to PdfException;
+}

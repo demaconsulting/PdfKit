@@ -58,3 +58,13 @@ sections:
                   - DocumentResourceCache_Get_RepeatedResources_AddedOnce
                   - DocumentResourceCache_Get_DistinctImagesAndNulls_SeparateObjectsOrThrow
                   - DocumentResourceCache_GetFont_AddFails_PropagatesAndRetries
+
+              - id: PdfKitCore-ResourceRegistry-CompleteFonts
+                title: >-
+                  The ResourceRegistry unit shall complete, on request, the font resource of every font added to the
+                  document, each once and in the order the fonts were first used.
+                justification: |
+                  Embedded fonts write their font programs, widths, and ToUnicode maps only when the document asks for
+                  its final objects; completing in a fixed order keeps saved documents reproducible.
+                tests:
+                  - DocumentResourceCache_CompleteFonts_CachedFonts_EachCompletedOnceInOrder

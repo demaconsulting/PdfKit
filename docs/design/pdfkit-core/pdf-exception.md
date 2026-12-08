@@ -8,12 +8,13 @@ The `PdfException` unit is the family of exception types through which PdfKitCor
 or its use. Its single responsibility is to classify a failure so that consumers can react to it: one common base
 type for "any PDF failure", and one derived type for each failure a consumer can act on differently.
 
-The unit consists of four public classes in the root `DemaConsulting.PdfKit` namespace:
+The unit consists of five public classes in the root `DemaConsulting.PdfKit` namespace:
 
 - `PdfException` — the base of every PDF-specific exception.
 - `PdfFormatException` — malformed input that the library cannot recover from.
 - `PdfPasswordException` — a wrong or missing password for an encrypted document.
 - `PdfUnsupportedFeatureException` — a well-formed file that uses a feature the library does not support.
+- `PdfFontLicenseException` — a font whose embedding permissions do not allow the library to embed it.
 
 Programming errors such as a null argument are not part of this family; they keep the standard .NET argument
 exceptions so that they are never mistaken for a problem with the file.
@@ -32,6 +33,10 @@ the file: an object needed while it is itself being loaded, loads nested beyond 
 stack space left on the calling thread. A refusal depends on how the input was reached, so the object store never
 remembers a failure caused by one. Set only by `Refusal`.
 
+**PdfFontLicenseException.EmbeddingPermissions**: `int` — the font's raw `OS/2.fsType` value that caused the refusal,
+so that callers can tell a restricted license (bit 1) from bitmap-only embedding (bit 9); 0 when constructed without
+it.
+
 All instances are immutable once constructed and safe to share between threads.
 
 ### Key Methods
@@ -45,6 +50,9 @@ default message.
 
 - *Preconditions*: `offset` is not negative.
 - *Postconditions*: `Offset` equals `offset`.
+
+**PdfFontLicenseException(string? message, int embeddingPermissions)**: records the permissions in addition to the
+three standard constructors, which leave `EmbeddingPermissions` at 0.
 
 **PdfFormatException.Refusal(message)** (internal): creates a `PdfFormatException` with `IsRefusal` set and no
 offset.
@@ -67,6 +75,7 @@ The intended handling by consumers is:
 - catch `PdfPasswordException` to prompt for a password and retry;
 - catch `PdfUnsupportedFeatureException` to fall back to another tool or report a missing capability;
 - catch `PdfFormatException` to report a damaged file, optionally with its offset;
+- catch `PdfFontLicenseException` to fall back to another font whose license allows embedding;
 - catch `PdfException` to handle all of the above alike.
 
 ### Dependencies
@@ -81,6 +90,8 @@ N/A - the unit depends only on the .NET base class library (`System.Exception`, 
 - **JpegReader** and **PngReader** (Images subsystem) throw `PdfFormatException` with the position in the image data
   for malformed images, and `PdfUnsupportedFeatureException` for image variants the library does not support,
   including PNG images that would need their pixels decoded (an alpha channel, interlacing, or palette alpha).
+- **PdfEmbeddedFont** (Fonts subsystem) throws `PdfFontLicenseException` with the font's permissions when a font's
+  license forbids embedding, and the other types for malformed and unsupported fonts.
 - **ObjectParser**, **ObjectStore**, **PageTree**, and **StandardSecurityHandler** call `EnsureSufficientStack` at
   each level of their recursive walks, and the ObjectStore creates and recognizes refusals.
 - Every other unit that detects a PDF-specific failure throws one of these types; PdfException is therefore a hub

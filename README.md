@@ -21,15 +21,15 @@ manipulation.
 > **Status**: The library reads, creates, edits, merges, and saves PDF documents: pages, document information, and
 > every object. It reads encrypted and damaged files, and saves complete files and incremental updates; encrypted
 > files are saved only as decrypted complete copies, and damaged files only as complete files. It draws page content
-> with a checked content builder: shapes, colors, text in the 14 standard fonts with text measurement, JPEG and PNG
-> images, form XObjects, transparency, and marked content. TrueType font embedding, text extraction, tagged PDF and
-> layout, and signing are planned. The `pdfkit` tool has its standard options, built-in help, and self-validation, but
-> no PDF commands yet.
+> with a checked content builder: shapes, colors, text in the 14 standard fonts and in embedded TrueType and OpenType
+> fonts (subset to the glyphs used), shaped glyph runs, text measurement, JPEG and PNG images, form XObjects,
+> transparency, and marked content. Text extraction, tagged PDF and layout, and signing are planned. The `pdfkit` tool
+> has its standard options, built-in help, and self-validation, but no PDF commands yet.
 
 The diagram below shows how an application calls the library and how a user or CI pipeline runs the `pdfkit` tool;
 dashed parts are planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), builds page content (shapes, text in the standard fonts, images, forms, and transparency), and is built on the .NET Base Class Library; TrueType fonts, text extraction, tagged PDF, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), builds page content (shapes, text in the standard and embedded TrueType and OpenType fonts, glyph runs, images, forms, and transparency), and is built on the .NET Base Class Library; text extraction, tagged PDF, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
 
 ## Features
 
@@ -69,6 +69,16 @@ Available today:
 - 🔤 **Standard Fonts and Text Measurement**: Show text in the 14 standard fonts (Helvetica, Times, Courier, Symbol,
   and ZapfDingbats), with WinAnsi encoding for the text fonts and optional kerning, and measure text widths and line
   heights with Adobe's font metrics so that your code can wrap and align text
+- 🔠 **Embedded Fonts**: Load TrueType and OpenType fonts (TrueType or CFF outlines, and faces of `.ttc`/`.otc`
+  collections) from files, streams, or bytes; show and measure any Unicode text the font covers, mapped through the
+  font's character map and kerned by its `kern` table (`GPOS` kerning is not applied). Each document embeds one
+  shared composite font per font, with a ToUnicode map so the text can be searched and copied. TrueType outlines are
+  subset to the glyphs used when the document is saved; CFF outlines are embedded whole (no CFF subsetting). Fonts
+  whose license forbids embedding are refused, and fonts already embedded in opened PDF files cannot be reused for new
+  text
+- ✍️ **Glyph Runs**: Draw text you have shaped yourself (ligatures, marks, complex scripts) as glyph IDs with
+  advances, offsets, and Unicode clusters. PdfKit does not shape text: it applies no `GSUB` substitutions or `GPOS`
+  positioning and no bidirectional reordering, so shape with a shaping engine first and pass the result
 - 🖼️ **Images**: Draw JPEG images (embedded unchanged), gray, RGB, and palette PNG images (embedded without
   decoding, with key-color transparency), and raw gray, RGB, or RGBA pixel buffers with optional separate alpha
   (alpha becomes a soft mask). PdfKit embeds images; it does not decode pixels — decode with an imaging library such
@@ -89,7 +99,6 @@ Available today:
 
 Planned (not available yet):
 
-- 🔠 **TrueType Fonts**: Embed TrueType fonts, for text beyond the WinAnsi character set
 - 📝 **Text Extraction**: Extract the text of a page
 - ♿ **Tagged PDF and Layout**: Tagged, accessible documents with a structure tree, and automatic text and page layout
 - 🔏 **Signing**: Digitally sign PDF files
@@ -179,6 +188,27 @@ The builder checks every call (for example, text can only be shown between `Begi
 is set), adds the font and the image to the document once, and names them in the page's resources; `Finish` stores
 the content.
 
+Draw any character your font covers, beyond the WinAnsi set of the standard fonts, by embedding a TrueType or OpenType
+font. Only the glyphs the document shows are embedded, when the document is saved:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+var noto = PdfEmbeddedFont.Load("NotoSans-Regular.ttf");
+var greeting = "R = 4.7 kΩ ± 5 %, π ≈ 3.14159";
+Console.WriteLine($"{noto.MeasureWidth(greeting, 14):F1} points wide");
+
+using var document = PdfDocument.Create();
+document.AddPage(PdfPageSize.A4).BeginContent()
+    .BeginText().SetFont(noto, 14).MoveText(72, 760).ShowText(greeting).EndText()
+    .Finish();
+document.Save("greeting.pdf"); // embeds a subset of Noto Sans with a ToUnicode map
+```
+
+Text is mapped one character to one glyph through the font's character map, so scripts that need shaping (Arabic,
+Indic scripts, or ligatures) must be shaped first and drawn with `ShowGlyphs` and a `PdfGlyphRun`; see
+[Embedded Fonts][link-guide-fonts] in the User Guide.
+
 To change a signed document without invalidating its signature, save an incremental update, which keeps every
 original byte and appends the changes:
 
@@ -219,7 +249,8 @@ pdfkit --validate --results results.trx
 The [User Guide][link-guide] covers everything else:
 
 - [Library usage][link-guide-usage], [creating, editing, and saving documents][link-guide-writing],
-  [writing page content][link-guide-content], and the [API reference][link-guide-api]
+  [writing page content][link-guide-content], [embedded fonts and glyph runs][link-guide-fonts], and the
+  [API reference][link-guide-api]
 - [Command-line options][link-guide-options] and [built-in help][link-guide-help]
 - [Self-validation and the validation report][link-guide-validation]
 - [Examples][link-guide-examples]
@@ -261,6 +292,10 @@ gzip-compressed and decompressed to the original bytes when a font is first used
 The notices, the glyph lists, and a [provenance README][link-thirdparty] with the sources and checksums are in the
 package under `licenses/thirdparty/`.
 
+The packages bundle no TrueType or OpenType font: embedded fonts are the ones your application loads, and you remain
+responsible for their licenses (PdfKit refuses fonts whose embedding permissions forbid embedding). The tests use the
+Open Sans and Source Sans 3 fonts under the SIL Open Font License 1.1; they are test data only and are not packed.
+
 <!-- Image References -->
 [hero]: https://raw.githubusercontent.com/demaconsulting/PdfKit/main/docs/images/hero.png
 [architecture]: https://raw.githubusercontent.com/demaconsulting/PdfKit/main/docs/images/architecture.png
@@ -293,6 +328,7 @@ package under `licenses/thirdparty/`.
 [link-guide-api]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#api-reference
 [link-guide-writing]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#creating-a-document
 [link-guide-content]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#writing-page-content
+[link-guide-fonts]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#embedded-fonts
 [link-agl]: https://github.com/adobe-type-tools/agl-aglfn
 [link-thirdparty]: https://github.com/demaconsulting/PdfKit/blob/main/src/DemaConsulting.PdfKit.Core/Fonts/thirdparty/README.md
 [link-guide-options]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#command-line-options

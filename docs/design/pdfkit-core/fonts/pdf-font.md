@@ -21,9 +21,12 @@ Source files: `src/DemaConsulting.PdfKit.Core/Fonts/PdfFont.cs`, `PdfFontMetrics
   `UnderlineThickness`, all in glyph space units (1/1000 of the font size) except the angle in degrees.
 - **PdfUnmappableCharacterHandling** (public enum): `Substitute` (default) and `Throw`.
 - **PdfGlyph** (internal readonly record struct): `Code` (uint), `CodeLength` (1 or 2 bytes), and `Width` (1/1000 of
-  the font size). Invariant: `Code < 256^CodeLength`.
+  the font size), plus the init-only `Text` (`string?`), the Unicode text the glyph shows, which embedded fonts record
+  for their ToUnicode maps; null unless a font sets it. Invariant: `Code < 256^CodeLength`. For embedded fonts the
+  two-byte code is the glyph ID.
 - **PdfFontResource** (internal class): `Reference` (`PdfReference`, never null) to the font dictionary in one
-  document, and the virtual `RecordUse(ReadOnlySpan<PdfGlyph>)`, empty in the base class.
+  document, and the virtual `RecordUse(ReadOnlySpan<PdfGlyph>)` and `Complete(Action<PdfObjectId, PdfObject>)`, which
+  do nothing in the base class.
 
 All types are immutable except `PdfFontResource`, whose derived classes may collect glyphs; fonts are thread-safe.
 
@@ -56,20 +59,30 @@ cannot map; the empty text returns `true`.
 **CreateResource(Func<PdfObject, PdfReference> addObject)** (internal abstract): implemented per font kind; called once
 per document by the content building code.
 
+**PdfFontResource.Complete(Action<PdfObjectId, PdfObject> setObject)** (virtual): the completion hook. The document
+calls it, through its resource cache, before every save and before its pages are imported elsewhere, so that fonts
+that embed a font program can write it, and whatever else depends on the glyphs recorded, under the identities they
+reserved. The base implementation checks the callback and replaces nothing.
+
 #### Error Handling
 
-Argument errors are reported to the caller: `ArgumentNullException` for a null text or callback,
+Argument errors are reported to the caller: `ArgumentNullException` for a null text or callback (including the
+callback of `Complete`),
 `ArgumentOutOfRangeException` for a non-finite font size or an undefined handling value, and `ArgumentException` for a
 character the font cannot encode when rejection is selected. Nothing is handled locally; whatever a font's
 `CreateResource` callback throws propagates.
 
 #### Dependencies
 
-- **PdfObject** (Objects subsystem) — `PdfObject` and `PdfReference`, the types of the `CreateResource` contract.
+- **PdfObject** (Objects subsystem) — `PdfObject`, `PdfReference`, and `PdfObjectId`, the types of the
+  `CreateResource` and `Complete` contracts.
 - **PdfPage** (Document subsystem) — `PdfRectangle` for `PdfFontMetrics.BoundingBox`.
 
 #### Callers
 
 - **PdfStandardFont** — derives from `PdfFont` and `PdfFontMetrics`, and creates `PdfGlyph` and `PdfFontResource`
   values.
+- **PdfEmbeddedFont** — derives from `PdfFont`, creates `PdfGlyph` values with their `Text`, and derives its
+  per-document resource from `PdfFontResource`, overriding `RecordUse` and `Complete`.
+- **ResourceRegistry** (Content subsystem) — creates and caches the resources and completes them.
 - **Applications** — measure and encode text through the public members.

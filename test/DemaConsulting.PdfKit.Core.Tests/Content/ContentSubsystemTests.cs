@@ -100,6 +100,112 @@ public class ContentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that text shown with an embedded font on two targets of one document is recorded in the one font
+    ///     resource they share, and that completing the document's fonts writes text for the glyphs of both.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_FontCompletion_EmbeddedFontOnTwoTargets_CompletesSharedFont()
+    {
+        // Arrange: two targets sharing one document cache, and an embedded font
+        var first = new RecordingContentTarget();
+        var second = new RecordingContentTarget(first.ResourceCache);
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+
+        // Act: show A on one target and V on the other, then complete the document's fonts
+        new PdfContentBuilder(first).BeginText().SetFont(font, 10).ShowText("A").EndText().Finish();
+        new PdfContentBuilder(second).BeginText().SetFont(font, 10).ShowText("V").EndText().Finish();
+        first.ResourceCache.CompleteFonts((id, value) => first.Objects.Objects[id.Number - 1] = value);
+
+        // Assert: one font for both targets, whose ToUnicode map has the glyphs shown on each
+        Assert.Equal(first.Category("Font")["F1"], second.Category("Font")["F1"]);
+        var type0 = Assert.IsType<PdfDictionary>(first.Objects.Objects[0]);
+        var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(first.Objects.GetStream(type0["ToUnicode"])));
+        Assert.Equal(new Dictionary<int, string> { [0] = string.Empty, [SyntheticFontBuilder.AGlyph] = "A", [SyntheticFontBuilder.VGlyph] = "V" }, map);
+        Assert.Equal("(\0\u0001) Tj", first.Text.Split('\n').Single(line => line.EndsWith("Tj", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    ///     Proves that a shaped glyph run shown with an embedded font is positioned with TJ adjustments and the text
+    ///     rise, and that completing the document's fonts maps each cluster back to its text.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_GlyphRuns_ShapedRunWithEmbeddedFont_PositionedAndMappedBack()
+    {
+        // Arrange: a target and the synthetic embedded font; "AV" shaped as the Z glyph (a ligature) kerned by -30,
+        // then A with a combining dieresis placed over it and raised by 50
+        var target = new RecordingContentTarget();
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+        var run = new PdfGlyphRun(
+            [SyntheticFontBuilder.ZGlyph, SyntheticFontBuilder.AGlyph, SyntheticFontBuilder.DieresisGlyph],
+            "AVA\u0308",
+            [0, 2, 2],
+            [520, 600, 0],
+            [default, default, new PdfGlyphOffset(-450, 50)]);
+
+        // Act: show the run at 20 points, then complete the document's fonts
+        new PdfContentBuilder(target).BeginText().SetFont(font, 20).MoveText(72, 700).ShowGlyphs(run).EndText().Finish();
+        target.ResourceCache.CompleteFonts((id, value) => target.Objects.Objects[id.Number - 1] = value);
+
+        // Assert: Z (width 550) advances 520, so A moves left by 30; the dieresis moves left by 450 at rise 1, and the
+        // text position ends at the end of the advances (the dieresis is 300 wide but advances 0); the dieresis has no
+        // text of its own, so the run is a span with the whole text as its replacement text
+        Assert.Equal(
+            "BT\n/F1 20 Tf\n72 700 Td\n/Span <</ActualText <FEFF0041005600410308>>> BDC\n" +
+            "[(\0\u0007) 30 (\0\u0001)] TJ\n1 Ts\n[450 (\0\u0005) -150] TJ\n0 Ts\nEMC\nET\n",
+            target.Text);
+
+        // Assert: the ToUnicode map gives the ligature's two characters and the A with its combining mark, and no
+        // text to the dieresis (the cluster's second glyph) and .notdef
+        var type0 = Assert.IsType<PdfDictionary>(target.Objects.Objects[0]);
+        var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(target.Objects.GetStream(type0["ToUnicode"])));
+        Assert.Equal(
+            new Dictionary<int, string>
+            {
+                [0] = string.Empty,
+                [SyntheticFontBuilder.ZGlyph] = "AV",
+                [SyntheticFontBuilder.AGlyph] = "A\u0308",
+                [SyntheticFontBuilder.DieresisGlyph] = string.Empty,
+            },
+            map);
+    }
+
+    /// <summary>
+    ///     Proves that text shown with an embedded font whose ToUnicode map would not give it back (a no-break space
+    ///     on the glyph a space was recorded for first) is written in a replacement-text span, while text that maps
+    ///     back is written without one.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_TextOperators_EmbeddedFontTextNotMappedBack_WrittenInActualTextSpan()
+    {
+        // Arrange: a target and the synthetic embedded font, whose space and no-break space share one glyph
+        var target = new RecordingContentTarget();
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+
+        // Act: show "A B", then "A" no-break space "B", and complete the document's fonts
+        new PdfContentBuilder(target).BeginText().SetFont(font, 10).ShowText("A B").ShowText("A\u00A0B").EndText().Finish();
+        target.ResourceCache.CompleteFonts((id, value) => target.Objects.Objects[id.Number - 1] = value);
+
+        // Assert: the map gives the shared glyph the space, the first text recorded for it
+        var type0 = Assert.IsType<PdfDictionary>(target.Objects.Objects[0]);
+        var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(target.Objects.GetStream(type0["ToUnicode"])));
+        Assert.Equal(
+            new Dictionary<int, string>
+            {
+                [0] = string.Empty,
+                [SyntheticFontBuilder.AGlyph] = "A",
+                [SyntheticFontBuilder.BGlyph] = "B",
+                [SyntheticFontBuilder.SpaceGlyph] = " ",
+            },
+            map);
+
+        // Assert: the first text is shown bare; the second, which would extract a space, is in a span with its text
+        Assert.Equal(
+            "BT\n/F1 10 Tf\n(\0\u0001\0\b\0\u0002) Tj\n" +
+            "/Span <</ActualText <FEFF004100A00042>>> BDC\n(\0\u0001\0\b\0\u0002) Tj\nEMC\nET\n",
+            target.Text);
+    }
+
+    /// <summary>
     ///     Proves that a target whose resources already use a name gets the next free name.
     /// </summary>
     [Fact]

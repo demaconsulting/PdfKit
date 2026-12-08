@@ -1,0 +1,108 @@
+---
+# TrueTypeSubsetter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the TrueTypeSubsetter unit of the Fonts subsystem: validating the glyph data of TrueType
+#   faces, building TrueType subsets with stable glyph IDs, extracting whole faces into standalone font programs, and
+#   writing valid sfnt font programs
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        sections:
+          - title: TrueTypeSubsetter Unit Requirements
+            requirements:
+              - id: PdfKitCore-TrueTypeSubsetter-UsedGlyphs
+                title: >-
+                  The TrueTypeSubsetter unit shall build a TrueType subset that holds the unchanged outlines of the
+                  given glyphs and of glyph 0 at their original glyph IDs, leaves every other glyph empty, and has the
+                  highest kept glyph ID plus one as its glyph count, producing the same bytes for the same glyph set.
+                justification: |
+                  Content streams address embedded fonts by glyph ID and are written before the subset is known, so the
+                  glyph IDs must not change; empty glyphs keep the subset small, and reproducible output makes
+                  documents comparable.
+                tests:
+                  - TrueTypeSubsetter_Subset_UsedGlyphs_KeepsOnlyThoseOutlines
+                  - TrueTypeSubsetter_Subset_HighestGlyph_TruncatesGlyphCount
+                  - TrueTypeSubsetter_Subset_SameGlyphs_IdenticalOutput
+                  - TrueTypeSubsetter_Subset_InvalidArguments_Throw
+
+              - id: PdfKitCore-TrueTypeSubsetter-CompositeGlyphs
+                title: >-
+                  The TrueTypeSubsetter unit shall keep in a subset every glyph that a kept composite glyph is built
+                  from, transitively.
+                justification: |
+                  Accented letters are often composites of a base letter and an accent; without their components they
+                  would render empty.
+                tests:
+                  - TrueTypeSubsetter_Subset_CompositeGlyph_KeepsComponents
+                  - TrueTypeSubsetter_Subset_NestedComposite_KeepsComponentsTransitively
+
+              - id: PdfKitCore-TrueTypeSubsetter-Tables
+                title: >-
+                  The TrueTypeSubsetter unit shall write a subset with the head, hhea, maxp, loca, and glyf tables, an
+                  hmtx table with a full metric for every glyph, the cvt, fpgm, prep, and OS/2 tables when the font has
+                  them, the name table when it is at most 64 KB, and a version 3.0 post table with the font's italic
+                  angle, underline values, and fixed pitch flag, and without a cmap table.
+                justification: |
+                  ISO 32000-2 §9.9 lists the tables an embedded TrueType program needs, the hinting tables keep text
+                  crisp on screen, and OS/2 and name identify the font; a CIDFontType2 font with a CID-to-GID map does
+                  not use the character map.
+                tests:
+                  - TrueTypeSubsetter_Subset_FontTables_KeepsRequiredAndHintingTables
+                  - TrueTypeSubsetter_Subset_ShortHorizontalMetrics_WritesFullMetrics
+                  - TrueTypeSubsetter_Subset_LargeNameTable_Dropped
+
+              - id: PdfKitCore-TrueTypeSubsetter-LocaFormat
+                title: >-
+                  The TrueTypeSubsetter unit shall write a short loca table when every glyph offset fits it and a long
+                  loca table otherwise.
+                justification: |
+                  Short offsets halve the size of the location table, but can only address 128 KB of glyph data.
+                tests:
+                  - TrueTypeSubsetter_Subset_SmallGlyphData_WritesShortLoca
+                  - TrueTypeSubsetter_Subset_LargeGlyphData_WritesLongLoca
+
+              - id: PdfKitCore-TrueTypeSubsetter-FontProgram
+                title: >-
+                  The TrueTypeSubsetter unit shall write font programs with the table records sorted by tag, the binary
+                  search fields of the table count, every table on a 4-byte boundary, the checksum of every table, and a
+                  head checksum adjustment that balances the file, with the version 'OTTO' when a CFF table is present.
+                justification: |
+                  Readers and font renderers validate the table directory and checksums of an embedded font program,
+                  and may reject or repair a program whose structure is invalid.
+                tests:
+                  - TrueTypeSubsetter_Subset_Output_ValidFontProgram
+                  - SfntWriter_Write_Tables_ValidDirectoryAndChecksums
+                  - SfntWriter_Write_CffTable_UsesOttoVersion
+                  - SfntWriter_Write_InvalidTables_Throw
+                  - SfntWriter_Checksum_TrailingBytes_PaddedWithZeros
+
+              - id: PdfKitCore-TrueTypeSubsetter-WholeFace
+                title: >-
+                  The TrueTypeSubsetter unit shall copy every table of a face, of a single font or of a collection,
+                  except a DSIG table, unchanged into a standalone font program.
+                justification: |
+                  Fonts with CFF outlines or a license that forbids subsetting are embedded whole, and a face of a
+                  collection must be embedded as a standalone program; a digital signature no longer matches the
+                  reassembled file.
+                tests:
+                  - TrueTypeSubsetter_ExtractFace_CollectionFace_RebasesTables
+                  - TrueTypeSubsetter_ExtractFace_CffFont_KeepsEveryTableButSignature
+
+              - id: PdfKitCore-TrueTypeSubsetter-MalformedGlyphs
+                title: >-
+                  The TrueTypeSubsetter unit shall reject, with a PdfFormatException, glyph data whose loca table is too
+                  short, decreases, or points past the glyf table, whose glyphs are shorter than their header, whose
+                  composite records are truncated or name a glyph the font does not have, or whose composite glyphs
+                  form a cycle or nest more than 16 levels deep.
+                justification: |
+                  Subsets are built when a document is saved; validating the glyph data when the font is read keeps
+                  hostile fonts from causing unbounded work, stack exhaustion, or a failure at save time.
+                tests:
+                  - GlyfTable_Read_CompositeGlyphs_ReadsComponents
+                  - GlyfTable_Read_MalformedGlyphData_ThrowsPdfFormatException
+                  - GlyfTable_Read_CompositeCycle_ThrowsPdfFormatException
+                  - GlyfTable_Read_CompositeTooDeep_ThrowsPdfFormatException
+                  - GlyfTable_Read_CffFace_ThrowsArgumentException

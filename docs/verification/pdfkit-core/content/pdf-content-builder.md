@@ -5,8 +5,9 @@
 The `PdfContentBuilder` unit is verified with unit tests in `Content/PdfContentBuilderTests.cs`. Each test builds
 content over a `RecordingContentTarget`, a test double for the page or form the builder writes to, and compares the
 exact content-stream text (read one character per byte, so font codes above 127 stay visible). The resource registry,
-the resource cache (whose added objects go to a `TestImageCollector`), the standard fonts, images, `PdfFormXObject`
-(created with the target's cache), and `PdfMatrix` are documented dependencies used as they are; nothing is mocked.
+the resource cache (whose added objects go to a `TestImageCollector`), the standard fonts, the embedded synthetic font
+(`PdfEmbeddedFont`, for glyph runs), images, `PdfFormXObject` (created with the target's cache), `PdfGlyphRun`, and
+`PdfMatrix` are documented dependencies used as they are; nothing is mocked.
 The expected Bézier coordinates and kerning values are computed by hand from κ = 0.5522847498 and the Adobe AFM files.
 
 #### Test Environment
@@ -22,7 +23,15 @@ N/A - standard test environment.
   zero-length edges, and fall back to `re`.
 - Text is encoded with the font in effect, kerned with the font's values, substituted or rejected as configured;
   glyphs are recorded as used only when every item of the operation is valid.
-- The font in effect follows `q` and `Q`; showing text needs a font.
+- Text shown with an embedded font by `Tj`, `TJ`, `'`, or `"` is wrapped whole in an ActualText span holding the
+  shown text exactly when the recorded ToUnicode texts of its glyphs, in the order shown, do not give it back (a shared
+  glyph, a glyph mapped first by a glyph run, or a `.notdef` substitute); text that maps back, empty text, and text in
+  standard fonts are written without a span.
+- The font in effect and the text rise follow `q` and `Q`; showing text needs a font.
+- Glyph runs are written as their glyph IDs with the layout's adjustments and with `Ts` for vertical offsets, return
+  to the rise in effect, record their glyphs and cluster texts, are wrapped in an ActualText span exactly when the
+  recorded ToUnicode texts, in the order shown, do not give back the run's text, and are refused without an embedded
+  font or with a glyph the font lacks, before anything is recorded or written.
 - Images and forms are registered once per name; unfinished and foreign forms are refused.
 - Operators out of place, invalid operands, and incomplete content are refused without writing; the content is stored
   once.
@@ -78,9 +87,66 @@ default value is a zero adjustment. This scenario is tested by `PdfTextItem_Conv
 character in Helvetica becomes `?`, and with rejection selected it throws naming U+4E2D and writes nothing. This
 scenario is tested by `PdfContentBuilder_ShowText_UnmappableAndSymbolic_SubstitutesOrThrows`.
 
+**PdfContentBuilder_ShowText_EmbeddedFontSharedGlyph_WritesActualTextSpan**: with the synthetic embedded font, whose
+space and no-break space share one glyph, "A B" is written without a span and records the space for the glyph; "A",
+no-break space, "B" with `Tj`, "AV" and a no-break space kerned as a `TJ` with 80 between A and V, the items "A",
+-50, and a no-break space as `TJ`, a no-break space with `'`, and one with `"` are each wrapped whole in
+`/Span <</ActualText <FEFF…>>> BDC … EMC` holding the shown text in UTF-16BE, and the glyph keeps the space as its
+text. This scenario is tested by `PdfContentBuilder_ShowText_EmbeddedFontSharedGlyph_WritesActualTextSpan`.
+
+**PdfContentBuilder_ShowText_EmbeddedFontGlyphMappedByGlyphRun_WritesActualTextSpan**: after a glyph run whose cluster
+maps the A glyph to A with a combining dieresis, "A" is wrapped in `/Span <</ActualText (A)>> BDC … EMC`, while "V", an
+emoji beyond the Basic Multilingual Plane (one glyph for a surrogate pair), and an empty text are written without a
+span, and the completed ToUnicode map keeps the glyph run's text for A. This scenario is tested by
+`PdfContentBuilder_ShowText_EmbeddedFontGlyphMappedByGlyphRun_WritesActualTextSpan`.
+
+**PdfContentBuilder_ShowText_EmbeddedFontUnmappable_WritesOriginalTextAsActualText** (error path): "A" with a CJK
+character the font lacks and "A" with a lone surrogate are shown as A and `.notdef` and wrapped in spans whose
+ActualText is the original text (`<FEFF00414E2D>`) and A with U+FFFD (`<FEFF0041FFFD>`); with rejection selected a CJK
+character throws and writes nothing, and `.notdef` has no text in the completed map. This scenario is tested by
+`PdfContentBuilder_ShowText_EmbeddedFontUnmappable_WritesOriginalTextAsActualText`.
+
 **PdfContentBuilder_SetFont_RestoredByRestoreState_TracksFontInEffect**: a font set inside `q … Q` is gone after `Q`,
 so showing text is refused until a font is set again. This scenario is tested by
 `PdfContentBuilder_SetFont_RestoredByRestoreState_TracksFontInEffect`.
+
+**PdfContentBuilder_ShowGlyphs_AdvancesAndOffsets_WritesTjAndRestoresRise**: at 10 points and a rise of 2, A, a
+zero-advance dieresis moved left by 450 and up by 120, and V are written as `(A) Tj`, `3.2 Ts`, `[450 (dieresis)] TJ`,
+`2 Ts`, and `[-150 (V)] TJ`; a smile lowered by 200 is written at `0 Ts` followed by `2 Ts`; a plain run is one
+`Tj`. This scenario is tested by `PdfContentBuilder_ShowGlyphs_AdvancesAndOffsets_WritesTjAndRestoresRise`.
+
+**PdfContentBuilder_ShowGlyphs_Clusters_RecordsGlyphsAndClusterText**: a run of the Z glyph for "AV" and A and the
+dieresis for "A" with a combining dieresis records the glyphs 0, 1, 5, and 7, and the completed ToUnicode map gives Z
+"AV" and A the two-character cluster, and no text (an empty destination) to the dieresis and `.notdef`; that run is
+written inside
+`/Span <</ActualText <FEFF0041005600410308>>> BDC` and `EMC`, while a run of the Z glyph alone for "AV" is written
+without a span. This scenario is tested by
+`PdfContentBuilder_ShowGlyphs_Clusters_RecordsGlyphsAndClusterText`.
+
+**PdfContentBuilder_ShowGlyphs_RightToLeftVisualOrder_WritesActualTextSpan**: a run of V, B, and A for "ABV" with the
+decreasing clusters 2, 1, and 0 gives each glyph its own letter in the completed ToUnicode map, which would read the
+run as "VBA", so the run is written inside `/Span <</ActualText (ABV)>> BDC` and `EMC`. This scenario is
+tested by `PdfContentBuilder_ShowGlyphs_RightToLeftVisualOrder_WritesActualTextSpan`.
+
+**PdfContentBuilder_ShowGlyphs_GlyphMappedToOtherText_WritesActualTextSpan**: a run of the Z glyph for "AV" is written
+without a span; a later run of the Z glyph for "VA" is written inside `/Span <</ActualText (VA)>> BDC` and
+`EMC`, and the glyph keeps its first text "AV" in the resource and in the completed ToUnicode map. This scenario is
+tested by `PdfContentBuilder_ShowGlyphs_GlyphMappedToOtherText_WritesActualTextSpan`.
+
+**PdfContentBuilder_ShowGlyphs_RecordedTextsGiveRunText_WritesNoSpan**: after runs of A for "A" and V for "V", a run of
+V and A for "VA" and a run of A and A for "AA" with the decreasing clusters 1 and 0 are each written as one `Tj`
+without a span, because the recorded texts in the order shown give back each run's text. This scenario is tested by
+`PdfContentBuilder_ShowGlyphs_RecordedTextsGiveRunText_WritesNoSpan`.
+
+**PdfContentBuilder_ShowGlyphs_StandardFontOrUnknownGlyph_ThrowsAndRecordsNothing** (error path): a run outside a text
+object and with Helvetica in effect throws `InvalidOperationException`; a null run throws `ArgumentNullException`; a
+run whose last glyph ID 9 is not in the 9-glyph font throws `ArgumentException` naming it; nothing but `.notdef` is
+recorded and no glyph is written. This scenario is tested by
+`PdfContentBuilder_ShowGlyphs_StandardFontOrUnknownGlyph_ThrowsAndRecordsNothing`.
+
+**PdfContentBuilder_SetTextRise_RestoredByRestoreState_TracksRiseInEffect**: after a rise of 1, and a rise of 5 inside
+`q … Q`, a glyph raised by 100 units at 10 points is written at `2 Ts` and followed by `1 Ts`, the rise in effect
+after `Q`. This scenario is tested by `PdfContentBuilder_SetTextRise_RestoredByRestoreState_TracksRiseInEffect`.
 
 **PdfContentBuilder_DrawImage_UnitSquareAndPlaced_WritesDo**: an image drawn in place and placed twice, and another
 image placed once, are `/Im1` and `/Im2` with `q cm Do Q` placements and two image objects. This scenario is tested by

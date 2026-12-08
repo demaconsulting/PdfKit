@@ -38,6 +38,7 @@ afterwards; otherwise N/A - standard test environment.
   the same pages, geometry, and content.
 - Incremental saves keep the original bytes and append a section of the original's kind in its offset convention,
   rewrite compressed objects as plain objects, and write only edited objects; the documented refusals apply.
+- Embedded fonts are written completed for the glyphs shown by full saves, incremental saves, and page imports.
 - Added and replaced objects, information, and versions are written by the saves, including edits of information
   held directly in the trailer.
 - Pages inserted, moved out of their subtree, and removed keep their effective attributes after saving, with correct
@@ -200,3 +201,8 @@ scenario is tested by `DocumentSubsystem_BuildPageContent_SharedIndirectResource
 **DocumentSubsystem_CreateForms_FormPaintedOnTwoPages_SavedOnce**: a form with Times-Italic text, created by the
 document and painted on two pages, is saved as one form object that both pages name `/Fm1`, with its text content.
 This scenario is tested by `DocumentSubsystem_CreateForms_FormPaintedOnTwoPages_SavedOnce`.
+
+**DocumentSubsystem_CompleteFontsOnSave_FullIncrementalAndImport_WriteCompletedFonts**: the synthetic embedded font is
+drawn on a created page and on a page of an opened fixture; the full save, the incremental save, and the copy imported
+into another document each hold a font program that is the subset of the glyphs shown with it. This scenario is
+tested by `DocumentSubsystem_CompleteFontsOnSave_FullIncrementalAndImport_WriteCompletedFonts`.

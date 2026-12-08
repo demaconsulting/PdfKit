@@ -1,0 +1,199 @@
+---
+# PdfEmbeddedFont Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfEmbeddedFont unit of the Fonts subsystem: loading a TrueType or OpenType font for
+#   embedding, encoding and measuring text with it, honoring its embedding permissions, and the composite font it
+#   forms in a document (Type0 font, CIDFont, descriptor, font program, widths, and ToUnicode map)
+# - Unit requirements are children of the Fonts subsystem requirements in fonts.yaml
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        sections:
+          - title: PdfEmbeddedFont Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfEmbeddedFont-Load
+                title: >-
+                  The PdfEmbeddedFont unit shall load a font from a byte array (keeping its own copy), a span, a
+                  readable stream (read to its end and left open), and a file path, and shall reject a null input,
+                  an unreadable stream, and an empty path with argument exceptions.
+                justification: |
+                  Applications hold fonts as resources, streams, or files; a font that copies its data is not
+                  affected when the caller reuses the buffer, and invalid arguments are programming errors that
+                  must be reported where they occur.
+                tests:
+                  - PdfEmbeddedFont_Load_BytesSpanStreamAndPath_LoadSameFont
+                  - PdfEmbeddedFont_Load_InvalidArguments_Throw
+
+              - id: PdfKitCore-PdfEmbeddedFont-Collections
+                title: >-
+                  The PdfEmbeddedFont unit shall report the number of faces in font data and load the face of a
+                  collection selected by index, rejecting an index outside the faces with
+                  ArgumentOutOfRangeException.
+                justification: |
+                  Collections (.ttc and .otc files) hold several faces, of which a document embeds the one it uses.
+                tests:
+                  - PdfEmbeddedFont_Load_CollectionFaceIndex_LoadsSelectedFace
+                  - PdfEmbeddedFont_Load_InvalidArguments_Throw
+
+              - id: PdfKitCore-PdfEmbeddedFont-Properties
+                title: >-
+                  The PdfEmbeddedFont unit shall report the font's PostScript name, outline format, glyph count,
+                  units per em, weight class (400 when the font states none), and whether documents embed a subset of
+                  it.
+                justification: |
+                  Callers select and describe fonts by these values, shapers need the glyph count and units per em
+                  to convert their output, and callers need to know whether a document will hold the whole font.
+                tests:
+                  - PdfEmbeddedFont_Properties_SyntheticFonts_ReportFaceValues
+                  - PdfEmbeddedFont_Metrics_HeightsNotStated_MeasuredOrDefaulted
+
+              - id: PdfKitCore-PdfEmbeddedFont-Metrics
+                title: >-
+                  The PdfEmbeddedFont unit shall report the font's metrics in glyph space units: ascent and descent
+                  from the typographic values when the font requests them and from hhea otherwise, cap height and
+                  x-height from OS/2 or else measured from the H and x glyphs (the ascent and 0 when neither is
+                  possible), and the bounding box, italic angle, fixed pitch flag, and underline values.
+                justification: |
+                  Layout places lines and decorations with these metrics, and they must match what readers use for the
+                  embedded font; fonts that request typographic metrics are drawn with them by modern applications.
+                tests:
+                  - PdfEmbeddedFont_Metrics_TypoMetricsFlag_UsesTypoOrHheaValues
+                  - PdfEmbeddedFont_Metrics_HeightsNotStated_MeasuredOrDefaulted
+
+              - id: PdfKitCore-PdfEmbeddedFont-CharacterMapping
+                title: >-
+                  The PdfEmbeddedFont unit shall map each Unicode scalar value, a surrogate pair as one character,
+                  through the font's character map to a two-byte code equal to the glyph ID, treating unmapped
+                  characters, surrogate code points, and values outside Unicode as characters the font lacks, which
+                  become glyph 0 (.notdef) when substituted.
+                justification: |
+                  A composite font with Identity-H encoding addresses glyphs by ID, so the code is the glyph ID; the
+                  font's own character map decides which glyph shows a character, and .notdef is the glyph fonts
+                  provide for missing characters.
+                tests:
+                  - PdfEmbeddedFont_Encode_BmpAndSurrogatePair_WritesGlyphIds
+                  - PdfEmbeddedFont_Encode_Unmappable_NotdefOrThrow
+
+              - id: PdfKitCore-PdfEmbeddedFont-Widths
+                title: >-
+                  The PdfEmbeddedFont unit shall report the advance width of each glyph as its advance scaled to glyph
+                  space units and rounded to a whole number, halves away from zero, measure text with these widths,
+                  and reject a glyph ID outside the font with ArgumentOutOfRangeException.
+                justification: |
+                  The saved font states whole-unit widths, which readers advance by; measuring with the same values
+                  keeps layout and drawing in agreement.
+                tests:
+                  - PdfEmbeddedFont_GetAdvanceWidth_NonThousandUnitsPerEm_RoundsScaledAdvance
+
+              - id: PdfKitCore-PdfEmbeddedFont-Kerning
+                title: >-
+                  The PdfEmbeddedFont unit shall report the kerning adjustment of a glyph pair from the font's kern
+                  table, scaled to glyph space units, and no adjustment for fonts without a usable kern table.
+                justification: |
+                  Kerned text is drawn and measured with the font's own pair adjustments.
+                tests:
+                  - PdfEmbeddedFont_MeasureWidth_KernTable_AppliesPairAdjustments
+
+              - id: PdfKitCore-PdfEmbeddedFont-EmbeddingPermissions
+                title: >-
+                  The PdfEmbeddedFont unit shall refuse, with PdfFontLicenseException reporting the permissions, a
+                  font marked for Restricted License embedding without Preview and Print or Editable embedding, and a
+                  font marked for Bitmap embedding only, and shall embed whole a font that forbids subsetting.
+                justification: |
+                  The OpenType embedding permissions state what the font's license allows; the least restrictive
+                  usage permission applies, PdfKit embeds outlines only, and a font that forbids subsetting may only
+                  be embedded whole.
+                tests:
+                  - PdfEmbeddedFont_Load_ForbiddenEmbedding_ThrowsLicenseException
+                  - PdfEmbeddedFont_Load_PermittedEmbedding_Loads
+
+              - id: PdfKitCore-PdfEmbeddedFont-CompositeFont
+                title: >-
+                  The PdfEmbeddedFont unit shall add to a document a Type0 font with Identity-H encoding and a
+                  ToUnicode map, whose descendant is a CIDFontType2 font with an identity CID-to-GID map for TrueType
+                  outlines or a CIDFontType0 font for CFF outlines, with the Adobe-Identity-0 character collection
+                  and a font descriptor stating the font's flags and metrics.
+                justification: |
+                  Composite fonts address up to 65,536 glyphs with two-byte codes (ISO 32000-2 §9.7); with glyph IDs
+                  as codes, any glyph of the font can be shown, and the descriptor lets readers substitute a similar
+                  font when they cannot use the program.
+                tests:
+                  - PdfEmbeddedFont_Complete_TrueType_WritesCompositeFontAndSubset
+                  - PdfEmbeddedFont_Complete_Cff_EmbedsWholeOpenTypeProgram
+                  - PdfEmbeddedFont_CreateResource_StyleValues_SetDescriptorFlags
+
+              - id: PdfKitCore-PdfEmbeddedFont-Subset
+                title: >-
+                  The PdfEmbeddedFont unit shall embed a subsettable font as a TrueType program holding the glyphs the
+                  document shows, named with a six-letter tag that equal glyph sets share and different glyph sets do
+                  not.
+                justification: |
+                  ISO 32000-2 §9.9.2 names subsets with a tag so that readers do not confuse them with the whole font
+                  or other subsets; deriving the tag from the glyph set makes the output reproducible.
+                tests:
+                  - PdfEmbeddedFont_Complete_TrueType_WritesCompositeFontAndSubset
+                  - PdfEmbeddedFont_Complete_GlyphSets_DeterministicTags
+
+              - id: PdfKitCore-PdfEmbeddedFont-WholeFont
+                title: >-
+                  The PdfEmbeddedFont unit shall embed a font with CFF outlines whole as an OpenType font program, and
+                  a TrueType font that forbids subsetting whole as a TrueType program, both named without a subset
+                  tag.
+                justification: |
+                  PdfKit does not subset CFF outlines, and a license that forbids subsetting must be honored; an
+                  untagged name tells readers that the whole font is present.
+                tests:
+                  - PdfEmbeddedFont_Complete_Cff_EmbedsWholeOpenTypeProgram
+                  - PdfEmbeddedFont_Complete_NoSubsettingFlag_EmbedsWholeFace
+
+              - id: PdfKitCore-PdfEmbeddedFont-WidthArray
+                title: >-
+                  The PdfEmbeddedFont unit shall state the width of every glyph the document shows, and of .notdef,
+                  in the CIDFont's width array, writing runs of three or more consecutive glyphs with equal widths as
+                  ranges.
+                justification: |
+                  Readers advance by the widths the font dictionary states (ISO 32000-2 §9.7.4.3); compact ranges keep
+                  the array small for fonts with many equal widths.
+                tests:
+                  - PdfEmbeddedFont_Complete_WidthRuns_CompactWidthArray
+                  - PdfEmbeddedFont_Complete_TrueType_WritesCompositeFontAndSubset
+
+              - id: PdfKitCore-PdfEmbeddedFont-ToUnicode
+                title: >-
+                  The PdfEmbeddedFont unit shall map each glyph the document shows with a text to the first text
+                  recorded for it in the font's ToUnicode map, and each glyph the document shows without any recorded
+                  text (including .notdef) to no text, as of each completion.
+                justification: |
+                  A ToUnicode map gives each code one text, so text extraction reproduces the text as it was first
+                  drawn; substituted .notdef glyphs and the other glyphs of a multi-glyph cluster carry no text, and
+                  readers extract an unmapped code as an arbitrary character, so such glyphs are mapped to nothing
+                  until a text is recorded for them.
+                tests:
+                  - PdfEmbeddedFont_Complete_ConflictingTexts_FirstTextKept
+                  - PdfEmbeddedFont_Complete_TrueType_WritesCompositeFontAndSubset
+                  - PdfEmbeddedFont_Complete_TextRecordedLater_EmptyMappingReplaced
+
+              - id: PdfKitCore-PdfEmbeddedFont-Completion
+                title: >-
+                  The PdfEmbeddedFont unit shall write the font program, names, widths, and ToUnicode map each time
+                  the document completes its fonts after new glyphs or texts were shown, under the object identities
+                  reserved when the font was added, and leave them unchanged otherwise.
+                justification: |
+                  Content is written before the glyph set is known, so the font is completed when the document is
+                  saved; stable identities keep the references of existing content and incremental updates valid.
+                tests:
+                  - PdfEmbeddedFont_Complete_Repeated_RewritesOnlyAfterNewGlyphs
+
+              - id: PdfKitCore-PdfEmbeddedFont-MalformedFonts
+                title: >-
+                  The PdfEmbeddedFont unit shall validate the whole font when it is loaded, including every composite
+                  glyph, rejecting malformed data with PdfFormatException and fonts it cannot embed with
+                  PdfUnsupportedFeatureException.
+                justification: |
+                  Finding every defect when the font is loaded lets callers fall back to another font before a
+                  document is changed, and keeps saving free of font errors.
+                tests:
+                  - PdfEmbeddedFont_Load_MalformedOrUnsupported_ThrowsPdfExceptions

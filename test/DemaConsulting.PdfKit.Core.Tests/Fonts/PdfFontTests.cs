@@ -209,6 +209,42 @@ public class PdfFontTests
     }
 
     /// <summary>
+    ///     Proves that completing a resource of a font that embeds nothing replaces no object and requires the
+    ///     callback.
+    /// </summary>
+    [Fact]
+    public void PdfFontResource_Complete_BaseResource_ReplacesNothing()
+    {
+        // Arrange: a base resource with a recorded use
+        var resource = new PdfFontResource(new PdfReference(7, 0));
+        resource.RecordUse([new PdfGlyph(0x41, 1, 500)]);
+        var replaced = new List<PdfObjectId>();
+
+        // Act: complete it
+        resource.Complete((id, _) => replaced.Add(id));
+
+        // Assert: nothing was replaced, and a null callback is rejected
+        Assert.Empty(replaced);
+        Assert.Throws<ArgumentNullException>(() => resource.Complete(null!));
+    }
+
+    /// <summary>
+    ///     Proves that a glyph carries no text unless one is given, and keeps the text it is given.
+    /// </summary>
+    [Fact]
+    public void PdfGlyph_Text_DefaultAndInitialized_NullOrKept()
+    {
+        // Act: create a glyph without and with a text
+        var plain = new PdfGlyph(0x41, 1, 500);
+        var withText = new PdfGlyph(36, 2, 600) { Text = "\U0001F600" };
+
+        // Assert: no text by default; the given text otherwise, which takes part in equality
+        Assert.Null(plain.Text);
+        Assert.Equal("\U0001F600", withText.Text);
+        Assert.NotEqual(withText, withText with { Text = null });
+    }
+
+    /// <summary>
     ///     A font with hand-picked mapping, widths, kerning, and metrics.
     /// </summary>
     private sealed class TestFont : PdfFont

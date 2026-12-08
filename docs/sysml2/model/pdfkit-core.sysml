@@ -18,17 +18,21 @@ package PdfKitCore {
      * documents: the Document subsystem opens a file and exposes its pages, document information, revisions,
      * and object model, built on the Objects, Parsing, Filters, and Security subsystems; the Writing subsystem
      * writes the object model as PDF file structures; the Fonts subsystem provides the 14 standard fonts
-     * for encoding and measuring text; the Images subsystem creates images from JPEG, PNG, and pixel data;
-     * the Content subsystem builds the content of pages and form XObjects with checked operators and shared
-     * resources; the PdfException unit reports failures. Content extraction
-     * and signing are planned.
+     * and embedded TrueType and OpenType fonts, subset to the glyphs shown when a document is saved and
+     * mapped back to their text by ToUnicode maps, for encoding and measuring text; the Images subsystem
+     * creates images from JPEG, PNG, and pixel data; the Content subsystem builds the content of pages and
+     * form XObjects with checked operators and shared resources, including shaped glyph runs in embedded
+     * fonts; the PdfException unit reports failures. Content extraction and signing are planned.
      */
 
     part def PdfKitCoreSystem {
         doc /* The PdfKitCore library system as a whole. */
 
         metadata info : SoftwareInfo {
-            testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.cs");
+            testFiles = (
+                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFonts.cs"
+            );
             designFiles = ("docs/design/pdfkit-core.md");
             verificationFiles = ("docs/verification/pdfkit-core.md");
             requirementFiles = ("docs/reqstream/pdfkit-core.yaml");

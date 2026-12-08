@@ -72,6 +72,7 @@ reviews:
       - "docs/verification/introduction.md"                                 # verification introduction
       - "docs/verification/pdfkit-core.md"                                  # system verification
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.cs"          # system integration tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFonts.cs"  # embedded-font system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
       - "test/DemaConsulting.PdfKit.Core.Tests/Fixtures/README.md"          # PDF fixture provenance
 
@@ -121,6 +122,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/PdfFormatException.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfPasswordException.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfUnsupportedFeatureException.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/PdfFontLicenseException.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfExceptionTests.cs"        # unit tests
 
   # PdfKitCore-Objects Review (one per subsystem)
@@ -871,6 +873,87 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Fonts/FontDataResources.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/StandardEncodingsTests.cs"  # unit tests
 
+  # PdfKitCore-Fonts-SfntReader Review (one per unit)
+  - id: PdfKitCore-Fonts-SfntReader
+    title: Review that PdfKitCore Fonts SfntReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/sfnt-reader.yaml"                 # unit requirements
+      - "docs/design/pdfkit-core/fonts/sfnt-reader.md"                      # unit design
+      - "docs/verification/pdfkit-core/fonts/sfnt-reader.md"                # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/SfntReader.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/SfntFace.cs"                  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/SfntKernTable.cs"             # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/SfntReaderTests.cs"    # unit tests
+
+  # PdfKitCore-Fonts-CmapTable Review (one per unit)
+  - id: PdfKitCore-Fonts-CmapTable
+    title: Review that PdfKitCore Fonts CmapTable Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/cmap-table.yaml"                  # unit requirements
+      - "docs/design/pdfkit-core/fonts/cmap-table.md"                       # unit design
+      - "docs/verification/pdfkit-core/fonts/cmap-table.md"                 # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/CmapTable.cs"                 # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/CmapTableTests.cs"     # unit tests
+
+  # PdfKitCore-Fonts-TrueTypeSubsetter Review (one per unit)
+  - id: PdfKitCore-Fonts-TrueTypeSubsetter
+    title: Review that PdfKitCore Fonts TrueTypeSubsetter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/true-type-subsetter.yaml"         # unit requirements
+      - "docs/design/pdfkit-core/fonts/true-type-subsetter.md"              # unit design
+      - "docs/verification/pdfkit-core/fonts/true-type-subsetter.md"        # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/TrueTypeSubsetter.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/GlyfTable.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/SfntWriter.cs"                # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/TrueTypeSubsetterTests.cs"  # unit tests
+
+  # PdfKitCore-Fonts-ToUnicodeCMapWriter Review (one per unit)
+  - id: PdfKitCore-Fonts-ToUnicodeCMapWriter
+    title: Review that PdfKitCore Fonts ToUnicodeCMapWriter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/to-unicode-cmap-writer.yaml"      # unit requirements
+      - "docs/design/pdfkit-core/fonts/to-unicode-cmap-writer.md"           # unit design
+      - "docs/verification/pdfkit-core/fonts/to-unicode-cmap-writer.md"     # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/ToUnicodeCMapWriter.cs"       # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/ToUnicodeCMapWriterTests.cs"  # unit tests
+
+  # PdfKitCore-Fonts-PdfEmbeddedFont Review (one per unit)
+  - id: PdfKitCore-Fonts-PdfEmbeddedFont
+    title: Review that PdfKitCore Fonts PdfEmbeddedFont Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/pdf-embedded-font.yaml"           # unit requirements
+      - "docs/design/pdfkit-core/fonts/pdf-embedded-font.md"                # unit design
+      - "docs/verification/pdfkit-core/fonts/pdf-embedded-font.md"          # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfEmbeddedFont.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontOutlineFormat.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/EmbeddedFontResource.cs"      # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfEmbeddedFontTests.cs"  # unit tests
+
   # PdfKitCore-Images Review (one per subsystem)
   - id: PdfKitCore-Images
     title: Review that PdfKitCore Images Satisfies Subsystem Requirements
@@ -972,6 +1055,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Paths.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Text.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Glyphs.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.XObjects.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/IContentTarget.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfColor.cs"                # unit source
@@ -1057,6 +1141,23 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Content/PdfFormXObject.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfTransparencyGroup.cs"    # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfFormXObjectTests.cs"  # unit tests
+
+  # PdfKitCore-Content-PdfGlyphRun Review (one per unit)
+  - id: PdfKitCore-Content-PdfGlyphRun
+    title: Review that PdfKitCore Content PdfGlyphRun Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/content.md"
+      - "docs/reqstream/pdfkit-core/content.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/content/pdf-glyph-run.yaml"             # unit requirements
+      - "docs/design/pdfkit-core/content/pdf-glyph-run.md"                  # unit design
+      - "docs/verification/pdfkit-core/content/pdf-glyph-run.md"            # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfGlyphRun.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfGlyphOffset.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/GlyphRunSegment.cs"         # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfGlyphRunTests.cs"  # unit tests
 
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture

@@ -15,10 +15,11 @@ namespace DemaConsulting.PdfKit.Fonts;
 ///         the resource dictionary of every page or form that uses the font.
 ///     </para>
 ///     <para>
-///         Every time text is shown, the glyphs are passed to <see cref="RecordUse"/>. The standard fonts need no
-///         record because nothing is embedded; fonts that embed a font program (the planned TrueType support)
-///         derive from this class to collect the used glyphs and write a subset before the document is saved.
-///         Instances are not thread-safe, like the document they belong to.
+///         Every time text is shown, the glyphs are passed to <see cref="RecordUse"/>, and the document calls
+///         <see cref="Complete"/> before every save and before its pages are imported elsewhere. The standard fonts
+///         need neither, because nothing is embedded; embedded fonts (<see cref="PdfEmbeddedFont"/>) derive from this
+///         class to collect the used glyphs and their text, and to write the font program, widths, and ToUnicode map
+///         when the document completes them. Instances are not thread-safe, like the document they belong to.
 ///     </para>
 /// </remarks>
 internal class PdfFontResource
@@ -51,5 +52,31 @@ internal class PdfFontResource
     public virtual void RecordUse(ReadOnlySpan<PdfGlyph> glyphs)
     {
         // Nothing to record: the font dictionary does not depend on the glyphs used
+    }
+
+    /// <summary>
+    ///     Brings the font's objects in the document up to date with the glyphs recorded so far.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Content streams are written while text is drawn, long before the set of glyphs a document shows is
+    ///         known, so fonts that embed a font program write it (and everything that depends on the glyph set)
+    ///         only when the document needs its objects: before each save and before its pages are imported into
+    ///         another document. Completing is repeatable: each call reflects every glyph recorded until then, and
+    ///         keeps the object numbers the resource was created with, so repeated saves rewrite the same objects.
+    ///     </para>
+    ///     <para>
+    ///         The base implementation does nothing, because a font that embeds nothing has nothing to complete.
+    ///     </para>
+    /// </remarks>
+    /// <param name="setObject">
+    ///     Replaces an indirect object of the document by identity; must not be null. Used for streams, whose data
+    ///     cannot be changed in place.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="setObject"/> is null.</exception>
+    public virtual void Complete(Action<PdfObjectId, PdfObject> setObject)
+    {
+        // Nothing to complete: the font dictionary was final when it was created
+        ArgumentNullException.ThrowIfNull(setObject);
     }
 }

@@ -21,10 +21,11 @@ This document is intended for:
 ## Scope
 
 This document covers the verification design for the two PdfKit systems and their constituent software items. PdfKitCore
-reads, creates, edits, merges, and saves PDF documents, provides the 14 standard fonts for encoding and measuring text,
-creates images from JPEG, PNG, and pixel data, and builds page and form XObject content, and these capabilities are
-verified here; the planned capabilities (TrueType font embedding, text extraction, tagged PDF and layout, and signing)
-and the planned PDF commands of PdfKitTool are not yet verified.
+reads, creates, edits, merges, and saves PDF documents, provides the 14 standard fonts and embedded TrueType and
+OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped glyph runs, creates images
+from JPEG, PNG, and pixel data, and builds page and form XObject content, and these capabilities are verified here; the
+planned capabilities (text extraction, tagged PDF and layout, and signing) and the planned PDF commands of PdfKitTool
+are not yet verified.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
@@ -75,18 +76,27 @@ and the planned PDF commands of PdfKitTool are not yet verified.
     - **IncrementalWriter (Unit)** — incremental update appended to the original file
     - **PdfSaveOptions (Unit)** — public save options
     - **PdfSaveResult (Unit)** — public report of what a save wrote
-  - **Fonts (Subsystem)** — the standard 14 fonts, text encoding, and text measurement
+  - **Fonts (Subsystem)** — the standard 14 fonts, embedded TrueType and OpenType fonts, text encoding, text
+    measurement, and the font programs and font dictionaries documents embed
     - **PdfFont (Unit)** — public font abstraction: encoding, measurement, line height, and per-document resources
     - **PdfStandardFont (Unit)** — the 14 standard fonts with Adobe metrics, kerning, and font dictionaries
     - **AfmParser (Unit)** — Adobe Font Metrics file reader
     - **StandardEncodings (Unit)** — WinAnsiEncoding, the Symbol and ZapfDingbats encodings, and the embedded font
       data
+    - **SfntReader (Unit)** — TrueType and OpenType font and collection reader: tables, metrics, names, and kerning
+    - **CmapTable (Unit)** — Unicode character map of a font face
+    - **TrueTypeSubsetter (Unit)** — glyph data validation, TrueType subsets, whole-face font programs, and the sfnt
+      writer
+    - **ToUnicodeCMapWriter (Unit)** — ToUnicode CMaps that map glyph codes back to text
+    - **PdfEmbeddedFont (Unit)** — public embedded TrueType or OpenType font: loading, embedding permissions, glyph ID
+      codes, and the composite font completed with a subset when a document is saved
   - **Images (Subsystem)** — images from JPEG, PNG, and pixel data, with their masks and image XObjects
     - **PdfImage (Unit)** — public image: factories, properties, and the image XObject added to a document
     - **JpegReader (Unit)** — JPEG frame header and Adobe marker reader for unchanged embedding
     - **PngReader (Unit)** — PNG chunk reader that passes gray, RGB, and palette image data through undecoded
     - **RawImageEncoder (Unit)** — pixel and alpha buffer checks, alpha separation, and sample compression
-  - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, and transparency
+  - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, transparency, and glyph
+    runs
     - **PdfContentBuilder (Unit)** — public checked, fluent builder of content-stream operators, with colors and text
       items
     - **PdfMatrix (Unit)** — public transformation matrix
@@ -94,6 +104,7 @@ and the planned PDF commands of PdfKitTool are not yet verified.
     - **ResourceRegistry (Unit)** — unique resource names per page or form, and per-document resource objects
     - **PdfExtGState (Unit)** — public opacity and blend mode parameter sets
     - **PdfFormXObject (Unit)** — public form XObjects with optional transparency groups
+    - **PdfGlyphRun (Unit)** — public shaped glyph runs with advances, offsets, and cluster text, and their layout
 
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
