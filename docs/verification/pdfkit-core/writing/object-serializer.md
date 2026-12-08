@@ -84,6 +84,13 @@ stream without a crypt filter is unchanged; and the dictionaries in memory never
 covered by the *FilterPipeline* tests. This scenario is tested by
 `ObjectSerializer_WriteIndirectObject_CryptFilteredStream_WritesWithoutCryptFilters`.
 
+**ObjectSerializer_WriteIndirectObject_IndirectCryptFilterEntries_WritesWithoutCryptFilters** (boundary): with
+settings that carry a resolver, a stream with `/Filter R` naming `/Crypt` and indirect parameters is written without
+either entry; a stream with references to `[/Crypt /FlateDecode]` and `[<<crypt>> <<Predictor 12>>]` is written with
+direct `[/FlateDecode]` and `[<<Predictor 12>>]`; neither names `Crypt` or `StdCF`; a stream whose indirect entries
+name no crypt filter is written with the same references; and the dictionaries in memory never change. This scenario
+is tested by `ObjectSerializer_WriteIndirectObject_IndirectCryptFilterEntries_WritesWithoutCryptFilters`.
+
 **ObjectSerializer_WriteValue_UnwritableObjects_ThrowsInvalidOperationException** (error path): a self-containing
 array, 65 nested arrays, a stream nested as a direct value, and a name with a NUL byte are refused. This scenario is
 tested by `ObjectSerializer_WriteValue_UnwritableObjects_ThrowsInvalidOperationException`.

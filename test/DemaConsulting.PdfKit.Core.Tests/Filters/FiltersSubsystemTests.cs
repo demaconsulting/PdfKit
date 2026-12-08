@@ -239,13 +239,45 @@ public class FiltersSubsystemTests
         var data = TestEncoders.ZlibCompress(TestEncoders.PngPredict(Content, Content.Length, 1, 2));
 
         // Act: remove the crypt filters, rebuild the stream dictionary, and decode the data through it
-        var removed = FilterPipeline.TryRemoveCryptFilters(filter, parameters, out var newFilter, out var newParameters);
+        var removed = FilterPipeline.TryRemoveCryptFilters(filter, parameters, null, out var newFilter, out var newParameters);
         var dictionary = new PdfDictionary { { PdfName.Filter, newFilter! }, { PdfName.DecodeParms, newParameters! } };
         var result = FilterPipeline.Decode(dictionary, data, null);
 
         // Assert: the crypt filter is gone and the remaining filter decodes the content with its predictor
         Assert.True(removed);
         Assert.DoesNotContain(new PdfName("Crypt"), Assert.IsType<PdfArray>(newFilter));
+        Assert.True(result.IsComplete);
+        Assert.Equal(Content, result.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that crypt filters named through indirect <c>/Filter</c> and <c>/DecodeParms</c> entries are
+    ///     removed through the resolver, leaving direct entries that still decode the stream data to the original
+    ///     content.
+    /// </summary>
+    [Fact]
+    public void FiltersSubsystem_RemoveCryptFilters_IndirectEntries_RemainingFiltersDecode()
+    {
+        // Arrange: an indirect named crypt filter before Flate, with indirect parameters holding a PNG predictor
+        var resolver = new TestObjectResolver();
+        var flateParameters = new PdfDictionary
+        {
+            { "Predictor", new PdfInteger(12) },
+            { "Columns", new PdfInteger(Content.Length) },
+        };
+        var filter = resolver.Add(8, new PdfArray([new PdfName("Crypt"), new PdfName("FlateDecode")]));
+        var parameters = resolver.Add(9, new PdfArray([new PdfDictionary { { "Name", new PdfName("StdCF") } }, flateParameters]));
+        var data = TestEncoders.ZlibCompress(TestEncoders.PngPredict(Content, Content.Length, 1, 2));
+
+        // Act: remove the crypt filters, rebuild the stream dictionary, and decode the data through it
+        var removed = FilterPipeline.TryRemoveCryptFilters(filter, parameters, resolver, out var newFilter, out var newParameters);
+        var dictionary = new PdfDictionary { { PdfName.Filter, newFilter! }, { PdfName.DecodeParms, newParameters! } };
+        var result = FilterPipeline.Decode(dictionary, data, null);
+
+        // Assert: the entries are direct, the crypt filter is gone, and the remaining filter decodes the content
+        Assert.True(removed);
+        Assert.Equal([new PdfName("FlateDecode")], Assert.IsType<PdfArray>(newFilter));
+        Assert.Same(flateParameters, Assert.Single(Assert.IsType<PdfArray>(newParameters)));
         Assert.True(result.IsComplete);
         Assert.Equal(Content, result.Data.ToArray());
     }

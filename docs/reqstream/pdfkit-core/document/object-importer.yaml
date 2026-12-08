@@ -94,10 +94,14 @@ sections:
               - id: PdfKitCore-ObjectImporter-RemoveCryptFilters
                 title: >-
                   The ObjectImporter unit shall copy streams without their /Crypt filters and the decode parameters
-                  that belong to them, keeping the remaining filters and parameters aligned and the encoded data
-                  unchanged, without changing the source streams.
+                  that belong to them, including a /Filter or /DecodeParms given as an indirect reference in the
+                  source, keeping the remaining filters and parameters aligned and the encoded data unchanged, without
+                  copying an object that only a removed entry referred to and without changing the source streams.
                 justification: |
                   The source holds its stream data decrypted, and the target has no encryption dictionary that could
-                  define the crypt filter the source named, so a copied crypt filter would make the target invalid.
+                  define the crypt filter the source named, so a copied crypt filter would make the target invalid. A
+                  copy of an indirect filter object that named the crypt filter would be written by a later
+                  incremental update even though no stream refers to it.
                 tests:
                   - ObjectImporter_Import_CryptFilteredStreams_CopiesWithoutCryptFilters
+                  - ObjectImporter_Import_IndirectCryptFilterEntries_CopiesWithoutCryptFilters

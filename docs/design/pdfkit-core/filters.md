@@ -56,15 +56,19 @@ are loaded, before their filters are applied.
 
 **FilterPipeline.TryRemoveCryptFilters**: The subsystem's crypt-filter removal for output.
 
-- *Type*: In-process internal static method, `TryRemoveCryptFilters(PdfObject? filter, PdfObject? parameters, out
-  PdfObject? newFilter, out PdfObject? newParameters)`.
+- *Type*: In-process internal static method, `TryRemoveCryptFilters(PdfObject? filter, PdfObject? parameters,
+  IPdfObjectResolver? resolver, out PdfObject? newFilter, out PdfObject? newParameters)`.
 - *Role*: Provider, consumed by the *Writing* subsystem (`ObjectSerializer`, for every written stream) and the
   *Document* subsystem (`ObjectImporter`, for every copied stream).
 - *Contract*: Returns `true` with the `/Filter` and `/DecodeParms` values that remain once every `/Crypt` filter and
   the decode parameters at its position are removed (`null` for an entry to omit); returns `false`, with the inputs,
   when there is no crypt filter. The remaining filters and parameters stay aligned, so they still decode the data.
-- *Constraints*: Pure, stateless, and thread-safe; the values passed in are never changed. Indirect `/Filter` and
-  `/DecodeParms` values are not followed and are returned as they are.
+  With a resolver, `/Filter`, `/DecodeParms`, and filter-array elements given as indirect references are followed, so
+  a crypt filter named through a reference is removed too; the changed entries are returned as direct values, and
+  entries without a crypt filter, references included, are returned as they are.
+- *Constraints*: Pure, stateless, and thread-safe, provided the resolver is; the values passed in are never changed.
+  Without a resolver, indirect entries are not followed and are returned as they are. Whatever the resolver throws
+  (`PdfFormatException` for a reference cycle) propagates.
 
 **Object model** (consumed): `PdfDictionary`, `PdfArray`, `PdfName`, `PdfNumber`, `PdfNull`, `PdfReference`, and
 `IPdfObjectResolver` to read the filter entries, and `PdfStreamDecodeResult` (part of the *PdfStream* unit) to return
@@ -84,7 +88,9 @@ of names, or nothing) and one parameter entry per filter (a dictionary or `PdfNu
 Crypt filters only make sense in an encrypted file. PdfKit decrypts every stream when it loads it and never writes
 encryption, so a stream that leaves PdfKit, written to a file or copied into another document, must not name one.
 `FilterPipeline.TryRemoveCryptFilters` is the single rule the *Writing* and *Document* subsystems apply for that; it
-lives here because this unit already defines how `/Filter` and `/DecodeParms` pair up.
+lives here because this unit already defines how `/Filter` and `/DecodeParms` pair up. The callers pass the resolver
+they already hold (the document being saved, or the import source), so a crypt filter named through an indirect
+`/Filter` or `/DecodeParms` is removed as well.
 
 Encoding is the mirror image for the three filters a writer needs. `FilterPipeline.Encode` validates every name first
 (so an unsupported filter is reported before any work), then applies the unit encoders from the last name to the

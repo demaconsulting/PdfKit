@@ -255,6 +255,48 @@ public class IncrementalWriterTests
     }
 
     /// <summary>
+    ///     Proves that a changed stream whose <c>/Filter</c> and <c>/DecodeParms</c> are indirect references naming
+    ///     a crypt filter is appended without it, following the entries through the input's resolver, while the
+    ///     filter objects themselves, which are not changes, are not written.
+    /// </summary>
+    [Fact]
+    public void IncrementalWriter_Write_IndirectCryptFilterEntries_WritesWithoutCryptFilters()
+    {
+        // Arrange: the classic fixture whose page gains a content stream whose indirect filter array starts with
+        // a named crypt filter; the filter and parameter objects are resolvable but are not changes
+        var original = FixtureLoader.Load("classic-xref-single-page.pdf");
+        var source = new ParsedPdf(original);
+        var page = (PdfDictionary)source.GetObject(new PdfObjectId(3, 0));
+        page[PdfName.Contents] = new PdfReference(4, 0);
+        var content = "0 0 m 10 10 l S"u8.ToArray();
+        var resolver = new TestObjectResolver();
+        var stream = new PdfStream(
+            new PdfDictionary
+            {
+                { PdfName.Filter, resolver.Add(5, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode }) },
+                { PdfName.DecodeParms, resolver.Add(6, new PdfArray { new PdfDictionary { { "Name", new PdfName("StdCF") } }, PdfNull.Instance }) },
+            },
+            TestEncoders.ZlibCompress(content));
+        var input = Input(source, (3, page), (4, stream)) with { Resolver = resolver };
+
+        // Act: write the update and read the stream back
+        var (bytes, result) = Update(input);
+        var appended = Encoding.Latin1.GetString(bytes[original.Length..]);
+        var written = Assert.IsType<PdfStream>(new ParsedPdf(bytes).GetObject(new PdfObjectId(4, 0)));
+
+        // Assert: the appended bytes name no crypt filter, the filter is inlined, and the data decodes
+        Assert.DoesNotContain("/Crypt", appended, StringComparison.Ordinal);
+        Assert.DoesNotContain("/StdCF", appended, StringComparison.Ordinal);
+        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(written.Dictionary[PdfName.Filter]));
+        Assert.False(written.Dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.Equal(content, written.GetDecodedData());
+
+        // Assert: only the two changes are written, and the original is unchanged
+        Assert.Equal([3, 4], result.ObjectOffsets.Keys.Select(id => id.Number).Order());
+        Assert.Equal(original, bytes[..original.Length]);
+    }
+
+    /// <summary>
     ///     Proves that an update of an encrypted file, duplicate changes, and invalid offsets are refused before
     ///     anything is written.
     /// </summary>
@@ -288,7 +330,7 @@ public class IncrementalWriterTests
     /// </summary>
     /// <param name="source">The parsed original.</param>
     /// <param name="changes">The changes, by object number (generation 0).</param>
-    /// <returns>The input.</returns>
+    /// <returns>The input, resolving through the parsed original.</returns>
     private static IncrementalSaveInput Input(ParsedPdf source, params (int Number, PdfObject Value)[] changes)
     {
         var newest = source.Table.Sections[^1];
@@ -300,7 +342,8 @@ public class IncrementalWriterTests
             0,
             source.Trailer,
             size,
-            [.. changes.Select(change => new KeyValuePair<PdfObjectId, PdfObject>(new PdfObjectId(change.Number, 0), change.Value))]);
+            [.. changes.Select(change => new KeyValuePair<PdfObjectId, PdfObject>(new PdfObjectId(change.Number, 0), change.Value))],
+            source);
     }
 
     /// <summary>

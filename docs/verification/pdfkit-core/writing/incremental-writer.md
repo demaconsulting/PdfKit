@@ -64,6 +64,13 @@ encrypted document has; the appended bytes contain no `/Crypt`, the stream reads
 decode parameters and decodes to its content, and the original bytes are kept. This scenario is tested by
 `IncrementalWriter_Write_CryptFilteredStream_WritesWithoutCryptFilters`.
 
+**IncrementalWriter_Write_IndirectCryptFilterEntries_WritesWithoutCryptFilters**: the classic fixture's page gains a
+new content stream whose `/Filter` and `/DecodeParms` are references to `[/Crypt /FlateDecode]` and
+`[<</Name /StdCF>> null]`, held by the input's resolver but not among the changes; the appended bytes contain neither
+`/Crypt` nor `/StdCF`, the stream reads back with a direct `[/FlateDecode]` and no decode parameters and decodes to
+its content, only the two changes are written, and the original bytes are kept. This scenario is tested by
+`IncrementalWriter_Write_IndirectCryptFilterEntries_WritesWithoutCryptFilters`.
+
 **IncrementalWriter_Write_InvalidInput_RefusedBeforeWriting** (error path): a trailer with `/Encrypt` gives
 `PdfUnsupportedFeatureException`; an object changed twice, an offset base beyond the previous section, and a
 full-save option give `ArgumentException`; nothing is written. This scenario is tested by

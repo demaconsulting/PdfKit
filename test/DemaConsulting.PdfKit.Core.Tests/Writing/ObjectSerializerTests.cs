@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Parsing;
 using DemaConsulting.PdfKit.Writing;
@@ -170,7 +171,7 @@ public class ObjectSerializerTests
         var reference = new PdfReference(12, 0);
         var other = new PdfReference(13, 0);
         var remap = new Dictionary<PdfObjectId, PdfObjectId> { [new PdfObjectId(12, 0)] = new PdfObjectId(3, 0) };
-        var settings = new SerializerSettings(false, remap, []);
+        var settings = new SerializerSettings(false, remap, [], null);
 
         // Act: serialize with and without the remap
         var plain = Serialize(reference);
@@ -234,7 +235,7 @@ public class ObjectSerializerTests
         var filtered = PdfStream.Create(content, [PdfName.ASCIIHexDecode]);
         var metadata = new PdfStream(new PdfDictionary { { PdfName.Type, PdfName.Metadata } }, content);
         var parms = new PdfStream(new PdfDictionary { { PdfName.DecodeParms, new PdfDictionary() } }, content);
-        var settings = new SerializerSettings(true, null, []);
+        var settings = new SerializerSettings(true, null, [], null);
 
         // Act: write each and parse it back
         var results = new[] { plain, filtered, metadata, parms }
@@ -296,6 +297,64 @@ public class ObjectSerializerTests
     }
 
     /// <summary>
+    ///     Proves that a stream whose <c>/Filter</c> or <c>/DecodeParms</c> is an indirect reference naming a crypt
+    ///     filter is written without it, with the remaining entries inlined and aligned, while indirect entries
+    ///     without a crypt filter are written as the same references and the dictionaries in memory are unchanged.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteIndirectObject_IndirectCryptFilterEntries_WritesWithoutCryptFilters()
+    {
+        // Arrange: a resolver holding a lone crypt filter, a crypt-then-Flate array with aligned parameters, and
+        // a Flate filter with parameters, each as an indirect object
+        var resolver = new TestObjectResolver();
+        var cryptParameters = new PdfDictionary { { PdfName.Type, new PdfName("CryptFilterDecodeParms") }, { "Name", new PdfName("StdCF") } };
+        var flateParameters = new PdfDictionary { { "Predictor", new PdfInteger(12) }, { "Columns", new PdfInteger(4) } };
+        var cryptReference = resolver.Add(8, new PdfName("Crypt"));
+        var cryptParametersReference = resolver.Add(9, cryptParameters);
+        var arrayReference = resolver.Add(10, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode });
+        var parametersReference = resolver.Add(11, new PdfArray { cryptParameters, flateParameters });
+        var flateReference = resolver.Add(12, PdfName.FlateDecode);
+        var flateParametersReference = resolver.Add(13, flateParameters);
+        var alone = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, cryptReference }, { PdfName.DecodeParms, cryptParametersReference } },
+            "data"u8.ToArray());
+        var aligned = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, arrayReference }, { PdfName.DecodeParms, parametersReference } },
+            "data"u8.ToArray());
+        var untouched = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, flateReference }, { PdfName.DecodeParms, flateParametersReference } },
+            "data"u8.ToArray());
+        var settings = SerializerSettings.Plain with { Resolver = resolver };
+
+        // Act: write each with the resolver and parse it back
+        var written = new[] { alone, aligned, untouched }
+            .Select(stream => Write(s => s.WriteIndirectObject(new PdfObjectId(1, 0), stream), settings))
+            .ToList();
+        var results = written.Select(ReadStream).ToList();
+
+        // Assert: the lone indirect crypt filter goes with its parameters, and no crypt filter is named
+        Assert.False(results[0].Dictionary.ContainsKey(PdfName.Filter));
+        Assert.False(results[0].Dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.All(written.Take(2), bytes => Assert.DoesNotContain("Crypt", Encoding.ASCII.GetString(bytes), StringComparison.Ordinal));
+        Assert.All(written.Take(2), bytes => Assert.DoesNotContain("StdCF", Encoding.ASCII.GetString(bytes), StringComparison.Ordinal));
+
+        // Assert: the indirect array and parameters are inlined, still aligned
+        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(results[1].Dictionary[PdfName.Filter]));
+        var remaining = Assert.Single(Assert.IsType<PdfArray>(results[1].Dictionary[PdfName.DecodeParms]));
+        Assert.Equal(12L, Assert.IsType<PdfDictionary>(remaining).Get<PdfInteger>("Predictor")!.Value);
+
+        // Assert: indirect entries without a crypt filter are written as the same references
+        Assert.Equal(flateReference.Id, Assert.IsType<PdfReference>(results[2].Dictionary[PdfName.Filter]).Id);
+        Assert.Equal(flateParametersReference.Id, Assert.IsType<PdfReference>(results[2].Dictionary[PdfName.DecodeParms]).Id);
+
+        // Assert: the dictionaries in memory are unchanged
+        Assert.Same(cryptReference, alone.Dictionary[PdfName.Filter]);
+        Assert.Same(cryptParametersReference, alone.Dictionary[PdfName.DecodeParms]);
+        Assert.Same(arrayReference, aligned.Dictionary[PdfName.Filter]);
+        Assert.Same(parametersReference, aligned.Dictionary[PdfName.DecodeParms]);
+    }
+
+    /// <summary>
     ///     Proves that objects that cannot be read back are refused: a container that contains itself, nesting
     ///     beyond the parser limit, a direct stream, and a name with a NUL byte.
     /// </summary>
@@ -348,7 +407,7 @@ public class ObjectSerializerTests
         var contents = new PdfString(new byte[8], PdfStringFormat.Hexadecimal);
         var range = new PdfArray { new PdfInteger(0), new PdfInteger(0) };
         var signature = new PdfDictionary { { "Contents", contents }, { "ByteRange", range }, { "Copy", range } };
-        var settings = new SerializerSettings(false, null, [contents, range]);
+        var settings = new SerializerSettings(false, null, [contents, range], null);
         ObjectSerializer? serializer = null;
 
         // Act: write the dictionary as object 7 after some leading bytes
@@ -378,7 +437,7 @@ public class ObjectSerializerTests
     {
         // Arrange: a dictionary with a reference that is renumbered
         var value = new PdfDictionary { { PdfName.Parent, new PdfReference(9, 0) } };
-        var settings = new SerializerSettings(false, new Dictionary<PdfObjectId, PdfObjectId> { [new(9, 0)] = new(2, 0) }, [value]);
+        var settings = new SerializerSettings(false, new Dictionary<PdfObjectId, PdfObjectId> { [new(9, 0)] = new(2, 0) }, [value], null);
 
         // Act: serialize both ways
         var bytes = ObjectSerializer.ToBytes(value, settings);

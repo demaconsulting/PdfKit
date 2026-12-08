@@ -19,9 +19,11 @@ Source files: `src/DemaConsulting.PdfKit.Core/Writing/ObjectSerializer.cs` (with
 - **Remap**: `IReadOnlyDictionary<PdfObjectId, PdfObjectId>?` — written identity of each in-memory object;
   `null` writes references unchanged.
 - **TrackedObjects**: `IReadOnlyCollection<PdfObject>` — values whose positions are recorded, by reference identity.
-- **Plain** (static): no compression, no remap, nothing tracked.
+- **Resolver**: `IPdfObjectResolver?` — follows a stream's `/Filter` and `/DecodeParms` (and filter-array elements)
+  given as indirect references, so a crypt filter named through a reference is not written; `null` follows none.
+- **Plain** (static): no compression, no remap, nothing tracked, no resolver.
 
-No setting controls crypt filters: they are never written (see `WriteStream`).
+No setting turns crypt-filter removal off: crypt filters are never written (see `WriteStream`).
 
 **ObjectSerializer** (one instance per save, not thread-safe):
 
@@ -70,12 +72,20 @@ any other target as `null`; without a remap the identity is written unchanged.
 `WriteStream`), a line feed, and `endobj` with a line feed; returns the header offset. The identity is written as
 given (it is already the written identity).
 
-**WriteStream(PdfStream stream)** (private): `FilterPipeline.TryRemoveCryptFilters` computes the `/Filter` and
-`/DecodeParms` to write without the crypt filters, and when it removed any, an override omits or replaces each entry.
-This happens for every stream of every save: PdfKit never writes encryption, so no written file has an `/Encrypt`
-that could define a crypt filter, and the stream data is already decrypted by the reader, which keeps `/Crypt` in
-`/Filter` and passes it through when decoding. Indirect `/Filter` and `/DecodeParms` values are written as they are,
-because the serializer has no resolver. Then,
+**TryGetWrittenFilterEntries(PdfDictionary dictionary, IPdfObjectResolver? resolver, out PdfObject? filter, out
+PdfObject? parameters)** (static): the single rule for what a stream's `/Filter` and `/DecodeParms` look like on
+output. It passes the stored entries and the resolver to `FilterPipeline.TryRemoveCryptFilters` and returns `true`
+with the entries to write (`null` to omit) when a crypt filter was removed, following entries given as indirect
+references through the resolver. `WriteStream` uses it with `Settings.Resolver`, and `DocumentWriter` uses it to walk
+the entries as they will be written, so an object that only a removed entry referred to is not reachable.
+
+**WriteStream(PdfStream stream)** (private): `TryGetWrittenFilterEntries` computes the `/Filter` and `/DecodeParms` to
+write without the crypt filters, following indirect entries through `Settings.Resolver`, and when it removed any, an
+override omits or replaces each entry in its stored position; a changed entry is written inline as a direct value
+(an indirect filter array naming `/Crypt` becomes a direct array without it), while entries without a crypt filter,
+references included, are written as they are. This happens for every stream of every save: PdfKit never writes
+encryption, so no written file has an `/Encrypt` that could define a crypt filter, and the stream data is already
+decrypted by the reader, which keeps `/Crypt` in `/Filter` and passes it through when decoding. Then,
 when `ShouldCompress` (compression on, no `/Filter` and no `/DecodeParms` as written, and not `/Type /Metadata`) the
 data is encoded with `FlateFilter.Encode` and `/Filter /FlateDecode` is written. The dictionary is written with
 `/Length` replaced in place (or appended) by a direct integer equal to the data written; these overrides exist only
@@ -97,11 +107,14 @@ buffer to the stream and flushes the stream; the stream is never closed.
 - `ArgumentOutOfRangeException` from `FormatReal` for a non-finite value (a `PdfReal` cannot hold one).
 - `ArgumentNullException` for null arguments; `ArgumentException` from `PdfOutput` for a stream that is not
   writable; `InvalidOperationException` from `GetHash` when no hash was started.
+- `PdfFormatException` from the resolver when a stream's indirect `/Filter` or `/DecodeParms` cannot be followed (a
+  reference cycle or an unreadable object) propagates unchanged.
 - `IOException` from the stream propagates unchanged.
 
 #### Dependencies
 
-- **PdfObject**, **PdfName**, **PdfString**, **PdfArray**, **PdfDictionary**, **PdfStream** — the values written.
+- **PdfObject**, **PdfName**, **PdfString**, **PdfArray**, **PdfDictionary**, **PdfStream** — the values written;
+  `IPdfObjectResolver` (part of *PdfObject*) follows indirect filter entries.
 - **FlateFilter** — compression on output (see *Filters*).
 - **FilterPipeline** — `TryRemoveCryptFilters`, the rule that removes crypt filters with their aligned decode
   parameters (see *Filters*).
@@ -111,5 +124,6 @@ buffer to the stream and flushes the stream; the stream is never closed.
 #### Callers
 
 - **CrossReferenceWriter** — writes trailers and cross-reference streams through the serializer.
-- **DocumentWriter** — produces object-stream bodies with `ToBytes`.
+- **DocumentWriter** — produces object-stream bodies with `ToBytes`, and walks the written filter entries of streams
+  with `TryGetWrittenFilterEntries`.
 - **DocumentWriter** and **IncrementalWriter** — write the header or original bytes, the objects, and the file end.

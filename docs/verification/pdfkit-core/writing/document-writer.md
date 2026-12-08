@@ -67,6 +67,14 @@ content, both in a decrypted copy of an encrypted input and in a full save of an
 importing pages from an encrypted document). This scenario is tested by
 `DocumentWriter_Write_CryptFilteredStreams_RemovesCryptFilters`.
 
+**DocumentWriter_Write_IndirectCryptFilterEntries_OmitsCryptFiltersAndTheirObjects**: a stream whose `/Filter` and
+`/DecodeParms` are references to `[/Crypt /FlateDecode]` and `[<</Name /StdCF>> null]`, and a stream whose `/Filter`
+is a reference to `/Crypt`, are saved without compression, both as a decrypted copy of an encrypted input and as a
+full save of an unencrypted input; the first is written with a direct `[/FlateDecode]` and no decode parameters, the
+second with no filter, both decode to their content, only the catalog, the page tree, and the two streams are written
+(the filter and parameter objects are not), and the bytes contain neither `/Crypt` nor `/StdCF`. This scenario is
+tested by `DocumentWriter_Write_IndirectCryptFilterEntries_OmitsCryptFiltersAndTheirObjects`.
+
 **DocumentWriter_Write_SameInputTwice_ProducesIdenticalBytes**: saving the same document twice with a table, and with
 a cross-reference stream and object streams, gives identical bytes. This scenario is tested by
 `DocumentWriter_Write_SameInputTwice_ProducesIdenticalBytes`.

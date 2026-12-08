@@ -777,20 +777,23 @@ public class DocumentSubsystemTests
         var bytes = target.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
         using var saved = PdfDocument.Open(bytes);
 
-        // Assert: the copies in memory name no crypt filter and have no decode parameters
-        Assert.Equal(2, copied.Count);
+        // Assert: the copies in memory, including those whose filters were indirect, name no crypt filter and
+        // have no decode parameters
+        Assert.Equal(4, copied.Count);
         Assert.All(copied, stream => Assert.DoesNotContain("Crypt", FilterNames(stream)));
         Assert.All(copied, stream => Assert.False(stream.Dictionary.ContainsKey(PdfName.DecodeParms)));
 
         // Assert: the update names no crypt filter or encryption, adds one revision, and the content decodes
         var text = Encoding.Latin1.GetString(bytes);
         Assert.DoesNotContain("/Crypt", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("/StdCF", text, StringComparison.Ordinal);
         Assert.DoesNotContain("/Encrypt", text, StringComparison.Ordinal);
         Assert.Equal(original, bytes[..original.Length]);
         Assert.Equal(2, saved.Revisions.Count);
         Assert.False(saved.IsEncrypted);
         Assert.Equal(expected, saved.Pages[1].GetContentData());
         Assert.Contains("0 0 10 10 re f", Encoding.ASCII.GetString(expected), StringComparison.Ordinal);
+        Assert.Contains("60 60 10 10 re f", Encoding.ASCII.GetString(expected), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -832,20 +835,28 @@ public class DocumentSubsystemTests
     /// <summary>
     ///     Builds a version 4 AES-128 encrypted single-page file (user password <c>user</c>) whose content streams
     ///     name crypt filters: <c>[/Crypt /FlateDecode]</c> with <c>[&lt;&lt;/Name /StdCF&gt;&gt; null]</c>, and
-    ///     <c>/Crypt</c> with <c>&lt;&lt;/Name /Identity&gt;&gt;</c> over data in the clear.
+    ///     <c>/Crypt</c> with <c>&lt;&lt;/Name /Identity&gt;&gt;</c> over data in the clear, each once directly and
+    ///     once through indirect <c>/Filter</c> (and <c>/DecodeParms</c>) objects: stream 7 with <c>/Filter 8 0 R</c>
+    ///     and <c>/DecodeParms 9 0 R</c>, and stream 10 with <c>/Filter 11 0 R</c>.
     /// </summary>
     /// <returns>The file bytes.</returns>
     private static byte[] BuildEncryptedSourceWithCryptFilters()
     {
         var encryptor = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner");
         var encrypted = encryptor.EncryptStream(4, 0, TestEncoders.ZlibCompress("q 1 0 0 rg 0 0 10 10 re f Q"u8.ToArray()), filterName: "StdCF");
+        var indirectEncrypted = encryptor.EncryptStream(7, 0, TestEncoders.ZlibCompress("q 0 1 0 rg 40 40 10 10 re f Q"u8.ToArray()), filterName: "StdCF");
         return new PdfTestFileBuilder()
             .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
-            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents [4 0 R 5 0 R] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents [4 0 R 5 0 R 7 0 R 10 0 R] >>")
             .Stream(4, "/Filter [/Crypt /FlateDecode] /DecodeParms [<< /Name /StdCF >> null]", encrypted)
             .Stream(5, "/Filter /Crypt /DecodeParms << /Name /Identity >>", "q 0 0 1 rg 20 20 10 10 re f Q"u8.ToArray())
             .Object(6, encryptor.EncryptDictionaryText)
+            .Stream(7, "/Filter 8 0 R /DecodeParms 9 0 R", indirectEncrypted)
+            .Object(8, "[/Crypt /FlateDecode]")
+            .Object(9, "[<< /Name /StdCF >> null]")
+            .Stream(10, "/Filter 11 0 R /DecodeParms << /Name /Identity >>", "q 1 1 0 rg 60 60 10 10 re f Q"u8.ToArray())
+            .Object(11, "/Crypt")
             .ClassicXref("/Root 1 0 R /Encrypt 6 0 R " + PdfTestEncryptor.TrailerId)
             .Build();
     }

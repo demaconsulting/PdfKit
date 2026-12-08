@@ -93,10 +93,13 @@ sections:
               - id: PdfKitCore-IncrementalWriter-NoCryptFilters
                 title: >-
                   The IncrementalWriter unit shall append the new and changed streams without their crypt filters and
-                  the decode parameters that belong to them.
+                  the decode parameters that belong to them, including filters and decode parameters given as
+                  indirect references.
                 justification: |
                   An update is written only to an unencrypted file, which has no encryption dictionary that could
                   define a crypt filter; a stream that named one, such as the content of a page imported from an
-                  encrypted document, would make the updated file invalid for other readers.
+                  encrypted document, would make the updated file invalid for other readers, whether it names the
+                  filter directly or through an indirect object.
                 tests:
                   - IncrementalWriter_Write_CryptFilteredStream_WritesWithoutCryptFilters
+                  - IncrementalWriter_Write_IndirectCryptFilterEntries_WritesWithoutCryptFilters

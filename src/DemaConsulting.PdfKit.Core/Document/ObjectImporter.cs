@@ -49,7 +49,8 @@ namespace DemaConsulting.PdfKit;
 ///             Streams lose their <c>/Crypt</c> filters and the decode parameters that belong to them, keeping the
 ///             other filters and parameters aligned: the data is held decrypted, and the target cannot define a
 ///             crypt filter because PdfKit never writes encryption. A <c>/Filter</c> or <c>/DecodeParms</c> given
-///             as an indirect reference is kept as it is.
+///             as an indirect reference is followed in the source, and an object only a removed entry referred to
+///             is not copied.
 ///         </description></item>
 ///     </list>
 ///     <para>
@@ -286,12 +287,10 @@ internal sealed class ObjectImporter
                 return new PdfArray(array.Select(item => Copy(item, depth + 1)));
 
             case PdfStream stream:
-                var streamDictionary = CopyDictionary(stream.Dictionary, depth, [PdfName.Length]);
-                RemoveCryptFilters(streamDictionary);
-                return new PdfStream(streamDictionary, stream.EncodedData);
+                return CopyStream(stream, depth);
 
             case PdfDictionary dictionary:
-                return CopyDictionary(dictionary, depth, []);
+                return CopyDictionary(dictionary, depth);
 
             default:
                 return value;
@@ -303,14 +302,13 @@ internal sealed class ObjectImporter
     /// </summary>
     /// <param name="dictionary">The source dictionary.</param>
     /// <param name="depth">The nesting depth of the dictionary.</param>
-    /// <param name="alsoExcluded">Further keys to leave out.</param>
     /// <returns>The copy.</returns>
-    private PdfDictionary CopyDictionary(PdfDictionary dictionary, int depth, PdfName[] alsoExcluded)
+    private PdfDictionary CopyDictionary(PdfDictionary dictionary, int depth)
     {
         var copy = new PdfDictionary();
         foreach (var (key, value) in dictionary)
         {
-            if (!ExcludedKeys.Contains(key) && !alsoExcluded.Contains(key))
+            if (!ExcludedKeys.Contains(key))
             {
                 copy[key] = Copy(value, depth + 1);
             }
@@ -320,46 +318,60 @@ internal sealed class ObjectImporter
     }
 
     /// <summary>
-    ///     Removes the <c>/Crypt</c> filters, and the decode parameters that belong to them, from a copied stream
-    ///     dictionary.
+    ///     Copies a stream without its <c>/Length</c> and without its <c>/Crypt</c> filters, sharing its encoded
+    ///     data.
     /// </summary>
     /// <remarks>
     ///     The source holds the stream data already decrypted, and the target has no <c>/Encrypt</c> that could
-    ///     define the crypt filter the source named, so the copy must not name it either. The data itself is not
-    ///     changed. An entry that becomes empty is removed.
+    ///     define the crypt filter the source named, so the copy must not name it either. The removal works on the
+    ///     source's entries, following a <c>/Filter</c> or <c>/DecodeParms</c> given as an indirect reference
+    ///     through the source resolver, before anything is copied: the changed entries are copied in their stored
+    ///     key positions as direct values, and a removed entry is never copied, so no target object is reserved
+    ///     for an object only the removed entry referred to. Entries without a crypt filter are copied as they
+    ///     are, references mapped like any other. The data itself and the source are not changed.
     /// </remarks>
-    /// <param name="dictionary">The copied stream dictionary, changed in place.</param>
-    private static void RemoveCryptFilters(PdfDictionary dictionary)
+    /// <param name="stream">The source stream.</param>
+    /// <param name="depth">The nesting depth of the stream in its object.</param>
+    /// <returns>The copy.</returns>
+    /// <exception cref="PdfFormatException">Thrown when an indirect filter entry or a referenced object cannot be read.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when a value is nested deeper than the parser allows.</exception>
+    private PdfStream CopyStream(PdfStream stream, int depth)
     {
-        if (!FilterPipeline.TryRemoveCryptFilters(
-                dictionary.Get(PdfName.Filter),
-                dictionary.Get(PdfName.DecodeParms),
-                out var filter,
-                out var parameters))
+        // Decide the written filter entries on the source values, before any reference is mapped
+        var source = stream.Dictionary;
+        var removed = FilterPipeline.TryRemoveCryptFilters(
+            source.Get(PdfName.Filter),
+            source.Get(PdfName.DecodeParms),
+            _source,
+            out var filter,
+            out var parameters);
+
+        // Copy the entries in order, substituting the changed filter entries and leaving out the omitted ones
+        var copy = new PdfDictionary();
+        foreach (var (key, value) in source)
         {
-            return;
+            if (ExcludedKeys.Contains(key) || key == PdfName.Length)
+            {
+                continue;
+            }
+
+            var kept = value;
+            if (removed && key == PdfName.Filter)
+            {
+                kept = filter;
+            }
+            else if (removed && key == PdfName.DecodeParms)
+            {
+                kept = parameters;
+            }
+
+            if (kept is not null)
+            {
+                copy[key] = Copy(kept, depth + 1);
+            }
         }
 
-        SetOrRemove(dictionary, PdfName.Filter, filter);
-        SetOrRemove(dictionary, PdfName.DecodeParms, parameters);
-    }
-
-    /// <summary>
-    ///     Sets a dictionary entry, or removes it when the value is <see langword="null"/>.
-    /// </summary>
-    /// <param name="dictionary">The dictionary, changed in place.</param>
-    /// <param name="key">The key.</param>
-    /// <param name="value">The value, or <see langword="null"/> to remove the entry.</param>
-    private static void SetOrRemove(PdfDictionary dictionary, PdfName key, PdfObject? value)
-    {
-        if (value is null)
-        {
-            dictionary.Remove(key);
-        }
-        else
-        {
-            dictionary[key] = value;
-        }
+        return new PdfStream(copy, stream.EncodedData);
     }
 
     /// <summary>

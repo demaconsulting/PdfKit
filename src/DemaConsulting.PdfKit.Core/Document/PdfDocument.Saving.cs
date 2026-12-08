@@ -146,7 +146,8 @@ public sealed partial class PdfDocument
             store.OffsetBase,
             _trailer,
             PreviousSize(store),
-            _tracker.CollectChanges(store.LoadedObjects));
+            _tracker.CollectChanges(store.LoadedObjects),
+            this);
         return IncrementalWriter.Write(output, input, options);
     }
 }

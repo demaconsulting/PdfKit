@@ -42,11 +42,13 @@ The subsystem does not encrypt: writing encryption is out of scope.
   of bytes written so far; `StartHash`/`GetHash` give the SHA-256 digest of the bytes written in between.
   `ObjectSerializer(PdfOutput, SerializerSettings)` writes direct values (`WriteValue`) and indirect objects
   (`WriteIndirectObject`, returning the header offset); `ToBytes` serializes a value to an array.
-  `SerializerSettings` selects compression on output, the reference remap, and the tracked values; `Positions`
-  reports where tracked values were written.
+  `SerializerSettings` selects compression on output, the reference remap, the tracked values, and the resolver used
+  to follow a stream's indirect filter entries; `Positions` reports where tracked values were written.
+  `TryGetWrittenFilterEntries` gives the `/Filter` and `/DecodeParms` a stream is written with.
 - *Constraints*: Not thread-safe; one instance per save. Throws `InvalidOperationException` for objects that cannot
   be written (a self-containing container, nesting deeper than 64 levels, a stream that is not an indirect object, a
-  name with a NUL byte) and propagates `IOException` from the stream.
+  name with a NUL byte), propagates `PdfFormatException` from the resolver for an indirect filter entry that cannot be
+  followed, and propagates `IOException` from the stream.
 
 **CrossReferenceWriter**: The file-structure interface.
 
@@ -72,14 +74,16 @@ The subsystem does not encrypt: writing encryption is out of scope.
 - *Role*: Provider, consumed by `PdfDocument` (see *Document*).
 - *Contract*: `FullSaveInput` carries a resolver for the current objects, the in-memory trailer, the version, and
   whether the source is encrypted. `IncrementalSaveInput` carries the original bytes, the physical offset and kind of
-  its newest section, its offset base, the newest trailer as held in memory, the previous size, and the changed
-  objects. Both return a `PdfSaveResult`. The output stream must be writable, need not be seekable, and is left open.
+  its newest section, its offset base, the newest trailer as held in memory, the previous size, the changed
+  objects, and a resolver for the current objects. Both return a `PdfSaveResult`. The output stream must be writable,
+  need not be seekable, and is left open.
 - *Constraints*: Options are validated before any byte is written (`ArgumentException`). Encrypted documents are
   refused with `PdfUnsupportedFeatureException` (a full save allows a decrypted copy on request). No save writes a
   `/Crypt` filter: every stream of a full save or an incremental update, including the streams of a decrypted copy
-  and of pages imported from an encrypted document, is written without crypt filters. A missing catalog or an
-  unreadable reachable object is reported as `PdfFormatException`; objects that cannot be written as
-  `InvalidOperationException`.
+  and of pages imported from an encrypted document, is written without crypt filters, including filters and decode
+  parameters given as indirect references, which are followed through the input's resolver; a full save does not
+  write an object that only a removed filter entry referred to. A missing catalog or an unreadable reachable object
+  is reported as `PdfFormatException`; objects that cannot be written as `InvalidOperationException`.
 
 **PdfSaveOptions**, **PdfSaveResult**, **PdfByteRange**: The public types.
 
@@ -108,12 +112,13 @@ partial file behind.
 
 `DocumentWriter` first plans the save: a breadth-first walk from `/Root`, then `/Info`, follows every reference in
 serialization order (except a stream's `/Length`, which the serializer writes directly) and assigns new numbers 1..N in
-the order objects are met. An `/Info` dictionary held directly in the trailer is written as an object of its own and the
-new trailer refers to it, so the information is never dropped with the old trailer. The plan becomes the serializer's
-remap, so every reference in the file follows the new numbering. The leading bytes are the header with the version
-(raised to 1.5 for a cross-reference stream) and a binary comment line. With object streams, every object that is not a
-stream and holds no tracked value is packed, 100 per stream, after the directly written objects; the cross-reference
-stream takes the next number.
+the order objects are met. A stream's `/Filter` and `/DecodeParms` are walked as they will be written, without crypt
+filters, so an object only a removed entry referred to is not written. An `/Info` dictionary held directly in the
+trailer is written as an object of its own and the new trailer refers to it, so the information is never dropped with
+the old trailer. The plan becomes the serializer's remap, so every reference in the file follows the new numbering. The
+leading bytes are the header with the version (raised to 1.5 for a cross-reference stream) and a binary comment line.
+With object streams, every object that is not a stream and holds no tracked value is packed, 100 per stream, after the
+directly written objects; the cross-reference stream takes the next number.
 
 `IncrementalWriter` writes the original bytes unchanged, a line feed when the original does not end with a line
 break, the changed objects in ascending number order with their own identities, and a section of the same kind as the
@@ -128,7 +133,8 @@ reals never use an exponent, names and strings are escaped by fixed rules, and d
 order. It never changes the objects it writes: a stream's `/Length`, the `/Filter` of a stream compressed on output,
 and the removal of crypt filters exist only in the written bytes. Crypt filters are removed from every stream of every
 save, because PdfKit never writes encryption and holds stream data decrypted, so a written crypt filter would name one
-that the file does not define.
+that the file does not define. A `/Filter` or `/DecodeParms` given as an indirect reference is followed through the
+save's resolver (the document), and when it names a crypt filter the remaining entries are written inline.
 
 References are written through an optional remap. A full save renumbers objects densely and passes the map of old to
 new identities; a reference whose target is not in the map — a free, missing, or unreachable object — is written as

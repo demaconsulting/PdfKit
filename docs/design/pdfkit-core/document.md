@@ -156,8 +156,8 @@ Editing and saving work as follows:
 5. **Incremental save.** After the refusals (created, repaired, encrypted), `PdfDocument` asks the tracker for the
    changes: every overlay object, plus every loaded object (`ObjectStore.LoadedObjects`) whose direct value has a
    flagged container. It passes them with the original bytes, the newest section's physical offset and kind, the
-   table's offset base, the trailer, and the previous size to `IncrementalWriter`, which writes a section of the
-   same kind (classic for a hybrid file). Without changes the output is the original file.
+   table's offset base, the trailer, the previous size, and itself as the resolver to `IncrementalWriter`, which
+   writes a section of the same kind (classic for a hybrid file). Without changes the output is the original file.
 6. **Version.** Raising the version of an opened document writes the catalog's `/Version`, which marks the catalog
    as changed, so an incremental save carries the new version.
 
@@ -183,8 +183,9 @@ Pages are edited as follows:
    shared fonts and images are copied once across imports. References to source pages that are not imported, and to
    the source's page tree, become null; `/Parent`, structure parents, and beads are not copied; link annotations to
    pages that were not imported are removed; inherited attributes are made the page's own. Copied streams keep their
-   (already decrypted) data but lose their `/Crypt` filters and the decode parameters that belong to them, so pages
-   imported from an encrypted document name no crypt filter the target does not define. The copies are then inserted
+   (already decrypted) data but lose their `/Crypt` filters and the decode parameters that belong to them, including
+   filters given as indirect references (whose objects are then not copied), so pages imported from an encrypted
+   document name no crypt filter the target does not define. The copies are then inserted
    with `PageEditor`.
 
 Robustness limits: the page tree is walked to a depth of 64 below the root and each node is visited once; reference
@@ -208,7 +209,7 @@ flowchart TD
     M -- Incremental --> R{Created, repaired, or encrypted?}
     R -- yes --> X[Refused]
     R -- no --> C[ChangeTracker.CollectChanges over loaded objects]
-    C --> I[IncrementalSaveInput: original bytes, newest section, offset base, trailer, changes]
+    C --> I[IncrementalSaveInput: original bytes, newest section, offset base, trailer, changes, document as resolver]
     I --> IW[IncrementalWriter]
 ```
 

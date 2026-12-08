@@ -33,6 +33,11 @@ namespace DemaConsulting.PdfKit.Writing;
 ///     <c>/Size</c> is never smaller.
 /// </param>
 /// <param name="Changes">The new and changed objects to write, by identity; each identity at most once.</param>
+/// <param name="Resolver">
+///     Resolves every in-memory object identity to its current value (new and replaced objects first, then the
+///     loaded file), so that a changed stream's <c>/Filter</c> or <c>/DecodeParms</c> given as an indirect
+///     reference can be followed and written without crypt filters; must not be null.
+/// </param>
 internal sealed record IncrementalSaveInput(
     ReadOnlyMemory<byte> Original,
     long PreviousSectionOffset,
@@ -40,4 +45,5 @@ internal sealed record IncrementalSaveInput(
     long OffsetBase,
     PdfDictionary Trailer,
     int PreviousSize,
-    IReadOnlyList<KeyValuePair<PdfObjectId, PdfObject>> Changes);
+    IReadOnlyList<KeyValuePair<PdfObjectId, PdfObject>> Changes,
+    IPdfObjectResolver Resolver);

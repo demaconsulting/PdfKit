@@ -27,7 +27,9 @@ namespace DemaConsulting.PdfKit.Writing;
 ///         Encrypted documents are refused unless the caller asks for a decrypted copy, so that protection is
 ///         never removed by accident; writing encryption is not supported. The written file has no
 ///         <c>/Encrypt</c>, so no stream is written with a <c>/Crypt</c> filter, whether it comes from a
-///         decrypted copy or was imported from an encrypted document. The document's objects are never changed.
+///         decrypted copy or was imported from an encrypted document, and whether the filter is named directly or
+///         through an indirect <c>/Filter</c> or <c>/DecodeParms</c>; an object that only such a removed entry
+///         referred to is not written. The document's objects are never changed.
 ///         The class is stateless; one call must not run concurrently with changes to the document.
 ///     </para>
 /// </remarks>
@@ -72,10 +74,11 @@ internal static class DocumentWriter
         }
 
         // Decide what is written and under which identities before writing anything; the serializer writes
-        // no crypt filters, because the written file has no /Encrypt
+        // no crypt filters, following indirect filter entries through the document, because the written file
+        // has no /Encrypt
         var tracked = new HashSet<PdfObject>(options.TrackedObjects, ReferenceEqualityComparer.Instance);
         var plan = Plan(input, tracked);
-        var settings = new SerializerSettings(options.CompressStreams, plan.Remap, options.TrackedObjects);
+        var settings = new SerializerSettings(options.CompressStreams, plan.Remap, options.TrackedObjects, input.Resolver);
         var useStream = options.CrossReferenceFormat == PdfCrossReferenceFormat.Stream;
 
         using var pdf = new PdfOutput(output);
@@ -144,6 +147,9 @@ internal static class DocumentWriter
     /// <remarks>
     ///     The walk starts at <c>/Root</c>, then <c>/Info</c>, and follows every reference in an object's direct
     ///     value in serialization order, except a stream's <c>/Length</c>, which the serializer writes directly.
+    ///     A stream's <c>/Filter</c> and <c>/DecodeParms</c> are walked as they will be written, without crypt
+    ///     filters, so an object referred to only by a removed entry (an indirect filter array naming
+    ///     <c>/Crypt</c>, for example) is not reachable and not written.
     ///     An identity that holds no object is not written, so references to it become <c>null</c>. An
     ///     information dictionary held directly in the trailer is written as an object of its own, so that it is
     ///     never lost.
@@ -207,7 +213,7 @@ internal static class DocumentWriter
             }
 
             // Queue the references of the direct value, and note whether it may go into an object stream
-            var references = CollectReferences(value, tracked, out var containsTracked);
+            var references = CollectReferences(value, tracked, input.Resolver, out var containsTracked);
             foreach (var reference in references.Where(seen.Add))
             {
                 queue.Enqueue((reference, null));
@@ -238,13 +244,19 @@ internal static class DocumentWriter
 
     /// <summary>
     ///     Lists the references in an object's direct value in serialization order, skipping a stream's
-    ///     <c>/Length</c>, and detects tracked values.
+    ///     <c>/Length</c> and the crypt filters it is written without, and detects tracked values.
     /// </summary>
     /// <param name="value">The value of an indirect object.</param>
     /// <param name="tracked">The tracked values.</param>
+    /// <param name="resolver">The resolver used to follow a stream's indirect filter entries.</param>
     /// <param name="containsTracked">Receives whether the value or anything inside it is tracked.</param>
     /// <returns>The referenced identities, possibly repeated.</returns>
-    private static List<PdfObjectId> CollectReferences(PdfObject value, HashSet<PdfObject> tracked, out bool containsTracked)
+    /// <exception cref="PdfFormatException">Thrown when an indirect filter entry cannot be followed.</exception>
+    private static List<PdfObjectId> CollectReferences(
+        PdfObject value,
+        HashSet<PdfObject> tracked,
+        IPdfObjectResolver resolver,
+        out bool containsTracked)
     {
         // An explicit stack keeps deep values off the call stack; visited containers guard against cycles,
         // which the serializer reports when the object is written
@@ -263,7 +275,7 @@ internal static class DocumentWriter
                     break;
 
                 case PdfStream stream when visited.Add(stream):
-                    PushReversed(stack, stream.Dictionary.Where(entry => entry.Key != PdfName.Length).Select(entry => entry.Value).ToList());
+                    PushReversed(stack, WrittenStreamEntries(stream.Dictionary, resolver));
                     containsTracked |= tracked.Contains(stream.Dictionary);
                     break;
 
@@ -281,6 +293,49 @@ internal static class DocumentWriter
         }
 
         return references;
+    }
+
+    /// <summary>
+    ///     Lists the entry values of a stream dictionary as they will be written, in serialization order.
+    /// </summary>
+    /// <remarks>
+    ///     The <c>/Length</c> is left out because the serializer writes it directly. When the stream names a crypt
+    ///     filter, its <c>/Filter</c> and <c>/DecodeParms</c> are replaced in their stored positions by the values
+    ///     the serializer writes (see <see cref="ObjectSerializer.TryGetWrittenFilterEntries"/>), or left out when
+    ///     they are omitted, so the walk never reaches an object only a removed entry referred to.
+    /// </remarks>
+    /// <param name="dictionary">The stream dictionary.</param>
+    /// <param name="resolver">The resolver used to follow indirect filter entries.</param>
+    /// <returns>The values to walk.</returns>
+    /// <exception cref="PdfFormatException">Thrown when an indirect filter entry cannot be followed.</exception>
+    private static List<PdfObject> WrittenStreamEntries(PdfDictionary dictionary, IPdfObjectResolver resolver)
+    {
+        var removed = ObjectSerializer.TryGetWrittenFilterEntries(dictionary, resolver, out var filter, out var parameters);
+        var values = new List<PdfObject>(dictionary.Count);
+        foreach (var (key, value) in dictionary)
+        {
+            // Substitute the written filter entries for the stored ones when crypt filters were removed
+            PdfObject? written = value;
+            if (key == PdfName.Length)
+            {
+                written = null;
+            }
+            else if (removed && key == PdfName.Filter)
+            {
+                written = filter;
+            }
+            else if (removed && key == PdfName.DecodeParms)
+            {
+                written = parameters;
+            }
+
+            if (written is not null)
+            {
+                values.Add(written);
+            }
+        }
+
+        return values;
     }
 
     /// <summary>

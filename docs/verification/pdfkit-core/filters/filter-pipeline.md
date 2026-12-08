@@ -24,8 +24,9 @@ N/A - standard test environment.
 - Encoding applies the encodable filters (full or abbreviated names) so that decoding in `/Filter` order restores the
   data, and refuses every other filter and null input.
 - Removing crypt filters drops every `/Crypt` with the decode parameters at its position in every shape of entry,
-  omits entries that become empty or hold only nulls, keeps indirect entries, reports whether anything was removed,
-  and never changes the values passed in.
+  follows indirect `/Filter`, `/DecodeParms`, and filter-array elements through a resolver when one is given, omits
+  entries that become empty or hold only nulls, keeps entries without a crypt filter (references included) as they
+  are, reports whether anything was removed, and never changes the values passed in.
 
 #### Test Scenarios
 
@@ -91,9 +92,18 @@ unchanged. This scenario is tested by
 `FilterPipeline_TryRemoveCryptFilters_FilterShapes_RemovesCryptFiltersAndAlignedParameters`.
 
 **FilterPipeline_TryRemoveCryptFilters_NoCryptFilter_ReturnsFalseWithInputs** (boundary): no filter, a Flate filter
-with parameters, a filter array without `/Crypt`, and indirect `/Filter` and `/DecodeParms` entries report no removal
-and return the inputs themselves. This scenario is tested by
+with parameters, a filter array without `/Crypt`, and indirect `/Filter` and `/DecodeParms` entries without a
+resolver, and, with a resolver, indirect entries and a filter array with an indirect element that name no crypt
+filter, report no removal and return the inputs themselves (the same references). This scenario is tested by
 `FilterPipeline_TryRemoveCryptFilters_NoCryptFilter_ReturnsFalseWithInputs`.
+
+**FilterPipeline_TryRemoveCryptFilters_IndirectEntries_ResolvedAndRemoved** (boundary): with a resolver, a `/Filter`
+reference to `/Crypt` is dropped with direct or indirect parameters; a reference to `[/Crypt /FlateDecode]` with a
+reference to `[<<crypt>> <<Predictor 12>>]` becomes direct `[/FlateDecode]` with the direct Flate parameters; a
+direct `[/Crypt /FlateDecode]` whose indirect parameters leave only null drops them; `[R /FlateDecode]` with `R`
+naming `/Crypt` becomes `[/FlateDecode]`; `[/FlateDecode R]` with an indirect single parameter dictionary keeps the
+parameters as the same reference; every call reports a removal and the inputs are unchanged. This scenario is tested
+by `FilterPipeline_TryRemoveCryptFilters_IndirectEntries_ResolvedAndRemoved`.
 
 **FilterPipeline_Decode_UnknownFilter_ThrowsPdfUnsupportedFeatureException** (error path): an undefined filter is
 unsupported. This scenario is tested by `FilterPipeline_Decode_UnknownFilter_ThrowsPdfUnsupportedFeatureException`.

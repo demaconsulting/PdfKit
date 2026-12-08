@@ -37,18 +37,22 @@ references and dictionaries, without `/Parent`), in order:
    `/GoTo` action) is an array whose first element became null.
 
 **Copy(value, depth)**: arrays and dictionaries are copied (dictionaries without `/Parent`, `/StructParent`, and
-`/StructParents`), streams get a copied dictionary without `/Length` and the same encoded data (the memory is shared
-with the source and never written), references are mapped, and other values are shared because they are immutable.
-A value nested deeper than `ObjectParser.MaxNestingDepth` is refused.
+`/StructParents`), streams are copied by `CopyStream`, references are mapped, and other values are shared because
+they are immutable. A value nested deeper than `ObjectParser.MaxNestingDepth` is refused.
 
-**RemoveCryptFilters(dictionary)** (private, static): applied to every copied stream dictionary. It calls
-`FilterPipeline.TryRemoveCryptFilters` on the copy's `/Filter` and `/DecodeParms` and, when a crypt filter was
-removed, sets each entry to the result or removes it when the result is `null`. The stream data is not changed: the
-source holds it already decrypted, and the target has no `/Encrypt` that could define the crypt filter the source
-named (for example `/StdCF`), so the copy must not name it. This applies whether or not the source is encrypted,
-because a crypt filter is meaningless in any document PdfKit can write. A `/Filter` or `/DecodeParms` given as an
-indirect reference is kept as it is (a documented limitation of `TryRemoveCryptFilters`); such entries are very rare.
-A copy left with no filter (a lone `/Crypt`) becomes eligible for compression on a save with `CompressStreams`.
+**CopyStream(stream, depth)** (private): copies a stream's dictionary without `/Parent`, `/StructParent`,
+`/StructParents`, and `/Length`, and keeps the same encoded data (the memory is shared with the source and never
+written). Before anything is copied, it calls `FilterPipeline.TryRemoveCryptFilters` on the **source** `/Filter` and
+`/DecodeParms` with the source resolver, so a `/Filter` or `/DecodeParms` given as an indirect reference, or a filter
+array element given as one, is followed. When a crypt filter was removed, the remaining entries are copied in their
+stored key positions as direct values (deep-copied, so references inside them are mapped), and an omitted entry is
+left out; a removed entry is never copied, so no target object is reserved for an object that only the removed entry
+referred to (an incremental save writes every new object, reachable or not). Entries without a crypt filter are copied
+as they are, references mapped like any other. The stream data is not changed: the source holds it already decrypted,
+and the target has no `/Encrypt` that could define the crypt filter the source named (for example `/StdCF`), so the
+copy must not name it. This applies whether or not the source is encrypted, because a crypt filter is meaningless in
+any document PdfKit can write. A copy left with no filter (a lone `/Crypt`) becomes eligible for compression on a save
+with `CompressStreams`.
 
 **MapReference(reference, fresh)**: an imported page maps to its copy; any other page or node of the source page tree,
 a missing object, and an object that is a `/Page` or `/Pages` dictionary map to the null object; an object already in

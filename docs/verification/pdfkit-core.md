@@ -356,8 +356,18 @@ one shared font.
 **Test**: `PdfKitCore_NoCryptFilters_PagesImportedFromEncryptedSource_SavedWithoutCryptFilters`
 
 Builds an AES-128 (version 4) encrypted single-page file whose content streams name crypt filters,
-`[/Crypt /FlateDecode]` with `[<</Name /StdCF>> null]` and `/Crypt` with `<</Name /Identity>>`, opens it with the
+`[/Crypt /FlateDecode]` with `[<</Name /StdCF>> null]` and `/Crypt` with `<</Name /Identity>>`, each once directly
+and once through indirect `/Filter` (and `/DecodeParms`) objects, opens it with the
 user password, and imports its page into a created document saved in full with a classic table, a created document
 saved in full with a cross-reference stream and object streams, and the unencrypted classic fixture saved
 incrementally. For each save, asserts that the bytes contain neither `/Crypt` nor `/StdCF`, that the file reopens
 unencrypted, and that the imported page's content decodes to the source's content.
+
+### No Crypt Filters: Decrypted Copy with Indirect Filters
+
+**Test**: `PdfKitCore_NoCryptFilters_DecryptedCopyWithIndirectFilters_SavedWithoutCryptFilters`
+
+Opens the same encrypted file (crypt filters named directly and through indirect `/Filter` and `/DecodeParms`
+objects) with the user password and writes a decrypted full copy (`RemoveEncryption`). Asserts that the bytes contain
+neither `/Crypt`, `/StdCF`, nor `/Encrypt`, that the copy reopens unencrypted, and that its page content equals the
+source's content.

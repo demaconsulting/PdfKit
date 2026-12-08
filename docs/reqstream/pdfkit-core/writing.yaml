@@ -180,18 +180,20 @@ sections:
           - id: PdfKitCore-Writing-NoCryptFilters
             title: >-
               The Writing subsystem shall write every stream of a full save and of an incremental update without its
-              crypt filters and the decode parameters that belong to them, keeping the remaining filters and decode
-              parameters aligned.
+              crypt filters and the decode parameters that belong to them, including filters and decode parameters
+              given as indirect references, keeping the remaining filters and decode parameters aligned.
             justification: |
               Writing encryption is not supported, so no written file has an encryption dictionary that could define
               a crypt filter; a stream that named one, such as the content of a page imported from an encrypted
-              document, would make the file invalid for other readers.
+              document, would make the file invalid for other readers, whether it names the filter directly or
+              through an indirect object.
             children:
               - PdfKitCore-ObjectSerializer-RemoveCryptFilters
               - PdfKitCore-DocumentWriter-DecryptedStreams
               - PdfKitCore-IncrementalWriter-NoCryptFilters
             tests:
               - WritingSubsystem_NoCryptFilters_FullAndIncrementalSaves_WriteStreamsWithoutCryptFilters
+              - WritingSubsystem_NoCryptFilters_IndirectFilterEntries_WriteStreamsWithoutCryptFilters
 
           - id: PdfKitCore-Writing-Options
             title: >-

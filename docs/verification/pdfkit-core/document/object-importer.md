@@ -58,5 +58,14 @@ imported; the first copy has no `/Filter` or `/DecodeParms`, the second has `[/F
 both share the source's encoded data and decode to the content, and the source streams still name their crypt
 filters. This scenario is tested by `ObjectImporter_Import_CryptFilteredStreams_CopiesWithoutCryptFilters`.
 
+**ObjectImporter_Import_IndirectCryptFilterEntries_CopiesWithoutCryptFilters**: a page whose contents are a stream
+with `/Filter R` (naming `/Crypt`) and `/DecodeParms R` (`<</Name /StdCF>>`), a stream with `/Filter R`
+(`[/Crypt /FlateDecode]`) and `/DecodeParms R` (`[<</Name /StdCF>> null]`), and a stream with `/Filter R` naming
+`/FlateDecode` is imported; the first copy has no `/Filter` or `/DecodeParms`, the second has a direct
+`[/FlateDecode]` and no `/DecodeParms`, the third keeps its filter as a reference to a copy of `/FlateDecode`, all
+decode to the content, the target tracker holds only the page, the three streams, and the Flate filter copy (no copy
+of the removed entries' objects), and the source streams still name their indirect entries. This scenario is tested
+by `ObjectImporter_Import_IndirectCryptFilterEntries_CopiesWithoutCryptFilters`.
+
 **ObjectImporter_Import_TooDeepValue_ThrowsInvalidOperationException** (error path): a page holding arrays nested 70
 deep is refused. This scenario is tested by `ObjectImporter_Import_TooDeepValue_ThrowsInvalidOperationException`.

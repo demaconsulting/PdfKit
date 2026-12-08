@@ -68,6 +68,12 @@ result decodes PNG-predicted, Flate-compressed data to the original content, whi
 parameters stay with Flate. This scenario is tested by
 `FiltersSubsystem_RemoveCryptFilters_CryptBeforeFlate_RemainingFiltersDecode`.
 
+**FiltersSubsystem_RemoveCryptFilters_IndirectEntries_RemainingFiltersDecode**: the same filters and parameters,
+given as indirect references held by an in-memory resolver, are removed through the resolver; the result is a direct
+`[/FlateDecode]` with the Flate parameters, and a stream dictionary rebuilt from it decodes the PNG-predicted,
+Flate-compressed data to the original content. This scenario is tested by
+`FiltersSubsystem_RemoveCryptFilters_IndirectEntries_RemainingFiltersDecode`.
+
 **FiltersSubsystem_UnsupportedFilter_UnknownName_ThrowsPdfUnsupportedFeatureException** (error path): an undefined
 filter name is reported as unsupported. This scenario is tested by
 `FiltersSubsystem_UnsupportedFilter_UnknownName_ThrowsPdfUnsupportedFeatureException`.

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Parsing;
@@ -263,6 +264,59 @@ public class DocumentWriterTests
         Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(written.Dictionary[PdfName.Filter]));
         Assert.False(written.Dictionary.ContainsKey(PdfName.DecodeParms));
         Assert.Equal(content, written.GetDecodedData());
+    }
+
+    /// <summary>
+    ///     Proves that a full save writes streams whose <c>/Filter</c> or <c>/DecodeParms</c> is an indirect
+    ///     reference naming a crypt filter without it, and does not write the filter and parameter objects that
+    ///     only those entries referred to, for a decrypted copy and for an unencrypted document.
+    /// </summary>
+    /// <param name="encrypted">Whether the input is encrypted, and so saved as a decrypted copy.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DocumentWriter_Write_IndirectCryptFilterEntries_OmitsCryptFiltersAndTheirObjects(bool encrypted)
+    {
+        // Arrange: a Flate stream whose indirect filter array starts with a named crypt filter and whose
+        // indirect parameters belong to it, and a stream whose indirect filter is a lone crypt filter
+        var document = MinimalDocument();
+        var content = "0 0 m 10 10 l S"u8.ToArray();
+        var flate = new PdfStream(
+            new PdfDictionary
+            {
+                { PdfName.Filter, document.Resolver.Add(5, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode }) },
+                { PdfName.DecodeParms, document.Resolver.Add(6, new PdfArray { new PdfDictionary { { "Name", new PdfName("StdCF") } }, PdfNull.Instance }) },
+            },
+            TestEncoders.ZlibCompress(content));
+        var plain = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, document.Resolver.Add(8, new PdfName("Crypt")) } },
+            content);
+        document.Catalog["Content"] = document.Resolver.Add(4, flate);
+        document.Catalog["Plain"] = document.Resolver.Add(7, plain);
+        var input = document.Input() with { IsEncrypted = encrypted };
+
+        // Act: save it (a decrypted copy when encrypted) without compression and read the streams back
+        var bytes = Save(input, new PdfSaveOptions { RemoveEncryption = encrypted, CompressStreams = false });
+        var text = Encoding.Latin1.GetString(bytes);
+        var parsed = new ParsedPdf(bytes);
+        var writtenFlate = Assert.IsType<PdfStream>(parsed.Resolve(parsed.Catalog["Content"]));
+        var writtenPlain = Assert.IsType<PdfStream>(parsed.Resolve(parsed.Catalog["Plain"]));
+
+        // Assert: the filters are inlined without the crypt filter, and the data decodes
+        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(writtenFlate.Dictionary[PdfName.Filter]));
+        Assert.False(writtenFlate.Dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.Equal(content, writtenFlate.GetDecodedData());
+        Assert.False(writtenPlain.Dictionary.ContainsKey(PdfName.Filter));
+        Assert.Equal(content, writtenPlain.GetDecodedData());
+
+        // Assert: only the catalog, the page tree, and the two streams are written; no crypt filter is named
+        Assert.Equal(4, Regex.Matches(text, @"\d+ 0 obj\n").Count);
+        Assert.DoesNotContain("/Crypt", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("/StdCF", text, StringComparison.Ordinal);
+
+        // Assert: the document's objects are unchanged
+        Assert.IsType<PdfReference>(flate.Dictionary[PdfName.Filter]);
+        Assert.IsType<PdfReference>(plain.Dictionary[PdfName.Filter]);
     }
 
     /// <summary>

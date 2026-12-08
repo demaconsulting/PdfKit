@@ -23,7 +23,10 @@ namespace DemaConsulting.PdfKit.Writing;
 ///         readers apply one correction to the whole file. An update without changes writes nothing after the
 ///         original. Object streams are never used in an update, and encrypted documents are refused because
 ///         writing encryption is not supported. For the same reason the new and changed streams are written
-///         without <c>/Crypt</c> filters, such as those of pages imported from an encrypted document. The class is
+///         without <c>/Crypt</c> filters, such as those of pages imported from an encrypted document, following
+///         a <c>/Filter</c> or <c>/DecodeParms</c> given as an indirect reference through the input's resolver. An
+///         unchanged object that only a removed entry referred to stays in the original bytes, which are never
+///         changed, and is not written again. The class is
 ///         stateless; one call must not run concurrently with changes to the objects being written.
 ///     </para>
 /// </remarks>
@@ -46,6 +49,10 @@ internal static class IncrementalWriter
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the trailer has an <c>/Encrypt</c> entry.</exception>
     /// <exception cref="InvalidOperationException">Thrown when a changed object cannot be written.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when a changed stream's indirect <c>/Filter</c> or <c>/DecodeParms</c> cannot be followed (a
+    ///     reference cycle or an unreadable object).
+    /// </exception>
     /// <exception cref="IOException">Thrown when the stream fails.</exception>
     public static PdfSaveResult Write(Stream output, IncrementalSaveInput input, PdfSaveOptions options)
     {
@@ -62,7 +69,7 @@ internal static class IncrementalWriter
         }
 
         using var pdf = new PdfOutput(output);
-        var settings = new SerializerSettings(options.CompressStreams, null, options.TrackedObjects);
+        var settings = new SerializerSettings(options.CompressStreams, null, options.TrackedObjects, input.Resolver);
         var serializer = new ObjectSerializer(pdf, settings);
 
         // The original bytes, exactly as they were
@@ -121,9 +128,9 @@ internal static class IncrementalWriter
     /// <exception cref="ArgumentException">Thrown when the input is inconsistent.</exception>
     private static List<KeyValuePair<PdfObjectId, PdfObject>> Validate(IncrementalSaveInput input)
     {
-        if (input.Trailer is null || input.Changes is null)
+        if (input.Trailer is null || input.Changes is null || input.Resolver is null)
         {
-            throw new ArgumentNullException(nameof(input), "The trailer and the changes must not be null.");
+            throw new ArgumentNullException(nameof(input), "The trailer, the changes, and the resolver must not be null.");
         }
 
         if (input.OffsetBase < 0 || input.PreviousSectionOffset < input.OffsetBase || input.PreviousSize < 0)

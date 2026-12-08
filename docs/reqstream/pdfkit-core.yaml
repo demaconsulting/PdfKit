@@ -596,10 +596,12 @@ sections:
         justification: |
           PdfKit does not write encryption, so a saved file has no encryption dictionary that could define a crypt
           filter. A stream that still names one, for example a page imported from an encrypted document, makes the
-          file invalid (ISO 32000-2 §7.4.10), and other readers reject it.
+          file invalid (ISO 32000-2 §7.4.10), and other readers reject it. This holds whether the stream names the
+          crypt filter directly or through /Filter and /DecodeParms entries given as indirect references.
         children:
           - PdfKitCore-Writing-NoCryptFilters
           - PdfKitCore-Document-ImportPages
           - PdfKitCore-Filters-RemoveCryptFilters
         tests:
           - PdfKitCore_NoCryptFilters_PagesImportedFromEncryptedSource_SavedWithoutCryptFilters
+          - PdfKitCore_NoCryptFilters_DecryptedCopyWithIndirectFilters_SavedWithoutCryptFilters

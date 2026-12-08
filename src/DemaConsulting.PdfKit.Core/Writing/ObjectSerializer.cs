@@ -23,15 +23,23 @@ namespace DemaConsulting.PdfKit.Writing;
 /// <param name="TrackedObjects">
 ///     The objects whose written positions are recorded, compared by reference identity; empty for none.
 /// </param>
+/// <param name="Resolver">
+///     The resolver used to follow a stream's <c>/Filter</c> and <c>/DecodeParms</c> entries (and filter-array
+///     elements) given as indirect references, so that a crypt filter named through a reference is not written
+///     either; <see langword="null"/> when the written values hold no such references, in which case references
+///     are written as they are.
+/// </param>
 internal sealed record SerializerSettings(
     bool CompressStreams,
     IReadOnlyDictionary<PdfObjectId, PdfObjectId>? Remap,
-    IReadOnlyCollection<PdfObject> TrackedObjects)
+    IReadOnlyCollection<PdfObject> TrackedObjects,
+    IPdfObjectResolver? Resolver)
 {
     /// <summary>
-    ///     Gets settings that write streams as they are, references unchanged, and track nothing.
+    ///     Gets settings that write streams as they are, references unchanged, track nothing, and follow no
+    ///     references.
     /// </summary>
-    public static SerializerSettings Plain { get; } = new(false, null, []);
+    public static SerializerSettings Plain { get; } = new(false, null, [], null);
 }
 
 /// <summary>
@@ -51,7 +59,9 @@ internal sealed record SerializerSettings(
 ///         stream compressed on output, and the removal of crypt filters exist only in the written bytes. Crypt
 ///         filters (and the decode parameters that belong to them) are never written, because PdfKit never writes
 ///         encryption and stream data is always held decrypted, so a written crypt filter would name one that the
-///         file does not define. Cyclic direct objects, nesting deeper than the parser accepts, and names
+///         file does not define; entries given as indirect references are followed through
+///         <see cref="SerializerSettings.Resolver"/> and, when they name a crypt filter, written inline without it.
+///         Cyclic direct objects, nesting deeper than the parser accepts, and names
 ///         containing a NUL byte cannot be written and are reported as <see cref="InvalidOperationException"/>
 ///         rather than producing a file that cannot be read back. Instances are not thread-safe; one instance
 ///         serves one save operation.
@@ -203,6 +213,10 @@ internal sealed class ObjectSerializer
     /// <returns>The offset of the object header, for the cross-reference entry.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="value"/> is null.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the value cannot be written (see <see cref="WriteValue"/>).</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the value is a stream whose indirect <c>/Filter</c> or <c>/DecodeParms</c> cannot be followed
+    ///     through <see cref="SerializerSettings.Resolver"/> (a reference cycle or an unreadable object).
+    /// </exception>
     public long WriteIndirectObject(PdfObjectId id, PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -476,22 +490,59 @@ internal sealed class ObjectSerializer
     }
 
     /// <summary>
+    ///     Computes the <c>/Filter</c> and <c>/DecodeParms</c> a stream is written with: its stored entries
+    ///     without crypt filters.
+    /// </summary>
+    /// <remarks>
+    ///     The single rule for what a stream's filter entries look like on output, shared by
+    ///     <see cref="WriteIndirectObject"/> and by the full save, which walks the written entries to decide which
+    ///     objects are reachable (an object referred to only by a removed entry is not written). Entries given as
+    ///     indirect references are followed through <paramref name="resolver"/>; on a removal the changed entries
+    ///     are direct values that may still hold references, which are written like any other. Has no side effects;
+    ///     the dictionary is not changed.
+    /// </remarks>
+    /// <param name="dictionary">The stream dictionary; must not be null.</param>
+    /// <param name="resolver">The resolver for indirect entries; may be null, in which case references are not followed.</param>
+    /// <param name="filter">Receives the <c>/Filter</c> to write, or <see langword="null"/> to omit it.</param>
+    /// <param name="parameters">Receives the <c>/DecodeParms</c> to write, or <see langword="null"/> to omit it.</param>
+    /// <returns>
+    ///     <see langword="true"/> when a crypt filter was removed and the outputs replace the stored entries;
+    ///     <see langword="false"/> when the stored entries are written as they are (the outputs are those entries).
+    /// </returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="dictionary"/> is null.</exception>
+    /// <exception cref="PdfFormatException">Thrown by the resolver when an indirect entry cannot be followed.</exception>
+    public static bool TryGetWrittenFilterEntries(
+        PdfDictionary dictionary,
+        IPdfObjectResolver? resolver,
+        out PdfObject? filter,
+        out PdfObject? parameters)
+    {
+        ArgumentNullException.ThrowIfNull(dictionary);
+        return FilterPipeline.TryRemoveCryptFilters(
+            dictionary.Get(PdfName.Filter),
+            dictionary.Get(PdfName.DecodeParms),
+            resolver,
+            out filter,
+            out parameters);
+    }
+
+    /// <summary>
     ///     Writes a stream: its dictionary with a direct <c>/Length</c> (with <c>/Filter</c> when compressed on
     ///     output, and always without crypt filters), then the data between <c>stream</c> and <c>endstream</c>.
     /// </summary>
     /// <param name="stream">The stream.</param>
     /// <exception cref="InvalidOperationException">Thrown when the dictionary cannot be written.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown by <see cref="SerializerSettings.Resolver"/> when an indirect filter entry cannot be followed.
+    /// </exception>
     private void WriteStream(PdfStream stream)
     {
-        // Crypt filters are never written: the data is in the clear and the written file has no /Encrypt
+        // Crypt filters are never written, even when named through an indirect entry: the data is in the clear
+        // and the written file has no /Encrypt
         var overrides = new List<KeyValuePair<PdfName, PdfObject?>>(3);
         var hasFilter = stream.Dictionary.ContainsKey(PdfName.Filter);
         var hasParameters = stream.Dictionary.ContainsKey(PdfName.DecodeParms);
-        if (FilterPipeline.TryRemoveCryptFilters(
-                stream.Dictionary.Get(PdfName.Filter),
-                stream.Dictionary.Get(PdfName.DecodeParms),
-                out var filter,
-                out var parameters))
+        if (TryGetWrittenFilterEntries(stream.Dictionary, Settings.Resolver, out var filter, out var parameters))
         {
             overrides.Add(new(PdfName.Filter, filter));
             overrides.Add(new(PdfName.DecodeParms, parameters));

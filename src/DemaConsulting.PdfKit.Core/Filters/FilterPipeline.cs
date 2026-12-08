@@ -44,7 +44,8 @@ namespace DemaConsulting.PdfKit.Filters;
 ///     </para>
 ///     <para>
 ///         For output, the pipeline also removes the <c>Crypt</c> filters from a <c>/Filter</c> and
-///         <c>/DecodeParms</c> pair, keeping the remaining filters and their parameters aligned. PdfKit never writes
+///         <c>/DecodeParms</c> pair, keeping the remaining filters and their parameters aligned, and following
+///         entries given as indirect references when a resolver is supplied. PdfKit never writes
 ///         encryption and holds stream data already decrypted, so a written <c>Crypt</c> filter would name a crypt
 ///         filter that the written file does not define.
 ///     </para>
@@ -246,28 +247,54 @@ internal static class FilterPipeline
     ///     Computes a stream's <c>/Filter</c> and <c>/DecodeParms</c> without its <c>/Crypt</c> filters.
     /// </summary>
     /// <remarks>
-    ///     Used wherever a stream leaves PdfKit (written to a file, or copied into another document), because the
-    ///     data is already decrypted and the target has no <c>/Encrypt</c> that could define the crypt filter.
-    ///     The decode parameters stay aligned with the filters: an array loses the elements at the positions of the
-    ///     removed filters, and a single dictionary, which belongs to the first filter, is dropped when that filter
-    ///     is <c>/Crypt</c>. A filter list or parameter list that becomes empty, or holds only nulls, is omitted.
-    ///     Entries given as indirect references are not followed and are kept as they are. Pure and thread-safe;
-    ///     the values passed in are not changed.
+    ///     <para>
+    ///         Used wherever a stream leaves PdfKit (written to a file, or copied into another document), because
+    ///         the data is already decrypted and the target has no <c>/Encrypt</c> that could define the crypt
+    ///         filter. The decode parameters stay aligned with the filters: an array loses the elements at the
+    ///         positions of the removed filters, and a single dictionary, which belongs to the first filter, is
+    ///         dropped when that filter is <c>/Crypt</c>. A filter list or parameter list that becomes empty, or
+    ///         holds only nulls, is omitted.
+    ///     </para>
+    ///     <para>
+    ///         When a resolver is given, a <c>/Filter</c> or <c>/DecodeParms</c> entry given as an indirect
+    ///         reference, and each filter-array element given as one, is followed before the test, so that a crypt
+    ///         filter named through a reference is removed too. A removal writes the changed lists as direct values
+    ///         (inlined), while a kept element, and a kept single parameter dictionary, keep their stored form, so
+    ///         an untouched reference stays a reference. When nothing is removed the stored values are returned
+    ///         unchanged, references included. Without a resolver, references are not followed and are kept as
+    ///         they are, for callers whose values hold no references.
+    ///     </para>
+    ///     <para>
+    ///         Pure and thread-safe, provided the resolver is safe to read; the values passed in are not changed.
+    ///     </para>
     /// </remarks>
     /// <param name="filter">The stored <c>/Filter</c> value, or <see langword="null"/>.</param>
     /// <param name="parameters">The stored <c>/DecodeParms</c> value, or <see langword="null"/>.</param>
+    /// <param name="resolver">
+    ///     The resolver used to follow indirect <c>/Filter</c>, <c>/DecodeParms</c>, and filter-array entries; may be
+    ///     null, in which case references are not followed.
+    /// </param>
     /// <param name="newFilter">Receives the filter to write, or <see langword="null"/> to omit it.</param>
     /// <param name="newParameters">Receives the decode parameters to write, or <see langword="null"/> to omit them.</param>
     /// <returns><see langword="true"/> when a crypt filter was removed; otherwise the outputs are the inputs.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown by the resolver when an indirect entry forms a reference cycle or cannot be read.
+    /// </exception>
     public static bool TryRemoveCryptFilters(
         PdfObject? filter,
         PdfObject? parameters,
+        IPdfObjectResolver? resolver,
         out PdfObject? newFilter,
         out PdfObject? newParameters)
     {
+        // Unchanged entries are returned in their stored form, references included
         newFilter = filter;
         newParameters = parameters;
-        switch (filter)
+
+        // Follow indirect entries when a resolver is given, so a crypt filter named through a reference is found
+        var resolvedFilter = Follow(filter, resolver);
+        var resolvedParameters = Follow(parameters, resolver);
+        switch (resolvedFilter)
         {
             case PdfName name when name == CryptFilter:
                 // The only filter, together with its parameters
@@ -275,14 +302,14 @@ internal static class FilterPipeline
                 newParameters = null;
                 return true;
 
-            case PdfArray filters when filters.Any(IsCryptFilter):
-                // Keep the other filters and the parameters at their positions
-                var parameterList = parameters as PdfArray;
+            case PdfArray filters when filters.Any(element => IsCryptFilter(element, resolver)):
+                // Keep the other filters and the parameters at their positions, each in its stored form
+                var parameterList = resolvedParameters as PdfArray;
                 var keptFilters = new PdfArray();
                 var keptParameters = new PdfArray();
                 for (var i = 0; i < filters.Count; i++)
                 {
-                    if (IsCryptFilter(filters[i]))
+                    if (IsCryptFilter(filters[i], resolver))
                     {
                         continue;
                     }
@@ -297,10 +324,14 @@ internal static class FilterPipeline
                 newFilter = keptFilters.Count > 0 ? keptFilters : null;
                 if (parameterList is not null)
                 {
-                    newParameters = keptParameters.Any(value => value is not PdfNull) ? keptParameters : null;
+                    // A parameter list holding only nulls says nothing, so it is omitted
+                    newParameters = keptParameters.Any(value => Follow(value, resolver) is not PdfNull)
+                        ? keptParameters
+                        : null;
                 }
-                else if (parameters is PdfDictionary && IsCryptFilter(filters[0]))
+                else if (resolvedParameters is PdfDictionary && IsCryptFilter(filters[0], resolver))
                 {
+                    // A single dictionary belongs to the first filter, which was removed
                     newParameters = null;
                 }
 
@@ -314,9 +345,29 @@ internal static class FilterPipeline
     /// <summary>
     ///     Determines whether a filter entry is the <c>/Crypt</c> filter.
     /// </summary>
-    /// <param name="value">A filter name or other value.</param>
-    /// <returns><see langword="true"/> for the name <c>/Crypt</c>.</returns>
-    private static bool IsCryptFilter(PdfObject value) => value is PdfName name && name == CryptFilter;
+    /// <param name="value">A filter name, a reference to one, or another value.</param>
+    /// <param name="resolver">The resolver used to follow a reference; may be null, in which case it is not followed.</param>
+    /// <returns><see langword="true"/> for the name <c>/Crypt</c>, given directly or through a followed reference.</returns>
+    /// <exception cref="PdfFormatException">Thrown by the resolver when the reference cannot be followed.</exception>
+    private static bool IsCryptFilter(PdfObject value, IPdfObjectResolver? resolver) =>
+        Follow(value, resolver) is PdfName name && name == CryptFilter;
+
+    /// <summary>
+    ///     Follows a value that may be an indirect reference, when a resolver is given.
+    /// </summary>
+    /// <remarks>
+    ///     Unlike <see cref="Resolve"/>, a reference without a resolver is not an error: crypt-filter removal works
+    ///     on the stored values alone when no resolver is available.
+    /// </remarks>
+    /// <param name="value">The value, or <see langword="null"/> for an absent entry.</param>
+    /// <param name="resolver">The resolver; may be null.</param>
+    /// <returns>
+    ///     The direct value when <paramref name="value"/> is a reference and a resolver is given; otherwise
+    ///     <paramref name="value"/> itself (including <see langword="null"/>).
+    /// </returns>
+    /// <exception cref="PdfFormatException">Thrown by the resolver when the reference cannot be followed.</exception>
+    private static PdfObject? Follow(PdfObject? value, IPdfObjectResolver? resolver) =>
+        value is PdfReference && resolver is not null ? resolver.Resolve(value) : value;
 
     /// <summary>
     ///     Applies one non-image filter (and its predictor, where one may follow).

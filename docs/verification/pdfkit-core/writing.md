@@ -97,6 +97,14 @@ fixture in an incremental update; neither file contains `/Crypt`, and every stre
 parameters and decodes to its content. This scenario is tested by
 `WritingSubsystem_NoCryptFilters_FullAndIncrementalSaves_WriteStreamsWithoutCryptFilters`.
 
+**WritingSubsystem_NoCryptFilters_IndirectFilterEntries_WriteStreamsWithoutCryptFilters**: the same two streams, but
+with `/Filter` and `/DecodeParms` given as indirect references to `/Crypt`, `<</Name /StdCF>>`,
+`[/Crypt /FlateDecode]`, and `[<</Name /StdCF>> null]`, are saved in full from an unencrypted document state and
+added to the classic fixture in an incremental update whose resolver holds the filter objects without changing them;
+neither file contains `/Crypt` or `/StdCF`, every stream reads back without decode parameters and decodes to its
+content, and the full save writes only the catalog and the two streams. This scenario is tested by
+`WritingSubsystem_NoCryptFilters_IndirectFilterEntries_WriteStreamsWithoutCryptFilters`.
+
 **WritingSubsystem_Options_InvalidCombination_RefusedBeforeWriting** (error path): object streams with a classic
 table are refused with `ArgumentException` and nothing is written. This scenario is tested by
 `WritingSubsystem_Options_InvalidCombination_RefusedBeforeWriting`.

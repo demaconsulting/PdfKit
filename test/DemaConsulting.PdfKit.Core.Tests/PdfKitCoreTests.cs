@@ -1123,7 +1123,8 @@ public class PdfKitCoreTests
     }
 
     /// <summary>
-    ///     Proves that pages imported from an encrypted document are saved without crypt filters, in a full save
+    ///     Proves that pages imported from an encrypted document, whose streams name crypt filters directly and
+    ///     through indirect <c>/Filter</c> and <c>/DecodeParms</c> objects, are saved without crypt filters, in a full save
     ///     with a classic table, in a full save with a cross-reference stream and object streams, and in an
     ///     incremental update of an unencrypted document, so the file reopens unencrypted with the same content.
     /// </summary>
@@ -1161,27 +1162,63 @@ public class PdfKitCoreTests
         Assert.False(saved.IsEncrypted);
         Assert.Equal(expected, page.GetContentData());
         Assert.Equal(
-            "q 1 0 0 rg 0 0 10 10 re f Q\nq 0 0 1 rg 20 20 10 10 re f Q",
+            "q 1 0 0 rg 0 0 10 10 re f Q\nq 0 0 1 rg 20 20 10 10 re f Q\nq 0 1 0 rg 40 40 10 10 re f Q\nq 1 1 0 rg 60 60 10 10 re f Q",
             Encoding.ASCII.GetString(page.GetContentData()));
+    }
+
+    /// <summary>
+    ///     Proves that a decrypted copy of an encrypted document whose content streams name crypt filters, directly
+    ///     and through indirect <c>/Filter</c> and <c>/DecodeParms</c> objects, is saved without crypt filters, so
+    ///     the file reopens unencrypted with the same content.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_NoCryptFilters_DecryptedCopyWithIndirectFilters_SavedWithoutCryptFilters()
+    {
+        // Arrange: the encrypted source opened with its password
+        using var source = PdfDocument.Open(EncryptedSourceWithCryptFilters(), "user");
+        var expected = source.Pages[0].GetContentData();
+
+        // Act: write the decrypted copy and reopen it
+        var bytes = source.ToArray(new PdfSaveOptions { RemoveEncryption = true });
+        using var copy = PdfDocument.Open(bytes);
+
+        // Assert: the file names no crypt filter or encryption, reopens unencrypted, and the content is the same
+        var text = Encoding.Latin1.GetString(bytes);
+        Assert.DoesNotContain("/Crypt", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("/StdCF", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("/Encrypt", text, StringComparison.Ordinal);
+        Assert.False(copy.IsEncrypted);
+        Assert.Equal(expected, copy.Pages[0].GetContentData());
+        Assert.Equal(
+            "q 1 0 0 rg 0 0 10 10 re f Q\nq 0 0 1 rg 20 20 10 10 re f Q\nq 0 1 0 rg 40 40 10 10 re f Q\nq 1 1 0 rg 60 60 10 10 re f Q",
+            Encoding.ASCII.GetString(copy.Pages[0].GetContentData()));
     }
 
     /// <summary>
     ///     Builds a version 4 AES-128 encrypted single-page file (user password <c>user</c>) whose content streams
     ///     name crypt filters: <c>[/Crypt /FlateDecode]</c> with <c>[&lt;&lt;/Name /StdCF&gt;&gt; null]</c>, and
-    ///     <c>/Crypt</c> with <c>&lt;&lt;/Name /Identity&gt;&gt;</c> over data in the clear.
+    ///     <c>/Crypt</c> with <c>&lt;&lt;/Name /Identity&gt;&gt;</c> over data in the clear, each once directly and
+    ///     once through indirect <c>/Filter</c> (and <c>/DecodeParms</c>) objects: stream 7 with <c>/Filter 8 0 R</c>
+    ///     and <c>/DecodeParms 9 0 R</c>, and stream 10 with <c>/Filter 11 0 R</c>.
     /// </summary>
     /// <returns>The file bytes.</returns>
     private static byte[] EncryptedSourceWithCryptFilters()
     {
         var encryptor = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner");
         var encrypted = encryptor.EncryptStream(4, 0, TestEncoders.ZlibCompress("q 1 0 0 rg 0 0 10 10 re f Q"u8.ToArray()), filterName: "StdCF");
+        var indirectEncrypted = encryptor.EncryptStream(7, 0, TestEncoders.ZlibCompress("q 0 1 0 rg 40 40 10 10 re f Q"u8.ToArray()), filterName: "StdCF");
         return new PdfTestFileBuilder()
             .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
-            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents [4 0 R 5 0 R] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents [4 0 R 5 0 R 7 0 R 10 0 R] >>")
             .Stream(4, "/Filter [/Crypt /FlateDecode] /DecodeParms [<< /Name /StdCF >> null]", encrypted)
             .Stream(5, "/Filter /Crypt /DecodeParms << /Name /Identity >>", "q 0 0 1 rg 20 20 10 10 re f Q"u8.ToArray())
             .Object(6, encryptor.EncryptDictionaryText)
+            .Stream(7, "/Filter 8 0 R /DecodeParms 9 0 R", indirectEncrypted)
+            .Object(8, "[/Crypt /FlateDecode]")
+            .Object(9, "[<< /Name /StdCF >> null]")
+            .Stream(10, "/Filter 11 0 R /DecodeParms << /Name /Identity >>", "q 1 1 0 rg 60 60 10 10 re f Q"u8.ToArray())
+            .Object(11, "/Crypt")
             .ClassicXref("/Root 1 0 R /Encrypt 6 0 R " + PdfTestEncryptor.TrailerId)
             .Build();
     }

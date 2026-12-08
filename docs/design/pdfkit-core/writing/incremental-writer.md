@@ -24,6 +24,8 @@ Source files: `src/DemaConsulting.PdfKit.Core/Writing/IncrementalWriter.cs` and
 - **Trailer**: `PdfDictionary` — the newest trailer as held in memory, including edits such as a new `/Info`.
 - **PreviousSize**: `int` — one more than the highest object number in use in the original.
 - **Changes**: `IReadOnlyList<KeyValuePair<PdfObjectId, PdfObject>>` — the new and changed objects.
+- **Resolver**: `IPdfObjectResolver` — resolves every in-memory identity to its current value (new and replaced
+  objects first, then the loaded file), so a changed stream's indirect `/Filter` or `/DecodeParms` can be followed.
 
 The unit is a static class; a call keeps its state in local variables.
 
@@ -36,9 +38,13 @@ The unit is a static class; a call keeps its state in local variables.
   2. Write the original bytes. Without changes, stop: the result reports no new revision.
   3. Start the digest; write a line feed when the original does not end with CR or LF.
   4. Write the changes in ascending number order with their own identities (references are not remapped), each
-     entry recording the header offset minus `OffsetBase`. The serializer writes every new and changed stream without
-     crypt filters, such as those of a page imported from an encrypted document, because the updated file has no
-     `/Encrypt` that could define them.
+     entry recording the header offset minus `OffsetBase`. The serializer, given the input's resolver, writes every
+     new and changed stream without crypt filters, such as those of a page imported from an encrypted document,
+     including filters named through an indirect `/Filter` or `/DecodeParms` (written inline without the crypt
+     filter), because the updated file has no `/Encrypt` that could define them. An unchanged object that only a
+     removed entry referred to stays in the original bytes, which are never changed; a new object in `Changes` is
+     written even when only a removed entry referred to it, which happens only for objects a caller adds itself,
+     because the importer never copies such objects, and it is not a stream filter.
   5. Compute the section: for a cross-reference stream, its number is the larger of `PreviousSize` and one past the
      highest changed number, and `/Size` is one past it; for a classic table `/Size` is the larger of the two.
   6. Build the trailer with `TrailerBuilder.BuildIncremental` from the in-memory trailer, the size, `/Prev` =
@@ -50,7 +56,7 @@ The unit is a static class; a call keeps its state in local variables.
   previous revisions intact. The result's offsets are physical positions in the complete file: `StartOffset` is the
   original length, and the written identity of every change is its own identity.
 
-**Validate(input)**: checks that the trailer and changes are present, that `0 <= OffsetBase <=
+**Validate(input)**: checks that the trailer, changes, and resolver are present, that `0 <= OffsetBase <=
 PreviousSectionOffset` and `PreviousSize >= 0`, and that every change has a positive number, a value, and a number
 not used by another change; returns the changes sorted by number.
 
@@ -60,8 +66,9 @@ not used by another change; returns the changes sorted by number.
   a stream that is not writable, inconsistent offsets, or an object changed twice — before any byte is written.
 - `PdfUnsupportedFeatureException` when the trailer has `/Encrypt`, before any byte is written: new objects would
   have to be encrypted, which is not supported.
-- `InvalidOperationException` from the serializer for an object that cannot be written; `IOException` from the
-  stream. A failure after writing has started leaves a partial output, which the caller discards.
+- `InvalidOperationException` from the serializer for an object that cannot be written; `PdfFormatException` from
+  the resolver when a changed stream's indirect filter entry cannot be followed; `IOException` from the stream. A
+  failure after writing has started leaves a partial output, which the caller discards.
 
 Object streams are never used in an update, and no object is deleted: an object that is no longer referenced simply
 stays in the earlier revision.
@@ -73,7 +80,8 @@ stays in the earlier revision.
   `CrossReferenceEntry` value type (see *Parsing*).
 - **TrailerBuilder** — builds the update trailer and the file identifier.
 - **PdfSaveOptions** and **PdfSaveResult** — the options and the report.
-- **PdfObject**, **PdfName**, **PdfArray**, **PdfDictionary**, **PdfString** — reading the trailer.
+- **PdfObject**, **PdfName**, **PdfArray**, **PdfDictionary**, **PdfString** — reading the trailer;
+  `IPdfObjectResolver` (part of *PdfObject*) — the resolver passed to the serializer.
 - **PdfException** — `PdfUnsupportedFeatureException`.
 - **.NET BCL** — `SHA256` to combine the digest.
 

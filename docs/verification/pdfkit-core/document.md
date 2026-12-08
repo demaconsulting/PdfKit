@@ -167,8 +167,9 @@ tested by `DocumentSubsystem_ImportPages_SharedFont_CopiedOnce`.
 
 **DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters**: the page of an AES-128 (version 4)
 encrypted file built with `PdfTestFileBuilder` and `PdfTestEncryptor`, whose content streams name
-`[/Crypt /FlateDecode]` with `[<</Name /StdCF>> null]` and `/Crypt` with `<</Name /Identity>>`, is imported into the
-unencrypted classic fixture; the copied content streams name no crypt filter and have no decode parameters, and the
-incremental save keeps the original bytes, contains neither `/Crypt` nor `/Encrypt`, reopens unencrypted with two
-revisions, and the imported page's content decodes to the source's content. This scenario is tested by
-`DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters`.
+`[/Crypt /FlateDecode]` with `[<</Name /StdCF>> null]` and `/Crypt` with `<</Name /Identity>>`, each once directly
+and once through indirect `/Filter` (and `/DecodeParms`) objects, is imported into the
+unencrypted classic fixture; the four copied content streams name no crypt filter and have no decode parameters, and
+the incremental save keeps the original bytes, contains neither `/Crypt`, `/StdCF`, nor `/Encrypt`, reopens
+unencrypted with two revisions, and the imported page's content decodes to the source's content. This scenario is
+tested by `DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters`.

@@ -36,10 +36,11 @@ The unit is a static class; a call keeps its state in local variables.
 
 - *Algorithm*:
   1. Validate the options; refuse an encrypted input unless `RemoveEncryption` is set. Nothing is written yet.
-  2. Plan the save (see `Plan`), and create the serializer with the plan's remap, the compression choice, and the
-     tracked values. The settings do not depend on encryption: the serializer writes every stream without crypt
-     filters, whether it belongs to a decrypted copy or was imported from an encrypted document, because the written
-     file never has an `/Encrypt`.
+  2. Plan the save (see `Plan`), and create the serializer with the plan's remap, the compression choice, the
+     tracked values, and the input's resolver. The settings do not depend on encryption: the serializer writes every
+     stream without crypt filters, whether it belongs to a decrypted copy or was imported from an encrypted document,
+     and whether the filter is named directly or through an indirect `/Filter` or `/DecodeParms` (followed through
+     the resolver), because the written file never has an `/Encrypt`.
   3. Start the digest and write the header `%PDF-x.y` (the version, raised to 1.5 for a cross-reference stream) and
      the binary comment line `%âãÏÓ`.
   4. Write each planned object with its new identity, unless object streams are on and it is packable; collect an
@@ -69,9 +70,14 @@ The unit is a static class; a call keeps its state in local variables.
   written object or is `null`; a direct `/Info` is never dropped, because ISO 32000-2 §7.5.5 expects an indirect
   reference and the rebuilt trailer would otherwise lose it.
 
-**CollectReferences(value, tracked, out containsTracked)**: an explicit-stack walk of an object's direct value in
-serialization order (dictionary entries in insertion order, array elements in order), skipping a stream's `/Length`,
-with a reference-identity visited set so that a cyclic direct value ends (the serializer reports it when writing).
+**CollectReferences(value, tracked, resolver, out containsTracked)**: an explicit-stack walk of an object's direct
+value in serialization order (dictionary entries in insertion order, array elements in order), skipping a stream's
+`/Length`, with a reference-identity visited set so that a cyclic direct value ends (the serializer reports it when
+writing). A stream's entries are walked as they will be written (`WrittenStreamEntries`): when
+`ObjectSerializer.TryGetWrittenFilterEntries` reports a removed crypt filter, the written `/Filter` and `/DecodeParms`
+replace the stored ones in their positions, or are skipped when omitted. An object that only a removed entry referred
+to (for example an indirect `[/Crypt /FlateDecode]` array) is therefore not reachable and not written, so the file
+never names a crypt filter even in an unreferenced object.
 
 #### Error Handling
 
@@ -79,13 +85,15 @@ with a reference-identity visited set so that a cyclic direct value ends (the se
   writable — before any byte is written.
 - `PdfUnsupportedFeatureException` for an encrypted input without `RemoveEncryption`, before any byte is written.
 - `PdfFormatException` when `/Root` is not a reference or the catalog does not exist, and propagated unchanged when
-  the resolver cannot read a reachable object: a full save never drops content silently.
+  the resolver cannot read a reachable object or a stream's indirect filter entry: a full save never drops content
+  silently.
 - `InvalidOperationException` from the serializer for an object that cannot be written; `IOException` from the
   stream. A failure after writing has started leaves a partial output, which the caller discards.
 
 #### Dependencies
 
-- **ObjectSerializer** — writes the header bytes, objects, and remapped references, and computes the digest.
+- **ObjectSerializer** — writes the header bytes, objects, and remapped references, and computes the digest;
+  `TryGetWrittenFilterEntries` gives the written filter entries the walk follows.
 - **CrossReferenceWriter** — writes the section and the end lines; **CrossReferenceReader** — the
   `CrossReferenceEntry` value type (see *Parsing*).
 - **ObjectStreamWriter** — packs objects into object streams.

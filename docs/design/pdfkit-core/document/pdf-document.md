@@ -110,7 +110,8 @@ list and information, which may contain the replaced object.
 - for an incremental save, refuses a created document and a repaired document (`InvalidOperationException`) and an
   encrypted document (`PdfUnsupportedFeatureException`), then calls `IncrementalWriter.Write` with
   `IncrementalSaveInput(store data, newest section offset and kind, store offset base, trailer, previous size,
-  tracker.CollectChanges(store.LoadedObjects))`. The previous size is the larger of the trailer's `/Size` and the
+  tracker.CollectChanges(store.LoadedObjects), this)`, so the writer follows a changed stream's indirect filter
+  entries through the overlay and the store. The previous size is the larger of the trailer's `/Size` and the
   highest table number plus one. A hybrid file's newest section is classic, so the update is a classic section.
 
 The document in memory is not rebased after saving; its revisions keep describing the opened file.
