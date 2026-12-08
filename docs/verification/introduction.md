@@ -23,8 +23,8 @@ This document is intended for:
 This document covers the verification design for the two PdfKit systems and their constituent software items. PdfKitCore
 reads, creates, edits, merges, and saves PDF documents, provides the 14 standard fonts for encoding and measuring text,
 creates images from JPEG, PNG, and pixel data, and builds page and form XObject content, and these capabilities are
-verified here; the planned capabilities (text extraction, tagged PDF and layout, and signing) and the planned PDF
-commands of PdfKitTool are not yet verified.
+verified here; the planned capabilities (TrueType font embedding, text extraction, tagged PDF and layout, and signing)
+and the planned PDF commands of PdfKitTool are not yet verified.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported

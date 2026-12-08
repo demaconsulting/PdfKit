@@ -3,7 +3,7 @@
 The following diagram shows how an application uses the `DemaConsulting.PdfKit.Core` library and how a user or CI
 pipeline runs the `pdfkit` tool. Capabilities drawn dashed are planned and not yet available.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), and is built on the .NET Base Class Library; content building, text, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), builds page content (shapes, text in the standard fonts, images, forms, and transparency), and is built on the .NET Base Class Library; TrueType fonts, text extraction, tagged PDF, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
 
 ## Purpose
 
@@ -15,18 +15,22 @@ its companion `pdfkit` dotnet tool for command-line PDF manipulation.
 
 Today the packages provide:
 
-- `DemaConsulting.PdfKit.Core`: the library package, which reads, creates, edits, merges, and saves PDF documents.
+- `DemaConsulting.PdfKit.Core`: the library package, which reads, creates, edits, merges, and saves PDF documents, and
+  draws page content.
   - **Reading**: it opens a file from a path, a stream, or memory, decrypts documents protected by the Standard
     security handler, repairs damaged files, and presents the version, pages (geometry, resources, and decoded
     content), document information, revisions, and every object of the file.
   - **Writing**: it creates new documents, inserts, removes, and moves pages, sets their geometry and raw content,
     imports pages from other documents, edits any object, and saves the result as a complete new file or as an
     incremental update appended to the original file.
+  - **Content**: it draws page and form XObject content with a checked, fluent builder: shapes, colors, line styles,
+    transformations, clipping, text in the 14 standard fonts with text measurement and kerning, JPEG, PNG, and raw
+    pixel images, reusable form XObjects, opacity, blend modes, transparency groups, and marked content.
 - `DemaConsulting.PdfKit.Tool`: the `pdfkit` command with the standard options, built-in help, and self-validation.
 
-Content building with fonts and images, TrueType font embedding, text extraction, tagged PDF and layout, digital
-signing, and the PDF commands of the tool are planned and are not available yet. Until content building arrives,
-page content is written as raw content-stream operators (see *Writing Page Content*).
+TrueType font embedding, text extraction, tagged PDF and layout, digital signing, and the PDF commands of the tool are
+planned and are not available yet. Until layout arrives, the application decides where text goes: the library
+measures text, and the application breaks it into lines (see *Text and Fonts*).
 
 ## Scope
 
@@ -35,6 +39,8 @@ This user guide covers:
 - Installation of the library and the tool
 - Reading PDF documents with the library
 - Creating, editing, merging, and saving PDF documents with the library, including incremental updates
+- Drawing page content with the library: shapes, text and fonts, images, form XObjects, transparency, and marked
+  content
 - The API reference of the library
 - The `pdfkit` command, its built-in `pdfkit help` command, and its options
 - Practical examples for various scenarios
@@ -87,11 +93,13 @@ dotnet tool install --local DemaConsulting.PdfKit.Tool
 
 # Library Usage
 
-The library reads, creates, edits, and saves PDF documents. Its consumer-facing types (`PdfDocument`, `PdfPage`,
-`PdfRectangle`, `PdfPageSize`, `PdfDocumentInfo`, `PdfDate`, `PdfRevision`, `PdfSaveOptions`, `PdfSaveResult`, and the
-exceptions) are in the `DemaConsulting.PdfKit` namespace, and the PDF object model (`PdfDictionary`, `PdfStream`, and
-the other object types) is in `DemaConsulting.PdfKit.Objects`. The first sections below read documents; *Creating a
-Document* and the sections after it write them.
+The library reads, creates, edits, draws, and saves PDF documents. Its consumer-facing types (`PdfDocument`, `PdfPage`,
+`PdfRectangle`, `PdfPageSize`, `PdfDocumentInfo`, `PdfDate`, `PdfRevision`, `PdfSaveOptions`, `PdfSaveResult`, the
+content types such as `PdfContentBuilder`, `PdfColor`, and `PdfMatrix`, the fonts `PdfFont` and `PdfStandardFont`,
+`PdfImage`, and the exceptions) are in the `DemaConsulting.PdfKit` namespace, and the PDF object model
+(`PdfDictionary`, `PdfStream`, and the other object types) is in `DemaConsulting.PdfKit.Objects`. The first sections
+below read documents; *Creating a Document* and the sections after it write them, and *Writing Page Content* and the
+sections after it draw on their pages.
 
 ## Opening a Document
 
@@ -387,7 +395,7 @@ document.Save("inspection.pdf");
 `PdfPageSize` provides `Letter` (612 x 792), `Legal` (612 x 1008), `A3` (841.89 x 1190.55), `A4` (595.28 x 841.89),
 and `A5` (419.53 x 595.28), all portrait; a landscape page swaps the width and height, or keeps them and sets
 `Rotation` to 90 (see *Editing Pages*). A new page has its own media box, an empty resource dictionary, and no content;
-add content with `SetContent` (see *Writing Page Content*).
+draw its content with `BeginContent` (see *Writing Page Content*).
 
 `Version` can be set to 1.0 to 1.7 or 2.0; other values throw `ArgumentOutOfRangeException`. A full save writes the
 version in the file header. For an opened document, a version later than `HeaderVersion` is also written to the
@@ -447,10 +455,138 @@ into 0 to 270, so -90 becomes 270.
 
 ## Writing Page Content
 
+`BeginContent` starts drawing on a page. It returns a `PdfContentBuilder`, whose methods each write one
+content-stream operator (ISO 32000-2) and return the builder, so calls can be chained. `Finish` checks that the
+content is complete and stores it; nothing is stored before. The fonts, images, form XObjects, and graphics states the
+content uses are registered automatically: each is added to the document once, however many pages use it, and named in
+the page's resources (`/F1`, `/Im1`, `/Fm1`, `/GS1`, and so on), never overwriting a name the page already has.
+
+Coordinates are in points (1/72 inch), with y increasing upward; on pages created with `PdfPageSize`, the origin is the
+lower-left corner. This page has a filled and outlined rectangle, a rounded rectangle, an ellipse, a circle, and a
+triangle:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+var page = document.AddPage(PdfPageSize.Letter);
+
+page.BeginContent()
+    // A filled rectangle with an outline
+    .SetFillColor(PdfColor.FromRgb(0.85, 0.9, 1.0))
+    .SetStrokeColor(PdfColor.FromRgb(0.1, 0.3, 0.6))
+    .SetLineWidth(2)
+    .Rectangle(72, 600, 200, 100).FillAndStroke()
+    // A rounded rectangle in CMYK, and an ellipse and a circle
+    .SetFillColor(PdfColor.FromCmyk(0, 0.5, 1, 0))
+    .RoundedRectangle(320, 600, 200, 100, 16).Fill()
+    .Ellipse(172, 450, 100, 50).Stroke()
+    .SetFillColor(PdfColor.FromRgbBytes(220, 38, 38))
+    .Circle(420, 450, 50).Fill()
+    // A triangle from lines
+    .MoveTo(72, 250).LineTo(272, 250).LineTo(172, 350).ClosePath()
+    .Stroke()
+    .Finish();
+
+document.Save("shapes.pdf");
+```
+
+`BeginContent()` appends the new content after the existing content. When the page already has content, that content
+is wrapped in `q` and `Q`, so the new content starts from the default graphics state whatever the existing content
+changed. `BeginContent(PdfContentPlacement.Replace)` replaces the content instead. Several builders can be used on the
+same page one after the other, and a resource keeps its name across them. A builder that is never finished stores
+nothing.
+
+### Shapes and Paths
+
+A path is built from segments and then painted once, which ends it:
+
+- **Segments**: `MoveTo` starts a subpath, `LineTo` adds a line, `CurveTo` adds a cubic Bézier curve (with
+  `CurveToFromCurrent` and `CurveToEnd` for the shortened forms), and `ClosePath` closes the subpath.
+- **Shapes**: `Rectangle`, `RoundedRectangle` (the radius is limited to half the shorter side), `Ellipse`, and
+  `Circle` each add a complete subpath; several shapes can form one path.
+- **Painting**: `Stroke`, `CloseAndStroke`, `Fill`, `FillAndStroke`, `CloseFillAndStroke`, and `EndPath` (no
+  painting). The fill methods take a `PdfFillRule`: `NonZeroWinding` (the default) or `EvenOdd`, which leaves a hole
+  where the subpaths of one path overlap, for example a ring made of two circles.
+
+### Colors and Line Styles
+
+`SetFillColor` sets the color of filled shapes and text, and `SetStrokeColor` the color of lines and outlines. A
+`PdfColor` is a gray, RGB, or CMYK color with components from 0 to 1, checked when it is created:
+`PdfColor.FromGray(0.5)`, `PdfColor.FromRgb(1, 0, 0)`, `PdfColor.FromRgbBytes(255, 0, 0)` for 8-bit components, and
+`PdfColor.FromCmyk(0, 0, 0, 1)`; `PdfColor.Black` and `PdfColor.White` are gray.
+
+The line style applies to the strokes that follow:
+
+```csharp
+page.BeginContent()
+    .SetLineWidth(4)
+    .SetLineCap(PdfLineCap.Round)
+    .SetLineJoin(PdfLineJoin.Round)
+    .SetDashPattern([12, 6], 0)          // 12 points on, 6 off; [] for a solid line
+    .MoveTo(72, 500).LineTo(300, 500).LineTo(300, 300)
+    .Stroke()
+    .Finish();
+```
+
+`SetMiterLimit` limits the length of mitered joins. Line widths, dash lengths, and phases must not be negative.
+
+### Transformations and Clipping
+
+`Translate`, `Scale`, `Rotate` (in degrees, counterclockwise), and `Transform` (any `PdfMatrix`) change the coordinate
+system for everything drawn after them. `SaveState` and `RestoreState` save and restore the graphics state (the
+transformation, colors, line style, clipping path, font, and opacity), so wrap a temporary change in them. A clipping
+path is a path followed by `Clip` and a painting method, usually `EndPath`; drawing is then limited to it until the
+matching `RestoreState`:
+
+```csharp
+var photo = PdfImage.FromJpeg(File.ReadAllBytes("photo.jpg"));
+
+page.BeginContent()
+    // A square rotated by 30 degrees about its center
+    .SaveState()
+    .Translate(200, 600)
+    .Rotate(30)
+    .Rectangle(-50, -50, 100, 100).Stroke()
+    .RestoreState()
+    // A photo clipped to a circle
+    .SaveState()
+    .Circle(400, 400, 80).Clip().EndPath()
+    .DrawImage(photo, 320, 320, 160, 160)
+    .RestoreState()
+    .Finish();
+```
+
+`PdfMatrix` has `Identity`, `Translation`, `Scaling`, and `Rotation`; `Multiply` combines two matrices, and
+`Transform` computes where a point lands, for example a corner of a rotated label.
+
+### Checks
+
+The builder refuses a call that would make the content invalid, before anything is written, with
+`InvalidOperationException`:
+
+- `SaveState`, `RestoreState`, the transformations, `DrawImage`, and `DrawForm` only outside paths and text objects.
+- A path starts outside a text object, and a painting method needs a path; after `Clip` a painting method must follow.
+- Text is positioned and shown only between `BeginText` and `EndText`, and shown only after `SetFont`.
+- `RestoreState` needs a matching `SaveState`, and `EndText` and `EndMarkedContent` need their begin calls.
+- `Finish` refuses an open path or text object, a `SaveState` without its `RestoreState`, and an open marked-content
+  sequence; after `Finish`, every method throws.
+
+Operands are checked too: a number that is not finite, a negative line width or radius, or an undefined enumeration
+value throws `ArgumentOutOfRangeException`, and a null argument throws `ArgumentNullException`. Numbers are written in
+invariant culture, so the content is the same on every machine.
+
+The first resource a builder registers gives the page a resource dictionary of its own: a page that inherits its
+resources gets a copy of them, so the other pages that inherit them are not changed, and `Resources` then returns the
+copy. `BeginContent` throws `InvalidOperationException` for a page that does not belong to a document, and registering
+a resource or finishing after the document is disposed throws `ObjectDisposedException`.
+
+### Raw Content
+
 `SetContent` replaces a page's content, and `AppendContent` adds content after the existing content. Both take the
 raw bytes of a content stream: page-description operators as defined by ISO 32000-2, which PdfKit stores without
-checking them. Content building with fonts, text layout, and images is planned; until then the caller writes the
-operators and adds the resources they use to the page's `Resources`:
+checking them. Use them for content produced elsewhere; the caller writes the operators and adds the resources they use
+to the page's `Resources`:
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -479,9 +615,9 @@ a full save leaves them out. `Resources` is the page's own resource dictionary w
 new, imported, or moved page does; for a page that inherits its resources, changing `Resources` changes them for every
 page that inherits them.
 
-Appended content runs in the graphics state the existing content leaves behind, for example a changed transformation
-or color. PdfKit does not add `q` and `Q` operators to isolate the parts: the caller does, for example by rebuilding the
-content with the existing content enclosed in `q` and `Q`:
+Content added with `AppendContent` runs in the graphics state the existing content leaves behind, for example a
+changed transformation or color. Unlike `BeginContent`, `AppendContent` does not add `q` and `Q` operators to isolate
+the parts: the caller does, for example by rebuilding the content with the existing content enclosed in `q` and `Q`:
 
 ```csharp
 // F1 must be a font in the page's resources
@@ -491,6 +627,366 @@ page.SetContent([.. "q\n"u8, .. page.GetContentData(), .. "\nQ\n"u8, .. stamp]);
 ```
 
 `SetContent` and `AppendContent` throw `InvalidOperationException` for a page that does not belong to a document.
+
+## Text and Fonts
+
+`PdfStandardFont` provides the 14 standard fonts, which every PDF reader has, so they are used without embedding a
+font program: `Helvetica`, `HelveticaBold`, `HelveticaOblique`, `HelveticaBoldOblique`, `TimesRoman`, `TimesBold`,
+`TimesItalic`, `TimesBoldItalic`, `Courier`, `CourierBold`, `CourierOblique`, `CourierBoldOblique`, `Symbol`, and
+`ZapfDingbats`, also available as `PdfStandardFont.Get(PdfStandardFontName.CourierBold)`. Each font has one instance,
+which is immutable, thread-safe, and usable in any number of documents.
+
+The 12 text fonts encode text with WinAnsiEncoding, the Windows code page 1252 character set: Latin-1 plus the euro
+sign, curly quotes, dashes, and a few more. Text for Symbol and ZapfDingbats is written with the Unicode characters
+their glyphs show, for example `α` (U+03B1) or `≤` (U+2264) for Symbol and `✈` (U+2708) for ZapfDingbats.
+
+Text is drawn in a text object, between `BeginText` and `EndText`. `SetFont` selects the font and size, `MoveText`
+moves to the start of the next line (the first call in a text object sets the first baseline), and `ShowText` shows
+text in the fill color:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+var page = document.AddPage(PdfPageSize.Letter);
+
+page.BeginContent()
+    .BeginText()
+    .SetFont(PdfStandardFont.TimesBold, 18)
+    .MoveText(72, 720)
+    .ShowText("Inspection Report")
+    .SetFont(PdfStandardFont.TimesRoman, 12)
+    .SetTextLeading(16)
+    .MoveText(0, -28)
+    .ShowText("Café prices rose 5 % to €4.20 — “as expected”.")
+    .NextLine()
+    .SetFillColor(PdfColor.FromGray(0.4))
+    .ShowText("Second line, in gray.")
+    .EndText()
+    .BeginText()
+    .SetFont(PdfStandardFont.Symbol, 14)
+    .MoveText(72, 640)
+    .ShowText("α + β ≤ π")
+    .EndText()
+    .Finish();
+
+document.Save("text.pdf");
+```
+
+`SetTextLeading` sets the distance between baselines that `NextLine` and `NextLineShowText` use, and
+`MoveTextAndSetLeading` moves and sets it at once. `SetTextMatrix` places text with any `PdfMatrix`, for example
+rotated. `SetCharacterSpacing`, `SetWordSpacing`, `SetHorizontalScaling`, `SetTextRise` (for superscripts and
+subscripts), and `SetTextRenderingMode` (fill, stroke, clip, or invisible) complete the text state. The font is part of
+the graphics state, so it stays in effect in later text objects until `RestoreState` restores an earlier one.
+
+### Measuring Text
+
+The fonts carry Adobe's metrics for every glyph, so an application can measure text before drawing it. `MeasureWidth`
+returns the width of a text in points at a font size, `GetLineHeight` the distance from the font's ascent to its
+descent at a size, and `Metrics` the font-wide values in units of 1/1000 of the font size (`Ascent`, `Descent`,
+`CapHeight`, `XHeight`, `BoundingBox`, `ItalicAngle`, `IsFixedPitch`, `UnderlinePosition`, and `UnderlineThickness`):
+
+```csharp
+var font = PdfStandardFont.Helvetica;
+Console.WriteLine(font.MeasureWidth("Hello", 12)); // 27.336
+Console.WriteLine(font.GetLineHeight(12));         // 11.1
+Console.WriteLine(font.Metrics.CapHeight);         // 718
+```
+
+The width is the sum of the glyph widths; the character spacing, word spacing, and horizontal scaling set in the
+content are not included. PdfKit does not lay out text: the application decides where lines break. This example
+breaks a paragraph into lines no wider than 300 points at the spaces, and draws them:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+var page = document.AddPage(PdfPageSize.Letter);
+var text = "PdfKit measures text with the metrics of the standard fonts, so an application can break a "
+    + "paragraph into lines that fit a column. The library does not lay out text itself: the caller "
+    + "chooses where each line breaks and where it is drawn.";
+
+var font = PdfStandardFont.TimesRoman;
+const double size = 12;
+var content = page.BeginContent()
+    .BeginText()
+    .SetFont(font, size)
+    .SetTextLeading(size * 1.2)
+    .MoveText(72, 720);
+foreach (var line in WrapText(font, size, text, 300))
+{
+    content.ShowText(line).NextLine();
+}
+
+content.EndText().Finish();
+document.Save("wrapped.pdf");
+
+// Breaks a text into lines no wider than maxWidth points, at spaces
+static List<string> WrapText(PdfFont font, double size, string text, double maxWidth)
+{
+    var lines = new List<string>();
+    var line = "";
+    foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+    {
+        var candidate = line.Length == 0 ? word : $"{line} {word}";
+        if (line.Length > 0 && font.MeasureWidth(candidate, size) > maxWidth)
+        {
+            lines.Add(line);
+            candidate = word;
+        }
+
+        line = candidate;
+    }
+
+    if (line.Length > 0)
+    {
+        lines.Add(line);
+    }
+
+    return lines;
+}
+```
+
+The paragraph becomes four lines, the widest 298.968 points: "PdfKit measures text with the metrics of the standard
+fonts, so", "an application can break a paragraph into lines that fit a", "column. The library does not lay out text
+itself: the caller", and "chooses where each line breaks and where it is drawn.". A word wider than the column stays
+on a line of its own; the same approach centers or right-aligns a line by subtracting its width from the space
+available.
+
+### Kerning
+
+Kerning moves the glyphs of certain pairs, such as "AV", closer together. The Helvetica and Times fonts have kerning
+pairs (Courier, Symbol, and ZapfDingbats have none). `ShowText(text, kerning: true)` applies them, writing the
+adjustments in a `TJ` operator, and `MeasureWidth(text, size, kerning: true)` measures the kerned width:
+
+```csharp
+var font = PdfStandardFont.TimesRoman;
+Console.WriteLine(font.MeasureWidth("AVATAR", 20));                // 83.32
+Console.WriteLine(font.MeasureWidth("AVATAR", 20, kerning: true)); // 73.84
+
+page.BeginContent()
+    .BeginText()
+    .SetFont(font, 20)
+    .MoveText(72, 700)
+    .ShowText("AVATAR", kerning: true)   // [(A) 135 (V) 135 (A) 111 (T) 93 (AR)] TJ
+    .MoveText(0, -30)
+    .ShowText("W", 80, "A", 80, "R")     // explicit adjustments: [(W) 80 (A) 80 (R)] TJ
+    .EndText()
+    .Finish();
+```
+
+The second `ShowText` takes `PdfTextItem` values, which strings and numbers convert to: a number is an adjustment in
+thousandths of the font size, and a positive one moves the next glyph to the left.
+
+### Characters a Font Cannot Encode
+
+A font encodes only the characters its encoding covers; text beyond the WinAnsi character set, such as Greek in
+Helvetica or Chinese in any standard font, needs an embedded TrueType font, which is planned. By default a character
+the font cannot encode is replaced by a question mark (a space in ZapfDingbats, which has no question mark), and
+`MeasureWidth` measures it the same way. `CanEncode` checks a text first, and `Encode` returns the character codes:
+
+```csharp
+var font = PdfStandardFont.Helvetica;
+Console.WriteLine(font.CanEncode("Total: €12.50")); // True
+Console.WriteLine(font.CanEncode("R = 10 kΩ"));     // False
+var codes = font.Encode("R = 10 kΩ");               // the codes of "R = 10 k?"
+```
+
+To be told instead, set the builder's `UnmappableCharacters` to `PdfUnmappableCharacterHandling.Throw`: showing such a
+text then throws `ArgumentException`, naming the character and its position, and writes nothing.
+
+## Images
+
+`PdfImage` creates an image once from JPEG data, PNG data, or a raw pixel buffer; `DrawImage` then draws it. All
+decoding and checking happens when the image is created, so a bad image is reported there and never when the document
+is saved. An image is immutable and thread-safe, and can be drawn any number of times, on any page of any document:
+each document stores it once.
+
+- `PdfImage.FromJpeg` embeds the JPEG data unchanged, so there is no loss of quality; readers decode it themselves.
+  Gray, RGB, and CMYK JPEGs, baseline or progressive, are supported. EXIF orientation is not applied.
+- `PdfImage.FromPng` decodes every PNG color type, bit depth, and interlace method. An alpha channel becomes a soft
+  mask, the transparent color of a gray or RGB image becomes a color key mask, and palette images keep their palette
+  and its transparency. Gamma and color profiles are not applied.
+- `PdfImage.FromPixels` takes a raw buffer in `PdfPixelFormat.Gray8`, `Rgb24`, or `Rgba32`: 8 bits per component,
+  rows top to bottom without padding, and straight (not premultiplied) alpha, which becomes a soft mask. The buffer
+  length must be the width times the height times the bytes per pixel.
+
+`FromJpeg` and `FromPng` take a `byte[]`, a `ReadOnlySpan<byte>`, or a `Stream` (read from its current position to its
+end and left open). An alpha channel in which every pixel is opaque never produces a soft mask.
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+var page = document.AddPage(PdfPageSize.Letter);
+
+var photo = PdfImage.FromJpeg(File.ReadAllBytes("photo.jpg"));
+var logo = PdfImage.FromPng(File.ReadAllBytes("logo.png"));
+
+// A 64 x 64 RGBA gradient that fades from opaque to transparent
+var pixels = new byte[64 * 64 * 4];
+for (var y = 0; y < 64; y++)
+{
+    for (var x = 0; x < 64; x++)
+    {
+        var offset = ((y * 64) + x) * 4;
+        pixels[offset] = (byte)(x * 4);             // red
+        pixels[offset + 1] = 64;                    // green
+        pixels[offset + 2] = (byte)(y * 4);         // blue
+        pixels[offset + 3] = (byte)(255 - (x * 4)); // alpha
+    }
+}
+
+var gradient = PdfImage.FromPixels(pixels, 64, 64, PdfPixelFormat.Rgba32);
+
+// Keep the photo's aspect ratio at a width of 300 points
+var height = 300.0 * photo.Height / photo.Width;
+page.BeginContent()
+    .DrawImage(photo, 72, 400, 300, height)
+    .DrawImage(logo, 400, 700, 120, 40)
+    .DrawImage(gradient, 400, 400, 128, 128)
+    .DrawImage(gradient, 400, 200, 64, 64)    // drawn twice, stored once
+    .Finish();
+
+document.Save("images.pdf");
+```
+
+`DrawImage(image, x, y, width, height)` stretches the image to the rectangle; a negative width or height mirrors it.
+`DrawImage(image)` draws it into the unit square of the current coordinate system, so `Translate`, `Scale`, and
+`Rotate` place it. `Width`, `Height`, `BitsPerComponent`, `ColorSpace`, `HasAlpha`, and `HasColorKeyMask` describe the
+image.
+
+Malformed image data throws `PdfFormatException`, whose `Offset` is the position in the image data; a lossless,
+hierarchical, arithmetic-coded, or 12-bit JPEG, or a PNG with an unknown critical chunk, throws
+`PdfUnsupportedFeatureException`. Decoded PNG data is limited to 512 MiB per image.
+
+Soft masks need PDF 1.4 and 16-bit samples (from 16-bit PNG images) need PDF 1.5. The document version is not raised
+automatically: a created document is version 1.7, which covers both, but for an opened older document, raise the
+version yourself:
+
+```csharp
+var needed = logo.BitsPerComponent == 16 ? new Version(1, 5)
+    : logo.HasAlpha ? new Version(1, 4)
+    : new Version(1, 0);
+if (document.Version < needed)
+{
+    document.Version = needed;
+}
+```
+
+## Form XObjects and Transparency
+
+A form XObject is a piece of content drawn once and then painted any number of times, on any page or other form of its
+document, such as a letterhead, a logo, or a stamp; the document stores it once. `CreateFormXObject` creates one with
+its bounding box, to which its content is clipped. Draw its content with its own `BeginContent`; `Finish` adds it to the
+document. `DrawForm` then paints it, in the current coordinate system or with its origin moved to a point:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+document.AddPage(PdfPageSize.Letter);
+document.AddPage(PdfPageSize.Letter);
+
+// A stamp drawn once as a form XObject
+var red = PdfColor.FromRgb(0.8, 0.1, 0.1);
+var stamp = document.CreateFormXObject(new PdfRectangle(0, 0, 160, 50));
+stamp.BeginContent()
+    .SetStrokeColor(red)
+    .SetLineWidth(3)
+    .RoundedRectangle(2, 2, 156, 46, 8).Stroke()
+    .BeginText()
+    .SetFont(PdfStandardFont.HelveticaBold, 24)
+    .SetFillColor(red)
+    .MoveText(22, 17)
+    .ShowText("APPROVED")
+    .EndText()
+    .Finish();
+
+// Painted on every page at 60 % opacity; the form is stored once
+var translucent = new PdfExtGState { FillAlpha = 0.6, StrokeAlpha = 0.6 };
+foreach (var page in document.Pages)
+{
+    page.BeginContent()
+        .SaveState()
+        .SetGraphicsState(translucent)
+        .DrawForm(stamp, 400, 40)
+        .RestoreState()
+        .Finish();
+}
+
+document.Save("stamped.pdf");
+```
+
+A form's content can be begun only once, and a form must be finished before it is painted, so it cannot paint itself.
+It belongs to the document that created it: painting it in another document throws `ArgumentException`. The optional
+`matrix` argument of `CreateFormXObject` maps the form's space into the space it is painted in, for example to scale
+it.
+
+Opacity and blend modes are set with `SetGraphicsState` and a `PdfExtGState`: `FillAlpha` for filled shapes, text, and
+images, `StrokeAlpha` for lines, each from 0 (transparent) to 1 (opaque), and `BlendMode`, one of the 16 PDF blend
+modes in `PdfBlendMode` (`Normal`, `Multiply`, `Screen`, `Overlay`, `Darken`, `Lighten`, and so on). A property left
+`null` keeps the value in effect. The state lasts until `RestoreState`, and equal states share one object in the
+document.
+
+A form created with a `PdfTransparencyGroup` is composited as one unit: its contents are blended with each other first,
+and the result is then blended with the page, so an opacity set around the form applies to the whole drawing rather
+than to each overlapping shape. `Isolated` composites it against a transparent backdrop instead of the page,
+`Knockout` makes each of its elements replace the ones drawn before it, and `ColorSpace` sets the blending color space:
+
+```csharp
+// An isolated group: the two circles are blended with each other, then the result with the page
+var badge = document.CreateFormXObject(
+    new PdfRectangle(0, 0, 140, 100),
+    group: new PdfTransparencyGroup { Isolated = true });
+badge.BeginContent()
+    .SetFillColor(PdfColor.FromRgb(0.1, 0.5, 0.9)).Circle(50, 50, 45).Fill()
+    .SetGraphicsState(new PdfExtGState { BlendMode = PdfBlendMode.Multiply })
+    .SetFillColor(PdfColor.FromRgb(0.95, 0.75, 0.1)).Circle(90, 50, 45).Fill()
+    .Finish();
+
+// A highlighter: Multiply darkens the text below instead of covering it
+page.BeginContent()
+    .BeginText().SetFont(PdfStandardFont.Helvetica, 14).MoveText(72, 700).ShowText("Highlighted text").EndText()
+    .SaveState()
+    .SetGraphicsState(new PdfExtGState { BlendMode = PdfBlendMode.Multiply })
+    .SetFillColor(PdfColor.FromRgb(1, 0.95, 0.3))
+    .Rectangle(70, 695, 110, 18).Fill()
+    .RestoreState()
+    .DrawForm(badge, 72, 520)
+    .Finish();
+```
+
+Transparency needs PDF 1.4; like images, the document version is not raised automatically.
+
+## Marked Content
+
+Marked content labels a part of the content for readers and accessibility tools. `BeginMarkedContent` begins a
+sequence with a tag, optionally with an inline property list or a marked-content identifier (MCID), and
+`EndMarkedContent` ends the innermost one:
+
+```csharp
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Objects;
+
+var font = PdfStandardFont.Helvetica;
+page.BeginContent()
+    // A running footer, marked as an artifact (not part of the document's real content)
+    .BeginMarkedContent(new PdfName("Artifact"), new PdfDictionary { ["Type"] = new PdfName("Pagination") })
+    .BeginText().SetFont(font, 9).MoveText(288, 36).ShowText("Page 1").EndText()
+    .EndMarkedContent()
+    // A paragraph with marked-content identifier 0, for a structure element of tagged PDF
+    .BeginMarkedContent(new PdfName("P"), 0)
+    .BeginText().SetFont(font, 12).MoveText(72, 720).ShowText("First paragraph.").EndText()
+    .EndMarkedContent()
+    .Finish();
+```
+
+This writes `/Artifact <</Type /Pagination>> BDC` … `EMC` and `/P <</MCID 0>> BDC` … `EMC`. Sequences nest; one begun
+inside a text object must also end inside it, and `Finish` refuses a sequence left open. An inline property list may
+hold only direct values (no references or streams), and an MCID must not be negative and should be unique on the page.
+PdfKit writes the marked content only: it does not build the structure tree that refers to the identifiers. Tagged
+PDF is planned; until then, an application that needs a structure tree builds it with the object model.
 
 ## Editing Objects
 
@@ -712,12 +1208,13 @@ File.WriteAllBytes("contract-fingerprinted.pdf", bytes);
 
 All PDF errors derive from `PdfException`:
 
-- `PdfFormatException`: the data is not a readable PDF document, or an object cannot be read. `Offset` is the byte
-  position of the problem when it is known.
+- `PdfFormatException`: the data is not a readable PDF document, an object cannot be read, or the data given to
+  `PdfImage.FromJpeg` or `FromPng` is not a valid image. `Offset` is the byte position of the problem when it is known.
 - `PdfPasswordException`: the document is encrypted and the password is wrong or missing.
 - `PdfUnsupportedFeatureException`: the document uses a feature PdfKit does not support, such as public-key
-  encryption, an unknown filter, or an image filter in `GetDecodedData`, or an operation needs something PdfKit does
-  not support, such as writing encryption or editing a page tree with direct nodes.
+  encryption, an unknown filter, or an image filter in `GetDecodedData`, an image uses one (see *Images*), or an
+  operation needs something PdfKit does not support, such as writing encryption or editing a page tree with direct
+  nodes.
 
 `Open` throws for problems found while opening the document. Because objects are loaded on demand, a problem in a
 later object is thrown by the member that needs it, for example `Pages` for a damaged page tree or
@@ -727,6 +1224,10 @@ Arguments are checked with the standard `ArgumentNullException`, `ArgumentExcept
 `ArgumentOutOfRangeException` (for example a page index outside the page list, a rotation that is not a multiple of
 90, or a version that PDF does not define), and file errors of the path overloads are the usual `IOException` and
 `UnauthorizedAccessException`.
+
+A content builder throws `InvalidOperationException` for a call that is not allowed where the content is (see
+*Writing Page Content*), and `ArgumentException` for text it cannot encode when substitution is turned off; such a
+call writes nothing, so the content can still be completed.
 
 Saving throws `InvalidOperationException` when an incremental update is not possible (a created or repaired document, or
 an update that would need an object number past `int.MaxValue`) or when an object cannot be written: a cycle of direct
@@ -760,6 +1261,11 @@ belong to it in the same way. Several documents may read the same data concurren
 opened from the same `byte[]`. `PdfRectangle`, `PdfPageSize`, `PdfRevision`, `PdfDate`, `PdfSaveResult`, and
 `PdfSaveOptions` (as long as its tracked collection is not changed) are immutable and thread-safe; the dictionaries
 and arrays of the object model are not synchronized.
+
+The fonts (`PdfStandardFont`), images (`PdfImage`), and the values `PdfColor`, `PdfMatrix`, `PdfTextItem`,
+`PdfExtGState`, and `PdfTransparencyGroup` are immutable and thread-safe, and can be shared between documents and
+threads. A `PdfContentBuilder` and a `PdfFormXObject` belong to their document like its pages: use them from one
+thread.
 
 ## API Reference
 
@@ -799,6 +1305,8 @@ new.
   `ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, int insertIndex)`: copy pages of another
   document to the end or to a position.
 - `IReadOnlyList<PdfPage> AppendDocument(PdfDocument source)`: copies every page of another document to the end.
+- `PdfFormXObject CreateFormXObject(PdfRectangle boundingBox, PdfMatrix? matrix = null, PdfTransparencyGroup? group =
+  null)`: creates a form XObject of this document; it is added when its content is finished.
 - `PdfSaveResult Save(Stream output, PdfSaveOptions? options = null)` and
   `PdfSaveResult Save(string path, PdfSaveOptions? options = null)`: save to a stream or a file.
 - `byte[] ToArray(PdfSaveOptions? options = null)`: saves to a new byte array.
@@ -814,11 +1322,16 @@ new.
 - `PdfRectangle MediaBox { get; set; }` and `PdfRectangle CropBox { get; set; }`: the effective page boundaries;
   setting writes the page's own entry.
 - `int Rotation { get; set; }`: the effective clockwise rotation, 0, 90, 180, or 270; settable to any multiple of 90.
-- `PdfDictionary Resources`: the effective resource dictionary.
+- `PdfDictionary Resources`: the effective resource dictionary; once a content builder registers a resource, the
+  page's own dictionary (an inherited one is copied first).
 - `IReadOnlyList<PdfStream> GetContentStreams()`: the content streams in order.
 - `byte[] GetContentData()`: the decoded content streams, joined.
+- `PdfContentBuilder BeginContent(PdfContentPlacement placement = PdfContentPlacement.Append)`: begins building
+  content that `Finish` appends after the existing content (isolated in `q` and `Q`) or uses to replace it.
 - `void SetContent(ReadOnlySpan<byte> content)`: replaces the content with raw content-stream bytes.
 - `void AppendContent(ReadOnlySpan<byte> content)`: adds raw content-stream bytes after the existing content.
+
+`public enum PdfContentPlacement`: `Append` or `Replace`.
 
 ### PdfRectangle and PdfPageSize
 
@@ -878,6 +1391,109 @@ new.
 - `IReadOnlyList<PdfByteRange> GetPositions(PdfObject trackedObject)`: where a tracked value was written.
 
 `public readonly record struct PdfByteRange(long Offset, long Length)`: a range of bytes in the output.
+
+### PdfContentBuilder
+
+`public sealed class PdfContentBuilder`: a checked, fluent builder of the content of a page or form XObject, obtained
+from `PdfPage.BeginContent` or `PdfFormXObject.BeginContent`. Every drawing method returns the builder.
+
+- `bool IsFinished`, `int StateDepth` (the `SaveState` calls not yet restored), and `bool InTextObject`.
+- `PdfUnmappableCharacterHandling UnmappableCharacters { get; set; }`: substitution (the default) or an exception
+  for characters the font cannot encode.
+- Graphics state: `SaveState()`, `RestoreState()`, `Transform(PdfMatrix)`, `Translate(tx, ty)`, `Scale(sx, sy)`,
+  `Rotate(degrees)`, `SetLineWidth(width)`, `SetLineCap(PdfLineCap)`, `SetLineJoin(PdfLineJoin)`,
+  `SetMiterLimit(limit)`, `SetDashPattern(IReadOnlyList<double> dashes, double phase)`,
+  `SetGraphicsState(PdfExtGState)`, `SetFillColor(PdfColor)`, and `SetStrokeColor(PdfColor)`.
+- Paths: `MoveTo(x, y)`, `LineTo(x, y)`, `CurveTo(x1, y1, x2, y2, x3, y3)`, `CurveToFromCurrent(x2, y2, x3, y3)`,
+  `CurveToEnd(x1, y1, x3, y3)`, `ClosePath()`, `Rectangle(x, y, width, height)`,
+  `RoundedRectangle(x, y, width, height, radius)`, `Ellipse(centerX, centerY, radiusX, radiusY)`, and
+  `Circle(centerX, centerY, radius)`.
+- Painting and clipping: `Stroke()`, `CloseAndStroke()`, `Fill(PdfFillRule rule = NonZeroWinding)`,
+  `FillAndStroke(rule)`, `CloseFillAndStroke(rule)`, `EndPath()`, and `Clip(rule)`.
+- Text: `BeginText()`, `EndText()`, `SetFont(PdfFont font, double size)`, `SetCharacterSpacing`, `SetWordSpacing`,
+  `SetHorizontalScaling(percent)`, `SetTextLeading`, `SetTextRenderingMode(PdfTextRenderingMode)`, `SetTextRise`,
+  `MoveText(tx, ty)`, `MoveTextAndSetLeading(tx, ty)`, `SetTextMatrix(PdfMatrix)`, `NextLine()`,
+  `ShowText(string text, bool kerning = false)`, `ShowText(params PdfTextItem[] items)`, `NextLineShowText(string)`,
+  and `NextLineShowText(double wordSpacing, double characterSpacing, string text)`.
+- Images and forms: `DrawImage(PdfImage)`, `DrawImage(PdfImage, x, y, width, height)`, `DrawForm(PdfFormXObject)`,
+  and `DrawForm(PdfFormXObject, x, y)`.
+- Marked content: `BeginMarkedContent(PdfName tag)`, `BeginMarkedContent(PdfName tag, PdfDictionary properties)`,
+  `BeginMarkedContent(PdfName tag, int mcid)`, and `EndMarkedContent()`.
+- `void Finish()`: checks that the content is complete and stores it; once only.
+
+The enumerations: `PdfLineCap` (`Butt`, `Round`, `ProjectingSquare`), `PdfLineJoin` (`Miter`, `Round`, `Bevel`),
+`PdfFillRule` (`NonZeroWinding`, `EvenOdd`), and `PdfTextRenderingMode` (`Fill`, `Stroke`, `FillStroke`, `Invisible`,
+`FillClip`, `StrokeClip`, `FillStrokeClip`, `Clip`).
+
+### PdfColor, PdfMatrix, and PdfTextItem
+
+`public readonly record struct PdfColor`: a device color.
+
+- `static PdfColor FromGray(double gray)`, `FromRgb(double r, double g, double b)`, `FromRgbBytes(byte r, byte g,
+  byte b)`, and `FromCmyk(double c, double m, double y, double k)`: components from 0 to 1 (0 to 255 for bytes).
+- `static PdfColor Black` and `White`; `PdfColorSpace Space` (`DeviceGray`, `DeviceRgb`, or `DeviceCmyk`) and
+  `IReadOnlyList<double> Components`.
+
+`public readonly record struct PdfMatrix`: a transformation matrix `[a b c d e f]`.
+
+- `PdfMatrix(double a, double b, double c, double d, double e, double f)` and `double A` to `F`.
+- `static PdfMatrix Identity`, `Translation(tx, ty)`, `Scaling(sx, sy)`, and `Rotation(degrees)`.
+- `PdfMatrix Multiply(PdfMatrix other)`: this matrix, then the other; `(double X, double Y) Transform(x, y)`.
+
+`public readonly record struct PdfTextItem`: a text or an adjustment of `ShowText(params PdfTextItem[])`, converted
+from a `string` or a `double`; `bool IsText`, `string? Text`, and `double Adjustment`.
+
+### PdfFont and PdfStandardFont
+
+`public abstract class PdfFont`: a font that content can show text with.
+
+- `string BaseFontName`: the PostScript name, for example `Helvetica-Bold`.
+- `PdfFontMetrics Metrics`: `Ascent`, `Descent`, `CapHeight`, `XHeight`, `BoundingBox`, `ItalicAngle`,
+  `IsFixedPitch`, `UnderlinePosition`, and `UnderlineThickness`, in 1/1000 of the font size.
+- `bool CanEncode(string text)`: whether every character can be encoded.
+- `byte[] Encode(string text, PdfUnmappableCharacterHandling handling = Substitute)`: the character codes.
+- `double MeasureWidth(string text, double fontSize, bool kerning = false)`: the width in points.
+- `double GetLineHeight(double fontSize)`: the ascent-to-descent height in points.
+
+`public sealed class PdfStandardFont : PdfFont`: one of the 14 standard fonts.
+
+- `static PdfStandardFont Helvetica`, `HelveticaBold`, `HelveticaOblique`, `HelveticaBoldOblique`, `TimesRoman`,
+  `TimesBold`, `TimesItalic`, `TimesBoldItalic`, `Courier`, `CourierBold`, `CourierOblique`, `CourierBoldOblique`,
+  `Symbol`, and `ZapfDingbats`.
+- `static PdfStandardFont Get(PdfStandardFontName name)` and `PdfStandardFontName Name`.
+
+`public enum PdfUnmappableCharacterHandling`: `Substitute` or `Throw`.
+
+### PdfImage
+
+`public sealed class PdfImage`: an image that content can draw.
+
+- `static PdfImage FromJpeg(byte[] data)`, `FromJpeg(ReadOnlySpan<byte> data)`, and `FromJpeg(Stream stream)`: a JPEG,
+  embedded unchanged.
+- `static PdfImage FromPng(byte[] data)`, `FromPng(ReadOnlySpan<byte> data)`, and `FromPng(Stream stream)`: a decoded
+  PNG.
+- `static PdfImage FromPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format)`: a raw
+  buffer in `PdfPixelFormat.Gray8`, `Rgb24`, or `Rgba32`.
+- `int Width`, `int Height`, `int BitsPerComponent` (1, 2, 4, 8, or 16), `PdfImageColorSpace ColorSpace`
+  (`DeviceGray`, `DeviceRgb`, `DeviceCmyk`, or `Indexed`), `bool HasAlpha` (a soft mask), and `bool HasColorKeyMask`.
+
+### PdfFormXObject, PdfExtGState, and PdfTransparencyGroup
+
+`public sealed class PdfFormXObject`: reusable content, created by `PdfDocument.CreateFormXObject`.
+
+- `PdfRectangle BoundingBox`, `PdfMatrix Matrix`, and `PdfTransparencyGroup? Group`.
+- `PdfContentBuilder BeginContent()`: begins its content; once only.
+- `bool IsFinished` and `PdfReference? Reference`: whether, and where, the form was added to the document.
+
+`public sealed record PdfExtGState`: opacity and blend mode, set with object initializers.
+
+- `double? FillAlpha` and `double? StrokeAlpha`: from 0 to 1.
+- `PdfBlendMode? BlendMode`: `Normal`, `Multiply`, `Screen`, `Overlay`, `Darken`, `Lighten`, `ColorDodge`,
+  `ColorBurn`, `HardLight`, `SoftLight`, `Difference`, `Exclusion`, `Hue`, `Saturation`, `Color`, or `Luminosity`.
+
+`public sealed record PdfTransparencyGroup`: the transparency group of a form, set with object initializers.
+
+- `PdfColorSpace? ColorSpace`, `bool Isolated`, and `bool Knockout`.
 
 ### Object Model
 
@@ -1184,40 +1800,40 @@ catch (IOException ex)
 
 ## Example 5: Creating a Report
 
-Create a three-page report with a heading and a page number on every page, using a standard font:
+Create a three-page report with a heading, a rule, and a centered page number on every page, using two standard
+fonts; the font dictionaries are added to the document once and shared by the pages:
 
 ```csharp
-using System.Text;
 using DemaConsulting.PdfKit;
-using DemaConsulting.PdfKit.Objects;
 
 using var document = PdfDocument.Create();
 document.Info.Title = "Weekly Status";
 document.Info.Creator = "Status Reporter";
-var font = document.AddObject(new PdfDictionary
-{
-    ["Type"] = new PdfName("Font"),
-    ["Subtype"] = new PdfName("Type1"),
-    ["BaseFont"] = new PdfName("Helvetica"),
-});
+var heading = PdfStandardFont.HelveticaBold;
+var body = PdfStandardFont.Helvetica;
 
 string[] headings = ["Summary", "Progress", "Risks"];
 for (var index = 0; index < headings.Length; index++)
 {
     var page = document.AddPage(PdfPageSize.Letter);
-    page.Resources["Font"] = new PdfDictionary { ["F1"] = font };
-    var content = $"""
-        BT /F1 20 Tf 72 720 Td ({headings[index]}) Tj ET
-        BT /F1 10 Tf 288 36 Td (Page {index + 1} of {headings.Length}) Tj ET
-        """;
-    page.SetContent(Encoding.ASCII.GetBytes(content));
+    var footer = $"Page {index + 1} of {headings.Length}";
+    var footerX = (PdfPageSize.Letter.Width - body.MeasureWidth(footer, 10)) / 2;
+    page.BeginContent()
+        .BeginText()
+        .SetFont(heading, 20).MoveText(72, 720).ShowText(headings[index])
+        .EndText()
+        .SetStrokeColor(PdfColor.FromGray(0.5))
+        .MoveTo(72, 710).LineTo(540, 710).Stroke()
+        .BeginText()
+        .SetFont(body, 10).MoveText(footerX, 36).ShowText(footer)
+        .EndText()
+        .Finish();
 }
 
 document.Save("weekly-status.pdf");
 ```
 
-Text in a content stream is a PDF string: escape `\`, `(`, and `)` with a backslash, and keep to the characters of the
-font's encoding.
+The builder encodes the text for the font, so characters such as `(` or `é` need no escaping.
 
 ## Example 6: Merging PDF Files
 
@@ -1243,20 +1859,16 @@ Add a page to a signed document without invalidating its signature: an increment
 
 ```csharp
 using DemaConsulting.PdfKit;
-using DemaConsulting.PdfKit.Objects;
 
 using var document = PdfDocument.Open("signed.pdf");
 var page = document.AddPage(PdfPageSize.Letter);
-page.Resources["Font"] = new PdfDictionary
-{
-    ["F1"] = document.AddObject(new PdfDictionary
-    {
-        ["Type"] = new PdfName("Font"),
-        ["Subtype"] = new PdfName("Type1"),
-        ["BaseFont"] = new PdfName("Helvetica"),
-    }),
-};
-page.SetContent("BT /F1 14 Tf 72 720 Td (Reviewed and accepted, 2026-12-08) Tj ET"u8);
+page.BeginContent()
+    .BeginText()
+    .SetFont(PdfStandardFont.Helvetica, 14)
+    .MoveText(72, 720)
+    .ShowText("Reviewed and accepted, 2026-12-08")
+    .EndText()
+    .Finish();
 
 var result = document.Save("signed-attested.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
 Console.WriteLine($"Original {result.StartOffset} bytes kept; update ends at {result.Length}");

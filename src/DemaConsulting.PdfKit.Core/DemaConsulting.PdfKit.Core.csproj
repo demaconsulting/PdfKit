@@ -12,7 +12,7 @@
     <Version>0.0.0</Version>
     <Authors>DEMA Consulting</Authors>
     <Company>DEMA Consulting</Company>
-    <Description>PDF reading, writing, and signing library for .NET (reads, creates, edits, merges, and saves PDF documents today; content building, text extraction, and signing are planned)</Description>
+    <Description>PDF reading, writing, and signing library for .NET (reads, creates, edits, merges, and saves PDF documents, and draws page content with shapes, the 14 standard fonts, images, form XObjects, and transparency today; TrueType font embedding, text extraction, tagged PDF, and signing are planned)</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/demaconsulting/PdfKit</PackageProjectUrl>
     <RepositoryUrl>https://github.com/demaconsulting/PdfKit</RepositoryUrl>

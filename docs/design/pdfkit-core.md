@@ -6,12 +6,12 @@ This document provides the system-level design for PdfKitCore, the `DemaConsulti
 
 ## Architecture
 
-PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and
-digitally signing PDF files. Today it reads PDF documents at the structure level, creates and edits documents through
-the object model, edits, reorders, and merges pages, and saves documents in full or as incremental updates; content
-extraction and signing are planned. It also provides the 14 standard fonts with their Adobe metrics for encoding and
-measuring text, creates images from JPEG, PNG, and pixel data, and builds the content of pages and form XObjects with a
-checked content builder. The system consists of nine subsystems and one unit:
+PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and digitally
+signing PDF files. Today it reads PDF documents at the structure level, creates and edits documents through the object
+model, edits, reorders, and merges pages, and saves documents in full or as incremental updates; TrueType font
+embedding, text extraction, tagged PDF and layout, and signing are planned. It also provides the 14 standard fonts with
+their Adobe metrics for encoding and measuring text, creates images from JPEG, PNG, and pixel data, and builds the
+content of pages and form XObjects with a checked content builder. The system consists of nine subsystems and one unit:
 
 - **Document Subsystem**: Opens or creates a document and presents its version, trailer, catalog, objects, revisions,
   pages, and document information; its internal object store loads, decrypts, and caches objects and repairs damaged

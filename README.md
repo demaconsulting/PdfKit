@@ -20,14 +20,16 @@ manipulation.
 
 > **Status**: The library reads, creates, edits, merges, and saves PDF documents: pages, document information, and
 > every object. It reads encrypted and damaged files, and saves complete files and incremental updates; encrypted
-> files are saved only as decrypted complete copies, and damaged files only as complete files. Content building with
-> fonts and images, text extraction, tagged PDF, and signing are planned. The `pdfkit` tool has its standard options,
-> built-in help, and self-validation, but no PDF commands yet.
+> files are saved only as decrypted complete copies, and damaged files only as complete files. It draws page content
+> with a checked content builder: shapes, colors, text in the 14 standard fonts with text measurement, JPEG and PNG
+> images, form XObjects, transparency, and marked content. TrueType font embedding, text extraction, tagged PDF and
+> layout, and signing are planned. The `pdfkit` tool has its standard options, built-in help, and self-validation, but
+> no PDF commands yet.
 
 The diagram below shows how an application calls the library and how a user or CI pipeline runs the `pdfkit` tool;
 dashed parts are planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), and is built on the .NET Base Class Library; content building, text, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), builds page content (shapes, text in the standard fonts, images, forms, and transparency), and is built on the .NET Base Class Library; TrueType fonts, text extraction, tagged PDF, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
 
 ## Features
 
@@ -61,6 +63,17 @@ Available today:
   (writing encryption is not supported)
 - 🧾 **Incremental Updates**: Append changes after the original bytes, which keeps existing signatures valid, and
   report where chosen values were written so that fixed-length placeholders can be filled in afterwards
+- 🎨 **Content Building**: Draw page content with a fluent builder: rectangles, rounded rectangles, ellipses, lines,
+  and curves, gray, RGB, and CMYK colors, line styles, transformations, and clipping; every operator is checked, and
+  the fonts, images, and graphics states it uses are added to the document once and named in the page's resources
+- 🔤 **Standard Fonts and Text Measurement**: Show text in the 14 standard fonts (Helvetica, Times, Courier, Symbol,
+  and ZapfDingbats), with WinAnsi encoding for the text fonts and optional kerning, and measure text widths and line
+  heights with Adobe's font metrics so that your code can wrap and align text
+- 🖼️ **Images**: Draw JPEG images (embedded unchanged), PNG images of every color type, bit depth, and interlace
+  method, and raw gray, RGB, or RGBA pixel buffers; alpha channels become soft masks
+- 🧩 **Form XObjects and Transparency**: Draw reusable content such as a logo or a stamp once and paint it on any
+  page, with fill and stroke opacity, blend modes, and isolated or knockout transparency groups
+- 🔖 **Marked Content**: Mark content as artifacts or with marked-content identifiers for tagged PDF
 - 📦 **Two Packages**: `DemaConsulting.PdfKit.Core` (library) and `DemaConsulting.PdfKit.Tool` (`pdfkit` command)
 - 🧭 **Standard Options**: `pdfkit` handles `--version`, `--help`, `--silent`, `--log`, and `--depth`
 - 💡 **Built-in Help**: `pdfkit help` serves help topics with runnable examples, searchable and as JSON
@@ -74,11 +87,9 @@ Available today:
 
 Planned (not available yet):
 
-- 🎨 **Content Building**: Draw page content with fonts and images (today, page content is written as raw
-  content-stream operators)
-- 🔠 **TrueType Fonts**: Embed TrueType fonts
-- 🔤 **Text Extraction**: Extract the text of a page
-- ♿ **Tagged PDF and Layout**: Tagged, accessible documents and page layout
+- 🔠 **TrueType Fonts**: Embed TrueType fonts, for text beyond the WinAnsi character set
+- 📝 **Text Extraction**: Extract the text of a page
+- ♿ **Tagged PDF and Layout**: Tagged, accessible documents with a structure tree, and automatic text and page layout
 - 🔏 **Signing**: Digitally sign PDF files
 - 🛠️ **Tool Commands**: Command-line PDF manipulation with `pdfkit`
 
@@ -127,27 +138,30 @@ Page 2: 612 x 792 points, rotated 90
 `PdfDocument.Open` also accepts a `Stream`, a `byte[]`, or `ReadOnlyMemory<byte>`, and a password for an encrypted
 document. The [User Guide][link-guide-usage] shows how to read page content, streams, and low-level objects.
 
-Create a document with a cover page, append every page of an existing report, and save the result:
+Create a document with a cover page drawn by the content builder, append every page of an existing report, and save
+the result:
 
 ```csharp
 using DemaConsulting.PdfKit;
-using DemaConsulting.PdfKit.Objects;
 
 using var document = PdfDocument.Create();
 document.Info.Title = "Quarterly Report";
 
-// A cover page drawn with raw content-stream operators and a standard font
+// A cover page: a colored band, a centered heading in a standard font, and a logo
 var cover = document.AddPage(PdfPageSize.A4);
-cover.Resources["Font"] = new PdfDictionary
-{
-    ["F1"] = document.AddObject(new PdfDictionary
-    {
-        ["Type"] = new PdfName("Font"),
-        ["Subtype"] = new PdfName("Type1"),
-        ["BaseFont"] = new PdfName("Helvetica"),
-    }),
-};
-cover.SetContent("BT /F1 28 Tf 72 720 Td (Quarterly Report) Tj ET"u8);
+var font = PdfStandardFont.HelveticaBold;
+var titleWidth = font.MeasureWidth("Quarterly Report", 28); // 222.488 points
+cover.BeginContent()
+    .SetFillColor(PdfColor.FromRgb(0.1, 0.3, 0.6))
+    .Rectangle(0, 742, 595.28, 100).Fill()
+    .BeginText()
+    .SetFont(font, 28)
+    .SetFillColor(PdfColor.White)
+    .MoveText((595.28 - titleWidth) / 2, 782)
+    .ShowText("Quarterly Report")
+    .EndText()
+    .DrawImage(PdfImage.FromPng(File.ReadAllBytes("logo.png")), 72, 72, 120, 40)
+    .Finish();
 
 // Fonts and images the report's pages share are copied once
 using (var report = PdfDocument.Open("report.pdf"))
@@ -159,6 +173,10 @@ document.Save("report-with-cover.pdf");
 Console.WriteLine($"{document.PageCount} pages"); // 3 pages with the two-page report above
 ```
 
+The builder checks every call (for example, text can only be shown between `BeginText` and `EndText`, after a font
+is set), adds the font and the image to the document once, and names them in the page's resources; `Finish` stores
+the content.
+
 To change a signed document without invalidating its signature, save an incremental update, which keeps every
 original byte and appends the changes:
 
@@ -169,7 +187,8 @@ signed.Save("contract-reviewed.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Inc
 ```
 
 The [User Guide][link-guide-writing] covers creating documents, editing pages, merging, saving, and incremental
-updates.
+updates, and [writing page content][link-guide-content]: shapes, text and fonts, images, form XObjects, transparency,
+and marked content.
 
 Run the tool:
 
@@ -197,8 +216,8 @@ pdfkit --validate --results results.trx
 
 The [User Guide][link-guide] covers everything else:
 
-- [Library usage][link-guide-usage], [creating, editing, and saving documents][link-guide-writing], and the
-  [API reference][link-guide-api]
+- [Library usage][link-guide-usage], [creating, editing, and saving documents][link-guide-writing],
+  [writing page content][link-guide-content], and the [API reference][link-guide-api]
 - [Command-line options][link-guide-options] and [built-in help][link-guide-help]
 - [Self-validation and the validation report][link-guide-validation]
 - [Examples][link-guide-examples]
@@ -224,6 +243,20 @@ standards, and the pull request process.
 Copyright (c) DEMA Consulting. Licensed under the MIT License. See [LICENSE][link-license] for details.
 
 By contributing to this project, you agree that your contributions will be licensed under the MIT License.
+
+### Third-Party Data
+
+The library embeds two sets of third-party data, unmodified, to provide the 14 standard fonts:
+
+- **Adobe Core14 AFM files**: the font metrics of the 14 standard fonts, Copyright Adobe Systems. Adobe's terms allow
+  them to be used, copied, and distributed for any purpose and without charge, provided that the copyright notices
+  are kept and that the files are distributed with Adobe's notice, `MustRead.html`, which is embedded with them and
+  packed in the package.
+- **Adobe Glyph List and ITC Zapf Dingbats Glyph List**: glyph names mapped to Unicode, from
+  [Adobe's glyph list repository][link-agl], under the BSD-3-Clause license.
+
+The notices, the glyph lists, and a [provenance README][link-thirdparty] with the sources and checksums are in the
+package under `licenses/thirdparty/`.
 
 <!-- Image References -->
 [hero]: https://raw.githubusercontent.com/demaconsulting/PdfKit/main/docs/images/hero.png
@@ -256,6 +289,9 @@ By contributing to this project, you agree that your contributions will be licen
 [link-guide-usage]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#library-usage
 [link-guide-api]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#api-reference
 [link-guide-writing]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#creating-a-document
+[link-guide-content]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#writing-page-content
+[link-agl]: https://github.com/adobe-type-tools/agl-aglfn
+[link-thirdparty]: https://github.com/demaconsulting/PdfKit/blob/main/src/DemaConsulting.PdfKit.Core/Fonts/thirdparty/README.md
 [link-guide-options]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#command-line-options
 [link-guide-help]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#built-in-help
 [link-guide-validation]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#self-validation
