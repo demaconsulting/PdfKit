@@ -5,8 +5,8 @@
 #### Purpose
 
 The `PdfDate` unit parses PDF date strings (ISO 32000-2 §7.9.4), such as the document information dates, into
-`DateTimeOffset` values. It is public so that applications can parse dates found elsewhere, for example in
-annotations. New in PdfKit.
+`DateTimeOffset` values, and formats `DateTimeOffset` values as PDF date strings. It is public so that applications
+can parse and write dates found elsewhere, for example in annotations. New in PdfKit.
 
 Source file: `src/DemaConsulting.PdfKit.Core/Document/PdfDate.cs`.
 
@@ -32,10 +32,16 @@ hour, minute, and second as digits, and the offset.
 5. Accept only apostrophes and white space after the date (the PDF 1.7 form ends with `'`).
 6. Reject a date whose universal time falls outside the range of `DateTime` (possible only in years 1 and 9999).
 
+**Format(value)**: writes `D:` and the local year, month, day, hour, minute, and second as fixed-width digits with
+the invariant culture, then `Z` for a zero offset or the sign, hours, and minutes of the offset in the PDF 1.7 form
+`+HH'mm'`, which PDF 2.0 readers also accept. Fractions of a second are dropped. `TryParse` reads the result back as
+the same date and offset.
+
 #### Error Handling
 
-The method never throws: null, text that is not a date, out-of-range fields, and unrepresentable dates return false
-with the default value. Stateless and thread-safe.
+`TryParse` never throws: null, text that is not a date, out-of-range fields, and unrepresentable dates return false
+with the default value. `Format` accepts every `DateTimeOffset` (years 1 to 9999, offsets within 14 hours) and never
+throws. Stateless and thread-safe.
 
 #### Dependencies
 
@@ -43,5 +49,5 @@ None.
 
 #### Callers
 
-- **PdfDocumentInfo** — the creation and modification dates.
+- **PdfDocumentInfo** — reading and writing the creation and modification dates.
 - Applications — dates in other dictionaries.

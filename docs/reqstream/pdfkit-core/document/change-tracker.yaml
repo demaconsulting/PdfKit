@@ -1,0 +1,90 @@
+---
+# ChangeTracker Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ChangeTracker unit of the Document subsystem: recording added and replaced objects,
+#   allocating object numbers for new objects, and finding loaded objects that were edited in place
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: ChangeTracker Unit Requirements
+            requirements:
+              - id: PdfKitCore-ChangeTracker-NewObjects
+                title: >-
+                  The ChangeTracker unit shall record a new object under the next free object number with generation
+                  0 and return it when that identity is looked up.
+                justification: |
+                  New objects must be reachable by reference at once, before any save, and must never take the
+                  number of an existing object.
+                tests:
+                  - ChangeTracker_Add_NewObjects_AllocatesConsecutiveNumbers
+
+              - id: PdfKitCore-ChangeTracker-ReplacedObjects
+                title: >-
+                  The ChangeTracker unit shall record an object for a given identity in place of any object with the
+                  same number, resolve other generations of that number to the null object, and refuse object number
+                  0 and null values.
+                justification: |
+                  A replacement must hide the loaded object completely; object 0 is the head of the free list and can
+                  never hold an object.
+                tests:
+                  - ChangeTracker_Set_ReplacedObject_HidesOtherGenerations
+                  - ChangeTracker_Set_InvalidArguments_Throw
+
+              - id: PdfKitCore-ChangeTracker-NumberAllocation
+                title: >-
+                  The ChangeTracker unit shall allocate new object numbers consecutively from a given first free
+                  number and past any number it is given explicitly.
+                justification: |
+                  Numbers that continue after every number of the file, and of explicitly set objects, guarantee that
+                  an incremental update never redefines an object by accident.
+                tests:
+                  - ChangeTracker_Add_NewObjects_AllocatesConsecutiveNumbers
+                  - ChangeTracker_Set_ReplacedObject_HidesOtherGenerations
+
+              - id: PdfKitCore-ChangeTracker-MarkUnmodified
+                title: >-
+                  The ChangeTracker unit shall clear the modification state of every array and dictionary in an
+                  object's direct value, including stream dictionaries.
+                justification: |
+                  Loading and decryption build and rewrite containers; clearing their state after loading is what
+                  lets later edits be told apart from loading.
+                tests:
+                  - ChangeTracker_IsModified_NestedEdit_DetectedAfterMarking
+                  - ChangeTracker_IsModified_StreamDictionaryEdit_Detected
+
+              - id: PdfKitCore-ChangeTracker-DetectModified
+                title: >-
+                  The ChangeTracker unit shall report an object as modified when any array or dictionary in its direct
+                  value, including a stream dictionary, was changed, without following references and without
+                  looping on cyclic values.
+                justification: |
+                  Edits are usually nested (an annotation in an array, a font in a resource dictionary); following
+                  references would attribute other objects' edits, and a cyclic in-memory value must not hang a save.
+                tests:
+                  - ChangeTracker_IsModified_NestedEdit_DetectedAfterMarking
+                  - ChangeTracker_IsModified_StreamDictionaryEdit_Detected
+                  - ChangeTracker_IsModified_CyclicValue_Terminates
+
+              - id: PdfKitCore-ChangeTracker-CollectChanges
+                title: >-
+                  The ChangeTracker unit shall list as changes every added and replaced object and every modified
+                  loaded object that is not replaced, once each, in ascending object number order.
+                justification: |
+                  This is exactly the set of objects an incremental update must write; a replacement wins over the
+                  loaded object it replaces.
+                tests:
+                  - ChangeTracker_CollectChanges_OverlayAndEditedObjects_SortedByNumber
+
+              - id: PdfKitCore-ChangeTracker-Disposal
+                title: >-
+                  The ChangeTracker unit shall refuse new and replaced objects with ObjectDisposedException once its
+                  document is disposed.
+                justification: |
+                  Pages and information of a disposed document must not keep adding objects to a document that can no
+                  longer be saved.
+                tests:
+                  - ChangeTracker_Close_LaterAdditions_ThrowObjectDisposedException

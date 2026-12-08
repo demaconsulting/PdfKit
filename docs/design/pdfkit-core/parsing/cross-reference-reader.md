@@ -33,10 +33,13 @@ Source files: `src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceReader.cs`,
   - `Trailer` — the newest trailer;
   - `Sections` — oldest first;
   - `IsRepaired`;
-  - `ObjectStreamIds` — filled only by repair.
+  - `ObjectStreamIds` — filled only by repair;
+  - `OffsetBase` — the correction added to every offset recorded in the file (the header position when the file's
+    offsets count from the header, otherwise 0; always 0 for a repaired table).
 - **Constants** — `MaxEntriesPerSection` (8,388,608) and `HeaderSearchLength` (1024).
 
-All offsets in the data model are physical offsets in the file data, already corrected for junk before the header.
+All offsets in the data model are physical offsets in the file data, already corrected for junk before the header;
+`OffsetBase` records the correction so that an incremental update can write its own offsets in the file's convention.
 
 #### Key Methods
 
@@ -45,7 +48,7 @@ All offsets in the data model are physical offsets in the file data, already cor
 - *Algorithm*:
   1. Find the last standalone `startxref` and its integer.
   2. If that offset does not hold `xref` or `n g obj` but the offset plus the header position does, use the header
-     position as the offset base for every offset in the file.
+     position as the offset base for every offset in the file, and report it as the table's `OffsetBase`.
   3. Read sections from the newest one, following `/Prev` until there is none or an offset repeats. Merge entries
      with `TryAdd`, so the newest wins.
   4. Return the sections reversed (oldest first) and the newest trailer.

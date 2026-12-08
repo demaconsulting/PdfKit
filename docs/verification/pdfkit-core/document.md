@@ -3,9 +3,11 @@
 ### Verification Approach
 
 The `Document` subsystem is verified with integration tests in `Document/DocumentSubsystemTests.cs`. Each test drives
-the subsystem through its entry point, `PdfDocument.Open`, and asserts on what the document, its pages, and its
-information report. The object store, page tree, pages, information, and date units are real, and so are the
-Parsing, Filters, Security, and Objects subsystems below them; nothing is mocked.
+the subsystem through its entry points, `PdfDocument.Open` and `PdfDocument.Create`, edits and saves the document
+where the scenario requires, and asserts on what the document, its pages, and its information report. The object
+store, change tracker, page tree, pages, information, and date units are real, and so are the Parsing, Filters,
+Security, Writing, and Objects subsystems below them; nothing is mocked. Saved output is opened again through the
+subsystem's own reading path, which the reading scenarios verify against independent fixtures.
 
 The input files come from three sources: the hand-authored fixtures imported from CanvasNet (cross-reference kinds,
 damaged files, page trees, filtered content), the seven pypdf-encrypted fixtures, which were produced by a separate
@@ -28,6 +30,11 @@ afterwards; otherwise N/A - standard test environment.
 - Damaged fixtures open as repaired; an incremental update shows its newest page and every revision.
 - A cyclic page tree ends without hanging; a page whose content starts a chain of 5000 streams with indirect lengths
   is read without exhausting the stack; a disposed document refuses its content.
+- A created document saves to an empty document; every kind of fixture saved in full in every format reads back with
+  the same pages, geometry, and content.
+- Incremental saves keep the original bytes and append a section of the original's kind in its offset convention,
+  rewrite compressed objects as plain objects, and write only edited objects; the documented refusals apply.
+- Added and replaced objects, information, and versions are written by the saves.
 
 ### Test Scenarios
 
@@ -85,3 +92,45 @@ the timeout instead of overflowing the stack. This scenario is tested by
 **DocumentSubsystem_Disposal_DocumentAndPages_RefuseContentAccess** (error path): after disposal the page geometry is
 still readable, while page content and object access throw `ObjectDisposedException`. This scenario is tested by
 `DocumentSubsystem_Disposal_DocumentAndPages_RefuseContentAccess`.
+
+**DocumentSubsystem_Create_SavedAndReopened_IsEmptyDocument**: a created document saved with a classic table and with
+a cross-reference stream opens as a catalog without pages and without repair. This scenario is tested by
+`DocumentSubsystem_Create_SavedAndReopened_IsEmptyDocument`.
+
+**DocumentSubsystem_Save_FixtureFullSaves_ReopenWithSamePages**: the classic, cross-reference stream, hybrid,
+object-stream, three-page, two-content-stream, and LZW fixtures are each saved with the default options, without
+compression, with a cross-reference stream and object streams, and with an uncompressed cross-reference stream; every
+copy opens without repair with the same media boxes, crop boxes, rotations, and decoded content. This scenario is
+tested by `DocumentSubsystem_Save_FixtureFullSaves_ReopenWithSamePages`.
+
+**DocumentSubsystem_IncrementalSave_ObjectStreamOriginal_AppendsStreamSection**: the compressed page of the
+object-stream fixture is edited; the update starts with the original bytes, adds a cross-reference stream revision,
+and shows the edit without repair. This scenario is tested by
+`DocumentSubsystem_IncrementalSave_ObjectStreamOriginal_AppendsStreamSection`.
+
+**DocumentSubsystem_IncrementalSave_HybridAndJunkPrefixedOriginals_ReopenWithoutRepair** (boundary): the hybrid
+fixture's update is a classic section, and the update of the classic fixture behind junk follows its header-relative
+offsets; both open without repair with two revisions and the edit. This scenario is tested by
+`DocumentSubsystem_IncrementalSave_HybridAndJunkPrefixedOriginals_ReopenWithoutRepair`.
+
+**DocumentSubsystem_SaveRefusals_UnsupportedSaves_Refused** (error path): incremental saves of a created and a
+repaired document throw `InvalidOperationException`; incremental and plain full saves of the RC4 fixture throw
+`PdfUnsupportedFeatureException`; a requested decrypted copy has the decrypted content. This scenario is tested by
+`DocumentSubsystem_SaveRefusals_UnsupportedSaves_Refused`.
+
+**DocumentSubsystem_EditObjects_AddedAndReplacedObjects_Saved**: a page replaced with `SetObject`, referring to a
+content stream added with `AddObject`, is shown by a full and an incremental save. This scenario is tested by
+`DocumentSubsystem_EditObjects_AddedAndReplacedObjects_Saved`.
+
+**DocumentSubsystem_ChangeTracking_NestedEdit_OnlyEditedObjectWritten**: after every object is read, an entry added to
+a font dictionary nested in a page's direct resources makes the page the only object of the update. This scenario is
+tested by `DocumentSubsystem_ChangeTracking_NestedEdit_OnlyEditedObjectWritten`.
+
+**DocumentSubsystem_EditDocumentInfo_SetAndRemove_Saved**: a title with a non-Latin character and a creation date are
+added to a fixture without information and saved incrementally; an author is set and a subject set and removed on a
+created document saved in full; all read back as set. This scenario is tested by
+`DocumentSubsystem_EditDocumentInfo_SetAndRemove_Saved`.
+
+**DocumentSubsystem_SetVersion_CreatedAndOpened_SavedVersion**: version 1.5 is the header of a saved created
+document; version 2.0 set on a 1.7 fixture is the effective version of its incremental update, whose header stays
+1.7. This scenario is tested by `DocumentSubsystem_SetVersion_CreatedAndOpened_SavedVersion`.

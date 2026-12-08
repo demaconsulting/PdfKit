@@ -5,7 +5,9 @@
 The `PdfDocument` unit is verified with unit tests in `Document/PdfDocumentTests.cs`. The document is a facade over
 the object store and the page tree, so the tests use real file bytes from the independent `PdfTestFileBuilder` and
 the fixtures, and the real store and page tree; nothing is mocked. `PdfRevision` is verified through the revisions
-of files whose section offsets the builder records.
+of files whose section offsets the builder records. Saved output is opened again with `PdfDocument.Open`, whose
+reading is verified by the reading scenarios of this unit, and the *Writing* subsystem that performs the saves is a
+documented dependency, used as is.
 
 #### Test Environment
 
@@ -21,6 +23,14 @@ environment.
   the header is tolerated; data without a valid header is refused with `PdfFormatException`.
 - Revisions match the builder's offsets and kinds; a repaired document has none.
 - Objects, references, typed resolution, and cycles behave as specified; pages and information are cached.
+- A created document has the documented minimal structure and saves to a valid empty document.
+- Added objects are numbered past the file's numbers and resolve at once; set objects replace loaded ones and refresh
+  the page list; invalid identities and null values are refused.
+- Saves to a stream, a file, and an array give the same bytes; invalid arguments are refused before anything is
+  written; incremental saves keep the original prefix and write only changed objects, or nothing new when nothing
+  changed; the documented refusals throw the documented exceptions.
+- Version setting writes the header of a created document or the catalog version of an opened one, and refuses
+  values that are not PDF versions; information set on a document without it is added to the trailer.
 - Every member throws `ObjectDisposedException` after disposal.
 
 #### Test Scenarios
@@ -85,4 +95,53 @@ encryption, an unencrypted file does not, and a missing password is refused. Thi
 `PdfDocument_Open_EncryptedDocument_ReportsEncryption`.
 
 **PdfDocument_Dispose_Members_ThrowObjectDisposedException** (error path): after two calls to `Dispose`, every member
-throws. This scenario is tested by `PdfDocument_Dispose_Members_ThrowObjectDisposedException`.
+throws, including adding and replacing objects, saving, and setting the version. This scenario is tested by
+`PdfDocument_Dispose_Members_ThrowObjectDisposedException`.
+
+**PdfDocument_Create_NewDocument_HasCatalogAndEmptyPageTree**: a created document has version 1.7, the catalog as
+object 1 naming the page tree root as object 2 with a zero count, no pages, revisions, information, encryption, or
+repair. This scenario is tested by `PdfDocument_Create_NewDocument_HasCatalogAndEmptyPageTree`.
+
+**PdfDocument_Save_CreatedDocument_ReopensEmpty**: a created document saves to a file with one revision, no pages,
+and header version 1.7. This scenario is tested by `PdfDocument_Save_CreatedDocument_ReopensEmpty`.
+
+**PdfDocument_AddObject_NewObject_NumberedPastFileAndSaved** (boundary): a file declaring `/Size 20` numbers its
+first new object 20, which resolves at once and is saved when referenced. This scenario is tested by
+`PdfDocument_AddObject_NewObject_NumberedPastFileAndSaved`.
+
+**PdfDocument_SetObject_ReplacedObject_TakesPrecedence**: a replaced page is loaded in place of the file's page, a
+stale generation is null, the page list is rebuilt with the new media box, and object 0 and null values are refused.
+This scenario is tested by `PdfDocument_SetObject_ReplacedObject_TakesPrecedence`.
+
+**PdfDocument_Save_TargetKinds_WriteSameFullSave**: saving to a stream, a temporary file, and an array gives the same
+bytes, the stream stays open, and an edit made to a loaded page is written. This scenario is tested by
+`PdfDocument_Save_TargetKinds_WriteSameFullSave`.
+
+**PdfDocument_Save_InvalidArguments_ThrowArgumentExceptions** (error path): a null stream or path, an empty path, a
+read-only stream, and object streams with a classic table are refused and nothing is written. This scenario is tested
+by `PdfDocument_Save_InvalidArguments_ThrowArgumentExceptions`.
+
+**PdfDocument_Save_Incremental_AppendsChangedObjects**: an edited page is the only object of the update, the output
+starts with the original bytes, the result's offsets match the reopened second revision, and the document in memory
+still has one revision. This scenario is tested by `PdfDocument_Save_Incremental_AppendsChangedObjects`.
+
+**PdfDocument_Save_IncrementalWithoutChanges_WritesOriginal** (boundary): after reading the pages, content, and
+information, an incremental save writes the original bytes and reports no new revision. This scenario is tested by
+`PdfDocument_Save_IncrementalWithoutChanges_WritesOriginal`.
+
+**PdfDocument_Save_Refusals_ThrowDocumentedExceptions** (error path): incremental saves of a created and a repaired
+document throw `InvalidOperationException`; incremental and plain full saves of an encrypted document throw
+`PdfUnsupportedFeatureException`; a requested decrypted copy opens unencrypted. This scenario is tested by
+`PdfDocument_Save_Refusals_ThrowDocumentedExceptions`.
+
+**PdfDocument_Version_Set_WritesHeaderOrCatalogVersion**: version 1.4 set on a created document is its saved header
+version; version 2.0 set on an opened 1.7 file is written to the catalog and is the effective version of the
+incremental update. This scenario is tested by `PdfDocument_Version_Set_WritesHeaderOrCatalogVersion`.
+
+**PdfDocument_Version_InvalidOrLowered_RefusedOrCatalogVersionRemoved** (error path): lowering a raised version
+removes the catalog version; 1.8, 2.1, 3.0, 1.7.0, and null are refused. This scenario is tested by
+`PdfDocument_Version_InvalidOrLowered_RefusedOrCatalogVersionRemoved`.
+
+**PdfDocument_Info_FirstChange_AddsInformationDictionary**: reading the information of a created document does not
+add `/Info`; setting the title adds the dictionary as an object named by the trailer, and the saved file reports the
+title. This scenario is tested by `PdfDocument_Info_FirstChange_AddsInformationDictionary`.

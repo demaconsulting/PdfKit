@@ -129,6 +129,109 @@ public class PdfDocumentInfoTests
     }
 
     /// <summary>
+    ///     Proves that setting the properties writes the entries into the dictionary, as text strings and PDF
+    ///     dates, and that the properties then read what was written.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Setters_NewValues_WriteEntries()
+    {
+        // Arrange: an empty information dictionary
+        var dictionary = new PdfDictionary();
+        var info = new PdfDocumentInfo(dictionary, new TestObjectResolver());
+        var created = new DateTimeOffset(2024, 1, 31, 15, 45, 0, 123, TimeSpan.FromHours(1));
+
+        // Act: set every property
+        info.Title = "Report";
+        info.Author = "Ann";
+        info.Subject = "Sales";
+        info.Keywords = "pdf, sales";
+        info.Creator = "Writer";
+        info.Producer = "PdfKit";
+        info.CreationDate = created;
+        info.ModificationDate = new DateTimeOffset(2024, 2, 1, 0, 0, 0, TimeSpan.Zero);
+
+        // Assert: the entries are strings and the properties read them back, dates to the whole second
+        Assert.Equal("Report", Assert.IsType<PdfString>(dictionary[PdfName.Title]).ToText());
+        Assert.Equal("pdf, sales", Assert.IsType<PdfString>(dictionary[PdfName.Keywords]).ToText());
+        Assert.Equal("D:20240131154500+01'00'", Assert.IsType<PdfString>(dictionary[PdfName.CreationDate]).ToText());
+        Assert.Equal("D:20240201000000Z", Assert.IsType<PdfString>(dictionary[PdfName.ModDate]).ToText());
+        Assert.Equal(
+            new[] { "Report", "Ann", "Sales", "pdf, sales", "Writer", "PdfKit" },
+            new[] { info.Title, info.Author, info.Subject, info.Keywords, info.Creator, info.Producer });
+        Assert.Equal(new DateTimeOffset(2024, 1, 31, 15, 45, 0, TimeSpan.FromHours(1)), info.CreationDate);
+        Assert.Equal(new DateTimeOffset(2024, 2, 1, 0, 0, 0, TimeSpan.Zero), info.ModificationDate);
+    }
+
+    /// <summary>
+    ///     Proves that setting a property to null removes its entry.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Setters_NullValues_RemoveEntries()
+    {
+        // Arrange: a dictionary with a title and a creation date
+        var dictionary = new PdfDictionary
+        {
+            [PdfName.Title] = Text("Old"),
+            [PdfName.CreationDate] = Text("D:2019"),
+        };
+        var info = new PdfDocumentInfo(dictionary, new TestObjectResolver());
+
+        // Act: clear both
+        info.Title = null;
+        info.CreationDate = null;
+
+        // Assert: the entries are gone and the properties are null
+        Assert.False(dictionary.ContainsKey(PdfName.Title));
+        Assert.False(dictionary.ContainsKey(PdfName.CreationDate));
+        Assert.Null(info.Title);
+        Assert.Null(info.CreationDate);
+    }
+
+    /// <summary>
+    ///     Proves that text PDFDocEncoding can hold is written as a literal string and other text as UTF-16.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Setters_NonLatinText_WritesUnicodeString()
+    {
+        // Arrange: an empty information dictionary
+        var dictionary = new PdfDictionary();
+        var info = new PdfDocumentInfo(dictionary, new TestObjectResolver());
+
+        // Act: set a Latin title and a Greek author
+        info.Title = "Caf\u00E9";
+        info.Author = "\u0391\u03B8\u03B7\u03BD\u03AC";
+
+        // Assert: PDFDocEncoding for the title, UTF-16 with a byte order mark for the author
+        var title = Assert.IsType<PdfString>(dictionary[PdfName.Title]);
+        var author = Assert.IsType<PdfString>(dictionary[PdfName.Author]);
+        Assert.Equal([(byte)'C', (byte)'a', (byte)'f', 0xE9], title.Bytes.ToArray());
+        Assert.Equal([0xFE, 0xFF], author.Bytes[..2].ToArray());
+        Assert.Equal("\u0391\u03B8\u03B7\u03BD\u03AC", info.Author);
+    }
+
+    /// <summary>
+    ///     Proves that an information dictionary that does not yet belong to the document is attached exactly
+    ///     once, on the first change, and never by reading.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Setters_DetachedDictionary_AttachesOnFirstChange()
+    {
+        // Arrange: a detached dictionary with an attach action that counts its calls
+        var attached = new List<PdfDictionary>();
+        var info = new PdfDocumentInfo(new PdfDictionary(), new TestObjectResolver(), attached.Add);
+        _ = info.Title;
+
+        // Act: change two properties
+        var callsAfterReading = attached.Count;
+        info.Title = "First";
+        info.Author = "Second";
+
+        // Assert: attached once, with the dictionary that holds the entries
+        Assert.Equal(0, callsAfterReading);
+        Assert.Same(info.Dictionary, Assert.Single(attached));
+    }
+
+    /// <summary>
     ///     Creates a literal string from text.
     /// </summary>
     /// <param name="text">The ASCII text.</param>

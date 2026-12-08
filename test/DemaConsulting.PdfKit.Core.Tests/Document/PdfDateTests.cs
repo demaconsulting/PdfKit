@@ -118,4 +118,44 @@ public class PdfDateTests
         Assert.False(beyond);
         Assert.False(before);
     }
+
+    /// <summary>
+    ///     Proves that dates are formatted with every field and the offset in the PDF 1.7 form, or Z for
+    ///     universal time, dropping fractions of a second.
+    /// </summary>
+    [Fact]
+    public void PdfDate_Format_Offsets_WritesFullDate()
+    {
+        // Arrange: dates with a positive, a negative, a half-hour, and a zero offset
+        var east = new DateTimeOffset(2024, 1, 31, 15, 45, 7, 999, TimeSpan.FromHours(1));
+        var west = new DateTimeOffset(2023, 12, 1, 8, 0, 0, TimeSpan.FromHours(-5));
+        var india = new DateTimeOffset(2022, 6, 15, 12, 30, 0, TimeSpan.FromMinutes(330));
+        var utc = new DateTimeOffset(2021, 2, 3, 4, 5, 6, TimeSpan.Zero);
+
+        // Act: format each
+        string[] texts = [PdfDate.Format(east), PdfDate.Format(west), PdfDate.Format(india), PdfDate.Format(utc)];
+
+        // Assert: the exact strings
+        Assert.Equal(
+            new[] { "D:20240131154507+01'00'", "D:20231201080000-05'00'", "D:20220615123000+05'30'", "D:20210203040506Z" },
+            texts);
+    }
+
+    /// <summary>
+    ///     Proves that a formatted date parses back to the same instant and offset.
+    /// </summary>
+    [Fact]
+    public void PdfDate_Format_ParsedBack_GivesSameDate()
+    {
+        // Arrange: a date with a negative offset
+        var date = new DateTimeOffset(1999, 12, 31, 23, 59, 59, TimeSpan.FromMinutes(-150));
+
+        // Act: format and parse it
+        var parsed = PdfDate.TryParse(PdfDate.Format(date), out var value);
+
+        // Assert: the same date and offset
+        Assert.True(parsed);
+        Assert.Equal(date, value);
+        Assert.Equal(date.Offset, value.Offset);
+    }
 }

@@ -4,18 +4,26 @@ package PdfKitCore_PdfDocument {
     private import PdfKitCore_PdfObject::*;
     private import PdfKitCore_PdfName::*;
     private import PdfKitCore_PdfDictionary::*;
+    private import PdfKitCore_PdfArray::*;
     private import PdfKitCore_CrossReferenceReader::*;
     private import PdfKitCore_ObjectStore::*;
     private import PdfKitCore_PageTree::*;
     private import PdfKitCore_PdfPage::*;
     private import PdfKitCore_PdfDocumentInfo::*;
+    private import PdfKitCore_ChangeTracker::*;
+    private import PdfKitCore_DocumentWriter::*;
+    private import PdfKitCore_IncrementalWriter::*;
+    private import PdfKitCore_PdfSaveOptions::*;
+    private import PdfKitCore_PdfSaveResult::*;
 
     part def PdfDocument {
-        doc /* Public entry point: opens a document from a stream, file, or memory, reports its versions, trailer, catalog, revisions, encryption, and repair, resolves objects, and builds the page list and document information on first access. */
+        doc /* Public entry point: opens a document from a stream, file, or memory or creates an empty one, reports its versions, trailer, catalog, revisions, encryption, and repair, resolves, adds, and replaces objects, sets the version, builds the page list and document information on first access, and saves the document in full or incrementally. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs",
+                "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Editing.cs",
+                "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Saving.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"
             );
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs");
@@ -28,6 +36,15 @@ package PdfKitCore_PdfDocument {
     // Loads, decrypts, and caches the objects, and supplies the trailer, catalog, and sections
     dependency PdfDocument to ObjectStore;
 
+    // Holds the added and replaced objects, allocates numbers, and collects the changes of an incremental save
+    dependency PdfDocument to ChangeTracker;
+
+    // Performs the two save operations and exposes their public options and result
+    dependency PdfDocument to DocumentWriter;
+    dependency PdfDocument to IncrementalWriter;
+    dependency PdfDocument to PdfSaveOptions;
+    dependency PdfDocument to PdfSaveResult;
+
     // Builds the page list and the document information on first access
     dependency PdfDocument to PageTree;
     dependency PdfDocument to PdfPage;
@@ -36,8 +53,9 @@ package PdfKitCore_PdfDocument {
     // Finds the header to read the version
     dependency PdfDocument to CrossReferenceReader;
 
-    // Resolves references and reads the catalog version and information entries
+    // Resolves references, reads the catalog version and information entries, and builds the created document
     dependency PdfDocument to PdfObject;
+    dependency PdfDocument to PdfArray;
     dependency PdfDocument to PdfDictionary;
     dependency PdfDocument to PdfName;
 

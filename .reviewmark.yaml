@@ -525,6 +525,8 @@ reviews:
       - "docs/design/pdfkit-core/document/pdf-document.md"                    # unit design
       - "docs/verification/pdfkit-core/document/pdf-document.md"              # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Editing.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Saving.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
 
@@ -542,6 +544,21 @@ reviews:
       - "docs/verification/pdfkit-core/document/object-store.md"              # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/ObjectStore.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/ObjectStoreTests.cs"  # unit tests
+
+  # PdfKitCore-Document-ChangeTracker Review (one per unit)
+  - id: PdfKitCore-Document-ChangeTracker
+    title: Review that PdfKitCore Document ChangeTracker Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/change-tracker.yaml"             # unit requirements
+      - "docs/design/pdfkit-core/document/change-tracker.md"                  # unit design
+      - "docs/verification/pdfkit-core/document/change-tracker.md"            # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/ChangeTracker.cs"            # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/ChangeTrackerTests.cs"  # unit tests
 
   # PdfKitCore-Document-PageTree Review (one per unit)
   - id: PdfKitCore-Document-PageTree

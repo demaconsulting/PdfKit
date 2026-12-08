@@ -28,6 +28,7 @@ sections:
         tests:
           # Tests link to "windows" to ensure results come from Windows platform
           - "windows@PdfKitCore_Open_ByteArray_ReportsPageCount"
+          - "windows@PdfKitCore_Save_CreatedDocument_ReopensWithSamePages"
 
       - id: PdfKitCore-Platform-Linux
         title: The library shall build and run on Linux platforms.
@@ -37,6 +38,7 @@ sections:
         tests:
           # Tests link to "ubuntu" to ensure results come from Linux platform
           - "ubuntu@PdfKitCore_Open_ByteArray_ReportsPageCount"
+          - "ubuntu@PdfKitCore_Save_CreatedDocument_ReopensWithSamePages"
 
       - id: PdfKitCore-Platform-MacOS
         title: The library shall build and run on macOS platforms.
@@ -46,6 +48,7 @@ sections:
         tests:
           # Tests link to "macos" to ensure results come from macOS platform
           - "macos@PdfKitCore_Open_ByteArray_ReportsPageCount"
+          - "macos@PdfKitCore_Save_CreatedDocument_ReopensWithSamePages"
 
       - id: PdfKitCore-Platform-Net8
         title: The library shall support .NET 8 runtime.
@@ -57,6 +60,7 @@ sections:
           using it.
         tests:
           - "net8.0@PdfKitCore_Open_ByteArray_ReportsPageCount"
+          - "net8.0@PdfKitCore_Save_CreatedDocument_ReopensWithSamePages"
 
       - id: PdfKitCore-Platform-Net9
         title: The library shall support .NET 9 runtime.
@@ -67,6 +71,7 @@ sections:
           newer release can keep using it.
         tests:
           - "net9.0@PdfKitCore_Open_ByteArray_ReportsPageCount"
+          - "net9.0@PdfKitCore_Save_CreatedDocument_ReopensWithSamePages"
 
       - id: PdfKitCore-Platform-Net10
         title: The library shall support .NET 10 runtime.
@@ -76,6 +81,7 @@ sections:
           a stable, long-term supported target for users who prefer LTS releases.
         tests:
           - "net10.0@PdfKitCore_Open_ByteArray_ReportsPageCount"
+          - "net10.0@PdfKitCore_Save_CreatedDocument_ReopensWithSamePages"
 
       - id: PdfKitCore-Platform-Net11
         title: The library shall support .NET 11 runtime.
@@ -85,3 +91,4 @@ sections:
           ensures the library works for users as they adopt the newest .NET version.
         tests:
           - "net11.0@PdfKitCore_Open_ByteArray_ReportsPageCount"
+          - "net11.0@PdfKitCore_Save_CreatedDocument_ReopensWithSamePages"

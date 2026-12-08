@@ -31,7 +31,9 @@ store of the Document subsystem, which drives the units described here.
 - *Role*: Provider, consumed by the object store when a document is opened.
 - *Contract*: Returns a `CrossReferenceTable` with the merged entries (newest revision wins), the newest trailer,
   and the sections oldest first. Each section records its offset, kind, hybrid stream offset, previous offset, trailer,
-  and the offset just past its `%%EOF` line (or -1).
+  and the offset just past its `%%EOF` line (or -1). The table also reports `OffsetBase`, the correction applied to a
+  file whose offsets count from a header preceded by other bytes, which an incremental update needs to write its
+  offsets in the same convention.
 - *Constraints*: Stateless and thread-safe. Throws `PdfFormatException` when the data cannot be trusted; the caller
   then uses `CrossReferenceRepair`.
 

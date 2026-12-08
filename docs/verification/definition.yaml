@@ -14,6 +14,7 @@ input-files:
   - docs/verification/pdfkit-core/document/pdf-page.md
   - docs/verification/pdfkit-core/document/pdf-document-info.md
   - docs/verification/pdfkit-core/document/pdf-date.md
+  - docs/verification/pdfkit-core/document/change-tracker.md
   - docs/verification/pdfkit-core/objects.md
   - docs/verification/pdfkit-core/objects/pdf-object.md
   - docs/verification/pdfkit-core/objects/pdf-name.md

@@ -361,3 +361,180 @@ sections:
           - PdfKitCore_MalformedInput_NotADocument_ThrowsPdfFormatException
           - PdfKitCore_MalformedInput_TruncatedFiles_ThrowOnlyPdfExceptions
           - PdfKitCore_MalformedInput_CyclicPageTree_ReturnsWithoutHanging
+
+      - id: PdfKitCore-CreateDocument
+        title: >-
+          The library shall create a new, empty PDF document with a catalog and an empty page tree, ready to be
+          filled and saved.
+        tags: [system]
+        justification: |
+          Reports, attestations, and generated output start from nothing; applications need a valid empty document
+          to build on without hand-writing the document structure.
+        children:
+          - PdfKitCore-Document-Create
+        tests:
+          - PdfKitCore_CreateDocument_NewDocument_SavesEmptyDocument
+
+      - id: PdfKitCore-SaveDocument
+        title: >-
+          The library shall save a created or opened document to a stream, a file, or a byte array as a complete
+          PDF file that it reads back with the same pages and objects.
+        tags: [system]
+        justification: |
+          Writing documents is the point of creating and editing them; applications deliver PDF files as streams,
+          files, and in-memory buffers, and the output must be readable.
+        children:
+          - PdfKitCore-Document-Save
+          - PdfKitCore-Writing-FullSave
+        tests:
+          - PdfKitCore_SaveDocument_StreamFileAndArray_ReadBackSameDocument
+          - PdfKitCore_Save_CreatedDocument_ReopensWithSamePages
+
+      - id: PdfKitCore-SerializeObjects
+        title: >-
+          The library shall write every PDF object type so that reading the saved file gives equal values,
+          including names and strings that need escapes, binary strings, and very small or very large real numbers.
+        tags: [system]
+        justification: |
+          A saved document is only correct when every value reads back as it was; delimiters in names and strings,
+          binary data, and numbers that .NET would format with exponents are common sources of corrupt files.
+        children:
+          - PdfKitCore-Writing-SerializeObjects
+        tests:
+          - PdfKitCore_SerializeObjects_EdgeValues_ReadBackEqual
+
+      - id: PdfKitCore-SaveFormats
+        title: >-
+          The library shall save with a classic cross-reference table or a cross-reference stream, optionally with
+          object streams, and with stream compression on or off.
+        tags: [system]
+        justification: |
+          Classic tables are readable by every PDF reader, while cross-reference and object streams (PDF 1.5) make
+          files smaller; uncompressed output helps debugging and inspection.
+        children:
+          - PdfKitCore-Writing-CrossReferenceStreams
+          - PdfKitCore-Writing-ObjectStreams
+          - PdfKitCore-Writing-StreamCompression
+          - PdfKitCore-Writing-Options
+        tests:
+          - PdfKitCore_SaveFormats_AllCombinations_ReadBack
+
+      - id: PdfKitCore-CompactSave
+        title: >-
+          The library shall leave unreachable objects out of a full save and number the written objects densely.
+        tags: [system]
+        justification: |
+          Edited and merged documents accumulate objects that nothing refers to any more; dropping them and
+          renumbering keeps saved files small and well-formed.
+        children:
+          - PdfKitCore-Writing-Renumber
+        tests:
+          - PdfKitCore_CompactSave_UnreachableAndLargeNumbers_WrittenDensely
+
+      - id: PdfKitCore-FileIdentifier
+        title: >-
+          The library shall write a file identifier on every save, keeping its permanent part and changing its
+          second part.
+        tags: [system]
+        justification: |
+          ISO 32000-2 §14.4 identifies a file by a permanent part that survives edits and a part that changes with
+          every version; document management and encryption rely on it.
+        children:
+          - PdfKitCore-Writing-FileIdentifier
+        tests:
+          - PdfKitCore_FileIdentifier_SuccessiveSaves_KeepPermanentPart
+
+      - id: PdfKitCore-EditObjects
+        title: >-
+          The library shall add and replace indirect objects, and save edits made in place to the objects of an
+          opened document.
+        tags: [system]
+        justification: |
+          Every modification, from changing an entry to adding fonts or annotations, is an edit of the object
+          graph; edits must reach the saved file without the application tracking them itself.
+        children:
+          - PdfKitCore-Document-EditObjects
+          - PdfKitCore-Document-ChangeTracking
+          - PdfKitCore-Objects-ModificationTracking
+        tests:
+          - PdfKitCore_EditObjects_AddReplaceAndNestedEdit_Saved
+
+      - id: PdfKitCore-EditDocumentInfo
+        title: >-
+          The library shall set and remove the document information: title, author, subject, keywords, creator,
+          producer, and the creation and modification dates.
+        tags: [system]
+        justification: |
+          Applications that create or edit documents must describe them for search indexes, file managers, and
+          document management systems.
+        children:
+          - PdfKitCore-Document-EditDocumentInfo
+        tests:
+          - PdfKitCore_EditDocumentInfo_AllProperties_Saved
+
+      - id: PdfKitCore-SetVersion
+        title: The library shall set the PDF version of the saved document.
+        tags: [system]
+        justification: |
+          The version tells readers which features to expect; documents that use newer features, or must conform
+          to a specific version, need to declare it.
+        children:
+          - PdfKitCore-Document-SetVersion
+        tests:
+          - PdfKitCore_SetVersion_CreatedDocument_SavedWithVersion
+
+      - id: PdfKitCore-IncrementalSave
+        title: >-
+          The library shall save an opened document incrementally, appending only the new and changed objects after
+          the unchanged original bytes as a new revision.
+        tags: [system]
+        justification: |
+          Incremental updates (ISO 32000-2 §7.5.6) keep existing digital signatures valid and are how new
+          signatures are added; rewriting the file would invalidate every signature.
+        children:
+          - PdfKitCore-Document-IncrementalSave
+          - PdfKitCore-Writing-IncrementalSave
+          - PdfKitCore-Parsing-OffsetBase
+        tests:
+          - PdfKitCore_IncrementalSave_ChangedDocument_AppendsRevision
+
+      - id: PdfKitCore-SaveEncrypted
+        title: >-
+          The library shall refuse to save an encrypted document unless a decrypted full copy is requested, and
+          shall always refuse incremental saves of encrypted documents.
+        tags: [system]
+        justification: |
+          PdfKit does not write encryption; silently writing an unprotected copy would remove protection by
+          accident, while an explicit request lets owners produce an unencrypted copy.
+        children:
+          - PdfKitCore-Writing-Encryption
+          - PdfKitCore-Document-SaveRefusals
+        tests:
+          - PdfKitCore_SaveEncrypted_EncryptedDocument_RefusedUnlessDecryptedCopy
+
+      - id: PdfKitCore-WrittenPositions
+        title: >-
+          The library shall report where a save wrote its objects and selected values, so that callers can replace
+          placeholders with values of the same length afterwards.
+        tags: [system]
+        justification: |
+          Digital signatures are applied by reserving placeholders, saving, and then writing the byte range and the
+          signature into the saved file; the signing step needs their exact positions.
+        children:
+          - PdfKitCore-Writing-Positions
+        tests:
+          - PdfKitCore_WrittenPositions_PatchedPlaceholders_ReadBack
+
+      - id: PdfKitCore-EncodeStreams
+        title: >-
+          The library shall create streams whose data is encoded with FlateDecode, ASCIIHexDecode, ASCII85Decode,
+          or a chain of them.
+        tags: [system]
+        justification: |
+          New content, images, and embedded files must be stored compressed or in a 7-bit safe form, as the
+          standard filters describe (ISO 32000-2 §7.4).
+        children:
+          - PdfKitCore-Objects-CreateValues
+          - PdfKitCore-Filters-Encode
+        tests:
+          - PdfKitCore_EncodeStreams_EncodedContent_DecodesAfterSave

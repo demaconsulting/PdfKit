@@ -4,7 +4,8 @@
 
 The `PdfDocumentInfo` unit is verified with unit tests in `Document/PdfDocumentInfoTests.cs`. Information dictionaries
 are built in memory and indirect entries supplied by the `TestObjectResolver` double, so the unit is tested without
-the document or the parser. `PdfString` decoding and `PdfDate` parsing are real.
+the document or the parser. `PdfString` decoding and encoding and `PdfDate` parsing and formatting are real. The
+attach action is a list that records its calls.
 
 #### Test Environment
 
@@ -17,6 +18,8 @@ N/A - standard test environment.
 - Both dates are parsed, including the apostrophe form; indirect entries are resolved.
 - Missing entries, entries of the wrong type, invalid dates, and dangling references read as null.
 - Null arguments are refused.
+- Setting properties writes text strings and PDF dates that read back as set (dates to the whole second); null
+  removes entries; non-Latin text is written as UTF-16; a detached dictionary is attached once, on the first change.
 
 #### Test Scenarios
 
@@ -35,3 +38,18 @@ and a dangling reference, with the other entries missing, all read as null. This
 
 **PdfDocumentInfo_Constructor_NullArgument_ThrowsArgumentNullException** (error path): both arguments are required.
 This scenario is tested by `PdfDocumentInfo_Constructor_NullArgument_ThrowsArgumentNullException`.
+
+**PdfDocumentInfo_Setters_NewValues_WriteEntries**: every property is set; the entries are strings with the expected
+date texts, and the properties read the stored values, the creation date without its milliseconds. This scenario is
+tested by `PdfDocumentInfo_Setters_NewValues_WriteEntries`.
+
+**PdfDocumentInfo_Setters_NullValues_RemoveEntries**: setting a title and a date to null removes both entries. This
+scenario is tested by `PdfDocumentInfo_Setters_NullValues_RemoveEntries`.
+
+**PdfDocumentInfo_Setters_NonLatinText_WritesUnicodeString** (boundary): a title with an accented letter is written in
+PDFDocEncoding and a Greek author as UTF-16 with a byte order mark. This scenario is tested by
+`PdfDocumentInfo_Setters_NonLatinText_WritesUnicodeString`.
+
+**PdfDocumentInfo_Setters_DetachedDictionary_AttachesOnFirstChange**: reading does not attach the dictionary; two
+changes attach it exactly once. This scenario is tested by
+`PdfDocumentInfo_Setters_DetachedDictionary_AttachesOnFirstChange`.

@@ -44,3 +44,39 @@ sections:
                 tests:
                   - PdfDocumentInfo_Constructor_MissingOrInvalidEntries_ReadAsNull
                   - PdfDocumentInfo_Constructor_NullArgument_ThrowsArgumentNullException
+
+              - id: PdfKitCore-PdfDocumentInfo-Update
+                title: >-
+                  The PdfDocumentInfo unit shall write a set text property as a text string entry and a set date as a
+                  PDF date entry, and report the property as read back from the entry.
+                justification: |
+                  The properties must describe what a save writes; dates are stored to the whole second, so reading back
+                  shows the stored value.
+                tests:
+                  - PdfDocumentInfo_Setters_NewValues_WriteEntries
+
+              - id: PdfKitCore-PdfDocumentInfo-RemoveEntry
+                title: The PdfDocumentInfo unit shall remove the entry of a property set to null.
+                justification: |
+                  Applications must be able to clear outdated or sensitive information such as an author name.
+                tests:
+                  - PdfDocumentInfo_Setters_NullValues_RemoveEntries
+
+              - id: PdfKitCore-PdfDocumentInfo-TextEncoding
+                title: >-
+                  The PdfDocumentInfo unit shall write text that PDFDocEncoding can represent in PDFDocEncoding and
+                  other text as UTF-16 with a byte order mark.
+                justification: |
+                  PDFDocEncoding is readable by every reader, and UTF-16 represents any text (ISO 32000-2 §7.9.2.2).
+                tests:
+                  - PdfDocumentInfo_Setters_NonLatinText_WritesUnicodeString
+
+              - id: PdfKitCore-PdfDocumentInfo-DeferredAttach
+                title: >-
+                  The PdfDocumentInfo unit shall request that its dictionary be added to the document once, before its
+                  first change, when the dictionary does not yet belong to the document, and never when only read.
+                justification: |
+                  A document without information must gain a dictionary when information is set, while reading must
+                  leave the document unchanged.
+                tests:
+                  - PdfDocumentInfo_Setters_DetachedDictionary_AttachesOnFirstChange

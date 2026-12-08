@@ -356,6 +356,36 @@ public class CrossReferenceReaderTests
     }
 
     /// <summary>
+    ///     Proves that the reader reports the offset base it applied: the junk length for a file whose offsets
+    ///     count from its header, and 0 for a normal file and for junk-prefixed data whose offsets are physical.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceReader_Read_OffsetConventions_ReportsOffsetBase()
+    {
+        // Arrange: the same file as written, behind junk, and with physical offsets behind junk
+        var builder = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, Pages)
+            .ClassicXref("/Root 1 0 R");
+        var junk = Encoding.ASCII.GetBytes("JUNK\n");
+        var physical = new PdfTestFileBuilder("JUNK\n%PDF-1.7\n")
+            .Object(1, Catalog)
+            .Object(2, Pages)
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+        // Act: read each
+        var normal = CrossReferenceReader.Read(builder.Build());
+        var shifted = CrossReferenceReader.Read((byte[])[.. junk, .. builder.Build()]);
+        var physicalTable = CrossReferenceReader.Read(physical);
+
+        // Assert: only the header-relative file has a base
+        Assert.Equal(0, normal.OffsetBase);
+        Assert.Equal(junk.Length, shifted.OffsetBase);
+        Assert.Equal(0, physicalTable.OffsetBase);
+    }
+
+    /// <summary>
     ///     Proves that a subsection with fewer entries than declared ends at the trailer.
     /// </summary>
     [Fact]

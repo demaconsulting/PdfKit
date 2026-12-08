@@ -143,3 +143,94 @@ sections:
                 tests:
                   - PdfDocument_Open_EncryptedDocument_ReportsEncryption
                   - PdfDocument_Revisions_RepairedDocument_IsEmpty
+
+              - id: PdfKitCore-PdfDocument-Create
+                title: >-
+                  The PdfDocument unit shall create an empty document of version 1.7 whose trailer names a catalog
+                  (object 1) that names an empty page tree root (object 2), with no information dictionary, no
+                  revisions, and no encryption or repair.
+                justification: |
+                  This is the smallest valid document (ISO 32000-2 §7.7.2 and §7.7.3); fixed numbers make created
+                  documents predictable.
+                tests:
+                  - PdfDocument_Create_NewDocument_HasCatalogAndEmptyPageTree
+                  - PdfDocument_Save_CreatedDocument_ReopensEmpty
+
+              - id: PdfKitCore-PdfDocument-AddObject
+                title: >-
+                  The PdfDocument unit shall add a new indirect object under an object number past every number the
+                  file uses or declares, resolve it at once, and refuse a null value.
+                justification: |
+                  New fonts, content streams, and annotations are indirect objects; their numbers must never collide
+                  with the objects of any revision of the file.
+                tests:
+                  - PdfDocument_AddObject_NewObject_NumberedPastFileAndSaved
+                  - PdfDocument_SetObject_ReplacedObject_TakesPrecedence
+
+              - id: PdfKitCore-PdfDocument-SetObject
+                title: >-
+                  The PdfDocument unit shall define or replace the object with a given identity, resolve it in place of
+                  the file's object, rebuild the page list on its next access, and refuse object number 0 and null
+                  values.
+                justification: |
+                  Replacing an object is how immutable values such as stream data are changed, and the page list must
+                  not keep showing a replaced page.
+                tests:
+                  - PdfDocument_SetObject_ReplacedObject_TakesPrecedence
+
+              - id: PdfKitCore-PdfDocument-Save
+                title: >-
+                  The PdfDocument unit shall save the document in full to a writable stream, which it leaves open, to a
+                  file, or to a byte array, with the same output for each, and shall refuse a null or unwritable
+                  stream, an empty path, and invalid options before writing anything.
+                justification: |
+                  Applications deliver documents as streams, files, and buffers; invalid arguments must never produce
+                  a partial file.
+                tests:
+                  - PdfDocument_Save_TargetKinds_WriteSameFullSave
+                  - PdfDocument_Save_InvalidArguments_ThrowArgumentExceptions
+
+              - id: PdfKitCore-PdfDocument-SaveIncremental
+                title: >-
+                  The PdfDocument unit shall save an opened document incrementally, writing its original bytes followed
+                  by its added, replaced, and edited objects as a new revision, and writing only the original bytes
+                  when nothing changed.
+                justification: |
+                  Incremental updates preserve the bytes that existing signatures cover; reading alone must never
+                  produce an update.
+                tests:
+                  - PdfDocument_Save_Incremental_AppendsChangedObjects
+                  - PdfDocument_Save_IncrementalWithoutChanges_WritesOriginal
+
+              - id: PdfKitCore-PdfDocument-SaveRefusals
+                title: >-
+                  The PdfDocument unit shall refuse an incremental save of a created or repaired document as an invalid
+                  operation and of an encrypted document as an unsupported feature, and shall write an encrypted
+                  document in full only as a requested decrypted copy.
+                justification: |
+                  A created document has no original bytes, a repaired document's offsets are unreliable, and PdfKit
+                  cannot write encryption.
+                tests:
+                  - PdfDocument_Save_Refusals_ThrowDocumentedExceptions
+
+              - id: PdfKitCore-PdfDocument-SetVersion
+                title: >-
+                  The PdfDocument unit shall accept versions 1.0 to 1.7 and 2.0, setting the header version of a
+                  created document and, for an opened document, writing a version later than the header version to the
+                  catalog and removing the catalog version otherwise.
+                justification: |
+                  Only these versions exist; an incremental update can raise the version only through the catalog
+                  (ISO 32000-2 §7.7.2).
+                tests:
+                  - PdfDocument_Version_Set_WritesHeaderOrCatalogVersion
+                  - PdfDocument_Version_InvalidOrLowered_RefusedOrCatalogVersionRemoved
+
+              - id: PdfKitCore-PdfDocument-AddInformation
+                title: >-
+                  The PdfDocument unit shall add an information dictionary as a new object named by the trailer when a
+                  property of the information of a document without one is first set, and not when it is only read.
+                justification: |
+                  Reading must never change a document, or an incremental save of a document that was only read would
+                  write an update.
+                tests:
+                  - PdfDocument_Info_FirstChange_AddsInformationDictionary

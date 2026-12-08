@@ -123,14 +123,16 @@ decode allowance, so the limit covers all the decoding done for the document.
    `ReadObject(index, number)`. When the object is not in that stream and the stream has `/Extends`, leave the handler
    and then search the chain with `ObjectStreamReader.ReadObjectFromChain`. Objects from object streams are never
    decrypted again.
-8. Cache and return the value. A PDF exception is recorded by an exception filter that returns `false`
-   (`RememberFailure`), so the exception continues unchanged; an unexpected exception is wrapped in
-   `PdfFormatException`, recorded, and thrown after its handler has finished. A failure is remembered only when no
-   refusal caused it (the exception and its inner exceptions are checked for `IsRefusal`). In all cases remove the
-   number from the loading set and settle the value budget: a successful load keeps its units; a failed load returns
-   its own units but keeps those of the nested loads that were cached meanwhile. The header entries of cached object
-   streams are accounted apart, because eviction can return them during any load: they stay charged while their
-   stream is cached and are returned when it is evicted, whatever happens to the load that opened it.
+8. Clear the modification flags of the value's direct containers with `ChangeTracker.MarkUnmodified` (after decryption,
+   which rewrites strings in place, so that loading never counts as an edit), then cache and return the value. A PDF
+   exception is recorded by an exception filter that returns `false` (`RememberFailure`), so the exception continues
+   unchanged; an unexpected exception is wrapped in `PdfFormatException`, recorded, and thrown after its handler has
+   finished. A failure is remembered only when no refusal caused it (the exception and its inner exceptions are checked
+   for `IsRefusal`). In all cases remove the number from the loading set and settle the value budget: a successful load
+   keeps its units; a failed load returns its own units but keeps those of the nested loads that were cached meanwhile.
+   The header entries of cached object streams are accounted apart, because eviction can return them during any load:
+   they stay charged while their stream is cached and are returned when it is evicted, whatever happens to the load that
+   opened it.
 
 Remembering failures bounds the work a damaged file can cause: an object that cannot be parsed is parsed once,
 however often it is requested. A load that failed only because of a refusal is not remembered, because the same
@@ -201,9 +203,16 @@ streams, and an `/Extends` chain combined with indirect `/N`) on 256 KB threads.
 
 The store is not thread-safe.
 
+**Accessors for saving**: `Data` is the complete original file data; `OffsetBase` is the table's
+`CrossReferenceTable.OffsetBase`; `HighestObjectNumber` is the highest number in the table (free entries included,
+0 for an empty table); `LoadedObjects` lists the cached objects with the identity each was loaded for, as a new list.
+An incremental save writes `Data` first, numbers new objects past `HighestObjectNumber`, records offsets relative to
+`OffsetBase`, and finds the edited objects among `LoadedObjects`.
+
 #### Dependencies
 
 - **CrossReferenceReader** and **CrossReferenceRepair** — the table.
+- **ChangeTracker** — clears the modification flags of each loaded object.
 - **Lexer**, **ObjectParser** (with its `ValueBudget`), and **ObjectStreamReader** — the objects.
 - **StandardSecurityHandler** — authentication and decryption.
 - **PdfObject**, **PdfDictionary**, **PdfStream**, and **PdfName** — the values.
@@ -211,6 +220,6 @@ The store is not thread-safe.
 
 #### Callers
 
-- **PdfDocument** — opens the store and delegates object access to it.
+- **PdfDocument** — opens the store, delegates object access to it, and reads its accessors to save incrementally.
 - **StandardSecurityHandler**, **ObjectParser**, and **ObjectStreamReader** — call back through the store as their
   `IPdfObjectResolver` for indirect values.

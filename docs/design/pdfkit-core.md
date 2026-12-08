@@ -7,32 +7,43 @@ This document provides the system-level design for PdfKitCore, the `DemaConsulti
 ## Architecture
 
 PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and
-digitally signing PDF files. Today it reads PDF documents at the structure level; writing, content extraction, and
-signing are planned. The system consists of five subsystems and one unit:
+digitally signing PDF files. Today it reads PDF documents at the structure level, creates and edits documents through
+the object model, and saves them in full or as incremental updates; content extraction and signing are planned. The
+system consists of six subsystems and one unit:
 
-- **Document Subsystem**: Opens a document and presents its version, trailer, catalog, objects, revisions, pages, and
-  document information; its internal object store loads, decrypts, and caches objects and repairs damaged files
+- **Document Subsystem**: Opens or creates a document and presents its version, trailer, catalog, objects, revisions,
+  pages, and document information; its internal object store loads, decrypts, and caches objects and repairs damaged
+  files, and its change tracker records added and replaced objects and finds edited ones for saving
 - **Objects Subsystem**: The public PDF object model (null, boolean, numbers, strings, names, arrays, dictionaries,
   streams, references) through which all other parts exchange values
 - **Parsing Subsystem**: Reads PDF syntax, cross-reference tables and streams, incremental updates, and object
   streams, records revisions, and rebuilds damaged cross-reference data by scanning
 - **Filters Subsystem**: Decodes stream data through the standard non-image filters and predictors, stopping before
-  image compression filters
+  image compression filters, and encodes stream data with the Flate, ASCIIHex, and ASCII85 filters
 - **Security Subsystem**: Authenticates passwords against the Standard security handler and decrypts strings and
   streams
+- **Writing Subsystem**: Writes the object model as PDF syntax and performs the two save operations: a full save with
+  dense renumbering and an incremental update appended to the original bytes
 - **PdfException Unit**: The exception types that report malformed input, wrong passwords, and unsupported features
 
 The subsystems collaborate in layers. Applications call the `Document` subsystem. Its `ObjectStore` drives the
-`Parsing` subsystem to locate and parse objects and the `Security` subsystem to decrypt them; streams are decoded by
-the `Filters` subsystem when `PdfStream.Decode` is called. Every subsystem produces and consumes `Objects` types and
-reports failures with `PdfException` types.
+`Parsing` subsystem to locate and parse objects and the `Security` subsystem to decrypt them; streams are decoded and
+encoded by the `Filters` subsystem through `PdfStream`. To save, the `Document` subsystem assembles the save input
+(the objects through itself as resolver, the trailer and version, or the original bytes and the changed objects) and
+calls the `Writing` subsystem, which depends only on `Objects`, `Filters`, and the cross-reference entry type of
+`Parsing`, never on `Document`. Every subsystem produces and consumes `Objects` types and reports failures with
+`PdfException` types.
 
 ```mermaid
 flowchart TD
     App[Application] --> Document
     Document --> Parsing
     Document --> Security
+    Document --> Writing
     Document --> Objects
+    Writing --> Objects
+    Writing --> Filters
+    Writing --> Parsing
     Parsing --> Filters
     Parsing --> Objects
     Security --> Objects
@@ -40,9 +51,11 @@ flowchart TD
 ```
 
 Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`, `PdfDocumentInfo`, `PdfDate`,
-`PdfRevision`, and the exceptions) are in the root namespace `DemaConsulting.PdfKit`; the object model is in
-`DemaConsulting.PdfKit.Objects`; the Parsing, Filters, and Security subsystems are internal, in
-`DemaConsulting.PdfKit.Parsing`, `.Filters`, and `.Security`, so they can change without breaking consumers.
+`PdfRevision`, the save types `PdfSaveOptions`, `PdfSaveMode`, `PdfCrossReferenceFormat`, `PdfSaveResult`, and
+`PdfByteRange`, and the exceptions) are in the root namespace `DemaConsulting.PdfKit`; the object model is in
+`DemaConsulting.PdfKit.Objects`; the Parsing, Filters, Security, and Writing internals are in
+`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, and `.Writing`, so they can change without breaking
+consumers.
 
 ## External Interfaces
 
@@ -50,14 +63,19 @@ The system exposes the following public API to external consumers:
 
 - **PdfDocument.Open**: Opens a document from a `Stream`, a file path, a `byte[]`, or `ReadOnlyMemory<byte>`, with an
   optional password
-- **PdfDocument**: `HeaderVersion`, `Version`, `Trailer`, `Catalog`, `Info`, `Pages`, `PageCount`, `Revisions`,
-  `IsEncrypted`, `IsRepaired`, `GetObject`, `Resolve`, `Resolve<T>`, and `Dispose`
+- **PdfDocument.Create**: Creates an empty document
+- **PdfDocument**: `HeaderVersion`, `Version` (settable), `Trailer`, `Catalog`, `Info`, `Pages`, `PageCount`,
+  `Revisions`, `IsEncrypted`, `IsRepaired`, `GetObject`, `Resolve`, `Resolve<T>`, `AddObject`, `SetObject`,
+  `Save(Stream)`, `Save(string)`, `ToArray`, and `Dispose`
+- **Saving**: `PdfSaveOptions` (`Mode`, `CrossReferenceFormat`, `UseObjectStreams`, `CompressStreams`,
+  `RemoveEncryption`, `TrackedObjects`) and `PdfSaveResult` (`Length`, `StartOffset`, `CrossReferenceOffset`,
+  `HasNewRevision`, `ObjectOffsets`, `ObjectIds`, `GetPositions`)
 - **PdfPage**: `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation`, `Resources`,
   `GetContentStreams()`, and `GetContentData()`
-- **PdfDocumentInfo**, **PdfDate**, **PdfRectangle**, and **PdfRevision**: document information, date parsing,
-  rectangles, and revisions
-- **Object model**: `PdfObject` and its derived types, `PdfObjectId`, `IPdfObjectResolver`, `PdfStream.Decode`, and
-  `PdfStreamDecodeResult`
+- **PdfDocumentInfo**, **PdfDate**, **PdfRectangle**, and **PdfRevision**: document information (settable), date
+  parsing and formatting, rectangles, and revisions
+- **Object model**: `PdfObject` and its derived types, `PdfObjectId`, `IPdfObjectResolver`, `PdfStream.Decode`,
+  `PdfStream.Create`, `PdfString.FromText`, and `PdfStreamDecodeResult`
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |
@@ -66,6 +84,7 @@ The system exposes the following public API to external consumers:
 | `PdfDocument.Open(string, string?)` | Inbound | PDF file on disk | Non-empty path; file closed on return |
 | `PdfDocument.Open(byte[] / ReadOnlyMemory<byte>, string?)` | Inbound | PDF file bytes | Not copied; must not change |
 | `PdfDocument` members | Outbound | Object model, pages, information, revisions | Not thread-safe; disposable |
+| `PdfDocument.Save`, `ToArray` | Outbound | PDF file bytes; `PdfSaveResult` | Writable stream; left open |
 | `PdfPage.GetContentData()` | Outbound | Decoded content bytes | Document not disposed |
 | Exceptions | Outbound | `PdfException` hierarchy | Documented per member |
 
@@ -75,7 +94,8 @@ PdfKitCore has no runtime OTS items and no Shared Packages: it is implemented ex
 Library (including `System.Security.Cryptography` for MD5, SHA-2, and AES), and its package references (analyzers,
 SourceLink, and SBOM generation) are private build-time assets that do not flow to consumers. RC4 and the Flate
 decoder are implemented in the library because the BCL either lacks them or does not report partial output of damaged
-data. The OTS tools that build, test, and document the library never ship; they are the parts of the `Toolchain`
+data. Writing uses the BCL's `ZLibStream` to compress and `SHA256` to derive file identifiers. The OTS tools that
+build, test, and document the library never ship; they are the parts of the `Toolchain`
 described in *OTS Integration Design* (`docs/design/ots.md`).
 
 ## Risk Control Measures
@@ -86,7 +106,10 @@ depth 64, page tree depth 64, object load depth 32, a stack check at every level
 output 512 MiB per filter, joined page content 512 MiB, cached object streams 512 MiB, object stream decoding 4 GiB
 per document, parsed values 16 Mi units per document, 8,388,608 entries per cross-reference section), visited sets for
 every chain, a loading guard against self-referencing objects, and the rule that only documented exception types
-escape. These are design measures within the library, not segregated items.
+escape. On output, the library never silently loses protection or data: encrypted documents are saved only as an
+explicitly requested decrypted copy, an incremental update writes the original bytes unchanged, and objects that
+cannot be written or read are reported rather than dropped. These are design measures within the library, not
+segregated items.
 
 ## Data Flow
 
@@ -113,6 +136,27 @@ escape. These are design measures within the library, not segregated items.
 2. **Walk**: kids in order, with inherited resources, media box, crop box, and rotation
 3. **Output**: `PdfPage` instances; `GetContentData` loads, decodes, and joins the content streams on request
 
+**Editing path:**
+
+1. **Input**: edits made in place to loaded objects, and objects added with `AddObject` or replaced with
+   `SetObject`
+2. **Tracking**: loading clears the modification flags of each object's containers; every container mutator sets its
+   flag; added and replaced objects are kept in the change tracker's overlay, which `GetObject` consults first
+
+**Full save path:**
+
+1. **Input**: the document (as the resolver of its objects), its trailer and version, and the save options
+2. **Plan**: the objects reachable from `/Root` and `/Info`, in breadth-first order, renumbered from 1
+3. **Output**: header, objects (optionally packed into object streams), a classic table or a cross-reference
+   stream, a trailer with a file identifier, and the end-of-file lines; a `PdfSaveResult` describing them
+
+**Incremental save path:**
+
+1. **Input**: the original file bytes, the newest section's offset and kind, the offset correction, the trailer, and
+   the changes (added, replaced, and edited objects)
+2. **Output**: the original bytes, the changed objects with their own numbers, a section of the original's kind with
+   `/Prev` to the newest section, and the end-of-file lines; a `PdfSaveResult` describing them
+
 ## Design Constraints
 
 - **Robustness**: Untrusted input must never hang, exhaust memory or the stack, or raise undocumented exceptions
@@ -120,8 +164,10 @@ escape. These are design measures within the library, not segregated items.
 - **Compliance**: All functionality must be traceable to requirements
 - **Quality**: Zero warnings, full test coverage, complete documentation
 - **Portability**: Compatible across supported .NET platforms
-- **Forward compatibility**: Object instances are stable and mutable, and revisions are recorded, so that the
-  modification and signing steps can build on the reader
+- **Forward compatibility**: Object instances are stable and mutable, revisions are recorded, and saves report the
+  positions of written values, so that the signing step can build on the reader and writer
+- **Output fidelity**: Saved files are read back by the library's own reader as a check; output is deterministic for
+  the same document on the same runtime (only the platform compressor may differ between .NET versions)
 
 ### Platform Support
 

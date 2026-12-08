@@ -42,6 +42,7 @@ includes:
   - docs/reqstream/pdfkit-core/document/pdf-page.yaml
   - docs/reqstream/pdfkit-core/document/pdf-document-info.yaml
   - docs/reqstream/pdfkit-core/document/pdf-date.yaml
+  - docs/reqstream/pdfkit-core/document/change-tracker.yaml
   - docs/reqstream/pdfkit-core/writing.yaml
   - docs/reqstream/pdfkit-core/writing/object-serializer.yaml
   - docs/reqstream/pdfkit-core/writing/cross-reference-writer.yaml

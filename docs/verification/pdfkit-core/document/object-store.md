@@ -43,6 +43,8 @@ N/A - standard test environment.
   refused.
 - Encrypted objects are decrypted once, the encryption dictionary stays clear, and a wrong password is refused.
 - Unexpected exception types are classified for wrapping.
+- Loaded objects are reported with their identities and without modification, also after decryption, and an edit
+  made afterwards is visible; the original data, the highest object number, and the offset base are reported.
 
 #### Test Scenarios
 
@@ -161,3 +163,12 @@ is tested by `ObjectStore_Open_WrongPassword_ThrowsPdfPasswordException`.
 **ObjectStore_IsUnexpectedFailure_ExceptionKinds_ClassifiesFailures**: argument, index, cast, overflow, and
 invalid-operation exceptions are unexpected; PDF exceptions, disposal, and out-of-memory are not. This scenario is
 tested by `ObjectStore_IsUnexpectedFailure_ExceptionKinds_ClassifiesFailures`.
+
+**ObjectStore_LoadedObjects_DecryptedObjects_ReportedUnmodified**: in an RC4-128 file, the decrypted dictionary 5 is
+reported among the loaded objects as the instance returned, every loaded object is unmodified, and an entry added
+afterwards marks it modified. The *ChangeTracker* unit, a documented dependency, reads the flags. This scenario is
+tested by `ObjectStore_LoadedObjects_DecryptedObjects_ReportedUnmodified`.
+
+**ObjectStore_Data_OpenedFile_ReportsOriginalBytesAndNumbering**: a file with objects 1, 2, and 7 reports its bytes,
+7 as the highest number, and an offset base of 0. This scenario is tested by
+`ObjectStore_Data_OpenedFile_ReportsOriginalBytesAndNumbering`.

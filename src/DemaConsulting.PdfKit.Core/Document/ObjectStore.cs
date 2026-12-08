@@ -18,7 +18,9 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 ///     <para>
 ///         <see cref="GetObject"/> loads an object on first use and caches it by object number, so the same
-///         instance is returned every time and changes made to it persist. An object stored in the file body is
+///         instance is returned every time and changes made to it persist. Just before an object is cached, after
+///         decryption, the modification flags of its direct containers are cleared (see
+///         <see cref="ChangeTracker.MarkUnmodified"/>), so that a later save can tell edits from loading. An object stored in the file body is
 ///         parsed at its cross-reference entry and decrypted with its own identifier; when the entry's offset
 ///         does not hold the object, the object is parsed where a scan of the file finds it instead (the
 ///         per-object repair fallback). An object stored in an object stream is parsed from the decoded,
@@ -256,6 +258,36 @@ internal sealed class ObjectStore : IPdfObjectResolver
     public IReadOnlyList<CrossReferenceSection> Sections => _table.Sections;
 
     /// <summary>
+    ///     Gets the complete original file data, which an incremental update writes first and unchanged.
+    /// </summary>
+    public ReadOnlyMemory<byte> Data => _data;
+
+    /// <summary>
+    ///     Gets the number of bytes the file's recorded offsets are counted after (see
+    ///     <see cref="CrossReferenceTable.OffsetBase"/>); 0 for a normal file and a repaired table.
+    /// </summary>
+    public long OffsetBase => _table.OffsetBase;
+
+    /// <summary>
+    ///     Gets the highest object number in the cross-reference table, free entries included; 0 when the table
+    ///     is empty.
+    /// </summary>
+    public int HighestObjectNumber => _table.Entries.Count == 0 ? 0 : _table.Entries.Keys.Max();
+
+    /// <summary>
+    ///     Gets the objects loaded so far, each with the identity it was loaded for.
+    /// </summary>
+    /// <remarks>
+    ///     Every object is reported as it is cached: the instance the caller received and may have edited. The
+    ///     store cleared the modification flags of each object's direct containers when it loaded the object, so a
+    ///     flag that is set now records an edit made after loading. Each call builds a new list.
+    /// </remarks>
+    public IReadOnlyList<KeyValuePair<PdfObjectId, PdfObject>> LoadedObjects =>
+        _cache.Select(item => KeyValuePair.Create(new PdfObjectId(item.Key, item.Value.Generation), item.Value.Value))
+            .ToList()
+            .AsReadOnly();
+
+    /// <summary>
     ///     Gets a value indicating whether the document is encrypted.
     /// </summary>
     public bool IsEncrypted => _handler is not null;
@@ -460,6 +492,9 @@ internal sealed class ObjectStore : IPdfObjectResolver
         try
         {
             var value = entry.Type == CrossReferenceEntryType.InUse ? LoadDirect(id, entry) : LoadCompressed(id, entry);
+
+            // Loading and decrypting are not edits: clear the modification flags before the object is shared
+            ChangeTracker.MarkUnmodified(value);
             _cache[id.Number] = (id.Generation, value);
             loaded = true;
             return value;

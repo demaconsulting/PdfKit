@@ -23,6 +23,8 @@ N/A - standard test environment.
 - Revisions are recorded oldest first with their offsets, kinds, previous offsets, trailers, and ends (-1 when there
   is no end marker).
 - Junk before the header, a subsection numbered from 1, a short subsection, and unusable entries are read.
+- The offset correction is reported: the junk length for header-relative offsets, and 0 for a normal file and for
+  junk-prefixed data whose offsets are physical.
 - Malformed `startxref` values, tables, trailers, and streams are reported as `PdfFormatException`.
 
 #### Test Scenarios
@@ -73,6 +75,10 @@ read once, within a timeout. This scenario is tested by `CrossReferenceReader_Re
 **CrossReferenceReader_Read_JunkBeforeHeader_CorrectsOffsets** (error path): offsets shifted by a 34-byte prefix are
 corrected, including the revision end. This scenario is tested by
 `CrossReferenceReader_Read_JunkBeforeHeader_CorrectsOffsets`.
+
+**CrossReferenceReader_Read_OffsetConventions_ReportsOffsetBase** (boundary): the same file read as written, behind a
+5-byte prefix with header-relative offsets, and behind a prefix with physical offsets reports offset bases of 0, 5,
+and 0. This scenario is tested by `CrossReferenceReader_Read_OffsetConventions_ReportsOffsetBase`.
 
 **CrossReferenceReader_Read_ShortSubsection_StopsAtTrailer** (error path): a subsection declaring five entries but
 holding two is read. This scenario is tested by `CrossReferenceReader_Read_ShortSubsection_StopsAtTrailer`.

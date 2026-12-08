@@ -7,7 +7,7 @@ package PdfKitCore_PdfDocumentInfo {
     private import PdfKitCore_PdfDate::*;
 
     part def PdfDocumentInfo {
-        doc /* The document information dictionary with its text entries decoded and its creation and modification dates parsed. */
+        doc /* The document information dictionary with its text entries decoded and its creation and modification dates parsed, and setters that write or remove them, attaching a new dictionary to the document on the first change. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Document/PdfDocumentInfo.cs");
@@ -18,10 +18,10 @@ package PdfKitCore_PdfDocumentInfo {
         }
     }
 
-    // Parses the dates
+    // Parses and formats the dates
     dependency PdfDocumentInfo to PdfDate;
 
-    // Decodes the text entries of the dictionary
+    // Decodes and encodes the text entries of the dictionary
     dependency PdfDocumentInfo to PdfString;
     dependency PdfDocumentInfo to PdfDictionary;
     dependency PdfDocumentInfo to PdfName;

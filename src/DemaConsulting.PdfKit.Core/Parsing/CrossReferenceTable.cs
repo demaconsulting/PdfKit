@@ -21,14 +21,21 @@ internal sealed class CrossReferenceTable
     /// <param name="sections">The sections, oldest first; empty for a repaired table.</param>
     /// <param name="isRepaired">Whether the table was rebuilt by scanning the file.</param>
     /// <param name="objectStreamIds">The object streams found by a repair scan; empty otherwise.</param>
+    /// <param name="offsetBase">
+    ///     The correction the reader added to every offset recorded in the file; 0 for a normal file and for a
+    ///     repaired table. Must not be negative.
+    /// </param>
     /// <exception cref="ArgumentNullException">Thrown when any reference argument is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="offsetBase"/> is negative.</exception>
     public CrossReferenceTable(
         IReadOnlyDictionary<int, CrossReferenceEntry> entries,
         PdfDictionary trailer,
         IReadOnlyList<CrossReferenceSection> sections,
         bool isRepaired,
-        IReadOnlyList<PdfObjectId> objectStreamIds)
+        IReadOnlyList<PdfObjectId> objectStreamIds,
+        long offsetBase = 0)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(offsetBase);
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentNullException.ThrowIfNull(trailer);
         ArgumentNullException.ThrowIfNull(sections);
@@ -38,6 +45,7 @@ internal sealed class CrossReferenceTable
         Sections = sections;
         IsRepaired = isRepaired;
         ObjectStreamIds = objectStreamIds;
+        OffsetBase = offsetBase;
     }
 
     /// <summary>
@@ -67,4 +75,16 @@ internal sealed class CrossReferenceTable
     ///     table read from cross-reference sections.
     /// </summary>
     public IReadOnlyList<PdfObjectId> ObjectStreamIds { get; }
+
+    /// <summary>
+    ///     Gets the number of bytes the file's recorded offsets are counted after: the bytes before the
+    ///     <c>%PDF-</c> header when the file's offsets are counted from the header rather than from the first byte
+    ///     of the data, and 0 otherwise (always 0 for a repaired table).
+    /// </summary>
+    /// <remarks>
+    ///     Every offset in <see cref="Entries"/> and <see cref="Sections"/> is already corrected and physical. An
+    ///     incremental update appended to the file must record its own offsets in the file's convention, which is
+    ///     the physical offset minus this base, so that readers can apply one correction to the whole file.
+    /// </remarks>
+    public long OffsetBase { get; }
 }

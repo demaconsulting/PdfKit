@@ -29,13 +29,15 @@ planned.
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
     features
-  - **Document (Subsystem)** — opening a document and presenting its pages, information, and objects
-    - **PdfDocument (Unit)** — public entry point: open, versions, catalog, objects, and revisions
+  - **Document (Subsystem)** — opening or creating a document, presenting its pages, information, and objects,
+    and saving it
+    - **PdfDocument (Unit)** — public entry point: open, create, versions, catalog, objects, revisions, and saving
     - **ObjectStore (Unit)** — internal engine: cross-reference loading, decryption, caching, repair
+    - **ChangeTracker (Unit)** — added and replaced objects, number allocation, and detection of edited objects
     - **PageTree (Unit)** — page tree walk with inherited attributes
     - **PdfPage (Unit)** — one page: geometry, resources, and content
-    - **PdfDocumentInfo (Unit)** — document information dictionary as typed properties
-    - **PdfDate (Unit)** — PDF date string parsing
+    - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
+    - **PdfDate (Unit)** — PDF date string parsing and formatting
   - **Objects (Subsystem)** — the public PDF object model
     - **PdfObject (Unit)** — object hierarchy root, scalars, identifiers, references, and resolver
     - **PdfName (Unit)** — name objects with byte-exact value semantics
@@ -151,7 +153,8 @@ src/
 ├── DemaConsulting.PdfKit.Core/   — PdfKitCore library
 │   ├── PdfException.cs           — PdfException unit (also PdfFormatException.cs, PdfPasswordException.cs,
 │   │                               PdfUnsupportedFeatureException.cs)
-│   ├── Document/                 — Document subsystem (PdfDocument.cs, PdfRevision.cs, ObjectStore.cs,
+│   ├── Document/                 — Document subsystem (PdfDocument.cs, PdfDocument.Editing.cs,
+│   │                               PdfDocument.Saving.cs, PdfRevision.cs, ObjectStore.cs, ChangeTracker.cs,
 │   │                               PageTree.cs, PdfPage.cs, PdfRectangle.cs, PdfDocumentInfo.cs, PdfDate.cs)
 │   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs,
 │   │                               PdfString.cs, PdfArray.cs, PdfDictionary.cs, PdfStream.cs, ...)

@@ -16,6 +16,8 @@ N/A - standard test environment.
 - The offset forms (PDF 1.7 apostrophes, no apostrophes, `Z`, `Z` with a zero offset, none) are accepted.
 - Partial dates, a missing prefix, and surrounding white space are accepted with defaulted fields.
 - Invalid text and out-of-range fields return false; dates at the limits of the range never throw.
+- Formatting writes every field with the offset in the PDF 1.7 form or `Z`, drops fractions of a second, and parses
+  back to the same date and offset.
 
 #### Test Scenarios
 
@@ -36,3 +38,9 @@ year 0 are rejected. This scenario is tested by `PdfDate_TryParse_InvalidText_Re
 **PdfDate_TryParse_ExtremeDates_DoesNotThrow** (boundary): the last representable instant parses; dates whose
 universal time falls outside the range are rejected without an exception. This scenario is tested by
 `PdfDate_TryParse_ExtremeDates_DoesNotThrow`.
+
+**PdfDate_Format_Offsets_WritesFullDate**: a positive, a negative, a half-hour, and a zero offset give the exact
+expected strings, and milliseconds are dropped. This scenario is tested by `PdfDate_Format_Offsets_WritesFullDate`.
+
+**PdfDate_Format_ParsedBack_GivesSameDate**: a date with a -02:30 offset is formatted and parsed back to the same date
+and offset. This scenario is tested by `PdfDate_Format_ParsedBack_GivesSameDate`.
