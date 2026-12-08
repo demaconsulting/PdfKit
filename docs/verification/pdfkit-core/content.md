@@ -23,8 +23,9 @@ N/A - standard test environment; all inputs are created in memory.
   font registered under its own name.
 - A font, an image, and a graphics state used by two targets of one document are one object each, named in both.
 - An embedded font shown on two targets of one document is one resource whose completion covers the glyphs of both.
-- A shaped glyph run with an embedded font is written with its adjustments and text rise, in an ActualText span when a
-  glyph carries no text, and its cluster texts map back through the completed ToUnicode map.
+- A shaped glyph run with an embedded font is written with its adjustments and text rise, in an ActualText span when
+  the ToUnicode map would not give back the run's text, and its cluster texts map back through the completed
+  ToUnicode map.
 - Existing resource names are not overwritten.
 - A form with a transparency group is built with the builder, saved once, and named by two targets.
 - Opacity and blend mode are written as `gs` with the parameter dictionary.

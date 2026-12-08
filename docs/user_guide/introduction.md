@@ -968,12 +968,14 @@ and the rise in effect is restored after the run. Some notes:
   one text per glyph ID, and the first text saved for a glyph in a document wins, so a glyph used for different texts
   (for example the same ligature glyph for "fi" in two spellings) maps back to the first. The other glyphs of a
   cluster have no text of their own, so the ToUnicode map maps them to no text, and readers extract nothing for them
-  instead of a stray character. A run with such glyphs is also wrapped in a `/Span` with the run's text as
-  `/ActualText`, which readers that support replacement text (MuPDF, for example) extract instead of the glyphs. Both
-  MuPDF and pypdf extract the characters of such runs exactly. Only a glyph that is the extra glyph of a cluster in
-  one place and carries a text of its own elsewhere in the same document keeps that text in the map, which readers
-  that ignore `/ActualText` then show. Readers that guess word spaces from position adjustments (pypdf adds a space
-  for any `TJ` adjustment of about a space width or more) may add a space after a glyph moved by a large offset.
+  instead of a stray character. A run whose text the map would not give back is also wrapped in a `/Span` with the
+  run's text as `/ActualText`, which readers that support replacement text (MuPDF, for example) extract instead of
+  the glyphs. Such runs include runs with glyphs without text, right-to-left runs given in visual order (the map reads
+  them backwards), and runs with a glyph that an earlier run mapped to another text. Both MuPDF and pypdf extract the
+  characters of runs with glyphs without text exactly. Readers that ignore `/ActualText` extract the other wrapped
+  runs from the map, so they get a visual-order run in the order shown and a reused glyph with its first text. Readers
+  that guess word spaces from position adjustments (pypdf adds a space for any `TJ` adjustment of about a space width
+  or more) may add a space after a glyph moved by a large offset.
 - **Character spacing.** Readers add the character spacing (`SetCharacterSpacing`) after every glyph, which shifts
   the run; keep it at 0 while drawing glyph runs. Horizontal scaling scales the whole run evenly.
 - **Text rise in forms.** The builder tracks the text rise set with `SetTextRise` and restored by `RestoreState`. In

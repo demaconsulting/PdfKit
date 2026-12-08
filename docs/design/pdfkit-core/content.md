@@ -130,7 +130,9 @@ glyph with `PdfEmbeddedFont.GetGlyph` carrying the text the run gives it (the cl
 cluster), lays the run out with the glyphs' widths (`PdfGlyphRun.Layout`), records the glyphs with the font's
 resource, and writes each segment as `Tj` or as `TJ` with the layout's adjustments. The other glyphs of a multi-glyph
 cluster carry no text; the font's ToUnicode map maps them to no text unless they received a text elsewhere in the
-document, and such a run is also wrapped in a `/Span` marked-content sequence whose `/ActualText` is the run's whole
+document. When the run has a text that the ToUnicode map would not give back (the recorded texts of its glyphs, in the
+order shown, differ from it: a glyph without text, a right-to-left run in visual order, or a glyph mapped earlier to
+another text), the run is also wrapped in a `/Span` marked-content sequence whose `/ActualText` is the run's whole
 text, which readers that support replacement text extract instead. Vertical offsets use the text rise:
 a segment with offset *y* is preceded by `Ts` at the tracked rise plus *y* × font size / 1000, and the tracked rise is
 written again after the run. The rise starts at 0, which is right for page content (isolated from earlier content);

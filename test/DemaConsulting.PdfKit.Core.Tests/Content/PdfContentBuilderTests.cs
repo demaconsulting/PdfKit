@@ -367,6 +367,93 @@ public class PdfContentBuilderTests
     }
 
     /// <summary>
+    ///     Proves that a right-to-left run in visual order, whose every glyph carries text, is wrapped in a span with
+    ///     the run's text, because the ToUnicode texts in the order shown spell the text backwards.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilder_ShowGlyphs_RightToLeftVisualOrder_WritesActualTextSpan()
+    {
+        // Arrange: a builder with the synthetic embedded font
+        var target = new RecordingContentTarget();
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+        var builder = new PdfContentBuilder(target).BeginText().SetFont(font, 12);
+
+        // Act: show "ABV" in visual order, V B A, with decreasing clusters, so each glyph gets one letter
+        builder.ShowGlyphs(new PdfGlyphRun(
+            [SyntheticFontBuilder.VGlyph, SyntheticFontBuilder.BGlyph, SyntheticFontBuilder.AGlyph],
+            "ABV",
+            [2, 1, 0])).EndText().Finish();
+        target.ResourceCache.CompleteFonts((id, value) => target.Objects.Objects[id.Number - 1] = value);
+
+        // Assert: the map gives each glyph its own letter
+        var type0 = Assert.IsType<PdfDictionary>(target.Objects.Objects[0]);
+        var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(target.Objects.GetStream(type0["ToUnicode"])));
+        Assert.Equal(new Dictionary<int, string> { [0] = string.Empty, [1] = "A", [2] = "B", [3] = "V" }, map);
+
+        // Assert: the map would give "VBA", so the run is a span with its logical text "ABV"
+        Assert.Equal(
+            "BT\n/F1 12 Tf\n/Span <</ActualText (ABV)>> BDC\n(\0\u0003\0\u0002\0\u0001) Tj\nEMC\nET\n",
+            target.Text);
+    }
+
+    /// <summary>
+    ///     Proves that a run whose glyph was mapped earlier in the document to another text is wrapped in a span with
+    ///     the run's text, and that the glyph keeps the first text recorded for it.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilder_ShowGlyphs_GlyphMappedToOtherText_WritesActualTextSpan()
+    {
+        // Arrange: a builder with the synthetic embedded font
+        var target = new RecordingContentTarget();
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+        var builder = new PdfContentBuilder(target).BeginText().SetFont(font, 12);
+
+        // Act: show the Z glyph for "AV", then the same glyph for "VA"
+        builder.ShowGlyphs(new PdfGlyphRun([SyntheticFontBuilder.ZGlyph], "AV", [0]));
+        builder.ShowGlyphs(new PdfGlyphRun([SyntheticFontBuilder.ZGlyph], "VA", [0])).EndText().Finish();
+        target.ResourceCache.CompleteFonts((id, value) => target.Objects.Objects[id.Number - 1] = value);
+
+        // Assert: the glyph keeps its first text, in the resource and in the map
+        var resource = Assert.IsType<EmbeddedFontResource>(target.ResourceCache.GetFont(font));
+        Assert.True(resource.TryGetText(SyntheticFontBuilder.ZGlyph, out var text));
+        Assert.Equal("AV", text);
+        var type0 = Assert.IsType<PdfDictionary>(target.Objects.Objects[0]);
+        var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(target.Objects.GetStream(type0["ToUnicode"])));
+        Assert.Equal(new Dictionary<int, string> { [0] = string.Empty, [7] = "AV" }, map);
+
+        // Assert: the first run maps back and has no span; the second would extract "AV", so it is a span with "VA"
+        Assert.Equal(
+            "BT\n/F1 12 Tf\n(\0\u0007) Tj\n/Span <</ActualText (VA)>> BDC\n(\0\u0007) Tj\nEMC\nET\n",
+            target.Text);
+    }
+
+    /// <summary>
+    ///     Proves that runs whose recorded texts, in the order shown, give back the run's text are written without a
+    ///     span, including a run with decreasing clusters whose texts still spell its text.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilder_ShowGlyphs_RecordedTextsGiveRunText_WritesNoSpan()
+    {
+        // Arrange: a builder with the synthetic embedded font
+        var target = new RecordingContentTarget();
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+        var builder = new PdfContentBuilder(target).BeginText().SetFont(font, 12);
+
+        // Act: show "A" and "V", then V A for "VA", and A A for "AA" with decreasing clusters
+        builder.ShowGlyphs(new PdfGlyphRun([SyntheticFontBuilder.AGlyph], "A", [0]))
+            .ShowGlyphs(new PdfGlyphRun([SyntheticFontBuilder.VGlyph], "V", [0]))
+            .ShowGlyphs(new PdfGlyphRun([SyntheticFontBuilder.VGlyph, SyntheticFontBuilder.AGlyph], "VA", [0, 1]))
+            .ShowGlyphs(new PdfGlyphRun([SyntheticFontBuilder.AGlyph, SyntheticFontBuilder.AGlyph], "AA", [1, 0]))
+            .EndText()
+            .Finish();
+
+        // Assert: every run is shown with Tj and no span, since the map gives each run's text back
+        Assert.Equal(
+            "BT\n/F1 12 Tf\n(\0\u0001) Tj\n(\0\u0003) Tj\n(\0\u0003\0\u0001) Tj\n(\0\u0001\0\u0001) Tj\nET\n",
+            target.Text);
+    }
+
+    /// <summary>
     ///     Proves that glyph runs are refused with a standard font in effect, with a glyph ID the font lacks, and
     ///     outside a text object, before anything is recorded or written.
     /// </summary>

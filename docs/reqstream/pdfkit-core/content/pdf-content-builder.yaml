@@ -106,20 +106,26 @@ sections:
                   The PdfContentBuilder unit shall show a glyph run in the embedded font in effect as its glyph IDs,
                   written with Tj, or with TJ and the run's position adjustments, and with Ts at the text rise in
                   effect plus each vertical offset scaled by the font size, then restore the rise in effect; it shall
-                  record the run's glyphs and the text of each cluster with the font's resource, wrap a run in which
-                  some glyph carries no text in a marked-content span whose ActualText is the run's text, and shall
-                  refuse, before recording or writing anything, a run when the font in effect is not an embedded font
-                  and a run with a glyph ID the font does not have.
+                  record the run's glyphs and the text of each cluster with the font's resource, wrap a run with text
+                  whose recorded ToUnicode texts, in the order shown, do not give back the run's text (a glyph without
+                  text, a run in visual order, or a glyph whose first text differs) in a marked-content span whose
+                  ActualText is the run's text, and shall refuse, before recording or writing anything, a run when the
+                  font in effect is not an embedded font and a run with a glyph ID the font does not have.
                 justification: |
                   Callers that shape text need the exact glyphs at the exact positions they computed, and readers need
                   the cluster texts to extract the text; a ToUnicode map gives each glyph one text for the whole
-                  document, so the other glyphs of a cluster may have no text or a text from elsewhere in the document,
-                  while replacement text (ISO 32000-2 §14.9.4) gives readers that support it the run's exact text.
+                  document, the first one recorded, so the other glyphs of a cluster may have no text and a glyph may
+                  carry a text from elsewhere in the document, and readers extract the texts in the order the glyphs
+                  are shown, which for a right-to-left run in visual order is backwards. Replacement text
+                  (ISO 32000-2 §14.9.4) gives readers that support it the run's exact text wherever the map would not.
                   Glyph IDs only have a meaning in a font whose codes are glyph IDs, and a glyph the font lacks cannot
                   be embedded or drawn.
                 tests:
                   - PdfContentBuilder_ShowGlyphs_AdvancesAndOffsets_WritesTjAndRestoresRise
                   - PdfContentBuilder_ShowGlyphs_Clusters_RecordsGlyphsAndClusterText
+                  - PdfContentBuilder_ShowGlyphs_RightToLeftVisualOrder_WritesActualTextSpan
+                  - PdfContentBuilder_ShowGlyphs_GlyphMappedToOtherText_WritesActualTextSpan
+                  - PdfContentBuilder_ShowGlyphs_RecordedTextsGiveRunText_WritesNoSpan
                   - PdfContentBuilder_ShowGlyphs_StandardFontOrUnknownGlyph_ThrowsAndRecordsNothing
 
               - id: PdfKitCore-PdfContentBuilder-TextRiseTracking

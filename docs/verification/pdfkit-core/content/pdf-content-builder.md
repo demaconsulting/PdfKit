@@ -25,9 +25,9 @@ N/A - standard test environment.
   glyphs are recorded as used only when every item of the operation is valid.
 - The font in effect and the text rise follow `q` and `Q`; showing text needs a font.
 - Glyph runs are written as their glyph IDs with the layout's adjustments and with `Ts` for vertical offsets, return
-  to the rise in effect, record their glyphs and cluster texts, are wrapped in an ActualText span when a glyph carries
-  no text, and are refused without an embedded font or with a
-  glyph the font lacks, before anything is recorded or written.
+  to the rise in effect, record their glyphs and cluster texts, are wrapped in an ActualText span exactly when the
+  recorded ToUnicode texts, in the order shown, do not give back the run's text, and are refused without an embedded
+  font or with a glyph the font lacks, before anything is recorded or written.
 - Images and forms are registered once per name; unfinished and foreign forms are refused.
 - Operators out of place, invalid operands, and incomplete content are refused without writing; the content is stored
   once.
@@ -99,6 +99,21 @@ written inside
 `/Span <</ActualText <FEFF0041005600410308>>> BDC` and `EMC`, while a run of the Z glyph alone for "AV" is written
 without a span. This scenario is tested by
 `PdfContentBuilder_ShowGlyphs_Clusters_RecordsGlyphsAndClusterText`.
+
+**PdfContentBuilder_ShowGlyphs_RightToLeftVisualOrder_WritesActualTextSpan**: a run of V, B, and A for "ABV" with the
+decreasing clusters 2, 1, and 0 gives each glyph its own letter in the completed ToUnicode map, which would read the
+run as "VBA", so the run is written inside `/Span <</ActualText (ABV)>> BDC` and `EMC`. This scenario is
+tested by `PdfContentBuilder_ShowGlyphs_RightToLeftVisualOrder_WritesActualTextSpan`.
+
+**PdfContentBuilder_ShowGlyphs_GlyphMappedToOtherText_WritesActualTextSpan**: a run of the Z glyph for "AV" is written
+without a span; a later run of the Z glyph for "VA" is written inside `/Span <</ActualText (VA)>> BDC` and
+`EMC`, and the glyph keeps its first text "AV" in the resource and in the completed ToUnicode map. This scenario is
+tested by `PdfContentBuilder_ShowGlyphs_GlyphMappedToOtherText_WritesActualTextSpan`.
+
+**PdfContentBuilder_ShowGlyphs_RecordedTextsGiveRunText_WritesNoSpan**: after runs of A for "A" and V for "V", a run of
+V and A for "VA" and a run of A and A for "AA" with the decreasing clusters 1 and 0 are each written as one `Tj`
+without a span, because the recorded texts in the order shown give back each run's text. This scenario is tested by
+`PdfContentBuilder_ShowGlyphs_RecordedTextsGiveRunText_WritesNoSpan`.
 
 **PdfContentBuilder_ShowGlyphs_StandardFontOrUnknownGlyph_ThrowsAndRecordsNothing** (error path): a run outside a text
 object and with Helvetica in effect throws `InvalidOperationException`; a null run throws `ArgumentNullException`; a

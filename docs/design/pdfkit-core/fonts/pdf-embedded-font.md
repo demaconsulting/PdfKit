@@ -86,6 +86,11 @@ as text; kerning from the `kern` table times `_scale`, not rounded; `EmbeddedFon
 **EmbeddedFontResource.RecordUse(glyphs)**: adds each glyph ID and the first non-empty text of at most 256 UTF-16 code
 units per glyph ID; sets `_isDirty` when anything is new.
 
+**EmbeddedFontResource.TryGetText(glyphId, out text)** (internal): looks the glyph ID up in `_texts` and gives the text
+recorded for it, which is the text the ToUnicode map gives back for the glyph. A recorded text is the first one and
+never changes; false means no text has been recorded, so the glyph has an empty ToUnicode entry that a later text can
+replace. The content builder uses it to decide whether a glyph run maps back to its text.
+
 **EmbeddedFontResource.Complete(setObject)**: returns at once unless `_isDirty`; otherwise:
 
 1. Builds the font program: `TrueTypeSubsetter.Subset` with the used glyph IDs when subsettable, else

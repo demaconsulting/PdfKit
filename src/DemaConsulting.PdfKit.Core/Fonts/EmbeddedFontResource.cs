@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using DemaConsulting.PdfKit.Objects;
 
@@ -247,6 +248,20 @@ internal sealed class EmbeddedFontResource : PdfFontResource
     ///     Gets the glyph IDs recorded so far, including 0, in ascending order.
     /// </summary>
     public IReadOnlyCollection<int> UsedGlyphs => _usedGlyphs;
+
+    /// <summary>
+    ///     Gets the text recorded for a glyph, which the ToUnicode map gives back for it.
+    /// </summary>
+    /// <remarks>
+    ///     The text is the first one recorded for the glyph, and it never changes once recorded, so it is what readers
+    ///     extract for the glyph from every save of the document. A glyph without a recorded text has an empty
+    ///     ToUnicode entry, which a text recorded for it later replaces.
+    /// </remarks>
+    /// <param name="glyphId">The glyph ID.</param>
+    /// <param name="text">The recorded text, or null when no text has been recorded for the glyph.</param>
+    /// <returns>True when a text has been recorded for the glyph; otherwise false.</returns>
+    public bool TryGetText(int glyphId, [NotNullWhen(true)] out string? text) =>
+        _texts.TryGetValue(glyphId, out text);
 
     /// <summary>
     ///     Adds the objects of a font's composite font to a document.
