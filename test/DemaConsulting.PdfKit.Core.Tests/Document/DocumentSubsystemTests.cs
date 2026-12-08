@@ -502,6 +502,44 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that embedded fonts used by a document are written completed by a full save, by an incremental
+    ///     save, and in the copies of imported pages.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_CompleteFontsOnSave_FullIncrementalAndImport_WriteCompletedFonts()
+    {
+        // Arrange: the synthetic font drawn on a created page and on a page of an opened file
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+        using var created = PdfDocument.Create();
+        created.AddPage(PdfPageSize.A5).BeginContent().BeginText().SetFont(font, 12).ShowText("AB").EndText().Finish();
+        using var opened = PdfDocument.Open(FixtureLoader.Load("classic-xref-single-page.pdf"));
+        opened.Pages[0].BeginContent().BeginText().SetFont(font, 12).ShowText("V").EndText().Finish();
+        using var target = PdfDocument.Create();
+
+        // Act: save the created page in full, the opened file incrementally, and import the created page
+        using var full = PdfDocument.Open(created.ToArray());
+        using var updated = PdfDocument.Open(opened.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+        target.ImportPages(created, [0]);
+        using var merged = PdfDocument.Open(target.ToArray());
+
+        // Assert: each written font program is the subset of the glyphs shown with it
+        Assert.Equal(SyntheticFontBuilder.BGlyph + 1, FontProgram(full).GlyphCount);
+        Assert.Equal(SyntheticFontBuilder.VGlyph + 1, FontProgram(updated).GlyphCount);
+        Assert.Equal(SyntheticFontBuilder.BGlyph + 1, FontProgram(merged).GlyphCount);
+        Assert.True(FontProgram(updated).GetGlyphLengths()[SyntheticFontBuilder.VGlyph] > 0);
+
+        // Reads the font program of the single font of the first page
+        static SfntTestReader FontProgram(PdfDocument document)
+        {
+            var fonts = document.Resolve<PdfDictionary>(document.Pages[0].Resources["Font"])!;
+            var type0 = document.Resolve<PdfDictionary>(Assert.Single(fonts).Value)!;
+            var cidFont = document.Resolve<PdfDictionary>(document.Resolve<PdfArray>(type0["DescendantFonts"])![0])!;
+            var descriptor = document.Resolve<PdfDictionary>(cidFont["FontDescriptor"])!;
+            return SfntTestReader.Parse(document.Resolve<PdfStream>(descriptor["FontFile2"])!.GetDecodedData(document));
+        }
+    }
+
+    /// <summary>
     ///     Proves that added and replaced objects are resolved by the document and written by both kinds of save.
     /// </summary>
     [Fact]

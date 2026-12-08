@@ -26,8 +26,9 @@ The subsystem lives in the `Content/` source folder. Its consumer-facing types a
 
 The subsystem does not know pages or documents: a page target (`PageContentTarget`, a part of the PdfPage unit of the
 Document subsystem) and the form's own target implement `IContentTarget`, and the per-document cache receives the
-document's "add object" callback. It does not read or interpret existing content, embed fonts, or raise the document
-version for features that need a later one (transparency needs PDF 1.4).
+document's "add object" callback. It does not read or interpret existing content, build font programs (the Fonts
+subsystem does, when the cache completes the document's fonts), or raise the document version for features that need
+a later one (transparency needs PDF 1.4, embedded OpenType font programs PDF 1.6).
 
 ### Interfaces
 
@@ -64,10 +65,11 @@ immutable public values with value equality, checked when they are created.
   nested target.
 
 **DocumentResourceCache**: the internal per-document cache, created lazily by `PdfDocument` with its `AddObject`
-callback and handed to its pages and forms.
+callback and handed to its pages and forms. `CompleteFonts(Action<PdfObjectId, PdfObject> setObject)` completes every
+font the document has used, in first-use order; `PdfDocument` calls it before saving and before its pages are imported.
 
 **Consumed**: `PdfFont` (`MapText`, `GetKerning`, `GetCodeBytes`, `CreateResource`) and `PdfFontResource`
-(`Reference`, `RecordUse`) from the *Fonts* subsystem; `PdfImage.AddTo` from the *Images* subsystem;
+(`Reference`, `RecordUse`, `Complete`) from the *Fonts* subsystem; `PdfImage.AddTo` from the *Images* subsystem;
 `ObjectSerializer.FormatReal` and `ObjectSerializer.ToBytes` from the *Writing* subsystem; the object model from the
 *Objects* subsystem; `PdfRectangle` from the PdfPage unit of the *Document* subsystem.
 
@@ -103,7 +105,13 @@ strings, and property lists are serialized by `ObjectSerializer.ToBytes`, so esc
 **Text.** `ShowText` maps the text to glyphs with the font in effect (`PdfFont.MapText`, substituting or rejecting
 characters the font cannot encode), records the glyphs with the font's resource, and writes the glyph codes. With
 kerning, the text is split wherever `PdfFont.GetKerning` is non-zero and written as `TJ` with the negated kerning value
-between the runs (`[(A) 70 (V)] TJ` for Helvetica), so the drawn width equals `MeasureWidth` with kerning.
+between the runs (`[(A) 70 (V)] TJ` for Helvetica), so the drawn width equals `MeasureWidth` with kerning. Embedded
+fonts work the same way with two-byte glyph ID codes, so the builder needs no font-specific code; word spacing (`Tw`)
+applies only to the one-byte code 32 (ISO 32000-2 §9.3.3) and so does not affect text in embedded fonts.
+
+**Font completion.** Every page and form of a document records the glyphs it shows in the one font resource the cache
+holds for each font, so an embedded font's resource knows every glyph of the document. `CompleteFonts` asks each
+resource, in the order the fonts were first used, to write its final objects through the callback.
 
 **Resources.** A resource is first made an object of the document by `DocumentResourceCache`: fonts through
 `PdfFont.CreateResource` and images through `PdfImage.AddTo`, keyed by instance, and graphics states through

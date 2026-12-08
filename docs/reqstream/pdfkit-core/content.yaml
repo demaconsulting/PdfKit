@@ -120,6 +120,19 @@ sections:
               - ContentSubsystem_Resources_SharedAcrossTargets_OneObjectPerResource
               - ContentSubsystem_Resources_ExistingNames_NotOverwritten
 
+          - id: PdfKitCore-Content-FontCompletion
+            title: >-
+              The Content subsystem shall record the glyphs that content of a document shows with each font in the
+              one font resource of that document, and complete every font of the document on request.
+            justification: |
+              An embedded font is shared by every page and form of a document, so its subset must hold the glyphs of
+              all of them, and it can only be written when the document asks for its final objects.
+            children:
+              - PdfKitCore-ResourceRegistry-CompleteFonts
+              - PdfKitCore-ResourceRegistry-DocumentCache
+            tests:
+              - ContentSubsystem_FontCompletion_EmbeddedFontOnTwoTargets_CompletesSharedFont
+
           - id: PdfKitCore-Content-Transparency
             title: >-
               The Content subsystem shall apply fill opacity, stroke opacity, and blend modes through graphics state

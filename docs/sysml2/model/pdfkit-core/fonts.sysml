@@ -7,10 +7,11 @@ package PdfKitCore_FontsSubsystem {
     public import PdfKitCore_CmapTable::*;
     public import PdfKitCore_TrueTypeSubsetter::*;
     public import PdfKitCore_ToUnicodeCMapWriter::*;
+    public import PdfKitCore_PdfEmbeddedFont::*;
     private import SoftwareItemMetadata::*;
 
     part def FontsSubsystem {
-        doc /* Provides the 14 standard fonts with Adobe's Core14 metrics, encodes text into font codes with WinAnsiEncoding and the built-in Symbol and ZapfDingbats encodings, measures text with or without kerning, and creates the font dictionaries documents refer to, behind a font abstraction designed for embedded fonts as well; reads, subsets, and writes the font programs of embedded TrueType and OpenType fonts and their ToUnicode maps at the byte level, without shaping, font discovery, or rasterization. */
+        doc /* Provides the 14 standard fonts with Adobe's Core14 metrics, encodes text into font codes with WinAnsiEncoding and the built-in Symbol and ZapfDingbats encodings, measures text with or without kerning, and creates the font dictionaries documents refer to; loads embedded TrueType and OpenType fonts behind the same font abstraction, honoring their embedding permissions, encodes their text as glyph IDs through their character maps, and embeds them as composite fonts whose subset or whole font program, widths, and ToUnicode map are completed when the document is saved, without shaping, font discovery, or rasterization. */
 
         metadata info : SoftwareInfo {
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Fonts/FontsSubsystemTests.cs");
@@ -27,5 +28,6 @@ package PdfKitCore_FontsSubsystem {
         part cmapTable : CmapTable;
         part trueTypeSubsetter : TrueTypeSubsetter;
         part toUnicodeCMapWriter : ToUnicodeCMapWriter;
+        part pdfEmbeddedFont : PdfEmbeddedFont;
     }
 }

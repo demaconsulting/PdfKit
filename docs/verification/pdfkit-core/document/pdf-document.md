@@ -31,6 +31,8 @@ environment.
 - Saves to a stream, a file, and an array give the same bytes; invalid arguments are refused before anything is
   written; incremental saves keep the original prefix and write only changed objects, or nothing new when nothing
   changed; the documented refusals throw the documented exceptions.
+- Saves and imports complete the embedded fonts: placeholders become subsets, later saves rewrite the same objects
+  with larger subsets, and a refused incremental save leaves the placeholders as they were.
 - Version setting writes the header of a created document or the catalog version of an opened one, and refuses
   values that are not PDF versions; information set on a document without it, or holding it directly in the trailer,
   is added to the trailer as an object.
@@ -216,3 +218,19 @@ This scenario is tested by `PdfDocument_ResourceReuse_SameResourcesOnPages_OneOb
 **PdfDocument_ResourceReuse_DisposedDocument_ThrowsObjectDisposedException** (error path): after disposal, a builder
 obtained before cannot register a new font, and another cannot finish its content, which stays unfinished. This
 scenario is tested by `PdfDocument_ResourceReuse_DisposedDocument_ThrowsObjectDisposedException`.
+
+**PdfDocument_Save_EmbeddedFont_CompletesFontObjects**: the font program of an embedded font is an empty placeholder
+before a full save, and the subset of the glyphs shown in the document and in the saved file afterwards. This scenario
+is tested by `PdfDocument_Save_EmbeddedFont_CompletesFontObjects`.
+
+**PdfDocument_Save_MoreTextAfterSave_SameObjectsLargerSubset**: two incremental saves of an opened file, with more text
+drawn between them, write the font program under the same object number, the second as a larger subset under a new
+name. This scenario is tested by `PdfDocument_Save_MoreTextAfterSave_SameObjectsLargerSubset`.
+
+**PdfDocument_Save_IncrementalRefused_FontsNotCompleted** (error path): a refused incremental save of a created
+document leaves the font program placeholder empty. This scenario is tested by
+`PdfDocument_Save_IncrementalRefused_FontsNotCompleted`.
+
+**PdfDocument_ImportPages_SourceWithEmbeddedFont_CopiesCompletedFont**: importing a page of a document that was never
+saved copies the completed subset of its embedded font. This scenario is tested by
+`PdfDocument_ImportPages_SourceWithEmbeddedFont_CopiesCompletedFont`.

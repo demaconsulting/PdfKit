@@ -60,6 +60,7 @@ input-files:
   - docs/verification/pdfkit-core/fonts/cmap-table.md
   - docs/verification/pdfkit-core/fonts/true-type-subsetter.md
   - docs/verification/pdfkit-core/fonts/to-unicode-cmap-writer.md
+  - docs/verification/pdfkit-core/fonts/pdf-embedded-font.md
   - docs/verification/pdfkit-core/images.md
   - docs/verification/pdfkit-core/images/pdf-image.md
   - docs/verification/pdfkit-core/images/jpeg-reader.md

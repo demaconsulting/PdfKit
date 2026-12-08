@@ -100,6 +100,31 @@ public class ContentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that text shown with an embedded font on two targets of one document is recorded in the one font
+    ///     resource they share, and that completing the document's fonts writes text for the glyphs of both.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_FontCompletion_EmbeddedFontOnTwoTargets_CompletesSharedFont()
+    {
+        // Arrange: two targets sharing one document cache, and an embedded font
+        var first = new RecordingContentTarget();
+        var second = new RecordingContentTarget(first.ResourceCache);
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+
+        // Act: show A on one target and V on the other, then complete the document's fonts
+        new PdfContentBuilder(first).BeginText().SetFont(font, 10).ShowText("A").EndText().Finish();
+        new PdfContentBuilder(second).BeginText().SetFont(font, 10).ShowText("V").EndText().Finish();
+        first.ResourceCache.CompleteFonts((id, value) => first.Objects.Objects[id.Number - 1] = value);
+
+        // Assert: one font for both targets, whose ToUnicode map has the glyphs shown on each
+        Assert.Equal(first.Category("Font")["F1"], second.Category("Font")["F1"]);
+        var type0 = Assert.IsType<PdfDictionary>(first.Objects.Objects[0]);
+        var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(first.Objects.GetStream(type0["ToUnicode"])));
+        Assert.Equal(new Dictionary<int, string> { [SyntheticFontBuilder.AGlyph] = "A", [SyntheticFontBuilder.VGlyph] = "V" }, map);
+        Assert.Equal("(\0\u0001) Tj", first.Text.Split('\n').Single(line => line.EndsWith("Tj", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
     ///     Proves that a target whose resources already use a name gets the next free name.
     /// </summary>
     [Fact]

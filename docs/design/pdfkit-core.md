@@ -8,10 +8,11 @@ This document provides the system-level design for PdfKitCore, the `DemaConsulti
 
 PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and digitally
 signing PDF files. Today it reads PDF documents at the structure level, creates and edits documents through the object
-model, edits, reorders, and merges pages, and saves documents in full or as incremental updates; TrueType font
-embedding, text extraction, tagged PDF and layout, and signing are planned. It also provides the 14 standard fonts with
-their Adobe metrics for encoding and measuring text, creates images from JPEG, PNG, and pixel data, and builds the
-content of pages and form XObjects with a checked content builder. The system consists of nine subsystems and one unit:
+model, edits, reorders, and merges pages, and saves documents in full or as incremental updates; text extraction,
+tagged PDF and layout, and signing are planned. It also provides the 14 standard fonts with their Adobe metrics and
+embeds TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text, creates images from
+JPEG, PNG, and pixel data, and builds the content of pages and form XObjects with a checked content builder. The system
+consists of nine subsystems and one unit:
 
 - **Document Subsystem**: Opens or creates a document and presents its version, trailer, catalog, objects, revisions,
   pages, and document information; its internal object store loads, decrypts, and caches objects and repairs damaged
@@ -27,9 +28,11 @@ content of pages and form XObjects with a checked content builder. The system co
   streams
 - **Writing Subsystem**: Writes the object model as PDF syntax and performs the two save operations: a full save with
   dense renumbering and an incremental update appended to the original bytes
-- **Fonts Subsystem**: Provides the 14 standard fonts with Adobe's metrics, encodes text with WinAnsiEncoding and the
-  built-in Symbol and ZapfDingbats encodings, measures text with or without kerning, and creates the font dictionaries
-  documents refer to
+- **Fonts Subsystem**: Provides the 14 standard fonts with Adobe's metrics and loads TrueType and OpenType fonts for
+  embedding, honoring their embedding permissions; encodes text with WinAnsiEncoding, the built-in Symbol and
+  ZapfDingbats encodings, or an embedded font's character map, measures text with or without kerning, and creates the
+  font dictionaries documents refer to, completing an embedded font's subset, widths, and ToUnicode map when the
+  document is saved
 - **Images Subsystem**: Creates images from JPEG data (embedded unchanged), gray, RGB, and palette PNG data that is
   not interlaced (its compressed image data embedded unchanged), and raw pixel buffers with optional separate alpha,
   maps their transparency to color key masks and soft masks, and adds the image XObjects documents refer to. It embeds
@@ -37,8 +40,9 @@ content of pages and form XObjects with a checked content builder. The system co
   passed as raw pixels
 - **Content Subsystem**: Builds the content streams of pages and form XObjects with checked graphics state, color,
   path, text, image, form, transparency, and marked-content operators, names their resources uniquely per page or form,
-  and adds each font, image, and graphics state to a document once
-- **PdfException Unit**: The exception types that report malformed input, wrong passwords, and unsupported features
+  and adds each font, image, and graphics state to a document once, completing the document's fonts on request
+- **PdfException Unit**: The exception types that report malformed input, wrong passwords, unsupported features, and
+  fonts whose license forbids embedding
 
 The subsystems collaborate in layers. Applications call the `Document` subsystem. Its `ObjectStore` drives the `Parsing`
 subsystem to locate and parse objects and the `Security` subsystem to decrypt them; streams are decoded and encoded by
@@ -52,8 +56,11 @@ to build image XObjects and on `Filters` only to compress pixel samples; PNG ima
 readers reverse its row filters themselves. The
 `Content` subsystem sits between the `Document` subsystem and these two: `PdfPage.BeginContent` and
 `PdfDocument.CreateFormXObject` hand applications content builders, which encode text with the `Fonts` subsystem, add
-fonts and images through their per-document hooks, and write operands with the serializer of the `Writing` subsystem;
-the `Content` subsystem never depends on `Document`, which it reaches only through an internal content target interface
+fonts and images through their per-document hooks, and write operands with the serializer of the `Writing` subsystem.
+Before every save, and before its pages are imported elsewhere, the `Document` subsystem asks the `Content`
+subsystem's per-document cache to complete the document's fonts, so that embedded fonts write their font programs
+for the glyphs shown so far.
+The `Content` subsystem never depends on `Document`, which it reaches only through an internal content target interface
 (and the `PdfRectangle` type). Every subsystem produces and consumes `Objects` types and reports failures with
 `PdfException` types.
 
@@ -86,14 +93,14 @@ flowchart TD
 
 Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`, `PdfDocumentInfo`, `PdfDate`,
 `PdfRevision`, the save types `PdfSaveOptions`, `PdfSaveMode`, `PdfCrossReferenceFormat`, `PdfSaveResult`, and
-`PdfByteRange`, the font types `PdfFont`, `PdfStandardFont`, `PdfStandardFontName`, `PdfFontMetrics`, and
-`PdfUnmappableCharacterHandling`, the image types `PdfImage`, `PdfPixelFormat`, and `PdfImageColorSpace`, the content
-types `PdfContentBuilder`, `PdfMatrix`, `PdfColor`, `PdfColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`,
-`PdfTextRenderingMode`, `PdfTextItem`, `PdfContentPlacement`, `PdfExtGState`, `PdfBlendMode`, `PdfFormXObject`, and
-`PdfTransparencyGroup`, and the exceptions) are in the root namespace `DemaConsulting.PdfKit`; the object model is in
-`DemaConsulting.PdfKit.Objects`; the Parsing, Filters, Security, Writing, Fonts, Images, and Content internals are in
-`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, and `.Content`, so they can
-change without breaking consumers.
+`PdfByteRange`, the font types `PdfFont`, `PdfStandardFont`, `PdfStandardFontName`, `PdfEmbeddedFont`,
+`PdfFontOutlineFormat`, `PdfFontMetrics`, and `PdfUnmappableCharacterHandling`, the image types `PdfImage`,
+`PdfPixelFormat`, and `PdfImageColorSpace`, the content types `PdfContentBuilder`, `PdfMatrix`, `PdfColor`,
+`PdfColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`, `PdfTextItem`,
+`PdfContentPlacement`, `PdfExtGState`, `PdfBlendMode`, `PdfFormXObject`, and `PdfTransparencyGroup`, and the exceptions)
+are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
+Filters, Security, Writing, Fonts, Images, and Content internals are in `DemaConsulting.PdfKit.Parsing`, `.Filters`,
+`.Security`, `.Writing`, `.Fonts`, `.Images`, and `.Content`, so they can change without breaking consumers.
 
 ## External Interfaces
 
@@ -118,7 +125,9 @@ The system exposes the following public API to external consumers:
 - **Object model**: `PdfObject` and its derived types, `PdfObjectId`, `IPdfObjectResolver`, `PdfStream.Decode`,
   `PdfStream.Create`, `PdfString.FromText`, and `PdfStreamDecodeResult`
 - **Fonts**: `PdfFont` (`BaseFontName`, `Metrics`, `CanEncode`, `Encode`, `MeasureWidth`, `GetLineHeight`),
-  `PdfStandardFont` (the 14 font properties, `Get`, and `Name`), `PdfStandardFontName`, `PdfFontMetrics`, and
+  `PdfStandardFont` (the 14 font properties, `Get`, and `Name`), `PdfStandardFontName`, `PdfEmbeddedFont` (`Load` from
+  bytes, a span, a stream, or a path with a face index, `GetFaceCount`, `OutlineFormat`, `GlyphCount`, `UnitsPerEm`,
+  `Weight`, `IsSubsettable`, `TryGetGlyphId`, `GetAdvanceWidth`), `PdfFontOutlineFormat`, `PdfFontMetrics`, and
   `PdfUnmappableCharacterHandling`
 - **Images**: `PdfImage` (`FromJpeg`, `FromPng`, `FromPixels` with or without a separate alpha buffer, `Width`,
   `Height`, `BitsPerComponent`, `ColorSpace`, `HasAlpha`, `HasColorKeyMask`), `PdfPixelFormat`, and
@@ -139,6 +148,7 @@ The system exposes the following public API to external consumers:
 | `PdfDocument.Save`, `ToArray` | Outbound | PDF file bytes; `PdfSaveResult` | Writable stream; left open |
 | `PdfPage.GetContentData()` | Outbound | Decoded content bytes | Document not disposed |
 | `PdfFont.Encode`, `MeasureWidth` | Outbound | Font codes; widths in points | Thread-safe; font data loaded once |
+| `PdfEmbeddedFont.Load` | Inbound | TrueType or OpenType font or collection bytes, stream, or file | Copied; checked |
 | `PdfImage.FromJpeg`, `FromPng` | Inbound | JPEG or PNG bytes from an array, span, or stream | Checked on creation |
 | `PdfImage.FromPixels` | Inbound | Gray, RGB, or RGBA pixels; optional alpha buffer | Lengths must match size |
 | `PdfContentBuilder` methods | Inbound | Drawing calls with fonts, images, forms | Checked per call; not thread-safe |
@@ -216,11 +226,13 @@ segregated items.
 
 **Font path:**
 
-1. **Input**: a standard font and a text, with a font size for measurement
-2. **Load**: on the font's first use, its embedded AFM file is parsed and its encoding, widths, and kerning tables are
-   built
-3. **Output**: the font codes of the text, its width or the line height in points, or the font dictionary added to a
-   document
+1. **Input**: a standard font, or a TrueType or OpenType font loaded by the application, and a text, with a font size
+   for measurement
+2. **Load**: a standard font's embedded AFM file is parsed on its first use and its encoding, widths, and kerning
+   tables are built; an embedded font is validated completely and licensed by its embedding permissions when loaded
+3. **Output**: the font codes of the text (one byte per character, or two-byte glyph IDs for embedded fonts), its
+   width or the line height in points, or the font objects added to a document; an embedded font's subset, widths,
+   and ToUnicode map are completed when the document is saved
 
 **Image path:**
 

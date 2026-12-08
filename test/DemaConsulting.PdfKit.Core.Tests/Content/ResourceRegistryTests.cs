@@ -1,5 +1,6 @@
 using DemaConsulting.PdfKit.Content;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Fonts;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Core.Tests.Content;
@@ -195,5 +196,82 @@ public class ResourceRegistryTests
         fail = false;
         cache.GetFont(PdfStandardFont.Courier);
         Assert.Single(objects.Objects);
+    }
+
+    /// <summary>
+    ///     Proves that completing the fonts completes each cached font resource once, in the order the fonts were
+    ///     first used, passing the replacement callback through, and that fonts embedding nothing are unaffected.
+    /// </summary>
+    [Fact]
+    public void DocumentResourceCache_CompleteFonts_CachedFonts_EachCompletedOnceInOrder()
+    {
+        // Arrange: a cache with two completing fonts, one used twice, and a standard font
+        var objects = new TestImageCollector();
+        var cache = new DocumentResourceCache(objects.Add, new TestObjectResolver());
+        var log = new List<string>();
+        var second = new CompletingFont("Second", log);
+        var first = new CompletingFont("First", log);
+        cache.GetFont(second);
+        cache.GetFont(PdfStandardFont.Helvetica);
+        cache.GetFont(first);
+        cache.GetFont(second);
+
+        // Act: complete the fonts, replacing objects in the collector
+        cache.CompleteFonts((id, value) => objects.Objects[id.Number - 1] = value);
+
+        // Assert: each completing font once, in first-use order, with its replacement written
+        Assert.Equal(["Second", "First"], log);
+        Assert.Equal(new PdfName("Second"), objects.Objects[0]);
+        Assert.IsType<PdfDictionary>(objects.Objects[1]);
+        Assert.Equal(new PdfName("First"), objects.Objects[2]);
+        Assert.Throws<ArgumentNullException>(() => cache.CompleteFonts(null!));
+    }
+
+    /// <summary>
+    ///     A font whose resource logs its completion and replaces its object with its name.
+    /// </summary>
+    /// <param name="name">The font name.</param>
+    /// <param name="log">The log of completed font names.</param>
+    private sealed class CompletingFont(string name, List<string> log) : PdfFont
+    {
+        /// <inheritdoc/>
+        public override string BaseFontName => name;
+
+        /// <inheritdoc/>
+        public override PdfFontMetrics Metrics => throw new NotSupportedException();
+
+        /// <inheritdoc/>
+        internal override PdfGlyph SubstituteGlyph => default;
+
+        /// <inheritdoc/>
+        internal override bool TryMapCodePoint(int codePoint, out PdfGlyph glyph)
+        {
+            glyph = default;
+            return false;
+        }
+
+        /// <inheritdoc/>
+        internal override double GetKerning(PdfGlyph left, PdfGlyph right) => 0;
+
+        /// <inheritdoc/>
+        internal override PdfFontResource CreateResource(Func<PdfObject, PdfReference> addObject) =>
+            new CompletingResource(addObject(PdfNull.Instance), name, log);
+    }
+
+    /// <summary>
+    ///     A font resource that logs its completion and replaces its font object with the font name.
+    /// </summary>
+    /// <param name="reference">The reference to the font object.</param>
+    /// <param name="name">The font name.</param>
+    /// <param name="log">The log of completed font names.</param>
+    private sealed class CompletingResource(PdfReference reference, string name, List<string> log)
+        : PdfFontResource(reference)
+    {
+        /// <inheritdoc/>
+        public override void Complete(Action<PdfObjectId, PdfObject> setObject)
+        {
+            log.Add(name);
+            setObject(Reference.Id, new PdfName(name));
+        }
     }
 }

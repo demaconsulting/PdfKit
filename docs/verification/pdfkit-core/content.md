@@ -22,6 +22,7 @@ N/A - standard test environment; all inputs are created in memory.
 - Text in Times-Roman, Symbol, and ZapfDingbats is encoded with each font, kerned with the font's values, and each
   font registered under its own name.
 - A font, an image, and a graphics state used by two targets of one document are one object each, named in both.
+- An embedded font shown on two targets of one document is one resource whose completion covers the glyphs of both.
 - Existing resource names are not overwritten.
 - A form with a transparency group is built with the builder, saved once, and named by two targets.
 - Opacity and blend mode are written as `gs` with the parameter dictionary.
@@ -64,3 +65,8 @@ inside a text object are written as the exact `BMC`, `BDC`, and `EMC` sequences.
 without a font, a non-finite offset, and finishing are refused with nothing stored; after `ET` the content finishes
 once and later calls are refused. This scenario is tested by
 `ContentSubsystem_Validation_MisuseAndIncompleteContent_Refused`.
+
+**ContentSubsystem_FontCompletion_EmbeddedFontOnTwoTargets_CompletesSharedFont**: the synthetic embedded font shows A
+on one target and V on another target of one document; both name the same font, the two-byte code of A is written with
+`Tj`, and completing the document's fonts writes a ToUnicode map with both glyphs. This scenario is tested by
+`ContentSubsystem_FontCompletion_EmbeddedFontOnTwoTargets_CompletesSharedFont`.

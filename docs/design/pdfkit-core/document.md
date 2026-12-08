@@ -202,6 +202,12 @@ Pages are edited as follows:
    then appends `Q` followed by the new content, so the new content starts from the default graphics state. The new
    content is itself wrapped in `q` and `Q`, so a later append in the same session adds only its own wrapped part and
    the nesting stays at one level (see *PdfPage*). `CreateFormXObject` returns a `PdfFormXObject` bound to the cache.
+7. **Font completion.** Embedded fonts reserve their objects when first used but write their font programs, widths,
+   and ToUnicode maps only when the glyphs shown are known. `PdfDocument` therefore calls
+   `DocumentResourceCache.CompleteFonts` with `ChangeTracker.Set` before every full save, before every incremental save
+   that passes its checks (before the changes are collected), and on the source document before pages are imported
+   from it. The completed streams replace the reserved objects under the same identities, so repeated saves keep the
+   object numbers and an incremental update writes the completed objects with the other changes.
 
 Robustness limits: the page tree is walked to a depth of 64 below the root and each node is visited once; reference
 chains, `/Prev` chains, and `/Extends` chains are followed with visited sets; object loads nest at most 32 deep, every

@@ -80,6 +80,7 @@ words:
   - glyf
   - glyphlist
   - GPOS
+  - GSUB
   - gstate
   - hhea
   - hmtx
@@ -118,6 +119,7 @@ words:
   - stringprep
   - subdictionaries
   - subdictionary
+  - subsettable
   - subsetter
   - subsetting
   - subtable

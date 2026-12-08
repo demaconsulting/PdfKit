@@ -220,6 +220,22 @@ sections:
                 tests:
                   - PdfDocument_Save_Refusals_ThrowDocumentedExceptions
 
+              - id: PdfKitCore-PdfDocument-CompleteFonts
+                title: >-
+                  The PdfDocument unit shall complete the objects of the embedded fonts the document uses before every
+                  full save, before every incremental save that passes its checks, and, for the source document,
+                  before pages are imported from it, so that the written or copied objects hold the font programs,
+                  widths, and ToUnicode maps of every glyph shown so far under unchanged object numbers.
+                justification: |
+                  Embedded fonts can only be written once the glyphs a document shows are known; completing them at
+                  every point where the document's objects leave it keeps saved files and merged documents complete,
+                  while a refused save must leave the document as it was.
+                tests:
+                  - PdfDocument_Save_EmbeddedFont_CompletesFontObjects
+                  - PdfDocument_Save_MoreTextAfterSave_SameObjectsLargerSubset
+                  - PdfDocument_Save_IncrementalRefused_FontsNotCompleted
+                  - PdfDocument_ImportPages_SourceWithEmbeddedFont_CopiesCompletedFont
+
               - id: PdfKitCore-PdfDocument-SetVersion
                 title: >-
                   The PdfDocument unit shall accept versions 1.0 to 1.7 and 2.0, setting the header version of a

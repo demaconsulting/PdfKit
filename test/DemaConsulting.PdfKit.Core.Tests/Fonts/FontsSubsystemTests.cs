@@ -387,4 +387,89 @@ public class FontsSubsystemTests
         Assert.Throws<PdfUnsupportedFeatureException>(() => SfntReader.ReadFace(cidKeyed, 0));
         Assert.Throws<PdfFormatException>(() => GlyfTable.Read(SfntReader.ReadFace(cyclic, 0)));
     }
+
+    /// <summary>
+    ///     Proves that an embedded font adds a Type0 composite font with its descendant, descriptor, font program,
+    ///     and ToUnicode map to a document, and completes them with a subset, widths, and text for the glyphs shown.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_CompositeFontDictionary_OpenSans_AddsAndCompletesType0Font()
+    {
+        // Arrange: Open Sans and a collector standing in for a document
+        PdfFont font = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        var objects = new TestImageCollector();
+
+        // Act: add the font, record the glyphs of a text, and complete the font
+        var resource = font.CreateResource(objects.Add);
+        resource.RecordUse(font.MapText("H\u00E9", PdfUnmappableCharacterHandling.Substitute));
+        resource.Complete((id, value) => objects.Objects[id.Number - 1] = value);
+
+        // Assert: five objects linked as a Type0 font over a CIDFontType2 with an identity CID-to-GID map
+        Assert.Equal(5, objects.Objects.Count);
+        var type0 = Assert.IsType<PdfDictionary>(objects.Objects[resource.Reference.Id.Number - 1]);
+        Assert.Equal((new PdfName("Type0"), new PdfName("Identity-H")), (type0["Subtype"], type0["Encoding"]));
+        var cidFont = Assert.IsType<PdfDictionary>(objects.Objects[1]);
+        Assert.Equal((new PdfName("CIDFontType2"), new PdfName("Identity")), (cidFont["Subtype"], cidFont["CIDToGIDMap"]));
+        Assert.Equal(new[] { 0L, 43, 171 }, Assert.IsType<PdfArray>(cidFont["W"]).OfType<PdfInteger>().Select(item => item.Value));
+
+        // Assert: the subset program and the ToUnicode map of H (43) and é (171)
+        var descriptor = Assert.IsType<PdfDictionary>(objects.Objects[2]);
+        var program = SfntTestReader.Parse(TestImageCollector.Inflate(objects.GetStream(descriptor["FontFile2"])));
+        Assert.Equal(172, program.GlyphCount);
+        var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(objects.GetStream(type0["ToUnicode"])));
+        Assert.Equal(new Dictionary<int, string> { [43] = "H", [171] = "\u00E9" }, map);
+    }
+
+    /// <summary>
+    ///     Proves that embedding permissions refuse restricted and bitmap-only fonts with the license exception, and
+    ///     that a font forbidding subsetting is embedded whole.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_EmbeddingPermissions_FsTypeVariants_RefusedOrEmbeddedWhole()
+    {
+        // Act / Assert: restricted and bitmap-only fonts are refused, with their permissions
+        Assert.Equal(0x0002, Assert.Throws<PdfFontLicenseException>(() => PdfEmbeddedFont.Load(SyntheticFontBuilder.Font(fsType: 0x0002).Build())).EmbeddingPermissions);
+        Assert.Equal(0x0200, Assert.Throws<PdfFontLicenseException>(() => PdfEmbeddedFont.Load(SyntheticFontBuilder.Font(fsType: 0x0200).Build())).EmbeddingPermissions);
+
+        // Act: embed a font that forbids subsetting and show one glyph
+        var whole = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font(fsType: 0x0104).Build());
+        var objects = new TestImageCollector();
+        var resource = whole.CreateResource(objects.Add);
+        resource.RecordUse(whole.MapText("A", PdfUnmappableCharacterHandling.Substitute));
+        resource.Complete((id, value) => objects.Objects[id.Number - 1] = value);
+
+        // Assert: the program holds every glyph of the face and the name has no subset tag
+        var program = SfntTestReader.Parse(TestImageCollector.Inflate(Assert.IsType<PdfStream>(objects.Objects[3])));
+        Assert.Equal(9, program.GlyphCount);
+        Assert.Equal(new PdfName("Synthetic-Regular"), Assert.IsType<PdfDictionary>(objects.Objects[0])["BaseFont"]);
+    }
+
+    /// <summary>
+    ///     Proves that text shown with an embedded font is encoded as two-byte glyph IDs that address the same glyphs
+    ///     in the subset, so content written before the subset stays valid.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_GlyphIdentifiers_OpenSans_CodesAddressSubsetGlyphs()
+    {
+        // Arrange: Open Sans and the original font program
+        var data = FontFixtures.OpenSans();
+        var font = PdfEmbeddedFont.Load(data);
+        var original = SfntTestReader.Parse(data);
+
+        // Act: encode Ä and €, then subset the font for them through its resource
+        var codes = font.Encode("\u00C4\u20AC", PdfUnmappableCharacterHandling.Throw);
+        var objects = new TestImageCollector();
+        var resource = font.CreateResource(objects.Add);
+        resource.RecordUse(font.MapText("\u00C4\u20AC", PdfUnmappableCharacterHandling.Throw));
+        resource.Complete((id, value) => objects.Objects[id.Number - 1] = value);
+        var subset = SfntTestReader.Parse(TestImageCollector.Inflate(Assert.IsType<PdfStream>(objects.Objects[3])));
+
+        // Assert: the codes are the glyph IDs 134 and 539, whose outlines the subset holds at the same IDs
+        Assert.Equal([0, 134, 2, 27], codes);
+        foreach (var glyph in new[] { 134, 539 })
+        {
+            Assert.Equal(original.GetGlyph(glyph), subset.GetGlyph(glyph)[..original.GetGlyph(glyph).Length]);
+            Assert.Equal(original.GetAdvanceWidth(glyph), subset.GetAdvanceWidth(glyph));
+        }
+    }
 }

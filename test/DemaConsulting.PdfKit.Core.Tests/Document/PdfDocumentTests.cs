@@ -1087,6 +1087,128 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that a full save completes an embedded font's objects before writing them: the font program
+    ///     placeholder becomes the subset of the glyphs shown.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_EmbeddedFont_CompletesFontObjects()
+    {
+        // Arrange: a created document showing A with the synthetic font
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.A5);
+        page.BeginContent().BeginText().SetFont(PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build()), 12).ShowText("A").EndText().Finish();
+        var fontFile = FontFileReference(document, page);
+        var before = Assert.IsType<PdfStream>(document.GetObject(fontFile.Id));
+
+        // Act: save and reopen
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the placeholder was empty; the document now holds, and the file contains, the subset
+        Assert.Equal(0, before.EncodedData.Length);
+        var completed = SfntTestReader.Parse(Assert.IsType<PdfStream>(document.GetObject(fontFile.Id)).GetDecodedData(document));
+        Assert.True(completed.GetGlyphLengths()[SyntheticFontBuilder.AGlyph] > 0);
+        var written = SfntTestReader.Parse(saved.Resolve<PdfStream>(FontFileReference(saved, saved.Pages[0]))!.GetDecodedData(saved));
+        Assert.Equal(SyntheticFontBuilder.AGlyph + 1, written.GlyphCount);
+    }
+
+    /// <summary>
+    ///     Proves that saving again after more text was drawn rewrites the font's objects under the same object
+    ///     numbers with a larger subset and a new tag, also in successive incremental updates.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_MoreTextAfterSave_SameObjectsLargerSubset()
+    {
+        // Arrange: an opened file with the synthetic font's A drawn on its page
+        using var document = PdfDocument.Open(SimpleFile());
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+        var page = document.Pages[0];
+        page.BeginContent().BeginText().SetFont(font, 12).ShowText("A").EndText().Finish();
+        var incremental = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
+
+        // Act: save incrementally, draw V on the same page, and save incrementally again
+        using var first = PdfDocument.Open(document.ToArray(incremental));
+        document.Pages[0].BeginContent().BeginText().SetFont(font, 12).ShowText("V").EndText().Finish();
+        using var second = PdfDocument.Open(document.ToArray(incremental));
+
+        // Assert: both updates write the font under the same numbers; the second subset adds V and has a new name
+        var firstFile = FontFileReference(first, first.Pages[0]);
+        Assert.Equal(firstFile, FontFileReference(second, second.Pages[0]));
+        var firstProgram = SfntTestReader.Parse(first.Resolve<PdfStream>(firstFile)!.GetDecodedData(first));
+        var secondProgram = SfntTestReader.Parse(second.Resolve<PdfStream>(firstFile)!.GetDecodedData(second));
+        Assert.Equal(SyntheticFontBuilder.AGlyph + 1, firstProgram.GlyphCount);
+        Assert.Equal(SyntheticFontBuilder.VGlyph + 1, secondProgram.GlyphCount);
+        Assert.True(secondProgram.GetGlyphLengths()[SyntheticFontBuilder.VGlyph] > 0);
+        Assert.NotEqual(FontName(first), FontName(second));
+    }
+
+    /// <summary>
+    ///     Proves that a refused incremental save leaves an embedded font's placeholders as they were.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_IncrementalRefused_FontsNotCompleted()
+    {
+        // Arrange: a created document, which cannot be updated incrementally, showing text in an embedded font
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.A5);
+        page.BeginContent().BeginText().SetFont(PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build()), 12).ShowText("A").EndText().Finish();
+
+        // Act: request an incremental save
+        Assert.Throws<InvalidOperationException>(() => document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: the font program is still the empty placeholder
+        Assert.Equal(0, Assert.IsType<PdfStream>(document.GetObject(FontFileReference(document, page).Id)).EncodedData.Length);
+    }
+
+    /// <summary>
+    ///     Proves that importing pages that show text in an embedded font first completes the source's font, so the
+    ///     copies hold the subset rather than the placeholder.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_ImportPages_SourceWithEmbeddedFont_CopiesCompletedFont()
+    {
+        // Arrange: a source page showing A and V in the synthetic font, never saved
+        using var source = PdfDocument.Create();
+        var page = source.AddPage(PdfPageSize.A5);
+        page.BeginContent().BeginText().SetFont(PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build()), 12).ShowText("AV").EndText().Finish();
+        using var target = PdfDocument.Create();
+
+        // Act: import the page and save the target
+        target.ImportPages(source, [0]);
+        using var saved = PdfDocument.Open(target.ToArray());
+
+        // Assert: the copied font program is the completed subset
+        var program = SfntTestReader.Parse(saved.Resolve<PdfStream>(FontFileReference(saved, saved.Pages[0]))!.GetDecodedData(saved));
+        Assert.Equal(SyntheticFontBuilder.VGlyph + 1, program.GlyphCount);
+        Assert.True(program.GetGlyphLengths()[SyntheticFontBuilder.AGlyph] > 0);
+    }
+
+    /// <summary>
+    ///     Follows a page's single Type0 font to the reference of its font program.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="page">The page.</param>
+    /// <returns>The reference to the <c>/FontFile2</c> stream.</returns>
+    private static PdfReference FontFileReference(PdfDocument document, PdfPage page)
+    {
+        var fonts = document.Resolve<PdfDictionary>(page.Resources["Font"])!;
+        var type0 = document.Resolve<PdfDictionary>(Assert.Single(fonts).Value)!;
+        var cidFont = document.Resolve<PdfDictionary>(document.Resolve<PdfArray>(type0["DescendantFonts"])![0])!;
+        var descriptor = document.Resolve<PdfDictionary>(cidFont["FontDescriptor"])!;
+        return Assert.IsType<PdfReference>(descriptor["FontFile2"]);
+    }
+
+    /// <summary>
+    ///     Gets the <c>/BaseFont</c> of the single font of a document's first page.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <returns>The font name.</returns>
+    private static string FontName(PdfDocument document)
+    {
+        var fonts = document.Resolve<PdfDictionary>(document.Pages[0].Resources["Font"])!;
+        return Assert.IsType<PdfName>(document.Resolve<PdfDictionary>(Assert.Single(fonts).Value)!["BaseFont"]).Value;
+    }
+
+    /// <summary>
     ///     Builds a well-formed single-page file.
     /// </summary>
     /// <returns>The file bytes.</returns>

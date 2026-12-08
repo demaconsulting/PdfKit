@@ -10,9 +10,12 @@ namespace DemaConsulting.PdfKit.Core.Tests;
 /// <remarks>
 ///     Each test uses only the public API, the way a consumer does: it opens a whole PDF file and asserts on what
 ///     the document reports. The files are the hand-authored and pypdf fixtures (see <c>Fixtures/README.md</c>)
-///     and files built with the independent <see cref="PdfTestFileBuilder"/>; nothing is mocked.
+///     and files built with the independent <see cref="PdfTestFileBuilder"/>; nothing is mocked. The embedded-font
+///     tests (in <c>PdfKitCoreTests.EmbeddedFonts.cs</c>) use the OFL font fixtures and synthetic fonts, and check
+///     the saved font programs and ToUnicode maps with the independent <see cref="SfntTestReader"/> and
+///     <see cref="ToUnicodeTestParser"/>.
 /// </remarks>
-public class PdfKitCoreTests
+public partial class PdfKitCoreTests
 {
     /// <summary>
     ///     The decrypted content stream of every pypdf-encrypted fixture.

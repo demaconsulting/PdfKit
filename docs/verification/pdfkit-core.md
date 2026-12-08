@@ -30,6 +30,13 @@ are:
 - **Built content**: documents created and drawn with the content builder, saved, and reopened; their decoded content
   streams are compared with the exact operator text, and their resources and font, image, and form dictionaries are
   read back through the object model.
+- **Font fixtures**: the unmodified OFL fonts Open Sans Regular (TrueType outlines) and Source Sans 3 Regular (CFF
+  outlines), a two-face collection assembled from them at run time, and synthetic fonts from the `SyntheticFontBuilder`
+  test helper for kerning, embedding permissions, and malformed data. The embedded-font tests reside in
+  `PdfKitCoreTests.EmbeddedFonts.cs`. Saved font programs are checked with the independent `SfntTestReader` (table and
+  file checksums, glyph count, and glyph lengths) and, for whole fonts, read back with `PdfEmbeddedFont.Load`; saved
+  ToUnicode maps are parsed with the independent `ToUnicodeTestParser`, and the string operands of the content are
+  read with a parser in the test, so the drawn text is reconstructed without the library's code.
 
 Robustness is verified by opening every truncation of three fixtures and requiring that only PDF exceptions occur,
 and by timeouts on the tests whose input could make a careless reader loop.
@@ -530,3 +537,72 @@ same form object, its `/BBox`, `/Matrix`, own font and image resources, and cont
 Asserts that a path operator in a text object, text without a font, `q` in a text object, a non-finite spacing, a null
 font, finishing inside a text object, and `Q` without `q` throw the documented exceptions, and that the page has no
 content before and after saving.
+
+### Embedded Fonts: TrueType, CFF, and a Collection Face
+
+**Test**: `PdfKitCore_EmbeddedFonts_TrueTypeCffAndCollection_LoadNamesAndMetrics`
+
+Loads Open Sans from bytes, Source Sans 3 from a stream, and face 1 of the two-face collection from a file. Asserts the
+PostScript names, outline formats, glyph counts, and units per em of each, the face count 2, Open Sans's typographic
+ascent, descent, cap height, and x-height in glyph space units, and that the collection face has the metrics of the
+standalone Source Sans 3.
+
+### Embedded Font Text: Encoding, Measuring, and Kerning
+
+**Test**: `PdfKitCore_EmbeddedFontText_OpenSans_EncodesMeasuresAndKerns`
+
+Encodes "Aé€" with Open Sans into the glyph IDs 36, 171, and 539 and measures it as the sum of the rounded advance
+widths; a CJK character Open Sans lacks becomes `.notdef` or is rejected naming it. With the synthetic font, measures
+kerned "AV", encodes an emoji beyond the Basic Multilingual Plane as one two-byte code, and draws kerned "AVA", saved
+as a `TJ` array of two-byte codes and the negated pair adjustments.
+
+### Font Subsetting: One Font on Two Pages
+
+**Test**: `PdfKitCore_FontSubsetting_TwoPagesOneFont_SharedSubsetValidAndReopened`
+
+Shows Open Sans text on two pages, saves, and reopens. Asserts that both pages refer to one Type0 font with Identity-H
+encoding and a `TAG+OpenSans-Regular` name, a CIDFontType2 descendant with an identity CID-to-GID map, `/W` entries for
+exactly `.notdef` and the glyphs shown with the font's widths, and a `/FontFile2` with a matching `/Length1` that is a
+valid font program (checksums, alignment) of 135 glyphs whose only non-empty glyphs are the glyphs shown and Ä's
+dieresis component.
+
+### Font Subsetting: Font Added in an Incremental Update
+
+**Test**: `PdfKitCore_FontSubsetting_IncrementalUpdate_FontAddedAsSubset`
+
+Appends Open Sans text to the page of an existing file and saves incrementally. Asserts the unchanged original bytes,
+one more revision, a tagged subset name, a valid font program of 540 glyphs holding the euro sign, `/W` entries for the
+glyphs shown, and that the result opens without repair.
+
+### Font Subsetting: CFF and No-Subsetting Fonts Embedded Whole
+
+**Test**: `PdfKitCore_FontSubsetting_CffAndNoSubsetFlag_EmbeddedWhole`
+
+Shows text with Source Sans 3, with its face of the collection, and with a synthetic font whose embedding permissions
+forbid subsetting. Asserts CIDFontType0 descendants whose `/FontFile3` of subtype OpenType holds the original `CFF `
+table and reads back as the 2478-glyph font, Type0 names ending in `-Identity-H` without a tag, and a whole untagged
+CIDFontType2 program of 9 glyphs that reads back and encodes as the original.
+
+### Extractable Text: ToUnicode Maps Back to the Text
+
+**Test**: `PdfKitCore_ExtractableText_StringsAndGlyphRuns_ToUnicodeMapsBack`
+
+Shows German text with the euro sign and parentheses in Open Sans and kerned text with an emoji in the synthetic font,
+then saves and reopens. Decodes the two-byte codes of every string operand through the saved ToUnicode map of the
+page's font and asserts that each page's text comes back unchanged.
+
+### Font Licensing: Restricted and Bitmap-Only Fonts Refused
+
+**Test**: `PdfKitCore_FontLicensing_RestrictedOrBitmapOnly_ThrowsLicenseException`
+
+Asserts that fonts marked for Restricted License embedding and for Bitmap embedding only throw
+`PdfFontLicenseException`, a `PdfException`, reporting their permissions, and that restricted fonts that also permit
+Preview and Print or Editable embedding load.
+
+### Invalid Fonts: Malformed or Unsupported
+
+**Test**: `PdfKitCore_InvalidFonts_MalformedOrUnsupported_ThrowDocumentedExceptions`
+
+Asserts that a truncated Open Sans, data that is not a font, and a composite glyph chain nested deeper than the limit
+throw `PdfFormatException`, and that CFF2 data, a CID-keyed CFF font, and a WOFF2 font throw
+`PdfUnsupportedFeatureException`.

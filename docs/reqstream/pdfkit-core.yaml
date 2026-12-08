@@ -705,6 +705,7 @@ sections:
         children:
           - PdfKitCore-Fonts-CharacterMap
           - PdfKitCore-Fonts-EmbeddedKerning
+          - PdfKitCore-Fonts-GlyphIdentifiers
         tests:
           - PdfKitCore_EmbeddedFontText_OpenSans_EncodesMeasuresAndKerns
 
@@ -721,6 +722,10 @@ sections:
         children:
           - PdfKitCore-Fonts-Subsetting
           - PdfKitCore-Fonts-WholeEmbedding
+          - PdfKitCore-Fonts-CompositeFontDictionary
+          - PdfKitCore-Fonts-EmbeddingPermissions
+          - PdfKitCore-Content-FontCompletion
+          - PdfKitCore-Document-CompleteFontsOnSave
         tests:
           - PdfKitCore_FontSubsetting_TwoPagesOneFont_SharedSubsetValidAndReopened
           - PdfKitCore_FontSubsetting_IncrementalUpdate_FontAddedAsSubset
@@ -738,6 +743,21 @@ sections:
           - PdfKitCore-Fonts-ToUnicode
         tests:
           - PdfKitCore_ExtractableText_StringsAndGlyphRuns_ToUnicodeMapsBack
+
+      - id: PdfKitCore-FontLicensing
+        title: >-
+          The library shall refuse to load fonts whose embedding permissions forbid embedding (a restricted license
+          without preview-and-print or editable embedding, or bitmap embedding only) with PdfFontLicenseException
+          reporting the permissions.
+        tags: [system]
+        justification: |
+          Font licenses state in the font whether it may be embedded; a document must not carry a font against its
+          license, and a distinct exception lets callers fall back to another font before any document is changed.
+        children:
+          - PdfKitCore-Fonts-EmbeddingPermissions
+          - PdfKitCore-PdfException-FontLicense
+        tests:
+          - PdfKitCore_FontLicensing_RestrictedOrBitmapOnly_ThrowsLicenseException
 
       - id: PdfKitCore-InvalidFonts
         title: >-

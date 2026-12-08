@@ -93,6 +93,11 @@ public sealed partial class PdfContentBuilder
     /// <summary>
     ///     Sets the extra space added after every space character (byte 32) (<c>Tw</c>).
     /// </summary>
+    /// <remarks>
+    ///     ISO 32000-2 §9.3.3 applies word spacing only to the single-byte code 32, so it has no effect on text in an
+    ///     embedded font (<see cref="PdfEmbeddedFont"/>), whose codes are two bytes long; space such text with
+    ///     <see cref="ShowText(PdfTextItem[])"/> adjustments or character spacing instead.
+    /// </remarks>
     /// <param name="spacing">The word spacing in unscaled text space units; must be finite.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not finite.</exception>

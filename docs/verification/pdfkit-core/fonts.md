@@ -8,11 +8,11 @@ callback, with the real units and the real embedded data; nothing is mocked. The
 dependency used to inspect the font dictionaries, and a list standing in for a document collects the added objects and
 assigns references.
 
-The embedded-font tests drive the font program units together (reading a face, mapping text through its
-character map, subsetting or extracting it, and writing a ToUnicode map) on the real OFL font fixtures Open Sans
-Regular (TrueType outlines) and Source Sans 3 Regular (CFF outlines) and on a two-face collection assembled from them
-at run time. The font programs written are checked with the independent `SfntTestReader` and the ToUnicode maps with the
-independent `ToUnicodeTestParser` test support classes, which share no code with the library; the expected font
+The embedded-font tests drive `PdfEmbeddedFont` and the font program units together (reading a face, mapping text
+through its character map, subsetting or extracting it, and writing a ToUnicode map) on the real OFL font fixtures Open
+Sans Regular (TrueType outlines) and Source Sans 3 Regular (CFF outlines) and on a two-face collection assembled from
+them at run time. The font programs written are checked with the independent `SfntTestReader` and the ToUnicode maps
+with the independent `ToUnicodeTestParser` test support classes, which share no code with the library; the expected font
 values were read from the fixtures with fontTools.
 
 The expected values are taken from the Adobe AFM files themselves (widths, kerning pairs, and global values quoted in
@@ -41,6 +41,10 @@ embedded in the test assembly.
   valid standalone programs.
 - ToUnicode maps map glyphs back to their text; damaged and unsupported fonts are rejected with the documented
   exceptions.
+- An embedded font adds a Type0 font over a CIDFontType2 and completes its subset, widths, and ToUnicode map for the
+  glyphs shown; its codes are glyph IDs that address the same glyphs and advances in the subset.
+- Restricted and bitmap-only fonts are refused with `PdfFontLicenseException`; fonts that forbid subsetting are
+  embedded whole.
 
 ### Test Scenarios
 
@@ -114,3 +118,17 @@ their text through the written ToUnicode map. This scenario is tested by
 **FontsSubsystem_MalformedFonts_DamagedOrUnsupported_Rejected** (error path): a truncated Open Sans and one with a
 damaged `head` magic number are format errors, a CID-keyed CFF font is unsupported, and a self-referencing composite
 glyph is a format error. This scenario is tested by `FontsSubsystem_MalformedFonts_DamagedOrUnsupported_Rejected`.
+
+**FontsSubsystem_CompositeFontDictionary_OpenSans_AddsAndCompletesType0Font**: Open Sans adds five objects for "Hé": a
+Type0 font with Identity-H encoding over a CIDFontType2 with an identity CID-to-GID map, whose `/W` lists `.notdef`, H
+(43), and é (171), a 172-glyph subset program, and a ToUnicode map from 43 and 171 to H and é. This scenario is tested
+by `FontsSubsystem_CompositeFontDictionary_OpenSans_AddsAndCompletesType0Font`.
+
+**FontsSubsystem_EmbeddingPermissions_FsTypeVariants_RefusedOrEmbeddedWhole** (error path): fonts with embedding
+permissions 0x0002 and 0x0200 are refused with `PdfFontLicenseException` reporting them, and a font with 0x0104 is
+embedded whole (9 glyphs) under its untagged name. This scenario is tested by
+`FontsSubsystem_EmbeddingPermissions_FsTypeVariants_RefusedOrEmbeddedWhole`.
+
+**FontsSubsystem_GlyphIdentifiers_OpenSans_CodesAddressSubsetGlyphs**: Ä and € encode to the glyph IDs 134 and 539, and
+the subset holds the original outlines and advances of these glyphs at the same IDs. This scenario is tested by
+`FontsSubsystem_GlyphIdentifiers_OpenSans_CodesAddressSubsetGlyphs`.

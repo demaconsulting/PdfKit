@@ -72,6 +72,7 @@ reviews:
       - "docs/verification/introduction.md"                                 # verification introduction
       - "docs/verification/pdfkit-core.md"                                  # system verification
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.cs"          # system integration tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFonts.cs"  # embedded-font system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
       - "test/DemaConsulting.PdfKit.Core.Tests/Fixtures/README.md"          # PDF fixture provenance
 
@@ -121,6 +122,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/PdfFormatException.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfPasswordException.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfUnsupportedFeatureException.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/PdfFontLicenseException.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfExceptionTests.cs"        # unit tests
 
   # PdfKitCore-Objects Review (one per subsystem)
@@ -934,6 +936,23 @@ reviews:
       - "docs/verification/pdfkit-core/fonts/to-unicode-cmap-writer.md"     # unit verification
       - "src/DemaConsulting.PdfKit.Core/Fonts/ToUnicodeCMapWriter.cs"       # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/ToUnicodeCMapWriterTests.cs"  # unit tests
+
+  # PdfKitCore-Fonts-PdfEmbeddedFont Review (one per unit)
+  - id: PdfKitCore-Fonts-PdfEmbeddedFont
+    title: Review that PdfKitCore Fonts PdfEmbeddedFont Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/pdf-embedded-font.yaml"           # unit requirements
+      - "docs/design/pdfkit-core/fonts/pdf-embedded-font.md"                # unit design
+      - "docs/verification/pdfkit-core/fonts/pdf-embedded-font.md"          # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfEmbeddedFont.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontOutlineFormat.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/EmbeddedFontResource.cs"      # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfEmbeddedFontTests.cs"  # unit tests
 
   # PdfKitCore-Images Review (one per subsystem)
   - id: PdfKitCore-Images

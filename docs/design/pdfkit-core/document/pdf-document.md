@@ -82,8 +82,11 @@ rebuild the page list.
 
 **ImportPages(source, indexes, insertIndex)**: checks the arguments (null, the same document, disposal through the
 source's `Pages`, each source index, and the insertion point) before copying anything; returns an empty list for no
-indexes. It then gets or creates the mapping for the source, calls `ObjectImporter.Import` with the chosen source
-pages, inserts the copies with `PageEditor.InsertAt`, rebuilds the page list, and returns the new pages.
+indexes. It then completes the source's embedded fonts (`CompleteEmbeddedFonts` of the source), so that the copies
+hold font programs rather than placeholders, gets or creates the mapping for the source, calls `ObjectImporter.Import`
+with the chosen source pages, inserts the copies with `PageEditor.InsertAt`, rebuilds the page list, and returns the
+new pages. Text the source shows with an embedded font after its pages were imported does not reach the copies already
+made of that font, because later imports reuse those copies.
 **ImportPages(source, indexes)** inserts at the end and **AppendDocument(source)** imports every source page in order.
 
 **CreateFormXObject(boundingBox, matrix, group)**: checks disposal and returns a new `PdfFormXObject` bound to the
@@ -115,10 +118,12 @@ tracker has no number left below `int.MaxValue`.
 **Save(Stream, options)**: checks the stream (not null, writable, and at position 0 when seekable) and the options
 (`PdfSaveOptions.Validate`), then:
 
-- for a full save, calls `DocumentWriter.Write` with `FullSaveInput(this, trailer, version, IsEncrypted)`, so the
-  writer resolves objects through the overlay and the store;
+- for a full save, completes the embedded fonts and calls `DocumentWriter.Write` with `FullSaveInput(this, trailer,
+  version, IsEncrypted)`, so the writer resolves objects through the overlay and the store;
 - for an incremental save, refuses a created document and a repaired document (`InvalidOperationException`) and an
-  encrypted document (`PdfUnsupportedFeatureException`), then calls `IncrementalWriter.Write` with
+  encrypted document (`PdfUnsupportedFeatureException`), then completes the embedded fonts, so a refused save leaves
+  them as they were and the completed objects are among the changes collected next, and calls `IncrementalWriter.Write`
+  with
   `IncrementalSaveInput(store data, newest section offset and kind, store offset base, trailer, previous size,
   tracker.CollectChanges(store.LoadedObjects), this)`, so the writer follows a changed stream's indirect filter
   entries through the overlay and the store. The previous size (`PreviousSize`, a `long`) is the larger of the
@@ -132,7 +137,14 @@ reports, counts from the first byte written; for a stream already holding other 
 stream, and an incremental update cannot shift them because the original bytes keep their own offsets. A
 non-seekable stream is written as it is.
 
-The document in memory is not rebased after saving; its revisions keep describing the opened file.
+**CompleteEmbeddedFonts()** (private): calls `DocumentResourceCache.CompleteFonts` with the tracker's `Set` when the
+resource cache exists. Embedded fonts reserved their objects when first used, so completion fills in the same objects
+on every save: their dictionaries in place and their font program and ToUnicode streams by replacement under the same
+identities. A save after more text was drawn therefore writes a larger subset under the same object numbers, and the
+objects of an incremental update stay consistent.
+
+Apart from the completed font objects, the document in memory is not changed by saving and is not rebased after
+saving; its revisions keep describing the opened file.
 
 **Save(string path, options)** saves to a memory buffer first and then writes the file with `FileMode.Create`, so a
 failed save leaves an existing file untouched and the document's own source file can be overwritten.
@@ -169,11 +181,13 @@ The class is not thread-safe: object loading updates shared caches.
 
 - **ObjectStore** — objects, trailer, catalog, sections, original data, loaded objects, offset base, encryption, and
   repair state.
-- **ChangeTracker** — added and replaced objects, number allocation, and the changes of an incremental save.
+- **ChangeTracker** — added and replaced objects, number allocation, the changes of an incremental save, and the
+  replacement of completed font streams.
 - **PageTree**, **PdfPage**, and **PdfDocumentInfo** — the page list and document information.
 - **PageEditor** and **ObjectImporter** — page operations and page import.
 - **PdfFormXObject**, **ResourceRegistry** (`DocumentResourceCache`), **PdfMatrix**, and **PdfTransparencyGroup**
-  (*Content* subsystem) — form XObjects and the per-document resource cache.
+  (*Content* subsystem) — form XObjects and the per-document resource cache, through which the embedded fonts are
+  completed.
 - **CrossReferenceReader** — `FindHeaderOffset`.
 - **DocumentWriter** and **IncrementalWriter** (*Writing* subsystem) — the two save operations, with their inputs
   `FullSaveInput` and `IncrementalSaveInput`.

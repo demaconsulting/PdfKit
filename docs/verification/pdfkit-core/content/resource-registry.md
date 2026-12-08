@@ -5,7 +5,8 @@
 The `ResourceRegistry` unit is verified with unit tests in `Content/ResourceRegistryTests.cs`. `ResourceRegistry` works
 on in-memory dictionaries with the `TestObjectResolver` double for indirect category dictionaries;
 `DocumentResourceCache` adds its objects through a `TestImageCollector` (or a failing callback) standing in for a
-document. The standard fonts, images, and `PdfExtGState` are documented dependencies used as they are.
+document. The standard fonts, images, and `PdfExtGState` are documented dependencies used as they are; font completion
+is observed through a test double font whose resource logs each completion and replaces its object.
 
 #### Test Environment
 
@@ -19,6 +20,7 @@ N/A - standard test environment.
 - Indirect category dictionaries are edited in place, missing ones created, and damaged ones replaced.
 - The cache adds each font and image instance and each distinct state once; equal-valued images are separate
   instances; a failed add propagates and is not cached.
+- Completing the fonts completes each cached font resource once, in first-use order, through the given callback.
 - Invalid arguments are refused.
 
 #### Test Scenarios
@@ -52,3 +54,8 @@ separate objects, and null arguments are refused. This scenario is tested by
 **DocumentResourceCache_GetFont_AddFails_PropagatesAndRetries** (error path): an `ObjectDisposedException` from the
 callback propagates, and a later call adds the font once. This scenario is tested by
 `DocumentResourceCache_GetFont_AddFails_PropagatesAndRetries`.
+
+**DocumentResourceCache_CompleteFonts_CachedFonts_EachCompletedOnceInOrder**: two completing fonts (one used twice) and
+Helvetica are cached; completing logs the two completing fonts once each in first-use order, their objects are
+replaced through the callback, Helvetica's dictionary is untouched, and a null callback is rejected. This scenario is
+tested by `DocumentResourceCache_CompleteFonts_CachedFonts_EachCompletedOnceInOrder`.

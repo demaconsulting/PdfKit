@@ -3,7 +3,8 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfKitCore Fonts subsystem: the standard 14 fonts with their Adobe font metrics,
-#   text encoding, text measurement, and the font dictionaries that documents refer to
+#   embedded TrueType and OpenType fonts with their subsets and ToUnicode maps, text encoding, text measurement,
+#   and the font dictionaries that documents refer to
 # - Subsystem requirements describe the font behavior as a whole and list the unit requirements that decompose them
 
 sections:
@@ -145,6 +146,8 @@ sections:
               - PdfKitCore-SfntReader-FontFormats
               - PdfKitCore-SfntReader-PostScriptName
               - PdfKitCore-SfntReader-EmbeddingPermissions
+              - PdfKitCore-PdfEmbeddedFont-Load
+              - PdfKitCore-PdfEmbeddedFont-Properties
             tests:
               - FontsSubsystem_EmbeddedFontLoading_OpenSansAndSourceSans3_ReadNamesAndOutlines
 
@@ -156,6 +159,7 @@ sections:
               Many system fonts, such as CJK families, are distributed as collections; one face is selected by index.
             children:
               - PdfKitCore-SfntReader-Collections
+              - PdfKitCore-PdfEmbeddedFont-Collections
             tests:
               - FontsSubsystem_FontCollections_TwoFaceCollection_ReadsEachFace
 
@@ -169,6 +173,8 @@ sections:
               embedded font must state the same values so that readers draw the text where it was measured.
             children:
               - PdfKitCore-SfntReader-Metrics
+              - PdfKitCore-PdfEmbeddedFont-Metrics
+              - PdfKitCore-PdfEmbeddedFont-Widths
             tests:
               - FontsSubsystem_EmbeddedMetrics_OpenSans_ReadsFontMetrics
 
@@ -185,6 +191,7 @@ sections:
               - PdfKitCore-CmapTable-Format12
               - PdfKitCore-CmapTable-SubtablePriority
               - PdfKitCore-CmapTable-Unmapped
+              - PdfKitCore-PdfEmbeddedFont-CharacterMapping
             tests:
               - FontsSubsystem_CharacterMap_OpenSans_MapsTextToGlyphs
 
@@ -197,6 +204,7 @@ sections:
               applies without a shaping engine.
             children:
               - PdfKitCore-SfntReader-Kerning
+              - PdfKitCore-PdfEmbeddedFont-Kerning
             tests:
               - FontsSubsystem_EmbeddedKerning_KernTable_ReportsPairAdjustments
 
@@ -214,6 +222,8 @@ sections:
               - PdfKitCore-TrueTypeSubsetter-Tables
               - PdfKitCore-TrueTypeSubsetter-LocaFormat
               - PdfKitCore-TrueTypeSubsetter-FontProgram
+              - PdfKitCore-PdfEmbeddedFont-Subset
+              - PdfKitCore-PdfEmbeddedFont-Completion
             tests:
               - FontsSubsystem_Subsetting_OpenSans_KeepsUsedGlyphsAndComponents
 
@@ -227,6 +237,7 @@ sections:
             children:
               - PdfKitCore-TrueTypeSubsetter-WholeFace
               - PdfKitCore-TrueTypeSubsetter-FontProgram
+              - PdfKitCore-PdfEmbeddedFont-WholeFont
             tests:
               - FontsSubsystem_WholeEmbedding_CollectionFaces_StandaloneFontPrograms
 
@@ -241,6 +252,8 @@ sections:
               - PdfKitCore-ToUnicodeCMapWriter-CMap
               - PdfKitCore-ToUnicodeCMapWriter-Utf16
               - PdfKitCore-ToUnicodeCMapWriter-InvalidEntries
+              - PdfKitCore-PdfEmbeddedFont-ToUnicode
+              - PdfKitCore-PdfFont-GlyphText
             tests:
               - FontsSubsystem_ToUnicode_GlyphTexts_MapBackToText
 
@@ -258,5 +271,51 @@ sections:
               - PdfKitCore-SfntReader-UnsupportedFormats
               - PdfKitCore-CmapTable-MalformedSubtables
               - PdfKitCore-TrueTypeSubsetter-MalformedGlyphs
+              - PdfKitCore-PdfEmbeddedFont-MalformedFonts
             tests:
               - FontsSubsystem_MalformedFonts_DamagedOrUnsupported_Rejected
+
+          - id: PdfKitCore-Fonts-CompositeFontDictionary
+            title: >-
+              The Fonts subsystem shall add to a document, on request, the composite font of an embedded font: a
+              Type0 font with Identity-H encoding over a CIDFont with its font descriptor, font program, width array,
+              and ToUnicode map, and complete these objects for the glyphs shown, and provide the reference to the
+              Type0 font.
+            justification: |
+              Embedded TrueType and OpenType fonts are shown through composite fonts (ISO 32000-2 §9.7), whose
+              objects depend on the glyphs a document shows and so can only be finished when the document is saved.
+            children:
+              - PdfKitCore-PdfFont-FontResource
+              - PdfKitCore-PdfEmbeddedFont-CompositeFont
+              - PdfKitCore-PdfEmbeddedFont-WidthArray
+              - PdfKitCore-PdfEmbeddedFont-Completion
+            tests:
+              - FontsSubsystem_CompositeFontDictionary_OpenSans_AddsAndCompletesType0Font
+
+          - id: PdfKitCore-Fonts-EmbeddingPermissions
+            title: >-
+              The Fonts subsystem shall refuse to load, with PdfFontLicenseException, fonts whose embedding
+              permissions forbid embedding (Restricted License embedding without Preview and Print or Editable
+              embedding, or Bitmap embedding only), and embed whole the fonts whose permissions forbid subsetting.
+            justification: |
+              Font licenses state in the OS/2 fsType field whether and how a font may be embedded; documents must
+              not embed a font against its license.
+            children:
+              - PdfKitCore-SfntReader-EmbeddingPermissions
+              - PdfKitCore-PdfEmbeddedFont-EmbeddingPermissions
+            tests:
+              - FontsSubsystem_EmbeddingPermissions_FsTypeVariants_RefusedOrEmbeddedWhole
+
+          - id: PdfKitCore-Fonts-GlyphIdentifiers
+            title: >-
+              The Fonts subsystem shall encode text shown with an embedded font as two-byte codes equal to the glyph
+              IDs of the font, which address the same glyphs, with the same advances, in the font program the
+              document embeds.
+            justification: |
+              Page content is written before the subset exists; codes that are the font's own glyph IDs stay valid
+              in a subset that keeps glyph IDs, and let shaped glyph runs be shown with the same font.
+            children:
+              - PdfKitCore-PdfEmbeddedFont-CharacterMapping
+              - PdfKitCore-TrueTypeSubsetter-UsedGlyphs
+            tests:
+              - FontsSubsystem_GlyphIdentifiers_OpenSans_CodesAddressSubsetGlyphs

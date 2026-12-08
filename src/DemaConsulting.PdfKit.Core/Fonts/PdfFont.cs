@@ -9,17 +9,18 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The class is the common abstraction of every font kind the library supports. Today these are the standard
-///         14 fonts (<see cref="PdfStandardFont"/>); the planned TrueType support adds embedded simple and composite
-///         fonts behind the same members, so text layout code written against <see cref="PdfFont"/> works with every
-///         font. Only the library can derive from it.
+///         The class is the common abstraction of every font kind the library supports: the standard 14 fonts
+///         (<see cref="PdfStandardFont"/>), which use one-byte codes, and embedded TrueType and OpenType fonts
+///         (<see cref="PdfEmbeddedFont"/>), which use two-byte glyph codes of a composite font. Text layout code
+///         written against <see cref="PdfFont"/> works with every font. Only the library can derive from it.
 ///     </para>
 ///     <para>
 ///         Text is processed by Unicode scalar value: a surrogate pair is one character, so fonts that cover
-///         characters outside the Basic Multilingual Plane can map them. A character the font cannot encode (an
-///         unpaired surrogate is never encodable) is handled as <see cref="PdfUnmappableCharacterHandling"/>
-///         selects. Widths are reported in points for a given font size and exclude the character spacing, word
-///         spacing, and horizontal scaling a content stream may apply.
+///         characters outside the Basic Multilingual Plane can map them. Each character maps to one glyph through the
+///         font's own character mapping; text is not shaped (no ligatures, contextual forms, or reordering). A
+///         character the font cannot encode (an unpaired surrogate is never encodable) is handled as
+///         <see cref="PdfUnmappableCharacterHandling"/> selects. Widths are reported in points for a given font size
+///         and exclude the character spacing, word spacing, and horizontal scaling a content stream may apply.
 ///     </para>
 ///     <para>
 ///         Every font is immutable after construction and safe for concurrent use; a font instance is not tied to a
@@ -90,7 +91,8 @@ public abstract class PdfFont
     /// </summary>
     /// <remarks>
     ///     Each character is mapped to the font's code for it; codes are written with the font's code length,
-    ///     most significant byte first (one byte per character for the standard fonts). Pure and thread-safe.
+    ///     most significant byte first (one byte per character for the standard fonts, two bytes holding the glyph
+    ///     ID for embedded fonts). Pure and thread-safe.
     /// </remarks>
     /// <param name="text">The text to encode; must not be null.</param>
     /// <param name="handling">What to do with a character the font cannot encode; substitution by default.</param>
