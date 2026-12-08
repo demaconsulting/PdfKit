@@ -157,7 +157,9 @@ are never negative, whichever corners the file wrote.
 ### Page Content and Resources
 
 `GetContentData()` decodes the page's content streams and joins them in order, with a line feed between consecutive
-streams. The result is the page description in the PDF content syntax; turning it into text is planned.
+streams. The result is the page description in the PDF content syntax; turning it into text is planned. The joined
+content is limited to 512 MiB, the same limit as one decoded stream, so a page that names a decompression bomb many
+times is reported as a `PdfFormatException` instead of exhausting memory.
 `GetContentStreams()` returns the streams themselves, and `Resources` is the effective resource dictionary, with the
 fonts, images, and other named resources the content uses:
 

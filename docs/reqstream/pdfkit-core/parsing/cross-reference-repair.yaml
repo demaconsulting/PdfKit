@@ -63,6 +63,17 @@ sections:
                   - CrossReferenceRepair_AddObjectStreams_DirectAndCompressedVersions_LaterWins
                   - CrossReferenceRepair_AddObjectStreams_UnreadableStream_IsSkipped
 
+              - id: PdfKitCore-CrossReferenceRepair-ObjectStreamMemory
+                title: >-
+                  The CrossReferenceRepair unit shall hold at most one decoded object stream at a time while adding
+                  the objects of object streams, opening the streams again one at a time when it must search them for
+                  a catalog.
+                justification: |
+                  A damaged hostile file may contain many object streams that each decode to the per-stream limit;
+                  keeping them all while the table is rebuilt would exhaust memory before the document is open.
+                tests:
+                  - CrossReferenceRepair_AddObjectStreams_CatalogSearch_ReopensStreamsOneAtATime
+
               - id: PdfKitCore-CrossReferenceRepair-Robustness
                 title: >-
                   The CrossReferenceRepair unit shall scan arbitrary bytes to the end without failing, reporting a

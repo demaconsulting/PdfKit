@@ -20,6 +20,9 @@ N/A - standard test environment.
 - Compressed objects are loaded, including through `/Extends`.
 - Wrong offsets fall back to the scan and mark the repair; objects that cannot be parsed are reported.
 - Self-referencing lengths are read by searching for `endstream`; self-containing object streams are reported.
+- A chain of 5000 streams whose lengths refer to the next stream is read completely without exhausting the stack.
+- Failed objects and object streams fail again at once with the first error as the cause.
+- Object streams are cached only within the cache budget, and objects beyond it are still loaded.
 - Missing or misleading cross-reference data is rebuilt, including compressed objects; files without a catalog are
   refused.
 - Encrypted objects are decrypted once, the encryption dictionary stays clear, and a wrong password is refused.
@@ -49,6 +52,20 @@ object, and the store then reports a repair. This scenario is tested by
 
 **ObjectStore_GetObject_DamagedObject_ThrowsPdfFormatException** (error path): an unterminated dictionary at its
 correct offset is reported. This scenario is tested by `ObjectStore_GetObject_DamagedObject_ThrowsPdfFormatException`.
+
+**ObjectStore_GetObject_FailedLoads_FailAgainWithFirstError** (error path): a damaged object requested twice, and two
+objects inside an object stream whose header is invalid, are reported each time; the repeated requests carry the
+first errors as their causes. This scenario is tested by `ObjectStore_GetObject_FailedLoads_FailAgainWithFirstError`.
+
+**ObjectStore_GetObject_IndirectLengthChainBeyondLimit_FallsBackWithoutStackOverflow** (boundary): in a chain of 5000
+streams, each with `/Length` referring to the next stream, the head is loaded on a worker within the timeout and every
+stream reads its own data; the loads beyond the depth limit are refused and those streams are read up to `endstream`.
+This scenario is tested by `ObjectStore_GetObject_IndirectLengthChainBeyondLimit_FallsBackWithoutStackOverflow`.
+
+**ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_LoadsWithoutCaching** (boundary): the objects of two object
+streams load identically with the default budget and with a zero budget; only the default budget keeps decoded
+streams, and a negative budget is refused. This scenario is tested by
+`ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_LoadsWithoutCaching`.
 
 **ObjectStore_GetObject_LengthReferringToStream_FindsEndOfStream** (boundary): a stream whose `/Length` names itself
 is read up to `endstream`. This scenario is tested by `ObjectStore_GetObject_LengthReferringToStream_FindsEndOfStream`.

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
@@ -301,6 +302,35 @@ public class DocumentSubsystemTests
 
         // Assert: the tree has no pages
         Assert.Empty(pages);
+    }
+
+    /// <summary>
+    ///     Proves that a page whose content stream starts a long chain of streams, each with its <c>/Length</c>
+    ///     referring to the next stream, is read without exhausting the stack.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact(Timeout = 30_000)]
+    public async Task DocumentSubsystem_MalformedInput_IndirectLengthChain_ReadsContent()
+    {
+        // Arrange: a page whose content is stream 4, which starts a chain of 5000 streams
+        const int first = 4;
+        const int last = first + 5000 - 1;
+        var builder = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R >>");
+        for (var number = first; number <= last; number++)
+        {
+            builder.Stream(number, string.Empty, Encoding.ASCII.GetBytes("0 0 m"), number == last ? null : string.Create(CultureInfo.InvariantCulture, $"{number + 1} 0 R"));
+        }
+
+        using var document = PdfDocument.Open(builder.ClassicXref("/Root 1 0 R").Build());
+
+        // Act: read the page content on a worker, so a hang fails the test instead of the run
+        var content = await Task.Run(() => document.Pages[0].GetContentData(), TestContext.Current.CancellationToken);
+
+        // Assert: the content of the first stream
+        Assert.Equal("0 0 m", Encoding.ASCII.GetString(content));
     }
 
     /// <summary>

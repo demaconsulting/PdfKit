@@ -70,12 +70,15 @@ sections:
               - id: PdfKitCore-PdfDocument-Version
                 title: >-
                   The PdfDocument unit shall report the version from the file header, tolerating bytes before the
-                  header, and the effective version, which is the catalog's version when that is later.
+                  header, and the effective version, which is the catalog's version when that is later; a catalog
+                  version that cannot be loaded shall be ignored.
                 justification: |
                   ISO 32000-2 §7.7.2 lets an incremental update raise the version through the catalog; applications
-                  use the version to decide which features to expect. Some transports prepend bytes to the file.
+                  use the version to decide which features to expect. Some transports prepend bytes to the file. The
+                  catalog version is optional and advisory, so damage to it must not prevent opening the document.
                 tests:
                   - PdfDocument_Version_HeaderAndCatalog_ReportsLaterVersion
+                  - PdfDocument_Version_DamagedCatalogVersion_UsesHeaderVersion
                   - PdfDocument_Open_JunkBeforeHeader_OpensDocument
 
               - id: PdfKitCore-PdfDocument-InvalidHeader

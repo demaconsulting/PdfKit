@@ -21,7 +21,8 @@ An immutable instance per object stream holds:
 - a map from object number to its first index;
 - the `/Extends` reference.
 
-`Count` is the number of header entries (`/N`).
+`Count` is the number of header entries (`/N`), and `DecodedLength` is the size of the decoded data the reader keeps,
+which the object store counts against its cache budget.
 
 #### Key Methods
 

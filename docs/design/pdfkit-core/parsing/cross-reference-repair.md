@@ -51,6 +51,9 @@ The result is a `CrossReferenceTable` (see *CrossReferenceReader*) with `IsRepai
   later in the file than the stream. A later object stream replaces an earlier one.
 - When the trailer has no `/Root`, or its `/Root` names a missing object, the last catalog among the compressed
   objects becomes the root of a copied trailer.
+- Each decoded stream is released once its entries are registered. The catalog search, needed only without a usable
+  root, opens the streams again one at a time, so repair never holds more than one decoded object stream however many
+  the file has.
 
 The callback keeps the decryption seam in the object store. Opening an object stream may require decrypting it,
 which is only possible once the trailer (with `/Encrypt`) is known.

@@ -21,6 +21,7 @@ N/A - standard test environment.
 - The trailer is built from the newest usable trailer, or from the last catalog.
 - Compressed objects are added from object streams, the later version winning; unreadable streams are skipped, and a
   compressed catalog becomes the root.
+- Object streams are opened one at a time, and again only when a compressed catalog must be searched for.
 - Random noise is scanned to the end; a file without objects is reported as `PdfFormatException`.
 
 #### Test Scenarios
@@ -65,6 +66,11 @@ one wins, and a direct version after a compressed one wins. This scenario is tes
 
 **CrossReferenceRepair_AddObjectStreams_UnreadableStream_IsSkipped** (error path): a callback that throws or returns
 nothing adds no entries. This scenario is tested by `CrossReferenceRepair_AddObjectStreams_UnreadableStream_IsSkipped`.
+
+**CrossReferenceRepair_AddObjectStreams_CatalogSearch_ReopensStreamsOneAtATime** (boundary): with the catalog only in
+the second of two object streams, the streams are opened in file order to register their objects and opened again one
+at a time to find the catalog; with a direct catalog they are opened once each. This scenario is tested by
+`CrossReferenceRepair_AddObjectStreams_CatalogSearch_ReopensStreamsOneAtATime`.
 
 **CrossReferenceRepair_Scan_NoObjects_ThrowsPdfFormatException** (error path): a file of junk with an empty trailer is
 reported. This scenario is tested by `CrossReferenceRepair_Scan_NoObjects_ThrowsPdfFormatException`.

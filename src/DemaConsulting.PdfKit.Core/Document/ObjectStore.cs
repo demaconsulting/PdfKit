@@ -9,7 +9,7 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The store is the document's engine. <see cref="Open"/> reads the cross-reference data with
+///         The store is the document's engine. <see cref="Open(ReadOnlyMemory{byte}, string?)"/> reads the cross-reference data with
 ///         <see cref="CrossReferenceReader"/>, or rebuilds it with <see cref="CrossReferenceRepair"/> when it is
 ///         missing or damaged or does not lead to a catalog dictionary; it then authenticates the password with
 ///         <see cref="StandardSecurityHandler"/> when the trailer names an encryption dictionary.
@@ -20,19 +20,47 @@ namespace DemaConsulting.PdfKit;
 ///         parsed at its cross-reference entry and decrypted with its own identifier; when the entry's offset
 ///         does not hold the object, the object is parsed where a scan of the file finds it instead (the
 ///         per-object repair fallback). An object stored in an object stream is parsed from the decoded,
-///         already decrypted container, which is cached per stream, and is never decrypted again. Free and
-///         missing object numbers, and references whose generation differs from the entry, are the null object
-///         (ISO 32000-2 §7.3.10).
+///         already decrypted container, which is cached per stream (see below), and is never decrypted again.
+///         Free and missing object numbers, and references whose generation differs from the entry, are the null
+///         object (ISO 32000-2 §7.3.10).
 ///     </para>
 ///     <para>
 ///         A loading guard detects an object that is needed while it is itself being loaded, such as a stream
-///         whose <c>/Length</c> refers to the stream, and reports it instead of recursing. Errors other than PDF
-///         exceptions that escape the parsing units are reported as <see cref="PdfFormatException"/>, so callers
-///         only see the documented exception types. The store is not thread-safe.
+///         whose <c>/Length</c> refers to the stream, and reports it instead of recursing; it also refuses to
+///         nest more than <see cref="MaxLoadDepth"/> loads, so a chain of distinct objects each needed to load the
+///         previous one (for example streams whose <c>/Length</c> refers to the next stream) cannot exhaust the
+///         stack. An object whose load fails is remembered and fails again at once when requested later, so a
+///         damaged chain cannot multiply the parsing work. Errors other than PDF exceptions that escape the
+///         parsing units are reported as <see cref="PdfFormatException"/>, so callers only see the documented
+///         exception types.
+///     </para>
+///     <para>
+///         Decoded object streams are cached until their total size reaches <see cref="MaxObjectStreamCacheBytes"/>;
+///         an object stream beyond that budget is decoded for each object loaded from it and then released, which
+///         costs time but never keeps more memory. An object stream that cannot be opened is remembered as well.
+///         The store is not thread-safe.
 ///     </para>
 /// </remarks>
 internal sealed class ObjectStore : IPdfObjectResolver
 {
+    /// <summary>
+    ///     The deepest nesting of object loads: an object needed while loading another, such as an indirect
+    ///     <c>/Length</c> or the object stream that holds a compressed object.
+    /// </summary>
+    /// <remarks>
+    ///     A well-formed file nests a few loads at most (an object, its object stream, and the stream's indirect
+    ///     <c>/Length</c>); 32 leaves ample room while keeping the recursion far from exhausting the stack on a
+    ///     hostile chain of distinct objects. A load refused by the limit is reported as
+    ///     <see cref="PdfFormatException"/>, which the parser treats like any unresolvable <c>/Length</c>.
+    /// </remarks>
+    public const int MaxLoadDepth = 32;
+
+    /// <summary>
+    ///     The default limit on the total decoded size of the object streams kept in the cache: 512 MiB, the
+    ///     same as the decoded size limit of one stream.
+    /// </summary>
+    public const long MaxObjectStreamCacheBytes = PdfStream.MaxDecodedBytes;
+
     /// <summary>
     ///     The complete file data.
     /// </summary>
@@ -44,12 +72,28 @@ internal sealed class ObjectStore : IPdfObjectResolver
     private readonly Dictionary<int, (int Generation, PdfObject Value)> _cache = [];
 
     /// <summary>
-    ///     The opened object streams by object number.
+    ///     The failed loads by object number, with the error each one reported.
+    /// </summary>
+    private readonly Dictionary<int, PdfException> _failed = [];
+
+    /// <summary>
+    ///     The opened object streams kept in the cache, by object number.
     /// </summary>
     private readonly Dictionary<int, ObjectStreamReader> _objectStreams = [];
 
     /// <summary>
-    ///     The object numbers currently being loaded, which detect an object needed by its own loading.
+    ///     The object streams that could not be opened, by object number, with the error each one reported.
+    /// </summary>
+    private readonly Dictionary<int, PdfException> _failedObjectStreams = [];
+
+    /// <summary>
+    ///     The largest total decoded size of the object streams kept in the cache.
+    /// </summary>
+    private readonly long _maxObjectStreamCacheBytes;
+
+    /// <summary>
+    ///     The object numbers currently being loaded, which detect an object needed by its own loading; the
+    ///     count is the current nesting depth of loads.
     /// </summary>
     private readonly HashSet<int> _loading = [];
 
@@ -85,13 +129,15 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <param name="data">The complete file data.</param>
     /// <param name="table">The cross-reference table read or rebuilt from the data.</param>
     /// <param name="password">The password; null for the empty password.</param>
+    /// <param name="maxObjectStreamCacheBytes">The largest total decoded size of the cached object streams.</param>
     /// <exception cref="PdfFormatException">Thrown when the encryption dictionary is malformed.</exception>
     /// <exception cref="PdfPasswordException">Thrown when the password is wrong.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the encryption is not supported.</exception>
-    private ObjectStore(ReadOnlyMemory<byte> data, CrossReferenceTable table, string? password)
+    private ObjectStore(ReadOnlyMemory<byte> data, CrossReferenceTable table, string? password, long maxObjectStreamCacheBytes)
     {
         _data = data;
         _table = table;
+        _maxObjectStreamCacheBytes = maxObjectStreamCacheBytes;
 
         // Create the security handler; the objects it loads meanwhile are read without decryption, so only
         // the encryption dictionary (stored in the clear) may stay cached afterwards
@@ -136,13 +182,13 @@ internal sealed class ObjectStore : IPdfObjectResolver
     public bool IsRepaired => _table.IsRepaired || _usedFallback;
 
     /// <summary>
-    ///     Opens the objects of a file.
+    ///     Gets the total decoded size of the object streams kept in the cache.
     /// </summary>
-    /// <remarks>
-    ///     The cross-reference data is read first. When reading fails, or the data does not lead to a catalog
-    ///     dictionary, the table is rebuilt by scanning the file, and the store is set up again from the rebuilt
-    ///     table. Password and unsupported-encryption errors are reported at once, because repair cannot help.
-    /// </remarks>
+    public long CachedObjectStreamBytes { get; private set; }
+
+    /// <summary>
+    ///     Opens the objects of a file, with the default object stream cache budget.
+    /// </summary>
     /// <param name="data">The complete file data.</param>
     /// <param name="password">The password; null for the empty password.</param>
     /// <returns>The store, with its catalog found.</returns>
@@ -152,15 +198,41 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// </exception>
     /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
-    public static ObjectStore Open(ReadOnlyMemory<byte> data, string? password)
+    public static ObjectStore Open(ReadOnlyMemory<byte> data, string? password) =>
+        Open(data, password, MaxObjectStreamCacheBytes);
+
+    /// <summary>
+    ///     Opens the objects of a file.
+    /// </summary>
+    /// <remarks>
+    ///     The cross-reference data is read first. When reading fails, or the data does not lead to a catalog
+    ///     dictionary, the table is rebuilt by scanning the file, and the store is set up again from the rebuilt
+    ///     table. Password and unsupported-encryption errors are reported at once, because repair cannot help.
+    /// </remarks>
+    /// <param name="data">The complete file data.</param>
+    /// <param name="password">The password; null for the empty password.</param>
+    /// <param name="maxObjectStreamCacheBytes">
+    ///     The largest total decoded size of the object streams kept in the cache; not negative.
+    /// </param>
+    /// <returns>The store, with its catalog found.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxObjectStreamCacheBytes"/> is negative.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when neither the cross-reference data nor a scan of the file leads to a catalog dictionary, or
+    ///     the encryption dictionary is malformed.
+    /// </exception>
+    /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
+    public static ObjectStore Open(ReadOnlyMemory<byte> data, string? password, long maxObjectStreamCacheBytes)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxObjectStreamCacheBytes);
+
         // Use the file's own cross-reference data when it reads and leads to a catalog
         var table = TryReadTable(data);
         if (table is not null)
         {
             try
             {
-                var store = new ObjectStore(data, table, password);
+                var store = new ObjectStore(data, table, password, maxObjectStreamCacheBytes);
                 if (store.TryFindCatalog())
                 {
                     return store;
@@ -173,7 +245,7 @@ internal sealed class ObjectStore : IPdfObjectResolver
         }
 
         // Rebuild the table by scanning the file
-        var repaired = new ObjectStore(data, CrossReferenceRepair.Scan(data), password);
+        var repaired = new ObjectStore(data, CrossReferenceRepair.Scan(data), password, maxObjectStreamCacheBytes);
         return repaired.TryFindCatalog()
             ? repaired
             : throw new PdfFormatException("The document has no catalog dictionary.");
@@ -200,7 +272,8 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// </returns>
     /// <exception cref="PdfFormatException">
     ///     Thrown when the object cannot be parsed at its entry or anywhere a scan finds it, its object stream
-    ///     cannot be read, or it is needed while it is itself being loaded.
+    ///     cannot be read, it is needed while it is itself being loaded, loading it would nest more than
+    ///     <see cref="MaxLoadDepth"/> loads, or an earlier attempt to load it failed this way.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">
     ///     Thrown when the object's object stream uses an unknown filter or its crypt filter is not supported.
@@ -221,12 +294,24 @@ internal sealed class ObjectStore : IPdfObjectResolver
             return PdfNull.Instance;
         }
 
-        // Guard against an object needed while it is itself being loaded
-        if (!_loading.Add(id.Number))
+        // An object that failed before fails again at once, so a damaged chain is parsed only once
+        if (_failed.TryGetValue(id.Number, out var failure))
+        {
+            throw Repeat($"Object {id} cannot be read; an earlier attempt failed.", failure);
+        }
+
+        // Guard against an object needed while it is itself being loaded, and against deep chains of loads
+        if (_loading.Contains(id.Number))
         {
             throw new PdfFormatException($"Object {id} is needed while it is itself being loaded.");
         }
 
+        if (_loading.Count >= MaxLoadDepth)
+        {
+            throw new PdfFormatException($"Object {id} is needed more than {MaxLoadDepth} loads deep.");
+        }
+
+        _loading.Add(id.Number);
         try
         {
             var value = entry.Type == CrossReferenceEntryType.InUse ? LoadDirect(id, entry) : LoadCompressed(id, entry);
@@ -235,7 +320,14 @@ internal sealed class ObjectStore : IPdfObjectResolver
         }
         catch (Exception exception) when (IsUnexpectedFailure(exception))
         {
-            throw new PdfFormatException($"Object {id} cannot be read.", exception);
+            var wrapped = new PdfFormatException($"Object {id} cannot be read.", exception);
+            _failed[id.Number] = wrapped;
+            throw wrapped;
+        }
+        catch (PdfException exception)
+        {
+            _failed[id.Number] = exception;
+            throw;
         }
         finally
         {
@@ -289,6 +381,10 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <summary>
     ///     Empties the object caches, keeping only the encryption dictionary, which is stored in the clear.
     /// </summary>
+    /// <remarks>
+    ///     The remembered failures are forgotten too, because loading may behave differently once decryption is
+    ///     set up or the table is complete.
+    /// </remarks>
     private void ClearCache()
     {
         var keep = _handler?.EncryptDictionaryId?.Number;
@@ -297,8 +393,25 @@ internal sealed class ObjectStore : IPdfObjectResolver
             _cache.Remove(number);
         }
 
+        _failed.Clear();
         _objectStreams.Clear();
+        _failedObjectStreams.Clear();
+        CachedObjectStreamBytes = 0;
     }
+
+    /// <summary>
+    ///     Creates the exception reported when a load that failed before is requested again.
+    /// </summary>
+    /// <param name="message">The message describing the repeated request.</param>
+    /// <param name="failure">The error the first attempt reported, kept as the cause.</param>
+    /// <returns>
+    ///     A <see cref="PdfUnsupportedFeatureException"/> when the first attempt reported one; otherwise a
+    ///     <see cref="PdfFormatException"/>.
+    /// </returns>
+    private static PdfException Repeat(string message, PdfException failure) =>
+        failure is PdfUnsupportedFeatureException
+            ? new PdfUnsupportedFeatureException(message, failure)
+            : new PdfFormatException(message, failure);
 
     /// <summary>
     ///     Loads and decrypts an object stored in the file body.
@@ -407,16 +520,24 @@ internal sealed class ObjectStore : IPdfObjectResolver
     }
 
     /// <summary>
-    ///     Opens an object stream, caching the reader.
+    ///     Opens an object stream, keeping the reader in the cache while the cache budget allows.
     /// </summary>
     /// <param name="number">The object number of the object stream.</param>
     /// <returns>The reader over the decoded stream.</returns>
-    /// <exception cref="PdfFormatException">Thrown when the object is not a valid object stream.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the object is not a valid object stream, or an earlier attempt to open it failed this way.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the object stream uses an unknown filter.</exception>
     private ObjectStreamReader GetObjectStream(int number)
     {
         if (_objectStreams.TryGetValue(number, out var reader))
         {
             return reader;
+        }
+
+        if (_failedObjectStreams.TryGetValue(number, out var failure))
+        {
+            throw Repeat($"Object stream {number} cannot be read; an earlier attempt failed.", failure);
         }
 
         // Load the container through the normal path, which decrypts it
@@ -429,8 +550,30 @@ internal sealed class ObjectStore : IPdfObjectResolver
             throw new PdfFormatException($"Object stream {id} is missing or is not a stream.");
         }
 
-        reader = new ObjectStreamReader(id, stream, this);
-        _objectStreams[number] = reader;
+        // Decode the stream once; remember a failure so the stream is not decoded again for every object in it
+        try
+        {
+            reader = new ObjectStreamReader(id, stream, this);
+        }
+        catch (PdfException exception)
+        {
+            _failedObjectStreams[number] = exception;
+            throw;
+        }
+        catch (Exception exception) when (IsUnexpectedFailure(exception))
+        {
+            var wrapped = new PdfFormatException($"Object stream {id} cannot be read.", exception);
+            _failedObjectStreams[number] = wrapped;
+            throw wrapped;
+        }
+
+        // Keep the reader only while the decoded streams in the cache stay within the budget
+        if (reader.DecodedLength <= _maxObjectStreamCacheBytes - CachedObjectStreamBytes)
+        {
+            _objectStreams[number] = reader;
+            CachedObjectStreamBytes += reader.DecodedLength;
+        }
+
         return reader;
     }
 

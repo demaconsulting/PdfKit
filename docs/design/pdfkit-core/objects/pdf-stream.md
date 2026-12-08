@@ -47,8 +47,15 @@ The stream is not synchronized: concurrent reads are safe, modifying its diction
 - *Postconditions*: The stream is unchanged; every call decodes afresh (nothing is cached, which keeps the stream
   immutable apart from its dictionary).
 
-**GetDecodedData(IPdfObjectResolver? resolver = null)**: calls `Decode`; when an image filter remains it throws
-`PdfUnsupportedFeatureException` naming that filter, otherwise it returns the data as a new array the caller owns.
+**GetDecodedData(IPdfObjectResolver? resolver = null)**: calls the internal `DecodeCompletely` with `MaxDecodedBytes`
+and returns the data as a new array the caller owns. `MaxDecodedBytes` (internal, 512 MiB) is
+`FilterPipeline.DefaultMaxOutputBytes`; the Document subsystem uses it as the budget for the joined page content and
+for the cached object streams, so the limits stay the same everywhere.
+
+**DecodeCompletely(resolver, maxOutputBytes)** (internal): delegates to `FilterPipeline.Decode` with the given output
+limit; when an image filter remains it throws `PdfUnsupportedFeatureException` naming that filter, otherwise it
+returns the decoded data without copying (unfiltered data is the encoded data itself). `PdfPage` uses it to decode each
+content stream within the room left by the page content limit.
 
 **ToString()**: returns the encoded data length (`stream (120 bytes)`).
 

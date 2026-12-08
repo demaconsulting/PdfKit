@@ -204,6 +204,108 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that an object whose load failed fails again at once, keeping the first error as the cause, and
+    ///     that an object stream that cannot be opened is remembered the same way.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_FailedLoads_FailAgainWithFirstError()
+    {
+        // Arrange: a damaged object 3, and objects 6 and 7 inside object stream 5, whose header is invalid
+        var builder = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, Pages)
+            .Object(3, "<< /Key [1 2")
+            .Stream(5, "/Type /ObjStm /N 2 /First 8", Encoding.ASCII.GetBytes("no pairs(six) (seven)"));
+        var data = FinishWithStreamXref(
+            builder,
+            9,
+            "/Root 1 0 R",
+            InUse(builder, 1),
+            InUse(builder, 2),
+            InUse(builder, 3),
+            InUse(builder, 5),
+            (6, 2, 5, 0),
+            (7, 2, 5, 1));
+        var store = ObjectStore.Open(data, null);
+
+        // Act: load each failing object twice, and the second object of the broken object stream
+        var first = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(3, 0)));
+        var again = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(3, 0)));
+        var streamFirst = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(6, 0)));
+        var streamAgain = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(7, 0)));
+
+        // Assert: the repeated requests carry the first errors as their causes
+        Assert.Same(first, again.InnerException);
+        Assert.Same(streamFirst, streamAgain.InnerException);
+    }
+
+    /// <summary>
+    ///     Proves that a long chain of streams, each with its <c>/Length</c> referring to the next stream, is read
+    ///     without exhausting the stack: loads nested deeper than the limit are refused, so the parser finds the
+    ///     end of those streams by searching for <c>endstream</c>.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact(Timeout = 30_000)]
+    public async Task ObjectStore_GetObject_IndirectLengthChainBeyondLimit_FallsBackWithoutStackOverflow()
+    {
+        // Arrange: 5000 streams, stream n with /Length n+1 0 R, the last with a direct length
+        const int first = 3;
+        const int count = 5000;
+        const int last = first + count - 1;
+        var content = Encoding.ASCII.GetBytes("q Q");
+        var builder = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, Pages);
+        for (var number = first; number <= last; number++)
+        {
+            var length = number == last ? null : string.Create(CultureInfo.InvariantCulture, $"{number + 1} 0 R");
+            builder.Stream(number, string.Empty, content, length);
+        }
+
+        var data = builder.ClassicXref("/Root 1 0 R").Build();
+        var store = ObjectStore.Open(data, null);
+
+        // Act: load the head of the chain on a worker, so a hang fails the test, then every other stream
+        var head = await Task.Run(() => store.GetObject(new PdfObjectId(first, 0)), TestContext.Current.CancellationToken);
+        var all = Enumerable.Range(first, count).Select(number => store.GetObject(new PdfObjectId(number, 0))).ToList();
+
+        // Assert: every stream is read with its own data
+        Assert.Equal(content, Assert.IsType<PdfStream>(head).EncodedData.ToArray());
+        Assert.All(all, value => Assert.Equal(content, Assert.IsType<PdfStream>(value).EncodedData.ToArray()));
+    }
+
+    /// <summary>
+    ///     Proves that object streams are kept in the cache only within the cache budget, and that objects in
+    ///     streams beyond the budget are still loaded.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_LoadsWithoutCaching()
+    {
+        // Arrange: two object streams, opened once with the default budget and once with no budget
+        var data = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, Pages)
+            .ObjectStream(5, (3, "(three)"), (4, "(four)"))
+            .ObjectStream(7, (6, "(six)"))
+            .StreamXref(8, "/Root 1 0 R")
+            .Build();
+        var cached = ObjectStore.Open(data, null);
+        var uncached = ObjectStore.Open(data, null, maxObjectStreamCacheBytes: 0);
+
+        // Act: load every compressed object from both stores
+        var numbers = new[] { 3, 4, 6 };
+        var cachedTexts = numbers.Select(number => Text(cached.GetObject(new PdfObjectId(number, 0)))).ToList();
+        var uncachedTexts = numbers.Select(number => Text(uncached.GetObject(new PdfObjectId(number, 0)))).ToList();
+
+        // Assert: the same objects either way; only the default budget keeps the decoded streams
+        Assert.Equal(["three", "four", "six"], cachedTexts);
+        Assert.Equal(cachedTexts, uncachedTexts);
+        Assert.True(cached.CachedObjectStreamBytes > 0);
+        Assert.Equal(0, uncached.CachedObjectStreamBytes);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ObjectStore.Open(data, null, maxObjectStreamCacheBytes: -1));
+    }
+
+    /// <summary>
     ///     Proves that a stream whose length refers to the stream itself is read by searching for the end marker.
     /// </summary>
     [Fact]
@@ -425,6 +527,13 @@ public class ObjectStoreTests
     /// <returns>The row: number, type 1, offset, generation 0.</returns>
     private static (int Number, int Type, long Field2, int Field3) InUse(PdfTestFileBuilder builder, int number) =>
         (number, 1, builder.ObjectOffsets[number], 0);
+
+    /// <summary>
+    ///     Gets the text of a loaded string object.
+    /// </summary>
+    /// <param name="value">The loaded object, which must be a string.</param>
+    /// <returns>The string's text.</returns>
+    private static string Text(PdfObject value) => Assert.IsType<PdfString>(value).ToText();
 
     /// <summary>
     ///     Ends a file with an uncompressed cross-reference stream holding exactly the given rows.

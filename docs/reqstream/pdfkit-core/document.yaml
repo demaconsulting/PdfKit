@@ -202,7 +202,9 @@ sections:
           - id: PdfKitCore-Document-MalformedInput
             title: >-
               The Document subsystem shall read damaged page trees as far as they make sense, end cyclic structures
-              instead of hanging, and report other malformed input with the documented PDF exceptions only.
+              and deep chains of objects instead of hanging or exhausting the stack, bound the memory that decoded
+              content and object streams can hold, and report other malformed input with the documented PDF
+              exceptions only.
             justification: |
               Hostile and damaged files must neither hang nor crash the application, and callers should only need to
               handle PdfKit's exception types.
@@ -210,7 +212,12 @@ sections:
               - PdfKitCore-PageTree-DamagedTree
               - PdfKitCore-PageTree-Limits
               - PdfKitCore-ObjectStore-LoadingGuard
+              - PdfKitCore-ObjectStore-LoadDepth
+              - PdfKitCore-ObjectStore-FailedLoads
+              - PdfKitCore-ObjectStore-ObjectStreamCache
               - PdfKitCore-ObjectStore-ErrorMapping
+              - PdfKitCore-PdfPage-ContentLimit
               - PdfKitCore-PdfDocument-InvalidHeader
             tests:
               - DocumentSubsystem_MalformedInput_CyclicPageTree_EndsWalk
+              - DocumentSubsystem_MalformedInput_IndirectLengthChain_ReadsContent

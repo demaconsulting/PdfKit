@@ -18,6 +18,7 @@ N/A - standard test environment.
 - Content streams are returned in order for a single stream and an indirect array, skipping non-streams; a blank page
   has none.
 - Content data is decoded and joined with a line feed between parts.
+- Joined content is limited, separators and unfiltered parts included, and decoding stops at the limit.
 - Content access fails with `ObjectDisposedException` when the document is disposed, while the geometry stays
   readable.
 - Rectangles are normalized, reject non-finite coordinates, are read only from four numbers, and intersect correctly.
@@ -40,6 +41,12 @@ This scenario is tested by `PdfPage_GetContentData_NoContents_ReturnsEmpty`.
 **PdfPage_GetContentData_SeveralStreams_DecodesAndJoinsParts**: a plain, an ASCIIHex-encoded, an empty, and a final
 part are decoded and joined by line feeds. This scenario is tested by
 `PdfPage_GetContentData_SeveralStreams_DecodesAndJoinsParts`.
+
+**PdfPage_GetContentData_ContentBeyondLimit_ThrowsPdfFormatException** (boundary): a Flate stream of 1000 bytes named
+ten times joins exactly at a limit of 10,009 bytes and is refused at 10,008; two plain parts join at 7 bytes and are
+refused at 6; a part with an unknown filter after the limit is reached is never decoded, so `PdfFormatException` is
+reported rather than `PdfUnsupportedFeatureException`; a negative limit is refused. The internal limit overload keeps
+the test small. This scenario is tested by `PdfPage_GetContentData_ContentBeyondLimit_ThrowsPdfFormatException`.
 
 **PdfPage_GetContentData_ResolverDisposed_ThrowsObjectDisposedException** (error path): both content methods throw
 while the media box is still readable. This scenario is tested by

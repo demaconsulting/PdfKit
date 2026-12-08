@@ -146,6 +146,7 @@ sections:
               - PdfKitCore-ObjectStreamReader-MalformedData
               - PdfKitCore-ObjectStreamReader-OutputLimit
               - PdfKitCore-CrossReferenceRepair-Robustness
+              - PdfKitCore-CrossReferenceRepair-ObjectStreamMemory
             tests:
               - ParsingSubsystem_MalformedInput_DeepNestingAndPrevCycle_ReportOrTerminate
               - ParsingSubsystem_Repair_BrokenCrossReference_RecoversObjects

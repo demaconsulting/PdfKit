@@ -144,6 +144,30 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that a catalog <c>/Version</c> referring to a damaged object is ignored instead of failing the
+    ///     open, because the entry is optional and advisory.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Version_DamagedCatalogVersion_UsesHeaderVersion()
+    {
+        // Arrange: the catalog's /Version refers to object 3, an unterminated dictionary
+        var data = new PdfTestFileBuilder("%PDF-1.6\n")
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Version 3 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Object(3, "<< /Key [1 2")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+        // Act: open the document
+        using var document = PdfDocument.Open(data);
+
+        // Assert: the document opens with the header version, and the damaged object is still reported on access
+        Assert.Equal(new Version(1, 6), document.Version);
+        Assert.Equal(0, document.PageCount);
+        Assert.Throws<PdfFormatException>(() => document.GetObject(new PdfObjectId(3, 0)));
+    }
+
+    /// <summary>
     ///     Proves that bytes before the header are tolerated.
     /// </summary>
     [Fact]

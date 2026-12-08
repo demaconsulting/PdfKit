@@ -433,13 +433,30 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
     /// <summary>
     ///     Reads the catalog's <c>/Version</c> entry.
     /// </summary>
+    /// <remarks>
+    ///     The entry is optional and only advisory, so a damaged indirect value means that the catalog has no
+    ///     version rather than that the document cannot be opened.
+    /// </remarks>
     /// <param name="store">The object store.</param>
-    /// <returns>The version, or <see langword="null"/> when the entry is missing or not a valid version name.</returns>
-    /// <exception cref="PdfFormatException">Thrown when loading an indirect entry fails.</exception>
-    private static Version? ReadCatalogVersion(ObjectStore store) =>
-        store.Resolve(store.Catalog.Get(PdfName.Version)) is PdfName name && TryParseVersion(name.Value, out var version)
-            ? version
-            : null;
+    /// <returns>
+    ///     The version, or <see langword="null"/> when the entry is missing, is not a valid version name, or is an
+    ///     indirect reference to an object that cannot be loaded.
+    /// </returns>
+    private static Version? ReadCatalogVersion(ObjectStore store)
+    {
+        PdfObject value;
+        try
+        {
+            value = store.Resolve(store.Catalog.Get(PdfName.Version));
+        }
+        catch (Exception exception) when (exception is PdfFormatException or PdfUnsupportedFeatureException)
+        {
+            // A damaged version entry is ignored like an invalid one
+            return null;
+        }
+
+        return value is PdfName name && TryParseVersion(name.Value, out var version) ? version : null;
+    }
 
     /// <summary>
     ///     Parses a <c>major.minor</c> version number.

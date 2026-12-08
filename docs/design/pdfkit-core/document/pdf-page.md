@@ -24,9 +24,17 @@ that `Left` ≤ `Right` and `Bottom` ≤ `Top`, and the derived `Width` and `Hei
 **GetContentStreams()**: resolves `/Contents` through the resolver; a stream gives one entry, an array gives each
 element that resolves to a stream, and anything else gives none. Returns a new read-only list.
 
-**GetContentData()**: decodes each content stream with `PdfStream.GetDecodedData(resolver)` and joins the parts with a
-line feed between consecutive parts (ISO 32000-2 §7.8.2 allows the division at any token boundary, so a separator
-keeps tokens apart). Returns a new array; empty for a blank page.
+**GetContentData()**: calls the internal `GetContentData(maxBytes)` with `MaxContentBytes`, 512 MiB
+(`PdfStream.MaxDecodedBytes`, the decoded size limit of one stream).
+
+**GetContentData(maxBytes)** (internal): decodes the content streams one at a time and joins the parts with a line
+feed between consecutive parts (ISO 32000-2 §7.8.2 allows the division at any token boundary, so a separator keeps
+tokens apart). Each part is decoded with `PdfStream.DecodeCompletely(resolver, room)`, where the room is the limit less
+the parts and separators already kept, so no filter produces more than the page can still accept; an unfiltered part,
+which no filter limits, is checked against the room as well. As soon as the room is negative or a part does not fit,
+`PdfFormatException` is thrown and later parts are not decoded. A page that names one decompression bomb many times
+therefore holds at most the limit in decoded parts, plus the joined array of the same size, instead of one copy per
+reference. Returns a new array; empty for a blank page.
 
 **PdfRectangle(left, bottom, right, top)**: orders each pair of coordinates; throws `ArgumentOutOfRangeException` for
 a coordinate that is not finite.
@@ -40,7 +48,7 @@ possibly indirect.
 
 - `ObjectDisposedException` from the content methods once the document is disposed (the resolver refuses).
 - `PdfFormatException` when a content stream cannot be loaded or decoded, or the joined content would exceed the
-  largest array; `PdfUnsupportedFeatureException` for an unknown or image filter.
+  content limit (512 MiB); `PdfUnsupportedFeatureException` for an unknown or image filter.
 - `ArgumentNullException` for null constructor arguments and `ArgumentOutOfRangeException` for non-finite
   coordinates.
 
@@ -48,7 +56,7 @@ The properties are immutable; the dictionaries they return are the document's ow
 
 #### Dependencies
 
-- **PdfStream** — decoding.
+- **PdfStream** — decoding, and `MaxDecodedBytes`, the value of the content limit.
 - **PdfDictionary**, **PdfArray**, **PdfName**, and **PdfObject** — `/Contents` and rectangle arrays.
 - **PdfException** — `PdfFormatException`.
 

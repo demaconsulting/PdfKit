@@ -8,7 +8,7 @@ package PdfKitCore_PdfPage {
     private import PdfKitCore_PdfStream::*;
 
     part def PdfPage {
-        doc /* One page with its dictionary, effective geometry as normalized rectangles, resources, and content streams decoded and joined in order. */
+        doc /* One page with its dictionary, effective geometry as normalized rectangles, resources, and content streams decoded and joined in order within a 512 MiB limit. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -31,6 +31,6 @@ package PdfKitCore_PdfPage {
     dependency PdfPage to PdfName;
     dependency PdfPage to PdfObject;
 
-    // Reports content too large to join
+    // Reports content beyond the limit
     dependency PdfPage to PdfException;
 }

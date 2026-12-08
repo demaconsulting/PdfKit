@@ -25,6 +25,12 @@ namespace DemaConsulting.PdfKit.Objects;
 public sealed class PdfStream : PdfObject
 {
     /// <summary>
+    ///     The limit on the output of each filter when the stream is decoded: 512 MiB, far larger than any
+    ///     legitimate stream. Callers that hold several decoded streams at once use it as their total budget too.
+    /// </summary>
+    internal const long MaxDecodedBytes = FilterPipeline.DefaultMaxOutputBytes;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfStream"/> class.
     /// </summary>
     /// <param name="dictionary">The stream dictionary; must not be null. It is used as given, not copied.</param>
@@ -120,10 +126,40 @@ public sealed class PdfStream : PdfObject
     /// <exception cref="PdfUnsupportedFeatureException">
     ///     Thrown when a filter is not one PdfKit knows, or the stream uses an image compression filter.
     /// </exception>
-    public byte[] GetDecodedData(IPdfObjectResolver? resolver = null)
+    public byte[] GetDecodedData(IPdfObjectResolver? resolver = null) =>
+        DecodeCompletely(resolver, MaxDecodedBytes).ToArray();
+
+    /// <summary>
+    ///     Decodes the stream data through all of its filters, with a given output limit.
+    /// </summary>
+    /// <remarks>
+    ///     The shared implementation of <see cref="GetDecodedData"/>, also used where the caller enforces a
+    ///     smaller limit, such as the remaining budget of a page's joined content. Unfiltered data is returned
+    ///     without copying.
+    /// </remarks>
+    /// <param name="resolver">The resolver for indirect filter entries; may be null when there are no references.</param>
+    /// <param name="maxOutputBytes">
+    ///     The largest output any one filter may produce; between zero and the maximum array length.
+    /// </param>
+    /// <returns>The fully decoded data.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when <paramref name="maxOutputBytes"/> is negative or larger than the maximum array length.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when an entry needed for decoding is an indirect reference and <paramref name="resolver"/> is
+    ///     null.
+    /// </exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the filter entries, parameters, or data are malformed, or a filter's output would exceed
+    ///     <paramref name="maxOutputBytes"/>.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">
+    ///     Thrown when a filter is not one PdfKit knows, or the stream uses an image compression filter.
+    /// </exception>
+    internal ReadOnlyMemory<byte> DecodeCompletely(IPdfObjectResolver? resolver, long maxOutputBytes)
     {
         // Decode as far as possible, then refuse when an image filter is left over
-        var result = Decode(resolver);
+        var result = FilterPipeline.Decode(Dictionary, EncodedData, resolver, maxOutputBytes);
         if (!result.IsComplete)
         {
             throw new PdfUnsupportedFeatureException(
@@ -131,7 +167,7 @@ public sealed class PdfStream : PdfObject
                 "decode; use Decode to obtain the partially decoded data.");
         }
 
-        return result.Data.ToArray();
+        return result.Data;
     }
 
     /// <summary>

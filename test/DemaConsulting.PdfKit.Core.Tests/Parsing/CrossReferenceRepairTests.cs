@@ -214,6 +214,46 @@ public class CrossReferenceRepairTests
     }
 
     /// <summary>
+    ///     Proves that the object streams are opened once to register their objects, and opened again one at a
+    ///     time only when a compressed catalog must be searched for, so no decoded stream is kept between openings.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_AddObjectStreams_CatalogSearch_ReopensStreamsOneAtATime()
+    {
+        // Arrange: two object streams, the second holding the catalog; one file has a direct catalog as well
+        var compressedOnly = new PdfTestFileBuilder()
+            .ObjectStream(3, (4, "(four)"))
+            .ObjectStream(5, (1, Catalog), (2, "<< /Type /Pages /Kids [] /Count 0 >>"))
+            .Build();
+        var withDirectCatalog = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .ObjectStream(3, (4, "(four)"))
+            .ObjectStream(5, (2, "<< /Type /Pages /Kids [] /Count 0 >>"))
+            .Build();
+        var compressedScan = CrossReferenceRepair.Scan(compressedOnly);
+        var directScan = CrossReferenceRepair.Scan(withDirectCatalog);
+        var compressedOpened = new List<int>();
+        var directOpened = new List<int>();
+
+        // Act: add the object streams, recording every opening
+        var compressedTable = CrossReferenceRepair.AddObjectStreams(compressedScan, id =>
+        {
+            compressedOpened.Add(id.Number);
+            return OpenObjectStream(compressedOnly, compressedScan, id);
+        });
+        CrossReferenceRepair.AddObjectStreams(directScan, id =>
+        {
+            directOpened.Add(id.Number);
+            return OpenObjectStream(withDirectCatalog, directScan, id);
+        });
+
+        // Assert: registration opens each stream once in file order; only the catalog search opens them again
+        Assert.Equal([3, 5, 3, 5], compressedOpened);
+        Assert.Equal(new PdfReference(1, 0), compressedTable.Trailer[PdfName.Root]);
+        Assert.Equal([3, 5], directOpened);
+    }
+
+    /// <summary>
     ///     Proves that the file position decides between a direct and a compressed version of an object.
     /// </summary>
     [Fact]

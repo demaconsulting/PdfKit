@@ -17,8 +17,8 @@ environment.
 - All unit tests pass with zero failures on every target framework.
 - Every `Open` overload reads the document; the stream is read from its position and left open; the file is
   released; an array and memory are shared without copying; invalid arguments and a missing file are reported.
-- Header and catalog versions combine as specified; junk before the header is tolerated; data without a valid header
-  is refused with `PdfFormatException`.
+- Header and catalog versions combine as specified; a catalog version that cannot be loaded is ignored; junk before
+  the header is tolerated; data without a valid header is refused with `PdfFormatException`.
 - Revisions match the builder's offsets and kinds; a repaired document has none.
 - Objects, references, typed resolution, and cycles behave as specified; pages and information are cached.
 - Every member throws `ObjectDisposedException` after disposal.
@@ -45,6 +45,10 @@ scenario is tested by `PdfDocument_Open_MissingFile_ThrowsFileNotFoundException`
 **PdfDocument_Version_HeaderAndCatalog_ReportsLaterVersion**: header 1.4 alone, 1.4 with catalog 1.7, 2.0 with
 catalog 1.7, and an invalid catalog version give the expected effective version. This scenario is tested by
 `PdfDocument_Version_HeaderAndCatalog_ReportsLaterVersion`.
+
+**PdfDocument_Version_DamagedCatalogVersion_UsesHeaderVersion** (error path): a catalog `/Version` referring to an
+unterminated dictionary leaves the header version in effect, the document opens, and the damaged object is still
+reported when it is loaded. This scenario is tested by `PdfDocument_Version_DamagedCatalogVersion_UsesHeaderVersion`.
 
 **PdfDocument_Open_JunkBeforeHeader_OpensDocument** (boundary): bytes before the header are tolerated. This scenario
 is tested by `PdfDocument_Open_JunkBeforeHeader_OpensDocument`.

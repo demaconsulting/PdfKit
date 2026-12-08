@@ -26,7 +26,8 @@ afterwards; otherwise N/A - standard test environment.
 - Page geometry, content (each standard filter, arrays, blank pages), and document information are reported.
 - Every pypdf fixture opens with its user password and decrypts its content and producer.
 - Damaged fixtures open as repaired; an incremental update shows its newest page and every revision.
-- A cyclic page tree ends without hanging; a disposed document refuses its content.
+- A cyclic page tree ends without hanging; a page whose content starts a chain of 5000 streams with indirect lengths
+  is read without exhausting the stack; a disposed document refuses its content.
 
 ### Test Scenarios
 
@@ -75,6 +76,11 @@ rotation and content, and both revisions end where the builder ended them. This 
 
 **DocumentSubsystem_MalformedInput_CyclicPageTree_EndsWalk** (error path): the cyclic page tree fixture yields no
 pages within the timeout. This scenario is tested by `DocumentSubsystem_MalformedInput_CyclicPageTree_EndsWalk`.
+
+**DocumentSubsystem_MalformedInput_IndirectLengthChain_ReadsContent** (error path): a page whose content stream starts a
+chain of 5000 streams, each with its `/Length` referring to the next, returns the content of the first stream within
+the timeout instead of overflowing the stack. This scenario is tested by
+`DocumentSubsystem_MalformedInput_IndirectLengthChain_ReadsContent`.
 
 **DocumentSubsystem_Disposal_DocumentAndPages_RefuseContentAccess** (error path): after disposal the page geometry is
 still readable, while page content and object access throw `ObjectDisposedException`. This scenario is tested by

@@ -106,7 +106,9 @@ internal static class CrossReferenceRepair
     ///     <para>
     ///         Each object stream is opened through <paramref name="openObjectStream"/>, which the object store
     ///         implements by loading the stream through <paramref name="table"/> (decrypting it if necessary) and
-    ///         constructing an <see cref="ObjectStreamReader"/>. A stream that cannot be opened is skipped.
+    ///         constructing an <see cref="ObjectStreamReader"/>. A stream that cannot be opened is skipped. Each
+    ///         decoded stream is released before the next is opened; when a catalog must be searched for, the streams
+    ///         are opened again one at a time, so repair never holds more than one decoded object stream.
     ///     </para>
     ///     <para>
     ///         The file position decides between versions, as for direct objects: a direct object that appears
@@ -126,9 +128,10 @@ internal static class CrossReferenceRepair
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(openObjectStream);
 
-        // Register the compressed objects of every stream that can be opened, in file order
+        // Register the compressed objects of every stream that can be opened, in file order; each decoded stream is
+        // released before the next is opened, so only one is held at a time
         var entries = new Dictionary<int, CrossReferenceEntry>(table.Entries);
-        var readers = new List<ObjectStreamReader>();
+        var opened = new List<PdfObjectId>();
         foreach (var id in table.ObjectStreamIds)
         {
             var reader = TryOpen(openObjectStream, id);
@@ -137,7 +140,7 @@ internal static class CrossReferenceRepair
                 continue;
             }
 
-            readers.Add(reader);
+            opened.Add(id);
             for (var index = 0; index < reader.Count; index++)
             {
                 var number = reader.GetObjectNumber(index);
@@ -156,7 +159,7 @@ internal static class CrossReferenceRepair
         var trailer = table.Trailer;
         if (trailer.Get(PdfName.Root) is not PdfReference root || !entries.ContainsKey(root.Id.Number))
         {
-            var catalog = FindCompressedCatalog(readers);
+            var catalog = FindCompressedCatalog(opened, openObjectStream);
             if (catalog is not null)
             {
                 trailer = CopyTrailer(trailer);
@@ -390,15 +393,27 @@ internal static class CrossReferenceRepair
     }
 
     /// <summary>
-    ///     Finds the last catalog among the objects of the opened object streams.
+    ///     Finds the last catalog among the objects of the object streams that could be opened.
     /// </summary>
-    /// <param name="readers">The opened object streams in file order.</param>
+    /// <remarks>
+    ///     The streams are opened again one at a time, so a file with many large object streams never holds more
+    ///     than one decoded stream; this search is only needed when the trailer has no usable root.
+    /// </remarks>
+    /// <param name="ids">The identities of the object streams that could be opened, in file order.</param>
+    /// <param name="openObjectStream">Opens the object stream with a given identity, or returns <see langword="null"/>.</param>
     /// <returns>A reference to the catalog, or <see langword="null"/> when there is none.</returns>
-    private static PdfReference? FindCompressedCatalog(List<ObjectStreamReader> readers)
+    private static PdfReference? FindCompressedCatalog(
+        List<PdfObjectId> ids,
+        Func<PdfObjectId, ObjectStreamReader?> openObjectStream)
     {
         PdfReference? catalog = null;
-        foreach (var reader in readers)
+        foreach (var id in ids)
         {
+            if (TryOpen(openObjectStream, id) is not { } reader)
+            {
+                continue;
+            }
+
             for (var index = 0; index < reader.Count; index++)
             {
                 try

@@ -15,13 +15,19 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 ///     <para>
 ///         The content streams are loaded from the document when requested, so <see cref="GetContentStreams"/>
-///         and <see cref="GetContentData"/> throw <see cref="ObjectDisposedException"/> once the document is
+///         and <see cref="GetContentData()"/> throw <see cref="ObjectDisposedException"/> once the document is
 ///         disposed. Like the document, a page is not thread-safe; the dictionaries it returns are the document's
 ///         own mutable objects.
 ///     </para>
 /// </remarks>
 public sealed class PdfPage
 {
+    /// <summary>
+    ///     The limit on the joined content returned by <see cref="GetContentData()"/>: 512 MiB, the same as the
+    ///     decoded size limit of one stream.
+    /// </summary>
+    internal const long MaxContentBytes = PdfStream.MaxDecodedBytes;
+
     /// <summary>
     ///     The resolver that loads the page's content streams: the document that owns the page.
     /// </summary>
@@ -154,27 +160,73 @@ public sealed class PdfPage
     ///     Gets the page's decoded content: all content streams decoded and joined in order.
     /// </summary>
     /// <remarks>
-    ///     ISO 32000-2 §7.8.2 treats the streams of a <c>/Contents</c> array as one stream that may be divided at
-    ///     any token boundary, so a line feed is placed between consecutive parts to keep their tokens apart.
-    ///     Each stream is decoded through all of its filters; damaged compressed data yields the data decoded
-    ///     before the damage. Every call decodes afresh and returns a new array.
+    ///     <para>
+    ///         ISO 32000-2 §7.8.2 treats the streams of a <c>/Contents</c> array as one stream that may be divided
+    ///         at any token boundary, so a line feed is placed between consecutive parts to keep their tokens
+    ///         apart. Each stream is decoded through all of its filters; damaged compressed data yields the data
+    ///         decoded before the damage. Every call decodes afresh and returns a new array.
+    ///     </para>
+    ///     <para>
+    ///         The joined content is limited to 512 MiB, the same limit as one decoded stream. The parts are
+    ///         decoded one at a time, each with only the room the earlier parts left, so a page that names one
+    ///         decompression bomb many times is reported as soon as the limit is reached instead of exhausting
+    ///         memory.
+    ///     </para>
     /// </remarks>
     /// <returns>The decoded content; empty for a blank page.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">
-    ///     Thrown when a content stream cannot be loaded or its filters or data are malformed.
+    ///     Thrown when a content stream cannot be loaded or its filters or data are malformed, or the joined
+    ///     content would exceed 512 MiB.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    public byte[] GetContentData()
+    public byte[] GetContentData() => GetContentData(MaxContentBytes);
+
+    /// <summary>
+    ///     Gets the page's decoded content, with a given limit on the joined size.
+    /// </summary>
+    /// <param name="maxBytes">
+    ///     The largest joined content accepted, separators included; between zero and the maximum array length.
+    /// </param>
+    /// <returns>The decoded content; empty for a blank page.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when <paramref name="maxBytes"/> is negative or larger than the maximum array length.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when a content stream cannot be loaded or its filters or data are malformed, or the joined
+    ///     content would exceed <paramref name="maxBytes"/>.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
+    internal byte[] GetContentData(long maxBytes)
     {
-        // Decode every part, then join them with a line feed between consecutive parts
-        var parts = GetContentStreams().Select(stream => stream.GetDecodedData(_resolver)).ToList();
-        var length = parts.Sum(part => (long)part.Length) + Math.Max(0, parts.Count - 1);
-        if (length > Array.MaxLength)
+        ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, Array.MaxLength);
+
+        // Decode the parts one at a time, each limited to the room left after the earlier parts and separators
+        var parts = new List<ReadOnlyMemory<byte>>();
+        var length = 0L;
+        foreach (var stream in GetContentStreams())
         {
-            throw new PdfFormatException("The page content is too large to join into one array.");
+            var separator = parts.Count > 0 ? 1 : 0;
+            var room = maxBytes - length - separator;
+            if (room < 0)
+            {
+                throw ContentTooLarge(maxBytes);
+            }
+
+            // Unfiltered data is not limited by the filters, so its length is checked as well
+            var part = stream.DecodeCompletely(_resolver, room);
+            if (part.Length > room)
+            {
+                throw ContentTooLarge(maxBytes);
+            }
+
+            parts.Add(part);
+            length += separator + part.Length;
         }
 
+        // Join the parts with a line feed between consecutive parts
         var data = new byte[length];
         var position = 0;
         for (var index = 0; index < parts.Count; index++)
@@ -184,7 +236,7 @@ public sealed class PdfPage
                 data[position++] = (byte)'\n';
             }
 
-            parts[index].CopyTo(data, position);
+            parts[index].Span.CopyTo(data.AsSpan(position));
             position += parts[index].Length;
         }
 
@@ -196,4 +248,12 @@ public sealed class PdfPage
     /// </summary>
     /// <returns>The page number, media box, and rotation, for example <c>page 1 [0 0 612 792] rotated 0</c>.</returns>
     public override string ToString() => $"page {Index + 1} {MediaBox} rotated {Rotation}";
+
+    /// <summary>
+    ///     Creates the exception reported when the joined content would exceed its limit.
+    /// </summary>
+    /// <param name="maxBytes">The limit.</param>
+    /// <returns>The exception.</returns>
+    private static PdfFormatException ContentTooLarge(long maxBytes) =>
+        new($"The page content is larger than the limit of {maxBytes} bytes.");
 }

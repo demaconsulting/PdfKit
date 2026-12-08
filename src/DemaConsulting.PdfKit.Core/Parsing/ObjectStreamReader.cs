@@ -107,6 +107,11 @@ internal sealed class ObjectStreamReader
     public int Count => _entries.Count;
 
     /// <summary>
+    ///     Gets the size of the decoded stream data in bytes, which the reader keeps in memory.
+    /// </summary>
+    public int DecodedLength => _data.Length;
+
+    /// <summary>
     ///     Gets the object stream this one extends (<c>/Extends</c>), or <see langword="null"/>.
     /// </summary>
     public PdfReference? Extends { get; }

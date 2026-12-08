@@ -117,6 +117,38 @@ public class PdfPageTests
     }
 
     /// <summary>
+    ///     Proves that the joined content is limited, separators included, and that decoding stops at the limit
+    ///     before the later parts are decoded.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetContentData_ContentBeyondLimit_ThrowsPdfFormatException()
+    {
+        // Arrange: one Flate stream of 1000 zero bytes named ten times, and plain parts of three bytes each
+        var resolver = new TestObjectResolver();
+        var bomb = new PdfStream(
+            new PdfDictionary { [PdfName.Filter] = new PdfName("FlateDecode") },
+            TestEncoders.ZlibCompress(new byte[1000]));
+        var reference = resolver.Add(4, bomb);
+        var repeated = CreatePage(resolver, new PdfArray(Enumerable.Repeat<PdfObject>(reference, 10)));
+        var unknown = new PdfStream(new PdfDictionary { [PdfName.Filter] = new PdfName("Unknown") }, new byte[1]);
+        var stopping = CreatePage(resolver, new PdfArray([reference, reference, reference, unknown]));
+        var plain = CreatePage(resolver, new PdfArray([Stream("abc"), Stream("def")]));
+
+        // Act: join the content at and just below each limit
+        var exact = repeated.GetContentData(10_009);
+        var plainExact = plain.GetContentData(7);
+
+        // Assert: the content fits exactly at the limit and is refused one byte below it, including unfiltered
+        // parts; a part beyond the limit is never decoded, so its unknown filter is not reported
+        Assert.Equal(10_009, exact.Length);
+        Assert.Equal("abc\ndef", Encoding.ASCII.GetString(plainExact));
+        Assert.Throws<PdfFormatException>(() => repeated.GetContentData(10_008));
+        Assert.Throws<PdfFormatException>(() => plain.GetContentData(6));
+        Assert.Throws<PdfFormatException>(() => stopping.GetContentData(2_500));
+        Assert.Throws<ArgumentOutOfRangeException>(() => plain.GetContentData(-1));
+    }
+
+    /// <summary>
     ///     Proves that the content methods fail with the resolver's error, such as a disposed document.
     /// </summary>
     [Fact]

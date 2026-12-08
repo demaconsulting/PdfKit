@@ -65,6 +65,42 @@ sections:
                   - ObjectStore_GetObject_LengthReferringToStream_FindsEndOfStream
                   - ObjectStore_GetObject_ObjectStreamContainingItself_ThrowsPdfFormatException
 
+              - id: PdfKitCore-ObjectStore-LoadDepth
+                title: >-
+                  The ObjectStore unit shall refuse to nest more than 32 object loads, reporting the refused load as
+                  malformed input, so that a stream whose length can only be reached beyond the limit is read by
+                  searching for the end of the stream.
+                justification: |
+                  A hostile file can chain thousands of distinct objects, each needed to load the previous one, for
+                  example streams whose /Length refers to the next stream; following such a chain recursively
+                  overflows the stack, which terminates the process and cannot be caught in .NET. Well-formed files
+                  nest a few loads at most.
+                tests:
+                  - ObjectStore_GetObject_IndirectLengthChainBeyondLimit_FallsBackWithoutStackOverflow
+
+              - id: PdfKitCore-ObjectStore-FailedLoads
+                title: >-
+                  The ObjectStore unit shall remember an object or object stream that failed to load and report a
+                  later request for it at once, with the first error as the cause.
+                justification: |
+                  Parsing a damaged object or decoding a damaged object stream again for every request, for example
+                  for every object stored in a damaged object stream, would multiply the work a hostile file can
+                  cause without ever succeeding.
+                tests:
+                  - ObjectStore_GetObject_FailedLoads_FailAgainWithFirstError
+
+              - id: PdfKitCore-ObjectStore-ObjectStreamCache
+                title: >-
+                  The ObjectStore unit shall keep decoded object streams in its cache only while their total decoded
+                  size stays within 512 MiB, and shall load objects from object streams beyond that budget without
+                  keeping them.
+                justification: |
+                  A decoded object stream may be as large as the 512 MiB filter limit; a hostile file with many such
+                  streams would otherwise exhaust memory over the life of the document. Well-formed files have
+                  object streams far smaller than the budget, so their objects are decoded once.
+                tests:
+                  - ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_LoadsWithoutCaching
+
               - id: PdfKitCore-ObjectStore-TableRepair
                 title: >-
                   The ObjectStore unit shall rebuild the cross-reference table by scanning the file, including the

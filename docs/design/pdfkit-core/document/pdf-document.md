@@ -37,7 +37,9 @@ memory buffer, and opens the buffer. The stream is never closed.
 1. Find the `%PDF-` header with `CrossReferenceReader.FindHeaderOffset` (first 1024 bytes) and parse the `major.minor`
    version after it.
 2. Open the `ObjectStore`, which finds the catalog (see *ObjectStore*).
-3. Read the catalog's `/Version` name; the effective version is the later of the two.
+3. Read the catalog's `/Version` name; the effective version is the later of the two. The entry is optional and
+   advisory, so a `/Version` that refers to an object that cannot be loaded (`PdfFormatException` or
+   `PdfUnsupportedFeatureException`) is treated like a missing or invalid one rather than failing the open.
 4. Map each cross-reference section, oldest first, to a `PdfRevision`.
 
 Unexpected .NET exceptions from these steps are wrapped in `PdfFormatException`.
