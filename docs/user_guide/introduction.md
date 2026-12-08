@@ -371,9 +371,15 @@ loops or repeats a page is read once through, and invalid attributes fall back t
 Arguments are checked with the standard `ArgumentNullException` and `ArgumentException`, and file errors of the path
 overload are the usual `IOException` and `UnauthorizedAccessException`.
 
-Hostile files are reported as `PdfFormatException` rather than allowed to exhaust resources. The objects parsed for
-one document are limited to roughly 512 to 768 MiB, so a small compressed file cannot expand into gigabytes of
-objects. Deeply nested structures and long chains of objects are cut off at fixed limits, and are also refused when
+Hostile files are reported as `PdfFormatException` rather than allowed to exhaust resources or time. The objects
+parsed for one document are limited to roughly 0.8 to 0.9 GiB of memory, so a small compressed file cannot expand
+into gigabytes of objects. That is room for about 300,000 typical objects, such as page and annotation dictionaries:
+a 12,000-page document with ten links on every page uses about half of it. Decoded object streams are cached up to
+512 MiB, keeping the most recently used ones, and the object stream decoding for one document is limited to 4 GiB
+in total, so a file cannot make the reader decode the same large streams again and again. A document that needs more
+than these limits allow fails with a `PdfFormatException` whose message names the library's resource limit; this
+can happen to a very large valid document as well as to a hostile one. The limits are fixed in this release and cannot
+be changed. Deeply nested structures and long chains of objects are cut off at fixed limits, and are also refused when
 the stack of the calling thread runs low, so they never overflow the stack, whatever the thread's stack size. On a
 thread with a very small stack (128 KB or less on 64-bit platforms), even ordinary nesting is refused, so read
 documents on threads with at least 256 KB of stack.

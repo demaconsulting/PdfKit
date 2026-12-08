@@ -41,13 +41,15 @@ internal sealed class ObjectParser
     public const int MaxNestingDepth = 64;
 
     /// <summary>
-    ///     The default limit on the values parsed, in budget units of about 32 bytes: 16,777,216 (16 Mi).
+    ///     The default limit on the values parsed, in budget units of about 50 bytes: 16,777,216 (16 Mi).
     /// </summary>
     /// <remarks>
     ///     Each value is charged by its approximate memory (see <see cref="ValueBudget"/>): a number costs one
-    ///     unit, a name or string more. The limit therefore keeps parsed objects to roughly 512 to 768 MiB,
-    ///     comparable to the 512 MiB limit on decoded stream data. Well-formed documents hold far less: a million
-    ///     objects of 16 values each fit, and content streams are stream data, not parsed values. Without this
+    ///     unit, a name or string more. Measured, a unit holds about 46 to 52 bytes of live objects, so the limit
+    ///     keeps parsed objects to roughly 0.8 to 0.9 GiB, comparable to the 512 MiB limit on decoded stream
+    ///     data. Well-formed documents hold far less: about 300,000 typical objects (dictionaries such as pages
+    ///     and annotations) or a million objects of 16 numbers each fit, and content streams are stream data, not
+    ///     parsed values. Without this
     ///     limit, a Flate-compressed object stream of a few hundred kilobytes can decode to hundreds of megabytes
     ///     of <c>0 0 0 …</c> and expand into tens of gigabytes of parsed objects.
     /// </remarks>
@@ -385,7 +387,7 @@ internal sealed class ObjectParser
 
     /// <summary>
     ///     Gets the number of budget units a value costs, which approximates its memory in units of about
-    ///     32 bytes.
+    ///     50 bytes.
     /// </summary>
     /// <remarks>
     ///     A number, reference, boolean, null, array, or dictionary costs one unit: its object and its slot in
@@ -533,7 +535,7 @@ internal sealed class ObjectParser
     }
 
     /// <summary>
-    ///     A limit on the values parsed, in units of about 32 bytes of memory, shared by the parsers that build
+    ///     A limit on the values parsed, in units of about 50 bytes of memory, shared by the parsers that build
     ///     one set of objects.
     /// </summary>
     /// <remarks>
@@ -596,7 +598,11 @@ internal sealed class ObjectParser
                 return;
             }
 
-            var message = $"The data holds more parsed values than the limit of {Limit} units for one document.";
+            // The limit is a resource limit of the library, not a rule of the file format, so say so: a large
+            // valid document reaches it as well as a hostile one
+            var message =
+                $"Reading the document needs more parsed objects than the library's resource limit of {Limit} " +
+                "units for one document allows; the document is too large for this release, or hostile.";
             throw offset is { } position && position >= 0
                 ? new PdfFormatException(message, position)
                 : new PdfFormatException(message);

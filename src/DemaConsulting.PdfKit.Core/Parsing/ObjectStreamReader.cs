@@ -109,7 +109,8 @@ internal sealed class ObjectStreamReader
         if (budget is not null && 2L * count > budget.Remaining)
         {
             throw new PdfFormatException(
-                $"Object stream {id} declares {count} objects, more than the parsed-value limit has room for.");
+                $"Object stream {id} declares {count} objects, more than the library's parsed-value resource " +
+                "limit has room for.");
         }
 
         // Decode the data; image filters cannot apply to an object stream

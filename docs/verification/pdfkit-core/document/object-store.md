@@ -8,7 +8,9 @@ needed with the independent `PdfTestEncryptor`; the parsing and security units a
 whose cross-reference entries must be crafted (a compressed object in the wrong stream, a stream inside itself) end
 with an uncompressed cross-reference stream written by a helper in the test class. Hostile chains are run on a thread
 with a 256 KB stack, and the stack check with the stack nearly exhausted, both through the `StackTestRunner` test
-helper; a stack overflow would terminate the test process and so fail the run.
+helper; a stack overflow would terminate the test process and so fail the run. The resource limits (the object
+stream cache budget, the object stream decode limit, and the value budget) are exercised with small files through
+the internal `Open` overload that takes the limits, sized from the decoded stream sizes the store itself reports.
 
 #### Test Environment
 
@@ -30,8 +32,13 @@ N/A - standard test environment.
 - Failed objects and object streams fail again at once with the first error as the cause; loads that failed only
   because of a refusal are not remembered.
 - Object streams are cached only within the cache budget, and objects beyond it are still loaded.
-- The values parsed for a document stay within the value budget; an object beyond it is refused and its units are
-  returned.
+- The cache keeps the most recently used object stream, evicting the least recently used one and returning its header
+  entries to the value budget, so the objects of one stream read in sequence decode it once; a well-formed document
+  with more object streams than the cache holds loads every object with one decode of each stream.
+- Once the object stream decodes of a document reach the decode limit, a load that needs a further decode is refused
+  with `PdfFormatException` naming the resource limit, permanently, while the cached stream still serves its objects.
+- The values parsed for a document stay within the value budget; an object beyond it is refused with a message naming
+  the resource limit, and its units are returned.
 - Missing or misleading cross-reference data is rebuilt, including compressed objects; files without a catalog are
   refused.
 - Encrypted objects are decrypted once, the encryption dictionary stays clear, and a wrong password is refused.
@@ -96,13 +103,33 @@ of the chain then loads, and so does the head. This scenario is tested by
 
 **ObjectStore_GetObject_ParsedValuesBeyondBudget_ThrowsPdfFormatException** (boundary): with a budget of 1000 units, a
 compressed 2000-element array is refused while a small compressed array still loads, two direct 400-element arrays
-load and a third is refused, the charged units stay within the budget, and a negative budget is refused. This
-scenario is tested by `ObjectStore_GetObject_ParsedValuesBeyondBudget_ThrowsPdfFormatException`.
+load and a third is refused, the refusal names the resource limit, the charged units stay within the budget, and a
+negative budget is refused. This scenario is tested by
+`ObjectStore_GetObject_ParsedValuesBeyondBudget_ThrowsPdfFormatException`.
 
 **ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_LoadsWithoutCaching** (boundary): the objects of two object
 streams load identically with the default budget and with a zero budget; only the default budget keeps decoded
-streams, and a negative budget is refused. This scenario is tested by
+streams, decoding each once, while the zero budget decodes a stream again for each object, which counts against the
+decode limit; a negative budget is refused. This scenario is tested by
 `ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_LoadsWithoutCaching`.
+
+**ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_KeepsMostRecentlyUsedStream** (boundary): with a cache that
+holds only one of two object streams and a decode limit of exactly one decode of each, an object of the first stream
+and then every object of the second load; the second stream replaced the first in the cache, each was decoded once,
+and the value budget holds 6 units (the first stream's header entries) less than a store with the default limits.
+This scenario is tested by `ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_KeepsMostRecentlyUsedStream`.
+
+**ObjectStore_GetObject_AlternatingObjectStreamsBeyondDecodeLimit_ThrowsPdfFormatException** (error path): with a
+cache that holds only one of two object streams and a decode limit of two decodes of each, objects alternating
+between the streams load four times; the fifth load, which needs a further decode, is refused with a message naming
+the resource limit, a repeated request fails at once with the first refusal as its cause, an object of the stream
+cached last still loads, the decoded total equals the limit, and a negative limit is refused. This scenario is tested
+by `ObjectStore_GetObject_AlternatingObjectStreamsBeyondDecodeLimit_ThrowsPdfFormatException`.
+
+**ObjectStore_GetObject_ManyObjectStreamsWithSmallCache_LoadsEveryObject**: nine object streams of seven objects are
+read in file order through a cache that holds about two streams, with a decode limit of exactly one decode of each
+stream; every object has its value, the decoded total is the sum of the stream sizes, and the cache stays within its
+budget. This scenario is tested by `ObjectStore_GetObject_ManyObjectStreamsWithSmallCache_LoadsEveryObject`.
 
 **ObjectStore_GetObject_LengthReferringToStream_FindsEndOfStream** (boundary): a stream whose `/Length` names itself
 is read up to `endstream`. This scenario is tested by `ObjectStore_GetObject_LengthReferringToStream_FindsEndOfStream`.

@@ -102,12 +102,13 @@ sections:
                 title: >-
                   The ObjectParser unit shall charge every value it parses, weighted by its approximate memory, to a
                   value budget that can be shared by several parsers, and shall report a value that would exceed the
-                  budget as malformed input.
+                  budget as malformed input that names the library's resource limit.
                 justification: |
                   Decoded data is limited in bytes, but parsing turns each value of two or three bytes into an
                   object of tens to hundreds of bytes; a small compressed object stream could otherwise expand into
                   gigabytes of parsed objects and exhaust memory. A shared budget lets the object store limit all the
-                  objects of one document together.
+                  objects of one document together. A large valid document can reach the budget as well as a hostile
+                  one, so the report names the limit rather than calling the data corrupt.
                 tests:
                   - ObjectParser_ParseObject_ValuesBeyondBudget_ThrowsPdfFormatException
 

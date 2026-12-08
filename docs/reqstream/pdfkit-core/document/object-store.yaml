@@ -105,27 +105,49 @@ sections:
               - id: PdfKitCore-ObjectStore-ObjectStreamCache
                 title: >-
                   The ObjectStore unit shall keep decoded object streams in its cache only while their total decoded
-                  size stays within 512 MiB, and shall load objects from object streams beyond that budget without
-                  keeping them.
+                  size stays within 512 MiB, keeping the most recently used object stream and evicting the least
+                  recently used ones to make room for it, and shall load objects from object streams that do not fit
+                  without keeping them.
                 justification: |
                   A decoded object stream may be as large as the 512 MiB filter limit; a hostile file with many such
-                  streams would otherwise exhaust memory over the life of the document. Well-formed files have
-                  object streams far smaller than the budget, so their objects are decoded once.
+                  streams would otherwise exhaust memory over the life of the document. Keeping the most recently
+                  used stream means the objects of one stream, read in sequence, decode it once however large it is,
+                  instead of once per object. Well-formed files have object streams far smaller than the budget, so
+                  their objects are decoded once.
                 tests:
                   - ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_LoadsWithoutCaching
+                  - ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_KeepsMostRecentlyUsedStream
+                  - ObjectStore_GetObject_ManyObjectStreamsWithSmallCache_LoadsEveryObject
+
+              - id: PdfKitCore-ObjectStore-ObjectStreamDecodeLimit
+                title: >-
+                  The ObjectStore unit shall limit the total decoded size of all object stream decodes for one
+                  document to 4 GiB, and shall report a load that needs a further object stream decode beyond that
+                  limit as malformed input that names the library's resource limit.
+                justification: |
+                  An object stream evicted from the cache is decoded again when it is needed later. A small hostile
+                  file whose objects alternate between two object streams too large to be cached together would
+                  otherwise make every load decode hundreds of megabytes, so reading its pages could take hours, a
+                  hang in effect. The limit bounds that work to about ten seconds, while well-formed documents decode
+                  each object stream once and hold far less than 4 GiB of object streams.
+                tests:
+                  - ObjectStore_GetObject_AlternatingObjectStreamsBeyondDecodeLimit_ThrowsPdfFormatException
 
               - id: PdfKitCore-ObjectStore-ParsedValueLimit
                 title: >-
-                  The ObjectStore unit shall limit the values parsed for one document to 16 Mi units of about 32
+                  The ObjectStore unit shall limit the values parsed for one document to 16 Mi units of about 50
                   bytes each, counting the objects it keeps and the header entries of the object streams it caches,
-                  and shall report an object whose parsing would exceed the limit as malformed input while returning
-                  that object's units to the limit.
+                  and shall report an object whose parsing would exceed the limit as malformed input that names the
+                  library's resource limit, while returning that object's units to the limit.
                 justification: |
                   A small compressed object stream can expand into hundreds of megabytes of values, each of which
                   becomes an object of tens to hundreds of bytes, and loaded objects stay cached for the life of the
                   document; without a limit a file of a few hundred kilobytes could exhaust memory or let an
-                  out-of-memory exception escape. The limit keeps parsed objects to roughly 512 to 768 MiB,
-                  comparable to the 512 MiB limits on decoded data, while well-formed documents hold far less.
+                  out-of-memory exception escape. Measured, a unit holds about 46 to 52 bytes of live objects, so the
+                  limit keeps parsed objects to roughly 0.8 to 0.9 GiB (about 800 to 870 MiB), comparable to the
+                  512 MiB limits on decoded data. Well-formed documents hold far less: about 300,000 typical objects
+                  fit. Because a large valid document can reach the limit too, the report names the limit rather than
+                  calling the file corrupt.
                 tests:
                   - ObjectStore_GetObject_ParsedValuesBeyondBudget_ThrowsPdfFormatException
 

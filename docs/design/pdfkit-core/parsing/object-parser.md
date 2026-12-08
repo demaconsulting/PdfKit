@@ -17,11 +17,14 @@ Source files: `src/DemaConsulting.PdfKit.Core/Parsing/ObjectParser.cs` and
   stream lengths, and the `ValueBudget` its values are charged to (shared when given, otherwise a private budget of
   `MaxParsedValues`). `MaxNestingDepth` (64) limits nested arrays and dictionaries; nesting is also refused when the
   stack space left on the calling thread runs low (`PdfFormatException.EnsureSufficientStack`, a refusal).
-- **ObjectParser.ValueBudget** — a nested class counting parsed values in units of about 32 bytes of memory:
-  `Limit`, `Used`, and `Remaining`; `Charge(count, offset)` throws `PdfFormatException` when the units do not fit,
-  `TryCharge(count)` reports it instead, and `Refund(count)` returns units when the objects are discarded. It is not
-  thread-safe. `MaxParsedValues` (16 Mi units) is the default limit: roughly 512 to 768 MiB of parsed objects,
-  comparable to the 512 MiB limits on decoded data, while a million objects of 16 values each still fit.
+- **ObjectParser.ValueBudget** — a nested class counting parsed values in units of about 50 bytes of memory (measured:
+  46 to 52 bytes of live objects per unit): `Limit`, `Used`, and `Remaining`; `Charge(count, offset)` throws
+  `PdfFormatException` when the units do not fit, with a message that names the library's resource limit (a large
+  valid document reaches it as well as a hostile one), `TryCharge(count)` reports it instead, and `Refund(count)`
+  returns units when the objects are discarded. It is not thread-safe. `MaxParsedValues` (16 Mi units) is the default
+  limit: roughly 0.8 to 0.9 GiB of parsed objects (about 800 to 870 MiB), comparable to the 512 MiB limits on decoded
+  data, while about 300,000 typical objects (page and annotation dictionaries), or a million objects of 16 numbers
+  each, still fit.
 - **IndirectObject** — an immutable record struct returned for an indirect object:
   - `Id` — the `PdfObjectId` from the header.
   - `Value` — the parsed value, exactly as written.

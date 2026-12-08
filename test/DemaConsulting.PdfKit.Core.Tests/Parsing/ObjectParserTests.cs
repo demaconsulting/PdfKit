@@ -225,9 +225,11 @@ public class ObjectParserTests
         var shared = Assert.Throws<PdfFormatException>(() => array.ParseObject());
         var own = Assert.Throws<PdfFormatException>(() => limited.ParseObject());
 
-        // Assert: 16 units charged; the second parse and the 11-value array exceed their budgets
+        // Assert: 16 units charged; the second parse and the 11-value array exceed their budgets, reported as the
+        // library's resource limit
         Assert.Equal(16L, used);
         Assert.NotNull(shared.Offset);
+        Assert.Contains("resource limit", shared.Message, StringComparison.Ordinal);
         Assert.NotNull(own.Offset);
         Assert.Equal(ObjectParser.MaxParsedValues, new ObjectParser.ValueBudget(ObjectParser.MaxParsedValues).Remaining);
         Assert.Throws<ArgumentOutOfRangeException>(() => new ObjectParser.ValueBudget(-1));

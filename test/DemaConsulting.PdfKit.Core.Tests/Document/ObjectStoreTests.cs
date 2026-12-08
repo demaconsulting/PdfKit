@@ -417,7 +417,7 @@ public class ObjectStoreTests
             .Object(8, zeros(400))
             .StreamXref(9, "/Root 1 0 R")
             .Build();
-        var store = ObjectStore.Open(data, null, ObjectStore.MaxObjectStreamCacheBytes, maxParsedValues: 1000);
+        var store = OpenWithLimits(data, parsedValues: 1000);
 
         // Act: load the large array, the small one, and the three direct arrays in turn
         var large = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(3, 0)));
@@ -427,14 +427,14 @@ public class ObjectStoreTests
         var eighth = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(8, 0)));
 
         // Assert: the large array and the third direct array exceed the budget, which is never exceeded
-        Assert.NotNull(large);
+        Assert.Contains("resource limit", large.Message, StringComparison.Ordinal);
         Assert.Equal(3, Assert.IsType<PdfArray>(small).Count);
         Assert.Equal(400, Assert.IsType<PdfArray>(sixth).Count);
         Assert.Equal(400, Assert.IsType<PdfArray>(seventh).Count);
         Assert.NotNull(eighth);
         Assert.InRange(store.ParsedValues, 2 * 401, 1000);
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => ObjectStore.Open(data, null, ObjectStore.MaxObjectStreamCacheBytes, maxParsedValues: -1));
+            () => OpenWithLimits(data, parsedValues: -1));
     }
 
     /// <summary>
@@ -453,20 +453,112 @@ public class ObjectStoreTests
             .StreamXref(8, "/Root 1 0 R")
             .Build();
         var cached = ObjectStore.Open(data, null);
-        var uncached = ObjectStore.Open(data, null, maxObjectStreamCacheBytes: 0, ObjectStore.MaxParsedValues);
+        var uncached = OpenWithLimits(data, cacheBytes: 0);
 
         // Act: load every compressed object from both stores
         var numbers = new[] { 3, 4, 6 };
         var cachedTexts = numbers.Select(number => Text(cached.GetObject(new PdfObjectId(number, 0)))).ToList();
         var uncachedTexts = numbers.Select(number => Text(uncached.GetObject(new PdfObjectId(number, 0)))).ToList();
 
-        // Assert: the same objects either way; only the default budget keeps the decoded streams
+        // Assert: the same objects either way; only the default budget keeps the decoded streams, and a stream
+        // that is not kept is decoded again for each object, which counts against the decode limit
         Assert.Equal(["three", "four", "six"], cachedTexts);
         Assert.Equal(cachedTexts, uncachedTexts);
         Assert.True(cached.CachedObjectStreamBytes > 0);
+        Assert.Equal(cached.CachedObjectStreamBytes, cached.DecodedObjectStreamBytes);
         Assert.Equal(0, uncached.CachedObjectStreamBytes);
-        Assert.Throws<ArgumentOutOfRangeException>(
-            () => ObjectStore.Open(data, null, maxObjectStreamCacheBytes: -1, ObjectStore.MaxParsedValues));
+        Assert.True(uncached.DecodedObjectStreamBytes > cached.DecodedObjectStreamBytes);
+        Assert.Throws<ArgumentOutOfRangeException>(() => OpenWithLimits(data, cacheBytes: -1));
+    }
+
+    /// <summary>
+    ///     Proves that the cache keeps the most recently used object stream, evicting the least recently used one
+    ///     and returning its header entries to the value budget, so the objects of one stream read in sequence
+    ///     decode it once.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_KeepsMostRecentlyUsedStream()
+    {
+        // Arrange: stream A and stream B with 3 objects each, a cache that holds only one of them, and a decode
+        // limit that allows exactly one decode of each, so any further decode would be refused; a store with the
+        // default limits loads the same objects for reference
+        var data = BuildIntegerObjectStreams(streams: 2, perStream: 3);
+        var sizes = MeasureObjectStreams(data, streams: 2);
+        var store = OpenWithLimits(data, cacheBytes: sizes.Max(), decodedBytes: sizes.Sum());
+        var reference = ObjectStore.Open(data, null);
+        var numbers = new[] { 3, 13, 14, 15 };
+
+        // Act: load an object of A, then every object of B, from both stores
+        var values = numbers.Select(number => Integer(store.GetObject(new PdfObjectId(number, 0)))).ToList();
+        foreach (var number in numbers)
+        {
+            reference.GetObject(new PdfObjectId(number, 0));
+        }
+
+        // Assert: every object loads with one decode of each stream; B replaced A in the cache, and A's header
+        // entries (3 entries of 2 units) were returned to the value budget, which the reference store still holds
+        Assert.Equal([30L, 130L, 140L, 150L], values);
+        Assert.True(sizes.Sum() > sizes.Max());
+        Assert.Equal(sizes[1], store.CachedObjectStreamBytes);
+        Assert.Equal(sizes.Sum(), store.DecodedObjectStreamBytes);
+        Assert.Equal(sizes.Sum(), reference.CachedObjectStreamBytes);
+        Assert.Equal(reference.ParsedValues - 6, store.ParsedValues);
+    }
+
+    /// <summary>
+    ///     Proves that a document whose objects alternate between object streams that do not fit in the cache
+    ///     together stops decoding once the decode limit is reached, reporting the loads that need a further decode
+    ///     as malformed input while objects of the cached stream still load.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_AlternatingObjectStreamsBeyondDecodeLimit_ThrowsPdfFormatException()
+    {
+        // Arrange: two object streams, a cache that holds only one of them, and a decode limit of two decodes of
+        // each stream
+        var data = BuildIntegerObjectStreams(streams: 2, perStream: 5);
+        var sizes = MeasureObjectStreams(data, streams: 2);
+        var store = OpenWithLimits(data, cacheBytes: sizes.Max(), decodedBytes: 2 * sizes.Sum());
+
+        // Act: alternate between the streams, then load another object of the stream cached last, and repeat the
+        // refused request
+        var loaded = new[] { 3, 13, 4, 14 }
+            .Select(number => Integer(store.GetObject(new PdfObjectId(number, 0))))
+            .ToList();
+        var refused = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(5, 0)));
+        var cachedStill = Integer(store.GetObject(new PdfObjectId(15, 0)));
+        var repeated = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(5, 0)));
+
+        // Assert: four decodes reached the limit; the fifth is refused as a resource limit, once and for all,
+        // without decoding, while the cached stream still serves its objects
+        Assert.Equal([30L, 130L, 40L, 140L], loaded);
+        Assert.Contains("resource limit", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(150L, cachedStill);
+        Assert.Same(refused, repeated.InnerException);
+        Assert.Equal(2 * sizes.Sum(), store.DecodedObjectStreamBytes);
+        Assert.Throws<ArgumentOutOfRangeException>(() => OpenWithLimits(data, decodedBytes: -1));
+    }
+
+    /// <summary>
+    ///     Proves that a well-formed document with more object streams than the cache holds loads every object
+    ///     when read stream by stream, decoding each stream once.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_ManyObjectStreamsWithSmallCache_LoadsEveryObject()
+    {
+        // Arrange: nine object streams of seven objects, a cache that holds about two streams, and a decode limit
+        // of exactly one decode of each stream
+        var data = BuildIntegerObjectStreams(streams: 9, perStream: 7);
+        var sizes = MeasureObjectStreams(data, streams: 9);
+        var store = OpenWithLimits(data, cacheBytes: 2 * sizes.Max(), decodedBytes: sizes.Sum());
+
+        // Act: load every object in file order
+        var numbers = Enumerable.Range(0, 9).SelectMany(stream => Enumerable.Range(stream * 10 + 3, 7)).ToList();
+        var values = numbers.Select(number => Integer(store.GetObject(new PdfObjectId(number, 0)))).ToList();
+
+        // Assert: every object has its value, each stream was decoded once, and the cache stayed in its budget
+        Assert.Equal(numbers.Select(number => number * 10L), values);
+        Assert.Equal(sizes.Sum(), store.DecodedObjectStreamBytes);
+        Assert.InRange(store.CachedObjectStreamBytes, sizes[8], 2 * sizes.Max());
     }
 
     /// <summary>
@@ -698,6 +790,72 @@ public class ObjectStoreTests
     /// <param name="value">The loaded object, which must be a string.</param>
     /// <returns>The string's text.</returns>
     private static string Text(PdfObject value) => Assert.IsType<PdfString>(value).ToText();
+
+    /// <summary>
+    ///     Gets the value of a loaded integer object.
+    /// </summary>
+    /// <param name="value">The loaded object, which must be an integer.</param>
+    /// <returns>The integer's value.</returns>
+    private static long Integer(PdfObject value) => Assert.IsType<PdfInteger>(value).Value;
+
+    /// <summary>
+    ///     Opens a store with chosen resource limits, the others at their defaults.
+    /// </summary>
+    /// <param name="data">The file bytes.</param>
+    /// <param name="cacheBytes">The object stream cache budget.</param>
+    /// <param name="decodedBytes">The limit on the total decoded size of object stream decodes.</param>
+    /// <param name="parsedValues">The parsed-value budget.</param>
+    /// <returns>The store.</returns>
+    private static ObjectStore OpenWithLimits(
+        byte[] data,
+        long cacheBytes = ObjectStore.MaxObjectStreamCacheBytes,
+        long decodedBytes = ObjectStore.MaxDecodedObjectStreamBytes,
+        long parsedValues = ObjectStore.MaxParsedValues) =>
+        ObjectStore.Open(data, null, cacheBytes, decodedBytes, parsedValues);
+
+    /// <summary>
+    ///     Builds a file with object streams of integer objects: stream <c>100 + s</c> holds objects
+    ///     <c>s * 10 + 3</c> to <c>s * 10 + 2 + perStream</c>, and each object's value is ten times its number.
+    /// </summary>
+    /// <param name="streams">The number of object streams; at most 9.</param>
+    /// <param name="perStream">The number of objects in each stream; at most 7.</param>
+    /// <returns>The file bytes.</returns>
+    private static byte[] BuildIntegerObjectStreams(int streams, int perStream)
+    {
+        var builder = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, Pages);
+        for (var stream = 0; stream < streams; stream++)
+        {
+            var objects = Enumerable.Range(stream * 10 + 3, perStream)
+                .Select(number => (number, (number * 10).ToString(CultureInfo.InvariantCulture)))
+                .ToArray();
+            builder.ObjectStream(100 + stream, objects);
+        }
+
+        return builder.StreamXref(100 + streams, "/Root 1 0 R").Build();
+    }
+
+    /// <summary>
+    ///     Measures the decoded size of each object stream of a file built by
+    ///     <see cref="BuildIntegerObjectStreams"/>, by loading one object of each with the default limits.
+    /// </summary>
+    /// <param name="data">The file bytes.</param>
+    /// <param name="streams">The number of object streams.</param>
+    /// <returns>The decoded size of each stream, in stream order.</returns>
+    private static long[] MeasureObjectStreams(byte[] data, int streams)
+    {
+        var store = ObjectStore.Open(data, null);
+        var sizes = new long[streams];
+        for (var stream = 0; stream < streams; stream++)
+        {
+            var before = store.CachedObjectStreamBytes;
+            store.GetObject(new PdfObjectId(stream * 10 + 3, 0));
+            sizes[stream] = store.CachedObjectStreamBytes - before;
+        }
+
+        return sizes;
+    }
 
     /// <summary>
     ///     Builds a file with a chain of streams, each with its <c>/Length</c> referring to the next stream, the

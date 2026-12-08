@@ -20,8 +20,11 @@ An instance per document holds:
 - the `CrossReferenceTable` (read or rebuilt) and the `StandardSecurityHandler` (null when not encrypted);
 - the object cache, keyed by object number, with the generation each object was loaded for;
 - the failed loads, keyed by object number, with the error each one reported;
-- the `ObjectStreamReader` cache, keyed by object number of the object stream, with the total decoded size it holds
-  (`CachedObjectStreamBytes`) and its budget;
+- the `ObjectStreamReader` cache, keyed by object number of the object stream, with a recency list from the least to
+  the most recently used stream, the total decoded size it holds (`CachedObjectStreamBytes`) and its budget, and the
+  value budget units charged for the header entries of the cached streams;
+- the decode allowance: the total decoded size of every object stream decode for the document
+  (`DecodedObjectStreamBytes`) and its limit, shared with the store rebuilt by repair and never reset;
 - the object streams that could not be opened, keyed by object number, with their errors;
 - the set of object numbers being loaded, whose size is the current nesting depth of loads;
 - the value budget (`ObjectParser.ValueBudget`) shared by all its parsers, and the units kept by the loads completed
@@ -30,7 +33,8 @@ An instance per document holds:
 - the catalog found when the store was opened.
 
 Exposed: `Trailer`, `Catalog`, `Sections`, `IsEncrypted`, `IsRepaired` (the table was rebuilt or the fallback was
-used), `CachedObjectStreamBytes`, and `ParsedValues` (the units charged to the value budget).
+used), `CachedObjectStreamBytes`, `DecodedObjectStreamBytes`, and `ParsedValues` (the units charged to the value
+budget).
 
 Limits:
 
@@ -46,19 +50,32 @@ Limits:
   whole stack is within that margin (128 KB or less on 64-bit platforms), every nested structure is refused and the
   document cannot be read.
 - `MaxObjectStreamCacheBytes` (512 MiB, `PdfStream.MaxDecodedBytes`): the default budget for the decoded object
-  streams kept in the cache.
+  streams kept in the least-recently-used cache.
+- `MaxDecodedObjectStreamBytes` (4 GiB, eight times the cache budget): the default limit on the total decoded size of
+  all object stream decodes over the life of the document, including the decodes made by repair. A stream evicted
+  from the cache is decoded again when it is needed later, so without this limit a hostile file whose objects
+  alternate between two streams too large to be cached together (for example 400 MiB and 200 MiB, each a few hundred
+  kilobytes compressed) could make every load decode hundreds of megabytes: with 20,000 such loads, hours of work.
+  Decodes are counted when they complete, and a decode starts only while the total is below the limit, so the
+  decoding for one document stays below 4.5 GiB, about ten seconds of inflation. Well-formed documents decode each
+  object stream once and hold far less.
 - `MaxParsedValues` (16 Mi units, `ObjectParser.MaxParsedValues`): the default value budget for the document. Every
-  value parsed is charged by its approximate memory in units of about 32 bytes (see the ObjectParser design), so the
-  objects of one document hold roughly 512 to 768 MiB at most. The cached objects and the header entries of the
-  cached object streams (two units each) stay charged; the units of a failed load are returned.
-- The internal `Open(data, password, maxObjectStreamCacheBytes, maxParsedValues)` overload lets tests use smaller
-  limits.
+  value parsed is charged by its approximate memory in units of about 50 bytes (see the ObjectParser design); measured,
+  a unit holds about 46 to 52 bytes of live objects, so the objects of one document hold roughly 0.8 to 0.9 GiB at
+  most (about 800 to 870 MiB). That is about 300,000 typical objects (page and annotation dictionaries); a
+  12,000-page document of 144,000 such objects used 47% of the budget. The cached objects and the header entries of
+  the cached object streams (two units each) stay charged; the units of a failed load, and the header entries of an
+  evicted object stream, are returned.
+- The internal `Open(data, password, maxObjectStreamCacheBytes, maxDecodedObjectStreamBytes, maxParsedValues)`
+  overload lets tests use smaller limits. The public API uses the defaults; the limits are fixed in this release.
 
 Peak memory: the limits bound each kind of memory separately, so a hostile document can hold the decoded object
-streams of the cache (512 MiB) and a full value budget (512 to 768 MiB) at the same time, plus the transient memory
-of the load in progress (one decoded stream of up to 512 MiB, or the content of one page; see PdfPage). In the
-hostile-file tests this stayed below a 1.5 GiB managed heap limit; a smaller heap limit can still run out of memory
-on such a file.
+streams of the cache (512 MiB) and a full value budget (about 0.8 to 0.9 GiB) at the same time, roughly 1.3 to
+1.4 GiB, plus the transient memory of the load in progress: a new object stream is decoded before the streams it
+replaces are evicted, and decoding a stream near the 512 MiB limit briefly holds more than its size while the filter's
+output buffer grows (or the content of one page is joined; see PdfPage). A hostile document can therefore need about
+2 GiB of managed heap at worst. In the hostile-file tests every case stayed within a 1.5 GiB managed heap limit; under
+a 1 GiB limit, decoding a single 400 MiB object stream already ran out of memory.
 
 #### Key Methods
 
@@ -73,9 +90,12 @@ on such a file.
 Construction calls `StandardSecurityHandler.FromTrailer(trailer, password, this)`; while it runs the handler field is
 still null, so the objects it loads are not decrypted. Afterwards the caches, including the failed loads and object
 streams, are cleared except for the encryption dictionary. A rebuilt table is then completed with
-`CrossReferenceRepair.AddObjectStreams`, opening each object stream through `GetObject` (and so decrypting it) and
-charging its header entries (two units each) to the value budget, because the rebuilt table keeps an entry for each;
-a stream whose header does not fit is skipped. The caches are then cleared again, and the value budget starts afresh.
+`CrossReferenceRepair.AddObjectStreams`, opening each object stream through `GetObject` (and so decrypting it),
+counting its decode against the decode allowance, and charging its header entries (two units each) to the value
+budget, because the rebuilt table keeps an entry for each; a stream whose header does not fit, or that the decode
+allowance refuses, is skipped. The caches are then cleared again, and the value budget starts afresh; the decode
+allowance does not. The store set up from the file's cross-reference data and the store rebuilt by repair share one
+decode allowance, so the limit covers all the decoding done for the document.
 
 **GetObject(id)**:
 
@@ -89,8 +109,9 @@ a stream whose header does not fit is skipped. The caches are then cleared again
    `PdfFormatException.EnsureSufficientStack` finds the stack running low. The parser treats a refusal like any
    unresolvable `/Length` and finds the end of the stream by searching for `endstream`, so a chain of streams whose
    `/Length` refers to the next stream is read without recursing past the limit.
-5. Add the number to the loading set and note the value budget's used units and the units kept by the enclosing
-   load's nested loads, starting a new count for this load.
+5. Add the number to the loading set and note the value budget's units charged for objects (the used units without
+   the header entries of the cached object streams) and the units kept by the enclosing load's nested loads,
+   starting a new count for this load.
 6. For an in-use entry, check that the offset lies in the data and parse with `ObjectParser.ParseIndirectObject`
    (expecting the number), passing the store as resolver for an indirect `/Length` and the shared value budget. When
    that fails with `PdfFormatException`, leave the handler and only then scan the file once with
@@ -107,7 +128,9 @@ a stream whose header does not fit is skipped. The caches are then cleared again
    `PdfFormatException`, recorded, and thrown after its handler has finished. A failure is remembered only when no
    refusal caused it (the exception and its inner exceptions are checked for `IsRefusal`). In all cases remove the
    number from the loading set and settle the value budget: a successful load keeps its units; a failed load returns
-   its own units but keeps those of the nested loads and object stream headers that were cached meanwhile.
+   its own units but keeps those of the nested loads that were cached meanwhile. The header entries of cached object
+   streams are accounted apart, because eviction can return them during any load: they stay charged while their
+   stream is cached and are returned when it is evicted, whatever happens to the load that opened it.
 
 Remembering failures bounds the work a damaged file can cause: an object that cannot be parsed is parsed once,
 however often it is requested. A load that failed only because of a refusal is not remembered, because the same
@@ -119,15 +142,26 @@ of the throw and of the exception dispatch, so work done in a handler at every l
 more dispatch per level (the cause of stack overflows on threads of 256 to 768 KB before this design). Failures are
 therefore recorded in filters, and fallbacks run after their handlers have finished.
 
-**GetObjectStream(number)** (private): returns the cached reader; throws at once (as in step 3) when opening the
-stream failed before; otherwise loads the container through `GetObject` (which decrypts it) and constructs an
-`ObjectStreamReader` with the shared value budget, which refuses a stream whose `/N` declares more header entries
-than the budget has room for. A failure is remembered in a filter, as in step 8, so that the stream is not decoded
-again for every object it holds. The reader is kept in the cache only when its `DecodedLength` fits in what remains
-of the cache budget and its header entries (two units each) fit in the value budget; otherwise it is used for this
-load and released. Well-formed files have object streams far smaller than the 512 MiB budget, so every
-object stream is decoded once; in a hostile file with larger streams, objects from streams beyond the budget cost a
-decode each (time, bounded by the per-stream limit) instead of keeping memory.
+**GetObjectStream(number)** (private): returns the cached reader and moves it to the most recently used end of the
+recency list; throws at once (as in step 3) when opening the stream failed before; otherwise loads the container
+through `GetObject` (which decrypts it), checks the decode allowance, and constructs an `ObjectStreamReader` with the
+shared value budget, which refuses a stream whose `/N` declares more header entries than the budget has room for. A
+failure is remembered in a filter, as in step 8, so that the stream is not decoded again for every object it holds.
+When the decode allowance has reached its limit, no decode starts and a `PdfFormatException` names the library's
+resource limit; that failure is remembered for the object being loaded, like any damage, and the allowance is never
+reset, so later requests fail at once. A completed decode adds its `DecodedLength` to the allowance.
+
+The new reader is then kept as the most recently used stream (`KeepObjectStream`): the least recently used streams
+are evicted until its `DecodedLength` fits in the cache budget, and further streams are evicted while its header
+entries (two units each) do not fit in the value budget. Eviction returns the stream's decoded bytes to the cache
+budget and its header entries to the value budget; the objects already loaded from it stay cached. A stream larger
+than the whole cache budget, a stream whose header entries do not fit even with the cache empty, and a stream that a
+nested load has already cached are used for this load only and released.
+
+Well-formed files have object streams far smaller than the 512 MiB budget, so every object stream is decoded once.
+Objects read in sequence from one stream decode it once, however large it is, because the stream just used is never
+the one evicted. Only access that alternates between streams too large to be cached together decodes a stream again;
+the decode allowance bounds that work, at the cost of refusing the rest of such a document.
 
 Unexpected exceptions (argument, index, cast, overflow, key, format, not-supported, and invalid-operation exceptions
 other than `ObjectDisposedException`) are wrapped in `PdfFormatException`; `IsUnexpectedFailure` decides.
@@ -155,14 +189,15 @@ streams, and an `/Extends` chain combined with indirect `/N`) on 256 KB threads.
 #### Error Handling
 
 - `PdfFormatException`: no catalog, a malformed encryption dictionary, an object that cannot be parsed at its entry or
-  where the scan found it, an unreadable object stream, an object whose parsing would exceed the value budget, a
-  repeated request for an object or object stream that failed before, and any unexpected failure of the parsing code;
+  where the scan found it, an unreadable object stream, an object whose parsing would exceed the value budget, an
+  object whose object stream is not cached once the decode allowance is used up, a repeated request for an object or
+  object stream that failed before, and any unexpected failure of the parsing code;
   and, marked as a refusal and never remembered, an object needed while it is itself loading, more than
   `MaxLoadDepth` loads deep, or when the stack space left on the calling thread runs low.
 - `PdfPasswordException` and `PdfUnsupportedFeatureException`: from the security handler (when opening) and from
   filters or crypt filters (when loading, and again when such a failed load is requested later).
-- `ArgumentOutOfRangeException`: a negative object stream cache budget or value budget passed to the internal `Open`
-  overload.
+- `ArgumentOutOfRangeException`: a negative object stream cache budget, decode limit, or value budget passed to the
+  internal `Open` overload.
 
 The store is not thread-safe.
 

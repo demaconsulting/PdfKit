@@ -41,13 +41,20 @@ namespace DemaConsulting.PdfKit;
 ///         are reported as <see cref="PdfFormatException"/>, so callers only see the documented exception types.
 ///     </para>
 ///     <para>
-///         Decoded object streams are cached until their total size reaches <see cref="MaxObjectStreamCacheBytes"/>;
-///         an object stream beyond that budget is decoded for each object loaded from it and then released, which
-///         costs time but never keeps more memory. An object stream that cannot be opened is remembered as well.
-///         All parsing is charged to one <see cref="ObjectParser.ValueBudget"/> of <see cref="MaxParsedValues"/>
-///         values per document: the values of every cached object and the header entries of every cached object
-///         stream stay charged, the values of a failed load are returned, and parsing beyond the budget fails
-///         with <see cref="PdfFormatException"/>. The store is not thread-safe.
+///         Decoded object streams are kept in a least-recently-used cache of at most
+///         <see cref="MaxObjectStreamCacheBytes"/> decoded bytes: a newly opened stream is kept as the most recently
+///         used one, and the least recently used streams are evicted until it fits, so objects read in sequence
+///         from one stream decode it once. A stream larger than the whole cache budget is used for one load and
+///         released. A stream evicted from the cache is decoded again when it is needed later, so the total
+///         decoded size of all object stream decodes over the life of the document is limited to
+///         <see cref="MaxDecodedObjectStreamBytes"/>; beyond it no further object stream is decoded and the loads
+///         that need one fail with <see cref="PdfFormatException"/>, which bounds the time a hostile file that
+///         alternates between large streams can cost. An object stream that cannot be opened is remembered as
+///         well. All parsing is charged to one <see cref="ObjectParser.ValueBudget"/> of
+///         <see cref="MaxParsedValues"/> values per document: the values of every cached object and the header
+///         entries of every cached object stream stay charged (an evicted stream's header entries are returned),
+///         the values of a failed load are returned, and parsing beyond the budget fails with
+///         <see cref="PdfFormatException"/>. The store is not thread-safe.
 ///     </para>
 /// </remarks>
 internal sealed class ObjectStore : IPdfObjectResolver
@@ -73,8 +80,22 @@ internal sealed class ObjectStore : IPdfObjectResolver
     public const long MaxObjectStreamCacheBytes = PdfStream.MaxDecodedBytes;
 
     /// <summary>
+    ///     The default limit on the total decoded size of all object stream decodes over the life of one document:
+    ///     4 GiB, eight times <see cref="MaxObjectStreamCacheBytes"/>.
+    /// </summary>
+    /// <remarks>
+    ///     An object stream evicted from the cache is decoded again when an object in it is needed later, so a
+    ///     hostile file whose objects alternate between object streams too large to be cached together could
+    ///     otherwise make every load decode hundreds of megabytes, without end. Well-formed documents decode each
+    ///     object stream once, and their object streams total far less than 4 GiB. The limit covers the store
+    ///     rebuilt by repair as well, and is counted when each decode completes, so the decoding done for one
+    ///     document stays below the limit plus one stream.
+    /// </remarks>
+    public const long MaxDecodedObjectStreamBytes = 8 * MaxObjectStreamCacheBytes;
+
+    /// <summary>
     ///     The default limit on the values parsed for one document: <see cref="ObjectParser.MaxParsedValues"/>
-    ///     (16 Mi values, roughly 512 to 768 MiB of parsed objects).
+    ///     (16 Mi units of about 50 bytes, roughly 0.8 to 0.9 GiB of parsed objects).
     /// </summary>
     public const long MaxParsedValues = ObjectParser.MaxParsedValues;
 
@@ -94,9 +115,27 @@ internal sealed class ObjectStore : IPdfObjectResolver
     private readonly Dictionary<int, PdfException> _failed = [];
 
     /// <summary>
-    ///     The opened object streams kept in the cache, by object number.
+    ///     The opened object streams kept in the cache, by object number, each as its node in
+    ///     <see cref="_objectStreamRecency"/>.
     /// </summary>
-    private readonly Dictionary<int, ObjectStreamReader> _objectStreams = [];
+    private readonly Dictionary<int, LinkedListNode<ObjectStreamReader>> _objectStreams = [];
+
+    /// <summary>
+    ///     The cached object streams from the least to the most recently used, which decides the order of eviction.
+    /// </summary>
+    private readonly LinkedList<ObjectStreamReader> _objectStreamRecency = new();
+
+    /// <summary>
+    ///     The value budget units charged for the header entries of the cached object streams (two per entry),
+    ///     which stay charged while the streams are cached and are returned when they are evicted.
+    /// </summary>
+    private long _cachedHeaderValues;
+
+    /// <summary>
+    ///     The decoded object stream bytes allowed and used for the document, shared with the store rebuilt by
+    ///     repair.
+    /// </summary>
+    private readonly DecodeAllowance _decodes;
 
     /// <summary>
     ///     The object streams that could not be opened, by object number, with the error each one reported.
@@ -119,8 +158,8 @@ internal sealed class ObjectStore : IPdfObjectResolver
     private ObjectParser.ValueBudget _values;
 
     /// <summary>
-    ///     The values kept by the loads (and cached object stream headers) completed inside the current load,
-    ///     which a failure of the current load must not return to the budget because their objects stay cached.
+    ///     The values kept by the loads completed inside the current load, which a failure of the current load
+    ///     must not return to the budget because their objects stay cached.
     /// </summary>
     private long _keptByNested;
 
@@ -163,6 +202,9 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <param name="table">The cross-reference table read or rebuilt from the data.</param>
     /// <param name="password">The password; null for the empty password.</param>
     /// <param name="maxObjectStreamCacheBytes">The largest total decoded size of the cached object streams.</param>
+    /// <param name="decodes">
+    ///     The decoded object stream bytes allowed and used for the document, shared by every store set up for it.
+    /// </param>
     /// <param name="maxParsedValues">The largest number of values parsed for the document.</param>
     /// <exception cref="PdfFormatException">Thrown when the encryption dictionary is malformed.</exception>
     /// <exception cref="PdfPasswordException">Thrown when the password is wrong.</exception>
@@ -172,11 +214,13 @@ internal sealed class ObjectStore : IPdfObjectResolver
         CrossReferenceTable table,
         string? password,
         long maxObjectStreamCacheBytes,
+        DecodeAllowance decodes,
         long maxParsedValues)
     {
         _data = data;
         _table = table;
         _maxObjectStreamCacheBytes = maxObjectStreamCacheBytes;
+        _decodes = decodes;
         _maxParsedValues = maxParsedValues;
         _values = new ObjectParser.ValueBudget(maxParsedValues);
 
@@ -228,13 +272,28 @@ internal sealed class ObjectStore : IPdfObjectResolver
     public long CachedObjectStreamBytes { get; private set; }
 
     /// <summary>
+    ///     Gets the total decoded size of every object stream decode for the document so far, counted against
+    ///     <see cref="MaxDecodedObjectStreamBytes"/>; it includes the decodes made while the table was repaired
+    ///     and is never reset.
+    /// </summary>
+    public long DecodedObjectStreamBytes => _decodes.Used;
+
+    /// <summary>
     ///     Gets the number of parsed values charged to the document's budget: those of the cached objects and the
     ///     header entries of the cached object streams.
     /// </summary>
     public long ParsedValues => _values.Used;
 
     /// <summary>
-    ///     Opens the objects of a file, with the default object stream cache budget and parsed-value limit.
+    ///     Gets the units of the value budget charged for objects: those of the cached objects and of the loads in
+    ///     progress, without the header entries of the cached object streams, which eviction can return at any
+    ///     time.
+    /// </summary>
+    private long ObjectValues => _values.Used - _cachedHeaderValues;
+
+    /// <summary>
+    ///     Opens the objects of a file, with the default object stream cache budget, decode limit, and
+    ///     parsed-value limit.
     /// </summary>
     /// <param name="data">The complete file data.</param>
     /// <param name="password">The password; null for the empty password.</param>
@@ -246,7 +305,7 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
     public static ObjectStore Open(ReadOnlyMemory<byte> data, string? password) =>
-        Open(data, password, MaxObjectStreamCacheBytes, MaxParsedValues);
+        Open(data, password, MaxObjectStreamCacheBytes, MaxDecodedObjectStreamBytes, MaxParsedValues);
 
     /// <summary>
     ///     Opens the objects of a file with chosen resource limits.
@@ -254,20 +313,25 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <remarks>
     ///     The cross-reference data is read first. When reading fails, or the data does not lead to a catalog
     ///     dictionary, the table is rebuilt by scanning the file, and the store is set up again from the rebuilt
-    ///     table. Password and unsupported-encryption errors are reported at once, because repair cannot help.
-    ///     The limits are those of the library in normal use; tests pass smaller ones to exercise them with small
-    ///     files.
+    ///     table; both stores share one decode allowance, so the decode limit covers all the decoding done for
+    ///     the document. Password and unsupported-encryption errors are reported at once, because repair cannot
+    ///     help. The limits are those of the library in normal use; tests pass smaller ones to exercise them with
+    ///     small files.
     /// </remarks>
     /// <param name="data">The complete file data.</param>
     /// <param name="password">The password; null for the empty password.</param>
     /// <param name="maxObjectStreamCacheBytes">
     ///     The largest total decoded size of the object streams kept in the cache; not negative.
     /// </param>
+    /// <param name="maxDecodedObjectStreamBytes">
+    ///     The total decoded size of object stream decodes after which no further object stream is decoded for
+    ///     the document; not negative.
+    /// </param>
     /// <param name="maxParsedValues">The largest number of values parsed for the document; not negative.</param>
     /// <returns>The store, with its catalog found.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <paramref name="maxObjectStreamCacheBytes"/> or <paramref name="maxParsedValues"/> is
-    ///     negative.
+    ///     Thrown when <paramref name="maxObjectStreamCacheBytes"/>, <paramref name="maxDecodedObjectStreamBytes"/>,
+    ///     or <paramref name="maxParsedValues"/> is negative.
     /// </exception>
     /// <exception cref="PdfFormatException">
     ///     Thrown when neither the cross-reference data nor a scan of the file leads to a catalog dictionary, or
@@ -279,10 +343,13 @@ internal sealed class ObjectStore : IPdfObjectResolver
         ReadOnlyMemory<byte> data,
         string? password,
         long maxObjectStreamCacheBytes,
+        long maxDecodedObjectStreamBytes,
         long maxParsedValues)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxObjectStreamCacheBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxDecodedObjectStreamBytes);
         ArgumentOutOfRangeException.ThrowIfNegative(maxParsedValues);
+        var decodes = new DecodeAllowance(maxDecodedObjectStreamBytes);
 
         // Use the file's own cross-reference data when it reads and leads to a catalog
         var table = TryReadTable(data);
@@ -290,7 +357,7 @@ internal sealed class ObjectStore : IPdfObjectResolver
         {
             try
             {
-                var store = new ObjectStore(data, table, password, maxObjectStreamCacheBytes, maxParsedValues);
+                var store = new ObjectStore(data, table, password, maxObjectStreamCacheBytes, decodes, maxParsedValues);
                 if (store.TryFindCatalog())
                 {
                     return store;
@@ -309,6 +376,7 @@ internal sealed class ObjectStore : IPdfObjectResolver
             CrossReferenceRepair.Scan(data),
             password,
             maxObjectStreamCacheBytes,
+            decodes,
             maxParsedValues);
         return repaired.TryFindCatalog()
             ? repaired
@@ -336,10 +404,11 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// </returns>
     /// <exception cref="PdfFormatException">
     ///     Thrown when the object cannot be parsed at its entry or anywhere a scan finds it, its object stream
-    ///     cannot be read, parsing it would exceed the document's parsed-value budget, or an earlier attempt to
-    ///     load it failed this way; and, as a refusal that is not remembered, when it is needed while it is itself
-    ///     being loaded, loading it would nest more than <see cref="MaxLoadDepth"/> loads, or the stack space left
-    ///     on the calling thread runs low.
+    ///     cannot be read, parsing it would exceed the document's parsed-value budget, its object stream is not
+    ///     cached and the document has reached <see cref="MaxDecodedObjectStreamBytes"/> of object stream decodes,
+    ///     or an earlier attempt to load it failed this way; and, as a refusal that is not remembered, when it is
+    ///     needed while it is itself being loaded, loading it would nest more than <see cref="MaxLoadDepth"/>
+    ///     loads, or the stack space left on the calling thread runs low.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">
     ///     Thrown when the object's object stream uses an unknown filter or its crypt filter is not supported.
@@ -380,9 +449,10 @@ internal sealed class ObjectStore : IPdfObjectResolver
 
         PdfFormatException.EnsureSufficientStack();
 
-        // Load the object, keeping the parsed values of this load apart from those of the enclosing load
+        // Load the object, keeping the parsed values of this load apart from those of the enclosing load; the
+        // header entries of cached object streams are left out, because eviction can return them at any time
         _loading.Add(id.Number);
-        var usedBefore = _values.Used;
+        var usedBefore = ObjectValues;
         var keptBefore = _keptByNested;
         _keptByNested = 0;
         var loaded = false;
@@ -465,7 +535,8 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <remarks>
     ///     The remembered failures are forgotten too, because loading may behave differently once decryption is
     ///     set up or the table is complete, and the value budget starts afresh. The values of the encryption
-    ///     dictionary, which stays cached, are not charged again: it is a single small dictionary.
+    ///     dictionary, which stays cached, are not charged again: it is a single small dictionary. The decode
+    ///     allowance is not reset: it covers the whole life of the document.
     /// </remarks>
     private void ClearCache()
     {
@@ -477,8 +548,10 @@ internal sealed class ObjectStore : IPdfObjectResolver
 
         _failed.Clear();
         _objectStreams.Clear();
+        _objectStreamRecency.Clear();
         _failedObjectStreams.Clear();
         CachedObjectStreamBytes = 0;
+        _cachedHeaderValues = 0;
         _values = new ObjectParser.ValueBudget(_maxParsedValues);
         _keptByNested = 0;
     }
@@ -530,17 +603,19 @@ internal sealed class ObjectStore : IPdfObjectResolver
     ///     Settles the parsed values of a finished load with the value budget.
     /// </summary>
     /// <remarks>
-    ///     A load that succeeded keeps every value charged since it started. A load that failed returns its own
-    ///     values to the budget but keeps those of the nested loads and object stream headers that were cached
-    ///     meanwhile, because those stay in memory. Either way, the values kept are added to what the enclosing
-    ///     load keeps.
+    ///     A load that succeeded keeps every value charged for objects since it started. A load that failed
+    ///     returns its own values to the budget but keeps those of the nested loads that were cached meanwhile,
+    ///     because those stay in memory. Either way, the values kept are added to what the enclosing load keeps.
+    ///     The header entries of cached object streams are accounted apart (see <see cref="ObjectValues"/>): they
+    ///     stay charged while their stream is cached, whatever happens to the load that opened it, and are
+    ///     returned when the stream is evicted.
     /// </remarks>
-    /// <param name="usedBefore">The budget's used count when the load started.</param>
+    /// <param name="usedBefore">The units charged for objects (<see cref="ObjectValues"/>) when the load started.</param>
     /// <param name="keptBefore">The values kept by the enclosing load's nested loads before this load started.</param>
     /// <param name="loaded">Whether the load succeeded.</param>
     private void SettleValues(long usedBefore, long keptBefore, bool loaded)
     {
-        var charged = _values.Used - usedBefore;
+        var charged = ObjectValues - usedBefore;
         if (!loaded)
         {
             _values.Refund(charged - _keptByNested);
@@ -701,19 +776,28 @@ internal sealed class ObjectStore : IPdfObjectResolver
     }
 
     /// <summary>
-    ///     Opens an object stream, keeping the reader in the cache while the cache budget allows.
+    ///     Opens an object stream, or returns it from the cache, marking it as the most recently used.
     /// </summary>
+    /// <remarks>
+    ///     A stream opened here is kept in the cache when it fits (see <see cref="KeepObjectStream"/>), so the
+    ///     objects of one stream read in sequence decode it once. A stream evicted earlier is decoded again, which
+    ///     the document's decode allowance bounds.
+    /// </remarks>
     /// <param name="number">The object number of the object stream.</param>
     /// <returns>The reader over the decoded stream.</returns>
     /// <exception cref="PdfFormatException">
-    ///     Thrown when the object is not a valid object stream, or an earlier attempt to open it failed this way.
+    ///     Thrown when the object is not a valid object stream, an earlier attempt to open it failed this way, or
+    ///     the document has reached its limit on object stream decodes.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the object stream uses an unknown filter.</exception>
     private ObjectStreamReader GetObjectStream(int number)
     {
-        if (_objectStreams.TryGetValue(number, out var reader))
+        // Return a cached stream, moving it to the most recently used end
+        if (_objectStreams.TryGetValue(number, out var node))
         {
-            return reader;
+            _objectStreamRecency.Remove(node);
+            _objectStreamRecency.AddLast(node);
+            return node.Value;
         }
 
         if (_failedObjectStreams.TryGetValue(number, out var failure))
@@ -731,39 +815,95 @@ internal sealed class ObjectStore : IPdfObjectResolver
             throw new PdfFormatException($"Object stream {id} is missing or is not a stream.");
         }
 
-        // Keep the reader only while the cached streams stay within both budgets: the decoded bytes, and the
-        // parsed values, charged with the header entries (two values each) the reader holds
-        reader = OpenObjectStream(id, stream);
-        var headerValues = 2L * reader.Count;
-        if (reader.DecodedLength <= _maxObjectStreamCacheBytes - CachedObjectStreamBytes &&
-            _values.TryCharge(headerValues))
-        {
-            _objectStreams[number] = reader;
-            CachedObjectStreamBytes += reader.DecodedLength;
-            _keptByNested += headerValues;
-        }
-
+        // Decode it and keep it in the cache when it fits
+        var reader = OpenObjectStream(id, stream);
+        KeepObjectStream(reader);
         return reader;
     }
 
     /// <summary>
+    ///     Keeps a newly opened object stream in the cache as the most recently used one, evicting the least
+    ///     recently used streams until it fits.
+    /// </summary>
+    /// <remarks>
+    ///     The stream must fit within both budgets: its decoded bytes within the cache budget, and its header
+    ///     entries (two values each, held with the reader) within the value budget. A stream larger than the whole
+    ///     cache budget, a stream whose header entries do not fit even with every other stream evicted, and a
+    ///     stream that a nested load has already cached are used for the current load only and then released.
+    /// </remarks>
+    /// <param name="reader">The newly opened object stream.</param>
+    private void KeepObjectStream(ObjectStreamReader reader)
+    {
+        if (reader.DecodedLength > _maxObjectStreamCacheBytes || _objectStreams.ContainsKey(reader.Id.Number))
+        {
+            return;
+        }
+
+        // Make room for the decoded bytes
+        while (CachedObjectStreamBytes > _maxObjectStreamCacheBytes - reader.DecodedLength &&
+               _objectStreamRecency.Count > 0)
+        {
+            EvictLeastRecentlyUsedObjectStream();
+        }
+
+        // Make room for the header entries in the value budget
+        var headerValues = 2L * reader.Count;
+        while (!_values.TryCharge(headerValues))
+        {
+            if (_objectStreamRecency.Count == 0)
+            {
+                return;
+            }
+
+            EvictLeastRecentlyUsedObjectStream();
+        }
+
+        _objectStreams[reader.Id.Number] = _objectStreamRecency.AddLast(reader);
+        CachedObjectStreamBytes += reader.DecodedLength;
+        _cachedHeaderValues += headerValues;
+    }
+
+    /// <summary>
+    ///     Evicts the least recently used object stream from the cache, returning its decoded bytes to the cache
+    ///     budget and its header entries to the value budget.
+    /// </summary>
+    /// <remarks>
+    ///     The objects already loaded from the stream stay cached; only the decoded data and its header go. A load
+    ///     in progress that still holds the reader can finish with it.
+    /// </remarks>
+    private void EvictLeastRecentlyUsedObjectStream()
+    {
+        var reader = _objectStreamRecency.First!.Value;
+        _objectStreamRecency.RemoveFirst();
+        _objectStreams.Remove(reader.Id.Number);
+        CachedObjectStreamBytes -= reader.DecodedLength;
+
+        var headerValues = 2L * reader.Count;
+        _cachedHeaderValues -= headerValues;
+        _values.Refund(headerValues);
+    }
+
+    /// <summary>
     ///     Decodes an object stream once, remembering a failure so the stream is not decoded again for every
-    ///     object in it.
+    ///     object in it, and counts the decode against the document's decode allowance.
     /// </summary>
     /// <param name="id">The identifier of the object stream.</param>
     /// <param name="stream">The object stream, decrypted.</param>
     /// <returns>The reader over the decoded stream.</returns>
     /// <exception cref="PdfFormatException">
-    ///     Thrown when the object is not a valid object stream or declares more objects than the value budget has
-    ///     room for.
+    ///     Thrown when the document has reached its limit on object stream decodes, or the object is not a valid
+    ///     object stream or declares more objects than the value budget has room for.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the object stream uses an unknown filter.</exception>
     private ObjectStreamReader OpenObjectStream(PdfObjectId id, PdfStream stream)
     {
+        _decodes.EnsureAvailable(id);
         PdfFormatException unexpected;
         try
         {
-            return new ObjectStreamReader(id, stream, this, budget: _values);
+            var reader = new ObjectStreamReader(id, stream, this, budget: _values);
+            _decodes.Used += reader.DecodedLength;
+            return reader;
         }
         catch (PdfException exception) when (RememberFailure(_failedObjectStreams, id.Number, exception))
         {
@@ -786,13 +926,13 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <remarks>
     ///     The rebuilt table keeps an entry for each header entry of the stream, so the header entries (two values
     ///     each) are charged to the value budget for the rest of the repair; the budget starts afresh once the
-    ///     table is complete.
+    ///     table is complete. The decode counts against the document's decode allowance, which is not reset.
     /// </remarks>
     /// <param name="id">The identifier of the object stream.</param>
     /// <returns>The reader, or <see langword="null"/> when the object is not a stream.</returns>
     /// <exception cref="PdfException">
-    ///     Thrown when the stream cannot be read, or its header entries exceed the value budget; repair then skips
-    ///     it.
+    ///     Thrown when the stream cannot be read, its header entries exceed the value budget, or the document has
+    ///     reached its limit on object stream decodes; repair then skips it.
     /// </exception>
     private ObjectStreamReader? OpenObjectStreamForRepair(PdfObjectId id)
     {
@@ -801,8 +941,59 @@ internal sealed class ObjectStore : IPdfObjectResolver
             return null;
         }
 
+        _decodes.EnsureAvailable(id);
         var reader = new ObjectStreamReader(id, stream, this, budget: _values);
+        _decodes.Used += reader.DecodedLength;
         _values.Charge(2L * reader.Count, null);
         return reader;
+    }
+
+    /// <summary>
+    ///     The decoded object stream bytes allowed and used for one document.
+    /// </summary>
+    /// <remarks>
+    ///     One instance is shared by the store first set up from the file's cross-reference data and the store
+    ///     rebuilt by repair when that fails, so the limit covers all the decoding done to open and read one
+    ///     document. Decodes are counted when they complete, and a decode starts only while the total is below
+    ///     the limit, so the total stays below the limit plus one stream. Not thread-safe, like the store.
+    /// </remarks>
+    private sealed class DecodeAllowance
+    {
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="DecodeAllowance"/> class with nothing used.
+        /// </summary>
+        /// <param name="limit">The total decoded size after which no further object stream is decoded.</param>
+        public DecodeAllowance(long limit)
+        {
+            Limit = limit;
+        }
+
+        /// <summary>
+        ///     Gets the total decoded size after which no further object stream is decoded.
+        /// </summary>
+        public long Limit { get; }
+
+        /// <summary>
+        ///     Gets or sets the total decoded size of the object stream decodes completed so far.
+        /// </summary>
+        public long Used { get; set; }
+
+        /// <summary>
+        ///     Checks that another object stream may be decoded.
+        /// </summary>
+        /// <param name="id">The identifier of the object stream about to be decoded, for the error report.</param>
+        /// <exception cref="PdfFormatException">
+        ///     Thrown when the decodes completed so far have reached the limit; the document then cannot load
+        ///     objects from object streams that are not cached, because it exceeds the library's resource limit.
+        /// </exception>
+        public void EnsureAvailable(PdfObjectId id)
+        {
+            if (Used >= Limit)
+            {
+                throw new PdfFormatException(
+                    $"Object stream {id} is not decoded: the document has reached the library's resource limit of " +
+                    $"{Limit} bytes of object stream decoding.");
+            }
+        }
     }
 }

@@ -104,9 +104,10 @@ Robustness limits: the page tree is walked to a depth of 64 below the root and e
 chains, `/Prev` chains, and `/Extends` chains are followed with visited sets; object loads nest at most 32 deep, every
 recursive walk refuses to go deeper when the stack space left on the calling thread runs low, and loads that failed
 because of damage are remembered; the joined content of a page and the cached object streams are each limited to
-512 MiB, and the parsed objects of a document to 16 Mi units of about 32 bytes; nesting and decoded sizes are limited
-by the Parsing and Filters subsystems. Damage is tolerated where the intent is
-clear: junk before the header, broken or missing cross-reference data, wrong offsets, wrong stream lengths, invalid page
+512 MiB (the object stream cache evicting the least recently used stream), the object stream decodes of a document to
+4 GiB in total, and the parsed objects of a document to 16 Mi units of about 50 bytes; nesting and decoded sizes are
+limited by the Parsing and Filters subsystems. Damage is tolerated where the intent is clear: junk before the header,
+broken or missing cross-reference data, wrong offsets, wrong stream lengths, invalid page
 attributes, invalid kids, cycles in the page tree, a missing media box (US Letter), and invalid information entries
 (null).
 

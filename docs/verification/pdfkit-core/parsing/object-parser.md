@@ -24,7 +24,7 @@ N/A - standard test environment.
 - Nesting is accepted to 64 levels and reported beyond, without exhausting the stack, and refused when the stack is
   nearly exhausted.
 - Parsed values are charged to the value budget by their approximate memory, shared budgets limit parsers together,
-  and a value beyond the budget is reported as `PdfFormatException`.
+  and a value beyond the budget is reported as `PdfFormatException` whose message names the library's resource limit.
 - Invalid syntax is reported as `PdfFormatException`.
 
 #### Test Scenarios
@@ -63,8 +63,9 @@ the stack nearly exhausted are refused with a `PdfFormatException` marked as a r
 `ObjectParser_ParseObject_StackNearlyExhausted_ThrowsPdfFormatException`.
 
 **ObjectParser_ParseObject_ValuesBeyondBudget_ThrowsPdfFormatException** (boundary): a dictionary with names, a
-string, and an array charges 16 units to a shared 19-unit budget, so a second parser with the same budget is refused;
-an 11-value array is refused by a 10-unit budget; a negative limit is refused. This scenario is tested by
+string, and an array charges 16 units to a shared 19-unit budget, so a second parser with the same budget is refused
+with a message naming the resource limit; an 11-value array is refused by a 10-unit budget; a negative limit is
+refused. This scenario is tested by
 `ObjectParser_ParseObject_ValuesBeyondBudget_ThrowsPdfFormatException`.
 
 **ObjectParser_ParseObject_InvalidSyntax_ThrowsPdfFormatException** (error path): unterminated containers, a numeric
