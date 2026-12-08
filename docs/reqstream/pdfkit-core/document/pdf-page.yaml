@@ -153,15 +153,18 @@ sections:
 
               - id: PdfKitCore-PdfPage-OwnResources
                 title: >-
-                  The PdfPage unit shall, before a resource is registered, use the page's own resource dictionary in
-                  place, or copy inherited resources (with their category dictionaries) into a new dictionary of the
-                  page, and report that dictionary as the page's resources.
+                  The PdfPage unit shall, before a resource is registered, use the page's direct resource dictionary in
+                  place, or copy any other resource dictionary (indirect, inherited, or absent) into a new direct
+                  dictionary of the page, replace each category dictionary that may be shared with a direct copy, and
+                  report that dictionary as the page's resources.
                 justification: |
-                  Resources inherited from the page tree are shared by other pages (ISO 32000-2 §7.7.3.4); registering
-                  in them would change those pages.
+                  Resources inherited from the page tree are shared by other pages (ISO 32000-2 §7.7.3.4), and an
+                  indirect resource or category dictionary may be shared by several pages; registering in them would
+                  change those pages and make an incremental save rewrite the shared objects.
                 tests:
                   - PdfPage_BeginContent_InheritedResources_CopiedIntoPage
-                  - PdfPage_BeginContent_DetachedAndIndirectResources_UsedAsOwn
+                  - PdfPage_BeginContent_DetachedAndIndirectResources_BecomeDirect
+                  - PdfPage_BeginContent_SharedIndirectResources_OtherPageUnchanged
 
               - id: PdfKitCore-PdfPage-PrependContent
                 title: >-

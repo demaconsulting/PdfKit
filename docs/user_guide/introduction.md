@@ -1358,7 +1358,7 @@ new.
   setting writes the page's own entry.
 - `int Rotation { get; set; }`: the effective clockwise rotation, 0, 90, 180, or 270; settable to any multiple of 90.
 - `PdfDictionary Resources`: the effective resource dictionary; once a content builder registers a resource, the
-  page's own dictionary (an inherited one is copied first).
+  page's own direct dictionary (an inherited or shared indirect one is copied first, so other pages are unchanged).
 - `IReadOnlyList<PdfStream> GetContentStreams()`: the content streams in order.
 - `byte[] GetContentData()`: the decoded content streams, joined.
 - `PdfContentBuilder BeginContent(PdfContentPlacement placement = PdfContentPlacement.Append)`: begins building

@@ -94,10 +94,13 @@ It returns the new `PdfStream`, the instance the tracker holds, so `PageContentT
 **BeginContent(placement)**: refuses an undefined placement (`ArgumentOutOfRangeException`) and a page without a
 tracker or cache (`InvalidOperationException`), then returns a `PdfContentBuilder` over a new `PageContentTarget`.
 
-**EnsureOwnResources()** (internal): when the page's own `/Resources` resolves to a dictionary (direct or indirect),
-that dictionary is used in place; otherwise the effective dictionary is copied into a new direct dictionary, each
-entry that resolves to a dictionary (a category such as `/Font`) copied shallowly and other entries kept as they are,
-and set as the page's `/Resources`. `Resources` then returns the dictionary.
+**EnsureOwnResources()** (internal): any indirect dictionary may be shared by other pages, and finding out whether it
+is would mean visiting every page, so the page always makes its resources private before the first registration. A
+direct `/Resources` entry of the page is used in place; any other dictionary (an indirect entry, an inherited
+dictionary, or the detached empty dictionary) is copied shallowly into a new direct dictionary set as the page's
+`/Resources`. Each category subdictionary (such as `/Font`) that is indirect, or that came with a copied dictionary, is
+replaced by a shallow direct copy. Only the page dictionary changes, so an incremental save writes no shared object,
+and later calls find direct dictionaries and use them in place. `Resources` then returns the dictionary.
 
 **PageContentTarget.GetResources()**: `new ResourceRegistry(page.EnsureOwnResources(), cache.Resolver)` on first use.
 

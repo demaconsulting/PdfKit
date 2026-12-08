@@ -33,8 +33,9 @@ The values keep the file's glyph space units; the parser derives nothing, so eac
     `StartCharMetrics` enters the character section, `StartKernPairs` (or `StartKernPairs0`) the kerning section, and
     `EndFontMetrics` ends parsing; other keys (comments, names, versions, composites) are skipped.
   - *Character metrics*: each line is split at `;` into items whose first token is the key; `C` (decimal) or `CH`
-    (hexadecimal in angle brackets) gives the code, `WX` or `W0X` the width, and `N` the name; other items (bounding
-    boxes, ligatures) are skipped. `EndCharMetrics` returns to the header.
+    (hexadecimal enclosed in exactly one pair of angle brackets, such as `<56>`; any other form is malformed) gives the
+    code, `WX` or `W0X` the width, and `N` the name; other items (bounding boxes, ligatures) are skipped.
+    `EndCharMetrics` returns to the header.
   - *Kerning pairs*: `KPX left right adjustment` lines are stored; other pair kinds are skipped. `EndKernPairs`
     returns to the header.
 - *Postconditions*: `EndFontMetrics` was reached, and the font name, bounding box, and character section are present.

@@ -535,10 +535,10 @@ public class PdfPageTests
 
     /// <summary>
     ///     Proves that a page without resources gets its empty dictionary attached on first registration, and that a
-    ///     page's own indirect dictionary is edited in place.
+    ///     page's own indirect dictionary is copied into a direct dictionary of the page, leaving it unchanged.
     /// </summary>
     [Fact]
-    public void PdfPage_BeginContent_DetachedAndIndirectResources_UsedAsOwn()
+    public void PdfPage_BeginContent_DetachedAndIndirectResources_BecomeDirect()
     {
         // Arrange: a page without resources, and a page whose own /Resources is an indirect dictionary
         var resolver = new TrackingTestResolver();
@@ -552,11 +552,55 @@ public class PdfPageTests
         detached.BeginContent().SetGraphicsState(state).Finish();
         indirect.BeginContent().SetGraphicsState(state).Finish();
 
-        // Assert: the detached dictionary is now the page's entry; the indirect one stays indirect and gained the state
+        // Assert: the detached dictionary is now the page's entry; the indirect one is replaced by a direct copy
         Assert.Same(detached.Resources, detached.Dictionary[PdfName.Resources]);
         Assert.True(detached.Resources.ContainsKey("ExtGState"));
-        Assert.IsType<PdfReference>(indirect.Dictionary[PdfName.Resources]);
-        Assert.True(shared.ContainsKey("ExtGState"));
+        Assert.Same(indirect.Resources, indirect.Dictionary[PdfName.Resources]);
+        Assert.True(indirect.Resources.ContainsKey("ExtGState"));
+        Assert.Empty(shared);
+    }
+
+    /// <summary>
+    ///     Proves that registering resources on one of two pages that share an indirect <c>/Resources</c> dictionary,
+    ///     or a page whose direct dictionary names a shared indirect <c>/Font</c> dictionary, leaves the shared
+    ///     dictionaries and the other page unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfPage_BeginContent_SharedIndirectResources_OtherPageUnchanged()
+    {
+        // Arrange: two pages sharing an indirect /Resources whose /Font is indirect too, and a third page with a
+        // direct /Resources naming the same indirect /Font
+        var resolver = new TrackingTestResolver();
+        var sharedFonts = new PdfDictionary { ["F1"] = resolver.Add(7, new PdfDictionary()) };
+        var sharedFontsReference = resolver.Add(8, sharedFonts);
+        var sharedResources = new PdfDictionary { ["Font"] = sharedFontsReference };
+        var sharedResourcesReference = resolver.Add(9, sharedResources);
+        var first = CreateBuildablePage(resolver, null, sharedResources);
+        first.Dictionary[PdfName.Resources] = sharedResourcesReference;
+        var second = CreateBuildablePage(resolver, null, sharedResources);
+        second.Dictionary[PdfName.Resources] = sharedResourcesReference;
+        var directResources = new PdfDictionary { ["Font"] = sharedFontsReference };
+        var third = CreateBuildablePage(resolver, null, directResources);
+        third.Dictionary[PdfName.Resources] = directResources;
+
+        // Act: use a font and a graphics state on the first page, and a font on the third
+        first.BeginContent()
+            .SetGraphicsState(new PdfExtGState { FillAlpha = 0.5 })
+            .SetFont(PdfStandardFont.Helvetica, 10)
+            .Finish();
+        third.BeginContent().SetFont(PdfStandardFont.Courier, 10).Finish();
+
+        // Assert: the first page has a direct copy with /F1, /F2, and the state; the third keeps its direct
+        // dictionary with a direct /Font copy; the shared dictionaries and the second page are unchanged
+        var firstFonts = Assert.IsType<PdfDictionary>(first.Resources["Font"]);
+        Assert.Equal(["F1", "F2"], firstFonts.Keys.Select(key => key.Value));
+        Assert.True(first.Resources.ContainsKey("ExtGState"));
+        Assert.Same(directResources, third.Dictionary[PdfName.Resources]);
+        Assert.Equal(["F1", "F2"], Assert.IsType<PdfDictionary>(directResources["Font"]).Keys.Select(key => key.Value));
+        Assert.Equal(["Font"], sharedResources.Keys.Select(key => key.Value));
+        Assert.Same(sharedFontsReference, sharedResources["Font"]);
+        Assert.Equal(["F1"], sharedFonts.Keys.Select(key => key.Value));
+        Assert.Same(sharedResourcesReference, second.Dictionary[PdfName.Resources]);
     }
 
     /// <summary>

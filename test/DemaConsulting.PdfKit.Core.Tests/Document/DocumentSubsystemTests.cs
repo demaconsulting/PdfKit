@@ -805,6 +805,49 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that content built on one of two pages of an opened file that share one indirect resource
+    ///     dictionary (with an indirect font dictionary) registers its resources in a copy of the page, so an
+    ///     incremental save leaves the shared dictionaries, and so the other page's resources, unchanged.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_BuildPageContent_SharedIndirectResources_OtherPageUnchanged()
+    {
+        // Arrange: two pages whose /Resources name the same indirect dictionary, whose /Font is indirect too
+        var original = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Resources 5 0 R >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R /Resources 5 0 R >>")
+            .Object(5, "<< /Font 6 0 R >>")
+            .Object(6, "<< /F1 7 0 R >>")
+            .Object(7, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var document = PdfDocument.Open(original);
+
+        // Act: use a new font and a graphics state on the first page, and save incrementally
+        document.Pages[0].BeginContent()
+            .SetGraphicsState(new PdfExtGState { FillAlpha = 0.5 })
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).ShowText("new").EndText()
+            .Finish();
+        var updated = document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var saved = PdfDocument.Open(updated);
+
+        // Assert: the first page has its own resources with /F1, /F2, and the state; the shared dictionaries,
+        // named by the second page, are unchanged and not rewritten by the update
+        var firstFonts = saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["Font"])!;
+        Assert.Equal(["F1", "F2"], firstFonts.Keys.Select(key => key.Value));
+        Assert.True(saved.Pages[0].Resources.ContainsKey("ExtGState"));
+        Assert.IsType<PdfReference>(saved.Pages[1].Dictionary[PdfName.Resources]);
+        Assert.Equal(["Font"], saved.Pages[1].Resources.Keys.Select(key => key.Value));
+        var secondFonts = saved.Resolve<PdfDictionary>(saved.Pages[1].Resources["Font"])!;
+        Assert.Equal(["F1"], secondFonts.Keys.Select(key => key.Value));
+        var update = Encoding.ASCII.GetString(updated[original.Length..]);
+        Assert.DoesNotContain("\n5 0 obj", update, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n6 0 obj", update, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves that a form XObject created by a document, painted on two pages with a shared font, is saved as
     ///     one form object that both pages name.
     /// </summary>

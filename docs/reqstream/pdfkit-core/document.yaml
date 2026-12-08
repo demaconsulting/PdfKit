@@ -430,6 +430,7 @@ sections:
             tests:
               - DocumentSubsystem_BuildPageContent_AppendAndReplace_SavedIncrementally
               - DocumentSubsystem_BuildPageContent_SharedContentsRepeatedAppends_IsolatedPerPage
+              - DocumentSubsystem_BuildPageContent_SharedIndirectResources_OtherPageUnchanged
 
           - id: PdfKitCore-Document-CreateForms
             title: >-

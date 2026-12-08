@@ -16,9 +16,11 @@ namespace DemaConsulting.PdfKit.Content;
 ///         that name again, so a page uses one name per resource even across several builders.
 ///     </para>
 ///     <para>
-///         The category subdictionaries are found on first use: an indirect one is followed and edited in place, a
-///         missing one is created as a direct dictionary, and a value that is not a dictionary (damage) is replaced
-///         by a new direct dictionary. Not thread-safe; one instance serves one content target.
+///         The category subdictionaries are found on first use: an indirect one is followed and edited in place (the
+///         owner hands over private dictionaries; a page copies any that may be shared, see
+///         <c>PdfPage.EnsureOwnResources</c>), a missing one is created as a direct dictionary, and a value that is
+///         not a dictionary (damage) is replaced by a new direct dictionary. Not thread-safe; one instance serves one
+///         content target.
 ///     </para>
 /// </remarks>
 internal sealed class ResourceRegistry

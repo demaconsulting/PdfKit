@@ -191,6 +191,12 @@ rectangle in its own `q` … `Q`, while the second page still reads only the old
 incremental save. This scenario is tested by
 `DocumentSubsystem_BuildPageContent_SharedContentsRepeatedAppends_IsolatedPerPage`.
 
+**DocumentSubsystem_BuildPageContent_SharedIndirectResources_OtherPageUnchanged**: two pages of an opened file name the
+same indirect `/Resources` dictionary, whose `/Font` is indirect too; a graphics state and Helvetica text built on the
+first page give it its own resources with `/F1`, `/F2`, and `/ExtGState` after an incremental save, while the second
+page still names the shared dictionary holding only `/F1`, and the update rewrites neither shared dictionary. This
+scenario is tested by `DocumentSubsystem_BuildPageContent_SharedIndirectResources_OtherPageUnchanged`.
+
 **DocumentSubsystem_CreateForms_FormPaintedOnTwoPages_SavedOnce**: a form with Times-Italic text, created by the
 document and painted on two pages, is saved as one form object that both pages name `/Fm1`, with its text content.
 This scenario is tested by `DocumentSubsystem_CreateForms_FormPaintedOnTwoPages_SavedOnce`.

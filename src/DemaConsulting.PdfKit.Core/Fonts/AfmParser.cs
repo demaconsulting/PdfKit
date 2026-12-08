@@ -251,7 +251,7 @@ internal static class AfmParser
                         code = ParseCode(tokens[1], NumberStyles.AllowLeadingSign, lineNumber);
                         break;
                     case "CH":
-                        code = ParseCode(tokens[1].Trim('<', '>'), NumberStyles.AllowHexSpecifier, lineNumber);
+                        code = ParseCode(HexDigits(tokens[1], lineNumber), NumberStyles.AllowHexSpecifier, lineNumber);
                         break;
                     case "WX" or "W0X":
                         width = ParseNumber(tokens[1], lineNumber);
@@ -394,6 +394,27 @@ internal static class AfmParser
             }
 
             return code;
+        }
+
+        /// <summary>
+        ///     Returns the hexadecimal digits of a <c>CH</c> code token, which must be enclosed in exactly one pair of
+        ///     angle brackets, such as <c>&lt;56&gt;</c>.
+        /// </summary>
+        /// <param name="token">The token.</param>
+        /// <param name="lineNumber">The line number, for error messages.</param>
+        /// <returns>The digits between the brackets.</returns>
+        /// <exception cref="PdfFormatException">
+        ///     Thrown when the token is not enclosed in exactly one pair of angle brackets.
+        /// </exception>
+        private static string HexDigits(string token, int lineNumber)
+        {
+            var digits = token.Length >= 2 && token[0] == '<' && token[^1] == '>' ? token[1..^1] : null;
+            if (string.IsNullOrEmpty(digits) || digits.Contains('<') || digits.Contains('>'))
+            {
+                throw Malformed(lineNumber, $"'{token}' is not a hexadecimal character code in angle brackets");
+            }
+
+            return digits;
         }
     }
 }

@@ -127,9 +127,16 @@ an indirect `/Font` holding `/F1` and a procedure set gives the page its own dir
 the same procedure set, reported by `Resources`, while the inherited `/Font` still holds only `/F1`. This scenario is
 tested by `PdfPage_BeginContent_InheritedResources_CopiedIntoPage`.
 
-**PdfPage_BeginContent_DetachedAndIndirectResources_UsedAsOwn** (boundary): a page without resources gets its
-dictionary as `/Resources`, and a page whose own `/Resources` is an indirect dictionary keeps the reference while the
-dictionary gains `/ExtGState`. This scenario is tested by `PdfPage_BeginContent_DetachedAndIndirectResources_UsedAsOwn`.
+**PdfPage_BeginContent_DetachedAndIndirectResources_BecomeDirect** (boundary): a page without resources gets its
+dictionary as `/Resources`, and a page whose own `/Resources` is an indirect dictionary gets a direct copy that gains
+`/ExtGState`, while the indirect dictionary stays empty. This scenario is tested by
+`PdfPage_BeginContent_DetachedAndIndirectResources_BecomeDirect`.
+
+**PdfPage_BeginContent_SharedIndirectResources_OtherPageUnchanged**: a font and a graphics state registered on one of
+two pages sharing an indirect `/Resources` with an indirect `/Font` holding `/F1` give that page a direct copy with
+`/F1`, `/F2`, and `/ExtGState`; a font registered on a page whose direct `/Resources` names the same `/Font` keeps that
+direct dictionary with a direct `/Font` copy; the shared dictionaries and the other page's reference are unchanged.
+This scenario is tested by `PdfPage_BeginContent_SharedIndirectResources_OtherPageUnchanged`.
 
 **PdfPage_PrependContent_ContentForms_JoinsBeforeExisting**: for no content, a referenced stream, a direct stream, a
 direct array, and an indirect array, the prepended bytes precede the existing content and every part is a reference.

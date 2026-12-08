@@ -175,6 +175,10 @@ public class AfmParserTests
     [InlineData("C 65 ; WX 667 ; N A ; B 14 0 654 718 ;", "C 300 ; WX 667 ; N A ;")]
     [InlineData("C 65 ; WX 667 ; N A ; B 14 0 654 718 ;", "C 65 ; WX wide ; N A ;")]
     [InlineData("KPX A V -70", "KPX A -70")]
+    [InlineData("CH <56>", "CH 56")]
+    [InlineData("CH <56>", "CH <<56>>")]
+    [InlineData("CH <56>", "CH <56")]
+    [InlineData("CH <56>", "CH <>")]
     public void AfmParser_Parse_MalformedMetrics_ThrowsPdfFormatException(string original, string replacement)
     {
         // Arrange: damage one line of the sample file

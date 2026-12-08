@@ -31,7 +31,7 @@ RGB group, drawing Helvetica text, is a stream with its type, subtype, bounding 
 has neither entry; a default group writes only `/Type` and `/S`. This scenario is tested by
 `PdfFormXObject_Finish_Defaults_OmitsMatrixAndGroupEntries`.
 
-**PdfFormXObject_Properties_BeforeFinish_ReportValuesWithoutReference**: an form not yet drawn reports its bounding box,
+**PdfFormXObject_Properties_BeforeFinish_ReportValuesWithoutReference**: a form not yet drawn reports its bounding box,
 matrix, and group, is not finished, has no reference, and has added nothing. This scenario is tested by
 `PdfFormXObject_Properties_BeforeFinish_ReportValuesWithoutReference`.
 

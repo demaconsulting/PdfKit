@@ -196,9 +196,9 @@ public sealed class PdfPage
     /// <remarks>
     ///     A page without resources in its ancestry gets a new empty dictionary, which is not part of the document
     ///     until content built with <see cref="BeginContent"/> registers a resource. Registering a resource first
-    ///     gives the page a dictionary of its own: an inherited dictionary is copied (with its category
-    ///     subdictionaries) into the page's own <c>/Resources</c>, so other pages that inherit it are not changed,
-    ///     and this property then returns the page's own dictionary.
+    ///     gives the page a direct dictionary of its own: an inherited or indirect dictionary, which other pages may
+    ///     share, is copied (with its category subdictionaries) into the page's own <c>/Resources</c>, so other
+    ///     pages are not changed, and this property then returns the page's own dictionary.
     /// </remarks>
     public PdfDictionary Resources { get; private set; }
 
@@ -506,13 +506,18 @@ public sealed class PdfPage
     /// <remarks>
     ///     <para>
     ///         Content building registers resources in the page's resource dictionary, which must not change other
-    ///         pages. The page's own <c>/Resources</c> entry (direct, or an indirect dictionary, which is edited in
-    ///         place: names are unique within it, so sharing it is harmless) is used as it is. An inherited
-    ///         dictionary is copied into a new direct dictionary of the page, with each category subdictionary
-    ///         copied as well (one level, shallow), so the copy can gain entries without changing the ancestor. A
-    ///         page without any resources gets a new empty dictionary as its <c>/Resources</c> in the same way.
+    ///         pages. Any object of its own (indirect) may be shared by other pages, and finding out whether it is
+    ///         would mean visiting every page, so the page always makes its resources private before the first
+    ///         registration: a direct <c>/Resources</c> entry of the page is used in place, and any other dictionary
+    ///         (an indirect entry of the page, an inherited dictionary, or the detached empty dictionary of a page
+    ///         without resources) is copied shallowly into a new direct dictionary set as the page's
+    ///         <c>/Resources</c>. Each category subdictionary (such as <c>/Font</c>) that is indirect, or that came
+    ///         with a copied dictionary, is copied shallowly into a new direct dictionary in the same way, so
+    ///         registration only ever edits direct objects of the page.
     ///     </para>
     ///     <para>
+    ///         Only the page dictionary changes, so an incremental save writes the page and no shared object. Once
+    ///         private, the dictionary and its subdictionaries are direct and are used in place by later calls.
     ///         <see cref="Resources"/> reports the returned dictionary afterwards.
     ///     </para>
     /// </remarks>
@@ -520,23 +525,26 @@ public sealed class PdfPage
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     internal PdfDictionary EnsureOwnResources()
     {
-        // The page's own dictionary, direct or indirect, is used in place
-        if (_resolver.Resolve(Dictionary.Get(PdfName.Resources)) is PdfDictionary own)
+        // A direct dictionary of the page is used in place; any other dictionary is copied into the page's entry
+        var entry = Dictionary.Get(PdfName.Resources);
+        var copied = entry is not PdfDictionary;
+        if (entry is not PdfDictionary own)
         {
-            Resources = own;
-            return own;
+            own = CopyDictionary(_resolver.Resolve(entry) as PdfDictionary ?? Resources);
+            Dictionary[PdfName.Resources] = own;
         }
 
-        // Copy the inherited (or detached) dictionary, with its subdictionaries, into the page's own entry
-        var copy = new PdfDictionary();
-        foreach (var (key, value) in Resources)
+        // Make each category subdictionary that may be shared a direct copy of the page
+        foreach (var (key, value) in own.ToList())
         {
-            copy[key] = _resolver.Resolve(value) is PdfDictionary category ? CopyDictionary(category) : value;
+            if ((copied || value is PdfReference) && _resolver.Resolve(value) is PdfDictionary category)
+            {
+                own[key] = CopyDictionary(category);
+            }
         }
 
-        Dictionary[PdfName.Resources] = copy;
-        Resources = copy;
-        return copy;
+        Resources = own;
+        return own;
     }
 
     /// <summary>
