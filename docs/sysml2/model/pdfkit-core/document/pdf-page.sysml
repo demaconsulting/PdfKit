@@ -7,15 +7,18 @@ package PdfKitCore_PdfPage {
     private import PdfKitCore_PdfDictionary::*;
     private import PdfKitCore_PdfStream::*;
     private import PdfKitCore_ChangeTracker::*;
+    private import PdfKitCore_PdfContentBuilder::*;
+    private import PdfKitCore_ResourceRegistry::*;
 
     part def PdfPage {
-        doc /* One page with its dictionary, effective and settable geometry as normalized rectangles, resources, content streams decoded and joined in order within a 512 MiB limit, content that can be replaced or appended to, and the standard paper sizes. */
+        doc /* One page with its dictionary, effective and settable geometry as normalized rectangles, resources, content streams decoded and joined in order within a 512 MiB limit, content that can be replaced, appended to, or built with a content builder (with the page content target that isolates appended content and gives the page its own resources), and the standard paper sizes. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfRectangle.cs",
-                "src/DemaConsulting.PdfKit.Core/Document/PdfPageSize.cs"
+                "src/DemaConsulting.PdfKit.Core/Document/PdfPageSize.cs",
+                "src/DemaConsulting.PdfKit.Core/Document/PageContentTarget.cs"
             );
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageTests.cs");
             designFiles = ("docs/design/pdfkit-core/document/pdf-page.md");
@@ -29,6 +32,10 @@ package PdfKitCore_PdfPage {
 
     // Adds new content streams to the owning document
     dependency PdfPage to ChangeTracker;
+
+    // Hands out content builders over a page content target and names resources in the page's own dictionary
+    dependency PdfPage to PdfContentBuilder;
+    dependency PdfPage to ResourceRegistry;
 
     // Keeps the ancestry the page tree walk recorded (PageTree imports PdfPage, so the qualified name is used here)
     dependency PdfPage to PdfKitCore_PageTree::PageTree;

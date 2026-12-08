@@ -1,0 +1,27 @@
+package PdfKitCore_ContentSubsystem {
+    public import PdfKitCore_PdfContentBuilder::*;
+    public import PdfKitCore_PdfMatrix::*;
+    public import PdfKitCore_ContentWriter::*;
+    public import PdfKitCore_ResourceRegistry::*;
+    public import PdfKitCore_PdfExtGState::*;
+    public import PdfKitCore_PdfFormXObject::*;
+    private import SoftwareItemMetadata::*;
+
+    part def ContentSubsystem {
+        doc /* Builds the content streams of pages and form XObjects with checked graphics state, color, path, shape, text, image, form, transparency, and marked-content operators written in deterministic syntax, refuses misuse before anything is written, names the fonts, images, forms, and graphics states that content uses uniquely in the resources of each page or form, and adds each to a document once. */
+
+        metadata info : SoftwareInfo {
+            testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Content/ContentSubsystemTests.cs");
+            designFiles = ("docs/design/pdfkit-core/content.md");
+            verificationFiles = ("docs/verification/pdfkit-core/content.md");
+            requirementFiles = ("docs/reqstream/pdfkit-core/content.yaml");
+        }
+
+        part pdfContentBuilder : PdfContentBuilder;
+        part pdfMatrix : PdfMatrix;
+        part contentWriter : ContentWriter;
+        part resourceRegistry : ResourceRegistry;
+        part pdfExtGState : PdfExtGState;
+        part pdfFormXObject : PdfFormXObject;
+    }
+}

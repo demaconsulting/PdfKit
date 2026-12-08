@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using DemaConsulting.PdfKit.Content;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit;
@@ -17,6 +18,23 @@ public sealed partial class PdfDocument
     ///     A weak table, so that the mappings do not keep source documents alive.
     /// </remarks>
     private readonly ConditionalWeakTable<PdfDocument, Dictionary<PdfObjectId, PdfReference>> _importMaps = new();
+
+    /// <summary>
+    ///     The resource cache shared by the content builders of every page and form of the document, created on
+    ///     first use.
+    /// </summary>
+    private DocumentResourceCache? _resourceCache;
+
+    /// <summary>
+    ///     Gets the resource cache of the document, through which content builders add each font, image, and
+    ///     graphics state to the document once and share it across pages and forms.
+    /// </summary>
+    /// <remarks>
+    ///     Created on first access. It adds objects through <see cref="AddObject"/>, so registering a new resource
+    ///     after disposal throws <see cref="ObjectDisposedException"/>.
+    /// </remarks>
+    internal DocumentResourceCache ResourceCache => _resourceCache ??= new DocumentResourceCache(AddObject, this);
+
     /// <summary>
     ///     Adds a new indirect object to the document.
     /// </summary>
@@ -289,6 +307,36 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
+    ///     Creates a form XObject of this document: reusable content that pages and other forms of the document can
+    ///     paint.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Draw the form's content with <see cref="PdfFormXObject.BeginContent"/>; finishing the content adds
+    ///         the form to the document. Paint it with <see cref="PdfContentBuilder.DrawForm(PdfFormXObject)"/>
+    ///         from a builder of a page or another form of this document. Nothing is added to the document until
+    ///         the form's content is finished.
+    ///     </para>
+    ///     <para>
+    ///         A transparency group makes the form composite as one unit (needs PDF 1.4; the version is not raised
+    ///         automatically).
+    ///     </para>
+    /// </remarks>
+    /// <param name="boundingBox">The bounding box in form space, to which the form's content is clipped.</param>
+    /// <param name="matrix">The form matrix from form space to the space it is painted in; the identity by default.</param>
+    /// <param name="group">The transparency group attributes, or <see langword="null"/> (the default) for none.</param>
+    /// <returns>The new form.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public PdfFormXObject CreateFormXObject(
+        PdfRectangle boundingBox,
+        PdfMatrix? matrix = null,
+        PdfTransparencyGroup? group = null)
+    {
+        ThrowIfDisposed();
+        return new PdfFormXObject(ResourceCache, boundingBox, matrix ?? PdfMatrix.Identity, group);
+    }
+
+    /// <summary>
     ///     Rewrites the page tree counts after a structural edit and replaces the page list with the new one.
     /// </summary>
     /// <returns>The new page list.</returns>
@@ -300,7 +348,8 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
-    ///     Gives every page of a new page list the document's tracker, so that its content methods can add objects.
+    ///     Gives every page of a new page list the document's tracker and resource cache, so that its content
+    ///     methods can add objects and share resources.
     /// </summary>
     /// <param name="pages">The page list.</param>
     /// <returns>The same page list.</returns>
@@ -309,6 +358,7 @@ public sealed partial class PdfDocument
         foreach (var page in pages)
         {
             page.Tracker = _tracker;
+            page.ResourceCache = ResourceCache;
         }
 
         return pages;

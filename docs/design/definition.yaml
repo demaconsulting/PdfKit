@@ -64,6 +64,13 @@ input-files:
   - docs/design/pdfkit-core/images/jpeg-reader.md
   - docs/design/pdfkit-core/images/png-decoder.md
   - docs/design/pdfkit-core/images/raw-image-encoder.md
+  - docs/design/pdfkit-core/content.md
+  - docs/design/pdfkit-core/content/pdf-content-builder.md
+  - docs/design/pdfkit-core/content/pdf-matrix.md
+  - docs/design/pdfkit-core/content/content-writer.md
+  - docs/design/pdfkit-core/content/resource-registry.md
+  - docs/design/pdfkit-core/content/pdf-ext-gstate.md
+  - docs/design/pdfkit-core/content/pdf-form-xobject.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md

@@ -22,9 +22,9 @@ This document is intended for:
 
 This document covers the verification design for the two PdfKit systems and their constituent software items. PdfKitCore
 reads, creates, edits, merges, and saves PDF documents, provides the 14 standard fonts for encoding and measuring text,
-and creates images from JPEG, PNG, and pixel data, and these capabilities are verified here; the planned capabilities
-(content building, text extraction, tagged PDF and layout, and signing) and the planned PDF commands of PdfKitTool are
-not yet verified.
+creates images from JPEG, PNG, and pixel data, and builds page and form XObject content, and these capabilities are
+verified here; the planned capabilities (text extraction, tagged PDF and layout, and signing) and the planned PDF
+commands of PdfKitTool are not yet verified.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
@@ -36,7 +36,7 @@ not yet verified.
     - **ObjectStore (Unit)** — internal engine: cross-reference loading, decryption, caching, repair
     - **ChangeTracker (Unit)** — added and replaced objects, number allocation, and detection of edited objects
     - **PageTree (Unit)** — page tree walk with inherited attributes and ancestry
-    - **PdfPage (Unit)** — one page: settable geometry, resources, and content; standard page sizes
+    - **PdfPage (Unit)** — one page: settable geometry, resources, content, and content building; standard page sizes
     - **PageEditor (Unit)** — page insertion, removal, and moves with count maintenance
     - **ObjectImporter (Unit)** — deep copy of pages and their objects from another document
     - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
@@ -86,6 +86,14 @@ not yet verified.
     - **JpegReader (Unit)** — JPEG frame header and Adobe marker reader for unchanged embedding
     - **PngDecoder (Unit)** — PNG decoder for every color type, bit depth, and interlace method
     - **RawImageEncoder (Unit)** — pixel buffer checks, alpha separation, and sample compression
+  - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, and transparency
+    - **PdfContentBuilder (Unit)** — public checked, fluent builder of content-stream operators, with colors and text
+      items
+    - **PdfMatrix (Unit)** — public transformation matrix
+    - **ContentWriter (Unit)** — deterministic content-stream syntax for operands and operators
+    - **ResourceRegistry (Unit)** — unique resource names per page or form, and per-document resource objects
+    - **PdfExtGState (Unit)** — public opacity and blend mode parameter sets
+    - **PdfFormXObject (Unit)** — public form XObjects with optional transparency groups
 
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator

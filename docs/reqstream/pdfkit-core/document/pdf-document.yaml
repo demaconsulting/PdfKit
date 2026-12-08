@@ -279,3 +279,24 @@ sections:
                 tests:
                   - PdfDocument_ImportPages_OtherDocument_InsertsCopies
                   - PdfDocument_ImportPages_InvalidArguments_Throw
+
+              - id: PdfKitCore-PdfDocument-CreateFormXObject
+                title: >-
+                  The PdfDocument unit shall create form XObjects with a bounding box, an optional matrix (the identity
+                  by default), and optional transparency group attributes, and refuse once the document is disposed.
+                justification: |
+                  Forms belong to a document; creating one in a disposed document could never be saved.
+                tests:
+                  - PdfDocument_CreateFormXObject_Values_AddedWhenFinished
+                  - PdfDocument_CreateFormXObject_Disposed_ThrowsObjectDisposedException
+
+              - id: PdfKitCore-PdfDocument-ResourceReuse
+                title: >-
+                  The PdfDocument unit shall share one resource cache among all its pages and forms, also across page
+                  list rebuilds, so that a font, image, or graphics state is one object in the document, and refuse new
+                  resources and content once the document is disposed.
+                justification: |
+                  Documents with many pages must not repeat the same font or image on every page.
+                tests:
+                  - PdfDocument_ResourceReuse_SameResourcesOnPages_OneObjectEach
+                  - PdfDocument_ResourceReuse_DisposedDocument_ThrowsObjectDisposedException

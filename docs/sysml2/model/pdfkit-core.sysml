@@ -8,6 +8,7 @@ package PdfKitCore {
     public import PdfKitCore_WritingSubsystem::*;
     public import PdfKitCore_FontsSubsystem::*;
     public import PdfKitCore_ImagesSubsystem::*;
+    public import PdfKitCore_ContentSubsystem::*;
     private import SoftwareItemMetadata::*;
 
     doc
@@ -18,7 +19,8 @@ package PdfKitCore {
      * and object model, built on the Objects, Parsing, Filters, and Security subsystems; the Writing subsystem
      * writes the object model as PDF file structures; the Fonts subsystem provides the 14 standard fonts
      * for encoding and measuring text; the Images subsystem creates images from JPEG, PNG, and pixel data;
-     * the PdfException unit reports failures. Content extraction
+     * the Content subsystem builds the content of pages and form XObjects with checked operators and shared
+     * resources; the PdfException unit reports failures. Content extraction
      * and signing are planned.
      */
 
@@ -41,5 +43,6 @@ package PdfKitCore {
         part writing : WritingSubsystem;
         part fonts : FontsSubsystem;
         part images : ImagesSubsystem;
+        part content : ContentSubsystem;
     }
 }

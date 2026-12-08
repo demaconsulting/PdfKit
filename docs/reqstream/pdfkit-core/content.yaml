@@ -1,0 +1,165 @@
+---
+# Content Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfKitCore Content subsystem: building the content streams of pages and form XObjects
+#   with checked operators, naming and sharing the resources that content uses, transparency, marked content, and
+#   form XObjects
+# - Subsystem requirements describe the content building behavior as a whole and list the unit requirements that
+#   decompose them
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Content Subsystem Requirements
+        requirements:
+          - id: PdfKitCore-Content-GraphicsState
+            title: >-
+              The Content subsystem shall write the graphics state operators q, Q, cm, w, J, j, M, and d and the device
+              color operators g, G, rg, RG, k, and K, with helpers that translate, scale, and rotate the coordinate
+              system.
+            justification: |
+              These operators (ISO 32000-2 §8.4.4, §8.6.8) control where and how everything is drawn; applications
+              need them without composing operator text themselves.
+            children:
+              - PdfKitCore-PdfContentBuilder-GraphicsState
+              - PdfKitCore-PdfContentBuilder-Colors
+              - PdfKitCore-PdfMatrix-Factories
+              - PdfKitCore-PdfMatrix-Multiply
+              - PdfKitCore-PdfMatrix-Validation
+            tests:
+              - ContentSubsystem_GraphicsOperators_StateColorsAndShapes_Written
+
+          - id: PdfKitCore-Content-Paths
+            title: >-
+              The Content subsystem shall write the path construction operators m, l, c, v, y, h, and re, helpers that
+              append rounded rectangles, ellipses, and circles as Bézier curves, the painting operators S, s, f, f*, B,
+              B*, b, b*, and n, and the clipping operators W and W*.
+            justification: |
+              Shapes, lines, and clipping are the basis of all vector drawing (ISO 32000-2 §8.5); rounded rectangles and
+              ellipses have no operator of their own and are needed by reports, diagrams, and canvas implementations.
+            children:
+              - PdfKitCore-PdfContentBuilder-Paths
+              - PdfKitCore-PdfContentBuilder-Shapes
+            tests:
+              - ContentSubsystem_GraphicsOperators_StateColorsAndShapes_Written
+
+          - id: PdfKitCore-Content-Text
+            title: >-
+              The Content subsystem shall write the text object, text state, text positioning, and text showing
+              operators, encode shown text with the font set for it, apply the font's kerning on request, and accept
+              explicit text arrays with position adjustments.
+            justification: |
+              Content shows text as font codes (ISO 32000-2 §9.4); encoding with the font in effect is the only way the
+              drawn glyphs match the text, and kerning makes the drawn width match the measured width.
+            children:
+              - PdfKitCore-PdfContentBuilder-TextObjects
+              - PdfKitCore-PdfContentBuilder-ShowText
+              - PdfKitCore-PdfContentBuilder-Kerning
+              - PdfKitCore-PdfContentBuilder-FontState
+            tests:
+              - ContentSubsystem_TextOperators_StandardFontsKerned_EncodedAndRegistered
+
+          - id: PdfKitCore-Content-XObjects
+            title: >-
+              The Content subsystem shall draw images and finished form XObjects of the same document with the Do
+              operator, in the current coordinate system or placed in a given rectangle or at a given point.
+            justification: |
+              Images and forms are drawn through XObjects (ISO 32000-2 §8.8); placing them is the common case and
+              needs a transformation that does not leak into the content that follows.
+            children:
+              - PdfKitCore-PdfContentBuilder-XObjects
+            tests:
+              - ContentSubsystem_Resources_SharedAcrossTargets_OneObjectPerResource
+              - ContentSubsystem_Forms_GroupedFormDrawnOnTwoTargets_SharedFormObject
+
+          - id: PdfKitCore-Content-Syntax
+            title: >-
+              The Content subsystem shall write content streams deterministically with one operator per line, operands
+              separated by single spaces, and numbers in plain invariant decimal form with whole values as integers.
+            justification: |
+              Content must read the same on every machine and culture, and deterministic output makes saved files
+              reproducible and testable.
+            children:
+              - PdfKitCore-ContentWriter-Numbers
+              - PdfKitCore-ContentWriter-Tokens
+            tests:
+              - ContentSubsystem_GraphicsOperators_StateColorsAndShapes_Written
+
+          - id: PdfKitCore-Content-Validation
+            title: >-
+              The Content subsystem shall refuse, before writing anything, operators outside the graphics objects that
+              allow them, text showing without a font, unbalanced q and Q, improperly nested marked content, invalid
+              operands, and incomplete content when it is finished, and shall store the content of a builder once.
+            justification: |
+              Content that breaks the rules of ISO 32000-2 §8.2 is shown differently, or not at all, by different
+              readers; reporting misuse at the call that caused it is far easier to diagnose than a broken page.
+            children:
+              - PdfKitCore-PdfContentBuilder-StateValidation
+              - PdfKitCore-PdfContentBuilder-OperandValidation
+              - PdfKitCore-PdfContentBuilder-Finish
+              - PdfKitCore-PdfContentBuilder-FontState
+            tests:
+              - ContentSubsystem_Validation_MisuseAndIncompleteContent_Refused
+
+          - id: PdfKitCore-Content-Resources
+            title: >-
+              The Content subsystem shall name every font, image, form, and graphics state that content uses in the
+              resources of its page or form, with names that are unique per category and never overwrite existing
+              names, reuse the name of a resource already named there, and add each font, image, and graphics state
+              to a document once however many pages and forms use it.
+            justification: |
+              Content refers to resources by name (ISO 32000-2 §7.8.3); a duplicated font or image on every page would
+              bloat documents, and overwriting an existing name would change what existing content shows.
+            children:
+              - PdfKitCore-ResourceRegistry-Names
+              - PdfKitCore-ResourceRegistry-Reuse
+              - PdfKitCore-ResourceRegistry-Categories
+              - PdfKitCore-ResourceRegistry-DocumentCache
+            tests:
+              - ContentSubsystem_Resources_SharedAcrossTargets_OneObjectPerResource
+              - ContentSubsystem_Resources_ExistingNames_NotOverwritten
+
+          - id: PdfKitCore-Content-Transparency
+            title: >-
+              The Content subsystem shall apply fill opacity, stroke opacity, and blend modes through graphics state
+              parameter dictionaries named in the resources, and give form XObjects transparency group attributes.
+            justification: |
+              Transparency has no operator of its own (ISO 32000-2 §11); watermarks, highlights, and translucent
+              drawings need it, and groups make a form composite as one unit.
+            children:
+              - PdfKitCore-PdfContentBuilder-GraphicsStateResource
+              - PdfKitCore-PdfExtGState-Parameters
+              - PdfKitCore-PdfExtGState-Validation
+              - PdfKitCore-PdfFormXObject-Group
+            tests:
+              - ContentSubsystem_Transparency_OpacityAndBlendMode_WrittenAsExtGState
+              - ContentSubsystem_Forms_GroupedFormDrawnOnTwoTargets_SharedFormObject
+
+          - id: PdfKitCore-Content-MarkedContent
+            title: >-
+              The Content subsystem shall write marked-content sequences with a tag, an inline property list, or a
+              marked-content identifier, nested, at page level or within one text object.
+            justification: |
+              Marked content labels artifacts and connects content to the structure tree of tagged documents
+              (ISO 32000-2 §14.6); accessible and archival documents need it.
+            children:
+              - PdfKitCore-PdfContentBuilder-MarkedContent
+            tests:
+              - ContentSubsystem_MarkedContent_NestedSequences_Written
+
+          - id: PdfKitCore-Content-Forms
+            title: >-
+              The Content subsystem shall build form XObjects with the same content builder, with a bounding box, a
+              matrix, their own resources, and optional transparency group attributes, add each to its document once
+              when finished, and let pages and other forms of the same document draw it.
+            justification: |
+              Repeated content such as letterheads, logos, and stamps is stored once in a form XObject (ISO 32000-2
+              §8.10) and drawn wherever it is needed.
+            children:
+              - PdfKitCore-PdfFormXObject-Dictionary
+              - PdfKitCore-PdfFormXObject-Lifecycle
+              - PdfKitCore-PdfFormXObject-Group
+              - PdfKitCore-PdfContentBuilder-XObjects
+            tests:
+              - ContentSubsystem_Forms_GroupedFormDrawnOnTwoTargets_SharedFormObject

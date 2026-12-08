@@ -1,0 +1,59 @@
+### ContentWriter
+
+![Content Structure](ContentView.svg)
+
+#### Purpose
+
+The `ContentWriter` unit writes content-stream tokens as PDF syntax into a growing buffer. Its single responsibility is
+the deterministic syntax of operands and operators, so that every builder produces identical output and escaping rules
+live in one place (shared with object syntax).
+
+Source file: `src/DemaConsulting.PdfKit.Core/Content/ContentWriter.cs`.
+
+#### Data Model
+
+`ContentWriter` is an internal sealed class holding an `ArrayBufferWriter<byte>` with the written bytes and a flag
+`_needsSpace` that is false at the start of a line and after `[`, and true after any other token. `Length` reports
+the number of bytes written.
+
+#### Key Methods
+
+**FormatNumber(value)** (static): `ObjectSerializer.FormatReal(value)` (invariant, plain decimal, rounded to ten
+decimal places, `0.0` for zero of either sign) with a trailing `.0` removed, so whole values are integers (`72`,
+`-3`, `0`) and fractions keep their digits (`0.5`, `0.3333333333`).
+
+**GetColorSpaceName(space)** (static): `/DeviceGray`, `/DeviceRGB`, or `/DeviceCMYK`.
+
+**Number**, **Numbers**, **Integer**, **Matrix**: write numbers (a matrix as its six elements).
+
+**Name**, **String**, **Value**: serialize a name, a literal string holding the given bytes, or any direct object with
+`ObjectSerializer.ToBytes(value, SerializerSettings.Plain)`, so names get `#XX` escapes and strings escape `\`, `(`,
+`)`, CR, and LF.
+
+**Raw(bytes)**: writes an operand serialized beforehand.
+
+**BeginArray** / **EndArray**: `[` without a following space and `]` directly after the last element.
+
+**Operator(name)**: writes the operator and a line feed.
+
+**ToArray()**: a copy of the written bytes.
+
+Every token is preceded by a single space when `_needsSpace` is set.
+
+#### Error Handling
+
+`FormatNumber` (and so every number method) throws `ArgumentOutOfRangeException` for a value that is not finite;
+`Value` and `Name` throw `InvalidOperationException` for values the serializer cannot write (a cycle, nesting deeper
+than 64, a NUL byte in a name), before anything is written. Order is not checked; the builder does that. Not
+thread-safe.
+
+#### Dependencies
+
+- **ObjectSerializer** (Writing subsystem) — `FormatReal` and `ToBytes`.
+- **PdfName**, **PdfString**, and **PdfObject** (Objects subsystem) — the serialized operands.
+- **PdfMatrix** — the matrix operand.
+
+#### Callers
+
+- **PdfContentBuilder** — writes every operator through it.
+- **PdfTransparencyGroup** (PdfFormXObject unit) — the color space name of `/CS`.

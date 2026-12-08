@@ -12,7 +12,7 @@ its information, and its objects report, or on the exception thrown. Saved outpu
 the library's own reader: the reading scenarios below establish that reader against independent fixtures, so a value
 that reads back equal was written correctly. The tests make no assumptions about internal implementation details, and no
 mocking or stubbing is used: the entire integrated system (Document, Objects, Parsing, Filters, Security, Writing,
-Fonts, and Images subsystems and the PdfException unit) is exercised as a real caller would use it.
+Fonts, Images, and Content subsystems and the PdfException unit) is exercised as a real caller would use it.
 
 System tests reside in `PdfKitCoreTests.cs` within the `DemaConsulting.PdfKit.Core.Tests` project. Their input files
 are:
@@ -25,6 +25,9 @@ are:
   versions, object model content, resources, document information, and image streams.
 - **Generated images**: JPEG marker streams from the `TestJpegBuilder` test helper and PNG files from the
   independent `TestPngWriter` test helper, which has its own CRC-32, Adam7 pass extraction, and row filters.
+- **Built content**: documents created and drawn with the content builder, saved, and reopened; their decoded content
+  streams are compared with the exact operator text, and their resources and font, image, and form dictionaries are
+  read back through the object model.
 
 Robustness is verified by opening every truncation of three fixtures and requiring that only PDF exceptions occur,
 and by timeouts on the tests whose input could make a careless reader loop.
@@ -432,3 +435,73 @@ component, DeviceGray or DeviceRGB, and alpha for the translucent buffer only.
 Asserts that a PNG with a damaged CRC throws `PdfFormatException` with an offset, a JPEG cut off before its scan
 throws `PdfFormatException`, a lossless JPEG throws `PdfUnsupportedFeatureException`, and a pixel buffer of the
 wrong length throws `ArgumentException`.
+
+### Draw Graphics: Shapes and Colors
+
+**Test**: `PdfKitCore_DrawGraphics_ShapesAndColors_SavedAndReopened`
+
+Draws on a new page a clip, a translated and rotated coordinate system, every line parameter, an RGB-stroked rounded
+rectangle, a CMYK ellipse, and a gray path of a line and a curve, then saves and reopens the document. Asserts that the
+decoded content starts with the exact clip, transformation, and line operators and contains the closing of the rounded
+rectangle, the ellipse's first point, and the filled and stroked path.
+
+### Draw Graphics: Appended to an Existing Page
+
+**Test**: `PdfKitCore_DrawGraphics_AppendToExistingPage_IsolatedAndSavedIncrementally`
+
+Appends a red rectangle to the page of a fixture whose content is LZW-encoded and saves incrementally. Asserts that the
+content reads `q`, the original content, `Q`, and the new operators.
+
+### Draw Text: Standard Fonts with Kerning
+
+**Test**: `PdfKitCore_DrawText_StandardFontsKerned_SavedWithFontDictionaries`
+
+Shows kerned Helvetica text with a euro sign, Times-BoldItalic text with an accented letter, Symbol Greek letters and
+a less-or-equal sign, and ZapfDingbats symbols, then saves and reopens. Asserts the TJ array with Adobe's kerning values
+(70, 80, 120, 120), the WinAnsi, Symbol, and ZapfDingbats codes in the content, and font dictionaries of subtype Type1
+with the PostScript names and `/Encoding /WinAnsiEncoding` for the text fonts only.
+
+### Draw Images: JPEG, PNG, and Pixels
+
+**Test**: `PdfKitCore_DrawImages_JpegPngAndPixels_SavedAsImageXObjects`
+
+Places a JPEG, an RGBA PNG, and a gray pixel buffer in rectangles and saves. Asserts the `q cm Do Q` placements, the
+JPEG XObject's original bytes with `/DCTDecode`, the PNG XObject's DeviceRGB color space and DeviceGray soft mask
+holding the PNG's alpha, and the pixel samples.
+
+### Content Resources: Shared Across Pages and Existing Names
+
+**Test**: `PdfKitCore_ContentResources_SharedAcrossPagesAndExistingNames_SavedOnce`
+
+Draws the same font, image, and graphics state on a page of an opened file that already uses `/F1` and `/Im1`, and on
+two new pages, then saves. Asserts that the existing page gained `/F2` and `/Im2` and kept its own resources, and that
+the new pages name the same font, image, and graphics state objects as `/F1`, `/Im1`, and `/GS1`.
+
+### Transparency: Opacity, Blend Mode, and Group
+
+**Test**: `PdfKitCore_Transparency_OpacityBlendModeAndGroup_Saved`
+
+Draws an isolated RGB transparency group form under a graphics state with fill opacity 0.25, stroke opacity 0.75, and
+the Multiply blend mode, then saves. Asserts the content and the saved `/ExtGState` and `/Group` dictionaries.
+
+### Marked Content: Tags, Properties, and MCIDs
+
+**Test**: `PdfKitCore_MarkedContent_TagsPropertiesAndMcid_Saved`
+
+Marks a rectangle as an artifact with a property list, and text with an MCID and with a tag, then saves. Asserts the
+exact `BDC`, `BMC`, and `EMC` sequences in the decoded content.
+
+### Form XObjects: One Form on Two Pages
+
+**Test**: `PdfKitCore_FormXObjects_FormOnTwoPages_SavedOnceWithResources`
+
+Draws a scaled form with an image and text and paints it on two pages, then saves. Asserts that both pages name the
+same form object, its `/BBox`, `/Matrix`, own font and image resources, and content.
+
+### Content Validation: Misuse Refused
+
+**Test**: `PdfKitCore_ContentValidation_MisuseRefused_PageUnchanged`
+
+Asserts that a path operator in a text object, text without a font, `q` in a text object, a non-finite spacing, a null
+font, finishing inside a text object, and `Q` without `q` throw the documented exceptions, and that the page has no
+content before and after saving.

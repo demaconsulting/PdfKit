@@ -61,17 +61,21 @@ words:
   - FDICT
   - Flate
   - glyphlist
+  - gstate
   - IDAT
   - IEND
   - IHDR
   - JBIG
   - JFIF
+  - MCID
+  - MCIDs
   - lintmark
   - mediabox
   - ncipollo
   - nestings
   - netstandard
   - NLEN
+  - nonstroking
   - ogonek
   - Paeth
   - Parms
@@ -87,11 +91,14 @@ words:
   - sonarscanner
   - startxref
   - stringprep
+  - subdictionaries
+  - subdictionary
   - Syside
   - thirdparty
   - unidirectionality
   - Unmappable
   - venv
+  - xobject
   - yamlfix
   - YCCK
   - zapfdingbats

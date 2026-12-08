@@ -590,6 +590,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs"                  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRectangle.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPageSize.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PageContentTarget.cs"        # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageTests.cs"      # unit tests
 
   # PdfKitCore-Document-PageEditor Review (one per unit)
@@ -942,6 +943,119 @@ reviews:
       - "docs/verification/pdfkit-core/images/raw-image-encoder.md"         # unit verification
       - "src/DemaConsulting.PdfKit.Core/Images/RawImageEncoder.cs"          # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Images/RawImageEncoderTests.cs"  # unit tests
+
+  # PdfKitCore-Content Review (one per subsystem)
+  - id: PdfKitCore-Content
+    title: Review that PdfKitCore Content Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/content.yaml"                           # subsystem requirements
+      - "docs/design/pdfkit-core/content.md"                                # subsystem design
+      - "docs/verification/pdfkit-core/content.md"                          # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/ContentSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Content-PdfContentBuilder Review (one per unit)
+  - id: PdfKitCore-Content-PdfContentBuilder
+    title: Review that PdfKitCore Content PdfContentBuilder Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/content.md"
+      - "docs/reqstream/pdfkit-core/content.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/content/pdf-content-builder.yaml"       # unit requirements
+      - "docs/design/pdfkit-core/content/pdf-content-builder.md"            # unit design
+      - "docs/verification/pdfkit-core/content/pdf-content-builder.md"      # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Paths.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Text.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.XObjects.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/IContentTarget.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfColor.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfGraphicsEnums.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfTextItem.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentPlacement.cs"     # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentBuilderTests.cs"  # unit tests
+
+  # PdfKitCore-Content-PdfMatrix Review (one per unit)
+  - id: PdfKitCore-Content-PdfMatrix
+    title: Review that PdfKitCore Content PdfMatrix Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/content.md"
+      - "docs/reqstream/pdfkit-core/content.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/content/pdf-matrix.yaml"                # unit requirements
+      - "docs/design/pdfkit-core/content/pdf-matrix.md"                     # unit design
+      - "docs/verification/pdfkit-core/content/pdf-matrix.md"               # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfMatrix.cs"               # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfMatrixTests.cs"   # unit tests
+
+  # PdfKitCore-Content-ContentWriter Review (one per unit)
+  - id: PdfKitCore-Content-ContentWriter
+    title: Review that PdfKitCore Content ContentWriter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/content.md"
+      - "docs/reqstream/pdfkit-core/content.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/content/content-writer.yaml"            # unit requirements
+      - "docs/design/pdfkit-core/content/content-writer.md"                 # unit design
+      - "docs/verification/pdfkit-core/content/content-writer.md"           # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Content/ContentWriter.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/ContentWriterTests.cs"  # unit tests
+
+  # PdfKitCore-Content-ResourceRegistry Review (one per unit)
+  - id: PdfKitCore-Content-ResourceRegistry
+    title: Review that PdfKitCore Content ResourceRegistry Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/content.md"
+      - "docs/reqstream/pdfkit-core/content.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/content/resource-registry.yaml"         # unit requirements
+      - "docs/design/pdfkit-core/content/resource-registry.md"              # unit design
+      - "docs/verification/pdfkit-core/content/resource-registry.md"        # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Content/ResourceRegistry.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/DocumentResourceCache.cs"   # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/ResourceRegistryTests.cs"  # unit tests
+
+  # PdfKitCore-Content-PdfExtGState Review (one per unit)
+  - id: PdfKitCore-Content-PdfExtGState
+    title: Review that PdfKitCore Content PdfExtGState Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/content.md"
+      - "docs/reqstream/pdfkit-core/content.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/content/pdf-ext-gstate.yaml"            # unit requirements
+      - "docs/design/pdfkit-core/content/pdf-ext-gstate.md"                 # unit design
+      - "docs/verification/pdfkit-core/content/pdf-ext-gstate.md"           # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfExtGState.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfBlendMode.cs"            # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfExtGStateTests.cs"  # unit tests
+
+  # PdfKitCore-Content-PdfFormXObject Review (one per unit)
+  - id: PdfKitCore-Content-PdfFormXObject
+    title: Review that PdfKitCore Content PdfFormXObject Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/content.md"
+      - "docs/reqstream/pdfkit-core/content.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/content/pdf-form-xobject.yaml"          # unit requirements
+      - "docs/design/pdfkit-core/content/pdf-form-xobject.md"               # unit design
+      - "docs/verification/pdfkit-core/content/pdf-form-xobject.md"         # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfFormXObject.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfTransparencyGroup.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfFormXObjectTests.cs"  # unit tests
 
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture

@@ -1,0 +1,65 @@
+package PdfKitCore_PdfContentBuilder {
+    private import SoftwareItemMetadata::*;
+    private import PdfKitCore_ContentWriter::*;
+    private import PdfKitCore_PdfMatrix::*;
+    private import PdfKitCore_ResourceRegistry::*;
+    private import PdfKitCore_PdfExtGState::*;
+    private import PdfKitCore_PdfFormXObject::*;
+    private import PdfKitCore_PdfFont::*;
+    private import PdfKitCore_PdfImage::*;
+    private import PdfKitCore_ObjectSerializer::*;
+    private import PdfKitCore_PdfObject::*;
+    private import PdfKitCore_PdfName::*;
+    private import PdfKitCore_PdfDictionary::*;
+    private import PdfKitCore_PdfArray::*;
+    private import PdfKitCore_PdfStream::*;
+
+    part def PdfContentBuilder {
+        doc /* The public checked, fluent content builder of a page or form XObject: writes graphics state, color, path, shape, text, image, form, graphics state, and marked-content operators, tracks the graphics object, the font in effect, and open pairs to refuse misuse before writing, registers the resources it uses, and stores the content once when finished; with its colors, text items, graphics enumerations, placements, and content target contract. */
+
+        metadata info : SoftwareInfo {
+            sourceFiles = (
+                "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Paths.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Text.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.XObjects.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/IContentTarget.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/PdfColor.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/PdfGraphicsEnums.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/PdfTextItem.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/PdfContentPlacement.cs"
+            );
+            testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentBuilderTests.cs");
+            designFiles = ("docs/design/pdfkit-core/content/pdf-content-builder.md");
+            verificationFiles = ("docs/verification/pdfkit-core/content/pdf-content-builder.md");
+            requirementFiles = ("docs/reqstream/pdfkit-core/content/pdf-content-builder.yaml");
+        }
+    }
+
+    // Writes every operand and operator in the content-stream syntax
+    dependency PdfContentBuilder to ContentWriter;
+
+    // Builds the matrices of the transformation helpers and the cm and Tm operands
+    dependency PdfContentBuilder to PdfMatrix;
+
+    // Names resources in the target's resources and adds them to the document once
+    dependency PdfContentBuilder to ResourceRegistry;
+
+    // Draws graphics state parameter sets and finished forms of the same document
+    dependency PdfContentBuilder to PdfExtGState;
+    dependency PdfContentBuilder to PdfFormXObject;
+
+    // Encodes and kerns text with the font in effect and draws images
+    dependency PdfContentBuilder to PdfFont;
+    dependency PdfContentBuilder to PdfImage;
+
+    // Serializes marked-content property lists before writing them
+    dependency PdfContentBuilder to ObjectSerializer;
+
+    // Tags, property lists, and the check that property lists hold no references or streams
+    dependency PdfContentBuilder to PdfObject;
+    dependency PdfContentBuilder to PdfName;
+    dependency PdfContentBuilder to PdfDictionary;
+    dependency PdfContentBuilder to PdfArray;
+    dependency PdfContentBuilder to PdfStream;
+}

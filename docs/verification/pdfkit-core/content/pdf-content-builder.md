@@ -1,0 +1,120 @@
+### PdfContentBuilder
+
+#### Verification Approach
+
+The `PdfContentBuilder` unit is verified with unit tests in `Content/PdfContentBuilderTests.cs`. Each test builds
+content over a `RecordingContentTarget`, a test double for the page or form the builder writes to, and compares the
+exact content-stream text (read one character per byte, so font codes above 127 stay visible). The resource registry,
+the resource cache (whose added objects go to a `TestImageCollector`), the standard fonts, images, `PdfFormXObject`
+(created with the target's cache), and `PdfMatrix` are documented dependencies used as they are; nothing is mocked.
+The expected Bézier coordinates and kerning values are computed by hand from κ = 0.5522847498 and the Adobe AFM files.
+
+#### Test Environment
+
+N/A - standard test environment.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- Every operator is written with its operands: graphics state, colors, paths, painting, clipping, text, `Do`, `gs`,
+  and marked content.
+- Shapes have the documented Bézier control points; rounded rectangles normalize, limit the radius, and fall back to
+  `re`.
+- Text is encoded with the font in effect, kerned with the font's values, substituted or rejected as configured.
+- The font in effect follows `q` and `Q`; showing text needs a font.
+- Images and forms are registered once per name; unfinished and foreign forms are refused.
+- Operators out of place, invalid operands, and incomplete content are refused without writing; the content is stored
+  once.
+
+#### Test Scenarios
+
+**PdfContentBuilder_GraphicsState_AllOperators_WrittenInOrder**: `q`, `cm` from a matrix, a translation, a scaling, and
+a 90° rotation, `w`, `J`, `j`, `M`, two dash patterns, and `Q` are written as exact lines. This scenario is tested by
+`PdfContentBuilder_GraphicsState_AllOperators_WrittenInOrder`.
+
+**PdfContentBuilder_Colors_EachSpace_WritesFillAndStrokeOperators**: gray, RGB (also from 8-bit components), and CMYK
+fill and stroke colors use `g`/`G`, `rg`/`RG`, and `k`/`K`. This scenario is tested by
+`PdfContentBuilder_Colors_EachSpace_WritesFillAndStrokeOperators`.
+
+**PdfColor_Factories_ValuesAndValidation**: colors report their space and components, compare by value, default to
+black, format as text, and refuse components outside 0 to 1. This scenario is tested by
+`PdfColor_Factories_ValuesAndValidation`.
+
+**PdfContentBuilder_Paths_ConstructionPaintingAndClipping_WritesOperators**: `m`, `l`, `c`, `v`, `y`, `h`, `re`, `S`,
+`s`, `f`, `f*`, `B`, `B*`, `b`, `b*`, `W` with `n`, and `W*` with `f` are written in order. This scenario is tested by
+`PdfContentBuilder_Paths_ConstructionPaintingAndClipping_WritesOperators`.
+
+**PdfContentBuilder_Ellipse_CircleAndEllipse_WritesFourBezierCurves**: a circle of radius 10 and an ellipse of radii 20
+and 10 are four curves with control points κ·r from the axes. This scenario is tested by
+`PdfContentBuilder_Ellipse_CircleAndEllipse_WritesFourBezierCurves`.
+
+**PdfContentBuilder_RoundedRectangle_RadiusCases_WritesArcsOrRectangle** (boundary): a rectangle given from its
+top-right corner is normalized, a radius larger than half the smaller side is limited to it, and radius 0 writes `re`.
+This scenario is tested by `PdfContentBuilder_RoundedRectangle_RadiusCases_WritesArcsOrRectangle`.
+
+**PdfContentBuilder_Text_AllOperators_WrittenWithEncodedText**: `BT`, `Tf`, `Tc`, `Tw`, `Tz`, `TL`, `Tr`, `Ts`, `Td`,
+`TD`, `Tm`, `T*`, `Tj` with WinAnsi codes and escaped delimiters, `'`, `"`, and `ET` are written, and the font is
+`/F1`. This scenario is tested by `PdfContentBuilder_Text_AllOperators_WrittenWithEncodedText`.
+
+**PdfContentBuilder_ShowText_Kerning_WritesAdjustmentsFromFont**: Helvetica "AVA" with kerning is `[(A) 70 (V) 80 (A)]
+TJ`; "Hi" with kerning and "AV" without are `Tj`. This scenario is tested by
+`PdfContentBuilder_ShowText_Kerning_WritesAdjustmentsFromFont`.
+
+**PdfContentBuilder_ShowText_Items_WritesTextArray**: texts and adjustments from conversions and factories are written
+as one `TJ` array. This scenario is tested by `PdfContentBuilder_ShowText_Items_WritesTextArray`.
+
+**PdfTextItem_Conversions_ReportTextOrAdjustment**: a string and a number convert to a text and an adjustment item; the
+default value is a zero adjustment. This scenario is tested by `PdfTextItem_Conversions_ReportTextOrAdjustment`.
+
+**PdfContentBuilder_ShowText_UnmappableAndSymbolic_SubstitutesOrThrows**: α and β in Symbol are `(ab)`, a CJK
+character in Helvetica becomes `?`, and with rejection selected it throws naming U+4E2D and writes nothing. This
+scenario is tested by `PdfContentBuilder_ShowText_UnmappableAndSymbolic_SubstitutesOrThrows`.
+
+**PdfContentBuilder_SetFont_RestoredByRestoreState_TracksFontInEffect**: a font set inside `q … Q` is gone after `Q`,
+so showing text is refused until a font is set again. This scenario is tested by
+`PdfContentBuilder_SetFont_RestoredByRestoreState_TracksFontInEffect`.
+
+**PdfContentBuilder_DrawImage_UnitSquareAndPlaced_WritesDo**: an image drawn in place and placed twice, and another
+image placed once, are `/Im1` and `/Im2` with `q cm Do Q` placements and two image objects. This scenario is tested by
+`PdfContentBuilder_DrawImage_UnitSquareAndPlaced_WritesDo`.
+
+**PdfContentBuilder_DrawForm_InPlaceAndPlaced_WritesDo**: a finished form drawn in place and at (30, 40) is `/Fm1`,
+referring to the form's reference. This scenario is tested by `PdfContentBuilder_DrawForm_InPlaceAndPlaced_WritesDo`.
+
+**PdfContentBuilder_DrawForm_UnfinishedOrForeign_Throws** (error path): an unfinished form throws
+`InvalidOperationException` and a form of another document `ArgumentException`. This scenario is tested by
+`PdfContentBuilder_DrawForm_UnfinishedOrForeign_Throws`.
+
+**PdfContentBuilder_SetGraphicsState_EqualStates_ShareOneResource**: two equal states are `/GS1` and one dictionary; a
+different state is `/GS2`. This scenario is tested by `PdfContentBuilder_SetGraphicsState_EqualStates_ShareOneResource`.
+
+**PdfContentBuilder_MarkedContent_AllForms_WritesBmcBdcEmc**: a property list, a tag, and an MCID inside a text object
+are written as `BDC`, `BMC`, `BDC`, and `EMC`. This scenario is tested by
+`PdfContentBuilder_MarkedContent_AllForms_WritesBmcBdcEmc`.
+
+**PdfContentBuilder_Validation_OperatorsOutOfPlace_ThrowInvalidOperationException** (error path): page level refuses
+`l`, `h`, painting, `W`, `ET`, text positioning and showing, `Q`, and `EMC`; a path refuses state, color, `q`, `BT`,
+`cm`, and `BMC`; a pending clip accepts only painting; a text object refuses `BT`, paths, `q`, `cm`, `Do`, showing
+without a font, and finishing. This scenario is tested by
+`PdfContentBuilder_Validation_OperatorsOutOfPlace_ThrowInvalidOperationException`.
+
+**PdfContentBuilder_Validation_MarkedContentAcrossTextObject_ThrowsInvalidOperationException** (error path): a sequence
+begun outside cannot end in a text object, and `ET` is refused while a sequence begun inside is open. This scenario is
+tested by `PdfContentBuilder_Validation_MarkedContentAcrossTextObject_ThrowsInvalidOperationException`.
+
+**PdfContentBuilder_Validation_InvalidOperands_ThrowArgumentExceptions** (error path): non-finite numbers, a negative
+line width, a miter limit below 1, invalid dash patterns, undefined enumerations, negative radii and MCID, a non-finite
+adjustment, null arguments, a null text item, and property lists with a reference or a stream are refused, and nothing
+is written. This scenario is tested by `PdfContentBuilder_Validation_InvalidOperands_ThrowArgumentExceptions`.
+
+**PdfContentBuilder_Finish_IncompleteContent_ThrowsAndStoresNothing** (error path): an open path, a pending clip, an
+open text object, two open `q`, and an open sequence each refuse `Finish` and store nothing; once completed, the
+content is stored once. This scenario is tested by `PdfContentBuilder_Finish_IncompleteContent_ThrowsAndStoresNothing`.
+
+**PdfContentBuilder_Finish_Twice_ThrowsAndLaterCallsRefused** (error path): after `Finish`, finishing again and drawing
+are refused and the content is stored once. This scenario is tested by
+`PdfContentBuilder_Finish_Twice_ThrowsAndLaterCallsRefused`.
+
+**PdfContentBuilder_Properties_StateDepthAndTextObject_Reported**: two `q` and `BT` give depth 2 and a text object,
+substitution is the default, and no resources were requested. This scenario is tested by
+`PdfContentBuilder_Properties_StateDepthAndTextObject_Reported`.

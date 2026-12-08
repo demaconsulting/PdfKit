@@ -34,7 +34,9 @@ class.
   every page operation replaces the page list with the one rebuilt after the edit;
 - the import mappings: a `ConditionalWeakTable` from each source document instance to the mapping of its objects to
   their copies in this document, so that later imports from the same source reuse the copies without keeping the
-  source alive.
+  source alive;
+- the internal `ResourceCache`, a `DocumentResourceCache` (Content subsystem) created on first access with
+  `AddObject` as its callback and the document as its resolver, shared by every page and form of the document.
 
 `PdfRevision` is an immutable sealed class with an internal constructor: `Index` (0 for the original file),
 `CrossReferenceOffset`, `IsCrossReferenceStream`, `HybridStreamOffset` (nullable), `EndOffset` (just past the `%%EOF`
@@ -66,8 +68,9 @@ with `/Root 1 0 R`. No `/Info` is added until information is set.
 **Catalog**: the dictionary the trailer's `/Root` resolves to, so that a replaced catalog is seen; the catalog found
 when opening or creating when `/Root` no longer leads to a dictionary.
 
-**Pages**: on first access, `PageTree.Build(Catalog, this)`, with the tracker set on every page so that its content
-methods can add objects; cached. **PageCount** is `Pages.Count`.
+**Pages**: on first access, `PageTree.Build(Catalog, this)`, with the tracker and the resource cache set on every page
+so that its content methods can add objects and its content builders share resources; cached (every rebuilt page list
+gets the same tracker and cache). **PageCount** is `Pages.Count`.
 
 **InsertPage(index, mediaBox)** and **AddPage(mediaBox)** (at the end): find the insertion point with
 `PageEditor.FindInsertionPoint` first, so a refused insertion adds no object; add a new page dictionary
@@ -82,6 +85,10 @@ source's `Pages`, each source index, and the insertion point) before copying any
 indexes. It then gets or creates the mapping for the source, calls `ObjectImporter.Import` with the chosen source
 pages, inserts the copies with `PageEditor.InsertAt`, rebuilds the page list, and returns the new pages.
 **ImportPages(source, indexes)** inserts at the end and **AppendDocument(source)** imports every source page in order.
+
+**CreateFormXObject(boundingBox, matrix, group)**: checks disposal and returns a new `PdfFormXObject` bound to the
+resource cache, with the identity matrix when none is given. Nothing is added to the document until the form's content
+is finished.
 
 **Info**: on first access, resolves the trailer's `/Info`. A dictionary that is an object of the document (the
 entry is a reference) is passed to `PdfDocumentInfo` as is. Otherwise the dictionary is passed with an attach action,
@@ -151,8 +158,9 @@ Every member then throws `ObjectDisposedException`.
   written;
   `PdfUnsupportedFeatureException` for encrypted documents (incremental, or full without `RemoveEncryption`);
   `PdfFormatException` for objects that cannot be read; `IOException` from the stream or file.
-- `ObjectDisposedException` from every member after `Dispose`, and from the setters of a `PdfDocumentInfo` obtained
-  before it.
+- `ObjectDisposedException` from every member after `Dispose` (`CreateFormXObject` included), from the setters of a
+  `PdfDocumentInfo` obtained before it, and, through `AddObject` and the closed tracker, from content builders that
+  register a new resource or finish after it.
 - `InvalidOperationException` from `AddObject` when no object number below `int.MaxValue` is left.
 
 The class is not thread-safe: object loading updates shared caches.
@@ -164,6 +172,8 @@ The class is not thread-safe: object loading updates shared caches.
 - **ChangeTracker** — added and replaced objects, number allocation, and the changes of an incremental save.
 - **PageTree**, **PdfPage**, and **PdfDocumentInfo** — the page list and document information.
 - **PageEditor** and **ObjectImporter** — page operations and page import.
+- **PdfFormXObject**, **ResourceRegistry** (`DocumentResourceCache`), **PdfMatrix**, and **PdfTransparencyGroup**
+  (*Content* subsystem) — form XObjects and the per-document resource cache.
 - **CrossReferenceReader** — `FindHeaderOffset`.
 - **DocumentWriter** and **IncrementalWriter** (*Writing* subsystem) — the two save operations, with their inputs
   `FullSaveInput` and `IncrementalSaveInput`.

@@ -1,0 +1,37 @@
+---
+# ContentWriter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ContentWriter unit of the Content subsystem: the syntax of content-stream operands
+#   and operators
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Content Subsystem Requirements
+        sections:
+          - title: ContentWriter Unit Requirements
+            requirements:
+              - id: PdfKitCore-ContentWriter-Numbers
+                title: >-
+                  The ContentWriter unit shall write numbers in plain decimal form without an exponent, in the
+                  invariant culture, rounded to ten decimal places, with whole values (including negative zero) as
+                  integers, and refuse numbers that are not finite.
+                justification: |
+                  PDF numbers have no exponent syntax (ISO 32000-2 §7.3.3), and a culture with a decimal comma must not
+                  change the output.
+                tests:
+                  - ContentWriter_FormatNumber_Values_PlainInvariantDecimal
+                  - ContentWriter_FormatNumber_NonFinite_ThrowsArgumentOutOfRangeException
+                  - ContentWriter_FormatNumber_GermanCulture_UsesDecimalPoint
+
+              - id: PdfKitCore-ContentWriter-Tokens
+                title: >-
+                  The ContentWriter unit shall separate operands by single spaces, end each operator with a line feed,
+                  write arrays without inner padding, and write names, strings, and dictionaries in object syntax with
+                  the escapes of the object serializer.
+                justification: |
+                  One syntax for objects and content keeps escaping rules in one place and the output deterministic.
+                tests:
+                  - ContentWriter_Tokens_OperandsArraysAndOperators_WrittenDeterministically
+                  - ContentWriter_NamesAndColorSpaces_UseObjectSyntax

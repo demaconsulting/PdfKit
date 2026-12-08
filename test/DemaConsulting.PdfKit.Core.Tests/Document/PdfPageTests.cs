@@ -398,6 +398,171 @@ public class PdfPageTests
     }
 
     /// <summary>
+    ///     Proves that content appended with a builder to a page with content wraps the existing content in q and
+    ///     Q, and that a blank page simply gets the content.
+    /// </summary>
+    [Fact]
+    public void PdfPage_BeginContent_Append_WrapsExistingContentInSaveRestore()
+    {
+        // Arrange: a page with content and a blank page
+        var resolver = new TrackingTestResolver();
+        var page = CreateBuildablePage(resolver, resolver.Add(4, Stream("1 0 0 1 9 9 cm")));
+        var blank = CreateBuildablePage(resolver, null);
+
+        // Act: append a rectangle to both
+        page.BeginContent().Rectangle(0, 0, 1, 1).Fill().Finish();
+        blank.BeginContent(PdfContentPlacement.Append).Rectangle(0, 0, 1, 1).Fill().Finish();
+
+        // Assert: q before the existing content, Q before the new content; the blank page has only the new content
+        Assert.Equal("q\n\n1 0 0 1 9 9 cm\nQ\n0 0 1 1 re\nf\n", Encoding.ASCII.GetString(page.GetContentData()));
+        Assert.Equal("0 0 1 1 re\nf\n", Encoding.ASCII.GetString(blank.GetContentData()));
+    }
+
+    /// <summary>
+    ///     Proves that content built with the replace placement replaces the page's content.
+    /// </summary>
+    [Fact]
+    public void PdfPage_BeginContent_Replace_ReplacesExistingContent()
+    {
+        // Arrange: a page with content
+        var resolver = new TrackingTestResolver();
+        var page = CreateBuildablePage(resolver, resolver.Add(4, Stream("old")));
+
+        // Act: replace it
+        page.BeginContent(PdfContentPlacement.Replace).MoveTo(0, 0).LineTo(5, 5).Stroke().Finish();
+
+        // Assert: only the new content
+        Assert.Equal("0 0 m\n5 5 l\nS\n", Encoding.ASCII.GetString(page.GetContentData()));
+    }
+
+    /// <summary>
+    ///     Proves that a builder is refused for a page outside a document and for an undefined placement.
+    /// </summary>
+    [Fact]
+    public void PdfPage_BeginContent_NoDocumentOrUndefinedPlacement_Throws()
+    {
+        // Arrange: a page without a tracker, and a page of a document
+        var detached = CreatePage(new TestObjectResolver(), null);
+        var page = CreateBuildablePage(new TrackingTestResolver(), null);
+
+        // Act / Assert: no document, and an undefined placement
+        Assert.Throws<InvalidOperationException>(() => detached.BeginContent());
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.BeginContent((PdfContentPlacement)5));
+    }
+
+    /// <summary>
+    ///     Proves that registering a resource on a page that inherits its resources copies them into the page's own
+    ///     dictionary, leaving the inherited dictionary unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfPage_BeginContent_InheritedResources_CopiedIntoPage()
+    {
+        // Arrange: a page that inherits resources holding /F1 and a procedure set
+        var resolver = new TrackingTestResolver();
+        var inheritedFonts = new PdfDictionary { ["F1"] = resolver.Add(7, new PdfDictionary()) };
+        var inherited = new PdfDictionary
+        {
+            ["Font"] = resolver.Add(8, inheritedFonts),
+            ["ProcSet"] = new PdfArray([new PdfName("PDF")]),
+        };
+        var page = CreateBuildablePage(resolver, null, inherited);
+
+        // Act: use a font on the page
+        page.BeginContent().SetFont(PdfStandardFont.Helvetica, 10).Finish();
+
+        // Assert: the page's own direct dictionary holds /F1 and /F2; the inherited fonts are unchanged
+        var own = Assert.IsType<PdfDictionary>(page.Dictionary[PdfName.Resources]);
+        Assert.Same(own, page.Resources);
+        var ownFonts = Assert.IsType<PdfDictionary>(own["Font"]);
+        Assert.Equal(["F1", "F2"], ownFonts.Keys.Select(key => key.Value));
+        Assert.Single(inheritedFonts);
+        Assert.Same(inherited["ProcSet"], own["ProcSet"]);
+    }
+
+    /// <summary>
+    ///     Proves that a page without resources gets its empty dictionary attached on first registration, and that a
+    ///     page's own indirect dictionary is edited in place.
+    /// </summary>
+    [Fact]
+    public void PdfPage_BeginContent_DetachedAndIndirectResources_UsedAsOwn()
+    {
+        // Arrange: a page without resources, and a page whose own /Resources is an indirect dictionary
+        var resolver = new TrackingTestResolver();
+        var detached = CreateBuildablePage(resolver, null);
+        var shared = new PdfDictionary();
+        var indirect = CreateBuildablePage(resolver, null, shared);
+        indirect.Dictionary[PdfName.Resources] = resolver.Add(9, shared);
+
+        // Act: use a graphics state on both
+        var state = new PdfExtGState { FillAlpha = 0.5 };
+        detached.BeginContent().SetGraphicsState(state).Finish();
+        indirect.BeginContent().SetGraphicsState(state).Finish();
+
+        // Assert: the detached dictionary is now the page's entry; the indirect one stays indirect and gained the state
+        Assert.Same(detached.Resources, detached.Dictionary[PdfName.Resources]);
+        Assert.True(detached.Resources.ContainsKey("ExtGState"));
+        Assert.IsType<PdfReference>(indirect.Dictionary[PdfName.Resources]);
+        Assert.True(shared.ContainsKey("ExtGState"));
+    }
+
+    /// <summary>
+    ///     Proves that prepended content precedes the existing content for every form of <c>/Contents</c>.
+    /// </summary>
+    /// <param name="form">The form of the existing content.</param>
+    [Theory]
+    [InlineData("none")]
+    [InlineData("reference")]
+    [InlineData("direct-stream")]
+    [InlineData("direct-array")]
+    [InlineData("indirect-array")]
+    public void PdfPage_PrependContent_ContentForms_JoinsBeforeExisting(string form)
+    {
+        // Arrange: a page whose content has the given form
+        var resolver = new TrackingTestResolver();
+        PdfObject? contents = form switch
+        {
+            "reference" => resolver.Add(4, Stream("A")),
+            "direct-stream" => Stream("A"),
+            "direct-array" => new PdfArray([resolver.Add(4, Stream("A"))]),
+            "indirect-array" => resolver.Add(5, new PdfArray([resolver.Add(4, Stream("A"))])),
+            _ => null,
+        };
+        var page = CreateTrackedPage(resolver, contents);
+
+        // Act: prepend content
+        page.PrependContent("B"u8);
+
+        // Assert: the joined content, and every part an indirect stream
+        var expected = form == "none" ? "B" : "B\nA";
+        Assert.Equal(expected, Encoding.ASCII.GetString(page.GetContentData()));
+        Assert.All(ContentEntries(resolver, page), part => Assert.IsType<PdfReference>(part));
+    }
+
+    /// <summary>
+    ///     Creates a page with the given content and inherited resources that belongs to a tracking resolver and a
+    ///     resource cache, so that content can be built on it.
+    /// </summary>
+    /// <param name="resolver">The resolver that supplies and receives the page's objects.</param>
+    /// <param name="contents">The <c>/Contents</c> value, or <see langword="null"/> for none.</param>
+    /// <param name="resources">The effective (inherited) resources, or <see langword="null"/> for a new empty dictionary.</param>
+    /// <returns>The page.</returns>
+    private static PdfPage CreateBuildablePage(TrackingTestResolver resolver, PdfObject? contents, PdfDictionary? resources = null)
+    {
+        var dictionary = new PdfDictionary { [PdfName.Type] = PdfName.Page };
+        if (contents is not null)
+        {
+            dictionary[PdfName.Contents] = contents;
+        }
+
+        var box = new PdfRectangle(0, 0, 612, 792);
+        return new PdfPage(resolver, 0, null, dictionary, box, box, 0, resources ?? new PdfDictionary())
+        {
+            Tracker = resolver.Tracker,
+            ResourceCache = new DemaConsulting.PdfKit.Content.DocumentResourceCache(resolver.Tracker.Add, resolver),
+        };
+    }
+
+    /// <summary>
     ///     Creates a page with the given <c>/Contents</c> entry that belongs to a tracking resolver.
     /// </summary>
     /// <param name="resolver">The resolver that supplies and receives the page's objects.</param>

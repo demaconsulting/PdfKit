@@ -17,9 +17,12 @@ package PdfKitCore_PdfDocument {
     private import PdfKitCore_IncrementalWriter::*;
     private import PdfKitCore_PdfSaveOptions::*;
     private import PdfKitCore_PdfSaveResult::*;
+    private import PdfKitCore_PdfFormXObject::*;
+    private import PdfKitCore_ResourceRegistry::*;
+    private import PdfKitCore_PdfMatrix::*;
 
     part def PdfDocument {
-        doc /* Public entry point: opens a document from a stream, file, or memory or creates an empty one, reports its versions, trailer, catalog, revisions, encryption, and repair, resolves, adds, and replaces objects, sets the version, edits and imports pages, builds the page list and document information on first access, and saves the document in full or incrementally. */
+        doc /* Public entry point: opens a document from a stream, file, or memory or creates an empty one, reports its versions, trailer, catalog, revisions, encryption, and repair, resolves, adds, and replaces objects, sets the version, edits and imports pages, creates form XObjects and the per-document resource cache shared by its pages and forms, builds the page list and document information on first access, and saves the document in full or incrementally. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -55,6 +58,11 @@ package PdfKitCore_PdfDocument {
     dependency PdfDocument to PageTree;
     dependency PdfDocument to PdfPage;
     dependency PdfDocument to PdfDocumentInfo;
+
+    // Creates form XObjects and the resource cache shared by every page and form of the document
+    dependency PdfDocument to PdfFormXObject;
+    dependency PdfDocument to ResourceRegistry;
+    dependency PdfDocument to PdfMatrix;
 
     // Finds the header to read the version
     dependency PdfDocument to CrossReferenceReader;

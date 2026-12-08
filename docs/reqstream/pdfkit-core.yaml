@@ -620,6 +620,7 @@ sections:
           - PdfKitCore-Fonts-FontDictionary
         tests:
           - PdfKitCore_StandardFonts_All14_ProvideNamesAndMetrics
+          - PdfKitCore_DrawText_StandardFontsKerned_SavedWithFontDictionaries
 
       - id: PdfKitCore-TextEncoding
         title: >-
@@ -720,3 +721,122 @@ sections:
           - PdfKitCore-Images-InvalidInput
         tests:
           - PdfKitCore_InvalidImages_CorruptOrUnsupported_ThrowDocumentedExceptions
+
+      - id: PdfKitCore-DrawGraphics
+        title: >-
+          The library shall draw on new pages and pages of existing documents with a checked content builder: saving
+          and restoring the graphics state, transformations, line styles, gray, RGB, and CMYK colors, lines, curves,
+          rectangles, rounded rectangles, ellipses, and circles, filling, stroking, and clipping, appending the new
+          content isolated from the existing content or replacing it.
+        tags: [system]
+        justification: |
+          Reports, stamps, charts, and rendered drawings are made of vector graphics; applications need them without
+          writing content-stream operators by hand, and content added to an existing page must not be distorted by
+          the graphics state the existing content leaves behind.
+        children:
+          - PdfKitCore-Content-GraphicsState
+          - PdfKitCore-Content-Paths
+          - PdfKitCore-Content-Syntax
+          - PdfKitCore-Document-BuildPageContent
+        tests:
+          - PdfKitCore_DrawGraphics_ShapesAndColors_SavedAndReopened
+          - PdfKitCore_DrawGraphics_AppendToExistingPage_IsolatedAndSavedIncrementally
+
+      - id: PdfKitCore-DrawText
+        title: >-
+          The library shall draw text in the standard fonts with the text state and positioning operators, encoded
+          in the font it is shown with and kerned on request, and shall save the font dictionaries the text needs.
+        tags: [system]
+        justification: |
+          Text is the main content of most documents; it must be shown with the glyphs of its characters, spaced as
+          the font's metrics measure it, and readable by every PDF reader.
+        children:
+          - PdfKitCore-Content-Text
+          - PdfKitCore-Content-Resources
+          - PdfKitCore-Fonts-FontDictionary
+          - PdfKitCore-Fonts-Encoding
+        tests:
+          - PdfKitCore_DrawText_StandardFontsKerned_SavedWithFontDictionaries
+
+      - id: PdfKitCore-DrawImages
+        title: >-
+          The library shall draw JPEG, PNG, and pixel images on pages, in the current coordinate system or placed in a
+          rectangle, saved as image XObjects with their soft masks.
+        tags: [system]
+        justification: |
+          Logos, photographs, screenshots, and rendered pictures must be placed on pages at a chosen position and
+          size, with their transparency intact.
+        children:
+          - PdfKitCore-Content-XObjects
+          - PdfKitCore-Images-ImageXObject
+        tests:
+          - PdfKitCore_DrawImages_JpegPngAndPixels_SavedAsImageXObjects
+
+      - id: PdfKitCore-ContentValidation
+        title: >-
+          The library shall refuse misuse of the content builder (operators out of place, text without a font,
+          unbalanced graphics state, improperly nested marked content, invalid operands, and incomplete content) with
+          documented exceptions, leaving the page unchanged.
+        tags: [system]
+        justification: |
+          Invalid content is shown differently, or not at all, by different readers; an error at the call that caused
+          it is easy to fix, while a broken page found by a user is not.
+        children:
+          - PdfKitCore-Content-Validation
+        tests:
+          - PdfKitCore_ContentValidation_MisuseRefused_PageUnchanged
+
+      - id: PdfKitCore-ContentResources
+        title: >-
+          The library shall name the fonts, images, forms, and graphics states that content uses uniquely in the
+          resources of each page or form, without overwriting names that already exist, and shall save each font,
+          image, and graphics state once per document however many pages use it.
+        tags: [system]
+        justification: |
+          Content refers to resources by name; duplicated fonts and images make documents large, and an overwritten
+          name would change the existing content of a page.
+        children:
+          - PdfKitCore-Content-Resources
+          - PdfKitCore-Document-BuildPageContent
+        tests:
+          - PdfKitCore_ContentResources_SharedAcrossPagesAndExistingNames_SavedOnce
+
+      - id: PdfKitCore-Transparency
+        title: >-
+          The library shall draw with fill and stroke opacity and blend modes, and create form XObjects that are
+          transparency groups.
+        tags: [system]
+        justification: |
+          Watermarks, highlights, shadows, and translucent drawings from canvas libraries need transparency, and a
+          drawing made of overlapping parts must be able to fade as one unit.
+        children:
+          - PdfKitCore-Content-Transparency
+        tests:
+          - PdfKitCore_Transparency_OpacityBlendModeAndGroup_Saved
+
+      - id: PdfKitCore-MarkedContent
+        title: >-
+          The library shall mark content with marked-content sequences that carry a tag, a property list, or a
+          marked-content identifier.
+        tags: [system]
+        justification: |
+          Tagged and accessible documents label artifacts and connect content to their structure through marked
+          content.
+        children:
+          - PdfKitCore-Content-MarkedContent
+        tests:
+          - PdfKitCore_MarkedContent_TagsPropertiesAndMcid_Saved
+
+      - id: PdfKitCore-FormXObjects
+        title: >-
+          The library shall create form XObjects of a document with a bounding box, a matrix, and their own resources,
+          drawn with the content builder, and paint them on any number of pages of that document while saving them
+          once.
+        tags: [system]
+        justification: |
+          Letterheads, logos, stamps, and other repeated content should be stored once and painted wherever needed.
+        children:
+          - PdfKitCore-Content-Forms
+          - PdfKitCore-Document-CreateForms
+        tests:
+          - PdfKitCore_FormXObjects_FormOnTwoPages_SavedOnceWithResources

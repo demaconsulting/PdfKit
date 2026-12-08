@@ -1,0 +1,35 @@
+---
+# PdfExtGState Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfExtGState unit of the Content subsystem: graphics state parameter sets for
+#   opacity and blend modes
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Content Subsystem Requirements
+        sections:
+          - title: PdfExtGState Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfExtGState-Parameters
+                title: >-
+                  The PdfExtGState unit shall build a graphics state parameter dictionary with /Type /ExtGState and
+                  only the parameters that are set: fill opacity as /ca, stroke opacity as /CA, and the blend mode as
+                  /BM with its PDF name, and compare parameter sets by value.
+                justification: |
+                  Parameters that are not set must keep the values in effect (ISO 32000-2 §8.4.5); value equality lets a
+                  document share one dictionary for equal sets.
+                tests:
+                  - PdfExtGState_ToDictionary_SetParameters_WrittenAndOthersOmitted
+                  - PdfExtGState_BlendMode_EveryMode_WrittenWithPdfName
+                  - PdfExtGState_Equality_EqualParameters_AreEqual
+
+              - id: PdfKitCore-PdfExtGState-Validation
+                title: >-
+                  The PdfExtGState unit shall refuse opacities outside 0 to 1 and undefined blend modes when they are
+                  set.
+                justification: |
+                  Opacity is a fraction; an invalid value must be reported where it is set.
+                tests:
+                  - PdfExtGState_Init_InvalidValues_ThrowArgumentOutOfRangeException

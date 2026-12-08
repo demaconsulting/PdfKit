@@ -1,0 +1,49 @@
+---
+# PdfFormXObject Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfFormXObject unit of the Content subsystem: form XObjects and their transparency
+#   group attributes
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Content Subsystem Requirements
+        sections:
+          - title: PdfFormXObject Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfFormXObject-Dictionary
+                title: >-
+                  The PdfFormXObject unit shall add, when its content is finished, a stream with /Type /XObject,
+                  /Subtype /Form, /BBox, /Matrix when it is not the identity, its own /Resources, /Group when set, and
+                  the content, and report its reference.
+                justification: |
+                  These entries make a form XObject (ISO 32000-2 §8.10.2); the defaults are left out because readers
+                  assume them.
+                tests:
+                  - PdfFormXObject_Finish_FormWithMatrixAndGroup_AddsFormStream
+                  - PdfFormXObject_Finish_Defaults_OmitsMatrixAndGroupEntries
+                  - PdfFormXObject_BeginContent_NestedForm_RegisteredInFormResources
+
+              - id: PdfKitCore-PdfFormXObject-Lifecycle
+                title: >-
+                  The PdfFormXObject unit shall report its bounding box, matrix, and group, have no reference until its
+                  content is finished, and allow its content to be begun only once.
+                justification: |
+                  A form exists in the document only once its content is complete; drawing its content twice would
+                  leave one of the two versions unused.
+                tests:
+                  - PdfFormXObject_Properties_BeforeFinish_ReportValuesWithoutReference
+                  - PdfFormXObject_BeginContent_TwiceOrDrawingItself_ThrowsInvalidOperationException
+
+              - id: PdfKitCore-PdfFormXObject-Group
+                title: >-
+                  The PdfFormXObject unit shall write transparency group attributes as /Type /Group /S /Transparency
+                  with /CS, /I true, and /K true only when set, and refuse an undefined group color space.
+                justification: |
+                  Isolated and knockout groups change how a form composites (ISO 32000-2 §11.6.6); the defaults need no
+                  entries.
+                tests:
+                  - PdfFormXObject_Finish_FormWithMatrixAndGroup_AddsFormStream
+                  - PdfFormXObject_Finish_Defaults_OmitsMatrixAndGroupEntries
+                  - PdfTransparencyGroup_Init_Values_CheckedAndCompared

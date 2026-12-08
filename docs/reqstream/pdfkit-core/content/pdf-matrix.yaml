@@ -1,0 +1,41 @@
+---
+# PdfMatrix Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfMatrix unit of the Content subsystem: the transformation matrix value
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Content Subsystem Requirements
+        sections:
+          - title: PdfMatrix Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfMatrix-Factories
+                title: >-
+                  The PdfMatrix unit shall provide the identity, translation, scaling, and counterclockwise rotation
+                  matrices, with exact elements for rotations by multiples of 90 degrees.
+                justification: |
+                  These are the transformations content uses most; exact quarter turns avoid writing rounding noise
+                  such as 6.1E-17 for zero.
+                tests:
+                  - PdfMatrix_Factories_CreateDocumentedMatrices
+                  - PdfMatrix_Rotation_Angles_ExactForQuarterTurns
+
+              - id: PdfKitCore-PdfMatrix-Multiply
+                title: >-
+                  The PdfMatrix unit shall multiply matrices so that the product applies the first matrix and then the
+                  second, and transform points as (a·x + c·y + e, b·x + d·y + f).
+                justification: |
+                  PDF multiplies row vectors from the left (ISO 32000-2 §8.3.4); layout code needs the same convention
+                  to compute where transformed content lands.
+                tests:
+                  - PdfMatrix_MultiplyAndTransform_Points_AppliedInOrder
+                  - PdfMatrix_ToString_Elements_InvariantText
+
+              - id: PdfKitCore-PdfMatrix-Validation
+                title: The PdfMatrix unit shall refuse elements and angles that are not finite.
+                justification: |
+                  PDF numbers cannot express NaN or infinity.
+                tests:
+                  - PdfMatrix_Constructor_NonFiniteElement_ThrowsArgumentOutOfRangeException

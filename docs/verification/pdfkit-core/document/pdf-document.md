@@ -17,6 +17,8 @@ environment.
 #### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
+- Form XObjects are created with their values and added when finished, refused after disposal; fonts, images, and
+  graphics states are shared across pages and page list rebuilds, and refused after disposal.
 - Every `Open` overload reads the document; the stream is read from its position and left open; the file is
   released; an array and memory are shared without copying; invalid arguments and a missing file are reported.
 - Header and catalog versions combine as specified; a catalog version that cannot be loaded is ignored; junk before
@@ -198,3 +200,19 @@ positions, and importing no pages returns an empty list. This scenario is tested
 **PdfDocument_ImportPages_InvalidArguments_Throw** (error path): a null source or index list, the same document, a
 source index or insertion position out of range, a disposed source, and a null document to append are refused, and
 the target stays empty. This scenario is tested by `PdfDocument_ImportPages_InvalidArguments_Throw`.
+
+**PdfDocument_CreateFormXObject_Values_AddedWhenFinished**: a form created with a bounding box, a scaling matrix, and
+a knockout group reports them, a form created without them reports the identity matrix and no group, and only the
+finished form has a reference to a form stream of the document. This scenario is tested by
+`PdfDocument_CreateFormXObject_Values_AddedWhenFinished`.
+
+**PdfDocument_CreateFormXObject_Disposed_ThrowsObjectDisposedException** (error path): a disposed document refuses to
+create a form. This scenario is tested by `PdfDocument_CreateFormXObject_Disposed_ThrowsObjectDisposedException`.
+
+**PdfDocument_ResourceReuse_SameResourcesOnPages_OneObjectEach**: the same font, image, and graphics state drawn on a
+page and, after adding a page rebuilt the page list, on a second page are the same objects in both pages' resources.
+This scenario is tested by `PdfDocument_ResourceReuse_SameResourcesOnPages_OneObjectEach`.
+
+**PdfDocument_ResourceReuse_DisposedDocument_ThrowsObjectDisposedException** (error path): after disposal, a builder
+obtained before cannot register a new font, and another cannot finish its content, which stays unfinished. This
+scenario is tested by `PdfDocument_ResourceReuse_DisposedDocument_ThrowsObjectDisposedException`.

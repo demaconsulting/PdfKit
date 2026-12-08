@@ -130,3 +130,37 @@ sections:
                   Applications create pages of standard sizes and should not have to convert millimeters or inches.
                 tests:
                   - PdfPageSize_StandardSizes_HaveDocumentedDimensions
+
+              - id: PdfKitCore-PdfPage-BeginContent
+                title: >-
+                  The PdfPage unit shall provide a content builder that, when finished, replaces the page's content or
+                  appends to it, wrapping existing content in q and Q first, and shall refuse a page outside a document
+                  and an undefined placement.
+                justification: |
+                  Appended content must start from the default graphics state whatever the existing content leaves
+                  behind; a page outside a document has nowhere to add objects.
+                tests:
+                  - PdfPage_BeginContent_Append_WrapsExistingContentInSaveRestore
+                  - PdfPage_BeginContent_Replace_ReplacesExistingContent
+                  - PdfPage_BeginContent_NoDocumentOrUndefinedPlacement_Throws
+
+              - id: PdfKitCore-PdfPage-OwnResources
+                title: >-
+                  The PdfPage unit shall, before a resource is registered, use the page's own resource dictionary in
+                  place, or copy inherited resources (with their category dictionaries) into a new dictionary of the
+                  page, and report that dictionary as the page's resources.
+                justification: |
+                  Resources inherited from the page tree are shared by other pages (ISO 32000-2 §7.7.3.4); registering
+                  in them would change those pages.
+                tests:
+                  - PdfPage_BeginContent_InheritedResources_CopiedIntoPage
+                  - PdfPage_BeginContent_DetachedAndIndirectResources_UsedAsOwn
+
+              - id: PdfKitCore-PdfPage-PrependContent
+                title: >-
+                  The PdfPage unit shall insert content bytes as a new stream object before the page's content, whether
+                  the page has no content, one stream (direct or indirect), or an array (direct or indirect).
+                justification: |
+                  Isolating existing content needs a q before it, in every form writers store content in.
+                tests:
+                  - PdfPage_PrependContent_ContentForms_JoinsBeforeExisting

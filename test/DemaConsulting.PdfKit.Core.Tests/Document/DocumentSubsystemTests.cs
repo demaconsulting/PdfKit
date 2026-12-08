@@ -730,6 +730,74 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that content built on a page of an opened file whose pages inherit their resources is appended
+    ///     isolated in q and Q, gets the page its own resources without changing the inherited ones, and survives
+    ///     an incremental save; and that replaced content replaces the old content.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_BuildPageContent_AppendAndReplace_SavedIncrementally()
+    {
+        // Arrange: two pages that inherit /F1 from their parent
+        using var document = PdfDocument.Open(new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> >> >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>")
+            .Object(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
+            .Stream(6, string.Empty, "BT /F1 9 Tf (old) Tj ET"u8.ToArray())
+            .Stream(7, string.Empty, "0 0 m 9 9 l S"u8.ToArray())
+            .ClassicXref("/Root 1 0 R")
+            .Build());
+
+        // Act: append text in a new font to the first page, replace the second page's content, save incrementally
+        document.Pages[0].BeginContent()
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).ShowText("new").EndText()
+            .Finish();
+        document.Pages[1].BeginContent(PdfContentPlacement.Replace).Rectangle(1, 1, 2, 2).Fill().Finish();
+        using var saved = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: the old content isolated before the new; /F1 kept and /F2 added on the first page only
+        Assert.Equal(
+            "q\n\nBT /F1 9 Tf (old) Tj ET\nQ\nBT\n/F2 12 Tf\n(new) Tj\nET\n",
+            Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
+        Assert.Equal("1 1 2 2 re\nf\n", Encoding.ASCII.GetString(saved.Pages[1].GetContentData()));
+        var firstFonts = saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["Font"])!;
+        Assert.Equal(["F1", "F2"], firstFonts.Keys.Select(key => key.Value));
+        Assert.Single(saved.Resolve<PdfDictionary>(saved.Pages[1].Resources["Font"])!);
+    }
+
+    /// <summary>
+    ///     Proves that a form XObject created by a document, painted on two pages with a shared font, is saved as
+    ///     one form object that both pages name.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_CreateForms_FormPaintedOnTwoPages_SavedOnce()
+    {
+        // Arrange: a document with two pages and a form
+        using var document = PdfDocument.Create();
+        var form = document.CreateFormXObject(new PdfRectangle(0, 0, 100, 20));
+        form.BeginContent().BeginText().SetFont(PdfStandardFont.TimesItalic, 14).ShowText("Header").EndText().Finish();
+        document.AddPage(PdfPageSize.A5);
+        document.AddPage(PdfPageSize.A5);
+
+        // Act: paint the form on both pages and save
+        foreach (var page in document.Pages)
+        {
+            page.BeginContent().DrawForm(form, 20, 500).Finish();
+        }
+
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: both pages name the same form object, which holds its own font resources
+        var first = saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["XObject"])!;
+        var second = saved.Resolve<PdfDictionary>(saved.Pages[1].Resources["XObject"])!;
+        Assert.Equal(first["Fm1"], second["Fm1"]);
+        var stream = saved.Resolve<PdfStream>(first["Fm1"])!;
+        Assert.Equal(new PdfName("Form"), stream.Dictionary["Subtype"]);
+        Assert.Equal("BT\n/F1 14 Tf\n(Header) Tj\nET\n", Encoding.ASCII.GetString(stream.GetDecodedData(saved)));
+    }
+
+    /// <summary>
     ///     Proves that pages imported in two calls share one copy of their common font in the saved file, that a
     ///     link to a page that was not imported is removed, and that nothing of the source's page tree is copied.
     /// </summary>

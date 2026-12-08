@@ -64,6 +64,13 @@ includes:
   - docs/reqstream/pdfkit-core/images/jpeg-reader.yaml
   - docs/reqstream/pdfkit-core/images/png-decoder.yaml
   - docs/reqstream/pdfkit-core/images/raw-image-encoder.yaml
+  - docs/reqstream/pdfkit-core/content.yaml
+  - docs/reqstream/pdfkit-core/content/pdf-content-builder.yaml
+  - docs/reqstream/pdfkit-core/content/pdf-matrix.yaml
+  - docs/reqstream/pdfkit-core/content/content-writer.yaml
+  - docs/reqstream/pdfkit-core/content/resource-registry.yaml
+  - docs/reqstream/pdfkit-core/content/pdf-ext-gstate.yaml
+  - docs/reqstream/pdfkit-core/content/pdf-form-xobject.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml
