@@ -13,6 +13,19 @@ files from `TestSupport/TestPngWriter.cs` (its own bitwise CRC-32, Adam7 pass ex
 .NET zlib compressor), and hand-made pixel and alpha buffers. The PNG image data expected to be embedded comes from
 the writer's own chunk walk, and pixel samples are inflated with the .NET zlib decompressor.
 
+PdfKit embeds images; it does not decode pixels — decode with an imaging library such as CanvasNet and pass raw
+pixels. The tests verify this boundary in two ways:
+
+- The image data embedded for a PNG is compared byte for byte with the PNG's concatenated `IDAT` data, read by the
+  test writer's own chunk walk, so inflating, reversing the row filters, de-interlacing, or splitting alpha anywhere
+  in the subsystem would make it differ. This is tested by
+  `ImagesSubsystem_Png_ColorTypesAndDepths_EmbedImageDataWithPredictorParameters`.
+- PNGs that need pixel access (an alpha channel, Adam7 interlacing, or partially transparent palette entries) are
+  rejected with `PdfUnsupportedFeatureException` whose message names CanvasNet and `FromPixels`. This is tested by
+  `ImagesSubsystem_Png_PixelDecodingRequired_ThrowsUnsupportedWithGuidance`.
+
+Only the tests inflate image data, to check samples; no Images unit does.
+
 ### Test Environment
 
 N/A - standard test environment; every input is generated in memory by the test support classes.
@@ -25,6 +38,8 @@ N/A - standard test environment; every input is generated in memory by the test 
   parameters, at their bit depth and color space.
 - PNGs with an alpha channel, interlacing, or partial palette alpha are rejected as unsupported with guidance to decode
   them and pass the pixels.
+- No Images unit inflates, reverses the row filters of, de-interlaces, or splits alpha from PNG data; PNG image data
+  is embedded byte for byte, identical to the PNG's concatenated `IDAT` data.
 - PNG key colors and transparent palette ranges become color key masks; RGBA and separate alpha become soft masks.
 - Adding an image adds its soft mask first, refers to it, and returns the image's reference.
 - Damaged PNG data is malformed and unsupported JPEG variants are unsupported, when the image is created.

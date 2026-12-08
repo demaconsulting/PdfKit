@@ -346,6 +346,7 @@ public class PngReaderTests
     [InlineData("tRNS after IDAT")]
     [InlineData("IDAT not consecutive")]
     [InlineData("no IDAT")]
+    [InlineData("IEND not empty")]
     public void PngReader_Read_MalformedData_ThrowsPdfFormatException(string name)
     {
         // Arrange: the damaged data
@@ -436,6 +437,7 @@ public class PngReaderTests
             "tRNS before PLTE" => TestPngWriter.Assemble(paletteHeader, transparency, palette, paletteData, end),
             "tRNS after IDAT" => TestPngWriter.Assemble(header, imageData, TestPngWriter.Chunk("tRNS", [0, 0]), end),
             "IDAT not consecutive" => TestPngWriter.Assemble(header, imageData, TestPngWriter.Chunk("tEXt", [0x41]), imageData, end),
+            "IEND not empty" => TestPngWriter.Assemble(header, imageData, TestPngWriter.Chunk("IEND", [0])),
             _ => TestPngWriter.Assemble(header, end),
         };
     }

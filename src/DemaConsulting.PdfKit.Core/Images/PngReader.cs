@@ -197,8 +197,9 @@ internal static class PngReader
     ///     Thrown when the data is malformed: wrong signature; truncated chunk; CRC mismatch; invalid chunk type;
     ///     <c>IHDR</c> missing, not first, repeated, or invalid; <c>PLTE</c> or <c>tRNS</c> invalid, repeated,
     ///     misplaced, or not allowed for the color type; palette missing for color type 3; <c>IDAT</c> missing or not
-    ///     consecutive; <c>IEND</c> missing; image data without a valid zlib header; or a header that implies more than
-    ///     512 MiB of filtered image data. <see cref="PdfFormatException.Offset"/> is the position in the PNG data.
+    ///     consecutive; <c>IEND</c> missing or not empty; image data without a valid zlib header; or a header that
+    ///     implies more than 512 MiB of filtered image data. <see cref="PdfFormatException.Offset"/> is the position in
+    ///     the PNG data.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">
     ///     Thrown when the image has an alpha channel (color type 4 or 6), is Adam7-interlaced, has palette entries
@@ -468,9 +469,8 @@ internal static class PngReader
                     AcceptImageData(data, offset);
                     return false;
                 case EndChunk:
-                    return HasImageData
-                        ? true
-                        : throw new PdfFormatException("The PNG data has no IDAT chunk.", offset);
+                    AcceptEnd(data, offset);
+                    return true;
                 default:
                     // Bit 5 of the first type byte clear marks a critical chunk, which cannot be skipped safely
                     return (type & 0x20000000) == 0
@@ -773,6 +773,27 @@ internal static class PngReader
 
             HasImageData = true;
             ImageData.Write(data);
+        }
+
+        /// <summary>
+        ///     Accepts the <c>IEND</c> chunk.
+        /// </summary>
+        /// <param name="data">The chunk data.</param>
+        /// <param name="offset">The position of the chunk, for error reports.</param>
+        /// <exception cref="PdfFormatException">
+        ///     Thrown when no <c>IDAT</c> chunk came before or the chunk is not empty, as ISO/IEC 15948 requires.
+        /// </exception>
+        private void AcceptEnd(ReadOnlySpan<byte> data, int offset)
+        {
+            if (!HasImageData)
+            {
+                throw new PdfFormatException("The PNG data has no IDAT chunk.", offset);
+            }
+
+            if (!data.IsEmpty)
+            {
+                throw new PdfFormatException("The PNG IEND chunk is not empty.", offset);
+            }
         }
     }
 }

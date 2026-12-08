@@ -43,8 +43,8 @@ Source file: `src/DemaConsulting.PdfKit.Core/Images/PngReader.cs`.
      - `tRNS` once, before `IDAT`: 2 bytes for gray, 6 for RGB, or after `PLTE` at most one byte per palette entry for
        palette images. It is converted at once (see the transparency rules below).
      - `IDAT` consecutive and, for palette images, after `PLTE`; at the first one the size limit is checked.
-     - `IEND` only after `IDAT`. Unknown ancillary chunks are skipped; an unknown critical chunk (bit 5 of its first
-       type byte clear) is unsupported. Data after `IEND` is ignored.
+     - `IEND` only after `IDAT`, and empty. Unknown ancillary chunks are skipped; an unknown critical chunk (bit 5 of
+       its first type byte clear) is unsupported. Data after `IEND` is ignored.
   3. Check the two-byte zlib header (RFC 1950) of the joined image data: at least 2 bytes, `CMF & 0x0F == 8`
      (deflate), `CMF >> 4 <= 7` (window at most 32 KiB), `(CMF × 256 + FLG) mod 31 == 0`, and `FLG & 0x20 == 0` (no
      preset dictionary, which ISO/IEC 15948 §10.1 forbids). The deflate data and its Adler-32 checksum are not
@@ -71,7 +71,7 @@ Source file: `src/DemaConsulting.PdfKit.Core/Images/PngReader.cs`.
 | Wrong signature, truncated chunk, CRC mismatch, chunk type not letters | `PdfFormatException` |
 | `IHDR` missing, not first, repeated, of a wrong length, or invalid | `PdfFormatException` |
 | `PLTE` or `tRNS` repeated, misplaced, of a wrong length, or not allowed | `PdfFormatException` |
-| No `PLTE` in a palette image, `IDAT` missing or apart, no `IEND` | `PdfFormatException` |
+| No `PLTE` in a palette image, `IDAT` missing or apart, `IEND` missing or not empty | `PdfFormatException` |
 | Image data without a valid zlib header | `PdfFormatException` |
 | Header implies more than 512 MiB of filtered image data | `PdfFormatException` |
 | Color type 4 or 6, or Adam7 interlacing | `PdfUnsupportedFeatureException` |

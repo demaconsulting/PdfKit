@@ -9,6 +9,17 @@ the writer's own chunk walk (or directly from the .NET compressor), so it is com
 and files with an alpha channel are real fixtures for the rejected cases, and malformed files are built chunk by
 chunk. The reader decodes nothing and has no dependencies to mock.
 
+PdfKit embeds images; it does not decode pixels — decode with an imaging library such as CanvasNet and pass raw
+pixels. The tests verify this boundary for the reader in two ways:
+
+- The image data the reader returns is compared byte for byte with the PNG's concatenated `IDAT` data, so inflating,
+  reversing the row filters, de-interlacing, or splitting alpha would make it differ. This is tested by
+  `PngReader_Read_EmbeddableColorTypeAndDepth_ReturnsHeaderAndImageData` and
+  `PngReader_Read_SeveralImageDataChunks_JoinsThemUnchanged`.
+- PNGs that need pixel access (an alpha channel, Adam7 interlacing, or palette alpha that is partial or in several
+  ranges) are rejected with `PdfUnsupportedFeatureException` whose message names CanvasNet and `FromPixels`. This is
+  tested by `PngReader_Read_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException`.
+
 #### Test Environment
 
 N/A - standard test environment.
@@ -18,6 +29,8 @@ N/A - standard test environment.
 - All unit tests pass with zero failures on every target framework.
 - All 11 embeddable combinations of color type and bit depth return their header values and their image data
   unchanged; several `IDAT` chunks are joined in order.
+- The reader never inflates, reverses the row filters of, de-interlaces, or splits alpha from PNG data; the image
+  data it returns is byte-identical to the PNG's concatenated `IDAT` data.
 - Key colors and consecutive transparent palette entries become sample ranges; keys beyond the bit depth and opaque
   palette transparency give none; short palettes are extended with black.
 - Alpha channels, interlacing, partial palette alpha, and transparent palette entries in several ranges throw
@@ -77,12 +90,12 @@ chunk. This scenario is tested by `PngReader_Read_InvalidZlibHeader_ThrowsPdfFor
 bytes of image data is rejected for its size. This scenario is tested by
 `PngReader_Read_OversizedImage_ThrowsPdfFormatException`.
 
-**PngReader_Read_MalformedData_ThrowsPdfFormatException** (error path): twenty-six damaged variants (signature,
+**PngReader_Read_MalformedData_ThrowsPdfFormatException** (error path): twenty-seven damaged variants (signature,
 truncation, chunk length, missing `IEND`, `IHDR` order, repetition, length, zero or oversized width, invalid color
 type and depth, undefined compression or interlace, chunk type, `PLTE` in a gray image, of a bad length, too long for
 the depth, repeated, or after `IDAT`, palette image without `PLTE`, `tRNS` of a bad length, longer than the palette,
-repeated, before `PLTE`, or after `IDAT`, non-consecutive `IDAT`, and no `IDAT`) are each rejected. This scenario is
-tested by `PngReader_Read_MalformedData_ThrowsPdfFormatException`.
+repeated, before `PLTE`, or after `IDAT`, non-consecutive `IDAT`, no `IDAT`, and a non-empty `IEND`) are each
+rejected. This scenario is tested by `PngReader_Read_MalformedData_ThrowsPdfFormatException`.
 
 **PngReader_ComputeCrc_EndChunk_MatchesKnownValue**: the CRC-32 of `IEND` is `AE426082`. This scenario is tested by
 `PngReader_ComputeCrc_EndChunk_MatchesKnownValue`.
