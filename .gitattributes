@@ -8,3 +8,8 @@
 
 # PDF files hold exact byte offsets (cross-reference tables), so they must never be normalized.
 *.pdf binary
+
+# Font files are binary programs with checksums over their exact bytes, so they must never be normalized.
+*.ttf binary
+*.otf binary
+*.ttc binary
