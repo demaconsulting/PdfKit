@@ -956,6 +956,63 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Fonts/EmbeddedFontResource.cs"      # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfEmbeddedFontTests.cs"  # unit tests
 
+  # PdfKitCore-Fonts-PdfDocumentFont Review (one per unit)
+  - id: PdfKitCore-Fonts-PdfDocumentFont
+    title: Review that PdfKitCore Fonts PdfDocumentFont Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/pdf-document-font.yaml"           # unit requirements
+      - "docs/design/pdfkit-core/fonts/pdf-document-font.md"                # unit design
+      - "docs/verification/pdfkit-core/fonts/pdf-document-font.md"          # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Simple.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Composite.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Type3.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Widths.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFontKind.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontDescriptor.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontProgram.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontProgramKind.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfCharacterCode.cs"          # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfDocumentFontTests.cs"  # unit tests
+
+  # PdfKitCore-Fonts-CMapParser Review (one per unit)
+  - id: PdfKitCore-Fonts-CMapParser
+    title: Review that PdfKitCore Fonts CMapParser Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/cmap-parser.yaml"                 # unit requirements
+      - "docs/design/pdfkit-core/fonts/cmap-parser.md"                      # unit design
+      - "docs/verification/pdfkit-core/fonts/cmap-parser.md"                # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/CMapParser.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/CMap.cs"                      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/CodespaceRange.cs"            # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/CMapParserTests.cs"    # unit tests
+
+  # PdfKitCore-Fonts-SimpleFontEncoding Review (one per unit)
+  - id: PdfKitCore-Fonts-SimpleFontEncoding
+    title: Review that PdfKitCore Fonts SimpleFontEncoding Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/simple-font-encoding.yaml"        # unit requirements
+      - "docs/design/pdfkit-core/fonts/simple-font-encoding.md"             # unit design
+      - "docs/verification/pdfkit-core/fonts/simple-font-encoding.md"       # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/SimpleFontEncoding.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/GlyphNames.cs"                # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/SimpleFontEncodingTests.cs"  # unit tests
+
   # PdfKitCore-Images Review (one per subsystem)
   - id: PdfKitCore-Images
     title: Review that PdfKitCore Images Satisfies Subsystem Requirements

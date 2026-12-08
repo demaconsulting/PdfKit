@@ -1,0 +1,567 @@
+using DemaConsulting.PdfKit.Fonts;
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit;
+
+/// <summary>
+///     A font read from a document, decoded from its font dictionary: how its strings split into character codes, and
+///     each code's Unicode text, CID, glyph ID, glyph name, and widths.
+/// </summary>
+/// <remarks>
+///     <para>
+///         Text extraction, content interpretation, and rendering need to turn the bytes a content stream shows into
+///         codes, text, glyphs, and advances. <see cref="Load"/> reads a font dictionary of any type — simple
+///         (Type 1, MMType1, TrueType, Type 3) or composite (Type 0 over a CIDFontType0 or CIDFontType2 CIDFont) —
+///         together with its encoding or CMap, ToUnicode CMap, widths, font descriptor, and embedded font program
+///         stream. It is not a <see cref="PdfFont"/>: those fonts write new text, while a decoded font only reads
+///         existing text.
+///     </para>
+///     <para>
+///         <b>Codes.</b> Simple fonts use one byte per code. Composite fonts split strings with their CMap's
+///         codespace ranges: Identity-H and Identity-V use two bytes; an embedded CMap stream states its own ranges
+///         (with <c>usecmap</c> parents); a predefined CMap PdfKit does not have (such as the CJK CMaps) falls back
+///         to two-byte codes with no CIDs.
+///     </para>
+///     <para>
+///         <b>Unicode.</b> The <c>/ToUnicode</c> CMap comes first (single codes, ranges, destination arrays,
+///         surrogate pairs, and several characters for ligatures). Simple fonts then map the code to a glyph name
+///         through their encoding — <c>/Differences</c> over <c>/BaseEncoding</c> (StandardEncoding,
+///         MacRomanEncoding, MacExpertEncoding, WinAnsiEncoding, or PDFDocEncoding), else the built-in encoding
+///         PdfKit knows: StandardEncoding for nonsymbolic Type 1 and Type 3 fonts, the AFM encodings of Symbol and
+///         ZapfDingbats, WinAnsiEncoding for nonsymbolic TrueType fonts — and the glyph name to text through the
+///         Adobe Glyph List and its naming conventions. Composite fonts have no Unicode text without a ToUnicode
+///         CMap, because CIDs are not text. The built-in encodings of embedded font programs are not consulted.
+///     </para>
+///     <para>
+///         <b>Widths.</b> Simple fonts take <c>/Widths</c> from <c>/FirstChar</c> to <c>/LastChar</c>, else the
+///         descriptor's <c>/MissingWidth</c>, else the standard 14 font's AFM width by glyph name, else 0; composite
+///         fonts take <c>/W</c>, else <c>/DW</c> (default 1000), and for vertical writing <c>/W2</c>, else
+///         <c>/DW2</c> (default [880 −1000]). Widths are reported in text space units at font size 1 (glyph space
+///         divided by 1000, or scaled by the font matrix for Type 3 fonts).
+///     </para>
+///     <para>
+///         <b>Tolerance.</b> Loading never throws for malformed font data: unusable entries are skipped, defaults
+///         apply, and each defect is described in <see cref="Warnings"/>. A decoded font is immutable after loading
+///         and safe for concurrent use; members that read further objects (<see cref="GetType3CharProc"/> and the
+///         program's data) are as thread-safe as the document.
+///     </para>
+/// </remarks>
+public sealed partial class PdfDocumentFont
+{
+    /// <summary>
+    ///     The largest number of warnings a font records; later defects are not described.
+    /// </summary>
+    private const int MaxWarnings = 100;
+
+    /// <summary>
+    ///     The largest nesting of <c>usecmap</c> CMaps followed.
+    /// </summary>
+    private const int MaxUseCMapDepth = 4;
+
+    /// <summary>
+    ///     The font matrix of every font type except Type 3: 1000 glyph space units per text space unit.
+    /// </summary>
+    private static readonly PdfMatrix DefaultFontMatrix = new(0.001, 0, 0, 0.001, 0, 0);
+
+    /// <summary>
+    ///     The fallback font, built on first use.
+    /// </summary>
+    private static readonly Lazy<PdfDocumentFont> FallbackFont = new(CreateFallback);
+
+    /// <summary>
+    ///     The resolver of the document the font belongs to.
+    /// </summary>
+    private readonly IPdfObjectResolver _resolver;
+
+    /// <summary>
+    ///     The defects found while loading.
+    /// </summary>
+    private readonly List<string> _warnings = [];
+
+    /// <summary>
+    ///     The ToUnicode CMap, or null when the font has none that maps any code.
+    /// </summary>
+    private CMap? _toUnicode;
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="PdfDocumentFont"/> class before its entries are loaded.
+    /// </summary>
+    /// <param name="dictionary">The font dictionary.</param>
+    /// <param name="resolver">The resolver of the document.</param>
+    private PdfDocumentFont(PdfDictionary dictionary, IPdfObjectResolver resolver)
+    {
+        Dictionary = dictionary;
+        _resolver = resolver;
+    }
+
+    /// <summary>
+    ///     Gets the font used when a content stream names a font that is missing or not a font dictionary.
+    /// </summary>
+    /// <remarks>
+    ///     A simple Type 1 font named Helvetica without <c>/Encoding</c> or <c>/Widths</c>: one-byte codes,
+    ///     StandardEncoding, and Helvetica's AFM widths, so that text shown with an unusable font still decodes and
+    ///     advances plausibly. The same instance on every call.
+    /// </remarks>
+    public static PdfDocumentFont Fallback => FallbackFont.Value;
+
+    /// <summary>
+    ///     Gets the kind of the font.
+    /// </summary>
+    public PdfDocumentFontKind Kind { get; private set; } = PdfDocumentFontKind.Unknown;
+
+    /// <summary>
+    ///     Gets a value indicating whether the font is a composite (Type 0) font, whose codes may be several bytes
+    ///     long.
+    /// </summary>
+    public bool IsComposite { get; private set; }
+
+    /// <summary>
+    ///     Gets the font's PostScript name (<c>/BaseFont</c>), including any subset tag such as <c>ABCDEF+</c>; empty
+    ///     when the dictionary names none (Type 3 fonts usually do not).
+    /// </summary>
+    public string BaseFontName { get; private set; } = string.Empty;
+
+    /// <summary>
+    ///     Gets the standard 14 font the font's name refers to (directly or through a common alias such as
+    ///     <c>Arial,Bold</c>), or null; only simple Type 1 and TrueType fonts are matched.
+    /// </summary>
+    public PdfStandardFontName? StandardFont { get; private set; }
+
+    /// <summary>
+    ///     Gets the font dictionary the font was loaded from.
+    /// </summary>
+    public PdfDictionary Dictionary { get; }
+
+    /// <summary>
+    ///     Gets the font descriptor (the descendant CIDFont's for composite fonts), or null when there is none.
+    /// </summary>
+    public PdfFontDescriptor? Descriptor { get; private set; }
+
+    /// <summary>
+    ///     Gets the font matrix, which maps glyph space to text space: [0.001 0 0 0.001 0 0] for every font type except
+    ///     Type 3, whose <c>/FontMatrix</c> it is.
+    /// </summary>
+    public PdfMatrix FontMatrix { get; private set; } = DefaultFontMatrix;
+
+    /// <summary>
+    ///     Gets a value indicating whether the font writes vertically (a composite font whose CMap has writing mode 1,
+    ///     such as Identity-V).
+    /// </summary>
+    public bool IsVertical { get; private set; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the font is symbolic: its descriptor's symbolic flag (bit 3), or, without a
+    ///     descriptor, whether it is Symbol or ZapfDingbats.
+    /// </summary>
+    public bool IsSymbolic { get; private set; }
+
+    /// <summary>
+    ///     Gets the embedded font program, or null when the font embeds none.
+    /// </summary>
+    public PdfFontProgram? Program { get; private set; }
+
+    /// <summary>
+    ///     Gets the defects found while loading the font, in the order found (at most 100).
+    /// </summary>
+    public IReadOnlyList<string> Warnings => _warnings;
+
+    /// <summary>
+    ///     Loads a font from its font dictionary.
+    /// </summary>
+    /// <remarks>
+    ///     Reads the dictionary and the objects it refers to (encoding and ToUnicode CMap streams, descendant
+    ///     CIDFont, CIDToGIDMap, font descriptor); the embedded font program is located but not decoded. Malformed
+    ///     entries never make the load fail: they are skipped and described in <see cref="Warnings"/>.
+    /// </remarks>
+    /// <param name="fontDictionary">The font dictionary; must not be null.</param>
+    /// <param name="resolver">The document the dictionary belongs to, to follow references; must not be null.</param>
+    /// <returns>The decoded font.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public static PdfDocumentFont Load(PdfDictionary fontDictionary, IPdfObjectResolver resolver)
+    {
+        ArgumentNullException.ThrowIfNull(fontDictionary);
+        ArgumentNullException.ThrowIfNull(resolver);
+
+        var font = new PdfDocumentFont(fontDictionary, resolver);
+        font.LoadEntries();
+        return font;
+    }
+
+    /// <summary>
+    ///     Reads one character code from the start of a string.
+    /// </summary>
+    /// <remarks>
+    ///     Simple fonts read one byte. Composite fonts follow ISO 32000-2 §9.7.6.2: the code grows a byte at a time
+    ///     until a codespace range of that length contains it; bytes no range contains form a code as long as the
+    ///     shortest range whose first byte matches, which maps to CID 0 (§9.7.6.3).
+    /// </remarks>
+    /// <param name="bytes">The string bytes; must not be empty.</param>
+    /// <param name="length">The number of bytes the code took, from 1 to 4.</param>
+    /// <returns>The code value.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="bytes"/> is empty.</exception>
+    public int ReadCode(ReadOnlySpan<byte> bytes, out int length)
+    {
+        if (bytes.IsEmpty)
+        {
+            throw new ArgumentException("A code needs at least one byte.", nameof(bytes));
+        }
+
+        if (!IsComposite || _encoding is null)
+        {
+            length = 1;
+            return bytes[0];
+        }
+
+        return _encoding.ReadCode(bytes, out length, out _);
+    }
+
+    /// <summary>
+    ///     Splits a whole string into character codes.
+    /// </summary>
+    /// <param name="bytes">The string bytes; may be empty.</param>
+    /// <returns>The codes, in order; their lengths add up to the string's length.</returns>
+    public IReadOnlyList<PdfCharacterCode> ReadCodes(ReadOnlySpan<byte> bytes)
+    {
+        var codes = new List<PdfCharacterCode>(IsComposite ? bytes.Length / 2 : bytes.Length);
+        while (!bytes.IsEmpty)
+        {
+            var code = ReadCode(bytes, out var length);
+            codes.Add(new PdfCharacterCode(code, length));
+            bytes = bytes[length..];
+        }
+
+        return codes;
+    }
+
+    /// <summary>
+    ///     Gets the Unicode text a code shows.
+    /// </summary>
+    /// <remarks>
+    ///     The ToUnicode CMap first; then, for simple fonts, the text of the code's glyph name in the font's encoding.
+    ///     The text may be several characters (a ligature) or a surrogate pair.
+    /// </remarks>
+    /// <param name="code">The code.</param>
+    /// <returns>The text, never empty; or null when it is unknown.</returns>
+    public string? GetUnicode(int code)
+    {
+        if (_toUnicode?.GetUnicode(code) is { } text)
+        {
+            return text;
+        }
+
+        return IsComposite ? null : _simpleEncoding?.GetUnicode(code);
+    }
+
+    /// <summary>
+    ///     Gets the CID of a code of a composite font.
+    /// </summary>
+    /// <remarks>
+    ///     The CMap's mappings first, then its notdef mappings, else CID 0. Codes of a predefined CMap PdfKit does
+    ///     not have map to no CID.
+    /// </remarks>
+    /// <param name="code">The code.</param>
+    /// <returns>The CID; null for simple fonts and for codes of unsupported predefined CMaps.</returns>
+    public int? GetCid(int code)
+    {
+        if (!IsComposite || _encoding is null || _encoding.IsUnknownPredefined)
+        {
+            return null;
+        }
+
+        return _encoding.GetCid(code) ?? 0;
+    }
+
+    /// <summary>
+    ///     Gets the glyph ID a code selects in the embedded font program.
+    /// </summary>
+    /// <remarks>
+    ///     For CIDFontType2 fonts the CID maps through <c>/CIDToGIDMap</c> (a stream of two-byte glyph IDs, or
+    ///     Identity, the default); CIDs beyond the end of the map stream select glyph 0. For CIDFontType0 fonts the
+    ///     CID is returned, which is the glyph ID of the CFF programs that are not CID-keyed; reading the charset of
+    ///     CID-keyed CFF programs, and the glyph IDs of simple fonts, need the font program and are not provided.
+    /// </remarks>
+    /// <param name="code">The code.</param>
+    /// <returns>The glyph ID, or null when it cannot be determined from the font dictionaries.</returns>
+    public int? GetGlyphId(int code)
+    {
+        if (GetCid(code) is not { } cid)
+        {
+            return null;
+        }
+
+        if (_cidToGid is null)
+        {
+            return cid;
+        }
+
+        return cid < _cidToGid.Length ? _cidToGid[cid] : 0;
+    }
+
+    /// <summary>
+    ///     Gets the glyph name a code selects in a simple font's encoding.
+    /// </summary>
+    /// <param name="code">The code.</param>
+    /// <returns>The glyph name; null for composite fonts and undefined codes.</returns>
+    public string? GetGlyphName(int code) => IsComposite ? null : _simpleEncoding?.GetGlyphName(code);
+
+    /// <summary>
+    ///     Returns the font's kind and name, for diagnostics.
+    /// </summary>
+    /// <returns>For example <c>TrueType ABCDEF+Arial</c>.</returns>
+    public override string ToString() => $"{Kind} {BaseFontName}".TrimEnd();
+
+    /// <summary>
+    ///     Removes a subset tag (six uppercase letters and a plus sign) from a font name.
+    /// </summary>
+    /// <param name="name">The font name.</param>
+    /// <returns>The name without its subset tag.</returns>
+    internal static string StripSubsetTag(string name) =>
+        name.Length > 7 && name[6] == '+' && name.AsSpan(0, 6).IndexOfAnyExceptInRange('A', 'Z') < 0 ? name[7..] : name;
+
+    /// <summary>
+    ///     Builds the fallback font.
+    /// </summary>
+    /// <returns>The fallback font.</returns>
+    private static PdfDocumentFont CreateFallback()
+    {
+        var dictionary = new PdfDictionary
+        {
+            [PdfName.Type] = new PdfName("Font"),
+            [PdfName.Subtype] = new PdfName("Type1"),
+            ["BaseFont"] = new PdfName("Helvetica"),
+        };
+        return Load(dictionary, NoReferences.Instance);
+    }
+
+    /// <summary>
+    ///     Loads every entry of the font dictionary, recording defects instead of failing.
+    /// </summary>
+    private void LoadEntries()
+    {
+        // Identify the font type and name first: every later step depends on them
+        Guard("font type", LoadKindAndName);
+
+        // The ToUnicode CMap is independent of the font type, and decides whether glyph-name heuristics apply
+        Guard("ToUnicode CMap", LoadToUnicode);
+
+        // Read the type-specific entries
+        if (IsComposite)
+        {
+            LoadComposite();
+            return;
+        }
+
+        if (Kind == PdfDocumentFontKind.Type3)
+        {
+            Guard("Type 3 font entries", LoadType3);
+        }
+
+        LoadSimple();
+    }
+
+    /// <summary>
+    ///     Reads the subtype and the font name, and finds the standard font the name refers to.
+    /// </summary>
+    private void LoadKindAndName()
+    {
+        var subtype = Dictionary.Get<PdfName>(PdfName.Subtype, _resolver)?.Value;
+        IsComposite = subtype == "Type0" || (subtype is null && Dictionary.ContainsKey("DescendantFonts"));
+        Kind = subtype switch
+        {
+            "Type1" => PdfDocumentFontKind.Type1,
+            "MMType1" => PdfDocumentFontKind.MMType1,
+            "TrueType" => PdfDocumentFontKind.TrueType,
+            "Type3" => PdfDocumentFontKind.Type3,
+            _ => PdfDocumentFontKind.Unknown,
+        };
+        if (Kind == PdfDocumentFontKind.Unknown && !IsComposite)
+        {
+            AddWarning($"The font subtype /{subtype ?? "(missing)"} is not known; the font is decoded as a simple font.");
+        }
+
+        BaseFontName = Dictionary.Get<PdfName>("BaseFont", _resolver)?.Value ?? string.Empty;
+        if (Kind is PdfDocumentFontKind.Type1 or PdfDocumentFontKind.MMType1 or PdfDocumentFontKind.TrueType &&
+            PdfStandardFont.TryGetByName(StripSubsetTag(BaseFontName), out var standard))
+        {
+            StandardFont = standard.Name;
+        }
+    }
+
+    /// <summary>
+    ///     Reads the ToUnicode CMap stream.
+    /// </summary>
+    private void LoadToUnicode()
+    {
+        var entry = _resolver.Resolve(Dictionary.Get("ToUnicode"));
+        if (entry is PdfNull)
+        {
+            return;
+        }
+
+        if (entry is not PdfStream stream)
+        {
+            AddWarning("The /ToUnicode entry is not a stream; it is ignored.");
+            return;
+        }
+
+        var cmap = LoadCMapStream(stream, 0, new HashSet<object>(ReferenceEqualityComparer.Instance) { stream });
+        if (cmap.HasUnicodeMappings)
+        {
+            _toUnicode = cmap;
+        }
+        else
+        {
+            AddWarning("The ToUnicode CMap maps no codes; it is ignored.");
+        }
+    }
+
+    /// <summary>
+    ///     Reads a CMap stream and, recursively, the CMaps it uses.
+    /// </summary>
+    /// <remarks>
+    ///     The parent CMap is the stream dictionary's <c>/UseCMap</c> (a stream, or a predefined CMap name), else
+    ///     the name of the CMap's <c>usecmap</c> operator. Identity-H and Identity-V are supported as parents; other
+    ///     predefined names become a stand-in that maps nothing. At most <see cref="MaxUseCMapDepth"/> levels are
+    ///     followed and a stream already on the chain is not read again, so cycles end.
+    /// </remarks>
+    /// <param name="stream">The CMap stream.</param>
+    /// <param name="depth">The number of CMaps above this one.</param>
+    /// <param name="chain">The streams on the chain so far, compared by identity.</param>
+    /// <returns>The CMap, with its warnings copied into the font's.</returns>
+    /// <exception cref="PdfException">Thrown when the stream cannot be decoded.</exception>
+    private CMap LoadCMapStream(PdfStream stream, int depth, HashSet<object> chain)
+    {
+        var cmap = CMapParser.Parse(stream.GetDecodedData(_resolver));
+        foreach (var warning in cmap.Warnings)
+        {
+            AddWarning($"CMap: {warning}");
+        }
+
+        // Find the parent: the stream's /UseCMap entry, else the usecmap operator's name
+        var useEntry = _resolver.Resolve(stream.Dictionary.Get("UseCMap"));
+        var parentName = (useEntry as PdfName)?.Value ?? cmap.UseCMapName;
+        CMap? parent = null;
+        if (useEntry is PdfStream parentStream)
+        {
+            if (depth + 1 > MaxUseCMapDepth || !chain.Add(parentStream))
+            {
+                AddWarning("The CMap's usecmap chain is too deep or cyclic; the used CMap is ignored.");
+            }
+            else
+            {
+                parent = LoadCMapStream(parentStream, depth + 1, chain);
+            }
+        }
+        else if (parentName is not null)
+        {
+            parent = CreatePredefinedCMap(parentName);
+        }
+
+        if (parent is not null)
+        {
+            cmap.AttachParent(parent);
+        }
+
+        return cmap;
+    }
+
+    /// <summary>
+    ///     Creates a predefined CMap by name: Identity-H and Identity-V, or the stand-in for any other name.
+    /// </summary>
+    /// <param name="name">The predefined CMap's name.</param>
+    /// <returns>The CMap; a stand-in's warning is copied into the font's warnings.</returns>
+    private CMap CreatePredefinedCMap(string name)
+    {
+        switch (name)
+        {
+            case "Identity-H":
+                return CMap.CreateIdentity(vertical: false);
+            case "Identity-V":
+                return CMap.CreateIdentity(vertical: true);
+            default:
+                var cmap = CMap.CreateUnknownPredefined(name);
+                foreach (var warning in cmap.Warnings)
+                {
+                    AddWarning(warning);
+                }
+
+                return cmap;
+        }
+    }
+
+    /// <summary>
+    ///     Reads the font descriptor and the embedded font program it refers to.
+    /// </summary>
+    /// <param name="owner">The dictionary holding <c>/FontDescriptor</c>: the font, or a composite font's CIDFont.</param>
+    private void LoadDescriptor(PdfDictionary owner)
+    {
+        var entry = _resolver.Resolve(owner.Get("FontDescriptor"));
+        if (entry is PdfDictionary descriptor)
+        {
+            Descriptor = PdfFontDescriptor.Read(descriptor, _resolver);
+            Program = PdfFontProgram.Find(descriptor, _resolver);
+        }
+        else if (entry is not PdfNull)
+        {
+            AddWarning("The /FontDescriptor entry is not a dictionary; it is ignored.");
+        }
+    }
+
+    /// <summary>
+    ///     Runs one loading step, recording a failure to read the document as a warning.
+    /// </summary>
+    /// <param name="part">The part of the font the step reads, for the message.</param>
+    /// <param name="step">The step.</param>
+    private void Guard(string part, Action step)
+    {
+        try
+        {
+            step();
+        }
+        catch (PdfException exception)
+        {
+            AddWarning($"The {part} could not be read and is ignored: {exception.Message}");
+        }
+    }
+
+    /// <summary>
+    ///     Records a defect found while loading.
+    /// </summary>
+    /// <param name="message">The description of the defect.</param>
+    private void AddWarning(string message)
+    {
+        if (_warnings.Count < MaxWarnings)
+        {
+            _warnings.Add(message);
+        }
+    }
+
+    /// <summary>
+    ///     A resolver for direct objects only, used to build the fallback font.
+    /// </summary>
+    /// <remarks>
+    ///     The fallback font's dictionary is built in memory without references. Stateless and thread-safe.
+    /// </remarks>
+    private sealed class NoReferences : IPdfObjectResolver
+    {
+        /// <summary>
+        ///     The shared instance.
+        /// </summary>
+        public static readonly NoReferences Instance = new();
+
+        /// <summary>
+        ///     Returns the null object for every identity, since there are no indirect objects.
+        /// </summary>
+        /// <param name="id">The requested identity.</param>
+        /// <returns><see cref="PdfNull.Instance"/>.</returns>
+        public PdfObject GetObject(PdfObjectId id) => PdfNull.Instance;
+
+        /// <summary>
+        ///     Returns a direct value unchanged, and the null object for a reference or null.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The value, or <see cref="PdfNull.Instance"/>.</returns>
+        public PdfObject Resolve(PdfObject? value) => value is null or PdfReference ? PdfNull.Instance : value;
+    }
+}

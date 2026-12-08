@@ -217,6 +217,95 @@ public class StandardEncodingsTests
     }
 
     /// <summary>
+    ///     Proves that the glyph list's multi-character entries are read as text, the first of duplicate names kept,
+    ///     and that the embedded Adobe Glyph List holds its sequence entries.
+    /// </summary>
+    [Fact]
+    public void StandardEncodings_ParseGlyphListSequences_MultiCharacterEntries_ReadAsText()
+    {
+        // Arrange: a small glyph list with single-character, sequence, and duplicate entries
+        const string text = "# comment\nA;0041\nsequence;05D3 05B2\nsequence;0041 0042\nwide;0041 1F600\n";
+
+        // Act: parse it, and read the embedded list's sequences
+        var sequences = StandardEncodings.ParseGlyphListSequences(text);
+        var embedded = StandardEncodings.AdobeGlyphListSequences;
+
+        // Assert: only the sequences, the first duplicate kept, supplementary characters as surrogate pairs
+        Assert.Equal(2, sequences.Count);
+        Assert.Equal("\u05D3\u05B2", sequences["sequence"]);
+        Assert.Equal("A\U0001F600", sequences["wide"]);
+        Assert.Equal("\u05D3\u05B2", embedded["dalethatafpatah"]);
+        Assert.Equal(81, embedded.Count);
+        Assert.Throws<PdfFormatException>(() => StandardEncodings.ParseGlyphListSequences("bad;D800 0041"));
+    }
+
+    /// <summary>
+    ///     Proves that StandardEncoding holds the 149 codes of the Helvetica AFM file, with the Adobe standard glyph
+    ///     names where they differ from the other encodings.
+    /// </summary>
+    /// <param name="code">The code.</param>
+    /// <param name="glyphName">The glyph name StandardEncoding gives it.</param>
+    [Theory]
+    [InlineData(0x27, "quoteright")]
+    [InlineData(0x60, "quoteleft")]
+    [InlineData(0xA4, "fraction")]
+    [InlineData(0xAE, "fi")]
+    [InlineData(0xE1, "AE")]
+    [InlineData(0xFB, "germandbls")]
+    public void StandardEncodings_Standard_KnownCodes_FollowAdobeStandardEncoding(int code, string glyphName)
+    {
+        // Act: read StandardEncoding
+        var encoding = StandardEncodings.Standard;
+
+        // Assert: the code's glyph name, and 149 defined codes in all
+        Assert.Equal(glyphName, encoding.GetGlyphName(code));
+        Assert.Equal(149, Enumerable.Range(0, 256).Count(index => encoding.GetGlyphName(index) is not null));
+        Assert.Null(encoding.GetGlyphName(0x80));
+    }
+
+    /// <summary>
+    ///     Proves spot codes of MacRomanEncoding from ISO 32000-2 Annex D, including the second space and the Symbol
+    ///     characters of Mac OS Roman, and that the Apple logo code is undefined.
+    /// </summary>
+    /// <param name="code">The code.</param>
+    /// <param name="glyphName">The glyph name, or null for an undefined code.</param>
+    [Theory]
+    [InlineData(0x27, "quotesingle")]
+    [InlineData(0x80, "Adieresis")]
+    [InlineData(0xA5, "bullet")]
+    [InlineData(0xAD, "notequal")]
+    [InlineData(0xCA, "space")]
+    [InlineData(0xDB, "currency")]
+    [InlineData(0xDE, "fi")]
+    [InlineData(0xFF, "caron")]
+    [InlineData(0xF0, null)]
+    [InlineData(0x7F, null)]
+    public void StandardEncodings_MacRoman_SpotCodes_FollowAnnexD(int code, string? glyphName)
+    {
+        // Act / Assert: the code's glyph name
+        Assert.Equal(glyphName, StandardEncodings.MacRoman.GetGlyphName(code));
+    }
+
+    /// <summary>
+    ///     Proves spot codes of MacExpertEncoding from ISO 32000-2 Annex D.
+    /// </summary>
+    /// <param name="code">The code.</param>
+    /// <param name="glyphName">The glyph name, or null for an undefined code.</param>
+    [Theory]
+    [InlineData(0x21, "exclamsmall")]
+    [InlineData(0x44, "Ethsmall")]
+    [InlineData(0x56, "ff")]
+    [InlineData(0x61, "Asmall")]
+    [InlineData(0xCF, "OEsmall")]
+    [InlineData(0xFB, "Ringsmall")]
+    [InlineData(0x40, null)]
+    public void StandardEncodings_MacExpert_SpotCodes_FollowAnnexD(int code, string? glyphName)
+    {
+        // Act / Assert: the code's glyph name
+        Assert.Equal(glyphName, StandardEncodings.MacExpert.GetGlyphName(code));
+    }
+
+    /// <summary>
     ///     Proves that Adobe's notice is embedded and read with its license paragraph.
     /// </summary>
     [Fact]

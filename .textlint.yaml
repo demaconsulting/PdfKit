@@ -51,15 +51,24 @@ words:
   - asciihex
   - beginbfchar
   - beginbfrange
+  - begincidchar
+  - begincidrange
   - begincmap
   - begincodespacerange
+  - beginnotdefchar
+  - beginnotdefrange
   - bfchar
   - bfrange
   - CBDT
   - CCITT
+  - cfirst
+  - cidchar
+  - cidrange
+  - Cids
   - CINFO
   - ciphertext
   - ciphertexts
+  - clast
   - cmap
   - currentdict
   - defineresource
@@ -69,8 +78,12 @@ words:
   - DSIG
   - endbfchar
   - endbfrange
+  - endcidchar
+  - endcidrange
   - endcmap
   - endcodespacerange
+  - endnotdefchar
+  - endnotdefrange
   - endobj
   - EXIF
   - FDICT
@@ -102,10 +115,14 @@ words:
   - NLEN
   - nonstroking
   - notdef
+  - notdefchar
+  - notdefrange
   - ogonek
   - Paeth
   - Parms
   - PLTE
+  - Procs
+  - PSMT
   - pypdf
   - runlength
   - SARIF
@@ -129,6 +146,7 @@ words:
   - thirdparty
   - ttcf
   - unidirectionality
+  - usecmap
   - Unmappable
   - venv
   - xobject
@@ -152,9 +170,23 @@ ignorePaths:
 
 # Per-file settings
 overrides:
-  # The font encoding tables and their tests spell out Adobe glyph names, which are identifiers, not words
+  # The font encoding tables, the font decoders, and their tests spell out Adobe glyph names, which are identifiers,
+  # not words
   - filename:
       - src/DemaConsulting.PdfKit.Core/Fonts/StandardEncodings.cs
+      - src/DemaConsulting.PdfKit.Core/Fonts/BaseEncodingTables.cs
+      - src/DemaConsulting.PdfKit.Core/Fonts/GlyphNames.cs
       - test/DemaConsulting.PdfKit.Core.Tests/Fonts/StandardEncodingsTests.cs
+      - test/DemaConsulting.PdfKit.Core.Tests/Fonts/SimpleFontEncodingTests.cs
+      - test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfDocumentFontTests.cs
+      - test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfStandardFontTests.cs
+      - test/DemaConsulting.PdfKit.Core.Tests/Fonts/CMapParserTests.cs
     ignoreRegExpList:
       - /"[A-Za-z0-9 -]+"/
+      - /<c>[A-Za-z0-9_.]+<\/c>/
+  # The font design and verification documents name Adobe glyph names in code spans, which are identifiers, not words
+  - filename:
+      - docs/design/pdfkit-core/fonts/*.md
+      - docs/verification/pdfkit-core/fonts/*.md
+    ignoreRegExpList:
+      - /`[A-Za-z0-9_.]+`/

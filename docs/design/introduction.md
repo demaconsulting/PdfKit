@@ -81,12 +81,13 @@ and self-validation; its PDF commands are planned.
     - **PdfSaveOptions (Unit)** — public save options
     - **PdfSaveResult (Unit)** — public report of what a save wrote
   - **Fonts (Subsystem)** — the standard 14 fonts, embedded TrueType and OpenType fonts, text encoding, text
-    measurement, and the font programs and font dictionaries documents embed
+    measurement, the font programs and font dictionaries documents embed, and the decoding of the fonts of existing
+    documents
     - **PdfFont (Unit)** — public font abstraction: encoding, measurement, line height, and per-document resources
     - **PdfStandardFont (Unit)** — the 14 standard fonts with Adobe metrics, kerning, and font dictionaries
     - **AfmParser (Unit)** — Adobe Font Metrics file reader
-    - **StandardEncodings (Unit)** — WinAnsiEncoding, the Symbol and ZapfDingbats encodings, and the embedded font
-      data
+    - **StandardEncodings (Unit)** — WinAnsiEncoding, StandardEncoding, MacRomanEncoding, MacExpertEncoding, the
+      Symbol and ZapfDingbats encodings, and the embedded font data
     - **SfntReader (Unit)** — TrueType and OpenType font and collection reader: tables, metrics, names, and kerning
     - **CmapTable (Unit)** — Unicode character map of a font face
     - **TrueTypeSubsetter (Unit)** — glyph data validation, TrueType subsets, whole-face font programs, and the sfnt
@@ -94,6 +95,10 @@ and self-validation; its PDF commands are planned.
     - **ToUnicodeCMapWriter (Unit)** — ToUnicode CMaps that map glyph codes back to text
     - **PdfEmbeddedFont (Unit)** — public embedded TrueType or OpenType font: loading, embedding permissions, glyph ID
       codes, and the composite font completed with a subset when a document is saved
+    - **PdfDocumentFont (Unit)** — public decoded font of an existing document: codes, Unicode text, CIDs, glyph IDs,
+      widths, descriptor, Type 3 entries, and font program
+    - **CMapParser (Unit)** — tolerant reader of embedded encoding and ToUnicode CMaps, and the Identity CMaps
+    - **SimpleFontEncoding (Unit)** — simple-font encodings with differences, and glyph names to Unicode text
   - **Images (Subsystem)** — images from JPEG, PNG, and pixel data, with their masks and image XObjects
     - **PdfImage (Unit)** — public image: factories, properties, and the image XObject added to a document
     - **JpegReader (Unit)** — JPEG frame header and Adobe marker reader for unchanged embedding
@@ -215,7 +220,11 @@ src/
 │   │   │                           AfmParser.cs, AfmFontMetrics.cs, StandardEncodings.cs, FontDataResources.cs,
 │   │   │                           SfntReader.cs, SfntFace.cs, SfntKernTable.cs, CmapTable.cs, GlyfTable.cs,
 │   │   │                           TrueTypeSubsetter.cs, SfntWriter.cs, ToUnicodeCMapWriter.cs,
-│   │   │                           PdfEmbeddedFont.cs, PdfFontOutlineFormat.cs, EmbeddedFontResource.cs)
+│   │   │                           PdfEmbeddedFont.cs, PdfFontOutlineFormat.cs, EmbeddedFontResource.cs,
+│   │   │                           BaseEncodingTables.cs, PdfDocumentFont.cs and its .Simple, .Composite, .Type3,
+│   │   │                           and .Widths parts, PdfDocumentFontKind.cs, PdfFontDescriptor.cs,
+│   │   │                           PdfFontProgram.cs, PdfFontProgramKind.cs, PdfCharacterCode.cs, CMapParser.cs,
+│   │   │                           CMap.cs, CodespaceRange.cs, SimpleFontEncoding.cs, GlyphNames.cs)
 │   │   └── thirdparty/           — unmodified third-party font data: Adobe Core14 AFM files with Adobe's notice,
 │   │                               and the Adobe glyph lists (embedded in the assembly; see its README)
 │   ├── Images/                   — Images subsystem (PdfImage.cs, PdfPixelFormat.cs, PdfImageColorSpace.cs,
@@ -281,7 +290,9 @@ Review-sets: defined in `.reviewmark.yaml`
   hosted on GitHub.
 - ISO 32000-2:2020 — Document management — Portable document format — Part 2: PDF 2.0.
 - Adobe Technical Note 5004 — Adobe Font Metrics File Format Specification.
-- Adobe Glyph List and ITC Zapf Dingbats Glyph List (<https://github.com/adobe-type-tools/agl-aglfn>).
+- Adobe Glyph List and ITC Zapf Dingbats Glyph List (<https://github.com/adobe-type-tools/agl-aglfn>), with the
+  Adobe Glyph List Specification that maps glyph names to Unicode.
+- Adobe Technical Note 5014 — Adobe CMap and CIDFont Files Specification.
 - ISO/IEC 14496-22 — Information technology — Coding of audio-visual objects — Part 22: Open Font Format (the
   OpenType specification, including the `cmap`, `glyf`, `kern`, `OS/2`, and `post` tables and font collections).
 - Adobe Technical Note 5176 — The Compact Font Format Specification.

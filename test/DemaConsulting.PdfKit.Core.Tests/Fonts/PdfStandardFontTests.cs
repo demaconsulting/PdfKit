@@ -123,6 +123,85 @@ public class PdfStandardFontTests
     }
 
     /// <summary>
+    ///     Proves that the 14 PostScript names and the common aliases (family names with comma or hyphen styles and
+    ///     MT or PS suffixes) find their standard fonts.
+    /// </summary>
+    /// <param name="name">The font name.</param>
+    /// <param name="expected">The standard font it refers to.</param>
+    [Theory]
+    [InlineData("Helvetica", PdfStandardFontName.Helvetica)]
+    [InlineData("Times-BoldItalic", PdfStandardFontName.TimesBoldItalic)]
+    [InlineData("ZapfDingbats", PdfStandardFontName.ZapfDingbats)]
+    [InlineData("Arial", PdfStandardFontName.Helvetica)]
+    [InlineData("ArialMT", PdfStandardFontName.Helvetica)]
+    [InlineData("Arial,Bold", PdfStandardFontName.HelveticaBold)]
+    [InlineData("Arial-BoldMT", PdfStandardFontName.HelveticaBold)]
+    [InlineData("Arial-ItalicMT", PdfStandardFontName.HelveticaOblique)]
+    [InlineData("Arial,BoldItalic", PdfStandardFontName.HelveticaBoldOblique)]
+    [InlineData("Helvetica,Italic", PdfStandardFontName.HelveticaOblique)]
+    [InlineData("TimesNewRoman", PdfStandardFontName.TimesRoman)]
+    [InlineData("TimesNewRomanPSMT", PdfStandardFontName.TimesRoman)]
+    [InlineData("TimesNewRomanPS-BoldMT", PdfStandardFontName.TimesBold)]
+    [InlineData("Times New Roman,Italic", PdfStandardFontName.TimesItalic)]
+    [InlineData("Times", PdfStandardFontName.TimesRoman)]
+    [InlineData("CourierNew", PdfStandardFontName.Courier)]
+    [InlineData("CourierNewPS-BoldItalicMT", PdfStandardFontName.CourierBoldOblique)]
+    [InlineData("courier,bold", PdfStandardFontName.CourierBold)]
+    [InlineData("Symbol,Bold", PdfStandardFontName.Symbol)]
+    [InlineData("Dingbats", PdfStandardFontName.ZapfDingbats)]
+    public void PdfStandardFont_TryGetByName_NamesAndAliases_FindFont(string name, PdfStandardFontName expected)
+    {
+        // Act: look the name up
+        var found = PdfStandardFont.TryGetByName(name, out var font);
+
+        // Assert: the standard font it refers to
+        Assert.True(found);
+        Assert.Equal(expected, font!.Name);
+    }
+
+    /// <summary>
+    ///     Proves that names of other fonts, unknown styles, and subset-tagged names are not standard fonts, and that
+    ///     a null name is refused.
+    /// </summary>
+    /// <param name="name">The font name.</param>
+    [Theory]
+    [InlineData("Verdana")]
+    [InlineData("Arial-Black")]
+    [InlineData("Helvetica-Narrow")]
+    [InlineData("ABCDEF+Helvetica")]
+    [InlineData("")]
+    public void PdfStandardFont_TryGetByName_OtherNames_NotFound(string name)
+    {
+        // Act / Assert: no standard font
+        Assert.False(PdfStandardFont.TryGetByName(name, out var font));
+        Assert.Null(font);
+        Assert.Throws<ArgumentNullException>(() => PdfStandardFont.TryGetByName(null!, out _));
+    }
+
+    /// <summary>
+    ///     Proves that glyph widths are found by glyph name, including glyphs WinAnsiEncoding does not reach, and
+    ///     that the built-in encodings are StandardEncoding for text fonts and the AFM encodings for symbolic fonts.
+    /// </summary>
+    [Fact]
+    public void PdfStandardFont_TryGetGlyphWidth_ByNameAndBuiltInEncodings()
+    {
+        // Act: look up widths by name
+        var found = PdfStandardFont.Helvetica.TryGetGlyphWidth("A", out var width);
+        var turkish = PdfStandardFont.TimesRoman.TryGetGlyphWidth("dotlessi", out var turkishWidth);
+        var missing = PdfStandardFont.Helvetica.TryGetGlyphWidth("nosuchglyph", out var missingWidth);
+
+        // Assert: the AFM widths, and nothing for an unknown glyph
+        Assert.Equal((true, 667.0), (found, width));
+        Assert.Equal((true, 278.0), (turkish, turkishWidth));
+        Assert.Equal((false, 0.0), (missing, missingWidth));
+
+        // Assert: StandardEncoding's right single quotation mark for the text fonts, the AFM glyphs for Symbol and ZapfDingbats
+        Assert.Equal("quoteright", PdfStandardFont.Courier.GetBuiltInEncoding().GetGlyphName(0x27));
+        Assert.Equal("alpha", PdfStandardFont.Symbol.GetBuiltInEncoding().GetGlyphName(0x61));
+        Assert.Equal("a1", PdfStandardFont.ZapfDingbats.GetBuiltInEncoding().GetGlyphName(0x21));
+    }
+
+    /// <summary>
     ///     Proves that Helvetica reports the metrics of its AFM file.
     /// </summary>
     [Fact]

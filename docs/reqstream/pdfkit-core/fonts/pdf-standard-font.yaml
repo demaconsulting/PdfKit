@@ -97,3 +97,26 @@ sections:
                   - PdfStandardFont_CreateResource_TextFont_AddsWinAnsiType1Dictionary
                   - PdfStandardFont_CreateResource_SymbolicFonts_OmitEncoding
                   - PdfStandardFont_CreateResource_NullCallback_ThrowsArgumentNullException
+
+              - id: PdfKitCore-PdfStandardFont-NameLookup
+                title: >-
+                  The PdfStandardFont unit shall find the standard font a font name refers to: the 14 PostScript names,
+                  and the Helvetica, Arial, Times, Times New Roman, Courier, Courier New, Symbol, and (Zapf) Dingbats
+                  family names with comma- or hyphen-separated regular, bold, italic, oblique, and bold-italic styles,
+                  ignoring spaces, case, and MT or PS suffixes, and report no font for other names.
+                justification: |
+                  Documents name standard fonts by such aliases without embedding them, and readers substitute the
+                  standard fonts (ISO 32000-2 §9.6.2.2); their widths then come from the standard fonts' metrics.
+                tests:
+                  - PdfStandardFont_TryGetByName_NamesAndAliases_FindFont
+                  - PdfStandardFont_TryGetByName_OtherNames_NotFound
+
+              - id: PdfKitCore-PdfStandardFont-GlyphWidths
+                title: >-
+                  The PdfStandardFont unit shall give the AFM width of a glyph by glyph name, and each font's built-in
+                  encoding: StandardEncoding for the text fonts and the AFM encodings of Symbol and ZapfDingbats.
+                justification: |
+                  A document that names a standard font without widths encodes its codes by glyph name, which the
+                  AFM widths are keyed by; without an encoding entry the built-in encoding applies.
+                tests:
+                  - PdfStandardFont_TryGetGlyphWidth_ByNameAndBuiltInEncodings

@@ -1028,3 +1028,39 @@ sections:
           - PdfKitCore-Document-ContentOperations
         tests:
           - PdfKitCore_EditContentOperations_RemoveOperation_SavedAndReopened
+
+      - id: PdfKitCore-DecodeFonts
+        title: >-
+          The library shall decode the fonts of existing documents — simple Type 1, TrueType, and Type 3 fonts and
+          composite Type 0 fonts — splitting shown strings into character codes and giving each code's Unicode text
+          (from the ToUnicode map, else from the font's encoding and glyph names) and, for composite fonts, its CID
+          and glyph ID, without failing on malformed font data.
+        tags: [system]
+        justification: |
+          Text extraction, search, and rendering of existing documents all depend on turning the bytes a content
+          stream shows into codes, text, and glyphs (ISO 32000-2 §9.4.3, §9.6, §9.7, §9.10); fonts in real files are
+          often incomplete or damaged, and one bad font must not stop the rest of a page from being read.
+        children:
+          - PdfKitCore-Fonts-CharacterCodes
+          - PdfKitCore-Fonts-DecodeUnicode
+          - PdfKitCore-Fonts-Cids
+          - PdfKitCore-Fonts-TolerantDecoding
+        tests:
+          - PdfKitCore_DecodeFonts_SavedDocument_TextDecodesThroughPageFonts
+          - PdfKitCore_DecodeFonts_HandWrittenFonts_CMapDifferencesAndType3
+
+      - id: PdfKitCore-FontDetails
+        title: >-
+          The library shall report the details of the fonts of existing documents: kind and name, the standard font
+          a name refers to, glyph widths and vertical metrics, the font descriptor's metrics and flags, the Type 3
+          font matrix and glyph procedures, and the embedded font program with its format.
+        tags: [system]
+        justification: |
+          Positioning extracted text, sizing glyph boxes, substituting fonts, and rendering glyphs with another
+          engine all need these values; the program bytes let callers render glyphs PdfKit does not draw.
+        children:
+          - PdfKitCore-Fonts-Widths
+          - PdfKitCore-Fonts-FontDetails
+        tests:
+          - PdfKitCore_FontDetails_SavedDocument_ReportsDescriptorProgramAndWidths
+          - PdfKitCore_DecodeFonts_HandWrittenFonts_CMapDifferencesAndType3

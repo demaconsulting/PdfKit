@@ -23,6 +23,10 @@ N/A - standard test environment.
 - The embedded glyph lists, AFM files, and notice are readable; a missing file is reported.
 - Every embedded file is stored as gzip data smaller than the file and decompresses to bytes whose SHA-256 checksum
   equals the one recorded in the provenance README.
+- StandardEncoding has the 149 codes of the Helvetica AFM file with the Adobe standard glyph names; MacRomanEncoding
+  and MacExpertEncoding have the Annex D glyph names at their spot codes.
+- The multi-character glyph list entries are read as text, including supplementary characters, and invalid values are
+  rejected.
 
 #### Test Scenarios
 
@@ -81,3 +85,20 @@ tested by `FontDataResources_ReadBytes_EveryFile_MatchesProvenanceChecksum`.
 **FontDataResources_Resources_EveryFile_StoredCompressed**: the library holds exactly 17 font data resources, each named
 with the `.gz` suffix, starting with the gzip signature `1F 8B`, and smaller than the file it restores. This scenario is
 tested by `FontDataResources_Resources_EveryFile_StoredCompressed`.
+
+**StandardEncodings_ParseGlyphListSequences_MultiCharacterEntries_ReadAsText** (error path): a small list keeps its two
+sequence entries (the first of a duplicate name; a supplementary character as a surrogate pair) and skips the
+single-character entry; the embedded list holds its 81 sequences, among them `dalethatafpatah`; a surrogate value is
+rejected. This scenario is tested by `StandardEncodings_ParseGlyphListSequences_MultiCharacterEntries_ReadAsText`.
+
+**StandardEncodings_Standard_KnownCodes_FollowAdobeStandardEncoding**: codes 0x27 `quoteright`, 0x60 `quoteleft`, 0xA4
+`fraction`, 0xAE `fi`, 0xE1 `AE`, and 0xFB `germandbls`; 149 codes in all; 0x80 undefined. This scenario is tested by
+`StandardEncodings_Standard_KnownCodes_FollowAdobeStandardEncoding`.
+
+**StandardEncodings_MacRoman_SpotCodes_FollowAnnexD** (boundary): 0x27 `quotesingle`, 0x80 `Adieresis`, 0xA5 `bullet`,
+0xAD `notequal`, 0xCA `space`, 0xDB `currency`, 0xDE `fi`, and 0xFF `caron`; 0xF0 and 0x7F undefined. This scenario is
+tested by `StandardEncodings_MacRoman_SpotCodes_FollowAnnexD`.
+
+**StandardEncodings_MacExpert_SpotCodes_FollowAnnexD** (boundary): 0x21 `exclamsmall`, 0x44 `Ethsmall`, 0x56 `ff`, 0x61
+`Asmall`, 0xCF `OEsmall`, and 0xFB `Ringsmall`; 0x40 undefined. This scenario is tested by
+`StandardEncodings_MacExpert_SpotCodes_FollowAnnexD`.

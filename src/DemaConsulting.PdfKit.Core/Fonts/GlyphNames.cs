@@ -1,0 +1,269 @@
+using System.Globalization;
+using System.Text;
+
+namespace DemaConsulting.PdfKit.Fonts;
+
+/// <summary>
+///     Maps glyph names to the Unicode text they stand for, and Unicode characters back to glyph names.
+/// </summary>
+/// <remarks>
+///     <para>
+///         <see cref="ToUnicode"/> follows the Adobe Glyph List Specification: the name is cut at its first period
+///         (so <c>a.sc</c> is <c>a</c>), split into components at underscores (so <c>f_f_i</c> is the three letters
+///         of the ligature), and each component maps through the ITC Zapf Dingbats Glyph List (for the ZapfDingbats
+///         font only), the Adobe Glyph List (including its entries for character sequences), <c>uniXXXX…</c> (one
+///         or more groups of exactly four uppercase hexadecimal digits, none a surrogate), or <c>uXXXX</c> to
+///         <c>uXXXXXX</c> (four to six uppercase hexadecimal digits naming a Unicode scalar value). Components that
+///         map to nothing are dropped.
+///     </para>
+///     <para>
+///         Two producer conventions are also recognized when the caller allows them, because simple fonts without
+///         a ToUnicode map often name their glyphs by code: <c>gXX</c> or <c>GXX</c> (exactly two hexadecimal
+///         digits) and <c>cDD</c>, <c>CDD</c>, or <c>cidDD</c> (two or three decimal digits), which stand for the
+///         character U+00XX when its value is from 0x20 to 0xFF. Longer names of these forms (such as <c>g1234</c>,
+///         a glyph index) map to nothing. The class is stateless apart from tables built once; it is thread-safe.
+///     </para>
+/// </remarks>
+internal static class GlyphNames
+{
+    /// <summary>
+    ///     The longest glyph name examined; longer names map to nothing, which bounds the work per name.
+    /// </summary>
+    private const int MaxNameLength = 256;
+
+    /// <summary>
+    ///     The first glyph name (in ordinal order) of each Unicode character in the Adobe Glyph List, built on first use.
+    /// </summary>
+    private static readonly Lazy<Dictionary<int, string>> NamesByCodePoint = new(CreateNamesByCodePoint);
+
+    /// <summary>
+    ///     Maps a glyph name to the Unicode text it stands for.
+    /// </summary>
+    /// <param name="glyphName">The glyph name, without the slash; must not be null.</param>
+    /// <param name="zapfDingbats">Whether the name belongs to the ZapfDingbats font, whose names <c>a1</c> … are its own.</param>
+    /// <param name="producerConventions">Whether the <c>gXX</c> and <c>cDD</c> producer conventions apply.</param>
+    /// <returns>The text, never empty; or null when the name maps to nothing.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="glyphName"/> is null.</exception>
+    public static string? ToUnicode(string glyphName, bool zapfDingbats, bool producerConventions)
+    {
+        ArgumentNullException.ThrowIfNull(glyphName);
+        if (glyphName.Length > MaxNameLength)
+        {
+            return null;
+        }
+
+        // Drop the suffix after the first period, then map each underscore-separated component
+        var period = glyphName.IndexOf('.', StringComparison.Ordinal);
+        var stem = period >= 0 ? glyphName[..period] : glyphName;
+        var text = new StringBuilder();
+        foreach (var component in stem.Split('_'))
+        {
+            if (component.Length > 0 && MapComponent(component, zapfDingbats, producerConventions) is { } mapped)
+            {
+                text.Append(mapped);
+            }
+        }
+
+        return text.Length > 0 ? text.ToString() : null;
+    }
+
+    /// <summary>
+    ///     Gets the glyph name of a Unicode character.
+    /// </summary>
+    /// <remarks>
+    ///     The name is the Adobe Glyph List name of the character that comes first in ordinal order (the list is
+    ///     sorted by name, so this is its first name), or
+    ///     <c>uniXXXX</c> (<c>uXXXXX</c> beyond the Basic Multilingual Plane) when the list has none, so that every
+    ///     name maps back to the character through <see cref="ToUnicode"/>.
+    /// </remarks>
+    /// <param name="codePoint">The Unicode scalar value.</param>
+    /// <returns>The glyph name.</returns>
+    public static string GetName(int codePoint)
+    {
+        if (NamesByCodePoint.Value.TryGetValue(codePoint, out var name))
+        {
+            return name;
+        }
+
+        return codePoint <= 0xFFFF
+            ? string.Create(CultureInfo.InvariantCulture, $"uni{codePoint:X4}")
+            : string.Create(CultureInfo.InvariantCulture, $"u{codePoint:X}");
+    }
+
+    /// <summary>
+    ///     Maps one component of a glyph name.
+    /// </summary>
+    /// <param name="component">The component; not empty.</param>
+    /// <param name="zapfDingbats">Whether the ZapfDingbats list applies.</param>
+    /// <param name="producerConventions">Whether the producer conventions apply.</param>
+    /// <returns>The text, or null when the component maps to nothing.</returns>
+    private static string? MapComponent(string component, bool zapfDingbats, bool producerConventions)
+    {
+        if (zapfDingbats && StandardEncodings.ZapfDingbatsGlyphList.TryGetValue(component, out var dingbat))
+        {
+            return char.ConvertFromUtf32(dingbat);
+        }
+
+        if (StandardEncodings.AdobeGlyphList.TryGetValue(component, out var codePoint))
+        {
+            return char.ConvertFromUtf32(codePoint);
+        }
+
+        if (StandardEncodings.AdobeGlyphListSequences.TryGetValue(component, out var sequence))
+        {
+            return sequence;
+        }
+
+        return ParseUniName(component) ?? ParseUName(component) ??
+               (producerConventions ? ParseProducerName(component) : null);
+    }
+
+    /// <summary>
+    ///     Parses a <c>uniXXXX…</c> name: groups of four uppercase hexadecimal digits, none a surrogate.
+    /// </summary>
+    /// <param name="component">The name component.</param>
+    /// <returns>The characters, or null when the component does not have this form.</returns>
+    private static string? ParseUniName(string component)
+    {
+        if (!component.StartsWith("uni", StringComparison.Ordinal) || component.Length < 7 || (component.Length - 3) % 4 != 0)
+        {
+            return null;
+        }
+
+        var text = new StringBuilder();
+        for (var index = 3; index < component.Length; index += 4)
+        {
+            if (!TryParseUppercaseHex(component.AsSpan(index, 4), out var value) || value is >= 0xD800 and <= 0xDFFF)
+            {
+                return null;
+            }
+
+            text.Append((char)value);
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    ///     Parses a <c>uXXXX</c> to <c>uXXXXXX</c> name: four to six uppercase hexadecimal digits naming a Unicode
+    ///     scalar value.
+    /// </summary>
+    /// <param name="component">The name component.</param>
+    /// <returns>The character, or null when the component does not have this form.</returns>
+    private static string? ParseUName(string component) =>
+        component.Length is >= 5 and <= 7 && component[0] == 'u' &&
+        TryParseUppercaseHex(component.AsSpan(1), out var value) && Rune.IsValid(value)
+            ? char.ConvertFromUtf32(value)
+            : null;
+
+    /// <summary>
+    ///     Parses the producer conventions <c>gXX</c>, <c>GXX</c>, <c>cDD</c>, <c>CDD</c>, and <c>cidDD</c>.
+    /// </summary>
+    /// <param name="component">The name component.</param>
+    /// <returns>The character U+00XX, or null when the component does not have one of these forms or is below 0x20.</returns>
+    private static string? ParseProducerName(string component)
+    {
+        int value;
+        if (component.Length == 3 && component[0] is 'g' or 'G')
+        {
+            if (!int.TryParse(component.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value))
+            {
+                return null;
+            }
+        }
+        else
+        {
+            var digits = ReadOnlySpan<char>.Empty;
+            if (component.StartsWith("cid", StringComparison.Ordinal))
+            {
+                digits = component.AsSpan(3);
+            }
+            else if (component[0] is 'c' or 'C')
+            {
+                digits = component.AsSpan(1);
+            }
+
+            if (digits.Length is < 2 or > 3 || !IsDecimal(digits) ||
+                !int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out value))
+            {
+                return null;
+            }
+        }
+
+        return value is >= 0x20 and <= 0xFF ? ((char)value).ToString() : null;
+    }
+
+    /// <summary>
+    ///     Determines whether every character is a decimal digit.
+    /// </summary>
+    /// <param name="digits">The characters.</param>
+    /// <returns><see langword="true"/> when all are 0 to 9.</returns>
+    private static bool IsDecimal(ReadOnlySpan<char> digits)
+    {
+        foreach (var digit in digits)
+        {
+            if (digit is < '0' or > '9')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Parses uppercase hexadecimal digits, refusing lowercase ones as the Adobe Glyph List Specification does.
+    /// </summary>
+    /// <param name="digits">The digits; at most six.</param>
+    /// <param name="value">The value; 0 when the digits are not valid.</param>
+    /// <returns><see langword="true"/> when every character is 0 to 9 or A to F.</returns>
+    private static bool TryParseUppercaseHex(ReadOnlySpan<char> digits, out int value)
+    {
+        value = 0;
+        if (digits.IsEmpty || digits.Length > 6)
+        {
+            return false;
+        }
+
+        foreach (var digit in digits)
+        {
+            var nibble = digit switch
+            {
+                >= '0' and <= '9' => digit - '0',
+                >= 'A' and <= 'F' => digit - 'A' + 10,
+                _ => -1,
+            };
+            if (nibble < 0)
+            {
+                value = 0;
+                return false;
+            }
+
+            value = (value << 4) | nibble;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Builds the reverse Adobe Glyph List: the name of each character that comes first in ordinal order.
+    /// </summary>
+    /// <remarks>
+    ///     Choosing the first name in ordinal order makes the result independent of dictionary order; since the list is
+    ///     sorted by name, it is also the first name the list gives.
+    /// </remarks>
+    /// <returns>The map from Unicode scalar value to glyph name.</returns>
+    private static Dictionary<int, string> CreateNamesByCodePoint()
+    {
+        var names = new Dictionary<int, string>();
+        foreach (var (name, codePoint) in StandardEncodings.AdobeGlyphList)
+        {
+            if (!names.TryGetValue(codePoint, out var existing) || string.CompareOrdinal(name, existing) < 0)
+            {
+                names[codePoint] = name;
+            }
+        }
+
+        return names;
+    }
+}

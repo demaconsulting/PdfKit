@@ -1,0 +1,328 @@
+using System.Globalization;
+using System.Text;
+using DemaConsulting.PdfKit.Fonts;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Fonts;
+
+/// <summary>
+///     Unit tests for the CMapParser unit (CMapParser, CMap, and CodespaceRange).
+/// </summary>
+/// <remarks>
+///     Each test parses a small hand-written CMap program in the syntax of Adobe Technical Note #5014 and ISO 32000-2
+///     §9.10.3, so the expected codes, CIDs, and texts can be read from the test itself. No other unit is involved
+///     beyond the glyph-name lookup of <c>bfchar</c> name destinations, a documented dependency.
+/// </remarks>
+public class CMapParserTests
+{
+    /// <summary>
+    ///     The PostScript boilerplate that wraps every real CMap, around a body.
+    /// </summary>
+    /// <param name="body">The CMap body: definitions and operator blocks.</param>
+    /// <returns>The CMap program.</returns>
+    private static string Wrap(string body) =>
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n" +
+        "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n" +
+        body +
+        "\nendcmap CMapName currentdict /CMap defineresource pop end end\n";
+
+    /// <summary>
+    ///     Parses a CMap program given as text.
+    /// </summary>
+    /// <param name="text">The program; each character one byte.</param>
+    /// <returns>The CMap.</returns>
+    private static CMap Parse(string text) => CMapParser.Parse(Encoding.Latin1.GetBytes(text));
+
+    /// <summary>
+    ///     Proves that mixed one- and two-byte codespace ranges split a string into codes of the right lengths, with
+    ///     each byte of a two-byte code checked against its own range.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_MixedCodespaceRanges_SplitsCodesByteByByte()
+    {
+        // Arrange: a Shift-JIS-like codespace with one-byte 00-80 and two-byte 8140-9FFC codes
+        var cmap = Parse(Wrap("2 begincodespacerange <00> <80> <8140> <9FFC> endcodespacerange"));
+
+        // Act: read a one-byte code, then a two-byte code
+        var first = cmap.ReadCode([0x41, 0x81, 0x50], out var firstLength, out var firstMatched);
+        var second = cmap.ReadCode([0x81, 0x50], out var secondLength, out var secondMatched);
+
+        // Assert: the codes and their lengths, both inside the codespace
+        Assert.Equal((0x41, 1, true), (first, firstLength, firstMatched));
+        Assert.Equal((0x8150, 2, true), (second, secondLength, secondMatched));
+        Assert.Equal(2, cmap.CodespaceRanges.Count);
+    }
+
+    /// <summary>
+    ///     Proves that bytes no codespace range contains form a code as long as the shortest range whose first byte
+    ///     matches, or the shortest range when none does, and are reported as unmatched.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_UnmatchedBytes_TakeShortestPartialMatchLength()
+    {
+        // Arrange: one-byte 00-80 and two-byte 8140-9FFC codes
+        var cmap = Parse(Wrap("2 begincodespacerange <00> <80> <8140> <9FFC> endcodespacerange"));
+
+        // Act: 9030 lies numerically inside the two-byte range but its second byte does not; FF matches no first byte
+        var partial = cmap.ReadCode([0x90, 0x30], out var partialLength, out var partialMatched);
+        var none = cmap.ReadCode([0xFF, 0x30], out var noneLength, out var noneMatched);
+        var truncated = cmap.ReadCode([0x90], out var truncatedLength, out _);
+
+        // Assert: two bytes for the partial match, one for the unmatched first byte, never past the end
+        Assert.Equal((0x9030, 2, false), (partial, partialLength, partialMatched));
+        Assert.Equal((0xFF, 1, false), (none, noneLength, noneMatched));
+        Assert.Equal((0x90, 1), (truncated, truncatedLength));
+    }
+
+    /// <summary>
+    ///     Proves that a CMap without codespace ranges reads two-byte codes, and that an empty string is refused.
+    /// </summary>
+    [Fact]
+    public void CMap_ReadCode_NoCodespaceRanges_ReadsTwoBytes()
+    {
+        // Arrange: a CMap with mappings but no codespace ranges
+        var cmap = Parse(Wrap("1 begincidchar <0001> 5 endcidchar"));
+
+        // Act: read a code
+        var code = cmap.ReadCode([0x00, 0x01, 0x02], out var length, out var matched);
+
+        // Assert: two bytes, unmatched; and no code from no bytes
+        Assert.Equal((1, 2, false), (code, length, matched));
+        Assert.Throws<ArgumentException>(() => cmap.ReadCode([], out _, out _));
+    }
+
+    /// <summary>
+    ///     Proves that cidchar, cidrange, notdefchar, and notdefrange map codes to CIDs, mappings before notdef
+    ///     mappings, and that codes nothing covers have no CID.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_CidMappings_MapCodesToCids()
+    {
+        // Arrange: single and range CID mappings, and notdef mappings
+        var cmap = Parse(Wrap(
+            "1 begincodespacerange <0000> <FFFF> endcodespacerange\n" +
+            "1 begincidchar <0005> 100 endcidchar\n" +
+            "1 begincidrange <0010> <001F> 200 endcidrange\n" +
+            "1 beginnotdefchar <0030> 1 endnotdefchar\n" +
+            "1 beginnotdefrange <0000> <00FF> 2 endnotdefrange"));
+
+        // Act / Assert: single, range start, range end, notdef char, notdef range, and uncovered codes
+        Assert.Equal(100, cmap.GetCid(0x0005));
+        Assert.Equal(200, cmap.GetCid(0x0010));
+        Assert.Equal(215, cmap.GetCid(0x001F));
+        Assert.Equal(1, cmap.GetCid(0x0030));
+        Assert.Equal(2, cmap.GetCid(0x0040));
+        Assert.Null(cmap.GetCid(0x0100));
+        Assert.True(cmap.HasCidMappings);
+    }
+
+    /// <summary>
+    ///     Proves that bfchar maps codes to UTF-16BE text, including a surrogate pair, a ligature's letters, a
+    ///     single-byte destination, and a glyph-name destination.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_BfChar_MapsTextSurrogatesLigaturesAndNames()
+    {
+        // Arrange: ordinary, surrogate-pair, ligature, one-byte, glyph-name, and empty destinations
+        var cmap = Parse(Wrap(
+            "6 beginbfchar\n" +
+            "<01> <0041>\n<02> <D83DDE00>\n<03> <00660069>\n<04> <42>\n<05> /fi\n<06> <>\n" +
+            "endbfchar"));
+
+        // Act / Assert: each code's text; the empty destination maps nothing
+        Assert.Equal("A", cmap.GetUnicode(1));
+        Assert.Equal("\U0001F600", cmap.GetUnicode(2));
+        Assert.Equal("fi", cmap.GetUnicode(3));
+        Assert.Equal("B", cmap.GetUnicode(4));
+        Assert.Equal("\uFB01", cmap.GetUnicode(5));
+        Assert.Null(cmap.GetUnicode(6));
+        Assert.Null(cmap.GetUnicode(7));
+    }
+
+    /// <summary>
+    ///     Proves that bfrange increments the last character of a string destination across the range (also a
+    ///     supplementary character), and maps an array destination element by element.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_BfRange_IncrementsStringsAndMapsArrays()
+    {
+        // Arrange: an incremented range, a supplementary-character range, and an array range
+        var cmap = Parse(Wrap(
+            "3 beginbfrange\n" +
+            "<0020> <0022> <0041>\n" +
+            "<0030> <0031> <D835DC00>\n" +
+            "<0040> <0043> [<0066006C> <0058> <D83DDE00>]\n" +
+            "endbfrange"));
+
+        // Act / Assert: the incremented letters, the incremented mathematical letters, and the array elements
+        Assert.Equal(["A", "B", "C"], [cmap.GetUnicode(0x20)!, cmap.GetUnicode(0x21)!, cmap.GetUnicode(0x22)!]);
+        Assert.Equal("\U0001D401", cmap.GetUnicode(0x31));
+        Assert.Equal("fl", cmap.GetUnicode(0x40));
+        Assert.Equal("X", cmap.GetUnicode(0x41));
+        Assert.Equal("\U0001F600", cmap.GetUnicode(0x42));
+        Assert.Null(cmap.GetUnicode(0x43));
+    }
+
+    /// <summary>
+    ///     Proves that the usecmap operand, the CMap name, and the writing mode definitions are read.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_UseCMapNameAndWMode_AreRead()
+    {
+        // Arrange: a vertical CMap that uses another
+        var cmap = Parse(Wrap("/CMapName /Custom-V def\n/WMode 1 def\n/Base-V usecmap"));
+
+        // Act / Assert: the name, the used CMap, and the vertical writing mode
+        Assert.Equal("Custom-V", cmap.Name);
+        Assert.Equal("Base-V", cmap.UseCMapName);
+        Assert.True(cmap.IsVertical);
+        Assert.False(Parse(Wrap("/WMode 0 def")).IsVertical);
+    }
+
+    /// <summary>
+    ///     Proves that an attached parent CMap supplies codespace ranges and mappings the child lacks, that the
+    ///     child's mappings win, and that the child inherits the parent's writing mode unless it sets its own.
+    /// </summary>
+    [Fact]
+    public void CMap_AttachParent_ChildWinsParentFillsIn()
+    {
+        // Arrange: a parent with codespace, CID, and Unicode mappings, and a child overriding some of them
+        var parent = Parse(Wrap(
+            "/WMode 1 def\n1 begincodespacerange <00> <FF> endcodespacerange\n" +
+            "2 begincidchar <01> 10 <02> 20 endcidchar\n2 beginbfchar <01> <0061> <02> <0062> endbfchar"));
+        var child = Parse(Wrap("1 begincidchar <01> 11 endcidchar\n1 beginbfchar <02> <0042> endbfchar"));
+
+        // Act: attach the parent
+        child.AttachParent(parent);
+
+        // Assert: the child's own mappings, the parent's for the rest, and the parent's codespace and writing mode
+        Assert.Equal((11, 20), (child.GetCid(1), child.GetCid(2)));
+        Assert.Equal(("a", "B"), (child.GetUnicode(1), child.GetUnicode(2)));
+        Assert.Equal((0x41, 1), (child.ReadCode([0x41, 0x42], out var length, out _), length));
+        Assert.True(child.IsVertical);
+        Assert.Same(parent, child.Parent);
+    }
+
+    /// <summary>
+    ///     Proves that the predefined Identity CMaps read two-byte codes as the CID of the same value, and that an
+    ///     unknown predefined CMap reads two-byte codes, maps none, and records a warning.
+    /// </summary>
+    [Fact]
+    public void CMap_PredefinedCMaps_IdentityAndUnknown()
+    {
+        // Arrange: Identity-H, Identity-V, and an unknown vertical CJK CMap
+        var horizontal = CMap.CreateIdentity(vertical: false);
+        var vertical = CMap.CreateIdentity(vertical: true);
+        var unknown = CMap.CreateUnknownPredefined("UniJIS-UCS2-V");
+
+        // Act / Assert: two-byte codes whose CIDs are their values, and the writing modes
+        Assert.Equal((0x1234, 2), (horizontal.ReadCode([0x12, 0x34, 0x56], out var length, out _), length));
+        Assert.Equal(0x1234, horizontal.GetCid(0x1234));
+        Assert.Equal((false, true), (horizontal.IsVertical, vertical.IsVertical));
+
+        // Act / Assert: the unknown CMap splits two-byte codes, maps no CID, and says why
+        Assert.Equal(2, unknown.CodespaceRanges[0].Length);
+        Assert.Null(unknown.GetCid(0x1234));
+        Assert.True(unknown.IsVertical);
+        Assert.Contains("UniJIS-UCS2-V", Assert.Single(unknown.Warnings), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that a range spanning more than 65,536 codes is ignored with a warning while the next entries are
+    ///     still read.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_OversizedRange_IgnoredWithWarning()
+    {
+        // Arrange: a four-byte range of 65,537 codes followed by a valid range
+        var cmap = Parse(Wrap(
+            "2 beginbfrange <00000000> <00010000> <0041> <0001> <0002> <0061> endbfrange"));
+
+        // Act / Assert: the oversized range maps nothing, the next range is kept, and a warning names the limit
+        Assert.Null(cmap.GetUnicode(0));
+        Assert.Equal("b", cmap.GetUnicode(2));
+        Assert.Contains(cmap.Warnings, warning => warning.Contains("65536", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Proves that no more than 1,048,576 mappings are kept and that the limit is reported.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_TooManyMappings_StopsAtLimit()
+    {
+        // Arrange: 17 ranges of 65,536 codes each, one more than the limit allows
+        var body = new StringBuilder("17 begincidrange\n");
+        for (var index = 0; index < 17; index++)
+        {
+            body.Append(CultureInfo.InvariantCulture, $"<{index:X4}0000> <{index:X4}FFFF> {index}\n");
+        }
+
+        // Act: parse the ranges
+        var cmap = Parse(Wrap(body.Append("endcidrange").ToString()));
+
+        // Assert: the first 16 ranges are kept, the 17th is not, and the limit is reported
+        Assert.Equal(CMap.MaxMappings, cmap.MappingCount);
+        Assert.Equal(15, cmap.GetCid(0x000F0000));
+        Assert.Null(cmap.GetCid(0x00100000));
+        Assert.Contains(cmap.Warnings, warning => warning.Contains("too many mappings", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Proves that malformed entries, codes longer than four bytes, stray delimiters, and blocks ended by the
+    ///     wrong keyword are skipped with warnings while the valid mappings around them are kept.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_MalformedEntries_SkippedWithWarnings()
+    {
+        // Arrange: valid mappings mixed with a five-byte code, a wrong destination type, a stray ')', a reversed
+        // range, an odd-length destination, and a block ended by another block's keyword
+        var cmap = Parse(Wrap(
+            "4 beginbfchar <0102030405> <0041> <01> 7 <02> <0042> ) <03> <004300> endbfchar\n" +
+            "1 beginbfrange <0010> <0005> <0041> endbfrange\n" +
+            "1 begincidchar <04> 9 endbfchar\n" +
+            "1 begincidchar <05> 10 endcidchar"));
+
+        // Act / Assert: the valid mappings, with the odd trailing byte of the last destination ignored
+        Assert.Equal("B", cmap.GetUnicode(2));
+        Assert.Equal("C", cmap.GetUnicode(3));
+        Assert.Null(cmap.GetUnicode(1));
+        Assert.Null(cmap.GetUnicode(0x10));
+        Assert.Equal((9, 10), (cmap.GetCid(4), cmap.GetCid(5)));
+        Assert.True(cmap.Warnings.Count >= 4);
+    }
+
+    /// <summary>
+    ///     Proves that an unterminated literal string ends the CMap, keeping the mappings read before it, and that
+    ///     data with no CMap content yields an empty CMap without throwing.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_UnterminatedStringAndGarbage_NeverThrows()
+    {
+        // Arrange: a mapping followed by an unterminated string, and binary garbage
+        var truncated = Parse(Wrap("1 beginbfchar <01> <0041> endbfchar\n(unterminated"));
+        var garbage = CMapParser.Parse(new byte[] { 0xFF, 0x00, (byte)'>', (byte)']', (byte)'<', (byte)'G', 0x80 });
+
+        // Act / Assert: the earlier mapping is kept and the defect reported; the garbage maps nothing
+        Assert.Equal("A", truncated.GetUnicode(1));
+        Assert.NotEmpty(truncated.Warnings);
+        Assert.False(garbage.HasUnicodeMappings);
+        Assert.False(garbage.HasCidMappings);
+    }
+
+    /// <summary>
+    ///     Proves that a codespace range tests each byte of a code against the bytes of its low and high codes.
+    /// </summary>
+    [Fact]
+    public void CodespaceRange_Contains_ChecksEachByte()
+    {
+        // Arrange: the two-byte range 8140-9FFC
+        var range = new CodespaceRange(2, 0x8140, 0x9FFC);
+
+        // Act / Assert: inside, second byte below its range, first byte outside, and too short
+        Assert.True(range.Contains([0x90, 0x50]));
+        Assert.False(range.Contains([0x90, 0x30]));
+        Assert.False(range.Contains([0xA0, 0x50]));
+        Assert.False(range.Contains([0x90]));
+        Assert.True(range.ContainsFirstByte(0x81));
+        Assert.False(range.ContainsFirstByte(0x80));
+    }
+}

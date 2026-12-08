@@ -33,7 +33,9 @@ consists of nine subsystems and one unit:
   embedding, honoring their embedding permissions; encodes text with WinAnsiEncoding, the built-in Symbol and
   ZapfDingbats encodings, or an embedded font's character map, measures text with or without kerning, and creates the
   font dictionaries documents refer to, completing an embedded font's subset, widths, and ToUnicode map when the
-  document is saved
+  document is saved; decodes the fonts of existing documents tolerantly into character codes, Unicode text (ToUnicode
+  CMaps, encodings, and glyph names), CIDs, glyph IDs, widths, descriptors, Type 3 entries, and embedded program
+  streams
 - **Images Subsystem**: Creates images from JPEG data (embedded unchanged), gray, RGB, and palette PNG data that is
   not interlaced (its compressed image data embedded unchanged), and raw pixel buffers with optional separate alpha,
   maps their transparency to color key masks and soft masks, and adds the image XObjects documents refer to. It embeds
@@ -53,21 +55,21 @@ through itself as resolver, the trailer and version, or the original bytes and t
 `Writing` subsystem, which depends only on `Objects`, `Filters`, and the cross-reference entry type of `Parsing`, never
 on `Document`. The `Fonts` subsystem stands beside them: applications use its fonts directly to encode and measure text,
 and it depends only on `Objects` (and the `PdfRectangle` type of `Document`) to build font dictionaries and report
-metrics. The `Images` subsystem stands beside them too: applications create images directly, and it depends on `Objects`
-to build image XObjects and on `Filters` only to compress pixel samples; PNG image data is embedded as it is, and
-readers reverse its row filters themselves. The
-`Content` subsystem sits between the `Document` subsystem and these two: `PdfPage.BeginContent` and
-`PdfDocument.CreateFormXObject` hand applications content builders, which encode text with the `Fonts` subsystem, add
-fonts and images through their per-document hooks, and write operands with the serializer of the `Writing` subsystem.
-`PdfPage.GetContentOperations` parses a page's joined content with the `Content` subsystem's parser, which reads
-tokens and operands with the `Parsing` subsystem's lexer and object parser, and `PdfPage.SetContent` stores an edited
-operation list serialized by the same writer the builder uses.
-Before every save, and before its pages are imported elsewhere, the `Document` subsystem asks the `Content`
-subsystem's per-document cache to complete the document's fonts, so that embedded fonts write their font programs
-for the glyphs shown so far.
-The `Content` subsystem never depends on `Document`, which it reaches only through an internal content target interface
-(and the `PdfRectangle` type). Every subsystem produces and consumes `Objects` types and reports failures with
-`PdfException` types.
+metrics; to decode the fonts of existing documents it reads their objects through a resolver (the document), decodes
+their streams through `PdfStream`, reads CMap programs with the `Lexer` of `Parsing`, and reports the Type 3 font matrix
+as the `PdfMatrix` type of `Content`. The `Images` subsystem stands beside them too: applications create images
+directly, and it depends on `Objects` to build image XObjects and on `Filters` only to compress pixel samples; PNG image
+data is embedded as it is, and readers reverse its row filters themselves. The `Content` subsystem sits between the
+`Document` subsystem and these two: `PdfPage.BeginContent` and `PdfDocument.CreateFormXObject` hand applications content
+builders, which encode text with the `Fonts` subsystem, add fonts and images through their per-document hooks, and write
+operands with the serializer of the `Writing` subsystem. `PdfPage.GetContentOperations` parses a page's joined content
+with the `Content` subsystem's parser, which reads tokens and operands with the `Parsing` subsystem's lexer and object
+parser, and `PdfPage.SetContent` stores an edited operation list serialized by the same writer the builder uses. Before
+every save, and before its pages are imported elsewhere, the `Document` subsystem asks the `Content` subsystem's
+per-document cache to complete the document's fonts, so that embedded fonts write their font programs for the glyphs
+shown so far. The `Content` subsystem never depends on `Document`, which it reaches only through an internal content
+target interface (and the `PdfRectangle` type). Every subsystem produces and consumes `Objects` types and reports
+failures with `PdfException` types.
 
 ```mermaid
 flowchart TD
@@ -85,6 +87,7 @@ flowchart TD
     Objects --> Filters
     App --> Fonts
     Fonts --> Objects
+    Fonts --> Parsing
     App --> Images
     Images --> Objects
     Images --> Filters
@@ -100,7 +103,8 @@ flowchart TD
 Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`, `PdfDocumentInfo`, `PdfDate`,
 `PdfRevision`, the save types `PdfSaveOptions`, `PdfSaveMode`, `PdfCrossReferenceFormat`, `PdfSaveResult`, and
 `PdfByteRange`, the font types `PdfFont`, `PdfStandardFont`, `PdfStandardFontName`, `PdfEmbeddedFont`,
-`PdfFontOutlineFormat`, `PdfFontMetrics`, and `PdfUnmappableCharacterHandling`, the image types `PdfImage`,
+`PdfFontOutlineFormat`, `PdfFontMetrics`, `PdfUnmappableCharacterHandling`, `PdfDocumentFont`, `PdfDocumentFontKind`,
+`PdfFontDescriptor`, `PdfFontProgram`, `PdfFontProgramKind`, and `PdfCharacterCode`, the image types `PdfImage`,
 `PdfPixelFormat`, and `PdfImageColorSpace`, the content types `PdfContentBuilder`, `PdfMatrix`, `PdfColor`,
 `PdfColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`, `PdfTextItem`,
 `PdfContentPlacement`, `PdfExtGState`, `PdfBlendMode`, `PdfFormXObject`, `PdfTransparencyGroup`, `PdfGlyphRun`,
@@ -137,7 +141,12 @@ The system exposes the following public API to external consumers:
   `PdfStandardFont` (the 14 font properties, `Get`, and `Name`), `PdfStandardFontName`, `PdfEmbeddedFont` (`Load` from
   bytes, a span, a stream, or a path with a face index, `GetFaceCount`, `OutlineFormat`, `GlyphCount`, `UnitsPerEm`,
   `Weight`, `IsSubsettable`, `TryGetGlyphId`, `GetAdvanceWidth`), `PdfFontOutlineFormat`, `PdfFontMetrics`, and
-  `PdfUnmappableCharacterHandling`
+  `PdfUnmappableCharacterHandling`; `PdfStandardFont.TryGetByName`; `PdfDocumentFont` (`Load`, `Fallback`, `Kind`,
+  `IsComposite`, `BaseFontName`, `StandardFont`, `Dictionary`, `Descriptor`, `FontMatrix`, `IsVertical`,
+  `IsSymbolic`, `Program`, `Type3CharProcs`, `Type3Resources`, `Type3BoundingBox`, `Warnings`, `ReadCode`,
+  `ReadCodes`, `GetUnicode`, `GetCid`, `GetGlyphId`, `GetGlyphName`, `GetWidth`, `GetVerticalMetrics`,
+  `GetType3CharProc`), `PdfDocumentFontKind`, `PdfFontDescriptor`, `PdfFontProgram` (`Kind`, `Stream`, `GetData`),
+  `PdfFontProgramKind`, and `PdfCharacterCode`
 - **Images**: `PdfImage` (`FromJpeg`, `FromPng`, `FromPixels` with or without a separate alpha buffer, `Width`,
   `Height`, `BitsPerComponent`, `ColorSpace`, `HasAlpha`, `HasColorKeyMask`), `PdfPixelFormat`, and
   `PdfImageColorSpace`
@@ -165,6 +174,8 @@ The system exposes the following public API to external consumers:
 | `PdfContentParser` | Inbound | Content bytes or a content stream | Read once; bounded |
 | `PdfFont.Encode`, `MeasureWidth` | Outbound | Font codes; widths in points | Thread-safe; font data loaded once |
 | `PdfEmbeddedFont.Load` | Inbound | TrueType or OpenType font or collection bytes, stream, or file | Copied; checked |
+| `PdfDocumentFont.Load` | Inbound | A font dictionary of a document and its resolver | Never throws for font data |
+| `PdfDocumentFont` lookups | Outbound | Codes, text, CIDs, glyph IDs, widths, descriptor, program | Thread-safe |
 | `PdfImage.FromJpeg`, `FromPng` | Inbound | JPEG or PNG bytes from an array, span, or stream | Checked on creation |
 | `PdfImage.FromPixels` | Inbound | Gray, RGB, or RGBA pixels; optional alpha buffer | Lengths must match size |
 | `PdfContentBuilder` methods | Inbound | Drawing calls with fonts, images, forms | Checked per call; not thread-safe |
@@ -258,6 +269,14 @@ within the library, not segregated items.
 3. **Output**: the font codes of the text (one byte per character, or two-byte glyph IDs for embedded fonts), its
    width or the line height in points, or the font objects added to a document; an embedded font's subset, widths,
    and ToUnicode map are completed when the document is saved
+
+**Font decoding path:**
+
+1. **Input**: a font dictionary of an existing document (for example from a page's `/Resources`) and the document
+2. **Load**: the type, name, ToUnicode CMap, encoding or encoding CMap, descendant CIDFont, glyph map, widths,
+   descriptor, and program stream are read; each defect becomes a warning and its default applies
+3. **Output**: for each shown string, its character codes, and for each code its Unicode text, CID, glyph ID, glyph
+   name, and widths; the font's descriptor, Type 3 entries, and program bytes on request
 
 **Image path:**
 

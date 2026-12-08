@@ -9,12 +9,16 @@ reader supplies without embedding (ISO 32000-2 §9.6.2.2), namely the Helvetica,
 Symbol and ZapfDingbats fonts, and TrueType and OpenType fonts that the application supplies and documents embed. For
 each font the subsystem reports its metrics, encodes text into the font's character codes, measures text with or
 without kerning, and creates the font objects that a document refers to. Both kinds implement one abstraction,
-`PdfFont`, so text layout code works with either.
+`PdfFont`, so text layout code works with either. The subsystem also decodes the fonts of existing documents
+(`PdfDocumentFont`): it splits shown strings into character codes and gives each code's Unicode text, CID, glyph ID,
+glyph name, and widths, with the font's descriptor and embedded program, for text extraction, interpretation, and
+rendering.
 
 The subsystem lives in the `Fonts/` source folder. Its consumer-facing types (`PdfFont`, `PdfStandardFont`,
-`PdfStandardFontName`, `PdfEmbeddedFont`, `PdfFontOutlineFormat`, `PdfFontMetrics`, and
-`PdfUnmappableCharacterHandling`) are in the root namespace `DemaConsulting.PdfKit`; its internals are in
-`DemaConsulting.PdfKit.Fonts`. It contains nine units:
+`PdfStandardFontName`, `PdfEmbeddedFont`, `PdfFontOutlineFormat`, `PdfFontMetrics`,
+`PdfUnmappableCharacterHandling`, `PdfDocumentFont`, `PdfDocumentFontKind`, `PdfFontDescriptor`, `PdfFontProgram`,
+`PdfFontProgramKind`, and `PdfCharacterCode`) are in the root namespace `DemaConsulting.PdfKit`; its internals are in
+`DemaConsulting.PdfKit.Fonts`. It contains twelve units:
 
 - **PdfFont** — the public font abstraction: encoding, measurement, line height, and the internal extension points
   that every font kind implements, with the glyph value (`PdfGlyph`) and the per-document font resource
@@ -22,8 +26,9 @@ The subsystem lives in the `Fonts/` source folder. Its consumer-facing types (`P
 - **PdfStandardFont** — the 14 standard fonts: one instance each, metrics, widths, and kerning from the embedded AFM
   files, and their Type1 font dictionaries.
 - **AfmParser** — reads Adobe Font Metrics files into the values above.
-- **StandardEncodings** — WinAnsiEncoding, the built-in encodings of Symbol and ZapfDingbats with their Unicode
-  mapping through the Adobe Glyph List, and access to the embedded font data files.
+- **StandardEncodings** — the base encodings WinAnsiEncoding, StandardEncoding, MacRomanEncoding, and
+  MacExpertEncoding, the built-in encodings of Symbol and ZapfDingbats with their Unicode mapping through the Adobe
+  Glyph List (including its multi-character entries), and access to the embedded font data files.
 - **SfntReader** — reads and validates one face of a TrueType or OpenType font or collection: its tables, metrics,
   embedding permissions, PostScript name, and kerning pairs.
 - **CmapTable** — maps Unicode code points to glyph IDs through the face's Unicode character map.
@@ -32,6 +37,13 @@ The subsystem lives in the `Fonts/` source folder. Its consumer-facing types (`P
 - **ToUnicodeCMapWriter** — writes the ToUnicode CMaps that map glyph codes back to Unicode text.
 - **PdfEmbeddedFont** — the public embedded TrueType or OpenType font: loading and licensing, character mapping to
   glyph IDs, widths and kerning, and the composite font (`EmbeddedFontResource`) it forms in each document.
+- **PdfDocumentFont** — the public decoded font of an existing document: kind and name, character codes, Unicode
+  text, CIDs, glyph IDs, widths and vertical metrics, the font descriptor (`PdfFontDescriptor`), the Type 3 entries,
+  the embedded program (`PdfFontProgram`), and the warnings of tolerant loading.
+- **CMapParser** — reads the CMaps embedded in documents (Type 0 encodings and ToUnicode maps) into a `CMap`, and
+  provides the predefined Identity CMaps.
+- **SimpleFontEncoding** — the single-byte encoding of a simple font read from a document (`/Encoding`,
+  `/BaseEncoding`, `/Differences`), and the mapping of glyph names to Unicode text (`GlyphNames`).
 
 `SfntReader`, `CmapTable`, `TrueTypeSubsetter`, and `ToUnicodeCMapWriter` are the internal font-program layer that
 `PdfEmbeddedFont` builds on (see *Font Programs* and *Embedded Fonts* below).
@@ -43,9 +55,11 @@ with them in the library and packed with the glyph lists into the package. The d
 Data Storage* below).
 
 The subsystem does not draw text: the content building code writes the codes it produces into content streams and
-registers the font dictionaries in page resources. It does not read fonts from documents. Embedded fonts are worked on
-at the byte level only: the subsystem does not shape text (no `GSUB` or `GPOS` processing), discover system fonts, or
-interpret or rasterize glyph outlines; applications pass font data and, for complex scripts, glyphs shaped elsewhere.
+registers the font dictionaries in page resources. Fonts of existing documents are decoded from their dictionaries and
+CMaps only: the built-in encodings inside embedded font programs, glyph outlines, and the predefined CJK CMaps are not
+read. Embedded fonts are worked on at the byte level only: the subsystem does not shape text (no `GSUB` or `GPOS`
+processing), discover system fonts, or interpret or rasterize glyph outlines; applications pass font data and, for
+complex scripts, glyphs shaped elsewhere.
 
 ### Interfaces
 
@@ -130,7 +144,48 @@ interpret or rasterize glyph outlines; applications pass font data and, for comp
 **Object model** (consumed): `PdfDictionary`, `PdfArray`, `PdfName`, `PdfString`, `PdfStream`, `PdfReference`, and
 `PdfObject` to build font dictionaries and font program streams, `PdfRectangle` (part of the *PdfPage* unit) for the
 font bounding box, and the exceptions of *PdfException* to report corrupt data, unsupported fonts, and license
-refusals.
+refusals. Decoded fonts also read these objects through an `IPdfObjectResolver` (the document), decode streams through
+`PdfStream.GetDecodedData`, report the font matrix as a `PdfMatrix` (part of the *Content* subsystem), and take
+PDFDocEncoding from the *PdfString* unit.
+
+**PdfDocumentFont**: The decoded font of an existing document.
+
+- *Type*: Public sealed class with the factory `Load(PdfDictionary fontDictionary, IPdfObjectResolver resolver)` and
+  the static `Fallback`; the properties `Kind` (`PdfDocumentFontKind`), `IsComposite`, `BaseFontName`,
+  `StandardFont` (`PdfStandardFontName?`), `Dictionary`, `Descriptor` (`PdfFontDescriptor?`), `FontMatrix`,
+  `IsVertical`, `IsSymbolic`, `Program` (`PdfFontProgram?`), `Type3CharProcs`, `Type3Resources`,
+  `Type3BoundingBox`, and `Warnings`; the methods `ReadCode(ReadOnlySpan<byte>, out int length)`,
+  `ReadCodes(ReadOnlySpan<byte>)` (a list of `PdfCharacterCode`), `GetUnicode(int)`, `GetCid(int)`,
+  `GetGlyphId(int)`, `GetGlyphName(int)`, `GetWidth(int)`, `GetVerticalMetrics(int)`, and `GetType3CharProc(int)`.
+- *Role*: Provider, consumed by applications and by the content interpretation and extraction code of later steps.
+- *Contract*: Codes, text, CIDs, glyph IDs, and widths follow ISO 32000-2 §9.4.3, §9.6, §9.7, and §9.10 as described
+  in *Decoded Fonts* below; widths are text space units at font size 1. Not a `PdfFont`: a decoded font cannot show
+  new text.
+- *Constraints*: Loading never throws for malformed font data (only null arguments and the document's own
+  `ObjectDisposedException` propagate); every defect is a warning. Immutable after loading and thread-safe;
+  `GetType3CharProc` and `PdfFontProgram.GetData` read the document and are as thread-safe as it is.
+
+**PdfStandardFont lookups**: Standard fonts by name, for decoded fonts.
+
+- *Type*: Public `PdfStandardFont.TryGetByName(string, out PdfStandardFont?)`; internal `TryGetGlyphWidth(string,
+  out double)` and `GetBuiltInEncoding()`.
+- *Role*: Provider, consumed by `PdfDocumentFont` (and applications, for the name lookup).
+- *Contract*: The 14 PostScript names and the common aliases (Arial, Times New Roman, Courier New, with comma or hyphen
+  styles and MT or PS suffixes) find their standard font; widths by glyph name are the AFM values; the built-in
+  encoding is StandardEncoding for the text fonts and the AFM encoding for Symbol and ZapfDingbats.
+- *Constraints*: Thread-safe; a null argument throws `ArgumentNullException`.
+
+**Decoding units**: The internal interface of the decoding layer.
+
+- *Type*: Internal classes in `DemaConsulting.PdfKit.Fonts`: `CMapParser.Parse(ReadOnlyMemory<byte>)` returns a
+  `CMap` (`ReadCode`, `GetCid`, `GetUnicode`, `AttachParent`, `CreateIdentity`, `CreateUnknownPredefined`);
+  `SimpleFontEncoding.Create(PdfObject?, IPdfObjectResolver, StandardEncoding?, bool, bool, ICollection<string>)`
+  returns the glyph name and text of each code; `GlyphNames.ToUnicode(string, bool, bool)` maps a glyph name to text;
+  `StandardEncodings.Standard`, `MacRoman`, `MacExpert`, and `AdobeGlyphListSequences` supply the base encodings.
+- *Role*: Provider, consumed by `PdfDocumentFont`.
+- *Contract*: Parsing and building never throw for malformed data; defects become warnings; limits bound memory and
+  work (65,536 codes per range, 1,048,576 mappings per CMap).
+- *Constraints*: Stateless, or immutable once built, and thread-safe.
 
 ### Design
 
@@ -255,6 +310,46 @@ flowchart LR
     C --> P[Subset or whole font program]
     C --> W[Names and /W array]
     C --> T[ToUnicode map]
+```
+
+#### Decoded Fonts
+
+`PdfDocumentFont` reads a font dictionary of an existing document in a fixed order, each step guarded so that a
+defect becomes a warning instead of an exception:
+
+1. **Type and name.** `/Subtype` gives the kind (`Type0`, or no subtype with `/DescendantFonts`, makes the font
+   composite); `/BaseFont` gives the name, and for simple Type 1 and TrueType fonts the name without its subset tag is
+   looked up with `PdfStandardFont.TryGetByName`, aliases included.
+2. **ToUnicode.** `/ToUnicode` is parsed by `CMapParser`; a `/UseCMap` stream (or the `usecmap` operand) becomes its
+   parent, at most 4 levels deep and never a stream already on the chain. A map without mappings is dropped.
+3. **Composite fonts.** `/Encoding` is Identity-H or Identity-V, an embedded CMap stream (with its own parents), or
+   another predefined name, which becomes a stand-in that splits two-byte codes and maps no CIDs (the predefined CJK
+   CMaps are outside PdfKit's scope). The descendant CIDFont gives the kind, the descriptor and program,
+   `/CIDToGIDMap` (CIDFontType2 only), and `/DW`, `/W`, `/DW2`, `/W2`.
+4. **Simple fonts.** The descriptor and program, then the encoding: `SimpleFontEncoding` applies `/Encoding` over a
+   default base chosen by the font — the AFM encodings of Symbol and ZapfDingbats, WinAnsiEncoding for nonsymbolic
+   TrueType fonts, StandardEncoding for other nonsymbolic fonts, and none for other symbolic fonts, whose encoding is
+   inside their font program. Glyph names map to text through `GlyphNames`; the `gXX` and `cDD` producer conventions
+   apply only when the font has no ToUnicode map. `/FirstChar`, `/LastChar`, `/Widths`, and the descriptor's
+   `/MissingWidth` give the widths; Type 3 fonts add `/FontMatrix`, `/CharProcs`, `/Resources`, and `/FontBBox`.
+
+Lookups are then pure table reads: a code's text comes from the ToUnicode map first and from the encoding second; a
+composite code's CID from the CMap (CID 0 when unmapped); its glyph ID from the CIDToGIDMap or the CID; its width from
+the width tables, with the standard font's AFM width by glyph name as the last resort for simple fonts. The fallback
+font is a Helvetica font loaded the same way from an in-memory dictionary.
+
+The following diagram shows the data flow of decoding a shown string:
+
+```mermaid
+flowchart LR
+    S[Shown string bytes] --> C[ReadCodes: one byte or CMap codespace]
+    C --> U[GetUnicode]
+    T[ToUnicode CMap] --> U
+    E[SimpleFontEncoding and GlyphNames] --> U
+    C --> I[GetCid and GetGlyphId]
+    M[Encoding CMap and CIDToGIDMap] --> I
+    C --> W[GetWidth and GetVerticalMetrics]
+    X[Widths, W, W2, AFM widths] --> W
 ```
 
 #### Font Data Storage

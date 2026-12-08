@@ -18,6 +18,11 @@ values were read from the fixtures with fontTools.
 The expected values are taken from the Adobe AFM files themselves (widths, kerning pairs, and global values quoted in
 each test) and from the Unicode values of the Symbol and ZapfDingbats glyph names in the Adobe glyph lists.
 
+The decoding tests write the library's own fonts (Helvetica, Times-Roman, Symbol, and Open Sans) into an in-memory
+document (the `TestObjectResolver` test double, standing in for a document as resolver) through their font resources,
+load the written dictionaries back with `PdfDocumentFont`, and decode the codes the fonts encoded; the expected texts,
+glyph IDs, and widths are the ones the writing side used. A hand-built damaged font dictionary covers tolerant loading.
+
 ### Test Environment
 
 N/A - standard test environment; the standard font data is embedded in the library, and the font fixtures are
@@ -45,6 +50,11 @@ embedded in the test assembly.
   glyphs shown; its codes are glyph IDs that address the same glyphs and advances in the subset.
 - Restricted and bitmap-only fonts are refused with `PdfFontLicenseException`; fonts that forbid subsetting are
   embedded whole.
+- Fonts the library writes decode back: standard fonts into one-byte codes, embedded fonts into two-byte codes whose
+  CIDs and glyph IDs are the glyph IDs written, each code to the text that was encoded, and widths equal to the measured
+  widths.
+- A decoded embedded font reports its tagged name, descriptor, and TrueType program; a damaged font still decodes and
+  describes its defects.
 
 ### Test Scenarios
 
@@ -134,3 +144,30 @@ embedded whole (9 glyphs) under its untagged name. This scenario is tested by
 **FontsSubsystem_GlyphIdentifiers_OpenSans_CodesAddressSubsetGlyphs**: Ä and € encode to the glyph IDs 134 and 539, and
 the subset holds the original outlines and advances of these glyphs at the same IDs. This scenario is tested by
 `FontsSubsystem_GlyphIdentifiers_OpenSans_CodesAddressSubsetGlyphs`.
+
+**FontsSubsystem_CharacterCodes_WrittenFonts_SplitByFontType**: "Hi" written with Helvetica decodes to the one-byte
+codes H and i, and with Open Sans to the two-byte codes 43 and 76; only Open Sans is composite. This scenario is tested
+by `FontsSubsystem_CharacterCodes_WrittenFonts_SplitByFontType`.
+
+**FontsSubsystem_DecodeUnicode_WrittenFonts_TextRoundTrips**: a Latin text with an accented letter, the euro sign, and
+a right quotation mark written with Helvetica (WinAnsiEncoding),
+"αβ∑" with Symbol (built-in encoding), and "fiÄ€" with Open Sans (ToUnicode map) decode back to the same texts. This
+scenario is tested by `FontsSubsystem_DecodeUnicode_WrittenFonts_TextRoundTrips`.
+
+**FontsSubsystem_Cids_EmbeddedFont_CidsAndGlyphIdsAreGlyphIds**: the codes of A and € in Open Sans have CIDs and glyph
+IDs equal to their glyph IDs, the font is a CIDFontType2 composite font, and Helvetica has no CIDs or glyph IDs. This
+scenario is tested by `FontsSubsystem_Cids_EmbeddedFont_CidsAndGlyphIdsAreGlyphIds`.
+
+**FontsSubsystem_Widths_WrittenFonts_MatchMeasuredWidths**: Times-Roman's decoded widths of W and é (AFM fallback, no
+`/Widths`) equal its measured widths, Open Sans's width of W equals its advance width to three decimals, and an unused
+CID has the default width 1. This scenario is tested by `FontsSubsystem_Widths_WrittenFonts_MatchMeasuredWidths`.
+
+**FontsSubsystem_FontDetails_EmbeddedFont_DescriptorAndProgram**: the decoded Open Sans has a subset-tagged name equal
+to the descriptor's font name, the ascent written, a TrueType program that parses as a font of more than 76 glyphs, no
+standard font, and no warnings. This scenario is tested by
+`FontsSubsystem_FontDetails_EmbeddedFont_DescriptorAndProgram`.
+
+**FontsSubsystem_TolerantDecoding_DamagedFont_DecodesWithWarnings** (error path): a TrueType font with an undecodable
+ToUnicode stream, an unknown encoding name, and `/Widths` of the wrong type decodes "Hi" through WinAnsiEncoding,
+describes its defects, and has width 0. This scenario is tested by
+`FontsSubsystem_TolerantDecoding_DamagedFont_DecodesWithWarnings`.

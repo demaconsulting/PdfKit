@@ -40,6 +40,10 @@ are:
 - **Content operations**: documents built and saved with the content builder, and files with malformed content from
   `PdfTestFileBuilder`, are read back as content operations; the tests reside in `PdfKitCoreTests.Extraction.cs` and
   compare operations value by value (operator, operand types, and values) with the `ContentOperationText` test helper.
+- **Font decoding**: documents built and saved with the content builder, and a hand-written file from
+  `PdfTestFileBuilder`, have their page fonts loaded with `PdfDocumentFont` and their shown strings decoded through the
+  page's own content operations; the expected text is the text written, and the tests reside in
+  `PdfKitCoreTests.Extraction.cs`.
 
 Robustness is verified by opening every truncation of three fixtures and requiring that only PDF exceptions occur,
 and by timeouts on the tests whose input could make a careless reader loop.
@@ -649,3 +653,28 @@ image data, and one syntax error and one dropped-operands issue.
 Fills two rectangles on a saved page, reopens it, removes the second rectangle and its fill from the page's
 operations, stores the list, saves, and reopens. Asserts that the saved page's operations equal the edited list and
 fill one rectangle.
+
+### Decode Fonts: Saved Document Text Decodes Through Page Fonts
+
+**Test**: `PdfKitCore_DecodeFonts_SavedDocument_TextDecodesThroughPageFonts`
+
+Shows Latin text with Helvetica, Greek with Symbol, and kerned text with an embedded Open Sans subset on a page, saves,
+and reopens. Loads each font the page's `Tf` operators select from its resources and decodes every shown string code by
+code. Asserts the decoded text equals the text written, in content order.
+
+### Decode Fonts: Hand-Written Composite, Differences, and Type 3 Fonts
+
+**Test**: `PdfKitCore_DecodeFonts_HandWrittenFonts_CMapDifferencesAndType3`
+
+Opens a hand-written file with a Type0 font whose embedded CMap mixes one- and two-byte codes and whose ToUnicode map
+has a destination array with a ligature and a surrogate pair, a Type 1 font with `/Differences` over MacRomanEncoding,
+and a Type 3 font whose glyph is named `g41`. Asserts the decoded text, the composite font's CIDs and widths from `/W`
+and `/DW`, and the Type 3 glyph procedure and width scaled by its font matrix.
+
+### Font Details: Saved Document Fonts
+
+**Test**: `PdfKitCore_FontDetails_SavedDocument_ReportsDescriptorProgramAndWidths`
+
+Shows text with Open Sans and Courier on a saved page and reopens it. Asserts the embedded font's kind, subset-tagged
+name, descriptor font name, TrueType program (its sfnt version), glyph ID, and width, Courier's standard font and AFM
+width, no program for Courier, and no warnings for either font.

@@ -1,0 +1,100 @@
+---
+# CMapParser Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the CMapParser unit of the Fonts subsystem: the reader of CMaps embedded in documents
+#   (CMapParser), the CMap it builds (CMap), and its codespace ranges (CodespaceRange)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        sections:
+          - title: CMapParser Unit Requirements
+            requirements:
+              - id: PdfKitCore-CMapParser-Codespace
+                title: >-
+                  The CMapParser unit shall read codespace ranges of one to four bytes and split strings into codes by
+                  them, byte by byte, giving unmatched bytes the length of the shortest range whose first byte matches
+                  (or the shortest range), and two-byte codes when there are no ranges.
+                justification: |
+                  ISO 32000-2 §9.7.6.2 and §9.7.6.3 define code splitting, including for invalid bytes.
+                tests:
+                  - CMapParser_Parse_MixedCodespaceRanges_SplitsCodesByteByByte
+                  - CMapParser_Parse_UnmatchedBytes_TakeShortestPartialMatchLength
+                  - CMap_ReadCode_NoCodespaceRanges_ReadsTwoBytes
+                  - CodespaceRange_Contains_ChecksEachByte
+
+              - id: PdfKitCore-CMapParser-CidMappings
+                title: >-
+                  The CMapParser unit shall map codes to CIDs through cidchar, cidrange, notdefchar, and notdefrange,
+                  and provide the predefined Identity-H and Identity-V CMaps and a stand-in for other predefined CMaps
+                  that splits two-byte codes and maps none.
+                justification: |
+                  Composite fonts select glyphs by CID (ISO 32000-2 §9.7.5); the predefined CJK CMaps are outside the
+                  library's scope.
+                tests:
+                  - CMapParser_Parse_CidMappings_MapCodesToCids
+                  - CMap_PredefinedCMaps_IdentityAndUnknown
+
+              - id: PdfKitCore-CMapParser-BfChar
+                title: >-
+                  The CMapParser unit shall map codes to Unicode text through bfchar with UTF-16BE destinations,
+                  including surrogate pairs and several characters, single-byte destinations, and glyph-name
+                  destinations, ignoring empty destinations.
+                justification: |
+                  ISO 32000-2 §9.10.3 defines ToUnicode CMaps; ligatures map to several characters.
+                tests:
+                  - CMapParser_Parse_BfChar_MapsTextSurrogatesLigaturesAndNames
+
+              - id: PdfKitCore-CMapParser-BfRange
+                title: >-
+                  The CMapParser unit shall map ranges of codes through bfrange, incrementing the last character of a
+                  string destination across the range (also beyond the Basic Multilingual Plane), or taking one
+                  destination per code from an array.
+                justification: |
+                  ISO 32000-2 §9.10.3 defines both bfrange forms.
+                tests:
+                  - CMapParser_Parse_BfRange_IncrementsStringsAndMapsArrays
+
+              - id: PdfKitCore-CMapParser-UseCMap
+                title: >-
+                  The CMapParser unit shall record the CMap a CMap uses, and let a used CMap supply the codespace
+                  ranges and mappings the using CMap lacks, the using CMap's mappings winning.
+                justification: |
+                  The usecmap operator (Adobe Technical Note #5014) extends another CMap.
+                tests:
+                  - CMapParser_Parse_UseCMapNameAndWMode_AreRead
+                  - CMap_AttachParent_ChildWinsParentFillsIn
+
+              - id: PdfKitCore-CMapParser-WMode
+                title: >-
+                  The CMapParser unit shall read the CMap's name and writing mode, inheriting the used CMap's writing
+                  mode when the CMap sets none.
+                justification: |
+                  Writing mode 1 selects vertical writing (ISO 32000-2 §9.7.4.3).
+                tests:
+                  - CMapParser_Parse_UseCMapNameAndWMode_AreRead
+                  - CMap_AttachParent_ChildWinsParentFillsIn
+                  - CMap_PredefinedCMaps_IdentityAndUnknown
+
+              - id: PdfKitCore-CMapParser-Limits
+                title: >-
+                  The CMapParser unit shall ignore ranges spanning more than 65,536 codes and keep at most 1,048,576
+                  mappings per CMap, reporting both.
+                justification: |
+                  Hostile CMaps could otherwise exhaust memory and time with a few bytes.
+                tests:
+                  - CMapParser_Parse_OversizedRange_IgnoredWithWarning
+                  - CMapParser_Parse_TooManyMappings_StopsAtLimit
+
+              - id: PdfKitCore-CMapParser-Tolerance
+                title: >-
+                  The CMapParser unit shall never fail on malformed CMap data: lexical errors, entries of the wrong
+                  types, codes longer than four bytes, reversed ranges, and blocks ended by the wrong keyword are
+                  skipped with warnings, and an unterminated string ends the CMap, keeping the mappings read.
+                justification: |
+                  CMaps in real files are often damaged; the valid mappings must still be used.
+                tests:
+                  - CMapParser_Parse_MalformedEntries_SkippedWithWarnings
+                  - CMapParser_Parse_UnterminatedStringAndGarbage_NeverThrows
