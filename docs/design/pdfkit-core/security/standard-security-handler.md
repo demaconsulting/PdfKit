@@ -20,7 +20,8 @@ enumeration).
   `EncryptMetadata`, `IsOwnerAuthenticated`, `EncryptDictionaryId`, the methods `StringMethod`, `StreamMethod`, and
   `EmbeddedFileMethod`, the private file key, the crypt filters by name, and the optional resolver.
 - `EncryptionSettings` — a private record holding the validated dictionary values while authenticating.
-- `MaxNestingDepth` = 128, twice the parser's limit, bounds the decryption walk.
+- `MaxNestingDepth` = 128, twice the parser's limit, bounds the decryption walk; each level also makes the stack
+  check `PdfFormatException.EnsureSufficientStack`, because decryption runs inside nested object loads.
 
 #### Key Methods
 
@@ -66,7 +67,8 @@ valid PKCS #7 padding (1 to 16 bytes each holding the count) is removed.
   `/R` pair, or a crypt filter method that is unknown or does not belong to the version.
 - `PdfFormatException` — `/Encrypt` not a dictionary, `/Filter`, `/R`, `/O`, `/U`, `/OE`, `/UE`, or `/P` missing or of
   the wrong type, a password value too short, an invalid key length, `/StmF`, `/StrF`, `/EFF`, or a stream's `/Crypt`
-  naming an undefined filter, and nesting beyond `MaxNestingDepth`.
+  naming an undefined filter, and nesting beyond `MaxNestingDepth` or (as a refusal) beyond what the stack space left
+  on the calling thread allows.
 - `InvalidOperationException` — an entry the handler needs is an indirect reference and no resolver was given (a
   caller error, consistent with `FilterPipeline`).
 - Tolerated without an exception: a missing `/ID` (empty identifier), AES data shorter than the initialization vector

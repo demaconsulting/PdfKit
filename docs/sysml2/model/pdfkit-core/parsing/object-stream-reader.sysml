@@ -10,7 +10,7 @@ package PdfKitCore_ObjectStreamReader {
     private import PdfKitCore_ObjectParser::*;
 
     part def ObjectStreamReader {
-        doc /* Decodes an object stream and parses the objects stored compressed inside it, by index or by number, and searches Extends chains with cycle protection. */
+        doc /* Decodes an object stream and parses the objects stored compressed inside it, by index or by number, and searches Extends chains with cycle protection, charging its header and objects to a value budget. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Parsing/ObjectStreamReader.cs");

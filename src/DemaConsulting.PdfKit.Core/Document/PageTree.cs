@@ -17,8 +17,8 @@ namespace DemaConsulting.PdfKit;
 ///         when it has a <c>/Kids</c> array and a page otherwise; kids that are not dictionaries are skipped; a
 ///         node reached a second time (a cycle, or a node listed twice) is skipped, so the walk ends and no page
 ///         appears twice; <c>/Count</c> is not trusted. Invalid inheritable values are ignored in favor of the
-///         inherited ones. Only a tree deeper than <see cref="MaxDepth"/> is reported, because it cannot be walked
-///         safely.
+///         inherited ones. Only a tree deeper than <see cref="MaxDepth"/>, or deeper than the stack space left on the
+///         calling thread allows, is reported, because it cannot be walked safely.
 ///     </para>
 ///     <para>
 ///         The class is stateless; each call keeps its state in locals and is as thread-safe as the resolver it is
@@ -32,7 +32,8 @@ internal static class PageTree
     /// </summary>
     /// <remarks>
     ///     Balanced trees of millions of pages are a few levels deep; 64 levels leaves ample room while keeping the
-    ///     recursive walk far from exhausting the stack on a hostile chain of distinct nodes.
+    ///     work of a hostile chain of distinct nodes small; the stack check at each level keeps the recursion
+    ///     safe on threads with small stacks.
     /// </remarks>
     public const int MaxDepth = 64;
 
@@ -49,8 +50,8 @@ internal static class PageTree
     /// <returns>The pages in document order; empty when the tree has no pages.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="PdfFormatException">
-    ///     Thrown when the catalog has no <c>/Pages</c> dictionary, the tree is deeper than <see cref="MaxDepth"/>,
-    ///     or loading a node fails.
+    ///     Thrown when the catalog has no <c>/Pages</c> dictionary, the tree is deeper than <see cref="MaxDepth"/>
+    ///     or than the stack space left on the calling thread allows, or loading a node fails.
     /// </exception>
     public static IReadOnlyList<PdfPage> Build(PdfDictionary catalog, IPdfObjectResolver resolver)
     {
@@ -103,10 +104,14 @@ internal static class PageTree
         /// <param name="id">The node's object identifier, or <see langword="null"/> when it is direct.</param>
         /// <param name="parent">The attributes inherited from the parent.</param>
         /// <param name="depth">The depth of the node; the root is 0.</param>
-        /// <exception cref="PdfFormatException">Thrown when the depth exceeds <see cref="MaxDepth"/>.</exception>
+        /// <exception cref="PdfFormatException">
+        ///     Thrown when the depth exceeds <see cref="MaxDepth"/>, or (as a refusal) when the stack space left
+        ///     on the calling thread is running out.
+        /// </exception>
         public void Visit(PdfDictionary node, PdfObjectId? id, Inherited parent, int depth)
         {
-            // A node seen before ends this branch; a chain deeper than the limit is reported
+            // A node seen before ends this branch; a chain deeper than the limit, or than the stack allows, is
+            // reported
             if (!_visited.Add(node))
             {
                 return;
@@ -116,6 +121,8 @@ internal static class PageTree
             {
                 throw new PdfFormatException($"The page tree is nested deeper than {MaxDepth} levels.");
             }
+
+            PdfFormatException.EnsureSufficientStack();
 
             // Apply the node's own inheritable attributes over the inherited ones
             var current = ApplyAttributes(node, parent);

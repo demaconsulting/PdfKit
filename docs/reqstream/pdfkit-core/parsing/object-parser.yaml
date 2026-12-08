@@ -87,13 +87,29 @@ sections:
               - id: PdfKitCore-ObjectParser-NestingLimit
                 title: >-
                   The ObjectParser unit shall accept arrays and dictionaries nested up to 64 levels and report deeper
-                  nesting as malformed input.
+                  nesting, or nesting deeper than the stack space left on the calling thread allows, as malformed
+                  input.
                 justification: |
                   Unbounded nesting in hostile input would exhaust the call stack, which cannot be caught; real
-                  documents never come near 64 levels.
+                  documents never come near 64 levels. Checking the remaining stack space as well keeps the parser
+                  safe on threads with small stacks and when it is reached through other nested work.
                 tests:
                   - ObjectParser_ParseObject_NestingAtLimit_Succeeds
                   - ObjectParser_ParseObject_NestingBeyondLimit_ThrowsPdfFormatException
+                  - ObjectParser_ParseObject_StackNearlyExhausted_ThrowsPdfFormatException
+
+              - id: PdfKitCore-ObjectParser-ValueBudget
+                title: >-
+                  The ObjectParser unit shall charge every value it parses, weighted by its approximate memory, to a
+                  value budget that can be shared by several parsers, and shall report a value that would exceed the
+                  budget as malformed input.
+                justification: |
+                  Decoded data is limited in bytes, but parsing turns each value of two or three bytes into an
+                  object of tens to hundreds of bytes; a small compressed object stream could otherwise expand into
+                  gigabytes of parsed objects and exhaust memory. A shared budget lets the object store limit all the
+                  objects of one document together.
+                tests:
+                  - ObjectParser_ParseObject_ValuesBeyondBudget_ThrowsPdfFormatException
 
               - id: PdfKitCore-ObjectParser-InvalidSyntax
                 title: >-

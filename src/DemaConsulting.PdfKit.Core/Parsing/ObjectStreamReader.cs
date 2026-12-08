@@ -21,8 +21,14 @@ namespace DemaConsulting.PdfKit.Parsing;
 ///         <see cref="ReadObjectFromChain"/>, which stops at a cycle.
 ///     </para>
 ///     <para>
+///         Given the document's <see cref="ObjectParser.ValueBudget"/>, the reader refuses a stream whose
+///         <c>/N</c> declares more header entries than the budget has room for, and charges every object it
+///         parses to the budget, so a small compressed stream cannot expand into an unbounded number of objects.
+///     </para>
+///     <para>
 ///         Instances are immutable after construction, but each read creates its own lexer, so concurrent reads
-///         are safe as long as the caller does not modify the returned objects concurrently.
+///         are safe as long as the caller does not modify the returned objects concurrently and the reader was
+///         created without a value budget (a shared budget is not thread-safe).
 ///     </para>
 /// </remarks>
 internal sealed class ObjectStreamReader
@@ -48,6 +54,12 @@ internal sealed class ObjectStreamReader
     private readonly Dictionary<int, int> _indexByNumber = [];
 
     /// <summary>
+    ///     The value budget the parsed objects are charged to, or <see langword="null"/> for a private budget per
+    ///     object.
+    /// </summary>
+    private readonly ObjectParser.ValueBudget? _budget;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="ObjectStreamReader"/> class by decoding the stream and
     ///     reading its header.
     /// </summary>
@@ -58,21 +70,28 @@ internal sealed class ObjectStreamReader
     ///     them is a reference.
     /// </param>
     /// <param name="maxDecodedBytes">The largest decoded size accepted; the default is the pipeline default.</param>
+    /// <param name="budget">
+    ///     The value budget of the document, which limits the header entries (two values each) and is charged by
+    ///     every object parsed from the stream; or <see langword="null"/> for no header limit beyond the data and
+    ///     a private budget for each object parsed.
+    /// </param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
     /// <exception cref="PdfFormatException">
-    ///     Thrown when the stream has another <c>/Type</c>, <c>/N</c> or <c>/First</c> is missing or invalid, the
-    ///     data cannot be decoded or is shorter than <c>/First</c>, or the header holds fewer than <c>/N</c>
-    ///     valid pairs.
+    ///     Thrown when the stream has another <c>/Type</c>, <c>/N</c> or <c>/First</c> is missing or invalid,
+    ///     <c>/N</c> declares more header entries than the budget has room for, the data cannot be decoded or is
+    ///     shorter than <c>/First</c>, or the header holds fewer than <c>/N</c> valid pairs.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the stream uses an unknown filter.</exception>
     public ObjectStreamReader(
         PdfObjectId id,
         PdfStream stream,
         IPdfObjectResolver? resolver = null,
-        long maxDecodedBytes = FilterPipeline.DefaultMaxOutputBytes)
+        long maxDecodedBytes = FilterPipeline.DefaultMaxOutputBytes,
+        ObjectParser.ValueBudget? budget = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
         Id = id;
+        _budget = budget;
 
         // Check the stream type and read the header parameters
         var dictionary = stream.Dictionary;
@@ -84,6 +103,14 @@ internal sealed class ObjectStreamReader
         var count = ReadInteger(dictionary, PdfName.N, resolver, id);
         _first = ReadInteger(dictionary, PdfName.First, resolver, id);
         Extends = dictionary.Get(PdfName.Extends) as PdfReference;
+
+        // The header entries are held for the life of the reader, so the document's budget must have room for
+        // them before any memory is spent on decoding
+        if (budget is not null && 2L * count > budget.Remaining)
+        {
+            throw new PdfFormatException(
+                $"Object stream {id} declares {count} objects, more than the parsed-value limit has room for.");
+        }
 
         // Decode the data; image filters cannot apply to an object stream
         var decoded = FilterPipeline.Decode(dictionary, stream.EncodedData, resolver, maxDecodedBytes);
@@ -197,7 +224,8 @@ internal sealed class ObjectStreamReader
     /// <param name="index">The entry index from the cross-reference entry.</param>
     /// <returns>The object, freshly parsed (the caller caches it).</returns>
     /// <exception cref="PdfFormatException">
-    ///     Thrown when the index is out of range, its offset is outside the data, or the object is malformed.
+    ///     Thrown when the index is out of range, its offset is outside the data, the object is malformed, or the
+    ///     object holds more values than the budget has left.
     /// </exception>
     public PdfObject ReadObject(int index)
     {
@@ -212,7 +240,7 @@ internal sealed class ObjectStreamReader
             throw new PdfFormatException($"Entry {index} of object stream {Id} is outside the stream data.");
         }
 
-        return new ObjectParser(new Lexer(_data, _first + (int)relative)).ParseObject();
+        return new ObjectParser(new Lexer(_data, _first + (int)relative), budget: _budget).ParseObject();
     }
 
     /// <summary>

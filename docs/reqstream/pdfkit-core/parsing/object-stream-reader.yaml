@@ -65,3 +65,14 @@ sections:
                   A small compressed object stream could otherwise expand to exhaust memory.
                 tests:
                   - ObjectStreamReader_Constructor_DecodedBeyondLimit_ThrowsPdfFormatException
+
+              - id: PdfKitCore-ObjectStreamReader-ValueBudget
+                title: >-
+                  The ObjectStreamReader unit shall refuse an object stream whose header declares more entries than
+                  a caller-supplied value budget has room for, and shall charge the objects it parses to that budget.
+                justification: |
+                  The header entries are held in memory for the life of the reader, and a small compressed stream
+                  can declare millions of them or hold objects that expand into millions of values; charging them to
+                  the document's budget keeps that memory bounded.
+                tests:
+                  - ObjectStreamReader_ValueBudget_HeaderOrObjectBeyondBudget_ThrowsPdfFormatException

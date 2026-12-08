@@ -170,10 +170,13 @@ sections:
 
               - id: PdfKitCore-StandardSecurityHandler-NestingLimit
                 title: >-
-                  The StandardSecurityHandler unit shall report a value nested more than 128 levels deep as malformed
-                  input instead of exhausting the stack.
+                  The StandardSecurityHandler unit shall report a value nested more than 128 levels deep, or deeper
+                  than the stack space left on the calling thread allows, as malformed input instead of exhausting the
+                  stack.
                 justification: |
                   Hostile or cyclic structures must not crash the process; parsed objects are never nested this
-                  deeply.
+                  deeply. Checking the remaining stack space as well keeps decryption safe on threads with small
+                  stacks and when it runs inside nested object loads.
                 tests:
                   - StandardSecurityHandler_DecryptObject_NestingBeyondLimit_ThrowsPdfFormatException
+                  - StandardSecurityHandler_DecryptObject_StackNearlyExhausted_ThrowsPdfFormatException

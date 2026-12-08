@@ -28,6 +28,11 @@ public class ObjectStoreTests
     private const string Pages = "<< /Type /Pages /Kids [] /Count 0 >>";
 
     /// <summary>
+    ///     The data of every stream in the chains built by <see cref="BuildLengthChain"/>.
+    /// </summary>
+    private static readonly byte[] ChainContent = "q Q"u8.ToArray();
+
+    /// <summary>
     ///     Proves that a well-formed file opens from its cross-reference data and loads its objects.
     /// </summary>
     [Fact]
@@ -275,6 +280,164 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that a chain of streams whose <c>/Length</c> refers to the next stream, with every
+    ///     cross-reference offset wrong so that each load falls back to a scan of the file, is read on a thread
+    ///     with a 256 KB stack.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_LengthChainWithWrongOffsetsOnSmallStack_ReadsEveryStream()
+    {
+        // Arrange: 5000 chained streams whose cross-reference offsets are all 3 bytes too far
+        const int count = 5000;
+        var data = BuildLengthChain(count, offsetError: 3);
+        List<PdfObject> values = [];
+
+        // Act: open the store and load every stream, head first, on a small-stack thread
+        var failure = StackTestRunner.RunOnSmallStack(() =>
+        {
+            var store = ObjectStore.Open(data, null);
+            values.AddRange(Enumerable.Range(3, count).Select(number => store.GetObject(new PdfObjectId(number, 0))));
+        });
+
+        // Assert: no failure, and every stream is read with its own data
+        Assert.Null(failure);
+        Assert.Equal(count, values.Count);
+        Assert.All(values, value => Assert.Equal(ChainContent, Assert.IsType<PdfStream>(value).EncodedData.ToArray()));
+    }
+
+    /// <summary>
+    ///     Proves that a chain of object streams whose <c>/N</c> refers to an object in the next object stream
+    ///     reports the objects it cannot reach with PDF exceptions only, on a thread with a 256 KB stack.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_CountChainOnSmallStack_ReportsOnlyPdfExceptions()
+    {
+        // Arrange: 1000 object streams, each holding one object and counting its objects with the next one
+        const int count = 1000;
+        var data = BuildCountChain(count, throughExtends: false);
+        var results = new List<bool>();
+
+        // Act: load every object of the chain, head first, on a small-stack thread
+        var failure = StackTestRunner.RunOnSmallStack(() => results.AddRange(LoadEach(data, 3, count)));
+
+        // Assert: no other exception escaped; the head is beyond the limits and the tail loads
+        Assert.Null(failure);
+        Assert.Equal(count, results.Count);
+        Assert.False(results[0]);
+        Assert.True(results[^1]);
+    }
+
+    /// <summary>
+    ///     Proves that a chain of object streams whose <c>/N</c> refers to the next stream, and whose objects are
+    ///     only found by following <c>/Extends</c>, reports the objects it cannot reach with PDF exceptions only,
+    ///     on a thread with a 256 KB stack.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_ExtendsAndCountChainOnSmallStack_ReportsOnlyPdfExceptions()
+    {
+        // Arrange: 1000 object streams, each counting its objects with the next one and extending it
+        const int count = 1000;
+        var data = BuildCountChain(count, throughExtends: true);
+        var results = new List<bool>();
+
+        // Act: load every object of the chain, head first, on a small-stack thread
+        var failure = StackTestRunner.RunOnSmallStack(() => results.AddRange(LoadEach(data, 3, count)));
+
+        // Assert: no other exception escaped; the head is beyond the limits and the tail loads
+        Assert.Null(failure);
+        Assert.Equal(count, results.Count);
+        Assert.False(results[0]);
+        Assert.True(results[^1]);
+    }
+
+    /// <summary>
+    ///     Proves that a load is refused with a <see cref="PdfFormatException"/> when the calling thread's stack is
+    ///     nearly exhausted, and that the refusal is not remembered: the same object loads on a normal stack.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_StackNearlyExhausted_RefusesWithoutRemembering()
+    {
+        // Arrange: a file with a string object
+        var data = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, Pages)
+            .Object(3, "(three)")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        var store = ObjectStore.Open(data, null);
+
+        // Act: load the object with the stack nearly exhausted, then again normally
+        var refusal = StackTestRunner.RunWithStackExhausted(() => store.GetObject(new PdfObjectId(3, 0)));
+        var value = store.GetObject(new PdfObjectId(3, 0));
+
+        // Assert: the first load was refused, the second loaded the object
+        Assert.IsType<PdfFormatException>(refusal);
+        Assert.Equal("three", Text(value));
+    }
+
+    /// <summary>
+    ///     Proves that an object whose load failed only because a nested load was refused is not remembered: it
+    ///     loads when requested less deeply, and the head of the chain loads once the rest is cached.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_ObjectInsideRefusedChain_LoadsWhenRequestedLessDeeply()
+    {
+        // Arrange: 40 object streams, each counting its objects with an object of the next, deeper than the limit
+        const int count = 40;
+        var store = ObjectStore.Open(BuildCountChain(count, throughExtends: false), null);
+
+        // Act: load the head (refused deep inside), then an object in the middle, then the head again
+        var head = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(3, 0)));
+        var middle = store.GetObject(new PdfObjectId(3 + 20, 0));
+        var headAgain = store.GetObject(new PdfObjectId(3, 0));
+
+        // Assert: the head failed at first; the middle object and then the head itself loaded
+        Assert.NotNull(head);
+        Assert.Equal(1, Assert.IsType<PdfInteger>(middle).Value);
+        Assert.Equal(1, Assert.IsType<PdfInteger>(headAgain).Value);
+    }
+
+    /// <summary>
+    ///     Proves that the values parsed for a document are limited: an object that would exceed the budget is
+    ///     reported as malformed and its values are returned, so smaller objects still load, and the objects
+    ///     loaded together cannot exceed the budget either.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_ParsedValuesBeyondBudget_ThrowsPdfFormatException()
+    {
+        // Arrange: a compressed array of 2000 values, a small compressed array, and three direct arrays of 400
+        // values, opened with a budget of 1000 values
+        var zeros = (int count) => "[" + string.Join(' ', Enumerable.Repeat("0", count)) + "]";
+        var data = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, Pages)
+            .ObjectStream(5, (3, zeros(2000)), (4, "[1 2 3]"))
+            .Object(6, zeros(400))
+            .Object(7, zeros(400))
+            .Object(8, zeros(400))
+            .StreamXref(9, "/Root 1 0 R")
+            .Build();
+        var store = ObjectStore.Open(data, null, ObjectStore.MaxObjectStreamCacheBytes, maxParsedValues: 1000);
+
+        // Act: load the large array, the small one, and the three direct arrays in turn
+        var large = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(3, 0)));
+        var small = store.GetObject(new PdfObjectId(4, 0));
+        var sixth = store.GetObject(new PdfObjectId(6, 0));
+        var seventh = store.GetObject(new PdfObjectId(7, 0));
+        var eighth = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(8, 0)));
+
+        // Assert: the large array and the third direct array exceed the budget, which is never exceeded
+        Assert.NotNull(large);
+        Assert.Equal(3, Assert.IsType<PdfArray>(small).Count);
+        Assert.Equal(400, Assert.IsType<PdfArray>(sixth).Count);
+        Assert.Equal(400, Assert.IsType<PdfArray>(seventh).Count);
+        Assert.NotNull(eighth);
+        Assert.InRange(store.ParsedValues, 2 * 401, 1000);
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => ObjectStore.Open(data, null, ObjectStore.MaxObjectStreamCacheBytes, maxParsedValues: -1));
+    }
+
+    /// <summary>
     ///     Proves that object streams are kept in the cache only within the cache budget, and that objects in
     ///     streams beyond the budget are still loaded.
     /// </summary>
@@ -290,7 +453,7 @@ public class ObjectStoreTests
             .StreamXref(8, "/Root 1 0 R")
             .Build();
         var cached = ObjectStore.Open(data, null);
-        var uncached = ObjectStore.Open(data, null, maxObjectStreamCacheBytes: 0);
+        var uncached = ObjectStore.Open(data, null, maxObjectStreamCacheBytes: 0, ObjectStore.MaxParsedValues);
 
         // Act: load every compressed object from both stores
         var numbers = new[] { 3, 4, 6 };
@@ -302,7 +465,8 @@ public class ObjectStoreTests
         Assert.Equal(cachedTexts, uncachedTexts);
         Assert.True(cached.CachedObjectStreamBytes > 0);
         Assert.Equal(0, uncached.CachedObjectStreamBytes);
-        Assert.Throws<ArgumentOutOfRangeException>(() => ObjectStore.Open(data, null, maxObjectStreamCacheBytes: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => ObjectStore.Open(data, null, maxObjectStreamCacheBytes: -1, ObjectStore.MaxParsedValues));
     }
 
     /// <summary>
@@ -534,6 +698,125 @@ public class ObjectStoreTests
     /// <param name="value">The loaded object, which must be a string.</param>
     /// <returns>The string's text.</returns>
     private static string Text(PdfObject value) => Assert.IsType<PdfString>(value).ToText();
+
+    /// <summary>
+    ///     Builds a file with a chain of streams, each with its <c>/Length</c> referring to the next stream, the
+    ///     last with a direct length; every stream holds <see cref="ChainContent"/>.
+    /// </summary>
+    /// <param name="count">The number of streams, numbered from 3.</param>
+    /// <param name="offsetError">The number of bytes added to every stream's cross-reference offset.</param>
+    /// <returns>The file bytes.</returns>
+    private static byte[] BuildLengthChain(int count, int offsetError)
+    {
+        // Write the chain: stream n has /Length n+1 0 R
+        const int first = 3;
+        var last = first + count - 1;
+        var builder = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, Pages);
+        for (var number = first; number <= last; number++)
+        {
+            var length = number == last ? null : string.Create(CultureInfo.InvariantCulture, $"{number + 1} 0 R");
+            builder.Stream(number, string.Empty, ChainContent, length);
+        }
+
+        // Shift the cross-reference offsets of the streams
+        var overrides = Enumerable.Range(first, count).ToDictionary(number => number, number => builder.ObjectOffsets[number] + offsetError);
+        return builder.ClassicXref("/Root 1 0 R", new PdfTestXrefOptions { OffsetOverrides = overrides }).Build();
+    }
+
+    /// <summary>
+    ///     Builds a file with a chain of uncompressed object streams, each counting its objects (<c>/N</c>) with
+    ///     an object of the next stream, so loading one object needs every later stream.
+    /// </summary>
+    /// <remarks>
+    ///     Objects 3 to 3 + <paramref name="count"/> - 1 are the integer 1, each the <c>/N</c> of the stream
+    ///     before it. Without <paramref name="throughExtends"/>, object 3 + k lives in stream k as its entry says,
+    ///     and the last stream has a direct <c>/N</c>. With it, the entry of object 3 + k names stream k, but the
+    ///     object lives in stream k + 1, which stream k extends; the chain then has one more stream, and the
+    ///     <c>/N</c> of the second-to-last stream is a direct object.
+    /// </remarks>
+    /// <param name="count">The number of objects in the chain.</param>
+    /// <param name="throughExtends">Whether each object is found only by following <c>/Extends</c>.</param>
+    /// <returns>The file bytes.</returns>
+    private static byte[] BuildCountChain(int count, bool throughExtends)
+    {
+        // Number the objects 3.., the object streams after them, and a spare number for the first stream
+        const int firstObject = 3;
+        var streams = throughExtends ? count + 1 : count;
+        var firstStream = firstObject + count + 1;
+        var spare = firstStream + streams;
+        var builder = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, Pages);
+
+        // Write the streams; stream k holds object k, or object k - 1 through /Extends (the spare number in
+        // the first stream); its /N is the next object, or direct at the end of the chain
+        for (var k = 0; k < streams; k++)
+        {
+            var held = firstObject + k;
+            if (throughExtends)
+            {
+                held = k == 0 ? spare : firstObject + k - 1;
+            }
+
+            var next = firstObject + k + 1;
+            var hasNext = throughExtends ? k < count : k < count - 1;
+            var countEntry = hasNext ? string.Create(CultureInfo.InvariantCulture, $"{next} 0 R") : "1";
+            var extends = throughExtends && k < streams - 1
+                ? string.Create(CultureInfo.InvariantCulture, $" /Extends {firstStream + k + 1} 0 R")
+                : string.Empty;
+            var header = string.Create(CultureInfo.InvariantCulture, $"{held} 0 ");
+            builder.Stream(
+                firstStream + k,
+                string.Create(CultureInfo.InvariantCulture, $"/Type /ObjStm /N {countEntry} /First {header.Length}{extends}"),
+                Encoding.ASCII.GetBytes(header + "1"));
+        }
+
+        // Through /Extends, the last object of the chain is a direct object
+        if (throughExtends)
+        {
+            builder.Object(firstObject + count, "1");
+        }
+
+        // List the objects as compressed in stream k at index 0, and every direct object
+        var rows = new List<(int Number, int Type, long Field2, int Field3)> { InUse(builder, 1), InUse(builder, 2) };
+        rows.AddRange(Enumerable.Range(0, count).Select(k => (firstObject + k, 2, (long)(firstStream + k), 0)));
+        if (throughExtends)
+        {
+            rows.Add(InUse(builder, firstObject + count));
+        }
+
+        rows.AddRange(Enumerable.Range(0, streams).Select(k => InUse(builder, firstStream + k)));
+        return FinishWithStreamXref(builder, spare + 1, "/Root 1 0 R", [.. rows]);
+    }
+
+    /// <summary>
+    ///     Opens a file and loads a range of objects in order, recording which loaded.
+    /// </summary>
+    /// <param name="data">The file bytes.</param>
+    /// <param name="first">The first object number.</param>
+    /// <param name="count">The number of objects.</param>
+    /// <returns>For each object, whether it loaded (<see langword="false"/> when it threw a PDF exception).</returns>
+    private static List<bool> LoadEach(byte[] data, int first, int count)
+    {
+        var store = ObjectStore.Open(data, null);
+        var results = new List<bool>();
+        for (var number = first; number < first + count; number++)
+        {
+            try
+            {
+                store.GetObject(new PdfObjectId(number, 0));
+                results.Add(true);
+            }
+            catch (PdfException)
+            {
+                results.Add(false);
+            }
+        }
+
+        return results;
+    }
 
     /// <summary>
     ///     Ends a file with an uncompressed cross-reference stream holding exactly the given rows.

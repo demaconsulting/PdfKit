@@ -27,8 +27,9 @@ namespace DemaConsulting.PdfKit;
 ///         password, and <see cref="PdfUnsupportedFeatureException"/> for unsupported encryption. A problem found
 ///         later, while loading an object on demand, is thrown by the member that needed the object, as one of
 ///         the same exception types. Damage is tolerated where the intent is clear (see the design documentation
-///         for the full list), and resource limits keep hostile files from hanging the reader or exhausting
-///         memory or the stack.
+///         for the full list), and resource limits keep hostile files from hanging the reader, from overflowing the
+///         stack of a thread of any size (nesting the stack has no more room for is refused), and from holding more
+///         memory than the documented limits allow.
 ///     </para>
 ///     <para>
 ///         <strong>Ownership and disposal.</strong> The document keeps the file data in memory and holds no file

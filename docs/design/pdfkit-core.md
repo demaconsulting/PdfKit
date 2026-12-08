@@ -82,8 +82,9 @@ described in *OTS Integration Design* (`docs/design/ots.md`).
 
 N/A - PdfKitCore is a general-purpose library with no safety-critical behavior requiring segregation for risk control
 (IEC 62304 §5.3.3). Its security-relevant behavior is defensive reading of untrusted input: resource limits (nesting
-depth 64, page tree depth 64, object load depth 32, decoded output 512 MiB per filter, joined page content 512 MiB,
-cached object streams 512 MiB, 8,388,608 entries per cross-reference section), visited sets for every chain, a loading
+depth 64, page tree depth 64, object load depth 32, a stack check at every level of every recursive walk, decoded
+output 512 MiB per filter, joined page content 512 MiB, cached object streams 512 MiB, parsed values 16 Mi units per
+document, 8,388,608 entries per cross-reference section), visited sets for every chain, a loading
 guard against self-referencing objects, and the rule that only documented
 exception types escape. These are design measures within the library, not segregated items.
 

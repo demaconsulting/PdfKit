@@ -196,6 +196,25 @@ public class ObjectStreamReaderTests
     }
 
     /// <summary>
+    ///     Proves that a stream declaring more header entries than the value budget has room for is refused, and
+    ///     that the objects read from a stream are charged to the budget.
+    /// </summary>
+    [Fact]
+    public void ObjectStreamReader_ValueBudget_HeaderOrObjectBeyondBudget_ThrowsPdfFormatException()
+    {
+        // Arrange: a stream of three objects (six header values) and a stream holding a 10-value array
+        var three = CreateStream("5 0 6 2 7 4 ", "50 60 70");
+        var array = CreateStream("5 0 ", "[1 2 3 4 5 6 7 8 9]");
+        var reader = new ObjectStreamReader(new PdfObjectId(8, 0), array, budget: new ObjectParser.ValueBudget(9));
+
+        // Act / Assert: a budget of 5 refuses the header, 6 accepts it, and the 10-value array exceeds 9
+        Assert.Throws<PdfFormatException>(
+            () => new ObjectStreamReader(new PdfObjectId(4, 0), three, budget: new ObjectParser.ValueBudget(5)));
+        Assert.Equal(3, new ObjectStreamReader(new PdfObjectId(4, 0), three, budget: new ObjectParser.ValueBudget(6)).Count);
+        Assert.Throws<PdfFormatException>(() => reader.ReadObject(0));
+    }
+
+    /// <summary>
     ///     Creates an object stream from header and body text.
     /// </summary>
     /// <param name="header">The header pairs, with a trailing space.</param>

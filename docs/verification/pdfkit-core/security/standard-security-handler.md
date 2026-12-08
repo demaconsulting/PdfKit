@@ -23,7 +23,8 @@ N/A - standard test environment.
 - `/StrF`, `/StmF`, `/EFF`, `/Identity`, per-stream `/Crypt` filters, and `/EncryptMetadata false` select the right
   cipher; an undefined filter is `PdfFormatException`.
 - The encryption dictionary, cross-reference streams, and signature `/Contents` stay in the clear.
-- Damaged AES data decrypts as far as it goes; nesting beyond the limit is `PdfFormatException`.
+- Damaged AES data decrypts as far as it goes; nesting beyond the limit, or beyond what a nearly exhausted stack
+  allows, is `PdfFormatException`.
 - Trailers without `/Encrypt` give no handler; indirect dictionaries are followed and identified; a missing `/ID` is
   tolerated.
 - Unsupported handlers, versions, revisions, and methods throw `PdfUnsupportedFeatureException`; malformed
@@ -93,6 +94,10 @@ blocks. This scenario is tested by `StandardSecurityHandler_DecryptString_Damage
 
 **StandardSecurityHandler_DecryptObject_NestingBeyondLimit_ThrowsPdfFormatException** (boundary): 129 nested arrays are
 refused. This scenario is tested by `StandardSecurityHandler_DecryptObject_NestingBeyondLimit_ThrowsPdfFormatException`.
+
+**StandardSecurityHandler_DecryptObject_StackNearlyExhausted_ThrowsPdfFormatException** (boundary): a string inside
+two arrays decrypted with the stack nearly exhausted is refused with a `PdfFormatException` marked as a refusal. This
+scenario is tested by `StandardSecurityHandler_DecryptObject_StackNearlyExhausted_ThrowsPdfFormatException`.
 
 **StandardSecurityHandler_FromTrailer_EncryptEntries_CreatesHandlerWhenEncrypted**: a trailer with an indirect
 `/Encrypt` gives a handler that knows the dictionary's identifier; a trailer without one gives none. This scenario is

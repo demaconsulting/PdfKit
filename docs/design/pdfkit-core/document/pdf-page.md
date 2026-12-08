@@ -36,6 +36,11 @@ which no filter limits, is checked against the room as well. As soon as the room
 therefore holds at most the limit in decoded parts, plus the joined array of the same size, instead of one copy per
 reference. Returns a new array; empty for a blank page.
 
+Peak memory while reading content is about two to three times the limit: the parts kept (up to the limit), the joined
+array (up to the limit), and the growing output buffer of the filter decoding the current part, which may be
+reallocated as it grows. A hostile page that names a 64 MiB decompression bomb 40 times peaked at about 1.3 to 1.6 GB
+of working set before it was refused; the decoded data the page keeps never exceeds the limit.
+
 **PdfRectangle(left, bottom, right, top)**: orders each pair of coordinates; throws `ArgumentOutOfRangeException` for
 a coordinate that is not finite.
 

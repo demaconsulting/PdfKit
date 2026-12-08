@@ -72,12 +72,15 @@ sections:
               - id: PdfKitCore-PageTree-Limits
                 title: >-
                   The PageTree unit shall walk trees nested up to 64 levels below the root and report deeper trees,
-                  and a catalog without a page tree root, as malformed input.
+                  trees deeper than the stack space left on the calling thread allows, and a catalog without a page
+                  tree root, as malformed input.
                 justification: |
                   A hostile chain of distinct nodes would otherwise exhaust the stack; real trees are a few levels
-                  deep. A document without a page tree root has no pages to read.
+                  deep. Checking the remaining stack space as well keeps the walk safe on threads with small stacks.
+                  A document without a page tree root has no pages to read.
                 tests:
                   - PageTree_Build_DepthAtLimit_ListsPage
                   - PageTree_Build_DepthBeyondLimit_ThrowsPdfFormatException
+                  - PageTree_Build_StackNearlyExhausted_ThrowsPdfFormatException
                   - PageTree_Build_MissingRoot_ThrowsPdfFormatException
                   - PageTree_Build_NullArgument_ThrowsArgumentNullException

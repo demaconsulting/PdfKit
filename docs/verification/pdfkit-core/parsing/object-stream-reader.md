@@ -19,6 +19,7 @@ N/A - standard test environment.
 - A mismatched index is resolved by number; an absent object is reported.
 - `/Extends` chains are searched, and cyclic or exhausted chains are reported.
 - Invalid streams, entries, and decoded data beyond the limit are reported as `PdfFormatException`.
+- Headers and objects beyond a value budget are reported as `PdfFormatException`.
 
 #### Test Scenarios
 
@@ -54,3 +55,8 @@ malformed object are reported while a valid entry still reads. This scenario is 
 **ObjectStreamReader_Constructor_DecodedBeyondLimit_ThrowsPdfFormatException** (boundary): about 10,000 decoded bytes
 are refused under a 1,000-byte limit. This scenario is tested by
 `ObjectStreamReader_Constructor_DecodedBeyondLimit_ThrowsPdfFormatException`.
+
+**ObjectStreamReader_ValueBudget_HeaderOrObjectBeyondBudget_ThrowsPdfFormatException** (boundary): a stream of three
+objects (six header units) is refused with a 5-unit budget and opened with a 6-unit budget, and a 10-value array is
+refused when read with a 9-unit budget. This scenario is tested by
+`ObjectStreamReader_ValueBudget_HeaderOrObjectBeyondBudget_ThrowsPdfFormatException`.

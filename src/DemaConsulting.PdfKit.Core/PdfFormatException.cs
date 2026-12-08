@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
@@ -81,4 +83,43 @@ public class PdfFormatException : PdfException
     ///     defect is not tied to a single position.
     /// </summary>
     public long? Offset { get; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the exception reports a refusal rather than damage in the file.
+    /// </summary>
+    /// <remarks>
+    ///     A refusal depends on how the input was reached, not only on its bytes: an object needed while it is
+    ///     itself being loaded, loads nested beyond the library's limit, or too little stack space left on the
+    ///     calling thread. The same input may read when it is reached another way, so the library never
+    ///     remembers a failure caused by a refusal as a permanent property of an object.
+    /// </remarks>
+    internal bool IsRefusal { get; private init; }
+
+    /// <summary>
+    ///     Creates an exception that reports a refusal (see <see cref="IsRefusal"/>).
+    /// </summary>
+    /// <param name="message">A description of the refusal.</param>
+    /// <returns>A new exception with <see cref="IsRefusal"/> set and no offset.</returns>
+    internal static PdfFormatException Refusal(string message) => new(message) { IsRefusal = true };
+
+    /// <summary>
+    ///     Refuses to go deeper into nested input when the calling thread is running out of stack space.
+    /// </summary>
+    /// <remarks>
+    ///     Every recursive walk of the library (nested objects, nested loads, the page tree, and decryption of
+    ///     nested containers) calls this at each level in addition to its own fixed depth limit. The fixed limits
+    ///     keep the work bounded; this check makes stack exhaustion, which terminates the process and cannot be
+    ///     caught in .NET, impossible on any thread whatever its stack size, because the runtime reports the stack
+    ///     as insufficient while a safe margin for the exception dispatch is still left.
+    /// </remarks>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown, as a refusal, when the remaining stack space is below the runtime's safe minimum.
+    /// </exception>
+    internal static void EnsureSufficientStack()
+    {
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        {
+            throw Refusal("The input is nested too deeply for the stack space left on the calling thread.");
+        }
+    }
 }

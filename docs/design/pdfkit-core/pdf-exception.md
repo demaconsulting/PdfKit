@@ -26,6 +26,11 @@ two-argument constructors accept the underlying cause.
 **PdfFormatException.Offset**: `long?` — the zero-based byte offset of the defect in the PDF data, or `null` when the
 defect has no single position (for example a reference cycle). Invariant: when present, it is not negative.
 
+**PdfFormatException.IsRefusal** (internal): `bool` — whether the exception reports a refusal rather than damage in
+the file: an object needed while it is itself being loaded, loads nested beyond the library's limit, or too little
+stack space left on the calling thread. A refusal depends on how the input was reached, so the object store never
+remembers a failure caused by one. Set only by `Refusal`.
+
 All instances are immutable once constructed and safe to share between threads.
 
 ### Key Methods
@@ -40,10 +45,21 @@ default message.
 - *Preconditions*: `offset` is not negative.
 - *Postconditions*: `Offset` equals `offset`.
 
+**PdfFormatException.Refusal(message)** (internal): creates a `PdfFormatException` with `IsRefusal` set and no
+offset.
+
+**PdfFormatException.EnsureSufficientStack()** (internal): the stack check every recursive walk of the library makes
+at each level, in addition to its fixed depth limit. When `RuntimeHelpers.TryEnsureSufficientExecutionStack` reports
+that the calling thread is running out of stack, it throws a refusal. The runtime reports this while a safety margin
+(128 KB on 64-bit platforms) is still free, which leaves room for the exception dispatch, so a walk that makes the
+check at each level cannot overflow the stack on any thread. A stack overflow would terminate the process and cannot
+be caught in .NET.
+
 ### Error Handling
 
 The offset constructors of `PdfFormatException` throw `ArgumentOutOfRangeException` for a negative offset, because a
-negative value cannot identify a position in a file. No other member throws.
+negative value cannot identify a position in a file. `EnsureSufficientStack` throws a `PdfFormatException` refusal
+when the stack runs low. No other member throws.
 
 The intended handling by consumers is:
 
@@ -54,12 +70,14 @@ The intended handling by consumers is:
 
 ### Dependencies
 
-N/A - the unit depends only on the .NET base class library (`System.Exception` and
-`ArgumentOutOfRangeException`).
+N/A - the unit depends only on the .NET base class library (`System.Exception`, `ArgumentOutOfRangeException`, and
+`RuntimeHelpers.TryEnsureSufficientExecutionStack`).
 
 ### Callers
 
 - **Consumers** catch these types around calls into the library.
 - **PdfObject** (Objects subsystem) throws `PdfFormatException` when it detects a reference cycle.
+- **ObjectParser**, **ObjectStore**, **PageTree**, and **StandardSecurityHandler** call `EnsureSufficientStack` at
+  each level of their recursive walks, and the ObjectStore creates and recognizes refusals.
 - Every other unit that detects a PDF-specific failure throws one of these types; PdfException is therefore a hub
   supplier and is omitted from the focused dependency views.

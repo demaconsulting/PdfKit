@@ -13,7 +13,7 @@ package PdfKitCore_ObjectStore {
     private import PdfKitCore_StandardSecurityHandler::*;
 
     part def ObjectStore {
-        doc /* Reads or rebuilds the cross-reference table, authenticates the password, and loads, decrypts, and caches indirect objects, with object streams, a per-object repair fallback, generation checks, a guard against objects needed while they load or nested more than 32 loads deep, remembered failures, and a budget for cached object streams. */
+        doc /* Reads or rebuilds the cross-reference table, authenticates the password, and loads, decrypts, and caches indirect objects, with object streams, a per-object repair fallback, generation checks, a guard against objects needed while they load, nested more than 32 loads deep, or beyond the remaining stack, remembered failures of damaged objects, a budget for cached object streams, and a document-wide budget for parsed values. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Document/ObjectStore.cs");

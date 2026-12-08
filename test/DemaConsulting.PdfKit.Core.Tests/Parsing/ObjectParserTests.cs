@@ -186,6 +186,54 @@ public class ObjectParserTests
     }
 
     /// <summary>
+    ///     Proves that nested containers are refused, as a refusal, when the calling thread's stack is nearly
+    ///     exhausted, even within the nesting limit.
+    /// </summary>
+    [Fact]
+    public void ObjectParser_ParseObject_StackNearlyExhausted_ThrowsPdfFormatException()
+    {
+        // Arrange: two nested arrays, well within the nesting limit
+        var parser = CreateParser("[[1]]");
+
+        // Act: parse with the stack nearly exhausted
+        var failure = StackTestRunner.RunWithStackExhausted(() => parser.ParseObject());
+
+        // Assert: refused as malformed input, marked as a refusal
+        Assert.True(Assert.IsType<PdfFormatException>(failure).IsRefusal);
+    }
+
+    /// <summary>
+    ///     Proves that every parsed value is charged to the value budget by its approximate memory (names, keys,
+    ///     and strings cost more than numbers), that parsers sharing a budget are limited together, and that a
+    ///     parse beyond the budget is reported as malformed input.
+    /// </summary>
+    [Fact]
+    public void ObjectParser_ParseObject_ValuesBeyondBudget_ThrowsPdfFormatException()
+    {
+        // Arrange: a budget of 19 units shared by two parsers, and an 11-value array for a private budget
+        var budget = new ObjectParser.ValueBudget(19);
+        var dictionary = new ObjectParser(new Lexer(Encoding.ASCII.GetBytes("<< /A 1 /B [/Name (text)] >>")), budget: budget);
+        var array = new ObjectParser(new Lexer(Encoding.ASCII.GetBytes("[4 5 6]")), budget: budget);
+        var limited = new ObjectParser(
+            new Lexer(Encoding.ASCII.GetBytes("[1 2 3 4 5 6 7 8 9 10]")),
+            budget: new ObjectParser.ValueBudget(10));
+
+        // Act: parse the dictionary (1 for itself, 4 per key, 1 for the integer, 1 for the array, 3 for the name,
+        // 2 for the string: 16 units), then the 4-unit array
+        dictionary.ParseObject();
+        var used = budget.Used;
+        var shared = Assert.Throws<PdfFormatException>(() => array.ParseObject());
+        var own = Assert.Throws<PdfFormatException>(() => limited.ParseObject());
+
+        // Assert: 16 units charged; the second parse and the 11-value array exceed their budgets
+        Assert.Equal(16L, used);
+        Assert.NotNull(shared.Offset);
+        Assert.NotNull(own.Offset);
+        Assert.Equal(ObjectParser.MaxParsedValues, new ObjectParser.ValueBudget(ObjectParser.MaxParsedValues).Remaining);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ObjectParser.ValueBudget(-1));
+    }
+
+    /// <summary>
     ///     Proves that invalid syntax is reported as malformed input.
     /// </summary>
     /// <param name="text">The invalid text.</param>

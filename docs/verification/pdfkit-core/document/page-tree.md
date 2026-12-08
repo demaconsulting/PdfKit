@@ -19,6 +19,7 @@ N/A - standard test environment.
 - Rotations are normalized, and invalid rotations read as 0.
 - Invalid attributes and kids are ignored; cycles and repeated kids end the walk without repeating pages.
 - A tree at the depth limit is walked; a deeper tree, a missing root, and null arguments are refused.
+- A tree within the limit is refused when the stack is nearly exhausted.
 
 #### Test Scenarios
 
@@ -59,6 +60,10 @@ tested by `PageTree_Build_DepthAtLimit_ListsPage`.
 
 **PageTree_Build_DepthBeyondLimit_ThrowsPdfFormatException** (error path): a page 65 levels below the root is
 refused. This scenario is tested by `PageTree_Build_DepthBeyondLimit_ThrowsPdfFormatException`.
+
+**PageTree_Build_StackNearlyExhausted_ThrowsPdfFormatException** (boundary): a two-level tree walked with the stack
+nearly exhausted is refused with a `PdfFormatException` marked as a refusal. This scenario is tested by
+`PageTree_Build_StackNearlyExhausted_ThrowsPdfFormatException`.
 
 **PageTree_Build_MissingRoot_ThrowsPdfFormatException** (error path): a catalog without `/Pages` and one whose
 `/Pages` is a number are refused. This scenario is tested by `PageTree_Build_MissingRoot_ThrowsPdfFormatException`.

@@ -141,10 +141,12 @@ sections:
             children:
               - PdfKitCore-Lexer-InvalidTokens
               - PdfKitCore-ObjectParser-NestingLimit
+              - PdfKitCore-ObjectParser-ValueBudget
               - PdfKitCore-ObjectParser-InvalidSyntax
               - PdfKitCore-CrossReferenceReader-MalformedData
               - PdfKitCore-ObjectStreamReader-MalformedData
               - PdfKitCore-ObjectStreamReader-OutputLimit
+              - PdfKitCore-ObjectStreamReader-ValueBudget
               - PdfKitCore-CrossReferenceRepair-Robustness
               - PdfKitCore-CrossReferenceRepair-ObjectStreamMemory
             tests:

@@ -67,27 +67,40 @@ sections:
 
               - id: PdfKitCore-ObjectStore-LoadDepth
                 title: >-
-                  The ObjectStore unit shall refuse to nest more than 32 object loads, reporting the refused load as
-                  malformed input, so that a stream whose length can only be reached beyond the limit is read by
-                  searching for the end of the stream.
+                  The ObjectStore unit shall refuse to nest more than 32 object loads, and refuse any load when the
+                  stack space left on the calling thread runs low, reporting the refused load as malformed input, so
+                  that a stream whose length can only be reached beyond the limit is read by searching for the end of
+                  the stream and a hostile chain of objects never overflows the stack of a thread of any size.
                 justification: |
                   A hostile file can chain thousands of distinct objects, each needed to load the previous one, for
-                  example streams whose /Length refers to the next stream; following such a chain recursively
-                  overflows the stack, which terminates the process and cannot be caught in .NET. Well-formed files
-                  nest a few loads at most.
+                  example streams whose /Length refers to the next stream or object streams whose /N refers to an
+                  object in the next object stream; following such a chain recursively overflows the stack, which
+                  terminates the process and cannot be caught in .NET. The stack used by each nested load depends on
+                  the path and on the thread's stack size, which callers choose (worker threads, host-created
+                  threads, and 512 KB secondary threads on some platforms), so a fixed depth alone cannot guarantee
+                  safety. Well-formed files nest a few loads at most.
                 tests:
                   - ObjectStore_GetObject_IndirectLengthChainBeyondLimit_FallsBackWithoutStackOverflow
+                  - ObjectStore_GetObject_LengthChainWithWrongOffsetsOnSmallStack_ReadsEveryStream
+                  - ObjectStore_GetObject_CountChainOnSmallStack_ReportsOnlyPdfExceptions
+                  - ObjectStore_GetObject_ExtendsAndCountChainOnSmallStack_ReportsOnlyPdfExceptions
+                  - ObjectStore_GetObject_StackNearlyExhausted_RefusesWithoutRemembering
 
               - id: PdfKitCore-ObjectStore-FailedLoads
                 title: >-
-                  The ObjectStore unit shall remember an object or object stream that failed to load and report a
-                  later request for it at once, with the first error as the cause.
+                  The ObjectStore unit shall remember an object or object stream that failed to load because it is
+                  damaged and report a later request for it at once, with the first error as the cause, but shall
+                  not remember a load that failed only because a nested load was refused.
                 justification: |
                   Parsing a damaged object or decoding a damaged object stream again for every request, for example
                   for every object stored in a damaged object stream, would multiply the work a hostile file can
-                  cause without ever succeeding.
+                  cause without ever succeeding. A refusal (a cycle, the load depth, or the stack space) depends on
+                  how the object was reached, not on the object, so remembering it would make the result depend on
+                  the order of requests.
                 tests:
                   - ObjectStore_GetObject_FailedLoads_FailAgainWithFirstError
+                  - ObjectStore_GetObject_ObjectInsideRefusedChain_LoadsWhenRequestedLessDeeply
+                  - ObjectStore_GetObject_StackNearlyExhausted_RefusesWithoutRemembering
 
               - id: PdfKitCore-ObjectStore-ObjectStreamCache
                 title: >-
@@ -100,6 +113,21 @@ sections:
                   object streams far smaller than the budget, so their objects are decoded once.
                 tests:
                   - ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_LoadsWithoutCaching
+
+              - id: PdfKitCore-ObjectStore-ParsedValueLimit
+                title: >-
+                  The ObjectStore unit shall limit the values parsed for one document to 16 Mi units of about 32
+                  bytes each, counting the objects it keeps and the header entries of the object streams it caches,
+                  and shall report an object whose parsing would exceed the limit as malformed input while returning
+                  that object's units to the limit.
+                justification: |
+                  A small compressed object stream can expand into hundreds of megabytes of values, each of which
+                  becomes an object of tens to hundreds of bytes, and loaded objects stay cached for the life of the
+                  document; without a limit a file of a few hundred kilobytes could exhaust memory or let an
+                  out-of-memory exception escape. The limit keeps parsed objects to roughly 512 to 768 MiB,
+                  comparable to the 512 MiB limits on decoded data, while well-formed documents hold far less.
+                tests:
+                  - ObjectStore_GetObject_ParsedValuesBeyondBudget_ThrowsPdfFormatException
 
               - id: PdfKitCore-ObjectStore-TableRepair
                 title: >-

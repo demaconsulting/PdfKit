@@ -99,9 +99,12 @@ by a visited set:
 
 - The `/Prev` chain stops at a repeated offset.
 - An `/Extends` chain throws at a repeated stream.
-- Nesting is limited to 64 levels.
+- Nesting is limited to 64 levels, and to what the stack space left on the calling thread allows.
 - A section may declare at most 8,388,608 entries.
 - Decoded cross-reference and object stream data is capped by the filter pipeline's output limit.
+- Parsed values, and the header entries of object streams, are charged to a value budget (16 Mi units of about 32
+  bytes by default, shared by all parsers of one document), so a small compressed object stream cannot expand into
+  gigabytes of objects.
 - The repair scan moves strictly forward.
 
 Common writer mistakes are read the way mainstream readers read them; everything else is reported as

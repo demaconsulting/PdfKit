@@ -69,3 +69,16 @@ sections:
             tests:
               - PdfException_PasswordAndUnsupported_MessageAndInner_PreservesBoth
               - PdfException_DerivedTypes_CaughtAsBase_AllAreCaught
+
+          - id: PdfKitCore-PdfException-Refusal
+            title: >-
+              The PdfException unit shall report that the stack space left on the calling thread is too small to go
+              deeper into nested input as a malformed-input exception that is marked as a refusal, and shall let the
+              library mark its other refusals the same way, distinct from damage in the file.
+            justification: |
+              A stack overflow terminates the process and cannot be caught in .NET, so every recursive walk of the
+              library must stop while stack space remains, on threads of any size. Such a stop, like a cycle or a
+              nesting limit reached through other objects, depends on how the input was reached rather than on the
+              input itself; marking it lets the library avoid remembering it as a permanent property of an object.
+            tests:
+              - PdfException_FormatException_StackCheckAndRefusal_MarksRefusals

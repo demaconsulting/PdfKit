@@ -351,7 +351,8 @@ internal sealed class StandardSecurityHandler
     ///     Thrown when a stream's crypt filter entries are indirect references and no resolver was given.
     /// </exception>
     /// <exception cref="PdfFormatException">
-    ///     Thrown when the nesting exceeds <see cref="MaxNestingDepth"/> or a stream names a crypt filter that
+    ///     Thrown when the nesting exceeds <see cref="MaxNestingDepth"/> or the stack space left on the calling
+    ///     thread, or a stream names a crypt filter that
     ///     the encryption dictionary does not define.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">
@@ -415,7 +416,10 @@ internal sealed class StandardSecurityHandler
     /// <param name="value">The value.</param>
     /// <param name="depth">The current nesting depth.</param>
     /// <returns>The decrypted value.</returns>
-    /// <exception cref="PdfFormatException">Thrown when the nesting is too deep.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the nesting is too deep for the limit or (as a refusal) for the stack space left on the
+    ///     calling thread.
+    /// </exception>
     private PdfObject DecryptValue(PdfObjectId id, PdfObject value, int depth)
     {
         // Bound the walk: parsed objects are never this deep, so deeper structures are cyclic or hostile
@@ -423,6 +427,8 @@ internal sealed class StandardSecurityHandler
         {
             throw new PdfFormatException("The object is nested too deeply to decrypt.");
         }
+
+        PdfFormatException.EnsureSufficientStack();
 
         switch (value)
         {

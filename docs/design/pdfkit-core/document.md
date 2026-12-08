@@ -101,9 +101,11 @@ inheritable attributes down. Pages are created with the document as their resolv
 through the cache and refused after disposal. The information is read on first access from the trailer's `/Info`.
 
 Robustness limits: the page tree is walked to a depth of 64 below the root and each node is visited once; reference
-chains, `/Prev` chains, and `/Extends` chains are followed with visited sets; object loads nest at most 32 deep, and
-failed loads are remembered; the joined content of a page and the cached object streams are each limited to 512 MiB;
-nesting and decoded sizes are limited by the Parsing and Filters subsystems. Damage is tolerated where the intent is
+chains, `/Prev` chains, and `/Extends` chains are followed with visited sets; object loads nest at most 32 deep, every
+recursive walk refuses to go deeper when the stack space left on the calling thread runs low, and loads that failed
+because of damage are remembered; the joined content of a page and the cached object streams are each limited to
+512 MiB, and the parsed objects of a document to 16 Mi units of about 32 bytes; nesting and decoded sizes are limited
+by the Parsing and Filters subsystems. Damage is tolerated where the intent is
 clear: junk before the header, broken or missing cross-reference data, wrong offsets, wrong stream lengths, invalid page
 attributes, invalid kids, cycles in the page tree, a missing media box (US Letter), and invalid information entries
 (null).

@@ -203,8 +203,8 @@ sections:
             title: >-
               The Document subsystem shall read damaged page trees as far as they make sense, end cyclic structures
               and deep chains of objects instead of hanging or exhausting the stack, bound the memory that decoded
-              content and object streams can hold, and report other malformed input with the documented PDF
-              exceptions only.
+              content, object streams, and parsed objects can hold, and report other malformed input with the
+              documented PDF exceptions only.
             justification: |
               Hostile and damaged files must neither hang nor crash the application, and callers should only need to
               handle PdfKit's exception types.
@@ -215,6 +215,7 @@ sections:
               - PdfKitCore-ObjectStore-LoadDepth
               - PdfKitCore-ObjectStore-FailedLoads
               - PdfKitCore-ObjectStore-ObjectStreamCache
+              - PdfKitCore-ObjectStore-ParsedValueLimit
               - PdfKitCore-ObjectStore-ErrorMapping
               - PdfKitCore-PdfPage-ContentLimit
               - PdfKitCore-PdfDocument-InvalidHeader

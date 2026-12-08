@@ -10,7 +10,7 @@ package PdfKitCore_ObjectParser {
     private import PdfKitCore_Lexer::*;
 
     part def ObjectParser {
-        doc /* Builds object-model values from tokens, parses indirect objects, and delimits stream data by length or by the endstream keyword, within a nesting limit. */
+        doc /* Builds object-model values from tokens, parses indirect objects, and delimits stream data by length or by the endstream keyword, within a nesting limit, a stack check, and a value budget that can be shared by the parsers of one document. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

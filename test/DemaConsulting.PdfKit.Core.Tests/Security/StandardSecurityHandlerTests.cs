@@ -437,6 +437,25 @@ public class StandardSecurityHandlerTests
     }
 
     /// <summary>
+    ///     Proves that nested containers within the limit are refused, as a refusal, when the calling thread's
+    ///     stack is nearly exhausted, instead of overflowing it.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_DecryptObject_StackNearlyExhausted_ThrowsPdfFormatException()
+    {
+        // Arrange: a string inside two arrays
+        var encryptor = PdfTestEncryptor.CreateRc4(3, 128, "user", "owner");
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var value = new PdfArray([new PdfArray([new PdfString(PlainText)])]);
+
+        // Act: decrypt with the stack nearly exhausted
+        var failure = StackTestRunner.RunWithStackExhausted(() => handler.DecryptObject(new PdfObjectId(1, 0), value));
+
+        // Assert: refused as malformed input, marked as a refusal
+        Assert.True(Assert.IsType<PdfFormatException>(failure).IsRefusal);
+    }
+
+    /// <summary>
     ///     Proves that the handler is created from a trailer: absent <c>/Encrypt</c> means no handler, an
     ///     indirect dictionary is followed and its identifier kept, and the <c>/ID</c> supplies the key input.
     /// </summary>

@@ -21,7 +21,10 @@ N/A - standard test environment.
   or an invalid header is reported.
 - Stream data is delimited by direct and indirect lengths, and by `endstream` when the length is wrong or cannot be
   resolved.
-- Nesting is accepted to 64 levels and reported beyond, without exhausting the stack.
+- Nesting is accepted to 64 levels and reported beyond, without exhausting the stack, and refused when the stack is
+  nearly exhausted.
+- Parsed values are charged to the value budget by their approximate memory, shared budgets limit parsers together,
+  and a value beyond the budget is reported as `PdfFormatException`.
 - Invalid syntax is reported as `PdfFormatException`.
 
 #### Test Scenarios
@@ -54,6 +57,15 @@ by `ObjectParser_ParseObject_NestingAtLimit_Succeeds`.
 **ObjectParser_ParseObject_NestingBeyondLimit_ThrowsPdfFormatException** (boundary): 65 and 100,000 levels are
 reported with an offset (two cases). This scenario is tested by
 `ObjectParser_ParseObject_NestingBeyondLimit_ThrowsPdfFormatException`.
+
+**ObjectParser_ParseObject_StackNearlyExhausted_ThrowsPdfFormatException** (boundary): two nested arrays parsed with
+the stack nearly exhausted are refused with a `PdfFormatException` marked as a refusal. This scenario is tested by
+`ObjectParser_ParseObject_StackNearlyExhausted_ThrowsPdfFormatException`.
+
+**ObjectParser_ParseObject_ValuesBeyondBudget_ThrowsPdfFormatException** (boundary): a dictionary with names, a
+string, and an array charges 16 units to a shared 19-unit budget, so a second parser with the same budget is refused;
+an 11-value array is refused by a 10-unit budget; a negative limit is refused. This scenario is tested by
+`ObjectParser_ParseObject_ValuesBeyondBudget_ThrowsPdfFormatException`.
 
 **ObjectParser_ParseObject_InvalidSyntax_ThrowsPdfFormatException** (error path): unterminated containers, a numeric
 key, an unexpected keyword, a stray `]`, and empty input are reported (six cases). This scenario is tested by

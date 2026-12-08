@@ -2,7 +2,7 @@ package PdfKitCore_PdfException {
     private import SoftwareItemMetadata::*;
 
     part def PdfException {
-        doc /* Family of exception types that classify PDF-specific failures: malformed input, wrong password, and unsupported features. */
+        doc /* Family of exception types that classify PDF-specific failures: malformed input, wrong password, and unsupported features; also marks refusals and provides the stack check of the recursive walks. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

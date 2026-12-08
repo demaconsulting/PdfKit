@@ -371,6 +371,13 @@ loops or repeats a page is read once through, and invalid attributes fall back t
 Arguments are checked with the standard `ArgumentNullException` and `ArgumentException`, and file errors of the path
 overload are the usual `IOException` and `UnauthorizedAccessException`.
 
+Hostile files are reported as `PdfFormatException` rather than allowed to exhaust resources. The objects parsed for
+one document are limited to roughly 512 to 768 MiB, so a small compressed file cannot expand into gigabytes of
+objects. Deeply nested structures and long chains of objects are cut off at fixed limits, and are also refused when
+the stack of the calling thread runs low, so they never overflow the stack, whatever the thread's stack size. On a
+thread with a very small stack (128 KB or less on 64-bit platforms), even ordinary nesting is refused, so read
+documents on threads with at least 256 KB of stack.
+
 ## Disposal and Thread Safety
 
 `Dispose` releases the file data and the cached objects. Afterwards every member of the document, and the content

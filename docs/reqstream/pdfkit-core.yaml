@@ -356,6 +356,7 @@ sections:
           - PdfKitCore-PdfException-CommonBase
           - PdfKitCore-PdfException-Cause
           - PdfKitCore-PdfException-FormatOffset
+          - PdfKitCore-PdfException-Refusal
         tests:
           - PdfKitCore_MalformedInput_NotADocument_ThrowsPdfFormatException
           - PdfKitCore_MalformedInput_TruncatedFiles_ThrowOnlyPdfExceptions

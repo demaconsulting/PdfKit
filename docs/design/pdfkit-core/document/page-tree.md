@@ -28,7 +28,9 @@ found. The inherited attributes travel down the recursion in an immutable record
 
 **Visit(node, id, parent, depth)**:
 
-1. Return when the node was visited before; throw when the depth exceeds `MaxDepth`.
+1. Return when the node was visited before; throw when the depth exceeds `MaxDepth`, and refuse (with
+   `PdfFormatException.EnsureSufficientStack`) when the stack space left on the calling thread runs low, so the
+   recursion cannot overflow the stack of a thread of any size.
 2. Apply the node's own attributes over the parent's: a `/Resources` dictionary, a valid `/MediaBox` or `/CropBox`
    (an array of four numbers, read with `PdfRectangle.TryRead`), and a numeric `/Rotate`. Invalid values are ignored.
 3. Classify the node: `/Type /Pages`, or no `/Page` type and a `/Kids` array, is a node; anything else is a page.
@@ -42,7 +44,8 @@ found. The inherited attributes travel down the recursion in an immutable record
 
 #### Error Handling
 
-`PdfFormatException` is thrown when the catalog has no `/Pages` dictionary or the tree is deeper than `MaxDepth`, and
+`PdfFormatException` is thrown when the catalog has no `/Pages` dictionary or the tree is deeper than `MaxDepth` (or,
+as a refusal, than the stack allows), and
 propagates from the resolver when a node cannot be loaded. Everything else is tolerated: invalid attributes, kids that
 are not dictionaries, a `/Pages` node without `/Kids`, and nodes reached twice, which are skipped so that a cycle ends
 and no page appears twice. `/Count` is not used. `ArgumentNullException` is thrown for null arguments.

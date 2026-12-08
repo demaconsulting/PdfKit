@@ -283,6 +283,24 @@ public class PageTreeTests
     }
 
     /// <summary>
+    ///     Proves that a tree within the depth limit is refused, as a refusal, when the calling thread's stack is
+    ///     nearly exhausted, instead of overflowing it.
+    /// </summary>
+    [Fact]
+    public void PageTree_Build_StackNearlyExhausted_ThrowsPdfFormatException()
+    {
+        // Arrange: a chain of two levels, well within the limit
+        var resolver = new TestObjectResolver();
+        var catalog = Catalog(resolver, Chain(resolver, 2));
+
+        // Act: walk the tree with the stack nearly exhausted
+        var failure = StackTestRunner.RunWithStackExhausted(() => PageTree.Build(catalog, resolver));
+
+        // Assert: refused as malformed input, marked as a refusal
+        Assert.True(Assert.IsType<PdfFormatException>(failure).IsRefusal);
+    }
+
+    /// <summary>
     ///     Proves that a catalog without a page tree root is reported.
     /// </summary>
     [Fact]

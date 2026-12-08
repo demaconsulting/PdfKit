@@ -1,3 +1,5 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+
 namespace DemaConsulting.PdfKit.Core.Tests;
 
 /// <summary>
@@ -137,5 +139,29 @@ public class PdfExceptionTests
         Assert.Same(inner, unsupported.InnerException);
         Assert.IsNotType<PdfFormatException>(password, exactMatch: false);
         Assert.IsNotType<PdfFormatException>(unsupported, exactMatch: false);
+    }
+
+    /// <summary>
+    ///     Proves that a refusal is a malformed-input exception marked as a refusal, that ordinary malformed-input
+    ///     exceptions are not, and that the stack check refuses only when the stack is nearly exhausted.
+    /// </summary>
+    [Fact]
+    public void PdfException_FormatException_StackCheckAndRefusal_MarksRefusals()
+    {
+        // Arrange: a refusal and an ordinary malformed-input exception
+        var refusal = PdfFormatException.Refusal("refused");
+        var damage = new PdfFormatException("damaged", 12);
+
+        // Act: run the stack check normally and with the stack nearly exhausted
+        var normal = Record.Exception(PdfFormatException.EnsureSufficientStack);
+        var exhausted = StackTestRunner.RunWithStackExhausted(PdfFormatException.EnsureSufficientStack);
+
+        // Assert: only refusals are marked; the check passes normally and refuses near exhaustion
+        Assert.True(refusal.IsRefusal);
+        Assert.Equal("refused", refusal.Message);
+        Assert.Null(refusal.Offset);
+        Assert.False(damage.IsRefusal);
+        Assert.Null(normal);
+        Assert.True(Assert.IsType<PdfFormatException>(exhausted).IsRefusal);
     }
 }
