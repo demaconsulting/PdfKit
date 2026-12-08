@@ -23,21 +23,26 @@ public sealed partial class PdfDocument
     ///     <para>
     ///         Edits to the trailer alone are written only together with a changed object. The document in memory
     ///         is not changed by saving, and keeps describing the file it was opened from, so a second incremental
-    ///         save writes an update of the original file again; to chain updates, open the saved file. The
-    ///         stream is written from its current position, need not be seekable, and is left open.
+    ///         save writes an update of the original file again; to chain updates, open the saved file. A seekable
+    ///         stream must be at its start (position 0), so that the offsets the file records and the positions the
+    ///         result reports are both file offsets and stream positions; a non-seekable stream is written as it
+    ///         is, and the offsets count from the first byte written. The stream is left open.
     ///     </para>
     /// </remarks>
     /// <param name="output">The writable stream to write to; must not be null.</param>
     /// <param name="options">The save options; <see langword="null"/> for the defaults.</param>
     /// <returns>What was written: its length, the offsets of the written objects, and the tracked positions.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="output"/> is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when the stream is not writable or the options are invalid.</exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the stream is not writable, is seekable but not at position 0, or the options are invalid.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="InvalidOperationException">
     ///     Thrown when an incremental save is requested for a created document (it has no original file) or a
-    ///     repaired document (its offsets are not reliable; save it in full instead), or an object cannot be
-    ///     written (a cycle of direct values, nesting deeper than 64 levels, a name with a NUL byte, or a stream
-    ///     written as a direct value).
+    ///     repaired document (its offsets are not reliable; save it in full instead), an incremental update would
+    ///     need an object number or a <c>/Size</c> past <see cref="int.MaxValue"/> (save it in full instead), or
+    ///     an object cannot be written (a cycle of direct values, nesting deeper than 64 levels, a name with a NUL
+    ///     byte, or a stream written as a direct value).
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">
     ///     Thrown when the document is encrypted and either an incremental save is requested or a full save is
@@ -52,6 +57,12 @@ public sealed partial class PdfDocument
         if (!output.CanWrite)
         {
             throw new ArgumentException("The stream must be writable.", nameof(output));
+        }
+
+        // The recorded offsets count from the first byte written, so a seekable stream must start the file
+        if (output.CanSeek && output.Position != 0)
+        {
+            throw new ArgumentException("A seekable stream must be at position 0, where the file starts.", nameof(output));
         }
 
         // Check the options before choosing the writer, so invalid options never produce output
@@ -118,7 +129,10 @@ public sealed partial class PdfDocument
     /// <param name="output">The writable stream.</param>
     /// <param name="options">The validated options.</param>
     /// <returns>What was written.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the document was created or repaired.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when the document was created or repaired, or the update would need an object number or a
+    ///     <c>/Size</c> past <see cref="int.MaxValue"/>.
+    /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document is encrypted.</exception>
     private PdfSaveResult SaveIncremental(Stream output, PdfSaveOptions options)
     {

@@ -37,13 +37,16 @@ sections:
               - id: PdfKitCore-ChangeTracker-NumberAllocation
                 title: >-
                   The ChangeTracker unit shall allocate new object numbers consecutively from a given first free
-                  number and past any number it is given explicitly.
+                  number and past any number it is given explicitly, and shall refuse to allocate when no number below
+                  the largest integer is left.
                 justification: |
                   Numbers that continue after every number of the file, and of explicitly set objects, guarantee that
-                  an incremental update never redefines an object by accident.
+                  an incremental update never redefines an object by accident; a first free number past the largest
+                  integer must not wrap to a number below those in use.
                 tests:
                   - ChangeTracker_Add_NewObjects_AllocatesConsecutiveNumbers
                   - ChangeTracker_Set_ReplacedObject_HidesOtherGenerations
+                  - ChangeTracker_Constructor_NumberPastMaximum_AddThrowsInvalidOperationException
 
               - id: PdfKitCore-ChangeTracker-MarkUnmodified
                 title: >-

@@ -22,7 +22,8 @@ Source files: `src/DemaConsulting.PdfKit.Core/Writing/IncrementalWriter.cs` and
 - **OffsetBase**: `long` — the number of bytes the original's recorded offsets are counted after (the bytes before a
   `%PDF-` header when the original counts from the header); 0 for a normal file.
 - **Trailer**: `PdfDictionary` — the newest trailer as held in memory, including edits such as a new `/Info`.
-- **PreviousSize**: `int` — one more than the highest object number in use in the original.
+- **PreviousSize**: `long` — one more than the highest object number in use in the original; a `long` so that an
+  original using object number `int.MaxValue` is described without wrapping.
 - **Changes**: `IReadOnlyList<KeyValuePair<PdfObjectId, PdfObject>>` — the new and changed objects.
 - **Resolver**: `IPdfObjectResolver` — resolves every in-memory identity to its current value (new and replaced
   objects first, then the loaded file), so a changed stream's indirect `/Filter` or `/DecodeParms` can be followed.
@@ -35,9 +36,13 @@ The unit is a static class; a call keeps its state in local variables.
 
 - *Algorithm*:
   1. Validate the options and the input (`Validate`); refuse a trailer with `/Encrypt`. Nothing is written yet.
-  2. Write the original bytes. Without changes, stop: the result reports no new revision.
-  3. Start the digest; write a line feed when the original does not end with CR or LF.
-  4. Write the changes in ascending number order with their own identities (references are not remapped), each
+  2. When there are changes, compute the section numbers in `long` arithmetic: for a cross-reference stream, its
+     number is the larger of `PreviousSize` and one past the highest changed number, and `/Size` is one past it; for
+     a classic table `/Size` is the larger of the two. Refuse with `InvalidOperationException` when `/Size` would
+     exceed `int.MaxValue`, the largest `/Size` readers (including PdfKit's) accept; nothing is written yet.
+  3. Write the original bytes. Without changes, stop: the result reports no new revision.
+  4. Start the digest; write a line feed when the original does not end with CR or LF.
+  5. Write the changes in ascending number order with their own identities (references are not remapped), each
      entry recording the header offset minus `OffsetBase`. The serializer, given the input's resolver, writes every
      new and changed stream without crypt filters, such as those of a page imported from an encrypted document,
      including filters named through an indirect `/Filter` or `/DecodeParms` (written inline without the crypt
@@ -45,8 +50,6 @@ The unit is a static class; a call keeps its state in local variables.
      removed entry referred to stays in the original bytes, which are never changed; a new object in `Changes` is
      written even when only a removed entry referred to it, which happens only for objects a caller adds itself,
      because the importer never copies such objects, and it is not a stream filter.
-  5. Compute the section: for a cross-reference stream, its number is the larger of `PreviousSize` and one past the
-     highest changed number, and `/Size` is one past it; for a classic table `/Size` is the larger of the two.
   6. Build the trailer with `TrailerBuilder.BuildIncremental` from the in-memory trailer, the size, `/Prev` =
      `PreviousSectionOffset - OffsetBase`, and a digest that combines the SHA-256 of the appended bytes with the
      permanent identifier part (`CombineDigest`), so the new identifier depends on both.
@@ -66,6 +69,9 @@ not used by another change; returns the changes sorted by number.
   a stream that is not writable, inconsistent offsets, or an object changed twice — before any byte is written.
 - `PdfUnsupportedFeatureException` when the trailer has `/Encrypt`, before any byte is written: new objects would
   have to be encrypted, which is not supported.
+- `InvalidOperationException`, before any byte is written, when the cross-reference stream number or `/Size` would
+  exceed `int.MaxValue` (an original that uses object number `int.MaxValue`); the caller can save in full instead,
+  which renumbers the objects.
 - `InvalidOperationException` from the serializer for an object that cannot be written; `PdfFormatException` from
   the resolver when a changed stream's indirect filter entry cannot be followed; `IOException` from the stream. A
   failure after writing has started leaves a partial output, which the caller discards.

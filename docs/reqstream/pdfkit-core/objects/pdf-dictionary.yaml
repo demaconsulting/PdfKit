@@ -73,3 +73,16 @@ sections:
                 tests:
                   - PdfDictionary_ModificationFlag_EachMutator_SetsFlag
                   - PdfDictionary_ModificationFlag_ReadsAndNoOpChanges_LeaveFlagClear
+                  - PdfDictionary_Indexer_SameReference_LeavesFlagClear
+
+              - id: PdfKitCore-PdfDictionary-ChangeNotification
+                title: >-
+                  The PdfDictionary unit shall notify its owner just before each operation that changes the entries,
+                  and not for reads or operations that change nothing, and shall leave the entries and the
+                  modification state unchanged when the owner refuses the change.
+                justification: |
+                  A dictionary that does not belong to its document yet, such as a new document information
+                  dictionary, must be added to the document on its first change however the change is made, so that
+                  the change is saved; a refused change must not be half applied.
+                tests:
+                  - PdfDictionary_Changing_RealChanges_InvokedBeforeChange

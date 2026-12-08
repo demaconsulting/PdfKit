@@ -58,3 +58,8 @@ and the collection-interface add and remove, an array marked unmodified becomes 
 **PdfArray_ModificationFlag_ReadsAndNoOpChanges_LeaveFlagClear** (boundary): a new array with an element starts
 modified; after marking it unmodified, reads, removing an absent element, and clearing an empty array leave the flag
 clear. This scenario is tested by `PdfArray_ModificationFlag_ReadsAndNoOpChanges_LeaveFlagClear`.
+
+**PdfArray_Indexer_SameReference_LeavesFlagClear** (boundary): assigning the element an index already holds leaves the
+flag of an unmodified array clear, while an equal but different instance sets it and is stored; an index past the end is
+still refused with `ArgumentOutOfRangeException`. This scenario is tested by
+`PdfArray_Indexer_SameReference_LeavesFlagClear`.

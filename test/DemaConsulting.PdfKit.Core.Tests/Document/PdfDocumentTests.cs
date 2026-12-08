@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
@@ -429,6 +430,33 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that information obtained before the document was disposed refuses changes afterwards, even when
+    ///     the information dictionary already is an object of the document, and leaves the dictionary unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Info_SetAfterDispose_ThrowsObjectDisposedException()
+    {
+        // Arrange: a file whose trailer names an indirect information dictionary; read it, then dispose
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Object(3, "<< /Title (Old) >>")
+            .ClassicXref("/Root 1 0 R /Info 3 0 R")
+            .Build();
+        var document = PdfDocument.Open(data);
+        var info = document.Info;
+        document.Dispose();
+
+        // Act: attempt to change the title
+        var error = Record.Exception(() => info.Title = "New");
+
+        // Assert: refused, with the entry and the property unchanged
+        Assert.IsType<ObjectDisposedException>(error);
+        Assert.Equal("Old", info.Title);
+        Assert.Equal("Old", Assert.IsType<PdfString>(info.Dictionary[PdfName.Title]).ToText());
+    }
+
+    /// <summary>
     ///     Proves that a created document has version 1.7, a catalog naming an empty page tree, no information, no
     ///     revisions, and is neither encrypted nor repaired.
     /// </summary>
@@ -498,6 +526,30 @@ public class PdfDocumentTests
         Assert.Same(value, document.GetObject(reference.Id));
         var extra = Assert.IsType<PdfDictionary>(saved.Resolve(saved.Catalog["Extra"]));
         Assert.Equal(5, Assert.IsType<PdfInteger>(extra["Note"]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that a file using object number <see cref="int.MaxValue"/> leaves no number to add an object
+    ///     under, so the addition is refused instead of reusing a lower number, and that an incremental save of an
+    ///     edit to that object is refused before anything is written.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_AddObject_MaximumObjectNumberInFile_ThrowsInvalidOperationException()
+    {
+        // Arrange: a classic file holding object int.MaxValue, with an edit to that object
+        using var document = PdfDocument.Open(MaximumObjectNumberFile());
+        var highest = Assert.IsType<PdfDictionary>(document.GetObject(new PdfObjectId(int.MaxValue, 0)));
+        highest["Note"] = new PdfInteger(2);
+
+        // Act: attempt an addition and an incremental save
+        var addError = Record.Exception(() => document.AddObject(new PdfDictionary()));
+        using var output = new MemoryStream();
+        var saveError = Record.Exception(() => document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: both refused, and nothing was written
+        Assert.IsType<InvalidOperationException>(addError);
+        Assert.IsType<InvalidOperationException>(saveError);
+        Assert.Equal(0, output.Length);
     }
 
     /// <summary>
@@ -581,6 +633,30 @@ public class PdfDocumentTests
         Assert.Throws<ArgumentException>(() => document.Save(readOnly));
         Assert.Throws<ArgumentException>(() => document.Save(output, invalid));
         Assert.Equal(0, output.Length);
+    }
+
+    /// <summary>
+    ///     Proves that a seekable stream that is not at its start is refused for both save modes before anything is
+    ///     written, because the offsets the file records would not match the stream.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_StreamNotAtStart_ThrowsArgumentException()
+    {
+        // Arrange: an edited document and a stream already holding three bytes, positioned after them
+        using var document = PdfDocument.Open(SimpleFile());
+        document.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(90);
+        using var stream = new MemoryStream();
+        stream.Write([1, 2, 3]);
+
+        // Act: attempt a full and an incremental save
+        var fullError = Record.Exception(() => document.Save(stream));
+        var incrementalError = Record.Exception(() => document.Save(stream, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: both refused as invalid arguments, and the stream is unchanged
+        Assert.Equal("output", Assert.IsType<ArgumentException>(fullError).ParamName);
+        Assert.Equal("output", Assert.IsType<ArgumentException>(incrementalError).ParamName);
+        Assert.Equal(3, stream.Length);
+        Assert.Equal(3, stream.Position);
     }
 
     /// <summary>
@@ -768,6 +844,59 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that a custom entry set directly in the information dictionary of a document without one adds
+    ///     the dictionary to the document and the trailer, so that a save writes the entry.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Info_DictionaryOnlyChange_AddsInformationDictionary()
+    {
+        // Arrange: a created document, whose information was read
+        using var document = PdfDocument.Create();
+        var info = document.Info;
+        var trailerHadInfo = document.Trailer.ContainsKey(PdfName.Info);
+
+        // Act: set a custom entry directly in the dictionary, then save
+        info.Dictionary["Custom"] = PdfString.FromText("Value");
+        var trailerEntry = document.Trailer.Get(PdfName.Info);
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the change named the dictionary in the trailer at once, and the saved file has the entry
+        Assert.False(trailerHadInfo);
+        var reference = Assert.IsType<PdfReference>(trailerEntry);
+        Assert.Same(info.Dictionary, document.GetObject(reference.Id));
+        Assert.Equal("Value", saved.Info.Dictionary.Get<PdfString>("Custom")!.ToText());
+    }
+
+    /// <summary>
+    ///     Proves that a custom entry set directly in an information dictionary held in the trailer promotes it to
+    ///     an object, so that an incremental save writes a new revision with the entry and the existing ones.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Info_DirectDictionaryOnlyChange_PromotedAndSavedIncrementally()
+    {
+        // Arrange: a file whose trailer holds the information directly
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .ClassicXref("/Root 1 0 R /Info << /Title (Direct) >>")
+            .Build();
+        using var document = PdfDocument.Open(data);
+
+        // Act: set a custom entry directly in the dictionary, then save incrementally
+        document.Info.Dictionary["Custom"] = PdfString.FromText("Value");
+        using var stream = new MemoryStream();
+        var result = document.Save(stream, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var updated = PdfDocument.Open(stream.ToArray());
+
+        // Assert: a new revision whose information object has both entries
+        Assert.True(result.HasNewRevision);
+        Assert.Equal(2, updated.Revisions.Count);
+        Assert.IsType<PdfReference>(updated.Trailer[PdfName.Info]);
+        Assert.Equal("Direct", updated.Info.Title);
+        Assert.Equal("Value", updated.Info.Dictionary.Get<PdfString>("Custom")!.ToText());
+    }
+
+    /// <summary>
     ///     Proves that pages can be added, inserted, moved, and removed, that the returned pages accept content,
     ///     and that the saved document has the edited page list.
     /// </summary>
@@ -873,4 +1002,38 @@ public class PdfDocumentTests
             .Object(3, "<< /Type /Page /Parent 2 0 R >>")
             .ClassicXref("/Root 1 0 R")
             .Build();
+
+    /// <summary>
+    ///     Builds a classic file that holds object number <see cref="int.MaxValue"/> and declares the matching
+    ///     <c>/Size</c>.
+    /// </summary>
+    /// <remarks>
+    ///     Written by hand because the test file builder lists every number up to the highest in the first
+    ///     table, which is not practical at the largest integer.
+    /// </remarks>
+    /// <returns>The file bytes.</returns>
+    private static byte[] MaximumObjectNumberFile()
+    {
+        // The header and the three objects, recording where each starts
+        var text = new StringBuilder("%PDF-1.7\n");
+        var offsets = new List<int>();
+        foreach (var (number, body) in new[]
+                 {
+                     (1, "<< /Type /Catalog /Pages 2 0 R >>"),
+                     (2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+                     (int.MaxValue, "<< /Note 1 >>"),
+                 })
+        {
+            offsets.Add(text.Length);
+            text.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n{body}\nendobj\n");
+        }
+
+        // A table with two subsections: 0 to 2, and the largest number on its own
+        var xref = text.Length;
+        text.Append("xref\n0 3\n0000000000 65535 f \n");
+        text.Append(CultureInfo.InvariantCulture, $"{offsets[0]:D10} 00000 n \n{offsets[1]:D10} 00000 n \n");
+        text.Append(CultureInfo.InvariantCulture, $"{int.MaxValue} 1\n{offsets[2]:D10} 00000 n \n");
+        text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {int.MaxValue + 1L} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        return Encoding.ASCII.GetBytes(text.ToString());
+    }
 }

@@ -56,3 +56,4 @@ sections:
                 tests:
                   - PdfArray_ModificationFlag_EachMutator_SetsFlag
                   - PdfArray_ModificationFlag_ReadsAndNoOpChanges_LeaveFlagClear
+                  - PdfArray_Indexer_SameReference_LeavesFlagClear

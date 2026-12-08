@@ -30,7 +30,9 @@ namespace DemaConsulting.PdfKit.Writing;
 /// </param>
 /// <param name="PreviousSize">
 ///     One more than the highest object number in use in the original (normally its <c>/Size</c>); the update's
-///     <c>/Size</c> is never smaller.
+///     <c>/Size</c> is never smaller. A <see cref="long"/>, so that an original using object number
+///     <see cref="int.MaxValue"/> can be described without wrapping; an update whose <c>/Size</c> would then
+///     exceed <see cref="int.MaxValue"/> is refused.
 /// </param>
 /// <param name="Changes">The new and changed objects to write, by identity; each identity at most once.</param>
 /// <param name="Resolver">
@@ -44,6 +46,6 @@ internal sealed record IncrementalSaveInput(
     bool PreviousIsStream,
     long OffsetBase,
     PdfDictionary Trailer,
-    int PreviousSize,
+    long PreviousSize,
     IReadOnlyList<KeyValuePair<PdfObjectId, PdfObject>> Changes,
     IPdfObjectResolver Resolver);

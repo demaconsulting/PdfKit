@@ -19,9 +19,11 @@ Source file: `src/DemaConsulting.PdfKit.Core/Objects/PdfArray.cs`.
 **IsReadOnly**: `bool` — always `false`.
 
 **IsModified** (internal): `bool` — `true` when the elements changed since the array was created or last marked
-unmodified. Set by every member that changes the elements: `Add`, `Insert`, the indexer setter, `RemoveAt`, `Remove`
-(only when an element was removed), and `Clear` (only when the array was not empty); the explicit `ICollection<T>`
-members are the same public methods. It covers this array only, not the containers it holds.
+unmodified. Set by every member that changes the elements: `Add`, `Insert`, the indexer setter (only when the value
+is not the instance already held at the index), `RemoveAt`, `Remove` (only when an element was removed), and `Clear`
+(only when the array was not empty); the explicit `ICollection<T>` members are the same public methods. Sameness is
+reference identity: an equal but different instance is a change, because saves track values by instance. It covers
+this array only, not the containers it holds.
 
 The array implements `IList<PdfObject>` and `IReadOnlyList<PdfObject>`, so collection initializers and LINQ work.
 It is mutable and not synchronized: concurrent reads are safe, modification needs exclusive access.

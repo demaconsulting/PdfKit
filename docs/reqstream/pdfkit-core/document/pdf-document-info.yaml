@@ -74,11 +74,24 @@ sections:
               - id: PdfKitCore-PdfDocumentInfo-DeferredAttach
                 title: >-
                   The PdfDocumentInfo unit shall request that its dictionary be added to the document once, before its
-                  first change, when the dictionary is not yet an object of the document, and never when only read.
+                  first change, made through a property or directly to the dictionary, when the dictionary is not yet
+                  an object of the document, and never when only read or changed in a way that changes nothing.
                 justification: |
                   A document without information must gain a dictionary when information is set, and one held directly
                   in the trailer must become an object so that saves carry the change, while reading must leave the
-                  document unchanged.
+                  document unchanged. Custom entries are set directly in the dictionary and must not be silently
+                  dropped.
                 tests:
                   - PdfDocumentInfo_Setters_DetachedDictionary_AttachesOnFirstChange
                   - PdfDocumentInfo_Setters_ExistingDetachedDictionary_AttachesWithExistingEntries
+                  - PdfDocumentInfo_Dictionary_DirectChange_AttachesOnFirstChange
+
+              - id: PdfKitCore-PdfDocumentInfo-Disposal
+                title: >-
+                  The PdfDocumentInfo unit shall refuse every property set with ObjectDisposedException, leaving the
+                  dictionary unchanged, once its document is disposed.
+                justification: |
+                  Information obtained before disposal must not keep changing a document that can no longer be saved,
+                  whether or not its dictionary already is an object of the document.
+                tests:
+                  - PdfDocumentInfo_Setters_ClosedOwner_ThrowObjectDisposedException

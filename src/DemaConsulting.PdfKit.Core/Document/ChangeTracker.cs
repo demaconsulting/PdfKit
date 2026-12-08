@@ -41,15 +41,21 @@ internal sealed class ChangeTracker
     /// <summary>
     ///     Initializes a new instance of the <see cref="ChangeTracker"/> class.
     /// </summary>
+    /// <remarks>
+    ///     The number is taken as a <see cref="long"/> so that a document whose highest number is
+    ///     <see cref="int.MaxValue"/> can say so without wrapping. Numbers from <see cref="int.MaxValue"/> upward
+    ///     are stored as <see cref="int.MaxValue"/>, which is reserved: no number is then left, and
+    ///     <see cref="Add"/> throws <see cref="InvalidOperationException"/> rather than reuse a lower number.
+    /// </remarks>
     /// <param name="nextNumber">
     ///     The first object number to allocate: one more than the highest number the document already uses, and
     ///     at least 1.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="nextNumber"/> is less than 1.</exception>
-    public ChangeTracker(int nextNumber)
+    public ChangeTracker(long nextNumber)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(nextNumber, 1);
-        NextNumber = nextNumber;
+        ArgumentOutOfRangeException.ThrowIfLessThan(nextNumber, 1L);
+        NextNumber = (int)Math.Min(nextNumber, int.MaxValue);
     }
 
     /// <summary>
@@ -69,7 +75,10 @@ internal sealed class ChangeTracker
     /// <returns>A reference to the new object.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="value"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the owning document has been disposed.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when every object number is in use.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when no number below <see cref="int.MaxValue"/> is left (<see cref="NextNumber"/> is
+    ///     <see cref="int.MaxValue"/>).
+    /// </exception>
     public PdfReference Add(PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(value);

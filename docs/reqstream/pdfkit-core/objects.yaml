@@ -142,5 +142,6 @@ sections:
             children:
               - PdfKitCore-PdfArray-ModificationFlag
               - PdfKitCore-PdfDictionary-ModificationFlag
+              - PdfKitCore-PdfDictionary-ChangeNotification
             tests:
               - ObjectsSubsystem_ModificationTracking_NestedEdit_FlagsOnlyEditedContainer

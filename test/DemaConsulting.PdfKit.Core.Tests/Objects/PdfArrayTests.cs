@@ -259,4 +259,31 @@ public class PdfArrayTests
         Assert.False(array.IsModified);
         Assert.False(empty.IsModified);
     }
+
+    /// <summary>
+    ///     Proves that assigning the element an index already holds leaves the modification flag clear, while an
+    ///     equal but different instance still counts as a change and an invalid index is still refused.
+    /// </summary>
+    [Fact]
+    public void PdfArray_Indexer_SameReference_LeavesFlagClear()
+    {
+        // Arrange: two one-element arrays holding the same element, marked as the unchanged baseline
+        var element = new PdfName("Page");
+        var same = new PdfArray { element };
+        var replaced = new PdfArray { element };
+        same.MarkUnmodified();
+        replaced.MarkUnmodified();
+        var equal = new PdfName("Page");
+
+        // Act: assign the same instance to one, and an equal but different instance to the other
+        same[0] = element;
+        replaced[0] = equal;
+
+        // Assert: the same instance changed nothing; the different instance is a change and is stored
+        Assert.False(same.IsModified);
+        Assert.Equal(element, equal);
+        Assert.True(replaced.IsModified);
+        Assert.Same(equal, replaced[0]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => same[1] = element);
+    }
 }

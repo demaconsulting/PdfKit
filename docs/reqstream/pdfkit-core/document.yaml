@@ -49,6 +49,7 @@ sections:
             children:
               - PdfKitCore-PdfDocument-Disposal
               - PdfKitCore-PdfPage-Disposal
+              - PdfKitCore-PdfDocumentInfo-Disposal
             tests:
               - DocumentSubsystem_Disposal_DocumentAndPages_RefuseContentAccess
 

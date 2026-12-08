@@ -275,10 +275,12 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// </summary>
     /// <remarks>
     ///     Read on first access. A document without <c>/Info</c> has an empty dictionary and null values; the
-    ///     first property set adds the dictionary to the document as a new object and names it in the trailer. An
-    ///     information dictionary held directly in the trailer (not as a reference) is likewise added as a new
-    ///     object, with its entries, on the first property set, so that an incremental save writes the change; a
-    ///     full save always writes it as an object of its own.
+    ///     first change, made through a property or directly to <see cref="PdfDocumentInfo.Dictionary"/>, adds the
+    ///     dictionary to the document as a new object and names it in the trailer. An information dictionary held
+    ///     directly in the trailer (not as a reference) is likewise added as a new object, with its entries, on
+    ///     the first change, so that an incremental save writes the change; a full save always writes it as an
+    ///     object of its own. After the document is disposed, an instance obtained earlier refuses changes with
+    ///     <see cref="ObjectDisposedException"/>.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when the information dictionary cannot be loaded.</exception>
@@ -290,14 +292,15 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
             if (_info is null)
             {
                 // An existing dictionary held directly in the trailer is promoted to an object on its first change,
-                // so that an incremental save can carry the change; a missing one is added on its first change
+                // so that an incremental save can carry the change; a missing one is added on its first change.
+                // Every instance checks that the document is still open before a change
                 var entry = _trailer.Get(PdfName.Info);
                 var existing = Resolve(entry) as PdfDictionary;
                 _info = existing switch
                 {
-                    null => new PdfDocumentInfo(new PdfDictionary(), this, AttachInformation),
-                    _ when entry is PdfDictionary => new PdfDocumentInfo(existing, this, AttachInformation),
-                    _ => new PdfDocumentInfo(existing, this),
+                    null => new PdfDocumentInfo(new PdfDictionary(), this, AttachInformation, ThrowIfDisposed),
+                    _ when entry is PdfDictionary => new PdfDocumentInfo(existing, this, AttachInformation, ThrowIfDisposed),
+                    _ => new PdfDocumentInfo(existing, this, ensureOpen: ThrowIfDisposed),
                 };
             }
 
@@ -670,14 +673,20 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     Computes one more than the highest object number an opened file uses or declares: the larger of its
     ///     trailer's <c>/Size</c> and the highest number in its cross-reference table plus one, and at least 1.
     /// </summary>
+    /// <remarks>
+    ///     Computed as a <see cref="long"/> so that a file using object number <see cref="int.MaxValue"/> yields a
+    ///     value past it rather than wrapping to a negative number; the declared <c>/Size</c> is clamped to one
+    ///     past <see cref="int.MaxValue"/>. A value past <see cref="int.MaxValue"/> leaves no number to allocate,
+    ///     so additions and incremental updates that need one are refused.
+    /// </remarks>
     /// <param name="store">The object store.</param>
     /// <returns>The first object number that is free in every revision of the file.</returns>
-    private static int PreviousSize(ObjectStore store)
+    private static long PreviousSize(ObjectStore store)
     {
         var declared = store.Trailer.Get(PdfName.Size) is PdfInteger { Value: > 0 } size
-            ? (int)Math.Min(size.Value, int.MaxValue - 1)
-            : 0;
-        return Math.Max(Math.Max(declared, store.HighestObjectNumber + 1), 1);
+            ? Math.Min(size.Value, (long)int.MaxValue + 1)
+            : 0L;
+        return Math.Max(Math.Max(declared, store.HighestObjectNumber + 1L), 1L);
     }
 
     /// <summary>

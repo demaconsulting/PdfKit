@@ -257,6 +257,57 @@ public class PdfDocumentInfoTests
     }
 
     /// <summary>
+    ///     Proves that a change made directly to the dictionary attaches it exactly once, on the first real change,
+    ///     and that reads and changes that change nothing never attach it.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Dictionary_DirectChange_AttachesOnFirstChange()
+    {
+        // Arrange: a detached dictionary with an attach action that records its calls
+        var attached = new List<PdfDictionary>();
+        var info = new PdfDocumentInfo(new PdfDictionary(), new TestObjectResolver(), attached.Add);
+
+        // Act: read, make changes that change nothing, then set two custom entries directly
+        _ = info.Dictionary.Get("Custom");
+        _ = info.Dictionary.Remove("Custom");
+        info.Dictionary.Clear();
+        info.Title = null;
+        var callsBeforeChange = attached.Count;
+        info.Dictionary["Custom"] = Text("First");
+        info.Dictionary["Other"] = Text("Second");
+
+        // Assert: attached once, with the dictionary that holds both entries
+        Assert.Equal(0, callsBeforeChange);
+        Assert.Same(info.Dictionary, Assert.Single(attached));
+        Assert.Equal(2, info.Dictionary.Count);
+    }
+
+    /// <summary>
+    ///     Proves that the setters refuse with ObjectDisposedException once the owning document is closed, before
+    ///     any entry changes.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Setters_ClosedOwner_ThrowObjectDisposedException()
+    {
+        // Arrange: a dictionary with a title, owned by a document that reports itself closed
+        var dictionary = new PdfDictionary { [PdfName.Title] = Text("Old") };
+        var info = new PdfDocumentInfo(
+            dictionary,
+            new TestObjectResolver(),
+            ensureOpen: () => throw new ObjectDisposedException("PdfDocument"));
+
+        // Act / Assert: text, date, and removal setters all refuse
+        Assert.Throws<ObjectDisposedException>(() => info.Title = "New");
+        Assert.Throws<ObjectDisposedException>(() => info.Title = null);
+        Assert.Throws<ObjectDisposedException>(() => info.CreationDate = DateTimeOffset.UnixEpoch);
+
+        // Assert: the dictionary and the properties are unchanged
+        Assert.Equal("Old", Assert.IsType<PdfString>(Assert.Single(dictionary).Value).ToText());
+        Assert.Equal("Old", info.Title);
+        Assert.Null(info.CreationDate);
+    }
+
+    /// <summary>
     ///     Creates a literal string from text.
     /// </summary>
     /// <param name="text">The ASCII text.</param>

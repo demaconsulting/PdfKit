@@ -136,7 +136,8 @@ The page list is built on first access by `PageTree`, which walks the tree recur
 inheritable attributes down. Pages are created with the document as their resolver, so their content is loaded
 through the cache and refused after disposal. The information is read on first access from the trailer's `/Info`;
 when there is none, an empty dictionary is attached to the document (as a new object named by the trailer) only when
-a property is first set, so reading never changes the document. A dictionary held directly in the trailer is attached
+it is first changed, through a property or directly in `Info.Dictionary`, so reading never changes the document. A
+dictionary held directly in the trailer is attached
 the same way, with its entries, so that an incremental save, which writes objects and not trailer edits alone,
 carries the change; a full save writes a direct `/Info` as an object even when it is not edited.
 

@@ -77,6 +77,30 @@ public class ChangeTrackerTests
     }
 
     /// <summary>
+    ///     Proves that a first number at or past the largest integer, as for a file that uses object number
+    ///     <see cref="int.MaxValue"/>, leaves no number to allocate, so an addition is refused rather than given a
+    ///     number below the numbers in use.
+    /// </summary>
+    [Fact]
+    public void ChangeTracker_Constructor_NumberPastMaximum_AddThrowsInvalidOperationException()
+    {
+        // Arrange: trackers whose first free number is past the largest integer and is the largest integer
+        var past = new ChangeTracker(int.MaxValue + 1L);
+        var atMaximum = new ChangeTracker(int.MaxValue);
+
+        // Act: attempt an addition to each
+        var pastError = Record.Exception(() => past.Add(PdfNull.Instance));
+        var atMaximumError = Record.Exception(() => atMaximum.Add(PdfNull.Instance));
+
+        // Assert: both refused, nothing added, and the allocation stays at the reserved largest integer
+        Assert.IsType<InvalidOperationException>(pastError);
+        Assert.IsType<InvalidOperationException>(atMaximumError);
+        Assert.Equal(int.MaxValue, past.NextNumber);
+        Assert.Equal(0, past.Count);
+        Assert.Equal(0, atMaximum.Count);
+    }
+
+    /// <summary>
     ///     Proves that a closed tracker refuses additions with ObjectDisposedException.
     /// </summary>
     [Fact]

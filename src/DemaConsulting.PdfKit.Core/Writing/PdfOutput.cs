@@ -12,7 +12,10 @@ namespace DemaConsulting.PdfKit.Writing;
 ///         position of some byte in the output, so the writers need the position of the next byte at all times;
 ///         and the file identifier is derived from a hash of the written bytes. This class provides both on top
 ///         of any writable stream, which need not be seekable: <see cref="Position"/> counts the bytes written
-///         through this instance, starting at zero, so it is the offset relative to the first byte written.
+///         through this instance, starting at zero, so it is the offset relative to the first byte written. That
+///         offset is a file offset because every save starts the file at the first byte it writes; the document
+///         refuses a seekable stream that is not at position 0, so for a seekable stream it is also the stream
+///         position.
 ///     </para>
 ///     <para>
 ///         Small writes are collected in an internal buffer and passed to the stream in larger blocks;
@@ -68,6 +71,11 @@ internal sealed class PdfOutput : IDisposable
     /// <summary>
     ///     Gets the number of bytes written through this instance, which is the offset of the next byte.
     /// </summary>
+    /// <remarks>
+    ///     A file offset, because the save starts the file at the first byte written through this instance; it
+    ///     equals the underlying stream's position only when the stream started at 0, which the document requires
+    ///     of a seekable stream.
+    /// </remarks>
     public long Position { get; private set; }
 
     /// <summary>

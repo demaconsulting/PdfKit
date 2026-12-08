@@ -22,10 +22,13 @@ namespace DemaConsulting.PdfKit;
 ///         dictionary, or held it directly in the trailer rather than as an object, the first change adds
 ///         <see cref="Dictionary"/> to the document as a new object and names it in the trailer, so that an
 ///         incremental save writes the change and merely reading the information never changes the document.
-///         Nothing is stamped
+///         The first change may be made through a property or directly to <see cref="Dictionary"/> (for example
+///         a custom entry); reads and changes that change nothing (such as removing an absent entry) never add
+///         it. Nothing is stamped
 ///         automatically (for example no producer or modification date). Like the document, an instance is not
 ///         thread-safe; <see cref="Dictionary"/> is the document's own mutable dictionary and gives access to
-///         custom entries.
+///         custom entries. After the document is disposed, the setters throw
+///         <see cref="ObjectDisposedException"/> and leave the dictionary unchanged.
 ///     </para>
 /// </remarks>
 public sealed class PdfDocumentInfo
@@ -34,6 +37,12 @@ public sealed class PdfDocumentInfo
     ///     The resolver for entries written as indirect references.
     /// </summary>
     private readonly IPdfObjectResolver _resolver;
+
+    /// <summary>
+    ///     The action that throws <see cref="ObjectDisposedException"/> when the owning document has been
+    ///     disposed, or <see langword="null"/> when there is no owning document to check.
+    /// </summary>
+    private readonly Action? _ensureOpen;
 
     /// <summary>
     ///     The action that adds the dictionary to the document as an object on the first change;
@@ -45,6 +54,11 @@ public sealed class PdfDocumentInfo
     ///     Initializes a new instance of the <see cref="PdfDocumentInfo"/> class by reading a document
     ///     information dictionary.
     /// </summary>
+    /// <remarks>
+    ///     When <paramref name="attach"/> is given, it is installed as the dictionary's change handler, so that the
+    ///     first real change, made through a property or directly to the dictionary, adds the dictionary to the
+    ///     document first; the handler is removed once the dictionary has been added.
+    /// </remarks>
     /// <param name="dictionary">The document information dictionary; must not be null (empty when absent).</param>
     /// <param name="resolver">The resolver for entries written as indirect references; must not be null.</param>
     /// <param name="attach">
@@ -52,15 +66,24 @@ public sealed class PdfDocumentInfo
     ///     trailer, called once before the first change; <see langword="null"/> when the dictionary already is an
     ///     object of the document.
     /// </param>
+    /// <param name="ensureOpen">
+    ///     The action that throws <see cref="ObjectDisposedException"/> when the owning document has been
+    ///     disposed, called before every property set and before the dictionary is added to the document;
+    ///     <see langword="null"/> when there is no document to check.
+    /// </param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="dictionary"/> or <paramref name="resolver"/> is null.</exception>
     /// <exception cref="PdfFormatException">Thrown when loading an indirect entry fails.</exception>
-    internal PdfDocumentInfo(PdfDictionary dictionary, IPdfObjectResolver resolver, Action<PdfDictionary>? attach = null)
+    internal PdfDocumentInfo(
+        PdfDictionary dictionary,
+        IPdfObjectResolver resolver,
+        Action<PdfDictionary>? attach = null,
+        Action? ensureOpen = null)
     {
         ArgumentNullException.ThrowIfNull(dictionary);
         ArgumentNullException.ThrowIfNull(resolver);
         Dictionary = dictionary;
         _resolver = resolver;
-        _attach = attach;
+        _ensureOpen = ensureOpen;
         _title = ReadText(PdfName.Title);
         _author = ReadText(PdfName.Author);
         _subject = ReadText(PdfName.Subject);
@@ -69,6 +92,13 @@ public sealed class PdfDocumentInfo
         _producer = ReadText(PdfName.Producer);
         _creationDate = ReadDate(PdfName.CreationDate);
         _modificationDate = ReadDate(PdfName.ModDate);
+
+        // A dictionary that does not belong to the document yet is added on its first real change, however made
+        if (attach is not null)
+        {
+            _attach = attach;
+            dictionary.Changing = OnFirstChange;
+        }
     }
 
     /// <summary>
@@ -159,6 +189,13 @@ public sealed class PdfDocumentInfo
     /// <summary>
     ///     Gets the document information dictionary itself, for entries without a property.
     /// </summary>
+    /// <remarks>
+    ///     Changes made directly to the dictionary, such as custom entries, are saved like property changes: when
+    ///     the dictionary does not belong to the document yet, the first real change adds it to the document as a
+    ///     new object and names it in the trailer. Such a first change throws <see cref="ObjectDisposedException"/>
+    ///     and leaves the dictionary unchanged when the document has been disposed. The properties are not
+    ///     refreshed by direct changes to their entries.
+    /// </remarks>
     public PdfDictionary Dictionary { get; }
 
     /// <summary>
@@ -226,7 +263,8 @@ public sealed class PdfDocumentInfo
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     private string? WriteText(PdfName key, string? text)
     {
-        Attach();
+        // Refuse before anything changes; the dictionary's change handler adds it to the document when needed
+        _ensureOpen?.Invoke();
         if (text is null)
         {
             Dictionary.Remove(key);
@@ -252,15 +290,22 @@ public sealed class PdfDocumentInfo
     }
 
     /// <summary>
-    ///     Adds the dictionary to the document before its first change, when it does not belong to it yet.
+    ///     Adds the dictionary to the document just before its first real change, when it does not belong to it
+    ///     yet; installed as the dictionary's change handler.
     /// </summary>
+    /// <remarks>
+    ///     The handler is removed only after the dictionary has been added, so a failed attempt refuses the change
+    ///     and the next change tries again.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private void Attach()
+    private void OnFirstChange()
     {
+        _ensureOpen?.Invoke();
         if (_attach is { } attach)
         {
             attach(Dictionary);
             _attach = null;
+            Dictionary.Changing = null;
         }
     }
 }

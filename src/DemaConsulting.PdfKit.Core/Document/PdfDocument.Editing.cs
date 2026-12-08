@@ -37,7 +37,10 @@ public sealed partial class PdfDocument
     /// <returns>A reference to the new object.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="value"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when every object number is in use.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when no object number below <see cref="int.MaxValue"/> is left past every number the document
+    ///     uses or declares (for example when the file uses object number <see cref="int.MaxValue"/>).
+    /// </exception>
     public PdfReference AddObject(PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(value);

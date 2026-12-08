@@ -24,11 +24,15 @@ their own: their data is immutable and their dictionary is a `PdfDictionary`.
 
 #### Key Methods
 
-**ChangeTracker(nextNumber)**: starts allocation at `nextNumber`, at least 1. The document passes 1 for a created
-document and, for an opened one, the larger of the trailer's `/Size` and the highest table number plus one.
+**ChangeTracker(nextNumber)**: starts allocation at `nextNumber` (a `long`, at least 1), stored clamped to
+`int.MaxValue`. The document passes 1 for a created document and, for an opened one, the larger of the trailer's
+`/Size` and the highest table number plus one, computed as a `long` so that a file using object number `int.MaxValue`
+passes a value past it instead of a wrapped negative one. `int.MaxValue` is reserved, so a stored `int.MaxValue` means
+that no number is left.
 
 **Add(value)**: stores the value under `NextNumber` with generation 0, increments `NextNumber`, and returns a
-reference to it. Refused when closed or when every number is used.
+reference to it. Refused when closed, and with `InvalidOperationException` when `NextNumber` is `int.MaxValue`, so a
+number below the highest one in use is never handed out.
 
 **Set(id, value)**: stores the value under the identity's number, replacing any earlier overlay entry, and moves
 `NextNumber` past the number. Object 0 (the free-list head) and `int.MaxValue` are refused.
@@ -51,7 +55,7 @@ and that `IsModified` reports, sorted by object number. These are exactly the ob
 
 `ArgumentNullException` for null values, `ArgumentOutOfRangeException` for a first number below 1 and for object
 number 0 or `int.MaxValue`, `ObjectDisposedException` after `Close`, and `InvalidOperationException` when no object
-number is left. Nothing is caught. Not thread-safe, like the document that owns it.
+number below `int.MaxValue` is left. Nothing is caught. Not thread-safe, like the document that owns it.
 
 #### Dependencies
 

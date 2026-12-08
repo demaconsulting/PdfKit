@@ -35,6 +35,11 @@ scenario is tested by `ChangeTracker_Set_ReplacedObject_HidesOtherGenerations`.
 **ChangeTracker_Set_InvalidArguments_Throw** (error path): object 0, `int.MaxValue`, null values, and a first number
 of 0 are refused. This scenario is tested by `ChangeTracker_Set_InvalidArguments_Throw`.
 
+**ChangeTracker_Constructor_NumberPastMaximum_AddThrowsInvalidOperationException** (boundary): trackers whose first free
+number is one past `int.MaxValue` and is `int.MaxValue` both refuse an addition with `InvalidOperationException`, add
+nothing, and keep `NextNumber` at the reserved `int.MaxValue`. This scenario is tested by
+`ChangeTracker_Constructor_NumberPastMaximum_AddThrowsInvalidOperationException`.
+
 **ChangeTracker_Close_LaterAdditions_ThrowObjectDisposedException** (error path): after `Close`, `Add` and `Set`
 throw. This scenario is tested by `ChangeTracker_Close_LaterAdditions_ThrowObjectDisposedException`.
 

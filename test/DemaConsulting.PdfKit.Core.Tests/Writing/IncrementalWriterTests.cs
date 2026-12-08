@@ -326,6 +326,33 @@ public class IncrementalWriterTests
     }
 
     /// <summary>
+    ///     Proves that an update whose cross-reference stream number or <c>/Size</c> would exceed the largest
+    ///     integer is refused before anything is written, instead of wrapping to numbers below those in use.
+    /// </summary>
+    [Fact]
+    public void IncrementalWriter_Write_SizePastMaximum_RefusedBeforeWriting()
+    {
+        // Arrange: a stream original whose previous size is the largest integer, and a classic original with a
+        // change to object number int.MaxValue
+        var streamSource = new ParsedPdf(FixtureLoader.Load("xref-stream-single-page.pdf"));
+        var streamInput = Input(streamSource, (1, streamSource.GetObject(new PdfObjectId(1, 0)))) with { PreviousSize = int.MaxValue };
+        var classicSource = new ParsedPdf(FixtureLoader.Load("classic-xref-single-page.pdf"));
+        var classicInput = Input(classicSource, (int.MaxValue, new PdfInteger(7)));
+
+        // Act: attempt each update
+        using var streamOutput = new MemoryStream();
+        using var classicOutput = new MemoryStream();
+        var streamError = Record.Exception(() => IncrementalWriter.Write(streamOutput, streamInput, new PdfSaveOptions()));
+        var classicError = Record.Exception(() => IncrementalWriter.Write(classicOutput, classicInput, new PdfSaveOptions()));
+
+        // Assert: both refused and nothing written, not even the original
+        Assert.IsType<InvalidOperationException>(streamError);
+        Assert.IsType<InvalidOperationException>(classicError);
+        Assert.Equal(0, streamOutput.Length);
+        Assert.Equal(0, classicOutput.Length);
+    }
+
+    /// <summary>
     ///     Builds the update input for a parsed original and its changes.
     /// </summary>
     /// <param name="source">The parsed original.</param>

@@ -64,12 +64,16 @@ these types. Stream decoding and encoding are offered on `PdfStream` but perform
   with the given filters and with a matching `/Filter` entry.
 - *Constraints*: `Create` throws `PdfUnsupportedFeatureException` for a filter that cannot be encoded.
 
-**Modification tracking**: internal `IsModified` and `MarkUnmodified` on `PdfArray` and `PdfDictionary`.
+**Modification tracking**: internal `IsModified` and `MarkUnmodified` on `PdfArray` and `PdfDictionary`, and the
+internal `Changing` handler on `PdfDictionary`.
 
 - *Type*: In-process .NET internal members.
 - *Role*: Provider, consumed by the *Document* subsystem.
-- *Contract*: Every member that changes a container's contents sets its flag; `MarkUnmodified` clears it. The flag
-  covers one container, not the containers it holds.
+- *Contract*: Every member that changes a container's contents sets its flag; `MarkUnmodified` clears it. Assigning
+  the instance an element or entry already holds changes nothing and leaves the flag as it was; an equal but
+  different instance is a change. The flag covers one container, not the containers it holds. A dictionary's
+  `Changing` handler, when set, is called just before each real change, and an exception from it leaves the
+  dictionary unchanged.
 - *Constraints*: Not synchronized, like the containers themselves.
 
 **Typed accessors**: `PdfDictionary.Get<T>` and `PdfArray.Get<T>`.

@@ -37,7 +37,9 @@ No setting turns crypt-filter removal off: crypt filters are never written (see 
 
 **PdfOutput** (one instance per save, not thread-safe):
 
-- **Position**: `long` — bytes written through the instance, which is the offset of the next byte.
+- **Position**: `long` — bytes written through the instance, which is the offset of the next byte. It is a file
+  offset because a save starts the file at the first byte written through the instance; it equals the underlying
+  stream's position only when that stream started at 0, which `PdfDocument.Save` requires of a seekable stream.
 - **_buffer** (16 KiB) and **_buffered** — small writes are collected and passed to the stream in blocks; writes of
   at least the buffer size bypass it.
 - **_hash**: `IncrementalHash?` — the running SHA-256 hash while one is started.

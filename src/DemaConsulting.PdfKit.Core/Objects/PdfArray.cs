@@ -17,7 +17,8 @@ namespace DemaConsulting.PdfKit.Objects;
 ///         The array is mutable so that documents can be edited in place. It is not synchronized: concurrent
 ///         reads are safe, but any modification requires exclusive access. Every change sets an internal
 ///         modification flag, which the library clears after loading an object and reads when saving an
-///         incremental update, so edits made through any member are never lost.
+///         incremental update, so edits made through any member are never lost; assigning the element already
+///         held at an index changes nothing.
 ///     </para>
 /// </remarks>
 public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObject>
@@ -70,7 +71,9 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
     /// </summary>
     /// <remarks>
     ///     Set by every member that changes the elements (including the indexer setter and the explicit
-    ///     collection members); a new array that received elements is therefore modified. The flag covers this
+    ///     collection members); a new array that received elements is therefore modified. Assigning the element
+    ///     already held at an index (the same instance) changes nothing and leaves the flag as it was; an equal
+    ///     but different instance is a change, because saves track values by instance. The flag covers this
     ///     array only, not the containers it holds. It is a plain field: reading it while another thread
     ///     modifies the array is not synchronized.
     /// </remarks>
@@ -89,6 +92,13 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
         set
         {
             ArgumentNullException.ThrowIfNull(value);
+
+            // Assigning the element already held changes nothing; reading it first keeps the range check
+            if (ReferenceEquals(_items[index], value))
+            {
+                return;
+            }
+
             _items[index] = value;
             IsModified = true;
         }

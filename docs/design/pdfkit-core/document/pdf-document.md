@@ -86,10 +86,11 @@ pages, inserts the copies with `PageEditor.InsertAt`, rebuilds the page list, an
 **Info**: on first access, resolves the trailer's `/Info`. A dictionary that is an object of the document (the
 entry is a reference) is passed to `PdfDocumentInfo` as is. Otherwise the dictionary is passed with an attach action,
 `AttachInformation`, that adds it with `AddObject` and sets the trailer's `/Info` to the reference, which
-`PdfDocumentInfo` calls before its first change: a new empty dictionary when there is none, or the dictionary held
-directly in the trailer, with its entries. Promoting a direct dictionary is needed because an incremental save
-writes only objects, so an edit of a direct dictionary would otherwise be lost. Reading therefore never changes the
-document.
+`PdfDocumentInfo` calls before its first change, made through a property or directly to its `Dictionary`: a new empty
+dictionary when there is none, or the dictionary held directly in the trailer, with its entries. Promoting a direct
+dictionary is needed because an incremental save writes only objects, so an edit of a direct dictionary would
+otherwise be lost. Reading therefore never changes the document. Every instance also receives `ThrowIfDisposed` as
+its `ensureOpen` action, so an instance obtained before `Dispose` refuses later changes.
 
 **Version (set)**: accepts 1.0 to 1.7 and 2.0 with major and minor parts only. For a created document it also sets
 the header version. For an opened document, a version later than the header version is written to the catalog's
@@ -101,9 +102,11 @@ the header version. For an opened document, a version later than the header vers
 **Resolve&lt;T&gt;(value)** returns the result when it is a `T`.
 
 **AddObject(value)** and **SetObject(id, value)** delegate to the tracker; `SetObject` also discards the cached page
-list and information, which may contain the replaced object.
+list and information, which may contain the replaced object. `AddObject` throws `InvalidOperationException` when the
+tracker has no number left below `int.MaxValue`.
 
-**Save(Stream, options)**: checks the stream (not null, writable) and the options (`PdfSaveOptions.Validate`), then:
+**Save(Stream, options)**: checks the stream (not null, writable, and at position 0 when seekable) and the options
+(`PdfSaveOptions.Validate`), then:
 
 - for a full save, calls `DocumentWriter.Write` with `FullSaveInput(this, trailer, version, IsEncrypted)`, so the
   writer resolves objects through the overlay and the store;
@@ -111,8 +114,16 @@ list and information, which may contain the replaced object.
   encrypted document (`PdfUnsupportedFeatureException`), then calls `IncrementalWriter.Write` with
   `IncrementalSaveInput(store data, newest section offset and kind, store offset base, trailer, previous size,
   tracker.CollectChanges(store.LoadedObjects), this)`, so the writer follows a changed stream's indirect filter
-  entries through the overlay and the store. The previous size is the larger of the trailer's `/Size` and the
-  highest table number plus one. A hybrid file's newest section is classic, so the update is a classic section.
+  entries through the overlay and the store. The previous size (`PreviousSize`, a `long`) is the larger of the
+  trailer's `/Size`, clamped to `int.MaxValue + 1`, and the highest table number plus one, and at least 1; computing
+  it as a `long` keeps a file that uses object number `int.MaxValue` from wrapping to a negative number. The same value
+  seeds the tracker, which stores it clamped to `int.MaxValue` (no number left). A hybrid file's newest section is
+  classic, so the update is a classic section.
+
+A seekable stream not at position 0 is refused because every offset the file records, and every position the result
+reports, counts from the first byte written; for a stream already holding other data they would not match the
+stream, and an incremental update cannot shift them because the original bytes keep their own offsets. A
+non-seekable stream is written as it is.
 
 The document in memory is not rebased after saving; its revisions keep describing the opened file.
 
@@ -134,11 +145,15 @@ Every member then throws `ObjectDisposedException`.
 - `ArgumentOutOfRangeException` for a version that is not a PDF version, for object number 0, and for page positions
   outside the page lists; `ArgumentNullException` for null values; `ArgumentException` for importing from the same
   document; `PdfUnsupportedFeatureException` for page edits that need a direct page tree node to be referred to.
-- On save: `ArgumentException` for an unwritable stream, an empty path, or invalid options; `InvalidOperationException`
-  for an incremental save of a created or repaired document and for objects that cannot be written;
+- On save: `ArgumentException` for an unwritable stream, a seekable stream not at position 0, an empty path, or
+  invalid options; `InvalidOperationException` for an incremental save of a created or repaired document, for an
+  incremental update that would need an object number or `/Size` past `int.MaxValue`, and for objects that cannot be
+  written;
   `PdfUnsupportedFeatureException` for encrypted documents (incremental, or full without `RemoveEncryption`);
   `PdfFormatException` for objects that cannot be read; `IOException` from the stream or file.
-- `ObjectDisposedException` from every member after `Dispose`.
+- `ObjectDisposedException` from every member after `Dispose`, and from the setters of a `PdfDocumentInfo` obtained
+  before it.
+- `InvalidOperationException` from `AddObject` when no object number below `int.MaxValue` is left.
 
 The class is not thread-safe: object loading updates shared caches.
 

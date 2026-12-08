@@ -59,3 +59,13 @@ changes attach it exactly once. This scenario is tested by
 with a title, as held directly in a trailer, reads its title without attaching; setting the author attaches the same
 dictionary once, holding both entries. This scenario is tested by
 `PdfDocumentInfo_Setters_ExistingDetachedDictionary_AttachesWithExistingEntries`.
+
+**PdfDocumentInfo_Dictionary_DirectChange_AttachesOnFirstChange** (boundary): reading an absent custom entry, removing
+it, clearing the empty dictionary, and setting an absent title to null do not attach the detached dictionary; the first
+custom entry set directly attaches it once, and a second entry does not attach it again. This scenario is tested by
+`PdfDocumentInfo_Dictionary_DirectChange_AttachesOnFirstChange`.
+
+**PdfDocumentInfo_Setters_ClosedOwner_ThrowObjectDisposedException** (error path): with an owner that reports itself
+disposed, setting the title, clearing it, and setting the creation date all throw `ObjectDisposedException`, and the
+dictionary and the properties are unchanged. This scenario is tested by
+`PdfDocumentInfo_Setters_ClosedOwner_ThrowObjectDisposedException`.

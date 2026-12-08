@@ -83,12 +83,15 @@ sections:
               - id: PdfKitCore-IncrementalWriter-Refusals
                 title: >-
                   The IncrementalWriter unit shall refuse, before writing anything, an update of an encrypted file,
-                  an object changed twice, inconsistent offsets, and options that apply to full saves only.
+                  an object changed twice, inconsistent offsets, options that apply to full saves only, and an update
+                  whose cross-reference stream number or /Size would exceed the largest object number.
                 justification: |
-                  New objects in an encrypted file would have to be encrypted, which is not supported; the other cases
-                  are caller defects that would produce a wrong file.
+                  New objects in an encrypted file would have to be encrypted, which is not supported; an object
+                  number or /Size past the largest integer would wrap to numbers below those in use, and readers
+                  refuse such a /Size; the other cases are caller defects that would produce a wrong file.
                 tests:
                   - IncrementalWriter_Write_InvalidInput_RefusedBeforeWriting
+                  - IncrementalWriter_Write_SizePastMaximum_RefusedBeforeWriting
 
               - id: PdfKitCore-IncrementalWriter-NoCryptFilters
                 title: >-

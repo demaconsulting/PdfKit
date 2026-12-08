@@ -75,3 +75,8 @@ its content, only the two changes are written, and the original bytes are kept. 
 `PdfUnsupportedFeatureException`; an object changed twice, an offset base beyond the previous section, and a
 full-save option give `ArgumentException`; nothing is written. This scenario is tested by
 `IncrementalWriter_Write_InvalidInput_RefusedBeforeWriting`.
+
+**IncrementalWriter_Write_SizePastMaximum_RefusedBeforeWriting** (boundary): an update of a cross-reference stream
+original whose previous size is `int.MaxValue`, and an update of a classic original that changes object number
+`int.MaxValue`, are refused with `InvalidOperationException` before anything, even the original, is written. This
+scenario is tested by `IncrementalWriter_Write_SizePastMaximum_RefusedBeforeWriting`.

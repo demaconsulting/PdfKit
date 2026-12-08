@@ -39,7 +39,9 @@ The subsystem does not encrypt: writing encryption is out of scope.
 - *Type*: In-process internal classes.
 - *Role*: Provider, consumed by the other Writing units and the save operations.
 - *Contract*: `PdfOutput(Stream)` wraps a writable stream (seeking is not needed) and reports `Position`, the number
-  of bytes written so far; `StartHash`/`GetHash` give the SHA-256 digest of the bytes written in between.
+  of bytes written so far, which is a file offset because every save starts the file at the first byte it writes
+  (`PdfDocument.Save` refuses a seekable stream not at position 0, so for a seekable stream it is also the stream
+  position); `StartHash`/`GetHash` give the SHA-256 digest of the bytes written in between.
   `ObjectSerializer(PdfOutput, SerializerSettings)` writes direct values (`WriteValue`) and indirect objects
   (`WriteIndirectObject`, returning the header offset); `ToBytes` serializes a value to an array.
   `SerializerSettings` selects compression on output, the reference remap, the tracked values, and the resolver used
@@ -103,12 +105,13 @@ nesting the reader refuses.
 ### Design
 
 A file is written front to back through one `PdfOutput`, so no stream needs to be seekable and every offset is
-simply the output position at the moment a structure starts. Both save operations follow the same pattern: write the
+simply the output position at the moment a structure starts, counted from the first byte written, which is the start
+of the file. Both save operations follow the same pattern: write the
 leading bytes, then each object through `ObjectSerializer.WriteIndirectObject`, collecting the returned offsets as
 `CrossReferenceEntry` values; then ask `TrailerBuilder` for the trailer (with a digest of the written content, from
 `PdfOutput.GetHash`), write the section with `CrossReferenceWriter`, and end the revision with `WriteEnd`. Both
-validate the options and refuse encrypted documents before writing the first byte, so an error never leaves a
-partial file behind.
+validate the options and refuse encrypted documents before writing the first byte, and an incremental update whose
+`/Size` would exceed `int.MaxValue` is refused at the same point, so these errors never leave a partial file behind.
 
 `DocumentWriter` first plans the save: a breadth-first walk from `/Root`, then `/Info`, follows every reference in
 serialization order (except a stream's `/Length`, which the serializer writes directly) and assigns new numbers 1..N in

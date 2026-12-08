@@ -21,7 +21,9 @@ namespace DemaConsulting.PdfKit.Writing;
 ///         Offsets are written in the original's convention: when the original's offsets are counted from a
 ///         header preceded by other bytes, the same base is subtracted from every offset the update records, so
 ///         readers apply one correction to the whole file. An update without changes writes nothing after the
-///         original. Object streams are never used in an update, and encrypted documents are refused because
+///         original. Object streams are never used in an update, and an update whose cross-reference stream number
+///         or <c>/Size</c> would exceed <see cref="int.MaxValue"/> (an original using object number
+///         <see cref="int.MaxValue"/>) is refused before anything is written. Encrypted documents are refused because
 ///         writing encryption is not supported. For the same reason the new and changed streams are written
 ///         without <c>/Crypt</c> filters, such as those of pages imported from an encrypted document, following
 ///         a <c>/Filter</c> or <c>/DecodeParms</c> given as an indirect reference through the input's resolver. An
@@ -48,7 +50,11 @@ internal static class IncrementalWriter
     ///     changes, or an offset or size of the input is negative.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the trailer has an <c>/Encrypt</c> entry.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when a changed object cannot be written.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when a changed object cannot be written, or, before anything is written, when the update's
+    ///     cross-reference stream number or <c>/Size</c> would exceed <see cref="int.MaxValue"/> (save the
+    ///     document in full instead).
+    /// </exception>
     /// <exception cref="PdfFormatException">
     ///     Thrown when a changed stream's indirect <c>/Filter</c> or <c>/DecodeParms</c> cannot be followed (a
     ///     reference cycle or an unreadable object).
@@ -66,6 +72,24 @@ internal static class IncrementalWriter
         if (input.Trailer.ContainsKey(PdfName.Encrypt))
         {
             throw new PdfUnsupportedFeatureException("Incremental updates of encrypted documents are not supported.");
+        }
+
+        // The new section's numbers, checked before anything is written: a cross-reference stream takes the
+        // first number past every existing one, and /Size must stay within the object numbers readers accept
+        var streamNumber = 0;
+        var size = 0;
+        if (changes.Count > 0)
+        {
+            var next = Math.Max(input.PreviousSize, changes[^1].Key.Number + 1L);
+            var requiredSize = input.PreviousIsStream ? next + 1 : next;
+            if (requiredSize > int.MaxValue)
+            {
+                throw new InvalidOperationException(
+                    "The incremental update would need an object number or /Size past the largest integer; save the document in full instead.");
+            }
+
+            streamNumber = (int)next;
+            size = (int)requiredSize;
         }
 
         using var pdf = new PdfOutput(output);
@@ -99,10 +123,7 @@ internal static class IncrementalWriter
             entries.Add((id.Number, CrossReferenceEntry.InUse(offset - input.OffsetBase, id.Generation)));
         }
 
-        // The new section: a cross-reference stream takes the first number past every existing one
-        var highest = changes[^1].Key.Number;
-        var streamNumber = Math.Max(input.PreviousSize, highest + 1);
-        var size = input.PreviousIsStream ? streamNumber + 1 : Math.Max(input.PreviousSize, highest + 1);
+        // The new section, numbered as checked above
         var digest = CombineDigest(pdf.GetHash(), input.Trailer);
         var trailer = TrailerBuilder.BuildIncremental(input.Trailer, size, input.PreviousSectionOffset - input.OffsetBase, digest);
         var xrefOffset = input.PreviousIsStream

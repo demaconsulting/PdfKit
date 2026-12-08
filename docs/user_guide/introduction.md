@@ -396,13 +396,14 @@ PdfKit does not check that the document's features fit the version, so choose on
 
 The properties of `Info` can be set on any document. Text is written in PDFDocEncoding when every character fits and
 as UTF-16 otherwise; dates are written in the PDF date format, to whole seconds, with their offset. Setting `null`
-removes the entry. A document without document information gets a new information dictionary on the first property
-set, so merely reading `Info` never changes a document. Some files hold the dictionary directly in the trailer instead
-of as an object; the first property set then makes it an object, with its existing entries, so that full saves and
-incremental updates both keep them and the change. Nothing is stamped automatically: set `Producer` and
-`ModificationDate` yourself when you want them. Custom entries can be added to `Info.Dictionary`; for a document that
-had no information dictionary, or held it directly in the trailer, set a property first so that the dictionary becomes
-an object of the document and an incremental update writes it.
+removes the entry. A document without document information gets a new information dictionary on the first change,
+so merely reading `Info` never changes a document. Some files hold the dictionary directly in the trailer instead of
+as an object; the first change then makes it an object, with its existing entries, so that full saves and incremental
+updates both keep them and the change. Nothing is stamped automatically: set `Producer` and `ModificationDate`
+yourself when you want them. Custom entries can be added to `Info.Dictionary`; like a property set, the first change
+made there adds the dictionary to the document, while reading it or a change that changes nothing (such as removing an
+absent entry) does not. After the document is disposed, setting a property of an `Info` obtained earlier throws
+`ObjectDisposedException`.
 `PdfDate.Format` writes a date in the PDF format for use elsewhere, for example `D:20240131154500+01'00'`.
 
 A created document has no original file, so it can only be saved in full (see *Saving*).
@@ -573,8 +574,11 @@ may be listed more than once. Importing from the document itself throws `Argumen
 
 `Save` writes the document to a `Stream` or a file, and `ToArray` returns it as a byte array. The document in memory
 is not changed by saving. `Save(string path)` writes to memory first and then to the file, so a failed save leaves an
-existing file untouched, and the file the document was opened from can be overwritten. `Save(Stream)` writes from the
-stream's current position, does not need a seekable stream, and leaves it open.
+existing file untouched, and the file the document was opened from can be overwritten. `Save(Stream)` does not need
+a seekable stream and leaves it open. A seekable stream must be at its start (position 0), otherwise `Save` throws
+`ArgumentException` before writing anything, because the offsets the file records, and those `PdfSaveResult` reports,
+count from the first byte written; a non-seekable stream is written as it is, and the offsets count from the first
+byte written to it.
 
 By default a save is a full save: a complete new file with the objects reachable from the catalog and the document
 information, renumbered from 1 without gaps, so removed pages and replaced streams are left out. The header carries
@@ -652,7 +656,9 @@ An incremental update has these rules:
 - **Refusals.** It needs the original file and trustworthy cross-reference data. A created document and a repaired
   document (`IsRepaired`, which can also become `true` while objects load) throw `InvalidOperationException`: save
   them in full. An encrypted document throws `PdfUnsupportedFeatureException`, because writing encryption is not
-  supported.
+  supported. A file that already uses the largest object number (`int.MaxValue`, 2,147,483,647) leaves no number for
+  new objects: `AddObject` and an update that would need an object number or a `/Size` past it throw
+  `InvalidOperationException`; save such a document in full, which renumbers the objects.
 - **No changes, no update.** When nothing changed, the output is the original file unchanged and
   `HasNewRevision` is `false`. Changes to the trailer alone, without a changed object, are not written.
 - **One update per opened document.** Saving does not turn the document in memory into the saved file. A second
@@ -722,10 +728,11 @@ Arguments are checked with the standard `ArgumentNullException`, `ArgumentExcept
 90, or a version that PDF does not define), and file errors of the path overloads are the usual `IOException` and
 `UnauthorizedAccessException`.
 
-Saving throws `InvalidOperationException` when an incremental update is not possible (a created or repaired document)
-or when an object cannot be written: a cycle of direct values, nesting deeper than 64 levels, a name holding a NUL
-byte, or a stream stored as a direct value. A save writes every reachable object, so an object that cannot be read
-from the original file makes it throw `PdfFormatException` rather than silently leave the object out.
+Saving throws `InvalidOperationException` when an incremental update is not possible (a created or repaired document, or
+an update that would need an object number past `int.MaxValue`) or when an object cannot be written: a cycle of direct
+values, nesting deeper than 64 levels, a name holding a NUL byte, or a stream stored as a direct value. A save writes
+every reachable object, so an object that cannot be read from the original file makes it throw `PdfFormatException`
+rather than silently leave the object out.
 
 Hostile files are reported as `PdfFormatException` rather than allowed to exhaust resources or time. The objects
 parsed for one document are limited to roughly 0.8 to 0.9 GiB of memory, so a small compressed file cannot expand

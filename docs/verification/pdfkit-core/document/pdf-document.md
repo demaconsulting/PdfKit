@@ -102,6 +102,11 @@ encryption, an unencrypted file does not, and a missing password is refused. Thi
 throws, including adding and replacing objects, saving, and setting the version. This scenario is tested by
 `PdfDocument_Dispose_Members_ThrowObjectDisposedException`.
 
+**PdfDocument_Info_SetAfterDispose_ThrowsObjectDisposedException** (error path): information read from a file whose
+trailer names an indirect information dictionary is disposed with its document; setting the title then throws
+`ObjectDisposedException`, and the property and the entry keep the old title. This scenario is tested by
+`PdfDocument_Info_SetAfterDispose_ThrowsObjectDisposedException`.
+
 **PdfDocument_Create_NewDocument_HasCatalogAndEmptyPageTree**: a created document has version 1.7, the catalog as
 object 1 naming the page tree root as object 2 with a zero count, no pages, revisions, information, encryption, or
 repair. This scenario is tested by `PdfDocument_Create_NewDocument_HasCatalogAndEmptyPageTree`.
@@ -112,6 +117,12 @@ and header version 1.7. This scenario is tested by `PdfDocument_Save_CreatedDocu
 **PdfDocument_AddObject_NewObject_NumberedPastFileAndSaved** (boundary): a file declaring `/Size 20` numbers its
 first new object 20, which resolves at once and is saved when referenced. This scenario is tested by
 `PdfDocument_AddObject_NewObject_NumberedPastFileAndSaved`.
+
+**PdfDocument_AddObject_MaximumObjectNumberInFile_ThrowsInvalidOperationException** (boundary): a hand-written classic
+file holds object number `int.MaxValue` and declares `/Size 2147483648`; adding an object throws
+`InvalidOperationException` instead of receiving a number below the highest one, and an incremental save after an edit
+to that object throws `InvalidOperationException` with nothing written to the stream. This scenario is tested by
+`PdfDocument_AddObject_MaximumObjectNumberInFile_ThrowsInvalidOperationException`.
 
 **PdfDocument_SetObject_ReplacedObject_TakesPrecedence**: a replaced page is loaded in place of the file's page, a
 stale generation is null, the page list is rebuilt with the new media box, and object 0 and null values are refused.
@@ -124,6 +135,11 @@ bytes, the stream stays open, and an edit made to a loaded page is written. This
 **PdfDocument_Save_InvalidArguments_ThrowArgumentExceptions** (error path): a null stream or path, an empty path, a
 read-only stream, and object streams with a classic table are refused and nothing is written. This scenario is tested
 by `PdfDocument_Save_InvalidArguments_ThrowArgumentExceptions`.
+
+**PdfDocument_Save_StreamNotAtStart_ThrowsArgumentException** (error path): a memory stream already holding three bytes
+and positioned after them is refused with `ArgumentException` naming `output` for both a full and an incremental save of
+an edited document, and the stream keeps its length and position. This scenario is tested by
+`PdfDocument_Save_StreamNotAtStart_ThrowsArgumentException`.
 
 **PdfDocument_Save_Incremental_AppendsChangedObjects**: an edited page is the only object of the update, the output
 starts with the original bytes, the result's offsets match the reopened second revision, and the document in memory
@@ -155,6 +171,15 @@ reports its title, and an incremental save after only reading writes the origina
 `/Info` a reference to the same dictionary, and both a full and an incremental save read back with the title and the
 author, the update as a second revision. This scenario is tested by
 `PdfDocument_Info_DirectDictionary_PromotedOnFirstChange`.
+
+**PdfDocument_Info_DictionaryOnlyChange_AddsInformationDictionary**: a custom entry set directly in the information
+dictionary of a created document makes the trailer name the dictionary at once as an object of the document, and the
+saved file has the entry. This scenario is tested by `PdfDocument_Info_DictionaryOnlyChange_AddsInformationDictionary`.
+
+**PdfDocument_Info_DirectDictionaryOnlyChange_PromotedAndSavedIncrementally** (boundary): a custom entry set directly in
+an information dictionary held in the trailer is written by an incremental save as a new revision whose trailer refers
+to the information object, which has the existing title and the new entry. This scenario is tested by
+`PdfDocument_Info_DirectDictionaryOnlyChange_PromotedAndSavedIncrementally`.
 
 **PdfDocument_PageOperations_CreatedDocument_EditsPageList**: Letter and A4 pages are added, A5 inserted first and
 moved last, A4 removed, and the first page given content; the document and its saved copy have Letter (with content)
