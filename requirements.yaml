@@ -59,6 +59,10 @@ includes:
   - docs/reqstream/pdfkit-core/fonts/pdf-standard-font.yaml
   - docs/reqstream/pdfkit-core/fonts/afm-parser.yaml
   - docs/reqstream/pdfkit-core/fonts/standard-encodings.yaml
+  - docs/reqstream/pdfkit-core/fonts/sfnt-reader.yaml
+  - docs/reqstream/pdfkit-core/fonts/cmap-table.yaml
+  - docs/reqstream/pdfkit-core/fonts/true-type-subsetter.yaml
+  - docs/reqstream/pdfkit-core/fonts/to-unicode-cmap-writer.yaml
   - docs/reqstream/pdfkit-core/images.yaml
   - docs/reqstream/pdfkit-core/images/pdf-image.yaml
   - docs/reqstream/pdfkit-core/images/jpeg-reader.yaml

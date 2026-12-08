@@ -49,24 +49,47 @@ words:
   - Annot
   - Annots
   - asciihex
+  - beginbfchar
+  - beginbfrange
+  - begincmap
+  - begincodespacerange
+  - bfchar
+  - bfrange
+  - CBDT
   - CCITT
   - CINFO
   - ciphertext
   - ciphertexts
+  - cmap
+  - currentdict
+  - defineresource
   - DEMA
   - demaconsulting
   - distinguishability
+  - DSIG
+  - endbfchar
+  - endbfrange
+  - endcmap
+  - endcodespacerange
   - endobj
   - EXIF
   - FDICT
+  - findresource
   - Flate
+  - fpgm
+  - glyf
   - glyphlist
+  - GPOS
   - gstate
+  - hhea
+  - hmtx
   - IDAT
   - IEND
   - IHDR
   - JBIG
   - JFIF
+  - loca
+  - maxp
   - MCID
   - MCIDs
   - lintmark
@@ -76,6 +99,7 @@ words:
   - netstandard
   - NLEN
   - nonstroking
+  - notdef
   - ogonek
   - Paeth
   - Parms
@@ -86,6 +110,7 @@ words:
   - SASLprep
   - Sensmetry
   - Setext
+  - sfnt
   - shopt
   - snupkg
   - sonarscanner
@@ -93,8 +118,13 @@ words:
   - stringprep
   - subdictionaries
   - subdictionary
+  - subsetter
+  - subsetting
+  - subtable
+  - subtables
   - Syside
   - thirdparty
+  - ttcf
   - unidirectionality
   - Unmappable
   - venv

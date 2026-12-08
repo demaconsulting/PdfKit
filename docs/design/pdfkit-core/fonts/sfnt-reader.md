@@ -1,0 +1,95 @@
+### SfntReader
+
+![Fonts Structure](FontsView.svg)
+
+#### Purpose
+
+The `SfntReader` unit reads one face of a TrueType or OpenType font file (the sfnt container format, ISO/IEC 14496-22)
+or collection and validates its structure. Its single responsibility is to turn untrusted font bytes into a validated
+`SfntFace`: the table map of the face and the values PdfKit needs to embed it (glyph count, metrics, advance widths,
+embedding permissions, PostScript name, and kerning pairs). It never interprets glyph outlines; the character map is
+read by *CmapTable* and the glyph data by *TrueTypeSubsetter*.
+
+Source files: `src/DemaConsulting.PdfKit.Core/Fonts/SfntReader.cs`, `SfntFace.cs`, and `SfntKernTable.cs`.
+
+#### Data Model
+
+- **SfntTable** (internal record struct): `Offset` and `Length` of one table in the font data. Invariant: the range
+  lies inside the data and overlaps no other non-empty table of the same face.
+- **SfntOs2** (internal sealed record): `Version`, `EmbeddingPermissions` (the raw `fsType`), `WeightClass`,
+  `Selection` (`fsSelection`), `FamilyClass`, the nullable `TypoAscender`, `TypoDescender`, and `TypoLineGap` (null
+  when the table is shorter than 74 bytes), and the nullable `XHeight` and `CapHeight` (null below version 2).
+- **SfntFace** (internal sealed class, immutable): `Data` (the whole font data, shared, not copied), `Tables`
+  (`IReadOnlyDictionary<string, SfntTable>` by tag), `IsCff`, `GlyphCount`, `UnitsPerEm` (16 to 16384), `XMin`, `YMin`,
+  `XMax`, `YMax`, `MacStyle`, `IndexToLocFormat`, `Ascender`, `Descender`, `LineGap`, `NumberOfHMetrics` (1 to
+  `GlyphCount`), `Os2` (`SfntOs2?`), `ItalicAngle`, `IsFixedPitch`, `UnderlinePosition`, `UnderlineThickness`,
+  `PostScriptName` (never empty, at most 120 characters), and `Kerning` (`SfntKernTable`). A private `int[]` holds the
+  advance width of every glyph. All values are in font units.
+- **SfntKernTable** (internal sealed class, immutable): the pair keys (`left << 16 | right`) sorted ascending, as a
+  `uint[]`, and the parallel adjustments as a `short[]`; `Empty` is the shared table without pairs.
+
+#### Key Methods
+
+**GetFaceCount(ReadOnlySpan&lt;byte&gt; data)**: returns 1 for a single font and the stated face count for a
+collection (`ttcf`), after checking the signature and the collection header.
+
+**ReadFace(byte[] data, int faceIndex)**: reads and validates one face.
+
+- *Algorithm*:
+  1. Find the face: a single font is its own face (index 0); a collection header (`ttcf` version 1 or 2) lists the
+     offset of each face. The face's signature must be `0x00010000`, `true`, or `OTTO`.
+  2. Read the table directory: every record's range must lie inside the data, tags must not repeat, and non-empty
+     tables must not overlap (checked after sorting by offset).
+  3. Check the required tables (`head`, `hhea`, `maxp`, `hmtx`, `cmap`) and determine the outlines: `glyf` with
+     `loca` is TrueType, otherwise `CFF ` is CFF; `CFF2` alone, or no outline table, is unsupported.
+  4. Validate `head` (length 54, magic number, units per em, and an `indexToLocFormat` of 0 or 1 for TrueType),
+     `maxp` (glyph count at least 1), and `hhea` (`numberOfHMetrics` from 1 to the glyph count), then read the advance
+     widths from `hmtx`; glyphs after the full metrics repeat the last advance.
+  5. For CFF outlines, probe the `CFF ` table: header (major version 1, a header size of at least 4), the Name INDEX
+     (skipped), and the first Top DICT, scanned operand by operand for the `ROS` operator (12 30) of a CID-keyed font.
+  6. Read the optional `OS/2` (at least 68 bytes) and `post` (at least 32 bytes) tables, the PostScript name, and the
+     `kern` table.
+- *Preconditions*: `data` is not null and does not change while the face is in use; `faceIndex` is not negative.
+- *Postconditions*: every member of the face describes validated data; reads in later units only need the table
+  ranges recorded here.
+
+**SanitizeName(string?)**: keeps printable ASCII (U+0021 to U+007E) except the delimiters `[](){}<>/%`, truncated to 120
+characters. The PostScript name is name ID 6, else name ID 4, else `EmbeddedFont`. Name records are ranked Windows
+English (3, 1, 0x409), other Windows Unicode records, Unicode platform records, then Macintosh Roman; records outside
+the table are skipped. Windows and Unicode strings are UTF-16BE; Macintosh Roman bytes above 127 become the Unicode
+replacement character, which sanitizing removes.
+
+**SfntKernTable.Read(ReadOnlySpan&lt;byte&gt; table)**: reads a version 0 `kern` table. The subtables are walked to
+the first one that is format 0, horizontal, and neither minimum values nor cross-stream. The pair count is bounded by
+the bytes up to the end of the table (some fonts state a 16-bit subtable length that overflowed), pairs are sorted
+stably, and the first of duplicate pairs is kept. **GetKerning(left, right)** is a binary search that returns font
+units, or 0.
+
+**ReadUInt16, ReadInt16, ReadUInt32, Malformed**: big-endian readers over spans whose range the caller has validated,
+and the factory of the `PdfFormatException` with the byte offset of a defect, shared with the other font units.
+
+#### Error Handling
+
+All offset arithmetic is done in 64 bits and every read is preceded by a range check against the table or the data.
+
+- `PdfFormatException` (with `Offset`) for data that is too short or not a font, an empty or truncated directory, a
+  table outside the data, duplicate or overlapping tables, a missing required table, only one of `glyf` and `loca`, a
+  truncated `head`, `hhea`, `maxp`, `OS/2`, or `post`, a wrong magic number, units per em outside 16 to 16384, an
+  invalid `indexToLocFormat`, no glyphs, an invalid `numberOfHMetrics`, a short `hmtx`, a malformed CFF header, INDEX,
+  or Top DICT, and an invalid collection header or face offset. A truncated `OS/2` is an error rather than absent,
+  because it could hide the embedding permissions.
+- `PdfUnsupportedFeatureException` for CFF2 outlines (a `CFF2` table, or a `CFF ` table of major version 2), a
+  CID-keyed CFF font, a face without TrueType or CFF outlines, WOFF and WOFF2 web fonts, and sfnt-wrapped Type 1 fonts.
+- `ArgumentNullException` for null data and `ArgumentOutOfRangeException` for a face index outside the font.
+
+The `name` and `kern` tables are read leniently: they only affect the descriptive name and the spacing, so a damaged
+record is skipped and a damaged `kern` table gives no kerning.
+
+#### Dependencies
+
+- **PdfException** — `PdfFormatException` and `PdfUnsupportedFeatureException`.
+
+#### Callers
+
+- **CmapTable** — reads the `cmap` table of a face.
+- **TrueTypeSubsetter** — reads the glyph data and tables of a face and shares the big-endian readers.

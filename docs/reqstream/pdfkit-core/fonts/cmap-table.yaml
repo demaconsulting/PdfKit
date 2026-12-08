@@ -1,0 +1,71 @@
+---
+# CmapTable Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the CmapTable unit of the Fonts subsystem: mapping Unicode code points to the glyph IDs of
+#   a font face through the Unicode subtables of its cmap table
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        sections:
+          - title: CmapTable Unit Requirements
+            requirements:
+              - id: PdfKitCore-CmapTable-Format4
+                title: >-
+                  The CmapTable unit shall map code points of the Basic Multilingual Plane to glyph IDs through a format
+                  4 subtable, both by segment delta and through the glyph ID array.
+                justification: |
+                  Format 4 is the character map almost every TrueType and OpenType font carries for the Basic
+                  Multilingual Plane; both of its mapping forms occur in real fonts.
+                tests:
+                  - CmapTable_GetGlyphId_Format4Delta_MapsCodePoints
+                  - CmapTable_GetGlyphId_Format4RangeOffset_MapsCodePoints
+
+              - id: PdfKitCore-CmapTable-Format12
+                title: >-
+                  The CmapTable unit shall map code points of all of Unicode, including those beyond the Basic
+                  Multilingual Plane, to glyph IDs through a format 12 subtable.
+                justification: |
+                  Emoji, historic scripts, and rare CJK ideographs lie beyond the Basic Multilingual Plane and are only
+                  reachable through format 12.
+                tests:
+                  - CmapTable_GetGlyphId_Format12_MapsSupplementaryCodePoints
+
+              - id: PdfKitCore-CmapTable-SubtablePriority
+                title: >-
+                  The CmapTable unit shall use the first usable subtable in the order (3,10) format 12, (0,4) or (0,6)
+                  format 12, (3,1) format 4, (0,3) format 4, other (0,x) format 4, and (3,0) format 4, and for a (3,0)
+                  symbol subtable shall look up an unmapped code point from U+0020 to U+00FF again at U+F000 plus the
+                  code.
+                justification: |
+                  Fonts carry several subtables; the full-repertoire Unicode subtable covers the most characters, and
+                  symbol fonts place their glyphs in the private use area while text holds the plain 8-bit codes.
+                tests:
+                  - CmapTable_Read_SeveralSubtables_PrefersHighestPriority
+                  - CmapTable_GetGlyphId_SymbolSubtable_FallsBackToPrivateUseArea
+
+              - id: PdfKitCore-CmapTable-Unmapped
+                title: >-
+                  The CmapTable unit shall report glyph ID 0 for a code point the font does not map, for a code point
+                  outside U+0000 to U+10FFFF, and for a mapping to a glyph ID the font does not have.
+                justification: |
+                  Glyph 0 is .notdef, the glyph a font shows for missing characters; a mapping beyond the glyph count
+                  would make a reader index past the font.
+                tests:
+                  - CmapTable_GetGlyphId_UnmappedOrOutOfRange_ReturnsNotdef
+
+              - id: PdfKitCore-CmapTable-MalformedSubtables
+                title: >-
+                  The CmapTable unit shall skip a subtable that is truncated, exceeds its declared length or the table,
+                  breaks the ordering its format requires, or states more than 65,536 format 12 groups, using the next
+                  candidate, and shall map nothing, without failing, when no subtable is usable.
+                justification: |
+                  One damaged subtable should not make an otherwise usable font unusable, and a hostile group count
+                  must not exhaust memory; without any usable subtable every character is reported as missing.
+                tests:
+                  - CmapTable_Read_MalformedSubtable_SkipsToNextCandidate
+                  - CmapTable_Read_TooManyGroups_SkipsSubtable
+                  - CmapTable_Read_NoUsableSubtable_MapsNothing
+                  - CmapTable_Read_NullFace_ThrowsArgumentNullException

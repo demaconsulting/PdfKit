@@ -75,12 +75,18 @@ and the planned PDF commands of PdfKitTool are not yet verified.
     - **IncrementalWriter (Unit)** — incremental update appended to the original file
     - **PdfSaveOptions (Unit)** — public save options
     - **PdfSaveResult (Unit)** — public report of what a save wrote
-  - **Fonts (Subsystem)** — the standard 14 fonts, text encoding, and text measurement
+  - **Fonts (Subsystem)** — the standard 14 fonts, text encoding, text measurement, and the font programs of embedded
+    TrueType and OpenType fonts
     - **PdfFont (Unit)** — public font abstraction: encoding, measurement, line height, and per-document resources
     - **PdfStandardFont (Unit)** — the 14 standard fonts with Adobe metrics, kerning, and font dictionaries
     - **AfmParser (Unit)** — Adobe Font Metrics file reader
     - **StandardEncodings (Unit)** — WinAnsiEncoding, the Symbol and ZapfDingbats encodings, and the embedded font
       data
+    - **SfntReader (Unit)** — TrueType and OpenType font and collection reader: tables, metrics, names, and kerning
+    - **CmapTable (Unit)** — Unicode character map of a font face
+    - **TrueTypeSubsetter (Unit)** — glyph data validation, TrueType subsets, whole-face font programs, and the sfnt
+      writer
+    - **ToUnicodeCMapWriter (Unit)** — ToUnicode CMaps that map glyph codes back to text
   - **Images (Subsystem)** — images from JPEG, PNG, and pixel data, with their masks and image XObjects
     - **PdfImage (Unit)** — public image: factories, properties, and the image XObject added to a document
     - **JpegReader (Unit)** — JPEG frame header and Adobe marker reader for unchanged embedding

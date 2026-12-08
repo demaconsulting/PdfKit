@@ -13,7 +13,7 @@ same members.
 
 The subsystem lives in the `Fonts/` source folder. Its consumer-facing types (`PdfFont`, `PdfStandardFont`,
 `PdfStandardFontName`, `PdfFontMetrics`, and `PdfUnmappableCharacterHandling`) are in the root namespace
-`DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Fonts`. It contains four units:
+`DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Fonts`. It contains eight units:
 
 - **PdfFont** — the public font abstraction: encoding, measurement, line height, and the internal extension points
   that every font kind implements, with the glyph value (`PdfGlyph`) and the per-document font resource
@@ -23,6 +23,15 @@ The subsystem lives in the `Fonts/` source folder. Its consumer-facing types (`P
 - **AfmParser** — reads Adobe Font Metrics files into the values above.
 - **StandardEncodings** — WinAnsiEncoding, the built-in encodings of Symbol and ZapfDingbats with their Unicode
   mapping through the Adobe Glyph List, and access to the embedded font data files.
+- **SfntReader** — reads and validates one face of a TrueType or OpenType font or collection: its tables, metrics,
+  embedding permissions, PostScript name, and kerning pairs.
+- **CmapTable** — maps Unicode code points to glyph IDs through the face's Unicode character map.
+- **TrueTypeSubsetter** — validates the glyph data of TrueType faces and writes font programs: subsets with stable
+  glyph IDs, standalone copies of whole faces, and the sfnt table directory with its checksums.
+- **ToUnicodeCMapWriter** — writes the ToUnicode CMaps that map glyph codes back to Unicode text.
+
+The last four units are the internal font-program layer for embedding TrueType and OpenType fonts (see *Font
+Programs* below).
 
 The subsystem embeds third-party data, imported unmodified under `Fonts/thirdparty/` (see the provenance README
 there): Adobe's 14 Core14 AFM files with Adobe's notice `MustRead.html`, and the Adobe Glyph List and ITC Zapf Dingbats
@@ -31,7 +40,9 @@ with them in the library and packed with the glyph lists into the package. The d
 Data Storage* below).
 
 The subsystem does not draw text: the content building code writes the codes it produces into content streams and
-registers the font dictionaries in page resources. It embeds no font programs and does not read fonts from documents.
+registers the font dictionaries in page resources. It does not read fonts from documents. The font-program units work
+on font files at the byte level only: they do not shape text, discover system fonts, or interpret or rasterize glyph
+outlines.
 
 ### Interfaces
 
@@ -71,6 +82,19 @@ registers the font dictionaries in page resources. It embeds no font programs an
   built-in encodings for Symbol and ZapfDingbats; the question mark (space for ZapfDingbats) as substitute.
 - *Constraints*: Thread-safe; each font loads its data once, on first use of its metrics or text members. An
   undefined name throws `ArgumentOutOfRangeException`.
+
+**Font program units**: The internal interface of the font-program layer.
+
+- *Type*: Internal classes in `DemaConsulting.PdfKit.Fonts`: `SfntReader.GetFaceCount(ReadOnlySpan<byte>)` and
+  `SfntReader.ReadFace(byte[], int)` return a validated `SfntFace`; `CmapTable.Read(SfntFace)` and
+  `GetGlyphId(int)` map code points; `GlyfTable.Read(SfntFace)` validates TrueType glyph data;
+  `TrueTypeSubsetter.Subset(SfntFace, GlyfTable, IReadOnlyCollection<int>)` and `ExtractFace(SfntFace)` return font
+  programs; `ToUnicodeCMapWriter.Write(IReadOnlyDictionary<int, string>)` returns CMap data.
+- *Role*: Provider, consumed by the embedded-font code of the subsystem.
+- *Contract*: All validation of font data happens when a face and its glyph table are read; building font programs and
+  CMaps afterwards raises only argument errors. Outputs are deterministic.
+- *Constraints*: Stateless or immutable and thread-safe. Malformed data throws `PdfFormatException` with the byte
+  offset; fonts PdfKit cannot embed throw `PdfUnsupportedFeatureException` (see *PdfException*).
 
 **Object model** (consumed): `PdfDictionary`, `PdfName`, `PdfReference`, and `PdfObject` to build font dictionaries,
 `PdfRectangle` (part of the *PdfPage* unit) for the font bounding box, and `PdfFormatException` (see *PdfException*)
@@ -121,6 +145,41 @@ flowchart LR
     G[Glyph lists] --> E
     S --> F[PdfFont: encode and measure]
     F --> C[Content building code]
+```
+
+#### Font Programs
+
+Embedding a TrueType or OpenType font needs four steps that the font-program units provide, all at the byte level:
+
+1. `SfntReader` validates one face of the font data (a single font or a face of a collection) and records its tables
+   and the values the font descriptor and widths need. Malformed fonts are rejected here, with the byte offset of the
+   defect, and so are fonts PdfKit cannot embed (CFF2 or CID-keyed CFF outlines, bitmap-only fonts, web fonts).
+2. `CmapTable` maps text to glyph IDs through the best Unicode subtable of the face; a damaged subtable falls back to
+   the next one rather than failing.
+3. `GlyfTable` (part of `TrueTypeSubsetter`) validates all TrueType glyph data up front: glyph locations, composite
+   records, and the absence of composite cycles and of nesting deeper than 16 levels. `TrueTypeSubsetter` then builds a
+   subset that keeps the used glyphs and their components at their original glyph IDs and empties the others, or a
+   standalone copy of the whole face; `SfntWriter` (also part of `TrueTypeSubsetter`) writes the table directory and
+   checksums.
+4. `ToUnicodeCMapWriter` writes the map from each glyph code back to the text it shows.
+
+Glyph IDs stay stable because the codes of an embedded font (Identity-H encoding) are glyph IDs written into content
+streams before the set of used glyphs is known; a subset that renumbered glyphs would invalidate them. Composite glyph
+records stay valid for the same reason. Because all font data is validated when it is read, building a subset when a
+document is saved cannot fail on font data.
+
+The following diagram shows the data flow from font data to the embedded font program and ToUnicode map:
+
+```mermaid
+flowchart LR
+    D[Font file or collection] --> R[SfntReader: validated face]
+    R --> C[CmapTable: code point to glyph ID]
+    R --> G[GlyfTable: validated glyph data]
+    C --> U[Used glyph IDs and their text]
+    G --> S[TrueTypeSubsetter: subset or whole face]
+    U --> S
+    S --> W[SfntWriter: font program]
+    U --> T[ToUnicodeCMapWriter: ToUnicode map]
 ```
 
 #### Font Data Storage

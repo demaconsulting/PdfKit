@@ -1,0 +1,48 @@
+---
+# ToUnicodeCMapWriter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ToUnicodeCMapWriter unit of the Fonts subsystem: writing the ToUnicode CMaps that map
+#   the two-byte codes of composite fonts back to Unicode text
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        sections:
+          - title: ToUnicodeCMapWriter Unit Requirements
+            requirements:
+              - id: PdfKitCore-ToUnicodeCMapWriter-CMap
+                title: >-
+                  The ToUnicodeCMapWriter unit shall write a ToUnicode CMap named Adobe-Identity-UCS with the codespace
+                  <0000> to <FFFF> and one bfchar entry per code in ascending code order, in blocks of at most 100
+                  entries, producing the same bytes for the same mappings.
+                justification: |
+                  ISO 32000-2 §9.10.3 and Adobe Technical Note 5411 define this form, which every reader understands;
+                  PostScript limits a block to 100 entries, and reproducible output makes documents comparable.
+                tests:
+                  - ToUnicodeCMapWriter_Write_Map_WritesStandardCMap
+                  - ToUnicodeCMapWriter_Write_UnsortedCodes_SortedByCode
+                  - ToUnicodeCMapWriter_Write_ManyEntries_SplitsIntoBlocksOf100
+                  - ToUnicodeCMapWriter_Write_EmptyMap_WritesNoMappings
+                  - ToUnicodeCMapWriter_Write_SameMap_IdenticalOutput
+
+              - id: PdfKitCore-ToUnicodeCMapWriter-Utf16
+                title: >-
+                  The ToUnicodeCMapWriter unit shall write the text of each code as UTF-16BE, so that characters beyond
+                  the Basic Multilingual Plane are surrogate pairs and a code may map to several characters.
+                justification: |
+                  ToUnicode destinations are UTF-16BE strings; ligature glyphs stand for several characters and emoji
+                  lie beyond the Basic Multilingual Plane.
+                tests:
+                  - ToUnicodeCMapWriter_Write_SupplementaryAndLigatureText_WritesUtf16BigEndian
+
+              - id: PdfKitCore-ToUnicodeCMapWriter-InvalidEntries
+                title: >-
+                  The ToUnicodeCMapWriter unit shall reject a code outside 0 to 65535 and a text that is empty or longer
+                  than 256 UTF-16 code units with an argument error.
+                justification: |
+                  Codes of a two-byte codespace cannot exceed 65535, and a CMap destination string is limited to 512
+                  bytes; an empty destination would map a glyph to nothing.
+                tests:
+                  - ToUnicodeCMapWriter_Write_InvalidEntries_Throw

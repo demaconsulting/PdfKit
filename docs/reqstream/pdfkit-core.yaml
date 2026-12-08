@@ -677,6 +677,82 @@ sections:
         tests:
           - PdfKitCore_CompactFontData_EmbeddedData_CompressedAndUnmodified
 
+      - id: PdfKitCore-EmbeddedFonts
+        title: >-
+          The library shall load TrueType and OpenType fonts, with TrueType or CFF outlines, and the faces of
+          TrueType and OpenType collections, from bytes, streams, and files, and report their names and metrics.
+        tags: [system]
+        justification: |
+          The standard 14 fonts cover only Western European text in three typefaces; documents need the application's
+          own fonts for branding and for every other script, and layout needs the metrics of those fonts.
+        children:
+          - PdfKitCore-Fonts-EmbeddedFontLoading
+          - PdfKitCore-Fonts-FontCollections
+          - PdfKitCore-Fonts-EmbeddedMetrics
+        tests:
+          - PdfKitCore_EmbeddedFonts_TrueTypeCffAndCollection_LoadNamesAndMetrics
+
+      - id: PdfKitCore-EmbeddedFontText
+        title: >-
+          The library shall encode and measure text with an embedded font through the font's character map,
+          including characters beyond the Basic Multilingual Plane, kerned by the font's kern table on request, and
+          shall show characters the font lacks as .notdef or reject them, as the caller chooses.
+        tags: [system]
+        justification: |
+          Callers draw and lay out Unicode text without shaping it themselves; the font's own character map and
+          kerning decide which glyphs are shown and how far apart, and missing characters must be visible or
+          reported.
+        children:
+          - PdfKitCore-Fonts-CharacterMap
+          - PdfKitCore-Fonts-EmbeddedKerning
+        tests:
+          - PdfKitCore_EmbeddedFontText_OpenSans_EncodesMeasuresAndKerns
+
+      - id: PdfKitCore-FontSubsetting
+        title: >-
+          The library shall embed the fonts used in a document as composite fonts shared by every page, holding only
+          the glyphs the document shows for fonts with TrueType outlines and the whole font when its license forbids
+          subsetting or its outlines are CFF, in both full and incremental saves.
+        tags: [system]
+        justification: |
+          A document must carry the fonts it shows so that it looks the same everywhere (ISO 32000-2 §9.9), but whole
+          fonts can be many megabytes; subsets keep documents small, while sharing one font per document avoids
+          embedding it once per page.
+        children:
+          - PdfKitCore-Fonts-Subsetting
+          - PdfKitCore-Fonts-WholeEmbedding
+        tests:
+          - PdfKitCore_FontSubsetting_TwoPagesOneFont_SharedSubsetValidAndReopened
+          - PdfKitCore_FontSubsetting_IncrementalUpdate_FontAddedAsSubset
+          - PdfKitCore_FontSubsetting_CffAndNoSubsetFlag_EmbeddedWhole
+
+      - id: PdfKitCore-ExtractableText
+        title: >-
+          The library shall save text drawn with embedded fonts so that it maps back to the Unicode text it was drawn
+          from, including text drawn as glyph runs.
+        tags: [system]
+        justification: |
+          Text extraction, search, accessibility tools, and copy and paste read the text of a document; glyph codes
+          alone carry no meaning, so the document must state the text of each glyph (ISO 32000-2 §9.10).
+        children:
+          - PdfKitCore-Fonts-ToUnicode
+        tests:
+          - PdfKitCore_ExtractableText_StringsAndGlyphRuns_ToUnicodeMapsBack
+
+      - id: PdfKitCore-InvalidFonts
+        title: >-
+          The library shall reject malformed fonts with PdfFormatException and fonts in formats it cannot embed with
+          PdfUnsupportedFeatureException when they are loaded, using bounded memory and recursion.
+        tags: [system]
+        justification: |
+          Fonts are user input and may be damaged or hostile; failing when the font is loaded, with a distinct
+          exception per cause, lets callers fall back to another font before any document is changed, and keeps the
+          process safe from exhaustion.
+        children:
+          - PdfKitCore-Fonts-MalformedFonts
+        tests:
+          - PdfKitCore_InvalidFonts_MalformedOrUnsupported_ThrowDocumentedExceptions
+
       - id: PdfKitCore-JpegImages
         title: >-
           The library shall create images from JPEG data, gray, RGB, or CMYK with baseline, extended sequential, or

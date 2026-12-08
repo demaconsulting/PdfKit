@@ -871,6 +871,70 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Fonts/FontDataResources.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/StandardEncodingsTests.cs"  # unit tests
 
+  # PdfKitCore-Fonts-SfntReader Review (one per unit)
+  - id: PdfKitCore-Fonts-SfntReader
+    title: Review that PdfKitCore Fonts SfntReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/sfnt-reader.yaml"                 # unit requirements
+      - "docs/design/pdfkit-core/fonts/sfnt-reader.md"                      # unit design
+      - "docs/verification/pdfkit-core/fonts/sfnt-reader.md"                # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/SfntReader.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/SfntFace.cs"                  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/SfntKernTable.cs"             # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/SfntReaderTests.cs"    # unit tests
+
+  # PdfKitCore-Fonts-CmapTable Review (one per unit)
+  - id: PdfKitCore-Fonts-CmapTable
+    title: Review that PdfKitCore Fonts CmapTable Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/cmap-table.yaml"                  # unit requirements
+      - "docs/design/pdfkit-core/fonts/cmap-table.md"                       # unit design
+      - "docs/verification/pdfkit-core/fonts/cmap-table.md"                 # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/CmapTable.cs"                 # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/CmapTableTests.cs"     # unit tests
+
+  # PdfKitCore-Fonts-TrueTypeSubsetter Review (one per unit)
+  - id: PdfKitCore-Fonts-TrueTypeSubsetter
+    title: Review that PdfKitCore Fonts TrueTypeSubsetter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/true-type-subsetter.yaml"         # unit requirements
+      - "docs/design/pdfkit-core/fonts/true-type-subsetter.md"              # unit design
+      - "docs/verification/pdfkit-core/fonts/true-type-subsetter.md"        # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/TrueTypeSubsetter.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/GlyfTable.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/SfntWriter.cs"                # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/TrueTypeSubsetterTests.cs"  # unit tests
+
+  # PdfKitCore-Fonts-ToUnicodeCMapWriter Review (one per unit)
+  - id: PdfKitCore-Fonts-ToUnicodeCMapWriter
+    title: Review that PdfKitCore Fonts ToUnicodeCMapWriter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/to-unicode-cmap-writer.yaml"      # unit requirements
+      - "docs/design/pdfkit-core/fonts/to-unicode-cmap-writer.md"           # unit design
+      - "docs/verification/pdfkit-core/fonts/to-unicode-cmap-writer.md"     # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/ToUnicodeCMapWriter.cs"       # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/ToUnicodeCMapWriterTests.cs"  # unit tests
+
   # PdfKitCore-Images Review (one per subsystem)
   - id: PdfKitCore-Images
     title: Review that PdfKitCore Images Satisfies Subsystem Requirements

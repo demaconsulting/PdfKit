@@ -59,6 +59,10 @@ input-files:
   - docs/design/pdfkit-core/fonts/pdf-standard-font.md
   - docs/design/pdfkit-core/fonts/afm-parser.md
   - docs/design/pdfkit-core/fonts/standard-encodings.md
+  - docs/design/pdfkit-core/fonts/sfnt-reader.md
+  - docs/design/pdfkit-core/fonts/cmap-table.md
+  - docs/design/pdfkit-core/fonts/true-type-subsetter.md
+  - docs/design/pdfkit-core/fonts/to-unicode-cmap-writer.md
   - docs/design/pdfkit-core/images.md
   - docs/design/pdfkit-core/images/pdf-image.md
   - docs/design/pdfkit-core/images/jpeg-reader.md

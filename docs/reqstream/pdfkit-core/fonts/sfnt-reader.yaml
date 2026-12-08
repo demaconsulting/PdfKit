@@ -1,0 +1,126 @@
+---
+# SfntReader Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the SfntReader unit of the Fonts subsystem: reading and validating one face of a TrueType
+#   or OpenType font or collection, with the tables and values needed to embed the face, its PostScript name, and its
+#   kerning pairs
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        sections:
+          - title: SfntReader Unit Requirements
+            requirements:
+              - id: PdfKitCore-SfntReader-FontFormats
+                title: >-
+                  The SfntReader unit shall read single fonts with TrueType outlines (sfnt version 0x00010000 or
+                  'true') and with CFF outlines ('OTTO'), and shall report which outline format a face has.
+                justification: |
+                  TrueType and OpenType fonts ship with either outline format; the embedding code needs to know which,
+                  because the two are embedded as different PDF font types (ISO 32000-2 §9.7.4).
+                tests:
+                  - SfntReader_ReadFace_TrueTypeFont_ReadsTablesAndValues
+                  - SfntReader_ReadFace_CffFont_ReportsCffOutlines
+                  - SfntReader_ReadFace_AppleTrueTypeVersion_Accepted
+
+              - id: PdfKitCore-SfntReader-Collections
+                title: >-
+                  The SfntReader unit shall report the number of faces of font data (1 for a single font) and shall read
+                  any face of a TrueType or OpenType collection (versions 1 and 2), rejecting a face index outside the
+                  data with an argument error.
+                justification: |
+                  System fonts such as CJK families are distributed as collections; a caller selects one face by index
+                  and must learn how many there are.
+                tests:
+                  - SfntReader_GetFaceCount_SingleAndCollection_ReportsFaces
+                  - SfntReader_ReadFace_CollectionFace_ReadsSelectedFace
+                  - SfntReader_ReadFace_CollectionVersion2_Accepted
+                  - SfntReader_ReadFace_FaceIndexOutOfRange_ThrowsArgumentOutOfRangeException
+
+              - id: PdfKitCore-SfntReader-Metrics
+                title: >-
+                  The SfntReader unit shall read a face's glyph count, units per em, bounding box, ascender, descender,
+                  and line gap, the advance width of every glyph (repeating the last full metric for the glyphs after
+                  it), the OS/2 weight, selection flags, family class, typographic metrics, and the x-height and cap
+                  height of version 2 and later, and the post table's italic angle, fixed pitch flag, and underline
+                  values.
+                justification: |
+                  These values become the font descriptor, the glyph widths, and the measured text metrics of an
+                  embedded font; values a table version does not hold must be visible as absent so that callers can
+                  fall back.
+                tests:
+                  - SfntReader_ReadFace_TrueTypeFont_ReadsTablesAndValues
+                  - SfntReader_ReadFace_ShortHorizontalMetrics_RepeatsLastAdvance
+                  - SfntReader_ReadFace_Os2Version4_ReadsPermissionsAndMetrics
+                  - SfntReader_ReadFace_Os2Version0_LeavesHeightsAbsent
+                  - SfntReader_ReadFace_PostTable_ReadsItalicAngleAndUnderline
+
+              - id: PdfKitCore-SfntReader-EmbeddingPermissions
+                title: >-
+                  The SfntReader unit shall report the raw embedding permissions (OS/2 fsType) of a face, and report
+                  that a face without an OS/2 table states none.
+                justification: |
+                  The font's license flags decide whether, and how, it may be embedded; the reader must expose them
+                  unchanged so that the embedding policy can be applied.
+                tests:
+                  - SfntReader_ReadFace_Os2Version4_ReadsPermissionsAndMetrics
+                  - SfntReader_ReadFace_Os2Version0_LeavesHeightsAbsent
+
+              - id: PdfKitCore-SfntReader-PostScriptName
+                title: >-
+                  The SfntReader unit shall report a face's PostScript name (name ID 6, preferring the Windows English
+                  record), reduced to printable ASCII without spaces or the delimiters [](){}<>/% and truncated to 120
+                  characters, falling back to the full name (name ID 4) and then to 'EmbeddedFont'.
+                justification: |
+                  PDF names the font by its PostScript name (ISO 32000-2 §9.6.2); the name is written as a PDF name
+                  object, so characters that delimit PDF or PostScript tokens must never reach it, and every face needs
+                  some name.
+                tests:
+                  - SfntReader_ReadFace_TrueTypeFont_ReadsTablesAndValues
+                  - SfntReader_ReadFace_PostScriptName_Sanitized
+                  - SfntReader_ReadFace_NoPostScriptName_FallsBack
+                  - SfntReader_ReadFace_SeveralNameRecords_PrefersWindowsEnglish
+
+              - id: PdfKitCore-SfntReader-Kerning
+                title: >-
+                  The SfntReader unit shall report the kerning adjustment of glyph pairs from the first horizontal
+                  format 0 subtable of a version 0 kern table, reporting no kerning for other subtables and table
+                  versions, reading no pair beyond the table, and keeping the first of duplicate pairs.
+                justification: |
+                  The kern table is the kerning that can be applied without a shaping engine; a damaged or unexpected
+                  table must not break text output, only leave it without kerning.
+                tests:
+                  - SfntKernTable_Read_Format0Pairs_ReportsAdjustments
+                  - SfntKernTable_Read_UnsortedAndDuplicatePairs_SortedFirstWins
+                  - SfntKernTable_Read_UnsupportedSubtables_ReportsNoKerning
+                  - SfntKernTable_Read_AppleOrDamagedTable_ReportsNoKerning
+                  - SfntKernTable_Read_PairCountBeyondTable_BoundedByTableLength
+                  - SfntKernTable_Read_FirstSubtableVertical_UsesSecondSubtable
+
+              - id: PdfKitCore-SfntReader-MalformedData
+                title: >-
+                  The SfntReader unit shall reject malformed font data with a PdfFormatException stating the byte
+                  offset of the defect: data that is not a font, a truncated or empty table directory, a table outside
+                  the data, overlapping or duplicate tables, a missing required table, only one of glyf and loca, an
+                  invalid head, hhea, maxp, hmtx, OS/2, or post table, a malformed CFF header, INDEX, or Top DICT, or
+                  an invalid collection header.
+                justification: |
+                  Font files come from users and must be treated as hostile; every defect must be reported before any
+                  value derived from it is used, so that later steps never read outside the data.
+                tests:
+                  - SfntReader_ReadFace_MalformedData_ThrowsPdfFormatException
+                  - SfntReader_GetFaceCount_MalformedData_ThrowsPdfFormatException
+                  - SfntReader_ReadFace_NullData_ThrowsArgumentNullException
+
+              - id: PdfKitCore-SfntReader-UnsupportedFormats
+                title: >-
+                  The SfntReader unit shall reject fonts with CFF2 outlines, CID-keyed CFF outlines, or no TrueType or
+                  CFF outlines, WOFF and WOFF2 web fonts, and sfnt-wrapped Type 1 fonts with a
+                  PdfUnsupportedFeatureException.
+                justification: |
+                  These fonts are well formed but cannot be embedded correctly by PdfKit; a distinct exception lets the
+                  caller tell them apart from damaged files, for example to convert the font first.
+                tests:
+                  - SfntReader_ReadFace_UnsupportedFormat_ThrowsPdfUnsupportedFeatureException
