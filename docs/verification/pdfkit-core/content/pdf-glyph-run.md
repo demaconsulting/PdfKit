@@ -17,7 +17,8 @@ N/A - standard test environment; all inputs are created in memory.
 - A run reports the glyph IDs, text, clusters, advances, and offsets it was created with, as copies the caller cannot
   change.
 - Every invalid glyph ID, position, list length, text, and cluster combination is refused with the documented argument
-  exception, and a 256-unit cluster text is accepted.
+  exception, and a 256-unit cluster text is accepted; a text with an unpaired surrogate is refused with or without
+  clusters, while surrogate pairs are accepted.
 - Each cluster's text is on the first glyph of the cluster in run order for one to one, ligature, decomposition, many
   to many, and right-to-left runs.
 - The layout writes adjustments only where a glyph's position differs from where the previous width leaves the text
@@ -38,6 +39,11 @@ infinite positions, lists of the wrong length, clusters without text, a text wit
 scalar count, a cluster outside the text, a cluster splitting a surrogate pair, clusters in no order, clusters not
 starting at 0, and a 257-unit cluster text are refused; a 256-unit cluster text is accepted. This scenario is tested by
 `PdfGlyphRun_Constructor_InvalidArguments_Throw`.
+
+**PdfGlyphRun_Constructor_UnpairedSurrogate_ThrowsArgumentException** (error path): a lone high surrogate at the end, a
+lone low surrogate at the start, and a high surrogate followed by a letter are refused with an `ArgumentException`
+naming the text, in cluster texts and in texts without clusters; a surrogate pair in a cluster text is accepted
+unchanged. This scenario is tested by `PdfGlyphRun_Constructor_UnpairedSurrogate_ThrowsArgumentException`.
 
 **PdfGlyphRun_GetGlyphTexts_TextWithoutClusters_OneScalarPerGlyph**: a letter, an emoji (a surrogate pair), and a
 letter give each glyph one scalar value. This scenario is tested by

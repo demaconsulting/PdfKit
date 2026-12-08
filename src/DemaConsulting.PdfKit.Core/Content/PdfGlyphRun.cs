@@ -31,8 +31,9 @@ namespace DemaConsulting.PdfKit;
 ///         the text. It is attached to the first glyph of the cluster in run order, and the other glyphs of the
 ///         cluster carry no text, so the saved ToUnicode map gives each cluster's text exactly once. Clusters must be
 ///         non-decreasing (left-to-right runs) or non-increasing (right-to-left runs, in visual order), must start at
-///         index 0 of the text, and must not split a surrogate pair. Text without clusters maps one glyph to each
-///         Unicode scalar value, in order; no text means the glyphs carry no text.
+///         index 0 of the text, and must not split a surrogate pair. The text must be valid UTF-16, without unpaired
+///         surrogates, because each cluster's text is written for extraction. Text without clusters maps one glyph
+///         to each Unicode scalar value, in order; no text means the glyphs carry no text.
 ///     </para>
 ///     <para>
 ///         <strong>Immutability.</strong> The constructor copies every list, so later changes to the caller's lists
@@ -85,8 +86,8 @@ public sealed class PdfGlyphRun
     /// </remarks>
     /// <param name="glyphIds">The glyph IDs in drawing order, each from 0 to 65535; must not be null; may be empty.</param>
     /// <param name="text">
-    ///     The Unicode text the glyphs stand for, or <see langword="null"/> when the glyphs carry no text (they then
-    ///     cannot be extracted).
+    ///     The Unicode text the glyphs stand for, without unpaired surrogates, or <see langword="null"/> when the
+    ///     glyphs carry no text (they then cannot be extracted).
     /// </param>
     /// <param name="clusters">
     ///     The UTF-16 index in <paramref name="text"/> where each glyph's cluster starts, one per glyph; or
@@ -107,9 +108,10 @@ public sealed class PdfGlyphRun
     /// <exception cref="ArgumentException">
     ///     Thrown when a list has a different length than <paramref name="glyphIds"/>; when clusters are given
     ///     without a text; when a text without clusters has a different number of Unicode scalar values than there
-    ///     are glyphs; when a non-empty text has no glyphs; when a cluster index is outside the text, splits a
-    ///     surrogate pair, is neither non-decreasing nor non-increasing, or no cluster starts at index 0; or when a
-    ///     cluster's text is longer than <see cref="MaxClusterTextLength"/>.
+    ///     are glyphs; when a non-empty text has no glyphs; when the text has an unpaired surrogate (a UTF-16
+    ///     surrogate code unit without its partner, which is not a character); when a cluster index is outside the
+    ///     text, splits a surrogate pair, is neither non-decreasing nor non-increasing, or no cluster starts at index
+    ///     0; or when a cluster's text is longer than <see cref="MaxClusterTextLength"/>.
     /// </exception>
     public PdfGlyphRun(
         IReadOnlyList<int> glyphIds,
@@ -290,7 +292,10 @@ public sealed class PdfGlyphRun
     /// <param name="text">The text, or <see langword="null"/>.</param>
     /// <param name="clusters">The cluster starts, already of the right length, or <see langword="null"/>.</param>
     /// <returns>The text of each glyph, or <see langword="null"/> entries.</returns>
-    /// <exception cref="ArgumentException">Thrown when the text and clusters do not fit together or a cluster text is too long.</exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the text and clusters do not fit together, the text has an unpaired surrogate, or a cluster
+    ///     text is too long.
+    /// </exception>
     private static string?[] CreateGlyphTexts(int count, string? text, int[]? clusters)
     {
         // Without text the glyphs carry none, and clusters would have nothing to point into
@@ -307,9 +312,45 @@ public sealed class PdfGlyphRun
             throw new ArgumentException("A text needs at least one glyph to carry it.", nameof(text));
         }
 
+        // An unpaired surrogate is not a character and would reach the ToUnicode map and the replacement text as
+        // invalid UTF-16, which readers cannot decode
+        var unpaired = FindUnpairedSurrogate(text);
+        if (unpaired >= 0)
+        {
+            throw new ArgumentException($"The text has an unpaired surrogate at index {unpaired}.", nameof(text));
+        }
+
         return clusters is null
             ? MapScalars(texts, text)
             : MapClusters(texts, text, clusters);
+    }
+
+    /// <summary>
+    ///     Finds the first UTF-16 code unit of a text that is a surrogate without its partner.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The index of the first unpaired surrogate, or -1 when every surrogate is paired.</returns>
+    private static int FindUnpairedSurrogate(string text)
+    {
+        // A high surrogate must be followed by a low one; a low surrogate is consumed with its high surrogate
+        var index = 0;
+        while (index < text.Length)
+        {
+            if (char.IsHighSurrogate(text[index]) && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1]))
+            {
+                index += 2;
+            }
+            else if (char.IsSurrogate(text[index]))
+            {
+                return index;
+            }
+            else
+            {
+                index++;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>
@@ -321,7 +362,7 @@ public sealed class PdfGlyphRun
     /// <exception cref="ArgumentException">Thrown when the text has a different number of scalar values than glyphs.</exception>
     private static string?[] MapScalars(string?[] texts, string text)
     {
-        // A surrogate pair is one scalar value; an unpaired surrogate counts as one, like PdfFont's text mapping
+        // A surrogate pair is one scalar value (the text has no unpaired surrogates)
         var glyph = 0;
         var index = 0;
         while (index < text.Length)

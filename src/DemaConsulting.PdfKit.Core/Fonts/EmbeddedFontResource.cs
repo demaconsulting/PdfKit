@@ -33,9 +33,10 @@ namespace DemaConsulting.PdfKit.Fonts;
 ///         each. <see cref="Complete"/> then writes what depends on them: the font program (a subset for subsettable
 ///         fonts, else the whole face), the names (a subset is named <c>TAG+PostScriptName</c>, where the six-letter
 ///         tag is derived from a SHA-256 hash of the glyph set, so equal subsets get equal names), the compact
-///         <c>/W</c> array of the used glyphs, and the ToUnicode map. The dictionaries are changed in place and the
-///         two streams replaced through the callback. Completion only does work when glyphs or texts were recorded
-///         since the last one.
+///         <c>/W</c> array of the used glyphs, and the ToUnicode map, which maps every used glyph without a recorded
+///         text to no text (an empty destination), so readers extract nothing for it instead of an arbitrary
+///         character. The dictionaries are changed in place and the two streams replaced through the callback.
+///         Completion only does work when glyphs or texts were recorded since the last one.
 ///     </para>
 ///     <para>
 ///         When several texts are recorded for one glyph (for example a glyph run that shows a glyph for different
@@ -330,9 +331,10 @@ internal sealed class EmbeddedFontResource : PdfFontResource
 
     /// <inheritdoc/>
     /// <remarks>
-    ///     Writes the font program, names, <c>/W</c> array, and ToUnicode map for the glyphs recorded so far; does
-    ///     nothing when nothing was recorded since the last completion. The font data was validated when the font was
-    ///     loaded, so completion does not fail on it.
+    ///     Writes the font program, names, <c>/W</c> array, and ToUnicode map (with an empty destination for each
+    ///     glyph without a recorded text) for the glyphs recorded so far; does nothing when nothing was recorded since
+    ///     the last completion. The font data was validated when the font was loaded, so completion does not fail on
+    ///     it.
     /// </remarks>
     public override void Complete(Action<PdfObjectId, PdfObject> setObject)
     {
@@ -363,9 +365,22 @@ internal sealed class EmbeddedFontResource : PdfFontResource
             ? new PdfDictionary { [PdfName.Subtype] = OpenTypeName }
             : new PdfDictionary { [Length1Key] = new PdfInteger(program.Length) };
         setObject(_fontFile, PdfStream.Create(program, [PdfName.FlateDecode], fileDictionary));
-        setObject(_toUnicode, PdfStream.Create(ToUnicodeCMapWriter.Write(_texts), [PdfName.FlateDecode]));
+        var toUnicode = ToUnicodeCMapWriter.Write(_texts, GetGlyphsWithoutText());
+        setObject(_toUnicode, PdfStream.Create(toUnicode, [PdfName.FlateDecode]));
         _isDirty = false;
     }
+
+    /// <summary>
+    ///     Gets the used glyph IDs that no text was recorded for, which the ToUnicode map maps to no text.
+    /// </summary>
+    /// <remarks>
+    ///     These are the other glyphs of multi-glyph clusters, glyphs of runs without text, and <c>.notdef</c>. Without
+    ///     a map entry readers extract such a glyph as an arbitrary character (often its glyph ID taken as a
+    ///     character); an empty entry makes them extract nothing for it. The set is computed at every completion, so a
+    ///     glyph that later receives a text gets that text instead of the empty entry.
+    /// </remarks>
+    /// <returns>The glyph IDs in ascending order.</returns>
+    private int[] GetGlyphsWithoutText() => [.. _usedGlyphs.Where(glyphId => !_texts.ContainsKey(glyphId))];
 
     /// <summary>
     ///     Computes the six-letter tag of a subset from its glyph set.

@@ -128,9 +128,10 @@ applies only to the one-byte code 32 (ISO 32000-2 §9.3.3) and so does not affec
 IDs; with a standard font it is refused. The builder checks every glyph ID against the font's glyph count, makes each
 glyph with `PdfEmbeddedFont.GetGlyph` carrying the text the run gives it (the cluster text on the first glyph of each
 cluster), lays the run out with the glyphs' widths (`PdfGlyphRun.Layout`), records the glyphs with the font's
-resource, and writes each segment as `Tj` or as `TJ` with the layout's adjustments. A ToUnicode map gives the other
-glyphs of a multi-glyph cluster no text, which readers extract as arbitrary characters, so such a run is wrapped in a
-`/Span` marked-content sequence whose `/ActualText` is the run's whole text. Vertical offsets use the text rise:
+resource, and writes each segment as `Tj` or as `TJ` with the layout's adjustments. The other glyphs of a multi-glyph
+cluster carry no text; the font's ToUnicode map maps them to no text unless they received a text elsewhere in the
+document, and such a run is also wrapped in a `/Span` marked-content sequence whose `/ActualText` is the run's whole
+text, which readers that support replacement text extract instead. Vertical offsets use the text rise:
 a segment with offset *y* is preceded by `Ts` at the tracked rise plus *y* × font size / 1000, and the tracked rise is
 written again after the run. The rise starts at 0, which is right for page content (isolated from earlier content);
 in a form XObject the rise of the drawing content is unknown and also taken as 0, a documented limitation.

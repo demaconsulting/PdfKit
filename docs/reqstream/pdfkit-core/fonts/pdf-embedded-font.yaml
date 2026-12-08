@@ -164,13 +164,17 @@ sections:
               - id: PdfKitCore-PdfEmbeddedFont-ToUnicode
                 title: >-
                   The PdfEmbeddedFont unit shall map each glyph the document shows with a text to the first text
-                  recorded for it in the font's ToUnicode map, leaving glyphs without a text unmapped.
+                  recorded for it in the font's ToUnicode map, and each glyph the document shows without any recorded
+                  text (including .notdef) to no text, as of each completion.
                 justification: |
                   A ToUnicode map gives each code one text, so text extraction reproduces the text as it was first
-                  drawn; substituted .notdef glyphs carry no text.
+                  drawn; substituted .notdef glyphs and the other glyphs of a multi-glyph cluster carry no text, and
+                  readers extract an unmapped code as an arbitrary character, so such glyphs are mapped to nothing
+                  until a text is recorded for them.
                 tests:
                   - PdfEmbeddedFont_Complete_ConflictingTexts_FirstTextKept
                   - PdfEmbeddedFont_Complete_TrueType_WritesCompositeFontAndSubset
+                  - PdfEmbeddedFont_Complete_TextRecordedLater_EmptyMappingReplaced
 
               - id: PdfKitCore-PdfEmbeddedFont-Completion
                 title: >-

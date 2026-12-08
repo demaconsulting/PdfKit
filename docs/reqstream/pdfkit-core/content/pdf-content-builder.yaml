@@ -112,10 +112,11 @@ sections:
                   and a run with a glyph ID the font does not have.
                 justification: |
                   Callers that shape text need the exact glyphs at the exact positions they computed, and readers need
-                  the cluster texts to extract the text; a ToUnicode map gives the other glyphs of a cluster no text,
-                  and readers then extract such codes as arbitrary characters, while replacement text
-                  (ISO 32000-2 §14.9.4) gives them the run's text. Glyph IDs only have a meaning in a font whose codes
-                  are glyph IDs, and a glyph the font lacks cannot be embedded or drawn.
+                  the cluster texts to extract the text; a ToUnicode map gives each glyph one text for the whole
+                  document, so the other glyphs of a cluster may have no text or a text from elsewhere in the document,
+                  while replacement text (ISO 32000-2 §14.9.4) gives readers that support it the run's exact text.
+                  Glyph IDs only have a meaning in a font whose codes are glyph IDs, and a glyph the font lacks cannot
+                  be embedded or drawn.
                 tests:
                   - PdfContentBuilder_ShowGlyphs_AdvancesAndOffsets_WritesTjAndRestoresRise
                   - PdfContentBuilder_ShowGlyphs_Clusters_RecordsGlyphsAndClusterText

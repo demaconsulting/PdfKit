@@ -76,6 +76,6 @@ on one target and V on another target of one document; both name the same font, 
 **ContentSubsystem_GlyphRuns_ShapedRunWithEmbeddedFont_PositionedAndMappedBack**: the synthetic embedded font at 20
 points shows "AV" as the Z glyph advanced 520 (30 less than its width) and "A" with a combining dieresis moved left by
 450 and raised by 50 units; the content is a `/Span <</ActualText …>> BDC` span holding `[(Z) 30 (A)] TJ`, `1 Ts`,
-`[450 (dieresis) -150] TJ`, and `0 Ts`, and the
-completed ToUnicode map gives the Z glyph "AV" and A "A" with the combining dieresis, with no text for the dieresis
-glyph. This scenario is tested by `ContentSubsystem_GlyphRuns_ShapedRunWithEmbeddedFont_PositionedAndMappedBack`.
+`[450 (dieresis) -150] TJ`, and `0 Ts`, and the completed ToUnicode map gives the Z glyph "AV" and A "A" with the
+combining dieresis, and an empty destination (no text) to the dieresis glyph and `.notdef`. This scenario is tested by
+`ContentSubsystem_GlyphRuns_ShapedRunWithEmbeddedFont_PositionedAndMappedBack`.

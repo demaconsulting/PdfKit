@@ -90,7 +90,8 @@ kerned, not kerned without a `kern` table, and the adjustment halves at 2000 uni
 **PdfEmbeddedFont_Complete_TrueType_WritesCompositeFontAndSubset**: showing "AÄ" adds the Type0 font (Identity-H,
 descendant 2, ToUnicode 5, a tagged name), the CIDFontType2 (identity map, Adobe-Identity-0, `/W` `[0 [500 600] 4
 [600]]`), the descriptor (flags 4, bounding box, ascent 800, descent −200, cap height 700, x-height 500, stem 96,
-`/FontFile2`), a valid 6-glyph subset with `/Length1` and no `cmap`, and a ToUnicode map of A and Ä. This scenario is
+`/FontFile2`), a valid 6-glyph subset with `/Length1` and no `cmap`, and a ToUnicode map of A and Ä with no text for
+`.notdef`. This scenario is
 tested by `PdfEmbeddedFont_Complete_TrueType_WritesCompositeFontAndSubset`.
 
 **PdfEmbeddedFont_Complete_WidthRuns_CompactWidthArray** (boundary): glyphs 0 to 3 of equal width are written as the
@@ -102,8 +103,14 @@ the tag equals the tag of the glyph set {0, 1, 2}. This scenario is tested by
 `PdfEmbeddedFont_Complete_GlyphSets_DeterministicTags`.
 
 **PdfEmbeddedFont_Complete_ConflictingTexts_FirstTextKept** (boundary): A recorded with "A" and then "X" maps to "A";
-glyphs without text, with an empty text, or with a text of 257 code units, and the `.notdef` substitute are not
-mapped but are in the `/W` array. This scenario is tested by `PdfEmbeddedFont_Complete_ConflictingTexts_FirstTextKept`.
+glyphs without text, with an empty text, or with a text of 257 code units, and the `.notdef` substitute are mapped to
+no text (an empty destination) and are in the `/W` array. This scenario is tested by
+`PdfEmbeddedFont_Complete_ConflictingTexts_FirstTextKept`.
+
+**PdfEmbeddedFont_Complete_TextRecordedLater_EmptyMappingReplaced** (boundary): the dieresis recorded without a text
+(the second glyph of a cluster) maps to no text after the first completion, and to its own text after a text is
+recorded for it and the font is completed again. This scenario is tested by
+`PdfEmbeddedFont_Complete_TextRecordedLater_EmptyMappingReplaced`.
 
 **PdfEmbeddedFont_Complete_Repeated_RewritesOnlyAfterNewGlyphs**: completing again without new glyphs, or after a
 glyph seen before, replaces nothing; after a new glyph, both streams are replaced under objects 4 and 5 and the name

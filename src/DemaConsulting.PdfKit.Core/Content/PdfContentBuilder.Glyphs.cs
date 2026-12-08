@@ -49,12 +49,14 @@ public sealed partial class PdfContentBuilder
     ///         <strong>Text.</strong> Each cluster's text is recorded with the first glyph of the cluster for the
     ///         font's ToUnicode map, so the saved text maps back to the run's text. The map holds one text per glyph
     ///         ID: the first text recorded for a glyph in the document is kept, so a glyph shown for different texts
-    ///         (for example a ligature glyph reached from different characters) maps back to the first. The other
-    ///         glyphs of a cluster have no map entry, and readers extract such codes in their own way (MuPDF and pypdf
-    ///         produce the glyph ID as a character), so a run in which some glyph carries no text is also wrapped in a
-    ///         marked-content sequence <c>/Span &lt;&lt;/ActualText (text)&gt;&gt; BDC … EMC</c> holding the run's
-    ///         whole text (ISO 32000-2 §14.9.4), which readers that support replacement text extract instead of the
-    ///         glyphs. A run whose every glyph carries text, or that has no text, is written without the span.
+    ///         (for example a ligature glyph reached from different characters) maps back to the first. When the
+    ///         document is saved, every glyph that never received a text in the document (such as the other glyphs of
+    ///         a cluster) is mapped to no text, so readers extract nothing for it rather than an arbitrary character.
+    ///         A run in which some glyph carries no text is also wrapped in a marked-content sequence
+    ///         <c>/Span &lt;&lt;/ActualText (text)&gt;&gt; BDC … EMC</c> holding the run's whole text
+    ///         (ISO 32000-2 §14.9.4), which readers that support replacement text extract instead of the glyphs, so
+    ///         the run's text comes back exactly even where a glyph carries a text from elsewhere in the document. A
+    ///         run whose every glyph carries text, or that has no text, is written without the span.
     ///     </para>
     ///     <para>
     ///         Every glyph ID is checked against the font before the glyphs are recorded as used by the font and

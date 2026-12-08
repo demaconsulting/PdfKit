@@ -354,9 +354,9 @@ public partial class PdfEmbeddedFontTests
         Assert.Equal(new[] { true, true, false, false, true, true }, program.GetGlyphLengths().Select(length => length > 0));
         Assert.False(program.Tables.ContainsKey("cmap"));
 
-        // Assert: the ToUnicode map gives the text of the two glyphs shown
+        // Assert: the ToUnicode map gives the text of the two glyphs shown, and no text to .notdef
         var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(Assert.IsType<PdfStream>(objects[4])));
-        Assert.Equal(new Dictionary<int, string> { [AGlyph] = "A", [ADieresisGlyph] = "\u00C4" }, map);
+        Assert.Equal(new Dictionary<int, string> { [0] = string.Empty, [AGlyph] = "A", [ADieresisGlyph] = "\u00C4" }, map);
     }
 
     /// <summary>
@@ -397,7 +397,8 @@ public partial class PdfEmbeddedFontTests
     }
 
     /// <summary>
-    ///     Proves that the first text recorded for a glyph is kept, and that glyphs without text are not mapped.
+    ///     Proves that the first text recorded for a glyph is kept, and that glyphs without text are mapped to no
+    ///     text.
     /// </summary>
     [Fact]
     public void PdfEmbeddedFont_Complete_ConflictingTexts_FirstTextKept()
@@ -413,10 +414,44 @@ public partial class PdfEmbeddedFontTests
         resource.RecordUse([font.GetGlyph(VGlyph, new string('v', 257)), font.GetGlyph(ZGlyph, string.Empty)]);
         resource.Complete((id, value) => collector.Objects[id.Number - 1] = value);
 
-        // Assert: only A is mapped, to its first text; B, V, Z, and .notdef are still in the widths
+        // Assert: A is mapped to its first text; B, V, Z, and .notdef to no text, and all are still in the widths
         var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(collector.GetStream(new PdfReference(5, 0))));
-        Assert.Equal(new Dictionary<int, string> { [AGlyph] = "A" }, map);
+        Assert.Equal(
+            new Dictionary<int, string>
+            {
+                [0] = string.Empty,
+                [AGlyph] = "A",
+                [BGlyph] = string.Empty,
+                [VGlyph] = string.Empty,
+                [ZGlyph] = string.Empty,
+            },
+            map);
         Assert.Equal("[0 [500 600 620 580] 7 [550]]", FormatWidths(Assert.IsType<PdfDictionary>(collector.Objects[1])["W"]));
+    }
+
+    /// <summary>
+    ///     Proves that a glyph mapped to no text at one completion gets its text at the next completion once a text
+    ///     is recorded for it.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFont_Complete_TextRecordedLater_EmptyMappingReplaced()
+    {
+        // Arrange: a resource with the dieresis shown without a text (the second glyph of a cluster), completed once
+        var font = PdfEmbeddedFont.Load(Font().Build());
+        var collector = new TestImageCollector();
+        var resource = font.CreateResource(collector.Add);
+        resource.RecordUse([font.GetGlyph(AGlyph, "A\u0308"), font.GetGlyph(DieresisGlyph, null)]);
+        resource.Complete((id, value) => collector.Objects[id.Number - 1] = value);
+        var before = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(collector.GetStream(new PdfReference(5, 0))));
+
+        // Act: record the dieresis with a text of its own, then complete again
+        resource.RecordUse([font.GetGlyph(DieresisGlyph, "\u0308")]);
+        resource.Complete((id, value) => collector.Objects[id.Number - 1] = value);
+        var after = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(collector.GetStream(new PdfReference(5, 0))));
+
+        // Assert: no text for the dieresis at first, its own text afterwards
+        Assert.Equal(new Dictionary<int, string> { [0] = string.Empty, [AGlyph] = "A\u0308", [DieresisGlyph] = string.Empty }, before);
+        Assert.Equal(new Dictionary<int, string> { [0] = string.Empty, [AGlyph] = "A\u0308", [DieresisGlyph] = "\u0308" }, after);
     }
 
     /// <summary>

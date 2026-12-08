@@ -119,7 +119,8 @@ interpret or rasterize glyph outlines; applications pass font data and, for comp
   `SfntReader.ReadFace(byte[], int)` return a validated `SfntFace`; `CmapTable.Read(SfntFace)` and
   `GetGlyphId(int)` map code points; `GlyfTable.Read(SfntFace)` validates TrueType glyph data;
   `TrueTypeSubsetter.Subset(SfntFace, GlyfTable, IReadOnlyCollection<int>)` and `ExtractFace(SfntFace)` return font
-  programs; `ToUnicodeCMapWriter.Write(IReadOnlyDictionary<int, string>)` returns CMap data.
+  programs; `ToUnicodeCMapWriter.Write(IReadOnlyDictionary<int, string>, IReadOnlyCollection<int>?)` returns
+  CMap data, mapping the codes of the second argument to no text.
 - *Role*: Provider, consumed by `PdfEmbeddedFont`.
 - *Contract*: All validation of font data happens when a face and its glyph table are read; building font programs and
   CMaps afterwards raises only argument errors. Outputs are deterministic.
@@ -151,8 +152,8 @@ unencoded there. Widths and kerning pairs are therefore always looked up by glyp
 
 Text is processed by Unicode scalar value: `PdfFont` combines surrogate pairs before asking the font, so a font that
 covers characters beyond the Basic Multilingual Plane can map them. A `PdfGlyph` carries its code length, one byte for
-the standard fonts and two for the planned composite fonts, and `GetCodeBytes` writes codes most significant byte
-first, as ISO 32000-2 §9.4.3 requires.
+the standard fonts and two for the composite fonts of embedded TrueType and OpenType fonts (`PdfEmbeddedFont`), and
+`GetCodeBytes` writes codes most significant byte first, as ISO 32000-2 §9.4.3 requires.
 
 The font dictionary is created per document because a font instance is shared by all documents while each document
 needs its own indirect object. The content building code owns the per-document cache (keyed by font instance) and
@@ -192,7 +193,9 @@ Embedding a TrueType or OpenType font needs four steps that the font-program uni
    subset that keeps the used glyphs and their components at their original glyph IDs and empties the others, or a
    standalone copy of the whole face; `SfntWriter` (also part of `TrueTypeSubsetter`) writes the table directory and
    checksums.
-4. `ToUnicodeCMapWriter` writes the map from each glyph code back to the text it shows.
+4. `ToUnicodeCMapWriter` writes the map from each glyph code back to the text it shows, and from each glyph code that
+   shows no text of its own (such as the other glyphs of a multi-glyph cluster) to no text, so readers extract nothing
+   for it rather than an arbitrary character.
 
 Glyph IDs stay stable because the codes of an embedded font (Identity-H encoding) are glyph IDs written into content
 streams before the set of used glyphs is known; a subset that renumbered glyphs would invalidate them. Composite glyph
@@ -232,8 +235,9 @@ flowchart LR
    first text recorded per glyph.
 5. **Complete.** Before a save, and before its pages are imported elsewhere, the document calls `Complete` through its
    resource cache. The resource subsets the font (or extracts the whole face), names it with a tag derived from the
-   glyph set, writes the compact `/W` array and the names in place, and replaces the two placeholder streams. It does
-   nothing when nothing new was recorded since the last completion.
+   glyph set, writes the compact `/W` array and the names in place, and replaces the two placeholder streams. The
+   ToUnicode map gives each used glyph its first recorded text, and every used glyph without one an empty
+   destination. It does nothing when nothing new was recorded since the last completion.
 
 Content written before the subset exists stays valid because codes are glyph IDs (CID = GID) and the subset keeps
 glyph IDs. A CFF font is embedded whole as `/FontFile3 /Subtype /OpenType`; its CIDs are glyph IDs because CID-keyed

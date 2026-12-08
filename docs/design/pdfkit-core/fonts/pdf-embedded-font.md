@@ -96,7 +96,12 @@ units per glyph ID; sets `_isDirty` when anything is new.
 3. Writes `/W` compactly: runs of three or more consecutive glyph IDs with equal widths as `first last width`, other
    consecutive glyph IDs as `first [widths]`.
 4. Replaces the font program stream (Flate-compressed, with `/Length1` for `/FontFile2` or `/Subtype /OpenType` for
-   `/FontFile3`) and the ToUnicode stream (`ToUnicodeCMapWriter.Write` of the recorded texts) through `setObject`.
+   `/FontFile3`) and the ToUnicode stream through `setObject`. The ToUnicode stream is `ToUnicodeCMapWriter.Write`
+   of the recorded texts, with every used glyph ID that has no recorded text (the other glyphs of multi-glyph
+   clusters, glyphs of runs without text, and `.notdef`) as a code without text, written as an empty destination.
+   This set is computed at every completion, so a glyph that receives a text later loses its empty entry. Readers
+   extract a code without an entry as an arbitrary character (pypdf and MuPDF produce the glyph ID as a character),
+   and extract nothing for an empty destination.
 
 #### Error Handling
 

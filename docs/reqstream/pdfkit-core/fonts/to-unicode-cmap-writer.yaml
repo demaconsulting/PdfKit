@@ -46,3 +46,17 @@ sections:
                   bytes; an empty destination would map a glyph to nothing.
                 tests:
                   - ToUnicodeCMapWriter_Write_InvalidEntries_Throw
+
+              - id: PdfKitCore-ToUnicodeCMapWriter-EmptyDestinations
+                title: >-
+                  The ToUnicodeCMapWriter unit shall write each code given as showing no text as a bfchar entry with an
+                  empty destination, in ascending code order together with the mapped codes and within the same blocks
+                  of at most 100 entries, and shall reject such a code that is outside 0 to 65535 or also has a text
+                  with an argument error.
+                justification: |
+                  Readers extract a code without a ToUnicode entry as an arbitrary character, often the code itself,
+                  so a glyph that shows no text of its own, such as the second glyph of a cluster, needs an entry that
+                  maps it to nothing; a code cannot both show a text and show none.
+                tests:
+                  - ToUnicodeCMapWriter_Write_EmptyCodes_WritesEmptyDestinations
+                  - ToUnicodeCMapWriter_Write_InvalidEmptyCodes_Throw

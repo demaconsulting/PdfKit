@@ -923,7 +923,8 @@ it never substitutes or moves glyphs itself. The font in effect must be a `PdfEm
   (a ligature), one character several glyphs, or several characters several glyphs; a cluster's text runs to the next
   greater cluster start. Clusters increase for left-to-right runs and decrease for right-to-left runs given in visual
   order, and must start at index 0 of the text. Without clusters, the text must have one character (Unicode scalar
-  value) per glyph; without text, the glyphs carry no text and cannot be extracted.
+  value) per glyph; without text, the glyphs carry no text and cannot be extracted. The text must be valid UTF-16:
+  a text with an unpaired surrogate is refused with an `ArgumentException`.
 
 ```csharp
 // "shaped" is the output of the application's shaping engine for text in this font, in font units
@@ -966,10 +967,13 @@ and the rise in effect is restored after the run. Some notes:
 - **Extraction.** Each cluster's text is saved in the ToUnicode map with the first glyph of the cluster. The map has
   one text per glyph ID, and the first text saved for a glyph in a document wins, so a glyph used for different texts
   (for example the same ligature glyph for "fi" in two spellings) maps back to the first. The other glyphs of a
-  cluster have no text of their own, and some readers extract them as stray characters, so a run with such glyphs is
-  also wrapped in a `/Span` with the run's text as `/ActualText`, which readers that support replacement text (MuPDF,
-  for example) extract instead. Readers that ignore `/ActualText` (for example pypdf) may still show a stray
-  character per extra glyph.
+  cluster have no text of their own, so the ToUnicode map maps them to no text, and readers extract nothing for them
+  instead of a stray character. A run with such glyphs is also wrapped in a `/Span` with the run's text as
+  `/ActualText`, which readers that support replacement text (MuPDF, for example) extract instead of the glyphs. Both
+  MuPDF and pypdf extract the characters of such runs exactly. Only a glyph that is the extra glyph of a cluster in
+  one place and carries a text of its own elsewhere in the same document keeps that text in the map, which readers
+  that ignore `/ActualText` then show. Readers that guess word spaces from position adjustments (pypdf adds a space
+  for any `TJ` adjustment of about a space width or more) may add a space after a glyph moved by a large offset.
 - **Character spacing.** Readers add the character spacing (`SetCharacterSpacing`) after every glyph, which shifts
   the run; keep it at 0 while drawing glyph runs. Horizontal scaling scales the whole run evenly.
 - **Text rise in forms.** The builder tracks the text rise set with `SetTextRise` and restored by `RestoreState`. In

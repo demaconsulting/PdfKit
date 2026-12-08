@@ -94,7 +94,8 @@ zero-advance dieresis moved left by 450 and up by 120, and V are written as `(A)
 
 **PdfContentBuilder_ShowGlyphs_Clusters_RecordsGlyphsAndClusterText**: a run of the Z glyph for "AV" and A and the
 dieresis for "A" with a combining dieresis records the glyphs 0, 1, 5, and 7, and the completed ToUnicode map gives Z
-"AV" and A the two-character cluster, with nothing for the dieresis; that run is written inside
+"AV" and A the two-character cluster, and no text (an empty destination) to the dieresis and `.notdef`; that run is
+written inside
 `/Span <</ActualText <FEFF0041005600410308>>> BDC` and `EMC`, while a run of the Z glyph alone for "AV" is written
 without a span. This scenario is tested by
 `PdfContentBuilder_ShowGlyphs_Clusters_RecordsGlyphsAndClusterText`.

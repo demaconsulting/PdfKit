@@ -344,24 +344,29 @@ public class FontsSubsystemTests
     }
 
     /// <summary>
-    ///     Proves that a ToUnicode CMap maps the glyph IDs of text shown with a real font back to the text.
+    ///     Proves that a ToUnicode CMap maps the glyph IDs of text shown with a real font back to the text, and a
+    ///     glyph that shows no text of its own to no text.
     /// </summary>
     [Fact]
     public void FontsSubsystem_ToUnicode_GlyphTexts_MapBackToText()
     {
-        // Arrange: the glyphs of a text in Open Sans, each with the character it shows, plus a ligature glyph
+        // Arrange: the glyphs of a text in Open Sans, each with the character it shows, plus a ligature glyph and a
+        // combining ring glyph that shows no text of its own (the second glyph of a cluster)
         const string text = "H\u00E9 \u20AC";
         var cmap = CmapTable.Read(SfntReader.ReadFace(FontFixtures.OpenSans(), 0));
         var glyphs = text.Select(character => cmap.GetGlyphId(character)).ToList();
         var map = glyphs.Zip(text).DistinctBy(pair => pair.First).ToDictionary(pair => pair.First, pair => pair.Second.ToString());
         map[1000] = "ffi";
+        var ring = cmap.GetGlyphId(0x030A);
 
         // Act: write the CMap and parse it with the independent parser
-        var parsed = ToUnicodeTestParser.Parse(ToUnicodeCMapWriter.Write(map));
+        var parsed = ToUnicodeTestParser.Parse(ToUnicodeCMapWriter.Write(map, [ring]));
 
-        // Assert: the glyph sequence maps back to the text, and the ligature to its three characters
+        // Assert: the glyph sequence maps back to the text, the ligature to its three characters, and the ring to
+        // nothing, so the glyphs with the ring still extract as the text
         Assert.Equal(text, string.Concat(glyphs.Select(glyph => parsed[glyph])));
         Assert.Equal("ffi", parsed[1000]);
+        Assert.Equal(text, string.Concat(glyphs.Append(ring).Select(glyph => parsed[glyph])));
     }
 
     /// <summary>
@@ -417,7 +422,7 @@ public class FontsSubsystemTests
         var program = SfntTestReader.Parse(TestImageCollector.Inflate(objects.GetStream(descriptor["FontFile2"])));
         Assert.Equal(172, program.GlyphCount);
         var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(objects.GetStream(type0["ToUnicode"])));
-        Assert.Equal(new Dictionary<int, string> { [43] = "H", [171] = "\u00E9" }, map);
+        Assert.Equal(new Dictionary<int, string> { [0] = string.Empty, [43] = "H", [171] = "\u00E9" }, map);
     }
 
     /// <summary>

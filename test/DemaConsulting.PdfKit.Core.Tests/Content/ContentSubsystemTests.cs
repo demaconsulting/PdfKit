@@ -120,7 +120,7 @@ public class ContentSubsystemTests
         Assert.Equal(first.Category("Font")["F1"], second.Category("Font")["F1"]);
         var type0 = Assert.IsType<PdfDictionary>(first.Objects.Objects[0]);
         var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(first.Objects.GetStream(type0["ToUnicode"])));
-        Assert.Equal(new Dictionary<int, string> { [SyntheticFontBuilder.AGlyph] = "A", [SyntheticFontBuilder.VGlyph] = "V" }, map);
+        Assert.Equal(new Dictionary<int, string> { [0] = string.Empty, [SyntheticFontBuilder.AGlyph] = "A", [SyntheticFontBuilder.VGlyph] = "V" }, map);
         Assert.Equal("(\0\u0001) Tj", first.Text.Split('\n').Single(line => line.EndsWith("Tj", StringComparison.Ordinal)));
     }
 
@@ -154,10 +154,19 @@ public class ContentSubsystemTests
             "[(\0\u0007) 30 (\0\u0001)] TJ\n1 Ts\n[450 (\0\u0005) -150] TJ\n0 Ts\nEMC\nET\n",
             target.Text);
 
-        // Assert: the ToUnicode map gives the ligature's two characters and the A with its combining mark
+        // Assert: the ToUnicode map gives the ligature's two characters and the A with its combining mark, and no
+        // text to the dieresis (the cluster's second glyph) and .notdef
         var type0 = Assert.IsType<PdfDictionary>(target.Objects.Objects[0]);
         var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(target.Objects.GetStream(type0["ToUnicode"])));
-        Assert.Equal(new Dictionary<int, string> { [SyntheticFontBuilder.ZGlyph] = "AV", [SyntheticFontBuilder.AGlyph] = "A\u0308" }, map);
+        Assert.Equal(
+            new Dictionary<int, string>
+            {
+                [0] = string.Empty,
+                [SyntheticFontBuilder.ZGlyph] = "AV",
+                [SyntheticFontBuilder.AGlyph] = "A\u0308",
+                [SyntheticFontBuilder.DieresisGlyph] = string.Empty,
+            },
+            map);
     }
 
     /// <summary>

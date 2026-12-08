@@ -122,6 +122,54 @@ public class ToUnicodeCMapWriterTests
     }
 
     /// <summary>
+    ///     Proves that codes without text are written with an empty destination, merged with the mapped codes in
+    ///     ascending code order and counted in the blocks of at most 100 entries.
+    /// </summary>
+    [Fact]
+    public void ToUnicodeCMapWriter_Write_EmptyCodes_WritesEmptyDestinations()
+    {
+        // Arrange: 150 mapped codes and 60 codes without text, interleaved, one of them listed twice
+        var map = Enumerable.Range(0, 150).ToDictionary(index => index * 2, index => ((char)(0x4E00 + index)).ToString());
+        var emptyCodes = Enumerable.Range(0, 60).Select(index => (index * 2) + 1).Append(1).ToList();
+
+        // Act: write the CMap and parse it back
+        var cmap = ToUnicodeCMapWriter.Write(map, emptyCodes);
+        var text = Encoding.ASCII.GetString(cmap);
+
+        // Assert: empty destinations in code order among the mapped codes, in blocks of 100, 100, and 10
+        Assert.Contains("<0000> <4E00>\n<0001> <>\n<0002> <4E01>\n", text, StringComparison.Ordinal);
+        Assert.Equal(1, text.Split("<0001> <>").Length - 1);
+        Assert.Equal(2, text.Split("100 beginbfchar").Length - 1);
+        Assert.Contains("10 beginbfchar", text, StringComparison.Ordinal);
+        var expected = new Dictionary<int, string>(map);
+        foreach (var code in emptyCodes)
+        {
+            expected[code] = string.Empty;
+        }
+
+        Assert.Equal(expected, ToUnicodeTestParser.Parse(cmap));
+    }
+
+    /// <summary>
+    ///     Proves that codes without text that are invalid, or that also have a text, are rejected.
+    /// </summary>
+    [Fact]
+    public void ToUnicodeCMapWriter_Write_InvalidEmptyCodes_Throw()
+    {
+        // Arrange: a map with one code
+        var map = new Dictionary<int, string> { [1] = "a" };
+
+        // Act / Assert: codes outside 16 bits, and a code with both a text and no text
+        Assert.Throws<ArgumentOutOfRangeException>(() => ToUnicodeCMapWriter.Write(map, [-1]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ToUnicodeCMapWriter.Write(map, [0x10000]));
+        Assert.Throws<ArgumentException>(() => ToUnicodeCMapWriter.Write(map, [2, 1]));
+
+        // Act / Assert: no codes and null are the same as none
+        Assert.Equal(ToUnicodeCMapWriter.Write(map), ToUnicodeCMapWriter.Write(map, []));
+        Assert.Equal(ToUnicodeCMapWriter.Write(map), ToUnicodeCMapWriter.Write(map, null));
+    }
+
+    /// <summary>
     ///     Proves that the same map always gives the same bytes.
     /// </summary>
     [Fact]

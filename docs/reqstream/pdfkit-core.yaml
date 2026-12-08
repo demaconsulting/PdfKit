@@ -734,16 +734,18 @@ sections:
       - id: PdfKitCore-ExtractableText
         title: >-
           The library shall save text drawn with embedded fonts so that it maps back to the Unicode text it was drawn
-          from, including text drawn as glyph runs.
+          from, including text drawn as glyph runs, whose glyphs without a text of their own map to no text.
         tags: [system]
         justification: |
           Text extraction, search, accessibility tools, and copy and paste read the text of a document; glyph codes
-          alone carry no meaning, so the document must state the text of each glyph (ISO 32000-2 §9.10).
+          alone carry no meaning, so the document must state the text of each glyph (ISO 32000-2 §9.10), and a glyph
+          left without a mapping would be extracted as an arbitrary character.
         children:
           - PdfKitCore-Fonts-ToUnicode
           - PdfKitCore-Content-GlyphRuns
         tests:
           - PdfKitCore_ExtractableText_StringsAndGlyphRuns_ToUnicodeMapsBack
+          - PdfKitCore_GlyphRuns_ShapedRun_PositionsAndClustersSaved
 
       - id: PdfKitCore-GlyphRuns
         title: >-

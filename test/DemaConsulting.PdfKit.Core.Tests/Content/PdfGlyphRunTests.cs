@@ -97,6 +97,26 @@ public class PdfGlyphRunTests
     }
 
     /// <summary>
+    ///     Proves that a text with an unpaired surrogate is refused, with or without clusters, while surrogate pairs
+    ///     are accepted.
+    /// </summary>
+    [Fact]
+    public void PdfGlyphRun_Constructor_UnpairedSurrogate_ThrowsArgumentException()
+    {
+        // Act / Assert: a lone high surrogate at the end, a lone low surrogate at the start, and a high surrogate
+        // followed by a letter, in cluster texts and in texts without clusters
+        var high = Assert.Throws<ArgumentException>(() => new PdfGlyphRun([1, 2], "a\uD83D", [0, 1]));
+        Assert.Equal("text", high.ParamName);
+        Assert.Throws<ArgumentException>(() => new PdfGlyphRun([1, 2], "\uDE00a", [0, 1]));
+        Assert.Throws<ArgumentException>(() => new PdfGlyphRun([1], "\uD83Da", [0]));
+        Assert.Throws<ArgumentException>(() => new PdfGlyphRun([1, 2], "a\uD83D"));
+        Assert.Throws<ArgumentException>(() => new PdfGlyphRun([1], "\uDE00"));
+
+        // Act / Assert: a surrogate pair in a cluster text is accepted unchanged
+        Assert.Equal("\U0001F600b", new PdfGlyphRun([6], "\U0001F600b", [0]).GetGlyphTexts()[0]);
+    }
+
+    /// <summary>
     ///     Proves that a text without clusters gives each glyph one Unicode scalar value, with surrogate pairs kept
     ///     together.
     /// </summary>

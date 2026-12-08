@@ -39,8 +39,8 @@ embedded in the test assembly.
 - Text maps to the glyphs fontTools reports; kerning comes from the `kern` table only.
 - A subset of a real font is a valid program holding only the used glyphs and their components; extracted faces are
   valid standalone programs.
-- ToUnicode maps map glyphs back to their text; damaged and unsupported fonts are rejected with the documented
-  exceptions.
+- ToUnicode maps map glyphs back to their text, and glyphs that show no text of their own to no text; damaged and
+  unsupported fonts are rejected with the documented exceptions.
 - An embedded font adds a Type0 font over a CIDFontType2 and completes its subset, widths, and ToUnicode map for the
   glyphs shown; its codes are glyph IDs that address the same glyphs and advances in the subset.
 - Restricted and bitmap-only fonts are refused with `PdfFontLicenseException`; fonts that forbid subsetting are
@@ -112,7 +112,8 @@ into valid programs holding the original `glyf` and `CFF ` tables, without `DSIG
 This scenario is tested by `FontsSubsystem_WholeEmbedding_CollectionFaces_StandaloneFontPrograms`.
 
 **FontsSubsystem_ToUnicode_GlyphTexts_MapBackToText**: the Open Sans glyphs of "Hé €" and a ligature glyph map back to
-their text through the written ToUnicode map. This scenario is tested by
+their text through the written ToUnicode map, and the combining ring glyph, given as showing no text, maps to nothing,
+so the glyphs followed by the ring still decode to "Hé €". This scenario is tested by
 `FontsSubsystem_ToUnicode_GlyphTexts_MapBackToText`.
 
 **FontsSubsystem_MalformedFonts_DamagedOrUnsupported_Rejected** (error path): a truncated Open Sans and one with a
@@ -121,7 +122,8 @@ glyph is a format error. This scenario is tested by `FontsSubsystem_MalformedFon
 
 **FontsSubsystem_CompositeFontDictionary_OpenSans_AddsAndCompletesType0Font**: Open Sans adds five objects for "Hé": a
 Type0 font with Identity-H encoding over a CIDFontType2 with an identity CID-to-GID map, whose `/W` lists `.notdef`, H
-(43), and é (171), a 172-glyph subset program, and a ToUnicode map from 43 and 171 to H and é. This scenario is tested
+(43), and é (171), a 172-glyph subset program, and a ToUnicode map from 43 and 171 to H and é and from `.notdef` to
+no text. This scenario is tested
 by `FontsSubsystem_CompositeFontDictionary_OpenSans_AddsAndCompletesType0Font`.
 
 **FontsSubsystem_EmbeddingPermissions_FsTypeVariants_RefusedOrEmbeddedWhole** (error path): fonts with embedding

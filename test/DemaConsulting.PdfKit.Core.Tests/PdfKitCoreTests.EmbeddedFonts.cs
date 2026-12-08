@@ -264,8 +264,8 @@ public partial class PdfKitCoreTests
 
     /// <summary>
     ///     Proves that a shaped glyph run of a real font (a ligature, a custom advance, and a raised combining mark)
-    ///     is saved with its glyph IDs at their positions, the widths of the glyphs it shows, and each cluster's text
-    ///     on the first glyph of the cluster.
+    ///     is saved with its glyph IDs at their positions, the widths of the glyphs it shows, each cluster's text on
+    ///     the first glyph of the cluster, and no text on the cluster's other glyph, so its text extracts exactly.
     /// </summary>
     [Fact]
     public void PdfKitCore_GlyphRuns_ShapedRun_PositionsAndClustersSaved()
@@ -297,7 +297,8 @@ public partial class PdfKitCoreTests
             $"[{Codes(glyphIds[..2])} 30 {Codes(glyphIds[2..7])}] TJ\n0.72 Ts\n[20 {Codes(glyphIds[7..])} -20] TJ\n0 Ts\nEMC\n";
         Assert.Contains(expected, content, StringComparison.Ordinal);
 
-        // Assert: the widths of the glyphs shown, and the ToUnicode map with each cluster's text once
+        // Assert: the widths of the glyphs shown, and the ToUnicode map with each cluster's text once and no text for
+        // the ring, the cluster's second glyph, so the run extracts exactly
         var type0 = saved.Resolve<PdfDictionary>(FontReference(saved, 0))!;
         var cidFont = saved.Resolve<PdfDictionary>(saved.Resolve<PdfArray>(type0["DescendantFonts"])![0])!;
         var widths = ReadWidths(saved, cidFont);
@@ -305,7 +306,7 @@ public partial class PdfKitCoreTests
         var map = ToUnicodeTestParser.Parse(saved.Resolve<PdfStream>(type0["ToUnicode"])!.GetDecodedData(saved));
         Assert.Equal("fi", map[glyphIds[2]]);
         Assert.Equal("A\u030A", map[glyphIds[6]]);
-        Assert.False(map.ContainsKey(glyphIds[7]));
+        Assert.Equal(string.Empty, map[glyphIds[7]]);
         Assert.Equal(Text, ExtractText(saved, 0));
     }
 
@@ -433,8 +434,9 @@ public partial class PdfKitCoreTests
     ///     into two-byte codes, which the font's ToUnicode map turns back into text.
     /// </summary>
     /// <remarks>
-    ///     Codes the map does not list add nothing: in a glyph run, only the first glyph of each cluster carries the
-    ///     cluster's text.
+    ///     Every code shown must be listed in the map, as readers that find no entry extract an arbitrary character;
+    ///     in a glyph run only the first glyph of each cluster carries the cluster's text, and the other glyphs are
+    ///     listed with no text, so they add nothing.
     /// </remarks>
     /// <param name="document">The document.</param>
     /// <param name="page">The page index.</param>
@@ -448,7 +450,9 @@ public partial class PdfKitCoreTests
         {
             for (var index = 0; index + 1 < codes.Length; index += 2)
             {
-                text.Append(map.GetValueOrDefault((codes[index] << 8) | codes[index + 1]));
+                var code = (codes[index] << 8) | codes[index + 1];
+                Assert.True(map.TryGetValue(code, out var codeText), $"The ToUnicode map lacks the code {code}.");
+                text.Append(codeText);
             }
         }
 

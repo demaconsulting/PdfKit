@@ -17,17 +17,19 @@ sections:
                   The PdfGlyphRun unit shall refuse, when a run is created, glyph IDs outside 0 to 65535, advances and
                   offsets that are not finite, per-glyph lists whose length differs from the glyph count, clusters
                   without a text, a text without clusters whose Unicode scalar count differs from the glyph count, a
-                  non-empty text without glyphs, clusters outside the text, splitting a surrogate pair, neither
-                  non-decreasing nor non-increasing, or not starting at the start of the text, and cluster texts
-                  longer than 256 UTF-16 code units.
+                  non-empty text without glyphs, a text with an unpaired surrogate, clusters outside the text,
+                  splitting a surrogate pair, neither non-decreasing nor non-increasing, or not starting at the start
+                  of the text, and cluster texts longer than 256 UTF-16 code units.
                 justification: |
                   Two-byte glyph codes hold glyph IDs up to 65535, PDF numbers cannot be NaN or infinite, and a
                   ToUnicode destination holds at most 512 bytes (ISO 32000-2 §9.10.3); clusters that do not cover the
-                  text in order cannot assign every character to a glyph. Refusing such runs when they are made reports
-                  the shaping error at its source.
+                  text in order cannot assign every character to a glyph, and an unpaired surrogate is not a character,
+                  so it would reach the ToUnicode map and the replacement text as UTF-16 that readers cannot decode.
+                  Refusing such runs when they are made reports the shaping error at its source.
                 tests:
                   - PdfGlyphRun_Constructor_InvalidArguments_Throw
                   - PdfGlyphRun_Constructor_GlyphIdsOnly_ReportsGlyphsWithoutText
+                  - PdfGlyphRun_Constructor_UnpairedSurrogate_ThrowsArgumentException
 
               - id: PdfKitCore-PdfGlyphRun-Immutable
                 title: >-

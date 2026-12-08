@@ -88,9 +88,11 @@ anything is recorded or written. It then:
 3. records all glyphs with one `RecordUse` call, which adds them to the subset and their texts to the ToUnicode map
    (the first text recorded for a glyph ID is kept);
 4. when the run has a text and some glyph carries none (the other glyphs of a multi-glyph cluster), writes
-   `/Span <</ActualText <FEFF…>>> BDC` with the run's whole text as a UTF-16BE text string, because readers extract a
-   code without a ToUnicode entry as an arbitrary character (MuPDF and pypdf produce the glyph ID as a character),
-   while readers that support replacement text (ISO 32000-2 §14.9.4) extract the span's text instead of its glyphs;
+   `/Span <</ActualText <FEFF…>>> BDC` with the run's whole text as a UTF-16BE text string, which readers that
+   support replacement text (ISO 32000-2 §14.9.4) extract instead of its glyphs. The font maps a glyph that never
+   received a text in the document to no text (an empty ToUnicode destination), so readers that ignore replacement
+   text (pypdf, for example) extract nothing for it, but a glyph that received a text elsewhere in the document
+   keeps that text, which only the span overrides;
 5. writes each segment: when its offset differs from the offset written last (starting at 0), `Ts` with
    `_textRise + offset × size / 1000`; then `Tj` when the segment holds only glyphs, otherwise a `TJ` array of strings
    of consecutive glyph codes and the adjustments;

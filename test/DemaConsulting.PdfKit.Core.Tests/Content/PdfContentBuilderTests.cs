@@ -351,12 +351,13 @@ public class PdfContentBuilderTests
         builder.ShowGlyphs(new PdfGlyphRun([SyntheticFontBuilder.ZGlyph], "AV", [0])).EndText().Finish();
         target.ResourceCache.CompleteFonts((id, value) => target.Objects.Objects[id.Number - 1] = value);
 
-        // Assert: the glyphs are used, and the map holds each cluster's text once, on its first glyph
+        // Assert: the glyphs are used, and the map holds each cluster's text once, on its first glyph, and no text for
+        // the dieresis and .notdef
         var resource = Assert.IsType<EmbeddedFontResource>(target.ResourceCache.GetFont(font));
         Assert.Equal([0, 1, 5, 7], resource.UsedGlyphs);
         var type0 = Assert.IsType<PdfDictionary>(target.Objects.Objects[0]);
         var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(target.Objects.GetStream(type0["ToUnicode"])));
-        Assert.Equal(new Dictionary<int, string> { [7] = "AV", [1] = "A\u0308" }, map);
+        Assert.Equal(new Dictionary<int, string> { [0] = string.Empty, [7] = "AV", [1] = "A\u0308", [5] = string.Empty }, map);
 
         // Assert: the first run, whose dieresis has no text, is a span with the run's text (UTF-16BE); the second is not
         Assert.Equal(

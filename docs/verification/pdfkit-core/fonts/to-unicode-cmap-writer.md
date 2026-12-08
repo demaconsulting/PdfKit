@@ -17,6 +17,8 @@ N/A - standard test environment.
 - The CMap text matches the standard Adobe-Identity-UCS form exactly, with entries in ascending code order in blocks
   of at most 100.
 - Texts are UTF-16BE, including surrogate pairs and several characters per code, and parse back to the same map.
+- Codes without text are written with an empty destination, in code order with the mapped codes and within the
+  100-entry blocks.
 - The output is deterministic, and invalid entries are rejected before any output.
 
 #### Test Scenarios
@@ -37,6 +39,15 @@ This scenario is tested by `ToUnicodeCMapWriter_Write_SupplementaryAndLigatureTe
 
 **ToUnicodeCMapWriter_Write_EmptyMap_WritesNoMappings** (boundary): an empty map gives the frame without a `bfchar`
 block. This scenario is tested by `ToUnicodeCMapWriter_Write_EmptyMap_WritesNoMappings`.
+
+**ToUnicodeCMapWriter_Write_EmptyCodes_WritesEmptyDestinations** (boundary): 150 mapped codes and 60 interleaved codes
+without text (one listed twice) are written as `<0001> <>` entries once each among the mapped codes in ascending order,
+in blocks of 100, 100, and 10, and parse back to the merged map. This scenario is tested by
+`ToUnicodeCMapWriter_Write_EmptyCodes_WritesEmptyDestinations`.
+
+**ToUnicodeCMapWriter_Write_InvalidEmptyCodes_Throw** (error path): codes without text of −1 and 0x10000, and a code
+that also has a text, are rejected; no codes and null give the same output as none. This scenario is tested by
+`ToUnicodeCMapWriter_Write_InvalidEmptyCodes_Throw`.
 
 **ToUnicodeCMapWriter_Write_SameMap_IdenticalOutput**: the same map inserted in two orders gives identical bytes. This
 scenario is tested by `ToUnicodeCMapWriter_Write_SameMap_IdenticalOutput`.

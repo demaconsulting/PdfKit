@@ -244,7 +244,8 @@ sections:
           - id: PdfKitCore-Fonts-ToUnicode
             title: >-
               The Fonts subsystem shall write ToUnicode maps that map the glyph codes of an embedded font back to the
-              Unicode text each glyph shows, including several characters for one glyph.
+              Unicode text each glyph shows, including several characters for one glyph, and glyphs that show no text
+              of their own to no text.
             justification: |
               Glyph codes carry no meaning for text extraction, search, accessibility, or copy and paste; a ToUnicode
               map (ISO 32000-2 §9.10.3) restores the text.
@@ -252,6 +253,7 @@ sections:
               - PdfKitCore-ToUnicodeCMapWriter-CMap
               - PdfKitCore-ToUnicodeCMapWriter-Utf16
               - PdfKitCore-ToUnicodeCMapWriter-InvalidEntries
+              - PdfKitCore-ToUnicodeCMapWriter-EmptyDestinations
               - PdfKitCore-PdfEmbeddedFont-ToUnicode
               - PdfKitCore-PdfFont-GlyphText
             tests:

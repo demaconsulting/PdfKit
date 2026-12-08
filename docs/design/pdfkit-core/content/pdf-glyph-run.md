@@ -33,9 +33,9 @@ units; its default is no displacement. `GlyphRunElement` is an internal readonly
 for an adjustment) and a `TJ` adjustment, with the factories `Glyph(index)` and `Adjust(value)`; `GlyphRunSegment` is
 an internal record of a vertical offset `Y` and its elements.
 
-Invariants: every per-glyph list has `Count` entries; every number is finite; clusters, when present, point into the
-text, run in one direction, start at index 0, and never split a surrogate pair; no glyph's text is longer than 256
-UTF-16 code units. The run is immutable and thread-safe.
+Invariants: every per-glyph list has `Count` entries; every number is finite; the text, when present, has no unpaired
+surrogates; clusters, when present, point into the text, run in one direction, start at index 0, and never split a
+surrogate pair; no glyph's text is longer than 256 UTF-16 code units. The run is immutable and thread-safe.
 
 #### Key Methods
 
@@ -43,8 +43,11 @@ UTF-16 code units. The run is immutable and thread-safe.
 and finiteness of the advances and offsets, and the text and clusters, and computes the glyph texts:
 
 - Without text, every glyph carries no text, and clusters are refused.
+- A text with an unpaired surrogate (a high surrogate not followed by a low one, or a low surrogate not preceded by a
+  high one) is refused, with or without clusters: it is not a character, and the cluster texts are written to the
+  ToUnicode map and the run's text to `/ActualText`, where it would be UTF-16 that readers cannot decode.
 - With text and without clusters, the text must have one Unicode scalar value per glyph (a surrogate pair is one
-  value, an unpaired surrogate counts as one), and glyph *i* carries the *i*-th value (1:1).
+  value), and glyph *i* carries the *i*-th value (1:1).
 - With clusters, each cluster start must lie in the text and not between the halves of a surrogate pair; the starts
   must be non-decreasing (left-to-right) or non-increasing (right-to-left, in visual order), and the smallest must be 0
   so every character belongs to a cluster. The text of a cluster runs from its start to the next greater start among
@@ -74,7 +77,8 @@ as `[A]`, then `[450, dieresis]` at `Y` 120, then `[−150, V]`.
 
 The constructor throws `ArgumentNullException` for null glyph IDs, `ArgumentOutOfRangeException` for a glyph ID
 outside 0 to 65535 and for an advance or offset that is not finite, and `ArgumentException` for every other invalid
-combination (list lengths, text and clusters, cluster text length), each naming the parameter and the problem.
+combination (list lengths, text and clusters, unpaired surrogates, cluster text length), each naming the parameter and
+the problem.
 `Layout` throws `ArgumentException` when the number of widths differs from `Count`. Nothing is handled locally.
 
 #### Dependencies
