@@ -97,7 +97,8 @@ Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`,
 `PdfFontOutlineFormat`, `PdfFontMetrics`, and `PdfUnmappableCharacterHandling`, the image types `PdfImage`,
 `PdfPixelFormat`, and `PdfImageColorSpace`, the content types `PdfContentBuilder`, `PdfMatrix`, `PdfColor`,
 `PdfColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`, `PdfTextItem`,
-`PdfContentPlacement`, `PdfExtGState`, `PdfBlendMode`, `PdfFormXObject`, and `PdfTransparencyGroup`, and the exceptions)
+`PdfContentPlacement`, `PdfExtGState`, `PdfBlendMode`, `PdfFormXObject`, `PdfTransparencyGroup`, `PdfGlyphRun`, and
+`PdfGlyphOffset`, and the exceptions)
 are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
 Filters, Security, Writing, Fonts, Images, and Content internals are in `DemaConsulting.PdfKit.Parsing`, `.Filters`,
 `.Security`, `.Writing`, `.Fonts`, `.Images`, and `.Content`, so they can change without breaking consumers.
@@ -132,11 +133,12 @@ The system exposes the following public API to external consumers:
 - **Images**: `PdfImage` (`FromJpeg`, `FromPng`, `FromPixels` with or without a separate alpha buffer, `Width`,
   `Height`, `BitsPerComponent`, `ColorSpace`, `HasAlpha`, `HasColorKeyMask`), `PdfPixelFormat`, and
   `PdfImageColorSpace`
-- **Content**: `PdfContentBuilder` (graphics state, color, path, shape, text, image, form, graphics state, and marked
-  content methods, `Finish`, `IsFinished`, `StateDepth`, `InTextObject`, `UnmappableCharacters`), `PdfMatrix`,
-  `PdfColor`, `PdfTextItem`, `PdfExtGState`, `PdfFormXObject` (`BoundingBox`, `Matrix`, `Group`, `IsFinished`,
-  `Reference`, `BeginContent`), `PdfTransparencyGroup`, and the enumerations `PdfColorSpace`, `PdfLineCap`,
-  `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`, `PdfContentPlacement`, and `PdfBlendMode`
+- **Content**: `PdfContentBuilder` (graphics state, color, path, shape, text, glyph run, image, form, graphics state,
+  and marked content methods, `Finish`, `IsFinished`, `StateDepth`, `InTextObject`, `UnmappableCharacters`),
+  `PdfMatrix`, `PdfColor`, `PdfTextItem`, `PdfExtGState`, `PdfFormXObject` (`BoundingBox`, `Matrix`, `Group`,
+  `IsFinished`, `Reference`, `BeginContent`), `PdfTransparencyGroup`, `PdfGlyphRun` and `PdfGlyphOffset` (shaped glyph
+  runs in glyph space units), and the enumerations `PdfColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`,
+  `PdfTextRenderingMode`, `PdfContentPlacement`, and `PdfBlendMode`
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |
@@ -246,7 +248,8 @@ segregated items.
 
 1. **Input**: drawing calls on a `PdfContentBuilder` from `PdfPage.BeginContent` or `PdfFormXObject.BeginContent`
 2. **Check and write**: each call is checked against the graphics object the content is in and against its operands,
-   then written as content-stream syntax; text is encoded with the font in effect
+   then written as content-stream syntax; text is encoded with the font in effect, and glyph runs are written as their
+   glyph IDs with position adjustments and text rises, their cluster texts recorded for the font's ToUnicode map
 3. **Resources**: the first use of a font, image, or graphics state adds its object to the document through the
    document's resource cache (once per document); every use names it in the page's or form's resources (once per
    page or form, never overwriting an existing name); a page that inherits its resources first gets a copy of its own

@@ -300,6 +300,123 @@ public class PdfContentBuilderTests
     }
 
     /// <summary>
+    ///     Proves that a glyph run is written as its glyph IDs, with TJ adjustments for custom advances and
+    ///     horizontal offsets, Ts for vertical offsets scaled by the font size, and the rise in effect restored.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilder_ShowGlyphs_AdvancesAndOffsets_WritesTjAndRestoresRise()
+    {
+        // Arrange: a builder with the synthetic embedded font at 10 points and a rise of 2
+        var target = new RecordingContentTarget();
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+        var builder = new PdfContentBuilder(target).BeginText().SetFont(font, 10).SetTextRise(2);
+
+        // Arrange: A, a zero-advance dieresis moved back by 450 and up by 120, and V; then a lowered emoji
+        var marked = new PdfGlyphRun(
+            [SyntheticFontBuilder.AGlyph, SyntheticFontBuilder.DieresisGlyph, SyntheticFontBuilder.VGlyph],
+            advances: [600, 0, 580],
+            offsets: [default, new PdfGlyphOffset(-450, 120), default]);
+        var lowered = new PdfGlyphRun([SyntheticFontBuilder.SmileGlyph], offsets: [new PdfGlyphOffset(0, -200)]);
+
+        // Act: show both runs and a plain one
+        builder.ShowGlyphs(marked).ShowGlyphs(lowered).ShowGlyphs(new PdfGlyphRun([1, 2])).EndText().Finish();
+
+        // Assert: A on the baseline with Tj; the mark at rise 2 + 1.2 moved left by 450; V back at rise 2 moved right
+        // by 150; the emoji at rise 2 - 2 and the rise restored to 2 afterwards; the plain run with one Tj
+        Assert.Equal(
+            "BT\n/F1 10 Tf\n2 Ts\n(\0\u0001) Tj\n3.2 Ts\n[450 (\0\u0005)] TJ\n2 Ts\n[-150 (\0\u0003)] TJ\n" +
+            "0 Ts\n(\0\u0006) Tj\n2 Ts\n(\0\u0001\0\u0002) Tj\nET\n",
+            target.Text);
+    }
+
+    /// <summary>
+    ///     Proves that a glyph run records its glyphs with the font, with each cluster's text on the first glyph of
+    ///     the cluster, so the completed font's ToUnicode map gives the run's text back, and that a run with a glyph
+    ///     without text of its own is wrapped in a span whose replacement text is the run's text.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilder_ShowGlyphs_Clusters_RecordsGlyphsAndClusterText()
+    {
+        // Arrange: a builder with the synthetic embedded font
+        var target = new RecordingContentTarget();
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+        var builder = new PdfContentBuilder(target).BeginText().SetFont(font, 12);
+
+        // Act: show "AV" as the Z glyph (a ligature) and "A" + combining dieresis as A and the dieresis glyph; then
+        // the ligature alone, whose only glyph carries the whole text
+        builder.ShowGlyphs(new PdfGlyphRun(
+            [SyntheticFontBuilder.ZGlyph, SyntheticFontBuilder.AGlyph, SyntheticFontBuilder.DieresisGlyph],
+            "AVA\u0308",
+            [0, 2, 2]));
+        builder.ShowGlyphs(new PdfGlyphRun([SyntheticFontBuilder.ZGlyph], "AV", [0])).EndText().Finish();
+        target.ResourceCache.CompleteFonts((id, value) => target.Objects.Objects[id.Number - 1] = value);
+
+        // Assert: the glyphs are used, and the map holds each cluster's text once, on its first glyph
+        var resource = Assert.IsType<EmbeddedFontResource>(target.ResourceCache.GetFont(font));
+        Assert.Equal([0, 1, 5, 7], resource.UsedGlyphs);
+        var type0 = Assert.IsType<PdfDictionary>(target.Objects.Objects[0]);
+        var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(target.Objects.GetStream(type0["ToUnicode"])));
+        Assert.Equal(new Dictionary<int, string> { [7] = "AV", [1] = "A\u0308" }, map);
+
+        // Assert: the first run, whose dieresis has no text, is a span with the run's text (UTF-16BE); the second is not
+        Assert.Equal(
+            "BT\n/F1 12 Tf\n/Span <</ActualText <FEFF0041005600410308>>> BDC\n(\0\u0007\0\u0001\0\u0005) Tj\nEMC\n" +
+            "(\0\u0007) Tj\nET\n",
+            target.Text);
+    }
+
+    /// <summary>
+    ///     Proves that glyph runs are refused with a standard font in effect, with a glyph ID the font lacks, and
+    ///     outside a text object, before anything is recorded or written.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilder_ShowGlyphs_StandardFontOrUnknownGlyph_ThrowsAndRecordsNothing()
+    {
+        // Arrange: a builder in a text object with Helvetica, and the synthetic embedded font of 9 glyphs
+        var target = new RecordingContentTarget();
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+        var builder = new PdfContentBuilder(target);
+
+        // Act / Assert: outside a text object, and with a standard font, the run is an invalid operation
+        Assert.Throws<InvalidOperationException>(() => builder.ShowGlyphs(new PdfGlyphRun([1])));
+        builder.BeginText().SetFont(PdfStandardFont.Helvetica, 10);
+        Assert.Throws<InvalidOperationException>(() => builder.ShowGlyphs(new PdfGlyphRun([1])));
+
+        // Act / Assert: with the embedded font, a null run and a run whose last glyph ID is not in the font
+        builder.SetFont(font, 10);
+        Assert.Throws<ArgumentNullException>(() => builder.ShowGlyphs(null!));
+        var error = Assert.Throws<ArgumentException>(() => builder.ShowGlyphs(new PdfGlyphRun([1, 2, 9], "ABC")));
+        builder.EndText().Finish();
+
+        // Assert: the message names the glyph; nothing but .notdef recorded and no glyphs written
+        Assert.Contains("9", error.Message, StringComparison.Ordinal);
+        Assert.Equal([0], Assert.IsType<EmbeddedFontResource>(target.ResourceCache.GetFont(font)).UsedGlyphs);
+        Assert.Equal("BT\n/F1 10 Tf\n/F2 10 Tf\nET\n", target.Text);
+    }
+
+    /// <summary>
+    ///     Proves that the text rise is part of the tracked graphics state: Q restores the rise in effect at the
+    ///     matching q, and glyph runs raise their glyphs from it and return to it.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilder_SetTextRise_RestoredByRestoreState_TracksRiseInEffect()
+    {
+        // Arrange: a rise of 1, then a rise of 5 inside q … Q
+        var target = new RecordingContentTarget();
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+        var builder = new PdfContentBuilder(target).BeginText().SetFont(font, 10).SetTextRise(1).EndText();
+        builder.SaveState().BeginText().SetTextRise(5).EndText().RestoreState();
+
+        // Act: after Q, show a glyph raised by 100 units (1 point at 10 points)
+        builder.BeginText().ShowGlyphs(new PdfGlyphRun([1], offsets: [new PdfGlyphOffset(0, 100)])).EndText().Finish();
+
+        // Assert: the glyph is shown at 1 + 1 and the rise returns to 1, the rise in effect after Q
+        Assert.Equal(
+            "BT\n/F1 10 Tf\n1 Ts\nET\nq\nBT\n5 Ts\nET\nQ\nBT\n2 Ts\n(\0\u0001) Tj\n1 Ts\nET\n",
+            target.Text);
+    }
+
+    /// <summary>
     ///     Proves that images are registered as /ImN XObjects, drawn in the unit square or placed in a rectangle, and
     ///     that the same image keeps one name.
     /// </summary>

@@ -151,6 +151,10 @@ public sealed partial class PdfContentBuilder
     /// <summary>
     ///     Sets the distance by which text is raised above the baseline, for superscripts and subscripts (<c>Ts</c>).
     /// </summary>
+    /// <remarks>
+    ///     The builder remembers the rise as part of the graphics state (saved by <c>q</c>, restored by <c>Q</c>), so
+    ///     that <see cref="ShowGlyphs"/> can raise single glyphs and then return to it.
+    /// </remarks>
     /// <param name="rise">The rise in unscaled text space units; negative to lower; must be finite.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not finite.</exception>
@@ -158,7 +162,9 @@ public sealed partial class PdfContentBuilder
     public PdfContentBuilder SetTextRise(double rise)
     {
         RequireFinite(rise);
-        return WriteState("Ts", rise);
+        WriteState("Ts", rise);
+        _textRise = rise;
+        return this;
     }
 
     /// <summary>

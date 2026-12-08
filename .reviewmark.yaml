@@ -1055,6 +1055,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Paths.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Text.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Glyphs.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.XObjects.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/IContentTarget.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfColor.cs"                # unit source
@@ -1140,6 +1141,23 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Content/PdfFormXObject.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfTransparencyGroup.cs"    # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfFormXObjectTests.cs"  # unit tests
+
+  # PdfKitCore-Content-PdfGlyphRun Review (one per unit)
+  - id: PdfKitCore-Content-PdfGlyphRun
+    title: Review that PdfKitCore Content PdfGlyphRun Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/content.md"
+      - "docs/reqstream/pdfkit-core/content.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/content/pdf-glyph-run.yaml"             # unit requirements
+      - "docs/design/pdfkit-core/content/pdf-glyph-run.md"                  # unit design
+      - "docs/verification/pdfkit-core/content/pdf-glyph-run.md"            # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfGlyphRun.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfGlyphOffset.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/GlyphRunSegment.cs"         # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfGlyphRunTests.cs"  # unit tests
 
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture

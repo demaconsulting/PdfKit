@@ -588,8 +588,23 @@ CIDFontType2 program of 9 glyphs that reads back and encodes as the original.
 **Test**: `PdfKitCore_ExtractableText_StringsAndGlyphRuns_ToUnicodeMapsBack`
 
 Shows German text with the euro sign and parentheses in Open Sans and kerned text with an emoji in the synthetic font,
-then saves and reopens. Decodes the two-byte codes of every string operand through the saved ToUnicode map of the
-page's font and asserts that each page's text comes back unchanged.
+and on a third page a glyph run in a second instance of the synthetic font: "AV" as one ligature glyph, "A" with a
+combining dieresis as two glyphs of one cluster (the mark moved and raised), and an emoji. It then saves and reopens.
+Decodes the two-byte codes of every string operand through the saved ToUnicode map of the page's font, skipping codes
+the map does not list (the non-first glyphs of a cluster), and asserts that each page's text comes back unchanged.
+
+### Glyph Runs: Shaped Run Positioned and Mapped Back
+
+**Test**: `PdfKitCore_GlyphRuns_ShapedRun_PositionsAndClustersSaved`
+
+Shows "office Å" in Open Sans as a shaped run at 12 points: o, f with its advance reduced by 30, the fi ligature
+(U+FB01), c, e, space, A, and a combining ring above that advances 0, moved left by 20 and raised by 60 units, with
+the glyph IDs taken from the font's character map. It then saves and reopens, and asserts that the content holds a
+`/Span <</ActualText <FEFF…>>> BDC` span with the run's text in UTF-16BE around
+`[(o f) 30 (fi c e space A)] TJ`, `0.72 Ts`, `[20 (ring) -20] TJ`, and `0 Ts` with the two-byte glyph codes, that the
+`/W` array has the font's width for every glyph shown, that the ToUnicode map gives the ligature "fi" and A
+"A" with the combining ring and has no entry for the ring glyph, and that the decoded text is "office Å" with the
+combining ring.
 
 ### Font Licensing: Restricted and Bitmap-Only Fonts Refused
 

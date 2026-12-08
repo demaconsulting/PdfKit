@@ -125,4 +125,5 @@ Texts a ToUnicode map cannot hold are not recorded rather than failing a later s
 - Applications, which load fonts and draw, encode, and measure text with them.
 - The *ResourceRegistry* unit of the Content subsystem, which calls `CreateResource` once per document and completes
   the resources through `DocumentResourceCache.CompleteFonts`.
-- The *PdfContentBuilder* unit, which maps text through `PdfFont` and records the glyphs shown.
+- The *PdfContentBuilder* unit, which maps text through `PdfFont` and records the glyphs shown, and makes the glyphs of
+  glyph runs with `GetGlyph` after checking them against `GlyphCount`.

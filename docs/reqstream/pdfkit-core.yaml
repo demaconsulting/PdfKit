@@ -741,8 +741,25 @@ sections:
           alone carry no meaning, so the document must state the text of each glyph (ISO 32000-2 §9.10).
         children:
           - PdfKitCore-Fonts-ToUnicode
+          - PdfKitCore-Content-GlyphRuns
         tests:
           - PdfKitCore_ExtractableText_StringsAndGlyphRuns_ToUnicodeMapsBack
+
+      - id: PdfKitCore-GlyphRuns
+        title: >-
+          The library shall draw shaped glyph runs in embedded fonts, given as glyph IDs with optional per-glyph
+          advances, horizontal and vertical offsets, and the Unicode text of each cluster of glyphs, so that the saved
+          document shows the glyphs at those positions and maps them back to that text.
+        tags: [system]
+        justification: |
+          PdfKit does not shape text: callers such as CanvasNet and MarkPrint shape complex scripts, ligatures, and
+          mark positioning themselves, and need to place the exact glyphs they chose where they computed them,
+          while the document stays searchable and copyable.
+        children:
+          - PdfKitCore-Content-GlyphRuns
+          - PdfKitCore-Fonts-ToUnicode
+        tests:
+          - PdfKitCore_GlyphRuns_ShapedRun_PositionsAndClustersSaved
 
       - id: PdfKitCore-FontLicensing
         title: >-

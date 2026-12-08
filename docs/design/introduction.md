@@ -95,7 +95,8 @@ and self-validation; its PDF commands are planned.
     - **JpegReader (Unit)** — JPEG frame header and Adobe marker reader for unchanged embedding
     - **PngReader (Unit)** — PNG chunk reader that passes gray, RGB, and palette image data through undecoded
     - **RawImageEncoder (Unit)** — pixel and alpha buffer checks, alpha separation, and sample compression
-  - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, and transparency
+  - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, transparency, and glyph
+    runs
     - **PdfContentBuilder (Unit)** — public checked, fluent builder of content-stream operators, with colors and text
       items
     - **PdfMatrix (Unit)** — public transformation matrix
@@ -103,6 +104,7 @@ and self-validation; its PDF commands are planned.
     - **ResourceRegistry (Unit)** — unique resource names per page or form, and per-document resource objects
     - **PdfExtGState (Unit)** — public opacity and blend mode parameter sets
     - **PdfFormXObject (Unit)** — public form XObjects with optional transparency groups
+    - **PdfGlyphRun (Unit)** — public shaped glyph runs with advances, offsets, and cluster text, and their layout
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -211,11 +213,12 @@ src/
 │   │                               and the Adobe glyph lists (embedded in the assembly; see its README)
 │   ├── Images/                   — Images subsystem (PdfImage.cs, PdfPixelFormat.cs, PdfImageColorSpace.cs,
 │   │                               JpegReader.cs, PngReader.cs, RawImageEncoder.cs)
-│   └── Content/                  — Content subsystem (PdfContentBuilder.cs and its .Paths, .Text, and .XObjects parts,
-│                                   IContentTarget.cs, PdfColor.cs, PdfGraphicsEnums.cs, PdfTextItem.cs,
-│                                   PdfContentPlacement.cs, PdfMatrix.cs, ContentWriter.cs, ResourceRegistry.cs,
-│                                   DocumentResourceCache.cs, PdfExtGState.cs, PdfBlendMode.cs, PdfFormXObject.cs,
-│                                   PdfTransparencyGroup.cs)
+│   └── Content/                  — Content subsystem (PdfContentBuilder.cs and its .Paths, .Text, .Glyphs, and
+│                                   .XObjects parts, IContentTarget.cs, PdfColor.cs, PdfGraphicsEnums.cs,
+│                                   PdfTextItem.cs, PdfContentPlacement.cs, PdfMatrix.cs, ContentWriter.cs,
+│                                   ResourceRegistry.cs, DocumentResourceCache.cs, PdfExtGState.cs, PdfBlendMode.cs,
+│                                   PdfFormXObject.cs, PdfTransparencyGroup.cs, PdfGlyphRun.cs, PdfGlyphOffset.cs,
+│                                   GlyphRunSegment.cs)
 └── DemaConsulting.PdfKit.Tool/   — PdfKitTool dotnet tool (command pdfkit)
     ├── Program.cs                — entry point and execution orchestrator
     ├── Cli/                      — command-line interface subsystem (Context.cs, HelpCommand.cs)

@@ -4,12 +4,12 @@
 
 The `Content` subsystem is verified with integration tests in `Content/ContentSubsystemTests.cs`. Each test drives the
 subsystem through its interface, content builders over content targets and form XObjects, with the real units
-(PdfContentBuilder, PdfMatrix, ContentWriter, ResourceRegistry with DocumentResourceCache, PdfExtGState, and
-PdfFormXObject); nothing is mocked. The `RecordingContentTarget` test double stands in for the pages of one document:
-it records the finished content, keeps its resources in memory, and gives the resource cache a `TestImageCollector`
-as the "add object" callback, so several targets can share one cache like the pages of one document. The *Fonts* and
-*Images* subsystems are documented dependencies used as they are; the *Document* subsystem, which calls this
-subsystem, is not involved.
+(PdfContentBuilder, PdfMatrix, ContentWriter, ResourceRegistry with DocumentResourceCache, PdfExtGState, PdfFormXObject,
+and PdfGlyphRun); nothing is mocked. The `RecordingContentTarget` test double stands in for the pages of one document:
+it records the finished content, keeps its resources in memory, and gives the resource cache a `TestImageCollector` as
+the "add object" callback, so several targets can share one cache like the pages of one document. The *Fonts* and
+*Images* subsystems are documented dependencies used as they are; the *Document* subsystem, which calls this subsystem,
+is not involved.
 
 ### Test Environment
 
@@ -23,6 +23,8 @@ N/A - standard test environment; all inputs are created in memory.
   font registered under its own name.
 - A font, an image, and a graphics state used by two targets of one document are one object each, named in both.
 - An embedded font shown on two targets of one document is one resource whose completion covers the glyphs of both.
+- A shaped glyph run with an embedded font is written with its adjustments and text rise, in an ActualText span when a
+  glyph carries no text, and its cluster texts map back through the completed ToUnicode map.
 - Existing resource names are not overwritten.
 - A form with a transparency group is built with the builder, saved once, and named by two targets.
 - Opacity and blend mode are written as `gs` with the parameter dictionary.
@@ -70,3 +72,10 @@ once and later calls are refused. This scenario is tested by
 on one target and V on another target of one document; both name the same font, the two-byte code of A is written with
 `Tj`, and completing the document's fonts writes a ToUnicode map with both glyphs. This scenario is tested by
 `ContentSubsystem_FontCompletion_EmbeddedFontOnTwoTargets_CompletesSharedFont`.
+
+**ContentSubsystem_GlyphRuns_ShapedRunWithEmbeddedFont_PositionedAndMappedBack**: the synthetic embedded font at 20
+points shows "AV" as the Z glyph advanced 520 (30 less than its width) and "A" with a combining dieresis moved left by
+450 and raised by 50 units; the content is a `/Span <</ActualText …>> BDC` span holding `[(Z) 30 (A)] TJ`, `1 Ts`,
+`[450 (dieresis) -150] TJ`, and `0 Ts`, and the
+completed ToUnicode map gives the Z glyph "AV" and A "A" with the combining dieresis, with no text for the dieresis
+glyph. This scenario is tested by `ContentSubsystem_GlyphRuns_ShapedRunWithEmbeddedFont_PositionedAndMappedBack`.

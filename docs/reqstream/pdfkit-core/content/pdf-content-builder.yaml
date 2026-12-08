@@ -3,7 +3,8 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfContentBuilder unit of the Content subsystem: the checked, fluent builder of
-#   content streams with its colors, text items, graphics enumerations, placements, and content target contract
+#   content streams with its colors, text items, graphics enumerations, placements, content target contract, and
+#   glyph-run showing
 
 sections:
   - title: PdfKitCore Requirements
@@ -99,6 +100,38 @@ sections:
                   without a font cannot be encoded.
                 tests:
                   - PdfContentBuilder_SetFont_RestoredByRestoreState_TracksFontInEffect
+
+              - id: PdfKitCore-PdfContentBuilder-ShowGlyphs
+                title: >-
+                  The PdfContentBuilder unit shall show a glyph run in the embedded font in effect as its glyph IDs,
+                  written with Tj, or with TJ and the run's position adjustments, and with Ts at the text rise in
+                  effect plus each vertical offset scaled by the font size, then restore the rise in effect; it shall
+                  record the run's glyphs and the text of each cluster with the font's resource, wrap a run in which
+                  some glyph carries no text in a marked-content span whose ActualText is the run's text, and shall
+                  refuse, before recording or writing anything, a run when the font in effect is not an embedded font
+                  and a run with a glyph ID the font does not have.
+                justification: |
+                  Callers that shape text need the exact glyphs at the exact positions they computed, and readers need
+                  the cluster texts to extract the text; a ToUnicode map gives the other glyphs of a cluster no text,
+                  and readers then extract such codes as arbitrary characters, while replacement text
+                  (ISO 32000-2 §14.9.4) gives them the run's text. Glyph IDs only have a meaning in a font whose codes
+                  are glyph IDs, and a glyph the font lacks cannot be embedded or drawn.
+                tests:
+                  - PdfContentBuilder_ShowGlyphs_AdvancesAndOffsets_WritesTjAndRestoresRise
+                  - PdfContentBuilder_ShowGlyphs_Clusters_RecordsGlyphsAndClusterText
+                  - PdfContentBuilder_ShowGlyphs_StandardFontOrUnknownGlyph_ThrowsAndRecordsNothing
+
+              - id: PdfKitCore-PdfContentBuilder-TextRiseTracking
+                title: >-
+                  The PdfContentBuilder unit shall keep the text rise set with Ts as part of the graphics state,
+                  starting at 0 and restored by Q to the rise in effect at the matching q.
+                justification: |
+                  The text rise is part of the text state, which q and Q save and restore (ISO 32000-2 §8.4.1 and
+                  §9.3.1); glyph runs raise single glyphs with it and must return to the rise in effect, so the builder
+                  must know that rise.
+                tests:
+                  - PdfContentBuilder_SetTextRise_RestoredByRestoreState_TracksRiseInEffect
+                  - PdfContentBuilder_ShowGlyphs_AdvancesAndOffsets_WritesTjAndRestoresRise
 
               - id: PdfKitCore-PdfContentBuilder-XObjects
                 title: >-

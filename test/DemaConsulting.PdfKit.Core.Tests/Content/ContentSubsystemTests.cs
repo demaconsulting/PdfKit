@@ -125,6 +125,42 @@ public class ContentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that a shaped glyph run shown with an embedded font is positioned with TJ adjustments and the text
+    ///     rise, and that completing the document's fonts maps each cluster back to its text.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_GlyphRuns_ShapedRunWithEmbeddedFont_PositionedAndMappedBack()
+    {
+        // Arrange: a target and the synthetic embedded font; "AV" shaped as the Z glyph (a ligature) kerned by -30,
+        // then A with a combining dieresis placed over it and raised by 50
+        var target = new RecordingContentTarget();
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+        var run = new PdfGlyphRun(
+            [SyntheticFontBuilder.ZGlyph, SyntheticFontBuilder.AGlyph, SyntheticFontBuilder.DieresisGlyph],
+            "AVA\u0308",
+            [0, 2, 2],
+            [520, 600, 0],
+            [default, default, new PdfGlyphOffset(-450, 50)]);
+
+        // Act: show the run at 20 points, then complete the document's fonts
+        new PdfContentBuilder(target).BeginText().SetFont(font, 20).MoveText(72, 700).ShowGlyphs(run).EndText().Finish();
+        target.ResourceCache.CompleteFonts((id, value) => target.Objects.Objects[id.Number - 1] = value);
+
+        // Assert: Z (width 550) advances 520, so A moves left by 30; the dieresis moves left by 450 at rise 1, and the
+        // text position ends at the end of the advances (the dieresis is 300 wide but advances 0); the dieresis has no
+        // text of its own, so the run is a span with the whole text as its replacement text
+        Assert.Equal(
+            "BT\n/F1 20 Tf\n72 700 Td\n/Span <</ActualText <FEFF0041005600410308>>> BDC\n" +
+            "[(\0\u0007) 30 (\0\u0001)] TJ\n1 Ts\n[450 (\0\u0005) -150] TJ\n0 Ts\nEMC\nET\n",
+            target.Text);
+
+        // Assert: the ToUnicode map gives the ligature's two characters and the A with its combining mark
+        var type0 = Assert.IsType<PdfDictionary>(target.Objects.Objects[0]);
+        var map = ToUnicodeTestParser.Parse(TestImageCollector.Inflate(target.Objects.GetStream(type0["ToUnicode"])));
+        Assert.Equal(new Dictionary<int, string> { [SyntheticFontBuilder.ZGlyph] = "AV", [SyntheticFontBuilder.AGlyph] = "A\u0308" }, map);
+    }
+
+    /// <summary>
     ///     Proves that a target whose resources already use a name gets the next free name.
     /// </summary>
     [Fact]

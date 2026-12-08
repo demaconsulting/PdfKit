@@ -11,7 +11,8 @@ allows it, text without a font, unbalanced or improperly nested pairs, and inval
 when it is complete.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.cs` (state, graphics state, colors, marked
-content, and `Finish`), `PdfContentBuilder.Paths.cs`, `PdfContentBuilder.Text.cs`, `PdfContentBuilder.XObjects.cs`,
+content, and `Finish`), `PdfContentBuilder.Paths.cs`, `PdfContentBuilder.Text.cs`, `PdfContentBuilder.Glyphs.cs`,
+`PdfContentBuilder.XObjects.cs`,
 `IContentTarget.cs`, `PdfColor.cs` (with `PdfColorSpace`), `PdfGraphicsEnums.cs` (`PdfLineCap`, `PdfLineJoin`,
 `PdfFillRule`, `PdfTextRenderingMode`), `PdfTextItem.cs`, and `PdfContentPlacement.cs`.
 
@@ -23,7 +24,9 @@ content, and `Finish`), `PdfContentBuilder.Paths.cs`, `PdfContentBuilder.Text.cs
 - `_writer` (`ContentWriter`): the bytes written so far.
 - `_object` (private enumeration `PageLevel`, `Path`, `ClipPending`, `Text`): the graphics object the content is in.
 - `_font` (`FontState?`, a private record of the `PdfFont`, its `PdfFontResource`, and the size): the font in effect.
-- `_savedFonts` (`Stack<FontState?>`): the font at each open `q`; its count is `StateDepth`.
+- `_textRise` (`double`): the text rise in effect, set by `SetTextRise`, starting at 0.
+- `_savedStates` (`Stack<SavedState>`, a private record struct of the font state and the text rise): the tracked
+  graphics state at each open `q`; its count is `StateDepth`.
 - `_markedContent` (`Stack<bool>`): the open marked-content sequences, `true` for one begun in the current text object.
 - `_unmappableCharacters`: the handling of characters the font cannot encode (`Substitute` by default).
 - `IsFinished`: set once the target has stored the content.
@@ -42,8 +45,8 @@ named factories `FromString` and `FromDouble`. `IContentTarget` has `ResourceCac
 
 **Graphics state** (`SaveState`, `RestoreState`, `Transform`, `Translate`, `Scale`, `Rotate`, `SetLineWidth`,
 `SetLineCap`, `SetLineJoin`, `SetMiterLimit`, `SetDashPattern`): check the state (`q`, `Q`, `cm` at page level; the
-others at page level or in a text object) and operands, then write the operator. `SaveState` pushes the font in effect;
-`RestoreState` pops it and refuses an empty stack. The helpers build matrices with `PdfMatrix`.
+others at page level or in a text object) and operands, then write the operator. `SaveState` pushes the font and the
+text rise in effect; `RestoreState` pops them and refuses an empty stack. The helpers build matrices with `PdfMatrix`.
 
 **Colors** (`SetFillColor`, `SetStrokeColor`): choose `g`, `rg`, or `k` by the color space (uppercase for stroking) and
 write the components.
@@ -63,7 +66,7 @@ the limited radius is exactly half a side, the comparison is exact.
 `SetTextLeading`, `SetTextRenderingMode`, `SetTextRise`, `MoveText`, `MoveTextAndSetLeading`, `SetTextMatrix`,
 `NextLine`): `BT` at page level enters the text object, `ET` leaves it (refused while a sequence begun in it is open);
 `SetFont` gets the font's resource from the document cache, names it with prefix `F`, writes `Tf`, and records the
-font state.
+font state. `SetTextRise` writes `Ts` and records the rise.
 
 **ShowText(text, kerning)**, **ShowText(params PdfTextItem[])**, **NextLineShowText(text)**, and
 **NextLineShowText(wordSpacing, characterSpacing, text)**: require a text object and a font, map the text with
@@ -73,6 +76,33 @@ written as `TJ` with the negated kerning values; without such a pair `Tj` is wri
 item and maps every text first, then records the glyphs of each text with `RecordUse`, and only then writes the array,
 so a refused item leaves both the content and the record of used glyphs unchanged (a font that embeds a subset must
 not include glyphs that are never drawn).
+
+**ShowGlyphs(run)**: requires a text object and a font, refuses (`InvalidOperationException`) a font in effect that is
+not a `PdfEmbeddedFont`, and refuses (`ArgumentException`) a glyph ID not less than the font's `GlyphCount`, all before
+anything is recorded or written. It then:
+
+1. makes each glyph with `PdfEmbeddedFont.GetGlyph(glyphId, text)`, the text being the run's glyph text (the cluster
+   text on the first glyph of each cluster, none on the others), so the code is the glyph ID and the width the `/W`
+   value;
+2. lays the run out with these widths (`PdfGlyphRun.Layout`);
+3. records all glyphs with one `RecordUse` call, which adds them to the subset and their texts to the ToUnicode map
+   (the first text recorded for a glyph ID is kept);
+4. when the run has a text and some glyph carries none (the other glyphs of a multi-glyph cluster), writes
+   `/Span <</ActualText <FEFF…>>> BDC` with the run's whole text as a UTF-16BE text string, because readers extract a
+   code without a ToUnicode entry as an arbitrary character (MuPDF and pypdf produce the glyph ID as a character),
+   while readers that support replacement text (ISO 32000-2 §14.9.4) extract the span's text instead of its glyphs;
+5. writes each segment: when its offset differs from the offset written last (starting at 0), `Ts` with
+   `_textRise + offset × size / 1000`; then `Tj` when the segment holds only glyphs, otherwise a `TJ` array of strings
+   of consecutive glyph codes and the adjustments;
+6. writes `Ts` with `_textRise` when the last offset written is not 0, and `EMC` when it wrote the span.
+
+The span is written directly and closed within the call, so it does not touch the builder's marked-content stack and
+nests inside any sequence the caller has open.
+
+The rise is tracked only within the builder: in a form XObject the rise inherited from the content that draws the form
+is unknown and taken as 0, so a form drawn while a rise is in effect shows its runs offset by that rise and restores
+its own rise afterwards (documented in the method's XmlDoc). Character spacing (`Tc`) is added after every glyph by
+readers and shifts glyph runs; callers keep it at 0.
 
 **DrawImage(image[, x, y, width, height])** and **DrawForm(form[, x, y])**: at page level, register the image (cache,
 prefix `Im`) or the form (same cache instance as the target, else `ArgumentException`; finished, else
@@ -91,12 +121,13 @@ text object boundary.
 #### Error Handling
 
 All checks happen before writing. `InvalidOperationException` reports a call that is not allowed in the current state,
-text without a font, `Q` or `EMC` without a match, an unfinished form, an incomplete `Finish`, and any call after
-`Finish`. `ArgumentOutOfRangeException` reports numbers that are not finite and values outside their range (line width,
-miter limit, dash lengths and phase, radii, MCID, enumerations), `ArgumentException` an all-zero dash pattern, a
-property list with indirect values, a null text item, an character that cannot be encoded with `Throw` handling, and a
-form of another document, and `ArgumentNullException` null arguments. `ObjectDisposedException` from the document cache
-or the target propagates. Not thread-safe.
+text without a font, a glyph run without an embedded font, `Q` or `EMC` without a match, an unfinished form, an
+incomplete `Finish`, and any call after `Finish`. `ArgumentOutOfRangeException` reports numbers that are not finite and
+values outside their range (line width, miter limit, dash lengths and phase, radii, MCID, enumerations),
+`ArgumentException` an all-zero dash pattern, a property list with indirect values, a null text item, an character that
+cannot be encoded with `Throw` handling, a glyph ID the font does not have, and a form of another document, and
+`ArgumentNullException` null arguments. `ObjectDisposedException` from the document cache or the target propagates. Not
+thread-safe.
 
 #### Dependencies
 
@@ -106,10 +137,13 @@ or the target propagates. Not thread-safe.
 - **PdfExtGState** — the graphics state parameters of `gs`.
 - **PdfFormXObject** — forms to draw (their reference and document).
 - **PdfFont** (Fonts subsystem) — `MapText`, `GetKerning`, `GetCodeBytes`, and `PdfFontResource.RecordUse`.
+- **PdfEmbeddedFont** (Fonts subsystem) — `GlyphCount` and `GetGlyph` for glyph runs.
+- **PdfGlyphRun** — the glyph IDs, glyph texts, and layout of glyph runs.
 - **PdfImage** (Images subsystem) — images to draw, added through the cache.
-- **ObjectSerializer** (Writing subsystem) — serializes property lists before they are written.
-- **PdfName**, **PdfDictionary**, **PdfArray**, **PdfInteger**, **PdfReference**, **PdfStream**, and **PdfObject**
-  (Objects subsystem) — tags, property lists, and the check for indirect values.
+- **ObjectSerializer** (Writing subsystem) — serializes property lists, and the replacement-text span of glyph runs,
+  before they are written.
+- **PdfName**, **PdfDictionary**, **PdfArray**, **PdfInteger**, **PdfReference**, **PdfStream**, **PdfString**, and
+  **PdfObject** (Objects subsystem) — tags, property lists, replacement text, and the check for indirect values.
 
 #### Callers
 

@@ -76,6 +76,7 @@ input-files:
   - docs/design/pdfkit-core/content/resource-registry.md
   - docs/design/pdfkit-core/content/pdf-ext-gstate.md
   - docs/design/pdfkit-core/content/pdf-form-xobject.md
+  - docs/design/pdfkit-core/content/pdf-glyph-run.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md

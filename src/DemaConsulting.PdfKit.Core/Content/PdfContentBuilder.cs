@@ -26,7 +26,8 @@ namespace DemaConsulting.PdfKit;
 ///         <c>cm</c>, and <c>Do</c> only at page level; path construction only at page level (starting a path) or
 ///         in a path; painting only in a path or after a clip; text positioning and showing only in a text object,
 ///         and showing only after a font has been set with <see cref="SetFont"/> (the font is part of the graphics
-///         state, so <c>Q</c> restores the font in effect at the matching <c>q</c>). <c>Q</c> without a matching
+///         state, so <c>Q</c> restores the font in effect at the matching <c>q</c>; the builder tracks the text rise
+///         the same way, for <see cref="ShowGlyphs"/>). <c>Q</c> without a matching
 ///         <c>q</c>, <c>BT</c> inside a text object, <c>EMC</c> without an open marked-content sequence, and
 ///         <c>ET</c> with a sequence still open in the text object are refused too. Invalid operands (numbers that
 ///         are not finite, a negative line width, a miter limit below 1, an invalid dash pattern, an undefined
@@ -59,9 +60,10 @@ public sealed partial class PdfContentBuilder
     private readonly ContentWriter _writer = new();
 
     /// <summary>
-    ///     The font state of each open <c>q</c>, restored by the matching <c>Q</c>; the count is the nesting depth.
+    ///     The tracked graphics state (the font and the text rise) of each open <c>q</c>, restored by the matching
+    ///     <c>Q</c>; the count is the nesting depth.
     /// </summary>
-    private readonly Stack<FontState?> _savedFonts = new();
+    private readonly Stack<SavedState> _savedStates = new();
 
     /// <summary>
     ///     The open marked-content sequences, innermost on top: <see langword="true"/> for a sequence opened inside
@@ -78,6 +80,16 @@ public sealed partial class PdfContentBuilder
     ///     The font in effect (set by <c>Tf</c>), or <see langword="null"/> before any font is set.
     /// </summary>
     private FontState? _font;
+
+    /// <summary>
+    ///     The text rise in effect (set by <c>Ts</c>), in unscaled text space units.
+    /// </summary>
+    /// <remarks>
+    ///     Starts at 0, the initial value of ISO 32000-2 §9.3.1: page content added by PdfKit is isolated from
+    ///     earlier content with <c>q</c> and <c>Q</c>. Inside a form XObject the rise inherited from the content that
+    ///     draws the form is unknown, so the builder assumes 0 there too (see <see cref="ShowGlyphs"/>).
+    /// </remarks>
+    private double _textRise;
 
     /// <summary>
     ///     The handling of characters the font cannot encode.
@@ -134,7 +146,7 @@ public sealed partial class PdfContentBuilder
     ///     Lets callers that translate drawing commands (for example a canvas implementation) check their own
     ///     save and restore balance.
     /// </remarks>
-    public int StateDepth => _savedFonts.Count;
+    public int StateDepth => _savedStates.Count;
 
     /// <summary>
     ///     Gets a value indicating whether the builder is inside a text object (between <c>BT</c> and <c>ET</c>).
@@ -159,14 +171,14 @@ public sealed partial class PdfContentBuilder
     /// </summary>
     /// <remarks>
     ///     Every change made until the matching <see cref="RestoreState"/> (transformations, colors, line styles,
-    ///     clipping, the font) is undone by it. Allowed at page level only.
+    ///     clipping, the font, the text rise) is undone by it. Allowed at page level only.
     /// </remarks>
     /// <returns>This builder.</returns>
     /// <exception cref="InvalidOperationException">Thrown when not at page level or after <see cref="Finish"/>.</exception>
     public PdfContentBuilder SaveState()
     {
         RequirePageLevel("q");
-        _savedFonts.Push(_font);
+        _savedStates.Push(new SavedState(_font, _textRise));
         _writer.Operator("q");
         return this;
     }
@@ -181,12 +193,12 @@ public sealed partial class PdfContentBuilder
     public PdfContentBuilder RestoreState()
     {
         RequirePageLevel("Q");
-        if (_savedFonts.Count == 0)
+        if (_savedStates.Count == 0)
         {
             throw new InvalidOperationException("The Q operator has no matching q operator.");
         }
 
-        _font = _savedFonts.Pop();
+        (_font, _textRise) = _savedStates.Pop();
         _writer.Operator("Q");
         return this;
     }
@@ -509,9 +521,9 @@ public sealed partial class PdfContentBuilder
             throw new InvalidOperationException($"The content cannot be finished {Describe(_object)}.");
         }
 
-        if (_savedFonts.Count > 0)
+        if (_savedStates.Count > 0)
         {
-            throw new InvalidOperationException($"The content cannot be finished with {_savedFonts.Count} q operator(s) not matched by Q.");
+            throw new InvalidOperationException($"The content cannot be finished with {_savedStates.Count} q operator(s) not matched by Q.");
         }
 
         if (_markedContent.Count > 0)
@@ -707,4 +719,11 @@ public sealed partial class PdfContentBuilder
     /// <param name="Resource">The font's resource in the document, which records the glyphs shown.</param>
     /// <param name="Size">The font size.</param>
     private sealed record FontState(PdfFont Font, PdfFontResource Resource, double Size);
+
+    /// <summary>
+    ///     The parts of the graphics state the builder tracks, saved by <c>q</c> and restored by <c>Q</c>.
+    /// </summary>
+    /// <param name="Font">The font in effect, or <see langword="null"/> when none is set.</param>
+    /// <param name="TextRise">The text rise in effect, in unscaled text space units.</param>
+    private readonly record struct SavedState(FontState? Font, double TextRise);
 }

@@ -3,8 +3,8 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfKitCore Content subsystem: building the content streams of pages and form XObjects
-#   with checked operators, naming and sharing the resources that content uses, transparency, marked content, and
-#   form XObjects
+#   with checked operators, naming and sharing the resources that content uses, transparency, marked content, form
+#   XObjects, and shaped glyph runs
 # - Subsystem requirements describe the content building behavior as a whole and list the unit requirements that
 #   decompose them
 
@@ -59,6 +59,27 @@ sections:
               - PdfKitCore-PdfContentBuilder-FontState
             tests:
               - ContentSubsystem_TextOperators_StandardFontsKerned_EncodedAndRegistered
+
+          - id: PdfKitCore-Content-GlyphRuns
+            title: >-
+              The Content subsystem shall show shaped glyph runs in embedded fonts: glyph IDs at the positions given by
+              optional per-glyph advances and horizontal and vertical offsets in thousandths of the font size, with
+              the Unicode text of each cluster (one to one, ligatures, decompositions, and many to many) recorded
+              once for text extraction, with the run's whole text as replacement text when a glyph carries no text of
+              its own, and shall track the text rise across q and Q to return to it after a run.
+            justification: |
+              Complex scripts, ligatures, and mark positioning need shaping (OpenType GSUB and GPOS), which PdfKit
+              leaves to callers such as CanvasNet and MarkPrint; they need to draw the shaped result exactly and keep
+              the document's text extractable (ISO 32000-2 §9.4.3, §9.10).
+            children:
+              - PdfKitCore-PdfContentBuilder-ShowGlyphs
+              - PdfKitCore-PdfContentBuilder-TextRiseTracking
+              - PdfKitCore-PdfGlyphRun-Validation
+              - PdfKitCore-PdfGlyphRun-Immutable
+              - PdfKitCore-PdfGlyphRun-ClusterText
+              - PdfKitCore-PdfGlyphRun-Layout
+            tests:
+              - ContentSubsystem_GlyphRuns_ShapedRunWithEmbeddedFont_PositionedAndMappedBack
 
           - id: PdfKitCore-Content-XObjects
             title: >-

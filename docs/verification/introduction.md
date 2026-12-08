@@ -94,7 +94,8 @@ and the planned PDF commands of PdfKitTool are not yet verified.
     - **JpegReader (Unit)** — JPEG frame header and Adobe marker reader for unchanged embedding
     - **PngReader (Unit)** — PNG chunk reader that passes gray, RGB, and palette image data through undecoded
     - **RawImageEncoder (Unit)** — pixel and alpha buffer checks, alpha separation, and sample compression
-  - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, and transparency
+  - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, transparency, and glyph
+    runs
     - **PdfContentBuilder (Unit)** — public checked, fluent builder of content-stream operators, with colors and text
       items
     - **PdfMatrix (Unit)** — public transformation matrix
@@ -102,6 +103,7 @@ and the planned PDF commands of PdfKitTool are not yet verified.
     - **ResourceRegistry (Unit)** — unique resource names per page or form, and per-document resource objects
     - **PdfExtGState (Unit)** — public opacity and blend mode parameter sets
     - **PdfFormXObject (Unit)** — public form XObjects with optional transparency groups
+    - **PdfGlyphRun (Unit)** — public shaped glyph runs with advances, offsets, and cluster text, and their layout
 
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator

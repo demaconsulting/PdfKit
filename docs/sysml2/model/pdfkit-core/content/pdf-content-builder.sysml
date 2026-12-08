@@ -6,6 +6,8 @@ package PdfKitCore_PdfContentBuilder {
     private import PdfKitCore_PdfExtGState::*;
     private import PdfKitCore_PdfFormXObject::*;
     private import PdfKitCore_PdfFont::*;
+    private import PdfKitCore_PdfEmbeddedFont::*;
+    private import PdfKitCore_PdfGlyphRun::*;
     private import PdfKitCore_PdfImage::*;
     private import PdfKitCore_ObjectSerializer::*;
     private import PdfKitCore_PdfObject::*;
@@ -13,15 +15,17 @@ package PdfKitCore_PdfContentBuilder {
     private import PdfKitCore_PdfDictionary::*;
     private import PdfKitCore_PdfArray::*;
     private import PdfKitCore_PdfStream::*;
+    private import PdfKitCore_PdfString::*;
 
     part def PdfContentBuilder {
-        doc /* The public checked, fluent content builder of a page or form XObject: writes graphics state, color, path, shape, text, image, form, graphics state, and marked-content operators, tracks the graphics object, the font in effect, and open pairs to refuse misuse before writing, registers the resources it uses, and stores the content once when finished; with its colors, text items, graphics enumerations, placements, and content target contract. */
+        doc /* The public checked, fluent content builder of a page or form XObject: writes graphics state, color, path, shape, text, image, form, graphics state, and marked-content operators, shows shaped glyph runs with embedded fonts, tracks the graphics object, the font and text rise in effect, and open pairs to refuse misuse before writing, registers the resources it uses, and stores the content once when finished; with its colors, text items, graphics enumerations, placements, and content target contract. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Paths.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Text.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Glyphs.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.XObjects.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/IContentTarget.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfColor.cs",
@@ -53,13 +57,18 @@ package PdfKitCore_PdfContentBuilder {
     dependency PdfContentBuilder to PdfFont;
     dependency PdfContentBuilder to PdfImage;
 
+    // Shows shaped glyph runs: checks their glyph IDs against the embedded font, makes their glyphs, and writes their layout
+    dependency PdfContentBuilder to PdfGlyphRun;
+    dependency PdfContentBuilder to PdfEmbeddedFont;
+
     // Serializes marked-content property lists before writing them
     dependency PdfContentBuilder to ObjectSerializer;
 
-    // Tags, property lists, and the check that property lists hold no references or streams
+    // Tags, property lists, the replacement text of glyph runs, and the check that property lists hold no references or streams
     dependency PdfContentBuilder to PdfObject;
     dependency PdfContentBuilder to PdfName;
     dependency PdfContentBuilder to PdfDictionary;
     dependency PdfContentBuilder to PdfArray;
     dependency PdfContentBuilder to PdfStream;
+    dependency PdfContentBuilder to PdfString;
 }

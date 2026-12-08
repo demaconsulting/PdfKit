@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
@@ -222,7 +223,8 @@ public partial class PdfKitCoreTests
 
     /// <summary>
     ///     Proves that text drawn with embedded fonts maps back to the text it was drawn from through the saved
-    ///     ToUnicode maps, including characters beyond the Basic Multilingual Plane.
+    ///     ToUnicode maps, including characters beyond the Basic Multilingual Plane and glyph runs with a ligature and
+    ///     a cluster of several characters and glyphs.
     /// </summary>
     [Fact]
     public void PdfKitCore_ExtractableText_StringsAndGlyphRuns_ToUnicodeMapsBack()
@@ -238,12 +240,73 @@ public partial class PdfKitCoreTests
         document.AddPage(PdfPageSize.A4).BeginContent()
             .BeginText().SetFont(synthetic, 12).MoveText(72, 700).ShowText(Emoji, kerning: true).EndText().Finish();
 
+        // Arrange: a glyph run on a third page, with a second instance of the synthetic font (a font of its own in
+        // the document, so its glyphs are not already mapped to the second page's text): "AV" as the Z glyph (a
+        // ligature), "A" with a combining dieresis as two glyphs of one cluster, and the emoji
+        const string Shaped = "AVA\u0308\U0001F600";
+        var shapedFont = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+        var run = new PdfGlyphRun(
+            [SyntheticFontBuilder.ZGlyph, SyntheticFontBuilder.AGlyph, SyntheticFontBuilder.DieresisGlyph, SyntheticFontBuilder.SmileGlyph],
+            Shaped,
+            [0, 2, 2, 4],
+            [550, 600, 0, 900],
+            [default, default, new PdfGlyphOffset(-450, 80), default]);
+        document.AddPage(PdfPageSize.A4).BeginContent()
+            .BeginText().SetFont(shapedFont, 12).MoveText(72, 700).ShowGlyphs(run).EndText().Finish();
+
         // Act: save, reopen, and decode each page's shown strings through its font's ToUnicode map
         using var saved = PdfDocument.Open(document.ToArray());
-        var texts = Enumerable.Range(0, 2).Select(page => ExtractText(saved, page)).ToArray();
+        var texts = Enumerable.Range(0, 3).Select(page => ExtractText(saved, page)).ToArray();
 
         // Assert: the text of each page comes back unchanged
-        Assert.Equal([Latin, Emoji], texts);
+        Assert.Equal([Latin, Emoji, Shaped], texts);
+    }
+
+    /// <summary>
+    ///     Proves that a shaped glyph run of a real font (a ligature, a custom advance, and a raised combining mark)
+    ///     is saved with its glyph IDs at their positions, the widths of the glyphs it shows, and each cluster's text
+    ///     on the first glyph of the cluster.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_GlyphRuns_ShapedRun_PositionsAndClustersSaved()
+    {
+        // Arrange: "office Å" shaped with Open Sans: o, f (kerned by -30), the fi ligature, c, e, space, and A with a
+        // combining ring above that advances 0, moved left by 20 and raised by 60
+        var font = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        const string Text = "office A\u030A";
+        int[] glyphIds = [.. new[] { 'o', 'f', '\uFB01', 'c', 'e', ' ', 'A', '\u030A' }.Select(character => GlyphId(font, character))];
+        var advances = glyphIds.Select(font.GetAdvanceWidth).ToArray();
+        advances[1] -= 30;
+        var offsets = new PdfGlyphOffset[glyphIds.Length];
+        offsets[7] = new PdfGlyphOffset(-20, 60);
+        var run = new PdfGlyphRun(glyphIds, Text, [0, 1, 2, 4, 5, 6, 7, 7], advances, offsets);
+
+        // Act: show the run at 12 points, then save and reopen
+        using var document = PdfDocument.Create();
+        document.AddPage(PdfPageSize.A4).BeginContent()
+            .BeginText().SetFont(font, 12).MoveText(72, 700).ShowGlyphs(run).EndText().Finish();
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the glyph IDs as two-byte codes, 30 units closer after f, the ring 20 units left at a rise of
+        // 60 × 12 / 1000 points, the text position back at the end of the advances, and the rise back at 0; the ring
+        // has no text of its own, so the run is a span whose replacement text is the run's text in UTF-16BE
+        var content = Encoding.Latin1.GetString(saved.Pages[0].GetContentData());
+        var actualText = "FEFF" + string.Concat(Text.Select(character => ((int)character).ToString("X4", CultureInfo.InvariantCulture)));
+        var expected =
+            $"/Span <</ActualText <{actualText}>>> BDC\n" +
+            $"[{Codes(glyphIds[..2])} 30 {Codes(glyphIds[2..7])}] TJ\n0.72 Ts\n[20 {Codes(glyphIds[7..])} -20] TJ\n0 Ts\nEMC\n";
+        Assert.Contains(expected, content, StringComparison.Ordinal);
+
+        // Assert: the widths of the glyphs shown, and the ToUnicode map with each cluster's text once
+        var type0 = saved.Resolve<PdfDictionary>(FontReference(saved, 0))!;
+        var cidFont = saved.Resolve<PdfDictionary>(saved.Resolve<PdfArray>(type0["DescendantFonts"])![0])!;
+        var widths = ReadWidths(saved, cidFont);
+        Assert.All(glyphIds, glyph => Assert.Equal(font.GetAdvanceWidth(glyph), widths[glyph]));
+        var map = ToUnicodeTestParser.Parse(saved.Resolve<PdfStream>(type0["ToUnicode"])!.GetDecodedData(saved));
+        Assert.Equal("fi", map[glyphIds[2]]);
+        Assert.Equal("A\u030A", map[glyphIds[6]]);
+        Assert.False(map.ContainsKey(glyphIds[7]));
+        Assert.Equal(Text, ExtractText(saved, 0));
     }
 
     /// <summary>
@@ -369,6 +432,10 @@ public partial class PdfKitCoreTests
     ///     Decodes the text a page shows with its single font: each string operand of its content stream is split
     ///     into two-byte codes, which the font's ToUnicode map turns back into text.
     /// </summary>
+    /// <remarks>
+    ///     Codes the map does not list add nothing: in a glyph run, only the first glyph of each cluster carries the
+    ///     cluster's text.
+    /// </remarks>
     /// <param name="document">The document.</param>
     /// <param name="page">The page index.</param>
     /// <returns>The text of every shown string, in order.</returns>
@@ -381,11 +448,47 @@ public partial class PdfKitCoreTests
         {
             for (var index = 0; index + 1 < codes.Length; index += 2)
             {
-                text.Append(map[(codes[index] << 8) | codes[index + 1]]);
+                text.Append(map.GetValueOrDefault((codes[index] << 8) | codes[index + 1]));
             }
         }
 
         return text.ToString();
+    }
+
+    /// <summary>
+    ///     Gets the glyph ID a font maps a character to, failing the test when the font lacks it.
+    /// </summary>
+    /// <param name="font">The font.</param>
+    /// <param name="character">The character.</param>
+    /// <returns>The glyph ID.</returns>
+    private static int GlyphId(PdfEmbeddedFont font, char character)
+    {
+        Assert.True(font.TryGetGlyphId(character, out var glyphId), $"The font lacks U+{(int)character:X4}.");
+        return glyphId;
+    }
+
+    /// <summary>
+    ///     Formats glyph IDs as the literal string of two-byte codes the library writes, with its escapes.
+    /// </summary>
+    /// <param name="glyphIds">The glyph IDs.</param>
+    /// <returns>The string, with its parentheses.</returns>
+    private static string Codes(int[] glyphIds)
+    {
+        var text = new StringBuilder("(");
+        foreach (var value in glyphIds.SelectMany(glyph => new[] { (byte)(glyph >> 8), (byte)glyph }))
+        {
+            text.Append(value switch
+            {
+                (byte)'(' => "\\(",
+                (byte)')' => "\\)",
+                (byte)'\\' => "\\\\",
+                (byte)'\n' => "\\n",
+                (byte)'\r' => "\\r",
+                _ => ((char)value).ToString(),
+            });
+        }
+
+        return text.Append(')').ToString();
     }
 
     /// <summary>

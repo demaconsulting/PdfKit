@@ -1,0 +1,73 @@
+---
+# PdfGlyphRun Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfGlyphRun unit of the Content subsystem: the validated, immutable shaped glyph run
+#   with its glyph offsets, the text each glyph carries, and its layout as text-showing elements
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Content Subsystem Requirements
+        sections:
+          - title: PdfGlyphRun Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfGlyphRun-Validation
+                title: >-
+                  The PdfGlyphRun unit shall refuse, when a run is created, glyph IDs outside 0 to 65535, advances and
+                  offsets that are not finite, per-glyph lists whose length differs from the glyph count, clusters
+                  without a text, a text without clusters whose Unicode scalar count differs from the glyph count, a
+                  non-empty text without glyphs, clusters outside the text, splitting a surrogate pair, neither
+                  non-decreasing nor non-increasing, or not starting at the start of the text, and cluster texts
+                  longer than 256 UTF-16 code units.
+                justification: |
+                  Two-byte glyph codes hold glyph IDs up to 65535, PDF numbers cannot be NaN or infinite, and a
+                  ToUnicode destination holds at most 512 bytes (ISO 32000-2 §9.10.3); clusters that do not cover the
+                  text in order cannot assign every character to a glyph. Refusing such runs when they are made reports
+                  the shaping error at its source.
+                tests:
+                  - PdfGlyphRun_Constructor_InvalidArguments_Throw
+                  - PdfGlyphRun_Constructor_GlyphIdsOnly_ReportsGlyphsWithoutText
+
+              - id: PdfKitCore-PdfGlyphRun-Immutable
+                title: >-
+                  The PdfGlyphRun unit shall keep copies of the glyph IDs, text, clusters, advances, and offsets it is
+                  created with, and report them unchanged when the caller later changes its lists.
+                justification: |
+                  A run may be shown on several pages or from several threads; values that changed after the run was
+                  checked would bypass its validation.
+                tests:
+                  - PdfGlyphRun_Constructor_ListsCopied_LaterChangesIgnored
+
+              - id: PdfKitCore-PdfGlyphRun-ClusterText
+                title: >-
+                  The PdfGlyphRun unit shall give each cluster's text, from the cluster's start to the next greater
+                  cluster start or the end of the text, to the first glyph of the cluster in run order and no text to
+                  the cluster's other glyphs, for left-to-right and right-to-left runs, and shall give each glyph one
+                  Unicode scalar value of a text given without clusters.
+                justification: |
+                  Shaped text maps characters to glyphs one to one, many to one (ligatures), one to many
+                  (decompositions), and many to many; stating each cluster's text exactly once lets readers extract the
+                  original text without duplicating or losing characters.
+                tests:
+                  - PdfGlyphRun_GetGlyphTexts_TextWithoutClusters_OneScalarPerGlyph
+                  - PdfGlyphRun_GetGlyphTexts_LigatureDecompositionAndManyToMany_TextOnFirstGlyphOfCluster
+                  - PdfGlyphRun_GetGlyphTexts_RightToLeft_TextOnFirstGlyphInRunOrder
+
+              - id: PdfKitCore-PdfGlyphRun-Layout
+                title: >-
+                  The PdfGlyphRun unit shall lay a run out, given each glyph's width in the font, as glyphs with a
+                  position adjustment before each glyph whose position (the sum of the previous advances plus its
+                  horizontal offset) differs from where the previous glyph's width leaves the text position, a final
+                  adjustment that ends the text position at the sum of the advances, and a new segment wherever the
+                  vertical offset changes, with advances defaulting to the font widths and offsets to none.
+                justification: |
+                  Readers advance by each glyph's width in the font (ISO 32000-2 §9.4.4), while shaped text places
+                  glyphs by its own advances and offsets; TJ adjustments bridge the two exactly, and a vertical offset
+                  needs its own text-showing operator because the text rise applies to a whole operator.
+                tests:
+                  - PdfGlyphRun_Layout_DefaultAdvances_GlyphsOnly
+                  - PdfGlyphRun_Layout_AdvancesAndXOffsets_AdjustmentsAndEndAdjustment
+                  - PdfGlyphRun_Layout_YOffsets_SplitIntoSegments
+                  - PdfGlyphRun_Layout_EmptyRunOrWrongWidthCount_NoSegmentsOrThrows
+                  - PdfGlyphOffset_Values_CoordinatesAndEquality
