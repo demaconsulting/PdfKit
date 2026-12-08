@@ -22,8 +22,8 @@
     <line x1="590" y1="64" x2="590" y2="100" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
     <text x="602" y="86" font-size="12" fill="#334155">command line</text>
 
-    <!-- PdfKitCore library: reading, writing, and content building are available; TrueType fonts, text extraction,
-         tagged PDF, and signing are planned -->
+    <!-- PdfKitCore library: reading, writing, and content building (with embedded TrueType and OpenType fonts) are
+         available; text extraction, tagged PDF, and signing are planned -->
     <rect x="150" y="104" width="250" height="334" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2"/>
     <text x="166" y="126" font-size="14" font-weight="600" fill="#2563eb">DemaConsulting.PdfKit.Core</text>
     <g text-anchor="middle">
@@ -37,11 +37,11 @@
       <text x="275" y="269" font-size="12" fill="#115e59">Save, incremental update</text>
       <rect x="166" y="286" width="218" height="66" rx="8" fill="#fce7f3" stroke="#db2777" stroke-width="2"/>
       <text x="275" y="307" font-size="14" font-weight="600" fill="#831843">Content</text>
-      <text x="275" y="326" font-size="12" fill="#9d174d">Shapes, text, standard fonts</text>
+      <text x="275" y="326" font-size="12" fill="#9d174d">Shapes, text, embedded fonts</text>
       <text x="275" y="343" font-size="12" fill="#9d174d">Images, forms, transparency</text>
       <rect x="166" y="360" width="218" height="66" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4"/>
       <text x="275" y="381" font-size="13" font-weight="600" fill="#475569">Planned</text>
-      <text x="275" y="400" font-size="12" fill="#475569">TrueType fonts, text extraction</text>
+      <text x="275" y="400" font-size="12" fill="#475569">Text extraction</text>
       <text x="275" y="417" font-size="12" fill="#475569">Tagged PDF, signing</text>
     </g>
 
