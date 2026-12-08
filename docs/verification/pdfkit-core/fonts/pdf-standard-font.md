@@ -24,6 +24,7 @@ N/A - standard test environment.
 - Symbol encodes Greek letters and their glyph list forms; ZapfDingbats encodes dingbats.
 - Substitutes are the question mark and, for ZapfDingbats, the space.
 - Font dictionaries are Type1 with WinAnsiEncoding for the text fonts only.
+- Whole metric values convert to font units; other values are reported as corrupt data.
 
 #### Test Scenarios
 
@@ -93,3 +94,7 @@ returned reference. This scenario is tested by `PdfStandardFont_CreateResource_T
 
 **PdfStandardFont_CreateResource_NullCallback_ThrowsArgumentNullException** (error path): the callback is required.
 This scenario is tested by `PdfStandardFont_CreateResource_NullCallback_ThrowsArgumentNullException`.
+
+**PdfStandardFont_ToFontUnits_WholeAndInvalidValues_ConvertOrThrow** (boundary and error path): 667, -120, 32767, and
+-32768 convert exactly, while 667.5, 32768, -32769, and NaN throw `PdfFormatException`. This scenario is tested by
+`PdfStandardFont_ToFontUnits_WholeAndInvalidValues_ConvertOrThrow`.

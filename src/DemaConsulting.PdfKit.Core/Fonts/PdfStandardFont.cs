@@ -10,8 +10,8 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         Each standard font has exactly one instance, available through the static properties (such as
 ///         <see cref="Helvetica"/>) or <see cref="Get"/>. Its metrics, glyph widths, and kerning pairs come from
-///         Adobe's Core14 AFM files, embedded unmodified in the library, and are loaded once, on the first use of
-///         the font's metrics or text members.
+///         Adobe's Core14 AFM files, embedded unmodified (stored compressed) in the library, and are loaded once, on
+///         the first use of the font's metrics or text members.
 ///     </para>
 ///     <para>
 ///         The 12 text fonts (Helvetica, Times, and Courier families) encode text with WinAnsiEncoding, which covers
@@ -253,6 +253,26 @@ public sealed class PdfStandardFont : PdfFont
     private static int KerningKey(uint left, uint right) => (int)((left << 8) | right);
 
     /// <summary>
+    ///     Converts an AFM width or kerning value into the whole font units that the per-font tables store.
+    /// </summary>
+    /// <remarks>
+    ///     The Core14 AFM files state every width and kerning value as a whole number of 1/1000 text space units,
+    ///     so the tables store them as <see cref="short"/> values, a quarter of the memory of <see cref="double"/>
+    ///     values; they are widened to <see cref="double"/> where they are used. A fraction, a value outside the
+    ///     <see cref="short"/> range, or a value that is not a number can only come from corrupt data. Pure and
+    ///     thread-safe.
+    /// </remarks>
+    /// <param name="value">The value from the AFM file.</param>
+    /// <returns>The same value as a <see cref="short"/>.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when <paramref name="value"/> is not a whole number from -32,768 to 32,767.
+    /// </exception>
+    internal static short ToFontUnits(double value) =>
+        double.IsInteger(value) && value is >= short.MinValue and <= short.MaxValue
+            ? (short)value
+            : throw new PdfFormatException($"The font metric value {value} is not a whole number of font units.");
+
+    /// <summary>
     ///     The data of one standard font, derived from its AFM file and encoding.
     /// </summary>
     /// <remarks>
@@ -271,9 +291,9 @@ public sealed class PdfStandardFont : PdfFont
         public required StandardEncoding Encoding { get; init; }
 
         /// <summary>
-        ///     Gets the width of the glyph at each code; 0 where there is none.
+        ///     Gets the width of the glyph at each code, in whole font units; 0 where there is none.
         /// </summary>
-        public required double[] Widths { get; init; }
+        public required short[] Widths { get; init; }
 
         /// <summary>
         ///     Gets whether the font has a glyph at each code.
@@ -281,9 +301,10 @@ public sealed class PdfStandardFont : PdfFont
         public required bool[] HasGlyph { get; init; }
 
         /// <summary>
-        ///     Gets the kerning adjustment of each kerned code pair, keyed by <see cref="KerningKey"/>.
+        ///     Gets the kerning adjustment of each kerned code pair, in whole font units, keyed by
+        ///     <see cref="KerningKey"/>.
         /// </summary>
-        public required Dictionary<int, double> Kerning { get; init; }
+        public required Dictionary<int, short> Kerning { get; init; }
 
         /// <summary>
         ///     Gets the glyph that replaces characters the font cannot encode.
@@ -309,13 +330,13 @@ public sealed class PdfStandardFont : PdfFont
             };
 
             // Look up each code's width by its glyph name, since AFM codes follow another encoding
-            var widthsByName = new Dictionary<string, double>(StringComparer.Ordinal);
+            var widthsByName = new Dictionary<string, short>(StringComparer.Ordinal);
             foreach (var character in afm.Characters)
             {
-                widthsByName.TryAdd(character.Name, character.Width);
+                widthsByName.TryAdd(character.Name, ToFontUnits(character.Width));
             }
 
-            var widths = new double[256];
+            var widths = new short[256];
             var hasGlyph = new bool[256];
             var codesByName = new Dictionary<string, List<int>>(StringComparer.Ordinal);
             for (var code = 0; code < 256; code++)
@@ -378,9 +399,9 @@ public sealed class PdfStandardFont : PdfFont
         /// <param name="afm">The AFM metrics.</param>
         /// <param name="codesByName">The codes of each encoded glyph name.</param>
         /// <returns>The kerning table.</returns>
-        private static Dictionary<int, double> CreateKerning(AfmFontMetrics afm, Dictionary<string, List<int>> codesByName)
+        private static Dictionary<int, short> CreateKerning(AfmFontMetrics afm, Dictionary<string, List<int>> codesByName)
         {
-            var kerning = new Dictionary<int, double>();
+            var kerning = new Dictionary<int, short>();
             foreach (var pair in afm.KernPairs)
             {
                 if (!codesByName.TryGetValue(pair.Left, out var leftCodes) ||
@@ -393,7 +414,7 @@ public sealed class PdfStandardFont : PdfFont
                 {
                     foreach (var right in rightCodes)
                     {
-                        kerning[KerningKey((uint)left, (uint)right)] = pair.Adjustment;
+                        kerning[KerningKey((uint)left, (uint)right)] = ToFontUnits(pair.Adjustment);
                     }
                 }
             }
@@ -409,7 +430,7 @@ public sealed class PdfStandardFont : PdfFont
         /// <param name="hasGlyph">Whether the font has a glyph at each code.</param>
         /// <returns>The substitute glyph.</returns>
         /// <exception cref="PdfFormatException">Thrown when the font has neither glyph, which means corrupt data.</exception>
-        private static PdfGlyph CreateSubstitute(StandardEncoding encoding, double[] widths, bool[] hasGlyph)
+        private static PdfGlyph CreateSubstitute(StandardEncoding encoding, short[] widths, bool[] hasGlyph)
         {
             foreach (var codePoint in (ReadOnlySpan<int>)['?', ' '])
             {

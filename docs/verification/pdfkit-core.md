@@ -403,8 +403,16 @@ pairs of the AFM file), and asserts a Times-Roman line height of 9 points at 10 
 
 **Test**: `PdfKitCore_ThirdPartyNotices_FontData_NoticesEmbeddedInLibrary`
 
-Reads the embedded resources of the library assembly and asserts that Adobe's AFM notice and the Adobe Glyph List's
-copyright and BSD license text are present.
+Reads and decompresses the embedded resources of the library assembly and asserts that Adobe's AFM notice and the
+Adobe Glyph List's copyright and BSD license text are present.
+
+### Compact Font Data: Compressed and Unmodified
+
+**Test**: `PdfKitCore_CompactFontData_EmbeddedData_CompressedAndUnmodified`
+
+Finds the 17 font data resources of the library assembly, asserts that their stored size is at most a third of their
+decompressed size, and asserts that the decompressed `Helvetica.afm` and `MustRead.html` have the SHA-256 checksums
+recorded in the provenance README when the files were imported.
 
 ### JPEG Images: Gray, RGB, and CMYK
 

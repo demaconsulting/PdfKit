@@ -1275,13 +1275,42 @@ public class PdfKitCoreTests
         var assembly = typeof(PdfStandardFont).Assembly;
 
         // Act: read the embedded notice and glyph list
-        var notice = ReadResource(assembly, "DemaConsulting.PdfKit.Fonts.Data.MustRead.html");
-        var glyphList = ReadResource(assembly, "DemaConsulting.PdfKit.Fonts.Data.glyphlist.txt");
+        var notice = Encoding.Latin1.GetString(ReadResource(assembly, "DemaConsulting.PdfKit.Fonts.Data.MustRead.html.gz"));
+        var glyphList = Encoding.Latin1.GetString(ReadResource(assembly, "DemaConsulting.PdfKit.Fonts.Data.glyphlist.txt.gz"));
 
         // Assert: Adobe's AFM notice and the BSD license of the glyph list are retained
         Assert.Contains("the AFM files are not distributed without this file", notice, StringComparison.Ordinal);
         Assert.Contains("Copyright 2002-2019 Adobe", glyphList, StringComparison.Ordinal);
         Assert.Contains("Redistribution and use in source and binary forms", glyphList, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that the library stores the standard font data compressed to at most a third of its size, and that
+    ///     the stored data decompresses to the unmodified third-party files.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_CompactFontData_EmbeddedData_CompressedAndUnmodified()
+    {
+        // Arrange: the library assembly and its font data resources
+        var assembly = typeof(PdfStandardFont).Assembly;
+        var names = assembly.GetManifestResourceNames()
+            .Where(name => name.StartsWith("DemaConsulting.PdfKit.Fonts.Data.", StringComparison.Ordinal))
+            .ToList();
+
+        // Act: measure the stored and the decompressed size of every file, and hash two of them
+        var stored = names.Sum(name => ResourceLength(assembly, name));
+        var original = names.Sum(name => (long)ReadResource(assembly, name).Length);
+        var helvetica = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            ReadResource(assembly, "DemaConsulting.PdfKit.Fonts.Data.Helvetica.afm.gz")));
+        var notice = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            ReadResource(assembly, "DemaConsulting.PdfKit.Fonts.Data.MustRead.html.gz")));
+
+        // Assert: 14 AFM files, the notice, and two glyph lists; at most a third of the size; and the checksums
+        // recorded in the provenance README when the files were imported
+        Assert.Equal(17, names.Count);
+        Assert.True(stored * 3 <= original, $"The font data is stored in {stored} of {original} bytes.");
+        Assert.Equal("DB772F2830FB6D000907791D8D26A12524D96943A9A739E520EE855C6B25C96F", helvetica);
+        Assert.Equal("B226BFC00E1B8B8A80C7B3CFBBC322D13B4B0401F94CDEAFDD93B2210AD802EB", notice);
     }
 
     /// <summary>
@@ -1738,17 +1767,32 @@ public class PdfKitCoreTests
         (image.Width, image.Height, image.BitsPerComponent, image.ColorSpace);
 
     /// <summary>
-    ///     Reads an embedded resource of an assembly as text.
+    ///     Reads a gzip-compressed embedded resource of an assembly and decompresses it.
     /// </summary>
     /// <param name="assembly">The assembly.</param>
     /// <param name="name">The logical name of the resource.</param>
-    /// <returns>The resource text.</returns>
-    private static string ReadResource(System.Reflection.Assembly assembly, string name)
+    /// <returns>The decompressed bytes.</returns>
+    private static byte[] ReadResource(System.Reflection.Assembly assembly, string name)
     {
         using var stream = assembly.GetManifestResourceStream(name);
         Assert.NotNull(stream);
-        using var reader = new StreamReader(stream, Encoding.Latin1);
-        return reader.ReadToEnd();
+        using var gzip = new System.IO.Compression.GZipStream(stream, System.IO.Compression.CompressionMode.Decompress);
+        using var content = new MemoryStream();
+        gzip.CopyTo(content);
+        return content.ToArray();
+    }
+
+    /// <summary>
+    ///     Gets the length of an embedded resource of an assembly as stored.
+    /// </summary>
+    /// <param name="assembly">The assembly.</param>
+    /// <param name="name">The logical name of the resource.</param>
+    /// <returns>The stored length in bytes.</returns>
+    private static long ResourceLength(System.Reflection.Assembly assembly, string name)
+    {
+        using var stream = assembly.GetManifestResourceStream(name);
+        Assert.NotNull(stream);
+        return stream.Length;
     }
 
     /// <summary>

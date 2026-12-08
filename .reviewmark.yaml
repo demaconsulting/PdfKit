@@ -17,6 +17,7 @@ needs-review:
   - "src/**/Help/**"              # Built-in help cards
   - "test/OtsSoftwareTests/Help/**"  # Sample help cards of the HelpCards OTS tests
   - "test/OtsSoftwareTests/*.csproj"  # Pins the runtime OTS versions under test
+  - "src/DemaConsulting.PdfKit.Core/DemaConsulting.PdfKit.Core.csproj"  # Compresses and embeds the font data
   - "!**/obj/**"                  # Exclude build output
   - "!**/bin/**"                  # Exclude build output
   - "!node_modules/**"           # Exclude npm dependencies
@@ -800,6 +801,7 @@ reviews:
       - "docs/design/pdfkit-core/fonts.md"                                  # subsystem design
       - "docs/verification/pdfkit-core/fonts.md"                            # subsystem verification
       - "src/DemaConsulting.PdfKit.Core/Fonts/thirdparty/README.md"         # third-party font data provenance
+      - "src/DemaConsulting.PdfKit.Core/DemaConsulting.PdfKit.Core.csproj"  # font data compression and embedding
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/FontsSubsystemTests.cs"  # subsystem tests
 
   # PdfKitCore-Fonts-PdfFont Review (one per unit)

@@ -415,4 +415,24 @@ public class PdfStandardFontTests
         // Act / Assert: the callback is required
         Assert.Throws<ArgumentNullException>(() => PdfStandardFont.Courier.CreateResource(null!));
     }
+
+    /// <summary>
+    ///     Proves that whole metric values become font units and that fractions, values beyond the short range,
+    ///     and non-numbers are reported as corrupt data.
+    /// </summary>
+    [Fact]
+    public void PdfStandardFont_ToFontUnits_WholeAndInvalidValues_ConvertOrThrow()
+    {
+        // Act / Assert: whole values, including the limits of the range, convert exactly
+        Assert.Equal(667, PdfStandardFont.ToFontUnits(667.0));
+        Assert.Equal(-120, PdfStandardFont.ToFontUnits(-120.0));
+        Assert.Equal(short.MaxValue, PdfStandardFont.ToFontUnits(32767.0));
+        Assert.Equal(short.MinValue, PdfStandardFont.ToFontUnits(-32768.0));
+
+        // Act / Assert: anything else is corrupt data
+        Assert.Throws<PdfFormatException>(() => PdfStandardFont.ToFontUnits(667.5));
+        Assert.Throws<PdfFormatException>(() => PdfStandardFont.ToFontUnits(32768.0));
+        Assert.Throws<PdfFormatException>(() => PdfStandardFont.ToFontUnits(-32769.0));
+        Assert.Throws<PdfFormatException>(() => PdfStandardFont.ToFontUnits(double.NaN));
+    }
 }

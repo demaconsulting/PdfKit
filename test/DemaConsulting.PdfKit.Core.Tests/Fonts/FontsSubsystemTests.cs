@@ -160,4 +160,37 @@ public class FontsSubsystemTests
         Assert.Contains("Redistribution and use in source and binary forms", glyphList, StringComparison.Ordinal);
         Assert.Contains("Redistribution and use in source and binary forms", zapf, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    ///     Proves that the font data is stored compressed to at most a third of its size and restored unmodified,
+    ///     and that a font loads its metrics from it.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_FontData_StoredCompressed_RestoredUnmodified()
+    {
+        // Arrange: the embedded font data resources
+        var assembly = typeof(FontDataResources).Assembly;
+        var names = assembly.GetManifestResourceNames()
+            .Where(name => name.StartsWith(FontDataResources.ResourcePrefix, StringComparison.Ordinal))
+            .ToList();
+
+        // Act: measure the stored and the restored size of every file, and hash the Times-Roman metrics
+        long stored = 0;
+        long restored = 0;
+        foreach (var name in names)
+        {
+            using var stream = assembly.GetManifestResourceStream(name)!;
+            stored += stream.Length;
+            var fileName = name[FontDataResources.ResourcePrefix.Length..^FontDataResources.ResourceSuffix.Length];
+            restored += FontDataResources.ReadBytes(fileName).Length;
+        }
+
+        var hash = Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(FontDataResources.ReadBytes("Times-Roman.afm")));
+
+        // Assert: at most a third of the size, the checksum recorded at import, and the font's metrics from it
+        Assert.True(stored * 3 <= restored, $"The font data is stored in {stored} of {restored} bytes.");
+        Assert.Equal("86136B527A5ACEE0C3283D56A6B68FC6A3D60982EB3BB0FB6CC54E83ECC8D77A", hash);
+        Assert.Equal(683, PdfStandardFont.TimesRoman.Metrics.Ascent);
+    }
 }

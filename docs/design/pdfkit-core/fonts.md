@@ -27,7 +27,8 @@ The subsystem lives in the `Fonts/` source folder. Its consumer-facing types (`P
 The subsystem embeds third-party data, imported unmodified under `Fonts/thirdparty/` (see the provenance README
 there): Adobe's 14 Core14 AFM files with Adobe's notice `MustRead.html`, and the Adobe Glyph List and ITC Zapf Dingbats
 Glyph List. Adobe's terms let the AFM files be redistributed only together with the notice, so the notice is embedded
-with them in the library and packed with the glyph lists into the package.
+with them in the library and packed with the glyph lists into the package. The data is stored compressed (see *Font
+Data Storage* below).
 
 The subsystem does not draw text: the content building code writes the codes it produces into content streams and
 registers the font dictionaries in page resources. It embeds no font programs and does not read fonts from documents.
@@ -113,10 +114,47 @@ The following diagram shows the data flow when a font is first used:
 
 ```mermaid
 flowchart LR
-    R[Embedded AFM file] --> P[AfmParser]
+    R[Embedded gzip copy of the AFM file] --> D[FontDataResources: decompress]
+    D --> P[AfmParser]
     P --> S[PdfStandardFont tables]
     E[StandardEncodings] --> S
     G[Glyph lists] --> E
     S --> F[PdfFont: encode and measure]
     F --> C[Content building code]
 ```
+
+#### Font Data Storage
+
+The 17 data files (14 AFM files, `MustRead.html`, and the two glyph lists) hold about 706 KB of text, which would be
+embedded in the assembly of every target framework. The data is therefore stored compactly, while the files stay
+exactly as Adobe distributes them:
+
+- **Repository files unmodified.** The files under `Fonts/thirdparty/` are never edited; their SHA-256 checksums are
+  recorded in the provenance README.
+- **Compressed at build time.** The `CompressPdfKitFontData` target of the project file compresses each file with gzip
+  (an inline `RoslynCodeTaskFactory` task using `GZipStream`, so no extra tool is needed and the step runs the same
+  with `dotnet build` and `dotnet pack` on Windows and Linux and with Visual Studio's MSBuild). The copies are written
+  to the intermediate folder of each target framework (`obj/…/font-data/{file}.gz`), so parallel inner builds never
+  share a file. Inputs and outputs map one to one, so only changed files are compressed again, and the copies are
+  recorded for `dotnet clean`. The copies are embedded with the logical names
+  `DemaConsulting.PdfKit.Fonts.Data.{file}.gz`.
+- **Decompressed on load.** `FontDataResources` wraps the resource stream in a `GZipStream`, which restores the
+  original bytes exactly; each font decompresses and parses its file once, on first use.
+- **Size.** The embedded data is about 153 KB instead of about 706 KB (about 22 %), which brought the Release
+  `DemaConsulting.PdfKit.Core.dll` from about 1.03 MB down to about 0.48 MB per target framework.
+- **License.** Adobe's notice permits use, copying, and distribution provided that the copyright notices are retained,
+  the AFM files are not distributed without the notice, and modifications are noted in the modified files. gzip is a
+  lossless storage encoding, not a modification: the bytes the library reads are identical to Adobe's files, with
+  every copyright notice in place. The notice itself is embedded (compressed in the same way) beside the AFM files and
+  packed uncompressed under `licenses/thirdparty/` in the NuGet package, with the glyph lists, whose BSD-3-Clause
+  license text is in their headers, and the provenance README. Unit tests decompress every embedded file and compare
+  its SHA-256 checksum with the provenance README, which proves that the data used is unmodified.
+
+Brotli would compress further but is not available to MSBuild on .NET Framework; deflate's 32 KB window limits what
+one archive of all files would gain over separate files, so each file is compressed on its own and stays addressable by
+name.
+
+Once loaded, each font keeps compact per-code tables: the widths as a `short[256]` and the kerning pairs as a
+`Dictionary<int, short>`, because the Core14 AFM files state every width and kerning value as a whole number of font
+units. A value that is not a whole number in the `short` range can only come from corrupt data and is reported as
+`PdfFormatException` (see *PdfStandardFont*). The tables are built only for fonts that are used.

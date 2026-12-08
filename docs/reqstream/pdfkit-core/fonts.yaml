@@ -120,3 +120,15 @@ sections:
               - PdfKitCore-StandardEncodings-FontData
             tests:
               - FontsSubsystem_Notices_AdobeNoticeEmbeddedWithMetrics
+
+          - id: PdfKitCore-Fonts-CompactData
+            title: >-
+              The Fonts subsystem shall store its embedded font data compressed, in at most a third of the data's
+              size, and restore each file byte for byte identical to the third-party file it was imported from.
+            justification: |
+              The font data is part of every target framework of the library, and the metrics must stay Adobe's
+              unmodified data; restoring the identical bytes keeps both the size and the license terms in check.
+            children:
+              - PdfKitCore-StandardEncodings-CompressedData
+            tests:
+              - FontsSubsystem_FontData_StoredCompressed_RestoredUnmodified

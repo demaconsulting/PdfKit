@@ -662,6 +662,21 @@ sections:
         tests:
           - PdfKitCore_ThirdPartyNotices_FontData_NoticesEmbeddedInLibrary
 
+      - id: PdfKitCore-CompactFontData
+        title: >-
+          The library shall store the standard font data it embeds in at most a third of the data's size, and use
+          that data byte for byte identical to the third-party files it was imported from.
+        tags: [system]
+        justification: |
+          The font metrics and glyph lists add about 700 KB of text to every target framework of the library, so
+          storing them verbatim would triple the size of the assembly. Adobe's terms require modifications to the AFM
+          files to be noted in them, so the data the library uses must stay Adobe's data as distributed; compression
+          is a storage encoding that restores the identical bytes.
+        children:
+          - PdfKitCore-Fonts-CompactData
+        tests:
+          - PdfKitCore_CompactFontData_EmbeddedData_CompressedAndUnmodified
+
       - id: PdfKitCore-JpegImages
         title: >-
           The library shall create images from JPEG data, gray, RGB, or CMYK with baseline, extended sequential, or

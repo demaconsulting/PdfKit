@@ -21,6 +21,8 @@ N/A - standard test environment.
 - The lowest code wins for duplicate characters, and aliases of unencoded glyphs are ignored.
 - Glyph lists are parsed with comments, sequences, and duplicates handled, and malformed lines rejected.
 - The embedded glyph lists, AFM files, and notice are readable; a missing file is reported.
+- Every embedded file is stored as gzip data smaller than the file and decompresses to bytes whose SHA-256 checksum
+  equals the one recorded in the provenance README.
 
 #### Test Scenarios
 
@@ -70,3 +72,12 @@ requires it to accompany the AFM files. This scenario is tested by
 
 **FontDataResources_ReadText_UnknownFile_ThrowsInvalidOperationException** (error path): a file that is not embedded
 is reported. This scenario is tested by `FontDataResources_ReadText_UnknownFile_ThrowsInvalidOperationException`.
+
+**FontDataResources_ReadBytes_EveryFile_MatchesProvenanceChecksum**: each of the 17 data files (14 AFM files,
+`MustRead.html`, and the two glyph lists) decompresses to bytes whose SHA-256 checksum equals the checksum recorded in
+`Fonts/thirdparty/README.md` at import, which proves that the data the library uses is unmodified. This scenario is
+tested by `FontDataResources_ReadBytes_EveryFile_MatchesProvenanceChecksum`.
+
+**FontDataResources_Resources_EveryFile_StoredCompressed**: the library holds exactly 17 font data resources, each named
+with the `.gz` suffix, starting with the gzip signature `1F 8B`, and smaller than the file it restores. This scenario is
+tested by `FontDataResources_Resources_EveryFile_StoredCompressed`.

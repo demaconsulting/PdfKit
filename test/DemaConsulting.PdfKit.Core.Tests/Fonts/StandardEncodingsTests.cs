@@ -269,6 +269,66 @@ public class StandardEncodingsTests
     }
 
     /// <summary>
+    ///     Proves that every embedded font data file decompresses to exactly the bytes of the imported third-party
+    ///     file, by comparing its SHA-256 checksum with the one recorded in <c>Fonts/thirdparty/README.md</c>.
+    /// </summary>
+    /// <param name="fileName">The file name.</param>
+    /// <param name="sha256">The checksum recorded when the file was imported.</param>
+    [Theory]
+    [InlineData("Courier.afm", "31D72ADAD79910126B22A5579EC9E179EEE86674ECEBE3FCFF6F76916193AF0E")]
+    [InlineData("Courier-Bold.afm", "B080C323E07CD956770B4988FE61C5213099ECF567DFB00860CBF50AB1D7E2C1")]
+    [InlineData("Courier-BoldOblique.afm", "CE0EB54286C3DD853D5017C25E6BE684135A14A9E8FB18FCB18D1BD91A607CBC")]
+    [InlineData("Courier-Oblique.afm", "BD1426E63D6C4D4378862713D4F71567D3FD0D34D41E11337CF5EA514CD56611")]
+    [InlineData("Helvetica.afm", "DB772F2830FB6D000907791D8D26A12524D96943A9A739E520EE855C6B25C96F")]
+    [InlineData("Helvetica-Bold.afm", "8B697881C8EE617A177F6F2E2BBC88570B9FD2B9F0E89ECFC0F5507878F988FC")]
+    [InlineData("Helvetica-BoldOblique.afm", "526E4EEAA2B5D435CBB7CBA3FF42285A473CE132AA1CADDB39B48A52CC10AAF6")]
+    [InlineData("Helvetica-Oblique.afm", "8556038366F9DA4AAD6D5782CE68AFDB96D6D7261DA64652F8B5E519110DD91B")]
+    [InlineData("Symbol.afm", "3F951AA17AF8CB4AA1E1288C6B9BAA8A30D3E990EBDBE8CF9A3D5ACABCB9F771")]
+    [InlineData("Times-Bold.afm", "7104E6AF62C53F029013FB0641A81E31C98589C8F27B5EA6289B25B092C74321")]
+    [InlineData("Times-BoldItalic.afm", "A7358E772726E91AA87015A001563926AD33DC5A7B2EEA9680B34CC78ABA385C")]
+    [InlineData("Times-Italic.afm", "6CAE69B92329193FD85082F0C89AD7A318DF8FB5C939D7EFE5343F88AB09473C")]
+    [InlineData("Times-Roman.afm", "86136B527A5ACEE0C3283D56A6B68FC6A3D60982EB3BB0FB6CC54E83ECC8D77A")]
+    [InlineData("ZapfDingbats.afm", "66E3A6B7D19C2A87E374EABC92A84F86D00884EC242F6AD3253999C408C56A40")]
+    [InlineData("MustRead.html", "B226BFC00E1B8B8A80C7B3CFBBC322D13B4B0401F94CDEAFDD93B2210AD802EB")]
+    [InlineData("glyphlist.txt", "A3B2F61CED9F3644CC0D4ECDE5C59DF34CA286C689D9484A43A710A81C466789")]
+    [InlineData("zapfdingbats.txt", "F6394E3CB8A447E84A1DAD75D4BAAF2AA7F45DC104FAF369F4720E1A774EF2DC")]
+    public void FontDataResources_ReadBytes_EveryFile_MatchesProvenanceChecksum(string fileName, string sha256)
+    {
+        // Act: decompress the file and hash it
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(FontDataResources.ReadBytes(fileName)));
+
+        // Assert: byte for byte the imported file
+        Assert.Equal(sha256, hash);
+    }
+
+    /// <summary>
+    ///     Proves that every font data file is embedded as gzip data, smaller than the file it restores.
+    /// </summary>
+    [Fact]
+    public void FontDataResources_Resources_EveryFile_StoredCompressed()
+    {
+        // Arrange: the library's font data resources
+        var assembly = typeof(FontDataResources).Assembly;
+        var names = assembly.GetManifestResourceNames()
+            .Where(name => name.StartsWith(FontDataResources.ResourcePrefix, StringComparison.Ordinal))
+            .ToList();
+
+        // Act / Assert: 17 files, each named with the gzip suffix, starting with the gzip signature, and smaller
+        // than its content
+        Assert.Equal(17, names.Count);
+        Assert.All(names, name =>
+        {
+            Assert.EndsWith(FontDataResources.ResourceSuffix, name, StringComparison.Ordinal);
+            using var stream = assembly.GetManifestResourceStream(name)!;
+            var header = new byte[2];
+            stream.ReadExactly(header);
+            Assert.Equal([0x1F, 0x8B], header);
+            var fileName = name[FontDataResources.ResourcePrefix.Length..^FontDataResources.ResourceSuffix.Length];
+            Assert.True(stream.Length < FontDataResources.ReadBytes(fileName).Length, name);
+        });
+    }
+
+    /// <summary>
     ///     Gets the code of a character, failing the test when the encoding does not cover it.
     /// </summary>
     /// <param name="encoding">The encoding.</param>

@@ -153,8 +153,9 @@ described in *OTS Integration Design* (`docs/design/ots.md`).
 
 The library embeds third-party data, not code: Adobe's Core14 AFM files with Adobe's notice, and the Adobe Glyph List
 and ITC Zapf Dingbats Glyph List (BSD-3-Clause), imported unmodified under `Fonts/thirdparty/` with a provenance
-README. The notice, the glyph lists, and the README are also packed into the package under `licenses/thirdparty/` (see
-*Fonts*).
+README. The build embeds gzip-compressed copies (about 153 KB instead of 706 KB per target framework) that decompress to
+the identical bytes. The notice, the glyph lists, and the README are also packed into the package under
+`licenses/thirdparty/` (see *Font Data Storage* in *Fonts*).
 
 ## Risk Control Measures
 

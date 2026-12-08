@@ -35,7 +35,9 @@ License: the Adobe notice in `MustRead.html`:
 > obligation to support the use of the AFM files.
 
 The AFM files are embedded in the library together with `MustRead.html`, and `MustRead.html` is also packed into the
-NuGet package, so the AFM files are never distributed without the notice.
+NuGet package, so the AFM files are never distributed without the notice. The build embeds gzip-compressed copies of
+these files and of the glyph lists; compression is a lossless storage encoding, and the library decompresses each copy
+to bytes identical to the file here (unit tests compare them with the checksums below), so the data is not modified.
 
 ## adobe-glyph-list
 

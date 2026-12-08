@@ -25,6 +25,7 @@ N/A - standard test environment; the font data is embedded in the library.
 - Widths scale with the font size, kerning narrows kerned pairs, and line heights follow ascent and descent.
 - Each font adds one Type1 font dictionary, with WinAnsiEncoding for the text fonts only.
 - Adobe's notice and the glyph list licenses are embedded with the data.
+- The font data is stored in at most a third of its size and restores the files byte for byte.
 
 ### Test Scenarios
 
@@ -55,3 +56,8 @@ scenario is tested by `FontsSubsystem_FontDictionary_EachFont_AddsType1Dictionar
 **FontsSubsystem_Notices_AdobeNoticeEmbeddedWithMetrics**: the embedded `MustRead.html` holds Adobe's notice
 paragraph, and both glyph lists hold their BSD license text. This scenario is tested by
 `FontsSubsystem_Notices_AdobeNoticeEmbeddedWithMetrics`.
+
+**FontsSubsystem_FontData_StoredCompressed_RestoredUnmodified**: the stored size of all font data resources is at most
+a third of the restored size, the restored `Times-Roman.afm` has the SHA-256 checksum recorded in the provenance
+README, and Times-Roman reports the ascender of 683 from it. This scenario is tested by
+`FontsSubsystem_FontData_StoredCompressed_RestoredUnmodified`.

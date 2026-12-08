@@ -246,7 +246,8 @@ By contributing to this project, you agree that your contributions will be licen
 
 ### Third-Party Data
 
-The library embeds two sets of third-party data, unmodified, to provide the 14 standard fonts:
+The library embeds two sets of third-party data, unmodified, to provide the 14 standard fonts. The data is stored
+gzip-compressed and decompressed to the original bytes when a font is first used:
 
 - **Adobe Core14 AFM files**: the font metrics of the 14 standard fonts, Copyright Adobe Systems. Adobe's terms allow
   them to be used, copied, and distributed for any purpose and without charge, provided that the copyright notices
