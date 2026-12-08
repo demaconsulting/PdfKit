@@ -25,9 +25,9 @@ consumer needs a single `using` directive for the common types. It contains nine
   the detector of loaded objects that were edited in place.
 - **PageTree** — the internal walk of the page tree that produces the pages with their inherited attributes and their
   ancestry.
-- **PdfPage** — one page: dictionary, settable geometry, resources, and content streams that can be replaced or
-  appended to, or built with a content builder. `PdfRectangle`, `PdfPageSize`, and the internal `PageContentTarget`
-  belong to this unit.
+- **PdfPage** — one page: dictionary, settable geometry, resources, and content streams that can be replaced or appended
+  to, read and stored as an editable list of content operations, or built with a content builder. `PdfRectangle`,
+  `PdfPageSize`, and the internal `PageContentTarget` belong to this unit.
 - **PageEditor** — the internal page tree editing: insertion, removal with pruning, moves with materialized inherited
   attributes, and count maintenance.
 - **ObjectImporter** — the internal deep copy of pages and the objects they use from another document.
@@ -35,8 +35,9 @@ consumer needs a single `using` directive for the common types. It contains nine
   write them.
 - **PdfDate** — the parser and formatter of PDF date strings.
 
-Not covered here: the syntax of the saved file, which is the `Writing` subsystem's; interpreting content streams
-(text extraction and rendering) and signatures, which are later steps. The object model, revisions, stable object
+Not covered here: the syntax of the saved file, which is the `Writing` subsystem's; the syntax of content operations,
+which is the `Content` subsystem's; interpreting content streams (text extraction and rendering) and signatures, which
+are later steps. The object model, revisions, stable object
 instances, and the positions reported by saves are already shaped for them.
 
 ### Interfaces
@@ -92,12 +93,15 @@ instances, and the positions reported by saves are already shaped for them.
 - *Type*: Public classes and structs with internal constructors (except `PdfRectangle` and the static `PdfDate`).
 - *Role*: Provider, consumed by applications.
 - *Contract*: `PdfPage` exposes `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three
-  settable), `Resources`, `GetContentStreams()`, `GetContentData()`, `SetContent(ReadOnlySpan<byte>)`,
-  `AppendContent(ReadOnlySpan<byte>)`, and `BeginContent(PdfContentPlacement)`; `PdfPageSize` provides `Letter`,
+  settable), `Resources`, `GetContentStreams()`, `GetContentData()`, `GetContentOperations()` (also with
+  `out IReadOnlyList<PdfContentIssue>`), `SetContent(ReadOnlySpan<byte>)`,
+  `SetContent(IEnumerable<PdfContentOperation>)`, `AppendContent(ReadOnlySpan<byte>)`, and
+  `BeginContent(PdfContentPlacement)`; `PdfPageSize` provides `Letter`,
   `Legal`, `A3`, `A4`, and `A5`; `PdfDocumentInfo` exposes the six text entries and the two dates, settable, and the
   dictionary; `PdfDate.TryParse` parses and `PdfDate.Format` writes a date string; `PdfRevision` exposes `Index`,
   `CrossReferenceOffset`, `IsCrossReferenceStream`, `HybridStreamOffset`, `EndOffset`, and `Trailer`.
-- *Constraints*: Page content methods throw `ObjectDisposedException` once the document is disposed.
+- *Constraints*: Page content methods throw `ObjectDisposedException` once the document is disposed; malformed
+  content operators are reported as issues, never thrown.
 
 **Parsing, Filters, and Security subsystems** (consumed): `CrossReferenceReader.Read`, `FindHeaderOffset`,
 `CrossReferenceRepair.Scan` and `AddObjectStreams`, `Lexer`, `ObjectParser.ParseIndirectObject`, `ObjectStreamReader`,
@@ -105,7 +109,8 @@ instances, and the positions reported by saves are already shaped for them.
 `FilterPipeline.TryRemoveCryptFilters` for the streams `ObjectImporter` copies. **Writing subsystem** (consumed):
 `DocumentWriter.Write` with `FullSaveInput`, `IncrementalWriter.Write` with `IncrementalSaveInput`, `PdfSaveOptions`,
 and `PdfSaveResult`. **Content subsystem** (consumed): `PdfContentBuilder` with the `IContentTarget` contract,
-`ResourceRegistry`, `DocumentResourceCache`, `PdfFormXObject`, `PdfMatrix`, and `PdfTransparencyGroup`.
+`ResourceRegistry`, `DocumentResourceCache`, `PdfFormXObject`, `PdfMatrix`, `PdfTransparencyGroup`,
+`PdfContentParser.Parse`, and `PdfContentOperation.Serialize`.
 **Objects subsystem** (consumed): the object model, `IPdfObjectResolver`, the containers'
 modification flags, `PdfString.FromText`, and `PdfStream.Create`.
 
@@ -202,7 +207,11 @@ Pages are edited as follows:
    then appends `Q` followed by the new content, so the new content starts from the default graphics state. The new
    content is itself wrapped in `q` and `Q`, so a later append in the same session adds only its own wrapped part and
    the nesting stays at one level (see *PdfPage*). `CreateFormXObject` returns a `PdfFormXObject` bound to the cache.
-7. **Font completion.** Embedded fonts reserve their objects when first used but write their font programs, widths,
+7. **Content operations.** `PdfPage.GetContentOperations` parses the page's joined content (all `/Contents` parts
+   decoded and joined, as `GetContentData` returns them) with `PdfContentParser`, so the index of an operation is its
+   position in the page's content as a whole. `PdfPage.SetContent(operations)` serializes an edited list with
+   `PdfContentOperation.Serialize` and stores it like raw content, in one new stream that replaces every part.
+8. **Font completion.** Embedded fonts reserve their objects when first used but write their font programs, widths,
    and ToUnicode maps only when the glyphs shown are known. `PdfDocument` therefore calls
    `DocumentResourceCache.CompleteFonts` with `ChangeTracker.Set` before every full save, before every incremental save
    that passes its checks (before the changes are collected), and on the source document before pages are imported

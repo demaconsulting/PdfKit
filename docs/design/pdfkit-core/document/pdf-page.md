@@ -5,7 +5,8 @@
 #### Purpose
 
 The `PdfPage` unit represents one page of a document: its dictionary, its effective geometry, its resources, and its
-content, and lets applications set the geometry, replace or append content, and build content with a content builder.
+content, and lets applications set the geometry, replace or append content, load the content as an editable list of
+content operations and store the edited list, and build content with a content builder.
 It also contains `PdfRectangle`, the
 normalized rectangle used for the media box and crop box, and `PdfPageSize`, the common paper sizes. The content
 concatenation logic was extracted from the CanvasNet content-stream reader (same owner, MIT).
@@ -69,8 +70,19 @@ box (the media box when they do not overlap), as `PageTree` does when reading.
 **Rotation (set)**: refuses values that are not multiples of 90 (`ArgumentOutOfRangeException`), normalizes into 0 to
 270, and writes `/Rotate` as an integer.
 
+**GetContentOperations()** and **GetContentOperations(out issues)**: `PdfContentParser.Parse(GetContentData(), out
+issues)`. Parsing the joined content (rather than each stream) makes an operation split over two streams one
+operation and gives every operation one index in the page's content as a whole, which is the index later layers
+(interpretation, extraction) report for an operation. Malformed content does not throw; the issues carry offsets into
+the joined content. Every call parses afresh and returns a new list the caller owns.
+
 **SetContent(bytes)**: requires the tracker (`InvalidOperationException` otherwise), adds `PdfStream.Create(bytes)`
 as a new object (unfiltered; a save compresses it), and sets `/Contents` to its reference.
+
+**SetContent(operations)**: refuses a null list (`ArgumentNullException`), requires the tracker, serializes the
+operations with `PdfContentOperation.Serialize` (the content builder's syntax), and stores the bytes with
+`SetContent(bytes)`. Serialization happens before anything is stored, so a null operation (`ArgumentException`) or an
+operand that cannot be written (`InvalidOperationException`) leaves the page unchanged.
 
 **AppendContent(bytes)**: `AddContentPart(bytes, atStart: false)`. Readers join the parts with white space, so the new
 bytes follow the old ones.
@@ -138,8 +150,9 @@ possibly indirect.
 #### Error Handling
 
 - `ObjectDisposedException` from the content methods once the document is disposed (the resolver refuses).
-- `PdfFormatException` when a content stream cannot be loaded or decoded, or the joined content would exceed the
-  content limit (512 MiB); `PdfUnsupportedFeatureException` for an unknown or image filter.
+- `PdfFormatException` when a content stream cannot be loaded or decoded, the joined content would exceed the
+  content limit (512 MiB), or its operations exceed the parser's value budget; `PdfUnsupportedFeatureException` for an
+  unknown or image filter. Malformed content operators never throw; they are returned as parser issues.
 - `ArgumentNullException` for null constructor arguments and `ArgumentOutOfRangeException` for non-finite
   coordinates and rotations that are not multiples of 90.
 - `InvalidOperationException` from the content methods (including `BeginContent`) of a page without a tracker;
@@ -154,6 +167,8 @@ document's own mutable objects. Not thread-safe.
 
 - **PdfStream** — decoding, `MaxDecodedBytes` (the value of the content limit), and `Create` for new content.
 - **ChangeTracker** — adds the new content streams to the document.
+- **PdfContentParser** and **PdfContentOperation** (Content subsystem) — parse the joined content into operations and
+  serialize edited operations.
 - **PdfContentBuilder**, **ResourceRegistry** (with `DocumentResourceCache`), and the `IContentTarget` contract
   (Content subsystem) — the builder `BeginContent` returns and the registry of the page's resources.
 - **PdfDictionary**, **PdfArray**, **PdfName**, and **PdfObject** — `/Contents`, rectangle arrays, and `/Rotate`.

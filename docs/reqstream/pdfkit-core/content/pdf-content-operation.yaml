@@ -1,0 +1,63 @@
+---
+# PdfContentOperation Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfContentOperation unit of the Content subsystem: one content operation (an operator
+#   with its operands, or an inline image) and the serializer of operation lists
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Content Subsystem Requirements
+        sections:
+          - title: PdfContentOperation Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfContentOperation-Create
+                title: >-
+                  The PdfContentOperation unit shall create an operation from an operator and at most 4,096 direct
+                  operands, keeping a copy of the operands that cannot be changed through the operation, and refuse an
+                  operator that would not read back as the same operator and operands that are null or indirect.
+                justification: |
+                  Applications build and edit content from operations; an operation that cannot be written or read
+                  back unchanged would silently change the page, and a stream or reference cannot appear in content.
+                tests:
+                  - PdfContentOperation_Constructor_ValidOperands_ExposesCopy
+                  - PdfContentOperation_Constructor_InvalidOperator_ThrowsArgumentException
+                  - PdfContentOperation_Constructor_InvalidOperands_ThrowsArgumentException
+
+              - id: PdfKitCore-PdfContentOperation-InlineImage
+                title: >-
+                  The PdfContentOperation unit shall represent an inline image as one operation with its parameters
+                  as given and a copy of its data, and refuse parameters that are null or hold indirect objects.
+                justification: |
+                  An inline image (ISO 32000-2 §8.9.7) is one unit of content; its parameters must be written back as
+                  they were, and its data must not change when the caller reuses its buffer.
+                tests:
+                  - PdfContentOperation_CreateInlineImage_Values_ExposedAndDataCopied
+                  - PdfContentOperation_CreateInlineImage_InvalidParameters_Throws
+
+              - id: PdfKitCore-PdfContentOperation-ExpandAbbreviations
+                title: >-
+                  The PdfContentOperation unit shall provide the parameters of an inline image with every abbreviated
+                  key, color space name, and filter name of ISO 32000-2 Tables 91 and 92 replaced by its full name,
+                  without changing the parameters as written, and refuse this for other operations.
+                justification: |
+                  Inline images may use abbreviated or full names; consumers such as image extraction need one form
+                  to read them.
+                tests:
+                  - PdfContentOperation_GetExpandedInlineImageParameters_Abbreviations_Expanded
+                  - PdfContentOperation_GetExpandedInlineImageParameters_NotInlineImage_ThrowsInvalidOperationException
+
+              - id: PdfKitCore-PdfContentOperation-Serialize
+                title: >-
+                  The PdfContentOperation unit shall write a sequence of operations as content-stream bytes, one
+                  operation per line in the content builder's syntax with integers and reals kept apart, refuse null
+                  operations and operands that cannot be written, and describe a single operation as its content
+                  syntax.
+                justification: |
+                  Edited operation lists are stored back into pages; the bytes must read back as the same operations,
+                  and a readable description helps diagnose content.
+                tests:
+                  - PdfContentOperation_Serialize_Operations_BuilderSyntax
+                  - PdfContentOperation_Serialize_InvalidOperations_Throws
+                  - PdfContentOperation_ToString_Operations_ContentSyntax

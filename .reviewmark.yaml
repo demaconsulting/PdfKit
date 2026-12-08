@@ -73,6 +73,7 @@ reviews:
       - "docs/verification/pdfkit-core.md"                                  # system verification
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.cs"          # system integration tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFonts.cs"  # embedded-font system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Extraction.cs"  # content reading system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
       - "test/DemaConsulting.PdfKit.Core.Tests/Fixtures/README.md"          # PDF fixture provenance
 
@@ -1158,6 +1159,39 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Content/PdfGlyphOffset.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/GlyphRunSegment.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfGlyphRunTests.cs"  # unit tests
+
+  # PdfKitCore-Content-PdfContentOperation Review (one per unit)
+  - id: PdfKitCore-Content-PdfContentOperation
+    title: Review that PdfKitCore Content PdfContentOperation Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/content.md"
+      - "docs/reqstream/pdfkit-core/content.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/content/pdf-content-operation.yaml"     # unit requirements
+      - "docs/design/pdfkit-core/content/pdf-content-operation.md"          # unit design
+      - "docs/verification/pdfkit-core/content/pdf-content-operation.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentOperation.cs"     # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentOperationTests.cs"  # unit tests
+
+  # PdfKitCore-Content-PdfContentParser Review (one per unit)
+  - id: PdfKitCore-Content-PdfContentParser
+    title: Review that PdfKitCore Content PdfContentParser Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/content.md"
+      - "docs/reqstream/pdfkit-core/content.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/content/pdf-content-parser.yaml"        # unit requirements
+      - "docs/design/pdfkit-core/content/pdf-content-parser.md"             # unit design
+      - "docs/verification/pdfkit-core/content/pdf-content-parser.md"       # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.InlineImages.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentIssue.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentIssueKind.cs"     # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentParserTests.cs"  # unit tests
 
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture

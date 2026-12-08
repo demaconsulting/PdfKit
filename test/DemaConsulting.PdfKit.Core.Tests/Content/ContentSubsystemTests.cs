@@ -334,4 +334,133 @@ public class ContentSubsystemTests
         Assert.Throws<InvalidOperationException>(() => builder.SaveState());
         Assert.Equal("BT\nET\n", target.Text);
     }
+
+    /// <summary>
+    ///     Proves that content written by the builder parses back into its operators and operands, and that writing
+    ///     the parsed operations gives the builder's bytes back exactly, because building and editing share one
+    ///     syntax.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_ParseOperations_BuilderOutput_SameOperatorsAndOperands()
+    {
+        // Arrange: builder content with graphics state, shapes, kerned text, marked content, and an image
+        var target = new RecordingContentTarget();
+        new PdfContentBuilder(target)
+            .SaveState()
+            .Transform(new PdfMatrix(1, 0, 0, 1, 3E+9, 0.25))
+            .SetLineWidth(0.5).SetDashPattern([2, 1], 0).SetStrokeColor(PdfColor.FromRgb(0, 0, 1))
+            .Rectangle(0, 0, 50, 25).Stroke()
+            .RestoreState()
+            .BeginMarkedContent(new PdfName("Artifact"))
+            .SetFillColor(PdfColor.FromCmyk(0, 0, 0, 1)).Circle(100, 100, 1).Fill(PdfFillRule.EvenOdd)
+            .EndMarkedContent()
+            .BeginText().SetFont(PdfStandardFont.TimesRoman, 11).MoveText(72, 720)
+            .BeginMarkedContent(new PdfName("P"), 0).ShowText("AV (x)", kerning: true).EndMarkedContent()
+            .EndText()
+            .DrawImage(PdfImage.FromPixels([0, 0, 0], 1, 1, PdfPixelFormat.Rgb24), 0, 0, 10, 10)
+            .Finish();
+        var built = Assert.Single(target.Writes);
+
+        // Act: parse the content and write the operations again
+        var operations = PdfContentParser.Parse(built, out var issues);
+        var written = PdfContentOperation.Serialize(operations);
+
+        // Assert: the operators in order, typed operands, no issues, and the same bytes
+        Assert.Equal(
+            [
+                "q", "cm", "w", "d", "RG", "re", "S", "Q", "BMC", "k", "m", "c", "c", "c", "c", "h", "f*", "EMC",
+                "BT", "Tf", "Td", "BDC", "TJ", "EMC", "ET", "q", "cm", "Do", "Q",
+            ],
+            operations.Select(operation => operation.Operator));
+        Assert.Equal(
+            "cm int:1 int:0 int:0 int:1 real:3000000000.0000000000 real:0.2500000000",
+            ContentOperationText.Describe(operations[1]));
+        Assert.Equal("BDC name:50 <<name:4D434944 int:0>>", ContentOperationText.Describe(operations[21]));
+        Assert.Empty(issues);
+        Assert.Equal(built, written);
+    }
+
+    /// <summary>
+    ///     Proves that hand-written content with comments, irregular white space, every operand kind, unknown
+    ///     operators, and inline images reads the same after it is written and read again.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_SerializeOperations_ParseSerializeParse_Equal()
+    {
+        // Arrange: content as other producers write it
+        var content = System.Text.Encoding.Latin1.GetBytes(
+            "%comment\r\nq 1 0 0 1 .5 -.25 cm/F1 12 Tf[(A)-120.123456789012<0102>]TJ\t" +
+            "/Span<</ActualText<FEFF0041>/Nested<</A[1 2[3]]>>>>BDC EMC true false null xop " +
+            "BI /W 4 /H 1 /CS /G /BPC 8 ID \u0000 EI\nEI Q\r" +
+            "BI /W 1 /H 1 /F /AHx ID 4F>EI (\\(\\)\\\\\\n) Tj");
+
+        // Act: parse, write, and parse again
+        var first = PdfContentParser.Parse(content, out var issues);
+        var second = PdfContentParser.Parse(PdfContentOperation.Serialize(first));
+
+        // Assert: the same operations, operand by operand, and no issues
+        Assert.Equal(11, first.Count);
+        Assert.Equal(ContentOperationText.Describe(first), ContentOperationText.Describe(second));
+        Assert.Empty(issues);
+    }
+
+    /// <summary>
+    ///     Proves that inline images with binary data holding <c>EI</c>, ASCII data, and JPEG data read back the same
+    ///     after they are written, with their parameters kept as written and available expanded.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_InlineImages_BinaryAndAsciiData_RoundTrip()
+    {
+        // Arrange: three inline images created by the application
+        var binary = PdfContentOperation.CreateInlineImage(
+            new PdfDictionary { ["W"] = new PdfInteger(6), ["H"] = new PdfInteger(1), ["CS"] = new PdfName("G"), ["BPC"] = new PdfInteger(8) },
+            "\nEI Q\n"u8.ToArray());
+        var ascii = PdfContentOperation.CreateInlineImage(
+            new PdfDictionary { ["W"] = new PdfInteger(1), ["H"] = new PdfInteger(1), ["F"] = new PdfName("A85") },
+            "!!~>"u8.ToArray());
+        var jpeg = PdfContentOperation.CreateInlineImage(
+            new PdfDictionary { ["W"] = new PdfInteger(1), ["H"] = new PdfInteger(1), ["F"] = new PdfName("DCT") },
+            new byte[] { 0xFF, 0xD8, 0x0A, 0x45, 0x49, 0x20, 0xFF, 0xD9 });
+
+        // Act: write them between other operations and read them back
+        var operations = PdfContentParser.Parse(
+            PdfContentOperation.Serialize([new PdfContentOperation("q"), binary, ascii, jpeg, new PdfContentOperation("Q")]),
+            out var issues);
+
+        // Assert: the same images, parameters as written, the expanded filter name, and no issues
+        Assert.Equal(
+            ContentOperationText.Describe([new PdfContentOperation("q"), binary, ascii, jpeg, new PdfContentOperation("Q")]),
+            ContentOperationText.Describe(operations));
+        Assert.Equal(new PdfName("ASCII85Decode"), operations[2].GetExpandedInlineImageParameters()["Filter"]);
+        Assert.Empty(issues);
+    }
+
+    /// <summary>
+    ///     Proves that malformed content never throws: every defect is reported and the valid operations around it
+    ///     are read.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_MalformedContent_DefectsReportedAndSkipped()
+    {
+        // Arrange: content with a stray parenthesis, a stray bracket, a broken array, an over-long operator, an
+        // inline image without an end, and the valid operations q, w, TJ, and BI around them
+        var content = System.Text.Encoding.Latin1.GetBytes(
+            "q 1 ) w ] [(a) Tj] TJ " + new string('z', 70) + " BI /W 1 /H 1 /F /Fl ID \u0001\u0002");
+
+        // Act: parse it
+        var operations = PdfContentParser.Parse(content, out var issues);
+
+        // Assert: the valid operations and one issue per defect
+        Assert.Equal(["q", "w", "Tj", "TJ", "BI"], operations.Select(operation => operation.Operator));
+        Assert.Equal(
+            [
+                PdfContentIssueKind.SyntaxError,
+                PdfContentIssueKind.UnexpectedToken,
+                PdfContentIssueKind.SyntaxError,
+                PdfContentIssueKind.UnexpectedToken,
+                PdfContentIssueKind.OperatorTooLong,
+                PdfContentIssueKind.InlineImageEndNotFound,
+            ],
+            issues.Select(issue => issue.Kind));
+    }
 }

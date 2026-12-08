@@ -58,6 +58,16 @@ store of the Document subsystem, which drives the units described here.
   memory, not a copy.
 - *Constraints*: Not thread-safe (it holds the lexer position). Throws `PdfFormatException` for malformed syntax.
 
+**Lexer and ObjectParser.ParseObject for content**: Reads the tokens and the array and dictionary operands of
+content streams.
+
+- *Type*: In-process internal classes: `Lexer.NextToken` with the byte classes, `ObjectParser.ParseObject` with a
+  `ValueBudget`, `ObjectParser.CostOf(token)`, and `ValueBudget.IsExceeded`.
+- *Role*: Provider, consumed by the content parser (Content subsystem).
+- *Contract*: The same tokens and objects as for file syntax; `IsExceeded` tells a budget refusal from a syntax error.
+- *Constraints*: Not thread-safe. Throws `PdfFormatException` for malformed syntax, which the content parser recovers
+  from.
+
 **ObjectStreamReader**: Reads the objects of an object stream.
 
 - *Type*: In-process internal class constructed from the stream identity, the already decrypted `PdfStream`, and a

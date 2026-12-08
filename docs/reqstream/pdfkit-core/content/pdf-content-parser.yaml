@@ -1,0 +1,114 @@
+---
+# PdfContentParser Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfContentParser unit of the Content subsystem: the tolerant parser of content-stream
+#   data into content operations, with the issues it records (PdfContentIssue, PdfContentIssueKind)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Content Subsystem Requirements
+        sections:
+          - title: PdfContentParser Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfContentParser-Operands
+                title: >-
+                  The PdfContentParser unit shall read numbers, literal and hexadecimal strings, names, arrays,
+                  dictionaries, true, false, and null as the operands of the next operator, keeping integers, reals,
+                  and the two string forms apart.
+                justification: |
+                  These are the operand types of ISO 32000-2 §7.8.2; editing and writing back must preserve them
+                  exactly.
+                tests:
+                  - PdfContentParser_Parse_EveryOperandKind_ParsedAsObjects
+
+              - id: PdfKitCore-PdfContentParser-Operators
+                title: >-
+                  The PdfContentParser unit shall end an operation at every keyword other than true, false, and null,
+                  including the quote operators, T*, braces, and operators ISO 32000-2 does not define, and record the
+                  byte offset of each operation's first token.
+                justification: |
+                  Operand counts and operator meanings belong to the interpreter; the parser must pass every operator
+                  through, including producer extensions, and offsets let callers relate operations to the bytes.
+                tests:
+                  - PdfContentParser_Parse_OperatorTokens_EachEndsOperation
+                  - PdfContentParser_Parse_Offsets_FirstTokenOfOperation
+
+              - id: PdfKitCore-PdfContentParser-Lazy
+                title: >-
+                  The PdfContentParser unit shall read operations lazily in a single pass, at most once per parser, or
+                  into a new editable list, from content data or from a content stream decoded through its filters.
+                justification: |
+                  An interpreter executes operations as they come and should hold one at a time; an editor needs a
+                  list it owns; form XObjects and glyph procedures are content streams of their own.
+                tests:
+                  - PdfContentParser_ReadOperations_Enumerated_YieldsLazilyWithIssues
+                  - PdfContentParser_ReadOperations_SecondRead_ThrowsInvalidOperationException
+                  - PdfContentParser_Parse_FilteredStream_DecodedAndParsed
+
+              - id: PdfKitCore-PdfContentParser-InlineImageEnd
+                title: >-
+                  The PdfContentParser unit shall read an inline image as one operation and end its data by the
+                  declared length, else by the length computed for unfiltered device, indexed, and mask images, else at
+                  the first EI that is preceded by white space (or the end marker of an ASCII filter, or the JPEG end
+                  marker for DCT data) and followed by content, without the end of line before EI, and else at the end
+                  of the content with an issue.
+                justification: |
+                  Most inline images give no length and their binary data may hold "EI" (ISO 32000-2 §8.9.7); these
+                  signals, strongest first, are what mainstream readers use to split the data correctly.
+                tests:
+                  - PdfContentParser_Parse_InlineImage_OneOperationWithParametersAndData
+                  - PdfContentParser_Parse_InlineImageWithLength_EndsAtLength
+                  - PdfContentParser_Parse_InlineImageComputedLength_EndsAtLength
+                  - PdfContentParser_Parse_InlineImageEiInBinaryData_SkipsFalseCandidate
+                  - PdfContentParser_Parse_InlineImageDct_EndsAfterJpegMarker
+                  - PdfContentParser_Parse_InlineImageDctWithoutMarker_EndsAtPlainCandidate
+                  - PdfContentParser_Parse_InlineImageAsciiFilters_EndAtEndMarker
+                  - PdfContentParser_Parse_InlineImageCrLfAfterId_LineFeedNotData
+                  - PdfContentParser_Parse_InlineImageMissingEi_RestIsDataWithIssue
+
+              - id: PdfKitCore-PdfContentParser-Resynchronize
+                title: >-
+                  The PdfContentParser unit shall never throw for malformed syntax: it shall skip stray delimiters,
+                  malformed tokens, malformed arrays and dictionaries (reading their contents as tokens), and malformed
+                  inline image parameters, keep the operands read so far, end at an unterminated string, and continue
+                  with the valid operations after each defect.
+                justification: |
+                  Damaged content is common; recovering at the smallest unit keeps the most content readable, as
+                  mainstream readers do.
+                tests:
+                  - PdfContentParser_Parse_StrayDelimiter_SkippedOperandsKept
+                  - PdfContentParser_Parse_MalformedTokens_SkippedAndReported
+                  - PdfContentParser_Parse_UnterminatedString_EndsParsing
+                  - PdfContentParser_Parse_MalformedContainers_ContentsReadAsTokens
+                  - PdfContentParser_Parse_InlineImageMalformedParameters_DroppedOrSkipped
+
+              - id: PdfKitCore-PdfContentParser-Limits
+                title: >-
+                  The PdfContentParser unit shall limit arrays and dictionaries to 64 levels of nesting, operators to
+                  64 bytes, and operations to 4,096 operands (dropping the oldest), and charge every value parsed to a
+                  budget that bounds a parsed list as a whole and a lazily read operation on its own, throwing only
+                  when the budget is exceeded.
+                justification: |
+                  Hostile content must not exhaust the stack, memory, or time; the budget matches the library's limit
+                  on the objects of one document.
+                tests:
+                  - PdfContentParser_Parse_NestingBeyondLimit_OuterLevelSkipped
+                  - PdfContentParser_Parse_LongOperator_SkippedWithOperands
+                  - PdfContentParser_Parse_TooManyOperands_OldestDropped
+                  - PdfContentParser_ReadAll_BudgetExceeded_ThrowsPdfFormatException
+
+              - id: PdfKitCore-PdfContentParser-Issues
+                title: >-
+                  The PdfContentParser unit shall report each defect it skips as an issue with its kind, a message, its
+                  byte offset, and the index of the related operation, including operands without an operator, and
+                  record at most 1,000 issues.
+                justification: |
+                  Callers need to audit what was skipped or repaired; a cap keeps hostile content from filling memory
+                  with issues.
+                tests:
+                  - PdfContentParser_Parse_TrailingOperands_DroppedWithIssue
+                  - PdfContentParser_Parse_ManyDefects_IssuesCapped
+                  - PdfContentParser_Parse_InlineImageMissingEi_RestIsDataWithIssue
+                  - PdfContentParser_Parse_TooManyOperands_OldestDropped

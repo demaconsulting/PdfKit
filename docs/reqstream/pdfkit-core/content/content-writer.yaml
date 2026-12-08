@@ -38,3 +38,16 @@ sections:
                 tests:
                   - ContentWriter_Tokens_OperandsArraysAndOperators_WrittenDeterministically
                   - ContentWriter_NamesAndColorSpaces_UseObjectSyntax
+
+              - id: PdfKitCore-ContentWriter-Operations
+                title: >-
+                  The ContentWriter unit shall write a content operation as its operands and operator on one line, and
+                  an inline image as BI, one parameter per line, ID, a single space, the data unchanged, and EI on a
+                  line of its own, writing nothing when an operand or parameter cannot be written.
+                justification: |
+                  Edited content must use the same syntax as built content; the line before EI lets readers find the
+                  end of the data (ISO 32000-2 §8.9.7), and a refused operation must not leave half an operation.
+                tests:
+                  - ContentWriter_Operation_OperandsAndOperator_WrittenOnOneLine
+                  - ContentWriter_InlineImage_ParametersAndData_WrittenWithEi
+                  - ContentWriter_Operation_UnwritableOperand_WritesNothing

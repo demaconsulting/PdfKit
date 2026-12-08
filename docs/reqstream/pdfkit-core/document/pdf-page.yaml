@@ -177,3 +177,26 @@ sections:
                 tests:
                   - PdfPage_PrependContent_ContentForms_JoinsBeforeExisting
                   - PdfPage_PrependContent_SharedContentsArray_OtherPageUnchanged
+
+              - id: PdfKitCore-PdfPage-ContentOperations
+                title: >-
+                  The PdfPage unit shall parse the page's joined content into a new editable list of content
+                  operations, indexed across all content streams, reporting malformed content as issues with offsets
+                  into the joined content.
+                justification: |
+                  An operator's operands may be in an earlier content stream than the operator (ISO 32000-2 §7.8.2);
+                  one index per operation in the page lets later layers point at an operation to edit.
+                tests:
+                  - PdfPage_GetContentOperations_TwoContentParts_IndexedAcrossParts
+                  - PdfPage_GetContentOperations_MalformedContent_ReportsIssues
+
+              - id: PdfKitCore-PdfPage-SetContentOperations
+                title: >-
+                  The PdfPage unit shall replace the page's content with a new stream object holding the serialized
+                  operations, and refuse, leaving the page unchanged, a page outside a document, a null list, and a
+                  list holding null.
+                justification: |
+                  Edited operations are stored like raw content; a refused edit must not leave the page half changed.
+                tests:
+                  - PdfPage_SetContent_Operations_StoredAsSerializedStream
+                  - PdfPage_SetContent_OperationsNoDocument_ThrowsInvalidOperationException

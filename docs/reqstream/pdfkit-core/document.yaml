@@ -458,3 +458,17 @@ sections:
               - PdfKitCore-PdfDocument-ResourceReuse
             tests:
               - DocumentSubsystem_CreateForms_FormPaintedOnTwoPages_SavedOnce
+
+          - id: PdfKitCore-Document-ContentOperations
+            title: >-
+              The Document subsystem shall read the content of a page, joined from all its content streams, as an
+              editable list of content operations with the defects found, and replace the page's content with an
+              edited list.
+            justification: |
+              Content may be split over several streams at any token boundary (ISO 32000-2 §7.8.2); operations must be
+              read and indexed across the parts, and the edited list must survive saving.
+            children:
+              - PdfKitCore-PdfPage-ContentOperations
+              - PdfKitCore-PdfPage-SetContentOperations
+            tests:
+              - DocumentSubsystem_ContentOperations_EditedList_SavedIncrementally

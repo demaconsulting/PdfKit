@@ -47,6 +47,8 @@ afterwards; otherwise N/A - standard test environment.
   written; pages imported from an encrypted document name no crypt filter, in memory or after an incremental save.
 - Content built repeatedly on a page wraps its existing content once and isolates each appended part, without changing
   another page that shares its content array, after a full and an incremental save.
+- A page whose content is split over two streams is read as one list of operations without issues, and the edited list
+  is saved incrementally as one content stream that reads back as the edited operations.
 
 ### Test Scenarios
 
@@ -165,6 +167,11 @@ first page unchanged. This scenario is tested by `DocumentSubsystem_EditPageGeom
 **DocumentSubsystem_EditPageContent_SetAndAppend_Saved**: content appended to the two-stream fixture page and content
 set on a new page are read back from a full and an incremental save. This scenario is tested by
 `DocumentSubsystem_EditPageContent_SetAndAppend_Saved`.
+
+**DocumentSubsystem_ContentOperations_EditedList_SavedIncrementally**: the operations of the two-stream fixture page,
+wrapped in `q` and `Q` and stored, are saved incrementally; the saved page has one content stream whose operations are
+`q`, the original operations, and `Q`. This scenario is tested by
+`DocumentSubsystem_ContentOperations_EditedList_SavedIncrementally`.
 
 **DocumentSubsystem_ImportPages_SharedFont_CopiedOnce**: the two pages of a source that share a font are imported in
 separate calls; both refer to one font, the saved file holds exactly one font dictionary and seven objects (catalog,

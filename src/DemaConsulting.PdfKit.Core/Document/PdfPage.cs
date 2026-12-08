@@ -15,16 +15,19 @@ namespace DemaConsulting.PdfKit;
 ///         document is disposed.
 ///     </para>
 ///     <para>
-///         The content streams are loaded from the document when requested, so <see cref="GetContentStreams"/>
-///         and <see cref="GetContentData()"/> throw <see cref="ObjectDisposedException"/> once the document is
-///         disposed. Like the document, a page is not thread-safe; the dictionaries it returns are the document's
-///         own mutable objects.
+///         The content streams are loaded from the document when requested, so <see cref="GetContentStreams"/>,
+///         <see cref="GetContentData()"/>, and <see cref="GetContentOperations()"/> throw
+///         <see cref="ObjectDisposedException"/> once the document is disposed. Like the document, a page is not
+///         thread-safe; the dictionaries it returns are the document's own mutable objects.
 ///     </para>
 ///     <para>
 ///         <strong>Editing.</strong> Setting <see cref="MediaBox"/>, <see cref="CropBox"/>, or <see cref="Rotation"/>
 ///         writes the page's own entry, which overrides any inherited value, and updates the effective values of
-///         this instance. <see cref="SetContent"/> and <see cref="AppendContent"/> add new content streams to the
-///         document, and <see cref="BeginContent"/> builds content with a checked <see cref="PdfContentBuilder"/>
+///         this instance. <see cref="SetContent(ReadOnlySpan{byte})"/> and <see cref="AppendContent"/> add new
+///         content streams to the document; <see cref="GetContentOperations()"/> and
+///         <see cref="SetContent(IEnumerable{PdfContentOperation})"/> load the existing content as an editable list
+///         of operations and store the edited list; and <see cref="BeginContent"/> builds content with a checked
+///         <see cref="PdfContentBuilder"/>
 ///         that registers its resources in the page. A page from a structural edit of the document (inserting,
 ///         removing, moving, or importing pages) is out of date: its <see cref="Index"/> and inherited values
 ///         describe the old page tree, so read <see cref="PdfDocument.Pages"/> again after such an edit.
@@ -346,6 +349,49 @@ public sealed class PdfPage
     }
 
     /// <summary>
+    ///     Parses the page's content into an editable list of content operations.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The content is <see cref="GetContentData()"/> (all content streams decoded and joined) parsed with
+    ///         <see cref="PdfContentParser.Parse(ReadOnlyMemory{byte})"/>, so an operation's index in the list is its
+    ///         position in the page's content as a whole, whatever the number of streams. Edit the list and store it
+    ///         with <see cref="SetContent(IEnumerable{PdfContentOperation})"/>; nothing changes until then.
+    ///     </para>
+    ///     <para>
+    ///         Malformed content does not throw: defects are skipped as <see cref="PdfContentParser"/> describes (use
+    ///         <see cref="GetContentOperations(out IReadOnlyList{PdfContentIssue})"/> to see them). Every call parses
+    ///         afresh and returns a new list.
+    ///     </para>
+    /// </remarks>
+    /// <returns>A new list holding the operations in content order; empty for a blank page.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when a content stream cannot be loaded or decoded, the joined content exceeds 512 MiB, or the
+    ///     operations exceed the parser's value budget.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
+    public List<PdfContentOperation> GetContentOperations() => GetContentOperations(out _);
+
+    /// <summary>
+    ///     Parses the page's content into an editable list of content operations and reports the defects found.
+    /// </summary>
+    /// <remarks>
+    ///     See <see cref="GetContentOperations()"/>; the issues tell the caller what the parser skipped or repaired.
+    ///     Their offsets are positions in <see cref="GetContentData()"/>.
+    /// </remarks>
+    /// <param name="issues">Receives the issues found, in order; empty for well-formed content.</param>
+    /// <returns>A new list holding the operations in content order; empty for a blank page.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when a content stream cannot be loaded or decoded, the joined content exceeds 512 MiB, or the
+    ///     operations exceed the parser's value budget.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
+    public List<PdfContentOperation> GetContentOperations(out IReadOnlyList<PdfContentIssue> issues) =>
+        PdfContentParser.Parse(GetContentData(), out issues);
+
+    /// <summary>
     ///     Replaces the page's content with the given content-stream bytes.
     /// </summary>
     /// <remarks>
@@ -361,6 +407,32 @@ public sealed class PdfPage
     {
         var tracker = RequireTracker();
         Dictionary[PdfName.Contents] = tracker.Add(PdfStream.Create(content));
+    }
+
+    /// <summary>
+    ///     Replaces the page's content with the given content operations.
+    /// </summary>
+    /// <remarks>
+    ///     The operations are written with <see cref="PdfContentOperation.Serialize"/>, in the syntax the content
+    ///     builder uses, and stored as by <see cref="SetContent(ReadOnlySpan{byte})"/>: in one new unfiltered stream
+    ///     object (compressed by a save unless compression is turned off) that <c>/Contents</c> refers to. The
+    ///     operations are not checked; they must use only resources that the page's <see cref="Resources"/> define.
+    ///     Nothing is changed when an operation cannot be written.
+    /// </remarks>
+    /// <param name="operations">The operations in order, typically an edited <see cref="GetContentOperations()"/> list; may be empty.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="operations"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when an operation is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when the page does not belong to a document, or an operand cannot be written (a name holding a NUL
+    ///     byte, or an array or dictionary that contains itself).
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public void SetContent(IEnumerable<PdfContentOperation> operations)
+    {
+        // Check that the page can take content before serializing, then store the bytes like raw content
+        ArgumentNullException.ThrowIfNull(operations);
+        RequireTracker();
+        SetContent(PdfContentOperation.Serialize(operations));
     }
 
     /// <summary>

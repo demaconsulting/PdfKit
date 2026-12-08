@@ -994,3 +994,37 @@ sections:
           - PdfKitCore-Document-CreateForms
         tests:
           - PdfKitCore_FormXObjects_FormOnTwoPages_SavedOnceWithResources
+
+      - id: PdfKitCore-ParseContent
+        title: >-
+          The library shall read the content of a page, or any content stream, as a sequence of content operations
+          (each an operator with its operands, an inline image being one operation), passing operators it does not
+          know through, and shall read malformed content around its defects, reporting each defect instead of
+          failing.
+        tags: [system]
+        justification: |
+          Text extraction, rendering, redaction, and content editing all start from a page's operations (ISO 32000-2
+          §7.8.2); content in real files is often damaged, and mainstream readers show what they can rather than
+          refusing the page.
+        children:
+          - PdfKitCore-Content-ParseOperations
+          - PdfKitCore-Content-InlineImages
+          - PdfKitCore-Content-MalformedContent
+          - PdfKitCore-Document-ContentOperations
+        tests:
+          - PdfKitCore_ParseContent_BuiltPage_OperationsInContentOrder
+          - PdfKitCore_ParseContent_MalformedContent_IssuesReportedAndRestParsed
+
+      - id: PdfKitCore-EditContentOperations
+        title: >-
+          The library shall replace the content of a page with an edited sequence of content operations, written in
+          the same syntax as built content, so that the saved document reads back with exactly the edited operations.
+        tags: [system]
+        justification: |
+          Removing, recoloring, or redacting existing content needs a round trip from the page's operations back to
+          the page; content that reads back differently would change what the page shows.
+        children:
+          - PdfKitCore-Content-SerializeOperations
+          - PdfKitCore-Document-ContentOperations
+        tests:
+          - PdfKitCore_EditContentOperations_RemoveOperation_SavedAndReopened

@@ -20,8 +20,9 @@ namespace DemaConsulting.PdfKit.Content;
 ///         <c>\</c>, <c>(</c>, <c>)</c>, carriage return, and line feed exactly as in object syntax.
 ///     </para>
 ///     <para>
-///         The writer checks nothing about operator order; the content builder does. Not thread-safe; one instance
-///         serves one builder.
+///         The writer checks nothing about operator order; the content builder does, and edited operation lists
+///         are written as the application arranged them. Not thread-safe; one instance serves one builder or one
+///         serialization of operations.
 ///     </para>
 /// </remarks>
 internal sealed class ContentWriter
@@ -164,11 +165,87 @@ internal sealed class ContentWriter
     /// <summary>
     ///     Writes an operator and ends the line.
     /// </summary>
-    /// <param name="name">The operator, for example <c>re</c> or <c>Tj</c>.</param>
+    /// <param name="name">The operator, for example <c>re</c> or <c>Tj</c>; its characters are written as ISO 8859-1 bytes.</param>
     public void Operator(string name)
     {
         Token(name);
         Write("\n"u8);
+        _needsSpace = false;
+    }
+
+    /// <summary>
+    ///     Writes a whole content operation: its operands and operator, or an inline image.
+    /// </summary>
+    /// <remarks>
+    ///     The serializer of edited operation lists (<see cref="PdfContentOperation.Serialize"/>), so that edited
+    ///     content uses the same syntax as built content. Every operand is written with <see cref="Value"/> (integers
+    ///     as integers, reals with their decimal point so they read back as reals), and all operands are serialized
+    ///     before anything is written, so an operand that cannot be written leaves the output unchanged.
+    /// </remarks>
+    /// <param name="operation">The operation; must not be null.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="operation"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when an operand or inline image parameter cannot be serialized (a cycle, deep nesting, or a NUL in
+    ///     a name); nothing is written then.
+    /// </exception>
+    public void Operation(PdfContentOperation operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        if (operation.InlineImageParameters is { } parameters)
+        {
+            InlineImage(parameters, operation.InlineImageData.Span);
+            return;
+        }
+
+        // Serialize every operand first, then write them and the operator
+        var operands = operation.Operands.Select(operand => ObjectSerializer.ToBytes(operand, SerializerSettings.Plain)).ToList();
+        foreach (var operand in operands)
+        {
+            Token(operand);
+        }
+
+        Operator(operation.Operator);
+    }
+
+    /// <summary>
+    ///     Writes an inline image: <c>BI</c>, the parameters, <c>ID</c>, the data, and <c>EI</c>.
+    /// </summary>
+    /// <remarks>
+    ///     The layout is <c>BI</c> on its own line, one key and value per line, <c>ID</c> followed by a single space
+    ///     (the one white-space byte ISO 32000-2 §8.9.7 requires before the data), the data unchanged, and <c>EI</c>
+    ///     on a line of its own. The line feed before <c>EI</c> lets a reader find the end of the data, which it
+    ///     strips again. The parameters are serialized before anything is written.
+    /// </remarks>
+    /// <param name="parameters">The image parameters as they are to be written; must not be null.</param>
+    /// <param name="data">The image data, encoded by the filters the parameters name.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="parameters"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when a parameter cannot be serialized; nothing is written then.
+    /// </exception>
+    public void InlineImage(PdfDictionary parameters, ReadOnlySpan<byte> data)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+
+        // Serialize every key and value first, so a refusal writes nothing
+        var entries = parameters
+            .Select(entry => (Key: ObjectSerializer.ToBytes(entry.Key, SerializerSettings.Plain),
+                              Value: ObjectSerializer.ToBytes(entry.Value, SerializerSettings.Plain)))
+            .ToList();
+
+        // BI and one parameter per line, then ID, one space, the data, and EI on a line of its own
+        Operator(PdfContentOperation.InlineImageOperator);
+        foreach (var (key, value) in entries)
+        {
+            Token(key);
+            Token(value);
+            Write("\n"u8);
+            _needsSpace = false;
+        }
+
+        Token("ID"u8);
+        Write(" "u8);
+        Write(data);
+        Write("\nEI\n"u8);
         _needsSpace = false;
     }
 
@@ -179,10 +256,14 @@ internal sealed class ContentWriter
     public byte[] ToArray() => _buffer.WrittenSpan.ToArray();
 
     /// <summary>
-    ///     Writes an ASCII token, preceded by a space when needed.
+    ///     Writes a text token as ISO 8859-1 bytes, preceded by a space when needed.
     /// </summary>
-    /// <param name="text">The token text; ASCII only.</param>
-    private void Token(string text) => Token(Encoding.ASCII.GetBytes(text));
+    /// <remarks>
+    ///     Numbers and the operators of the builder are ASCII, for which ISO 8859-1 gives the same bytes; operators
+    ///     read from existing content are ISO 8859-1 text of their bytes, so they are written back unchanged.
+    /// </remarks>
+    /// <param name="text">The token text; characters up to U+00FF.</param>
+    private void Token(string text) => Token(Encoding.Latin1.GetBytes(text));
 
     /// <summary>
     ///     Writes a token, preceded by a space when needed.

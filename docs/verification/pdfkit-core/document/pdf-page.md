@@ -6,8 +6,9 @@ The `PdfPage` unit is verified with unit tests in `Document/PdfPageTests.cs`. Pa
 content objects supplied by the `TestObjectResolver` double, so the content access is tested without the page tree, the
 parser, or the object store; pages that build content also get a `TrackingTestResolver` tracker and a real
 `DocumentResourceCache` (Content subsystem, a documented dependency); a private resolver double that refuses every
-request stands in for a disposed document. `PdfStream` decoding and the filters are real. `PdfRectangle` is tested
-directly.
+request stands in for a disposed document. `PdfStream` decoding and the filters are real, and so are the content
+parser and content operation (Content subsystem, documented dependencies) behind the content operation methods.
+`PdfRectangle` is tested directly.
 
 #### Test Environment
 
@@ -35,6 +36,10 @@ N/A - standard test environment.
   level; raw content appended in between makes the next append wrap again.
 - Appending or prepending to a page whose indirect `/Contents` array is shared leaves the array and the other pages
   unchanged.
+- Content operations are parsed from the joined content, with an operation split over two streams read as one and
+  issues reported with offsets into the joined content; a blank page has none.
+- Storing operations writes one new stream holding their serialized bytes, and is refused (leaving the page unchanged)
+  outside a document, for a null list, and for a list holding null.
 
 #### Test Scenarios
 
@@ -98,6 +103,23 @@ This scenario is tested by `PdfPage_AppendContent_ContentForms_JoinsAfterExistin
 
 **PdfPage_SetContent_NoDocument_ThrowsInvalidOperationException** (error path): both content methods are refused for a
 page without a tracker. This scenario is tested by `PdfPage_SetContent_NoDocument_ThrowsInvalidOperationException`.
+
+**PdfPage_GetContentOperations_TwoContentParts_IndexedAcrossParts**: a page whose `cm` operands are in its first
+content stream and its operator in the second (indirect) stream gives `q`, `cm` with six operands, `m`, and `Q`
+without issues; a blank page gives none. This scenario is tested by
+`PdfPage_GetContentOperations_TwoContentParts_IndexedAcrossParts`.
+
+**PdfPage_GetContentOperations_MalformedContent_ReportsIssues** (error path): a stray parenthesis in the second stream
+is reported as a syntax error at offset 4 of the joined content `q\n1 ) w Q`, and all three operations are read. This
+scenario is tested by `PdfPage_GetContentOperations_MalformedContent_ReportsIssues`.
+
+**PdfPage_SetContent_Operations_StoredAsSerializedStream**: the operations of `q 0 0 m Q` with `m` replaced by a
+rectangle are stored as a new object holding `q\n0 0 10.5 5 re\nQ\n`. This scenario is tested by
+`PdfPage_SetContent_Operations_StoredAsSerializedStream`.
+
+**PdfPage_SetContent_OperationsNoDocument_ThrowsInvalidOperationException** (error path): operations are refused for a
+page without a tracker, and a null list and a list holding null are refused for a tracked page, which keeps no
+`/Contents`. This scenario is tested by `PdfPage_SetContent_OperationsNoDocument_ThrowsInvalidOperationException`.
 
 **PdfPageSize_StandardSizes_HaveDocumentedDimensions**: the five sizes equal their documented rectangles. This
 scenario is tested by `PdfPageSize_StandardSizes_HaveDocumentedDimensions`.

@@ -9,9 +9,11 @@ package PdfKitCore_PdfPage {
     private import PdfKitCore_ChangeTracker::*;
     private import PdfKitCore_PdfContentBuilder::*;
     private import PdfKitCore_ResourceRegistry::*;
+    private import PdfKitCore_PdfContentParser::*;
+    private import PdfKitCore_PdfContentOperation::*;
 
     part def PdfPage {
-        doc /* One page with its dictionary, effective and settable geometry as normalized rectangles, resources, content streams decoded and joined in order within a 512 MiB limit, content that can be replaced, appended to, or built with a content builder (with the page content target that isolates appended content and gives the page its own resources), and the standard paper sizes. */
+        doc /* One page with its dictionary, effective and settable geometry as normalized rectangles, resources, content streams decoded and joined in order within a 512 MiB limit, content that can be replaced, appended to, read and stored as an editable list of content operations, or built with a content builder (with the page content target that isolates appended content and gives the page its own resources), and the standard paper sizes. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -36,6 +38,10 @@ package PdfKitCore_PdfPage {
     // Hands out content builders over a page content target and names resources in the page's own dictionary
     dependency PdfPage to PdfContentBuilder;
     dependency PdfPage to ResourceRegistry;
+
+    // Parses the joined content into content operations and serializes edited operation lists
+    dependency PdfPage to PdfContentParser;
+    dependency PdfPage to PdfContentOperation;
 
     // Keeps the ancestry the page tree walk recorded (PageTree imports PdfPage, so the qualified name is used here)
     dependency PdfPage to PdfKitCore_PageTree::PageTree;

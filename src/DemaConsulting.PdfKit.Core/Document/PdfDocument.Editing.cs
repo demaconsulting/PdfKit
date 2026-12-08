@@ -122,7 +122,7 @@ public sealed partial class PdfDocument
     /// <remarks>
     ///     <para>
     ///         The page is a new object with its own <c>/MediaBox</c> and an empty <c>/Resources</c> dictionary, and
-    ///         no content; add content with <see cref="PdfPage.SetContent"/>. It joins the page tree node that holds
+    ///         no content; add content with <see cref="PdfPage.SetContent(ReadOnlySpan{byte})"/>. It joins the page tree node that holds
     ///         the page currently at <paramref name="index"/>, just before it, or, when appending, the node that
     ///         holds the last page (the root of an empty document). Where that node defines a crop box or a rotation,
     ///         the new page gets its media box as crop box and no rotation, so it looks as created. The counts of the

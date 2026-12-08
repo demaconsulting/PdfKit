@@ -10,10 +10,12 @@ and marked-content operators, refuses operators that are out of place or have in
 written, and registers every font, image, form, and graphics state that the content uses: each is added to the
 document once and named in the resources of each page or form that uses it. Form XObjects, reusable content painted on
 any number of pages, are built with the same builder. Shaped glyph runs, produced by the caller's own shaping engine,
-are shown with embedded fonts at the positions the caller computed.
+are shown with embedded fonts at the positions the caller computed. Existing content is read the other way: a tolerant
+parser turns content-stream bytes into content operations (an operator with its operands, or an inline image), which
+applications edit as a list and write back in the builder's syntax.
 
 The subsystem lives in the `Content/` source folder. Its consumer-facing types are in the root namespace
-`DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Content`. It contains seven units:
+`DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Content`. It contains nine units:
 
 - **PdfContentBuilder** — the public builder (`PdfContentBuilder` in five partial files), with the value types it uses
   (`PdfColor`, `PdfColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`, `PdfTextItem`, and
@@ -25,10 +27,15 @@ The subsystem lives in the `Content/` source folder. Its consumer-facing types a
 - **PdfExtGState** — the public graphics state parameter set for opacity and blend mode, with `PdfBlendMode`.
 - **PdfFormXObject** — the public form XObject, with `PdfTransparencyGroup`.
 - **PdfGlyphRun** — the public shaped glyph run, with `PdfGlyphOffset` and the internal layout segments.
+- **PdfContentOperation** — the public content operation (operator and operands, or an inline image) and the
+  serializer of operation lists.
+- **PdfContentParser** — the public tolerant parser of content-stream bytes into operations, with the issues it
+  records (`PdfContentIssue`, `PdfContentIssueKind`).
 
 The subsystem does not know pages or documents: a page target (`PageContentTarget`, a part of the PdfPage unit of the
 Document subsystem) and the form's own target implement `IContentTarget`, and the per-document cache receives the
-document's "add object" callback. It does not read or interpret existing content, shape text (glyph substitution,
+document's "add object" callback. It parses existing content into operations but does not interpret them (graphics
+state, fonts, and positions are a later step), shape text (glyph substitution,
 glyph positioning, and bidirectional reordering are the caller's), build font programs (the Fonts subsystem does,
 when the cache completes the document's fonts), or raise the document version for features that need a later one
 (transparency needs PDF 1.4, embedded OpenType font programs PDF 1.6).
@@ -70,6 +77,33 @@ when the cache completes the document's fonts), or raise the document version fo
 **PdfMatrix**, **PdfColor**, **PdfTextItem**, **PdfGlyphOffset**, **PdfExtGState**, **PdfTransparencyGroup**, and the
 enumerations: immutable public values with value equality, checked when they are created.
 
+**PdfContentParser**: the public parser of existing content.
+
+- *Type*: Public sealed class with a public constructor taking the decoded content (`ReadOnlyMemory<byte>`).
+- *Role*: Provider, consumed by applications, by `PdfPage.GetContentOperations` (Document subsystem), and by later
+  steps that interpret content.
+- *Contract*: `ReadOperations()` (lazy, single pass, once), `Issues` (grows while reading, at most 1,000), and the
+  static `Parse(ReadOnlyMemory<byte>)`, `Parse(ReadOnlyMemory<byte>, out IReadOnlyList<PdfContentIssue>)`, and
+  `Parse(PdfStream, IPdfObjectResolver?)`, which return a new editable `List<PdfContentOperation>`.
+- *Constraints*: Never throws for malformed content; throws `PdfFormatException` only when the value budget is
+  exceeded (or the stack runs low); not thread-safe.
+
+**PdfContentOperation**: the public content operation.
+
+- *Type*: Public sealed class with a public constructor `(string operator, params ReadOnlySpan<PdfObject> operands)`
+  and the factory `CreateInlineImage(PdfDictionary, ReadOnlyMemory<byte>)`.
+- *Role*: Provider, consumed by applications and by `PdfPage.SetContent(IEnumerable<PdfContentOperation>)`.
+- *Contract*: `Operator`, `Operands`, `IsInlineImage`, `InlineImageParameters` (as written), `InlineImageData`,
+  `GetExpandedInlineImageParameters()`, `Offset` (-1 when created), the static `Serialize(IEnumerable<…>)`, and
+  `ToString()`.
+- *Constraints*: Immutable (operand objects are shared, not copied); the constructor refuses operators and operands
+  that would not read back the same (`ArgumentException`).
+
+**PdfContentIssue** and **PdfContentIssueKind**: an immutable record of one defect (`Kind`, `Message`, `Offset`,
+`OperationIndex`) and the enumeration of defect kinds, of which the parser reports `SyntaxError`, `UnexpectedToken`,
+`OperandsWithoutOperator`, `TooManyOperands`, `OperatorTooLong`, and `InlineImageEndNotFound`; the other kinds
+describe defects found when content is interpreted.
+
 **IContentTarget**: the internal contract between the builder and the page or form it writes to.
 
 - *Type*: Internal interface with `ResourceCache`, `GetResources()` (the target's `ResourceRegistry`, created on first
@@ -84,8 +118,10 @@ font the document has used, in first-use order; `PdfDocument` calls it before sa
 **Consumed**: `PdfFont` (`MapText`, `GetKerning`, `GetCodeBytes`, `CreateResource`), `PdfFontResource` (`Reference`,
 `RecordUse`, `Complete`), and `PdfEmbeddedFont` (`GlyphCount` and `GetGlyph`, for glyph runs) from the *Fonts*
 subsystem; `PdfImage.AddTo` from the *Images* subsystem;
-`ObjectSerializer.FormatReal` and `ObjectSerializer.ToBytes` from the *Writing* subsystem; the object model from the
-*Objects* subsystem; `PdfRectangle` from the PdfPage unit of the *Document* subsystem.
+`ObjectSerializer.FormatReal` and `ObjectSerializer.ToBytes` from the *Writing* subsystem; `Lexer`, `Token`, and
+`ObjectParser` (`ParseObject`, `CostOf`, `ValueBudget`, `MaxNestingDepth`) from the *Parsing* subsystem; the object
+model and `PdfStream` decoding from the *Objects* subsystem; `PdfRectangle` from the PdfPage unit of the *Document*
+subsystem.
 
 ### Design
 
@@ -171,3 +207,30 @@ including other forms. The stream is stored unfiltered and compressed by the sav
 
 **Placement.** `DrawImage(image, x, y, width, height)` and `DrawForm(form, x, y)` write `q`, the placing `cm`, `Do`,
 and `Q`, so the placement does not leak into later content.
+
+**Parsing existing content.** `PdfContentParser` reads tokens with the Parsing subsystem's `Lexer`: numbers,
+strings, names, and `true`/`false`/`null` become operands directly, arrays and dictionaries are read by `ObjectParser`
+from their opening delimiter, and every other keyword ends an operation. Every value is charged to an
+`ObjectParser.ValueBudget`, so the memory of parsed operations is bounded like that of a document's objects. Lexical
+defects are recorded as `PdfContentIssue`s and skipped (see *PdfContentParser*), so a damaged page still yields its
+readable operations. An inline image (`BI … ID … EI`) is one operation; the end of its data is found by a declared
+length, a computed length, or a scan for an `EI` that is followed by content.
+
+```mermaid
+flowchart LR
+    Bytes[content bytes] -->|tokens| Lexer
+    Lexer -->|scalars, keywords| Parser[PdfContentParser]
+    Parser -->|arrays, dictionaries| ObjectParser
+    Parser -->|defects| Issues[PdfContentIssue list]
+    Parser -->|operations| List[List of PdfContentOperation]
+    List -->|edit| List
+    List -->|Serialize| Writer[ContentWriter]
+    Writer -->|bytes| Page[PdfPage.SetContent]
+```
+
+**Writing operations back.** `PdfContentOperation.Serialize` writes each operation through `ContentWriter.Operation`,
+the same writer the builder uses, so edited content has the builder's syntax: one operation per line, integers as
+written, reals in plain decimal with their decimal point, and object syntax for names, strings, arrays, and
+dictionaries. Inline images are written as `BI`, one parameter per line, `ID`, a space, the data, and `EI` on a line
+of its own. Parsing the written bytes gives the same operations again; comments and white space are not kept, and
+content written by the builder parses and re-serializes to the identical bytes.

@@ -24,8 +24,9 @@ This document covers the detailed design of the two PdfKit systems and their con
 reads, creates, edits, merges, and saves PDF documents, including incremental updates, provides the 14 standard fonts
 and embedded TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped
 glyph runs that callers produce with their own shaping engine, creates images from JPEG, PNG, and pixel data, and
-builds page and form XObject content with checked operators and shared resources; text extraction, tagged PDF and
-layout, and signing are planned and not yet designed. PdfKit does not shape text (no OpenType `GSUB`, `GPOS`, or
+builds page and form XObject content with checked operators and shared resources, and parses existing content into
+editable content operations that it writes back; text extraction, tagged PDF and layout, and signing are planned and
+not yet designed. PdfKit does not shape text (no OpenType `GSUB`, `GPOS`, or
 bidirectional processing) and does not subset CFF outlines. PdfKitTool has its standard options, built-in help,
 and self-validation; its PDF commands are planned.
 
@@ -39,7 +40,8 @@ and self-validation; its PDF commands are planned.
     - **ObjectStore (Unit)** — internal engine: cross-reference loading, decryption, caching, repair
     - **ChangeTracker (Unit)** — added and replaced objects, number allocation, and detection of edited objects
     - **PageTree (Unit)** — page tree walk with inherited attributes and ancestry
-    - **PdfPage (Unit)** — one page: settable geometry, resources, content, and content building; standard page sizes
+    - **PdfPage (Unit)** — one page: settable geometry, resources, content, content operations, and content building;
+      standard page sizes
     - **PageEditor (Unit)** — page insertion, removal, and moves with count maintenance
     - **ObjectImporter (Unit)** — deep copy of pages and their objects from another document
     - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
@@ -98,7 +100,7 @@ and self-validation; its PDF commands are planned.
     - **PngReader (Unit)** — PNG chunk reader that passes gray, RGB, and palette image data through undecoded
     - **RawImageEncoder (Unit)** — pixel and alpha buffer checks, alpha separation, and sample compression
   - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, transparency, and glyph
-    runs
+    runs, and the parsing and writing of content operations
     - **PdfContentBuilder (Unit)** — public checked, fluent builder of content-stream operators, with colors and text
       items
     - **PdfMatrix (Unit)** — public transformation matrix
@@ -107,6 +109,9 @@ and self-validation; its PDF commands are planned.
     - **PdfExtGState (Unit)** — public opacity and blend mode parameter sets
     - **PdfFormXObject (Unit)** — public form XObjects with optional transparency groups
     - **PdfGlyphRun (Unit)** — public shaped glyph runs with advances, offsets, and cluster text, and their layout
+    - **PdfContentOperation (Unit)** — public content operation (operator and operands, or inline image) and the
+      serializer of operation lists
+    - **PdfContentParser (Unit)** — public tolerant parser of content into operations, with the issues it records
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -220,7 +225,8 @@ src/
 │                                   PdfTextItem.cs, PdfContentPlacement.cs, PdfMatrix.cs, ContentWriter.cs,
 │                                   ResourceRegistry.cs, DocumentResourceCache.cs, PdfExtGState.cs, PdfBlendMode.cs,
 │                                   PdfFormXObject.cs, PdfTransparencyGroup.cs, PdfGlyphRun.cs, PdfGlyphOffset.cs,
-│                                   GlyphRunSegment.cs)
+│                                   GlyphRunSegment.cs, PdfContentOperation.cs, PdfContentParser.cs and its
+│                                   .InlineImages part, PdfContentIssue.cs, PdfContentIssueKind.cs)
 └── DemaConsulting.PdfKit.Tool/   — PdfKitTool dotnet tool (command pdfkit)
     ├── Program.cs                — entry point and execution orchestrator
     ├── Cli/                      — command-line interface subsystem (Context.cs, HelpCommand.cs)

@@ -384,6 +384,92 @@ public class PdfPageTests
     }
 
     /// <summary>
+    ///     Proves that the content operations of a page are parsed from its joined content, so an operation split
+    ///     over two content streams is one operation and the indexes run across the streams.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetContentOperations_TwoContentParts_IndexedAcrossParts()
+    {
+        // Arrange: a page whose cm operands are in the first stream and its operator in the second
+        var resolver = new TestObjectResolver();
+        var page = CreatePage(resolver, new PdfArray([Stream("q 1 0 0 1 5 5"), resolver.Add(4, Stream("cm 0 0 m Q"))]));
+
+        // Act: get the operations
+        var operations = page.GetContentOperations(out var issues);
+
+        // Assert: four operations in content order, cm with its six operands, and no issues
+        Assert.Equal(["q", "cm", "m", "Q"], operations.Select(operation => operation.Operator));
+        Assert.Equal(6, operations[1].Operands.Count);
+        Assert.Empty(issues);
+        Assert.Empty(CreatePage(resolver, null).GetContentOperations());
+    }
+
+    /// <summary>
+    ///     Proves that malformed content is parsed around its defects, which are reported with offsets into the
+    ///     joined content.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetContentOperations_MalformedContent_ReportsIssues()
+    {
+        // Arrange: a page whose second stream holds a stray parenthesis
+        var resolver = new TestObjectResolver();
+        var page = CreatePage(resolver, new PdfArray([Stream("q"), Stream("1 ) w Q")]));
+
+        // Act: get the operations with and without the issues
+        var operations = page.GetContentOperations(out var issues);
+        var plain = page.GetContentOperations();
+
+        // Assert: every operation is read, and the issue is at offset 4 of "q\n1 ) w Q"
+        Assert.Equal(["q", "w", "Q"], operations.Select(operation => operation.Operator));
+        Assert.Equal(3, plain.Count);
+        var issue = Assert.Single(issues);
+        Assert.Equal(PdfContentIssueKind.SyntaxError, issue.Kind);
+        Assert.Equal(4, issue.Offset);
+    }
+
+    /// <summary>
+    ///     Proves that content operations replace the page's content as one new stream holding their serialized
+    ///     bytes.
+    /// </summary>
+    [Fact]
+    public void PdfPage_SetContent_Operations_StoredAsSerializedStream()
+    {
+        // Arrange: a page with content, owned by a tracking resolver, and the edited operations
+        var resolver = new TrackingTestResolver();
+        var page = CreateTrackedPage(resolver, resolver.Add(4, Stream("q 0 0 m Q")));
+        var operations = page.GetContentOperations();
+        operations.RemoveAt(1);
+        operations.Insert(1, new PdfContentOperation("re", new PdfInteger(0), new PdfInteger(0), new PdfReal(10.5), new PdfInteger(5)));
+
+        // Act: store the operations
+        page.SetContent(operations);
+
+        // Assert: a reference to a new object holding the serialized operations
+        var reference = Assert.IsType<PdfReference>(page.Dictionary[PdfName.Contents]);
+        Assert.Equal(1000, reference.Id.Number);
+        Assert.Equal("q\n0 0 10.5 5 re\nQ\n", Encoding.ASCII.GetString(page.GetContentData()));
+    }
+
+    /// <summary>
+    ///     Proves that storing content operations is refused for a page outside a document and for a null list,
+    ///     leaving the page unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfPage_SetContent_OperationsNoDocument_ThrowsInvalidOperationException()
+    {
+        // Arrange: a page without a tracker, and a tracked page
+        var page = CreatePage(new TestObjectResolver(), null);
+        var resolver = new TrackingTestResolver();
+        var tracked = CreateTrackedPage(resolver, null);
+
+        // Act / Assert: refused, and nothing is stored
+        Assert.Throws<InvalidOperationException>(() => page.SetContent([new PdfContentOperation("q")]));
+        Assert.Throws<ArgumentNullException>(() => tracked.SetContent((IEnumerable<PdfContentOperation>)null!));
+        Assert.Throws<ArgumentException>(() => tracked.SetContent(new PdfContentOperation[] { null! }));
+        Assert.False(tracked.Dictionary.ContainsKey(PdfName.Contents));
+    }
+
+    /// <summary>
     ///     Proves that the standard paper sizes have their documented dimensions.
     /// </summary>
     [Fact]

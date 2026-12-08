@@ -6,7 +6,8 @@
 
 The `ContentWriter` unit writes content-stream tokens as PDF syntax into a growing buffer. Its single responsibility is
 the deterministic syntax of operands and operators, so that every builder produces identical output and escaping rules
-live in one place (shared with object syntax).
+live in one place (shared with object syntax). It also writes whole content operations and inline images, so content
+that applications edit as operations is written in the same syntax as built content.
 
 Source file: `src/DemaConsulting.PdfKit.Core/Content/ContentWriter.cs`.
 
@@ -37,7 +38,18 @@ formatted (rounded) text, so it always matches what is written.
 
 **BeginArray** / **EndArray**: `[` without a following space and `]` directly after the last element.
 
-**Operator(name)**: writes the operator and a line feed.
+**Operator(name)**: writes the operator and a line feed. Text tokens are written as ISO 8859-1 bytes, which equals
+ASCII for the builder's operators and numbers and writes operators read from existing content (the ISO 8859-1 text of
+their bytes) back unchanged.
+
+**Operation(operation)**: for an inline image, `InlineImage(parameters, data)`; otherwise serializes every operand with
+`ObjectSerializer.ToBytes(operand, SerializerSettings.Plain)` first (integers as integers, reals through `FormatReal`
+with their decimal point, so they read back as reals), then writes them as tokens and `Operator(operator)`.
+
+**InlineImage(parameters, data)**: serializes every key and value first, then writes `BI` and a line feed, each key and
+value on a line of its own, `ID`, one space (the single white-space byte ISO 32000-2 §8.9.7 requires), the data
+unchanged, and `\nEI\n`. The line feed before `EI` is the end of line a reader strips when it scans for the end of the
+data.
 
 **ToArray()**: a copy of the written bytes.
 
@@ -47,7 +59,9 @@ Every token is preceded by a single space when `_needsSpace` is set.
 
 `FormatNumber` (and so every number method) throws `ArgumentOutOfRangeException` for a value that is not finite;
 `Value` and `Name` throw `InvalidOperationException` for values the serializer cannot write (a cycle, nesting deeper
-than 64, a NUL byte in a name), before anything is written. Order is not checked; the builder does that. Not
+than 64, a NUL byte in a name), before anything is written; `Operation` and `InlineImage` serialize all operands or
+parameters before writing, so they throw the same exception with the output unchanged, and `ArgumentNullException` for
+a null operation or dictionary. Order is not checked; the builder does that. Not
 thread-safe.
 
 #### Dependencies
@@ -55,8 +69,11 @@ thread-safe.
 - **ObjectSerializer** (Writing subsystem) — `FormatReal` and `ToBytes`.
 - **PdfName**, **PdfString**, and **PdfObject** (Objects subsystem) — the serialized operands.
 - **PdfMatrix** — the matrix operand.
+- **PdfContentOperation** — the operation whose operator, operands, or inline image `Operation` writes.
 
 #### Callers
 
 - **PdfContentBuilder** — writes every operator through it.
 - **PdfTransparencyGroup** (PdfFormXObject unit) — the color space name of `/CS`.
+- **PdfContentOperation** — `Serialize` writes operation lists through `Operation`, and `ToString` writes single
+  values through `Value`.

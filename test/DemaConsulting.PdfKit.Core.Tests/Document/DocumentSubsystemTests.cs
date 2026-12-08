@@ -744,6 +744,33 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the content of a page of an opened file, split over two streams, is read as one list of
+    ///     operations, and that the edited list replaces the content and is saved incrementally and read back.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_ContentOperations_EditedList_SavedIncrementally()
+    {
+        // Arrange: the fixture whose page has two content streams, and its operations
+        using var document = PdfDocument.Open(FixtureLoader.Load("contents-array-two-streams.pdf"));
+        var page = document.Pages[0];
+        var operations = page.GetContentOperations(out var issues);
+        var original = ContentOperationText.Describe(operations);
+
+        // Act: wrap the content in q and Q, store it, and save incrementally
+        operations.Insert(0, new PdfContentOperation("q"));
+        operations.Add(new PdfContentOperation("Q"));
+        page.SetContent(operations);
+        using var updated = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: the saved page holds one content stream with the original operations wrapped in q and Q
+        Assert.Empty(issues);
+        Assert.NotEmpty(original);
+        var saved = updated.Pages[0];
+        Assert.Single(saved.GetContentStreams());
+        Assert.Equal(["q", .. original, "Q"], ContentOperationText.Describe(saved.GetContentOperations()));
+    }
+
+    /// <summary>
     ///     Proves that page content replaced and appended on an opened document is saved and read back.
     /// </summary>
     [Fact]

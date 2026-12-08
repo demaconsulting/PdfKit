@@ -37,6 +37,9 @@ are:
   file checksums, glyph count, and glyph lengths) and, for whole fonts, read back with `PdfEmbeddedFont.Load`; saved
   ToUnicode maps are parsed with the independent `ToUnicodeTestParser`, and the string operands of the content are
   read with a parser in the test, so the drawn text is reconstructed without the library's code.
+- **Content operations**: documents built and saved with the content builder, and files with malformed content from
+  `PdfTestFileBuilder`, are read back as content operations; the tests reside in `PdfKitCoreTests.Extraction.cs` and
+  compare operations value by value (operator, operand types, and values) with the `ContentOperationText` test helper.
 
 Robustness is verified by opening every truncation of three fixtures and requiring that only PDF exceptions occur,
 and by timeouts on the tests whose input could make a careless reader loop.
@@ -622,3 +625,27 @@ Preview and Print or Editable embedding load.
 Asserts that a truncated Open Sans, data that is not a font, and a composite glyph chain nested deeper than the limit
 throw `PdfFormatException`, and that CFF2 data, a CID-keyed CFF font, and a WOFF2 font throw
 `PdfUnsupportedFeatureException`.
+
+### Parse Content: Built Page in Content Order
+
+**Test**: `PdfKitCore_ParseContent_BuiltPage_OperationsInContentOrder`
+
+Draws a red rectangle, text, and a form with a line on a page, saves, and reopens. Asserts the page's operations in
+content order (`rg`, `re`, `f`, `BT`, `Tf`, `Td`, `Tj`, `ET`, `q`, `cm`, `Do`, `Q`) with typed operands, no issues,
+and the form XObject's own operations parsed from its compressed stream.
+
+### Parse Content: Malformed Content Read Around Defects
+
+**Test**: `PdfKitCore_ParseContent_MalformedContent_IssuesReportedAndRestParsed`
+
+Opens a file whose content holds a stray parenthesis, an unknown operator, an unfiltered inline image whose data
+holds `EI`, and trailing operands. Asserts every valid operation, the unknown operator with its operands, the exact
+image data, and one syntax error and one dropped-operands issue.
+
+### Edit Content Operations: Remove an Operation
+
+**Test**: `PdfKitCore_EditContentOperations_RemoveOperation_SavedAndReopened`
+
+Fills two rectangles on a saved page, reopens it, removes the second rectangle and its fill from the page's
+operations, stores the list, saves, and reopens. Asserts that the saved page's operations equal the edited list and
+fill one rectangle.
