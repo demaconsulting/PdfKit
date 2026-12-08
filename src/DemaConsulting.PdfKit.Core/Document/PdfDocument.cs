@@ -5,12 +5,13 @@ using DemaConsulting.PdfKit.Parsing;
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     A PDF document opened for reading: its version, trailer, catalog, objects, pages, document information,
-///     and revisions.
+///     A PDF document, opened from a file or created new: its version, trailer, catalog, objects, pages, document
+///     information, and revisions, which can be edited and saved.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Open a document with one of the <c>Open</c> overloads. The cross-reference data is read when the
+///         Open a document with one of the <c>Open</c> overloads, or create an empty one with <see cref="Create"/>.
+///         The cross-reference data is read when the
 ///         document is opened; when it is missing or damaged, the document is repaired by scanning the file for
 ///         objects (<see cref="IsRepaired"/>). An encrypted document is opened with its user or owner password,
 ///         or without a password when the user password is empty, and every string and stream is decrypted as
@@ -32,6 +33,15 @@ namespace DemaConsulting.PdfKit;
 ///         memory than the documented limits allow.
 ///     </para>
 ///     <para>
+///         <strong>Editing and saving.</strong> Loaded objects are the document's own mutable instances: edits made
+///         to them are found when the document is saved. <see cref="AddObject"/> and <see cref="SetObject"/> add
+///         and replace indirect objects. <c>Save</c> and <see cref="ToArray"/> write a complete new file (the
+///         default), or an incremental update that appends only the new and changed objects to the unchanged
+///         original bytes (see <see cref="PdfSaveOptions"/>). Saving never changes the document in memory, which
+///         keeps describing the file it was opened from: to build further incremental updates on a saved update,
+///         open the saved file.
+///     </para>
+///     <para>
 ///         <strong>Ownership and disposal.</strong> The document keeps the file data in memory and holds no file
 ///         handle or stream. <see cref="Dispose"/> releases the data and the cached objects; afterwards every
 ///         member, and the content methods of the document's pages, throw <see cref="ObjectDisposedException"/>.
@@ -43,7 +53,7 @@ namespace DemaConsulting.PdfKit;
 ///         are not synchronized either.
 ///     </para>
 /// </remarks>
-public sealed class PdfDocument : IPdfObjectResolver, IDisposable
+public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
 {
     /// <summary>
     ///     The header marker that precedes the version number.
@@ -51,19 +61,46 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
     private static readonly byte[] HeaderMarker = "%PDF-"u8.ToArray();
 
     /// <summary>
-    ///     The object store; <see langword="null"/> once the document is disposed.
+    ///     The version of a newly created document.
+    /// </summary>
+    private static readonly Version CreatedVersion = new(1, 7);
+
+    /// <summary>
+    ///     The object store of an opened document; <see langword="null"/> for a created document and once the
+    ///     document is disposed.
     /// </summary>
     private ObjectStore? _store;
 
     /// <summary>
-    ///     The version from the file header.
+    ///     A value indicating whether the document has been disposed.
     /// </summary>
-    private readonly Version _headerVersion;
+    private bool _disposed;
 
     /// <summary>
-    ///     The effective version: the later of the header and catalog versions.
+    ///     The trailer: the newest trailer of an opened document, or the trailer of a created one.
     /// </summary>
-    private readonly Version _version;
+    private readonly PdfDictionary _trailer;
+
+    /// <summary>
+    ///     The catalog found when the document was opened or created, used when <c>/Root</c> no longer leads to a
+    ///     dictionary.
+    /// </summary>
+    private readonly PdfDictionary _catalog;
+
+    /// <summary>
+    ///     The added and replaced objects and the numbers for new ones.
+    /// </summary>
+    private readonly ChangeTracker _tracker;
+
+    /// <summary>
+    ///     The version from the file header; for a created document, the version its header will be written with.
+    /// </summary>
+    private Version _headerVersion;
+
+    /// <summary>
+    ///     The effective version: the later of the header and catalog versions, or the version set by the caller.
+    /// </summary>
+    private Version _version;
 
     /// <summary>
     ///     The revisions, oldest first.
@@ -81,13 +118,15 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
     private PdfDocumentInfo? _info;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PdfDocument"/> class.
+    ///     Initializes a new instance of the <see cref="PdfDocument"/> class for an opened file.
     /// </summary>
     /// <param name="store">The opened object store.</param>
     /// <param name="headerVersion">The version from the file header.</param>
     private PdfDocument(ObjectStore store, Version headerVersion)
     {
         _store = store;
+        _trailer = store.Trailer;
+        _catalog = store.Catalog;
         _headerVersion = headerVersion;
         _version = ReadCatalogVersion(store) is { } catalogVersion && catalogVersion > headerVersion
             ? catalogVersion
@@ -102,11 +141,34 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
                 section.Trailer))
             .ToList()
             .AsReadOnly();
+
+        // New objects are numbered past every number the file uses or declares
+        _tracker = new ChangeTracker(PreviousSize(store));
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="PdfDocument"/> class for a created document.
+    /// </summary>
+    /// <param name="trailer">The trailer naming the catalog.</param>
+    /// <param name="catalog">The catalog.</param>
+    /// <param name="tracker">The tracker holding the catalog and the page tree root.</param>
+    private PdfDocument(PdfDictionary trailer, PdfDictionary catalog, ChangeTracker tracker)
+    {
+        _trailer = trailer;
+        _catalog = catalog;
+        _tracker = tracker;
+        _headerVersion = CreatedVersion;
+        _version = CreatedVersion;
+        _revisions = [];
     }
 
     /// <summary>
     ///     Gets the PDF version written in the file header, for example 1.7 for <c>%PDF-1.7</c>.
     /// </summary>
+    /// <remarks>
+    ///     A created document has no file yet; its header version is the version a full save writes, which is
+    ///     always equal to <see cref="Version"/>.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public Version HeaderVersion
     {
@@ -118,11 +180,27 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
     }
 
     /// <summary>
-    ///     Gets the PDF version the document conforms to: the catalog's <c>/Version</c> when it is later than the
-    ///     header version, which lets an incremental update raise the version (ISO 32000-2 §7.7.2), and otherwise
-    ///     the header version.
+    ///     Gets or sets the PDF version the document conforms to.
     /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         When opened, the version is the catalog's <c>/Version</c> when it is later than the header version,
+    ///         which lets an incremental update raise the version (ISO 32000-2 §7.7.2), and otherwise the header
+    ///         version. A created document has version 1.7.
+    ///     </para>
+    ///     <para>
+    ///         Setting the version decides what a save writes: a full save writes it in the file header. For an
+    ///         opened document, a version later than <see cref="HeaderVersion"/> is also written to the catalog's
+    ///         <c>/Version</c>, so that an incremental update, which cannot change the header, raises the version
+    ///         too; a version that is not later removes <c>/Version</c> from the catalog. The caller is responsible
+    ///         for choosing a version that covers the features the document uses.
+    ///     </para>
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="ArgumentNullException">Thrown on set when the value is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown on set when the value is not a PDF version: 1.0 to 1.7 or 2.0, with major and minor parts only.
+    /// </exception>
     public Version Version
     {
         get
@@ -130,27 +208,79 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
             ThrowIfDisposed();
             return _version;
         }
+
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            ThrowIfDisposed();
+            var valid = value.Build < 0 && value.Revision < 0 &&
+                        ((value.Major == 1 && value.Minor is >= 0 and <= 7) || (value.Major == 2 && value.Minor == 0));
+            if (!valid)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The PDF version must be 1.0 to 1.7 or 2.0.");
+            }
+
+            // A created document has no header yet; an opened one raises its version through the catalog
+            if (_store is null)
+            {
+                _headerVersion = value;
+            }
+            else if (value > _headerVersion)
+            {
+                Catalog[PdfName.Version] = new PdfName(value.ToString(2));
+            }
+            else if (Catalog.ContainsKey(PdfName.Version))
+            {
+                Catalog.Remove(PdfName.Version);
+            }
+
+            _version = value;
+        }
     }
 
     /// <summary>
     ///     Gets the trailer dictionary of the newest revision (for a cross-reference stream, its dictionary; for a
-    ///     repaired document, the trailer assembled by the repair scan).
+    ///     repaired document, the trailer assembled by the repair scan; for a created document, a trailer naming
+    ///     the catalog).
     /// </summary>
+    /// <remarks>
+    ///     A save writes the document entries of the trailer (<c>/Root</c>, <c>/Info</c>, and the permanent part of
+    ///     <c>/ID</c>) and builds the structural entries itself.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public PdfDictionary Trailer => Store.Trailer;
+    public PdfDictionary Trailer
+    {
+        get
+        {
+            ThrowIfDisposed();
+            return _trailer;
+        }
+    }
 
     /// <summary>
     ///     Gets the document catalog: the root of the document's object hierarchy.
     /// </summary>
+    /// <remarks>
+    ///     The catalog is the dictionary the trailer's <c>/Root</c> leads to, so replacing the catalog object
+    ///     with <see cref="SetObject"/> is reflected here; when <c>/Root</c> no longer leads to a dictionary, the
+    ///     catalog found when the document was opened is returned.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public PdfDictionary Catalog => Store.Catalog;
+    /// <exception cref="PdfFormatException">Thrown when a replaced catalog reference cannot be resolved.</exception>
+    public PdfDictionary Catalog => Resolve(Trailer.Get(PdfName.Root)) as PdfDictionary ?? _catalog;
 
     /// <summary>
     ///     Gets the document information: title, author, dates, and the other entries of the trailer's
     ///     <c>/Info</c> dictionary.
     /// </summary>
     /// <remarks>
-    ///     Read on first access. A document without <c>/Info</c> has an empty dictionary and null values.
+    ///     Read on first access. A document without <c>/Info</c> has an empty dictionary and null values; the
+    ///     first change, made through a property or directly to <see cref="PdfDocumentInfo.Dictionary"/>, adds the
+    ///     dictionary to the document as a new object and names it in the trailer. An information dictionary held
+    ///     directly in the trailer (not as a reference) is likewise added as a new object, with its entries, on
+    ///     the first change, so that an incremental save writes the change; a full save always writes it as an
+    ///     object of its own. After the document is disposed, an instance obtained earlier refuses changes with
+    ///     <see cref="ObjectDisposedException"/>.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when the information dictionary cannot be loaded.</exception>
@@ -158,10 +288,23 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
     {
         get
         {
-            var store = Store;
-            return _info ??= new PdfDocumentInfo(
-                Resolve(store.Trailer.Get(PdfName.Info)) as PdfDictionary ?? new PdfDictionary(),
-                this);
+            ThrowIfDisposed();
+            if (_info is null)
+            {
+                // An existing dictionary held directly in the trailer is promoted to an object on its first change,
+                // so that an incremental save can carry the change; a missing one is added on its first change.
+                // Every instance checks that the document is still open before a change
+                var entry = _trailer.Get(PdfName.Info);
+                var existing = Resolve(entry) as PdfDictionary;
+                _info = existing switch
+                {
+                    null => new PdfDocumentInfo(new PdfDictionary(), this, AttachInformation, ThrowIfDisposed),
+                    _ when entry is PdfDictionary => new PdfDocumentInfo(existing, this, AttachInformation, ThrowIfDisposed),
+                    _ => new PdfDocumentInfo(existing, this, ensureOpen: ThrowIfDisposed),
+                };
+            }
+
+            return _info;
         }
     }
 
@@ -171,7 +314,8 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
     /// <remarks>
     ///     The page tree is walked on first access (see <see cref="PdfPage"/> for the inherited attributes). A
     ///     damaged tree is read as far as it makes sense: kids that are not dictionaries are skipped, a node
-    ///     reached twice is visited once, and <c>/Count</c> is not trusted.
+    ///     reached twice is visited once, and <c>/Count</c> is not trusted. Replacing an object with
+    ///     <see cref="SetObject"/> discards the list, so that it is walked again on the next access.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">
@@ -182,8 +326,8 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
     {
         get
         {
-            var store = Store;
-            return _pages ??= PageTree.Build(store.Catalog, this);
+            ThrowIfDisposed();
+            return _pages ??= AttachPages(PageTree.Build(Catalog, this));
         }
     }
 
@@ -199,7 +343,8 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
     /// </summary>
     /// <remarks>
     ///     Built from the cross-reference sections when the document is opened. A repaired document has no
-    ///     reliable sections and therefore no revisions.
+    ///     reliable sections and therefore no revisions, and neither has a created document. Saving does not add
+    ///     revisions to the document in memory; the saved file reports them when it is opened.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public IReadOnlyList<PdfRevision> Revisions
@@ -212,10 +357,18 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
     }
 
     /// <summary>
-    ///     Gets a value indicating whether the document is encrypted.
+    ///     Gets a value indicating whether the document is encrypted; always <see langword="false"/> for a created
+    ///     document.
     /// </summary>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public bool IsEncrypted => Store.IsEncrypted;
+    public bool IsEncrypted
+    {
+        get
+        {
+            ThrowIfDisposed();
+            return _store?.IsEncrypted ?? false;
+        }
+    }
 
     /// <summary>
     ///     Gets a value indicating whether the document had to be repaired: its cross-reference data was rebuilt
@@ -223,22 +376,46 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
     /// </summary>
     /// <remarks>
     ///     The second case is discovered when the object is loaded, so the value can change from
-    ///     <see langword="false"/> to <see langword="true"/> after the document is opened.
+    ///     <see langword="false"/> to <see langword="true"/> after the document is opened. Always
+    ///     <see langword="false"/> for a created document.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public bool IsRepaired => Store.IsRepaired;
-
-    /// <summary>
-    ///     Gets the object store, checking that the document is not disposed.
-    /// </summary>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private ObjectStore Store
+    public bool IsRepaired
     {
         get
         {
             ThrowIfDisposed();
-            return _store!;
+            return _store?.IsRepaired ?? false;
         }
+    }
+
+    /// <summary>
+    ///     Creates a new, empty document: version 1.7, a catalog, and a page tree without pages.
+    /// </summary>
+    /// <remarks>
+    ///     The catalog is object 1 (<c>/Type /Catalog /Pages 2 0 R</c>) and the page tree root object 2
+    ///     (<c>/Type /Pages /Kids [] /Count 0</c>); the trailer names the catalog. There is no document
+    ///     information until a property of <see cref="Info"/> is set. A created document has no original file, so
+    ///     it can only be saved in full; it has no revisions and is neither encrypted nor repaired.
+    /// </remarks>
+    /// <returns>The new document; dispose it when done.</returns>
+    public static PdfDocument Create()
+    {
+        // The catalog and the empty page tree root, as the first two objects
+        var tracker = new ChangeTracker(1);
+        var catalog = new PdfDictionary { [PdfName.Type] = PdfName.Catalog };
+        var catalogReference = tracker.Add(catalog);
+        var pages = new PdfDictionary
+        {
+            [PdfName.Type] = PdfName.Pages,
+            [PdfName.Kids] = new PdfArray(),
+            [PdfName.Count] = new PdfInteger(0),
+        };
+        catalog[PdfName.Pages] = tracker.Add(pages);
+
+        // The trailer names the catalog; the writers build the structural entries
+        var trailer = new PdfDictionary { [PdfName.Root] = catalogReference };
+        return new PdfDocument(trailer, catalog, tracker);
     }
 
     /// <summary>
@@ -346,6 +523,10 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
     /// <summary>
     ///     Loads an indirect object.
     /// </summary>
+    /// <remarks>
+    ///     An object added with <see cref="AddObject"/> or set with <see cref="SetObject"/> takes precedence over
+    ///     the object with the same number in the file.
+    /// </remarks>
     /// <param name="id">The object identifier.</param>
     /// <returns>
     ///     The object, decrypted when the document is encrypted; the same instance on every call.
@@ -356,7 +537,13 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
     /// <exception cref="PdfUnsupportedFeatureException">
     ///     Thrown when the object's object stream or crypt filter is not supported.
     /// </exception>
-    public PdfObject GetObject(PdfObjectId id) => Store.GetObject(id);
+    public PdfObject GetObject(PdfObjectId id)
+    {
+        ThrowIfDisposed();
+        return _tracker.TryGet(id, out var value)
+            ? value
+            : _store?.GetObject(id) ?? PdfNull.Instance;
+    }
 
     /// <summary>
     ///     Follows references until a non-reference object is reached.
@@ -396,6 +583,8 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
     /// </remarks>
     public void Dispose()
     {
+        _disposed = true;
+        _tracker.Close();
         _store = null;
         _pages = null;
         _info = null;
@@ -481,8 +670,35 @@ public sealed class PdfDocument : IPdfObjectResolver, IDisposable
     }
 
     /// <summary>
+    ///     Computes one more than the highest object number an opened file uses or declares: the larger of its
+    ///     trailer's <c>/Size</c> and the highest number in its cross-reference table plus one, and at least 1.
+    /// </summary>
+    /// <remarks>
+    ///     Computed as a <see cref="long"/> so that a file using object number <see cref="int.MaxValue"/> yields a
+    ///     value past it rather than wrapping to a negative number; the declared <c>/Size</c> is clamped to one
+    ///     past <see cref="int.MaxValue"/>. A value past <see cref="int.MaxValue"/> leaves no number to allocate,
+    ///     so additions and incremental updates that need one are refused.
+    /// </remarks>
+    /// <param name="store">The object store.</param>
+    /// <returns>The first object number that is free in every revision of the file.</returns>
+    private static long PreviousSize(ObjectStore store)
+    {
+        var declared = store.Trailer.Get(PdfName.Size) is PdfInteger { Value: > 0 } size
+            ? Math.Min(size.Value, (long)int.MaxValue + 1)
+            : 0L;
+        return Math.Max(Math.Max(declared, store.HighestObjectNumber + 1L), 1L);
+    }
+
+    /// <summary>
     ///     Throws when the document has been disposed.
     /// </summary>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_store is null, this);
+    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+
+    /// <summary>
+    ///     Adds an information dictionary to the document as a new object and names it in the trailer.
+    /// </summary>
+    /// <param name="dictionary">The information dictionary: a new one, or the one held directly in the trailer.</param>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private void AttachInformation(PdfDictionary dictionary) => _trailer[PdfName.Info] = AddObject(dictionary);
 }

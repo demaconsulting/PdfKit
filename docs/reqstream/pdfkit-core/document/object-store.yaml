@@ -198,3 +198,23 @@ sections:
                   exception from deep inside the parser would look like a defect of the application.
                 tests:
                   - ObjectStore_IsUnexpectedFailure_ExceptionKinds_ClassifiesFailures
+
+              - id: PdfKitCore-ObjectStore-LoadedObjects
+                title: >-
+                  The ObjectStore unit shall report every loaded object with its identity, the instance it returned,
+                  with no modification recorded for loading or decryption.
+                justification: |
+                  An incremental save needs to inspect the objects the caller may have edited, and must not mistake
+                  decryption, which rewrites strings in place, for an edit.
+                tests:
+                  - ObjectStore_LoadedObjects_DecryptedObjects_ReportedUnmodified
+
+              - id: PdfKitCore-ObjectStore-OriginalData
+                title: >-
+                  The ObjectStore unit shall report the original file data, the highest object number of its
+                  cross-reference table, and the offset correction applied to the file.
+                justification: |
+                  An incremental update writes the original bytes first, numbers new objects past every existing one,
+                  and records offsets in the original's convention.
+                tests:
+                  - ObjectStore_Data_OpenedFile_ReportsOriginalBytesAndNumbering

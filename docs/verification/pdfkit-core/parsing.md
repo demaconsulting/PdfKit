@@ -74,3 +74,7 @@ fixture without any table yields its compressed page after the object streams ar
 **ParsingSubsystem_MalformedInput_DeepNestingAndPrevCycle_ReportOrTerminate** (error path): an object nested a
 million levels deep is reported with an offset, and an update whose `/Prev` names itself is read once. This scenario
 is tested by `ParsingSubsystem_MalformedInput_DeepNestingAndPrevCycle_ReportOrTerminate`.
+
+**ParsingSubsystem_OffsetBase_JunkBeforeHeader_ReportsCorrection** (boundary): the classic fixture behind seven bytes
+of junk reports an offset base of 7, and the corrected entries load the catalog. This scenario is tested by
+`ParsingSubsystem_OffsetBase_JunkBeforeHeader_ReportsCorrection`.

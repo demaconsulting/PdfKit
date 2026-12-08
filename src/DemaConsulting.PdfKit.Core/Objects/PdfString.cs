@@ -21,6 +21,16 @@ namespace DemaConsulting.PdfKit.Objects;
 public sealed class PdfString : PdfObject
 {
     /// <summary>
+    ///     The UTF-16BE byte order mark that starts a Unicode text string.
+    /// </summary>
+    private static readonly byte[] Utf16ByteOrderMark = [0xFE, 0xFF];
+
+    /// <summary>
+    ///     The UTF-8 byte order mark that starts a PDF 2.0 UTF-8 text string.
+    /// </summary>
+    private static readonly byte[] Utf8ByteOrderMark = [0xEF, 0xBB, 0xBF];
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfString"/> class.
     /// </summary>
     /// <param name="bytes">
@@ -52,6 +62,50 @@ public sealed class PdfString : PdfObject
     ///     Gets the syntax the string is written in.
     /// </summary>
     public PdfStringFormat Format { get; }
+
+    /// <summary>
+    ///     Creates a PDF text string that holds the given text.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Text strings (ISO 32000-2 §7.9.2.2) such as document titles are written in PDFDocEncoding when
+    ///         every character can be represented, because that is the most compact and most widely readable
+    ///         form; the result is then a literal string. Otherwise the text is written as UTF-16BE preceded by
+    ///         the byte order mark <c>FE FF</c>, and the result is a hexadecimal string so that the binary bytes
+    ///         stay readable in the file. Text whose PDFDocEncoding bytes would begin like a byte order mark
+    ///         (<c>þÿ</c> or <c>ï»¿</c>) is also written as UTF-16BE, so that <see cref="ToText"/> always returns
+    ///         the original text.
+    ///     </para>
+    ///     <para>
+    ///         The method has no side effects and is thread-safe. UTF-8 text strings are not produced, because
+    ///         PDF readers before PDF 2.0 do not understand them.
+    ///     </para>
+    /// </remarks>
+    /// <param name="text">
+    ///     The text; must not be null; may be empty. Unpaired surrogates are written as U+FFFD, and U+001B
+    ///     characters, which text strings reserve for language escapes, are not preserved by <see cref="ToText"/>.
+    /// </param>
+    /// <returns>A new string whose <see cref="ToText"/> equals <paramref name="text"/> (see above for exceptions).</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="text"/> is null.</exception>
+    public static PdfString FromText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        // PDFDocEncoding first, unless the bytes would be mistaken for a byte order mark when read back
+        if (PdfDocEncoding.TryEncode(text, out var docBytes) &&
+            !docBytes.AsSpan().StartsWith(Utf16ByteOrderMark) &&
+            !docBytes.AsSpan().StartsWith(Utf8ByteOrderMark))
+        {
+            return new PdfString(docBytes, PdfStringFormat.Literal);
+        }
+
+        // UTF-16BE with its byte order mark, written in hexadecimal because the bytes are binary
+        var utf16 = Encoding.BigEndianUnicode.GetBytes(text);
+        var bytes = new byte[Utf16ByteOrderMark.Length + utf16.Length];
+        Utf16ByteOrderMark.CopyTo(bytes, 0);
+        utf16.CopyTo(bytes, Utf16ByteOrderMark.Length);
+        return new PdfString(bytes, PdfStringFormat.Hexadecimal);
+    }
 
     /// <summary>
     ///     Decodes the bytes as a PDF text string.

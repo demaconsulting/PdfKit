@@ -18,6 +18,13 @@ Source file: `src/DemaConsulting.PdfKit.Core/Objects/PdfArray.cs`.
 
 **IsReadOnly**: `bool` — always `false`.
 
+**IsModified** (internal): `bool` — `true` when the elements changed since the array was created or last marked
+unmodified. Set by every member that changes the elements: `Add`, `Insert`, the indexer setter (only when the value
+is not the instance already held at the index), `RemoveAt`, `Remove` (only when an element was removed), and `Clear`
+(only when the array was not empty); the explicit `ICollection<T>` members are the same public methods. Sameness is
+reference identity: an equal but different instance is a change, because saves track values by instance. It covers
+this array only, not the containers it holds.
+
 The array implements `IList<PdfObject>` and `IReadOnlyList<PdfObject>`, so collection initializers and LINQ work.
 It is mutable and not synchronized: concurrent reads are safe, modification needs exclusive access.
 
@@ -37,6 +44,9 @@ element comparison uses `Equals`, so names and references compare by value.
 - *Postconditions*: Never throws for a bad index or a type mismatch; with a resolver, `T` = `PdfReference` never
   matches.
 
+**MarkUnmodified()** (internal): clears `IsModified`. The library calls it after loading an object, so that only later
+edits count as changes when an incremental update is saved.
+
 **ToString()**: returns the element count only (`[4 elements]`), because an array may contain itself.
 
 #### Error Handling
@@ -54,3 +64,4 @@ element comparison uses `Equals`, so names and references compare by value.
 #### Callers
 
 - **Consumers** read and edit arrays such as `/Kids` and `/MediaBox`.
+- **The library** reads and clears the modification flag to find the objects an incremental update must write.

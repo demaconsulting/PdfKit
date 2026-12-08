@@ -1,7 +1,7 @@
 namespace DemaConsulting.PdfKit.Filters;
 
 /// <summary>
-///     Decodes data encoded with the PDF <c>ASCIIHexDecode</c> filter (ISO 32000-2 §7.4.2).
+///     Decodes and encodes data for the PDF <c>ASCIIHexDecode</c> filter (ISO 32000-2 §7.4.2).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -22,6 +22,10 @@ namespace DemaConsulting.PdfKit.Filters;
 ///         limit is checked before each byte is written. Ported from CanvasNet (same owner, MIT). The class is
 ///         stateless and thread-safe.
 ///     </para>
+///     <para>
+///         Encoding writes uppercase digit pairs, breaks the output into lines of <see cref="LineLength"/>
+///         digits so files stay readable in text tools, and always ends with the end-of-data marker.
+///     </para>
 /// </remarks>
 internal static class AsciiHexFilter
 {
@@ -29,6 +33,46 @@ internal static class AsciiHexFilter
     ///     The end-of-data marker character.
     /// </summary>
     private const byte EndOfData = (byte)'>';
+
+    /// <summary>
+    ///     The number of digits written per line when encoding, well under the 255-character line length that
+    ///     ISO 32000-2 §7.2.3 recommends.
+    /// </summary>
+    private const int LineLength = 64;
+
+    /// <summary>
+    ///     The uppercase hexadecimal digits, indexed by nibble value.
+    /// </summary>
+    private static ReadOnlySpan<byte> Digits => "0123456789ABCDEF"u8;
+
+    /// <summary>
+    ///     Encodes data as hexadecimal digit pairs terminated by the end-of-data marker.
+    /// </summary>
+    /// <remarks>
+    ///     Writers use it to make binary stream data printable. Each byte becomes two uppercase digits; a line
+    ///     feed follows every <see cref="LineLength"/> digits (never after the last digit), and <c>&gt;</c> ends
+    ///     the data. The method has no side effects and is thread-safe.
+    /// </remarks>
+    /// <param name="data">The data to encode; may be empty (the result is then just <c>&gt;</c>).</param>
+    /// <returns>A new array holding the encoded text as ASCII bytes.</returns>
+    public static byte[] Encode(ReadOnlySpan<byte> data)
+    {
+        // Two digits per byte, one line feed per full line except after the last digit, and the marker
+        var digitCount = data.Length * 2L;
+        var lineBreaks = digitCount == 0 ? 0 : (digitCount - 1) / LineLength;
+        var output = new byte[digitCount + lineBreaks + 1];
+        var count = 0;
+        var line = 0;
+
+        foreach (var b in data)
+        {
+            WriteDigit(output, ref count, ref line, Digits[b >> 4]);
+            WriteDigit(output, ref count, ref line, Digits[b & 0x0F]);
+        }
+
+        output[count] = EndOfData;
+        return output;
+    }
 
     /// <summary>
     ///     Decodes hexadecimal data up to its end-of-data marker or the end of the input.
@@ -96,6 +140,26 @@ internal static class AsciiHexFilter
         }
 
         return output.AsSpan(0, count).ToArray();
+    }
+
+    /// <summary>
+    ///     Writes one digit, starting a new line first when the current line is full.
+    /// </summary>
+    /// <param name="output">The output buffer, sized for every digit, line feed, and the marker.</param>
+    /// <param name="count">The number of bytes written so far; advanced by this method.</param>
+    /// <param name="line">The number of digits on the current line; updated by this method.</param>
+    /// <param name="digit">The digit character to write.</param>
+    private static void WriteDigit(byte[] output, ref int count, ref int line, byte digit)
+    {
+        // Break before a digit, not after, so the output never ends with a line feed
+        if (line == LineLength)
+        {
+            output[count++] = (byte)'\n';
+            line = 0;
+        }
+
+        output[count++] = digit;
+        line++;
     }
 
     /// <summary>

@@ -63,3 +63,14 @@ sections:
                   - FlateFilter_Decode_OutputAtLimit_ReturnsData
                   - FlateFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException
                   - FlateFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException
+
+              - id: PdfKitCore-FlateFilter-Encode
+                title: >-
+                  The FlateFilter unit shall compress data into a complete zlib stream that decodes to the original
+                  data.
+                justification: |
+                  FlateDecode is the compression every PDF reader supports; writing compressed streams keeps saved
+                  documents small.
+                tests:
+                  - FlateFilter_Encode_VariousData_RoundTripsThroughDecode
+                  - FlateFilter_Encode_CompressibleData_WritesSmallerZlibStream

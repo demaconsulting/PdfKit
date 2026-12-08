@@ -21,34 +21,39 @@ This document is intended for:
 ## Scope
 
 This document covers the verification design for the two PdfKit systems and their constituent
-software items. PdfKitCore reads PDF documents, and its reading capabilities are verified here;
-the planned capabilities (writing, content building, text extraction, tagged PDF and layout, and
-signing) and the planned PDF commands of PdfKitTool are not yet verified.
+software items. PdfKitCore reads, creates, edits, merges, and saves PDF documents, and these capabilities are verified
+here; the planned capabilities (content building, text extraction, tagged PDF and layout, and signing) and the planned
+PDF commands of PdfKitTool are not yet verified.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
     features
-  - **Document (Subsystem)** — opening a document and presenting its pages, information, and objects
-    - **PdfDocument (Unit)** — public entry point: open, versions, catalog, objects, and revisions
+  - **Document (Subsystem)** — opening or creating a document, presenting and editing its pages, information, and
+    objects, and saving it
+    - **PdfDocument (Unit)** — public entry point: open, create, versions, catalog, objects, revisions, pages, import,
+      and saving
     - **ObjectStore (Unit)** — internal engine: cross-reference loading, decryption, caching, repair
-    - **PageTree (Unit)** — page tree walk with inherited attributes
-    - **PdfPage (Unit)** — one page: geometry, resources, and content
-    - **PdfDocumentInfo (Unit)** — document information dictionary as typed properties
-    - **PdfDate (Unit)** — PDF date string parsing
+    - **ChangeTracker (Unit)** — added and replaced objects, number allocation, and detection of edited objects
+    - **PageTree (Unit)** — page tree walk with inherited attributes and ancestry
+    - **PdfPage (Unit)** — one page: settable geometry, resources, and content; standard page sizes
+    - **PageEditor (Unit)** — page insertion, removal, and moves with count maintenance
+    - **ObjectImporter (Unit)** — deep copy of pages and their objects from another document
+    - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
+    - **PdfDate (Unit)** — PDF date string parsing and formatting
   - **Objects (Subsystem)** — the public PDF object model
     - **PdfObject (Unit)** — object hierarchy root, scalars, identifiers, references, and resolver
     - **PdfName (Unit)** — name objects with byte-exact value semantics
-    - **PdfString (Unit)** — string objects and text string decoding
+    - **PdfString (Unit)** — string objects and text string decoding and encoding
     - **PdfArray (Unit)** — array objects
     - **PdfDictionary (Unit)** — dictionary objects with typed, reference-following lookups
-    - **PdfStream (Unit)** — stream objects and on-demand decoding
-  - **Filters (Subsystem)** — stream decode filters
+    - **PdfStream (Unit)** — stream objects, creation from decoded data, and on-demand decoding
+  - **Filters (Subsystem)** — stream decode filters, and the encoders used for writing
     - **FilterPipeline (Unit)** — applies the filters of a stream in order
-    - **FlateFilter (Unit)** — tolerant `FlateDecode`
+    - **FlateFilter (Unit)** — tolerant `FlateDecode` decoding and encoding
     - **Predictor (Unit)** — PNG and TIFF predictors
     - **LzwFilter (Unit)** — `LZWDecode`
-    - **AsciiHexFilter (Unit)** — `ASCIIHexDecode`
-    - **Ascii85Filter (Unit)** — `ASCII85Decode`
+    - **AsciiHexFilter (Unit)** — `ASCIIHexDecode` decoding and encoding
+    - **Ascii85Filter (Unit)** — `ASCII85Decode` decoding and encoding
     - **RunLengthFilter (Unit)** — `RunLengthDecode`
   - **Parsing (Subsystem)** — PDF syntax and file structure
     - **Lexer (Unit)** — tokenizer
@@ -60,6 +65,15 @@ signing) and the planned PDF commands of PdfKitTool are not yet verified.
     - **StandardSecurityHandler (Unit)** — password authentication and decryption
     - **StandardKeyDerivation (Unit)** — key derivation and password algorithms
     - **Rc4 (Unit)** — RC4 stream cipher
+  - **Writing (Subsystem)** — serializing objects and writing PDF files
+    - **ObjectSerializer (Unit)** — PDF syntax for every object type, and the positioned, hashed output
+    - **CrossReferenceWriter (Unit)** — classic tables, cross-reference streams, and the end of a revision
+    - **ObjectStreamWriter (Unit)** — packing objects into object streams
+    - **TrailerBuilder (Unit)** — trailers and file identifiers
+    - **DocumentWriter (Unit)** — full save: reachable objects renumbered into a complete new file
+    - **IncrementalWriter (Unit)** — incremental update appended to the original file
+    - **PdfSaveOptions (Unit)** — public save options
+    - **PdfSaveResult (Unit)** — public report of what a save wrote
 
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator

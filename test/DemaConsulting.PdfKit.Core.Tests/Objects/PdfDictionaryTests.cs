@@ -281,4 +281,148 @@ public class PdfDictionaryTests
         // Assert: the summary is returned without endless recursion
         Assert.Equal("<<1 entries>>", text);
     }
+
+    /// <summary>
+    ///     Proves that every member that changes the entries sets the modification flag.
+    /// </summary>
+    /// <param name="mutator">The member exercised.</param>
+    [Theory]
+    [InlineData("AddName")]
+    [InlineData("AddText")]
+    [InlineData("IndexerName")]
+    [InlineData("IndexerText")]
+    [InlineData("IndexerReplace")]
+    [InlineData("RemoveName")]
+    [InlineData("RemoveText")]
+    [InlineData("Clear")]
+    [InlineData("CollectionAdd")]
+    [InlineData("CollectionRemove")]
+    public void PdfDictionary_ModificationFlag_EachMutator_SetsFlag(string mutator)
+    {
+        // Arrange: a one-entry dictionary marked as the unchanged baseline
+        var value = new PdfInteger(1);
+        var dictionary = new PdfDictionary { { PdfName.Count, value } };
+        dictionary.MarkUnmodified();
+        var collection = (ICollection<KeyValuePair<PdfName, PdfObject>>)dictionary;
+
+        // Act: change the dictionary through the member
+        switch (mutator)
+        {
+            case "AddName": dictionary.Add(PdfName.Type, PdfName.Page); break;
+            case "AddText": dictionary.Add("Type", PdfName.Page); break;
+            case "IndexerName": dictionary[PdfName.Type] = PdfName.Page; break;
+            case "IndexerText": dictionary["Type"] = PdfName.Page; break;
+            case "IndexerReplace": dictionary[PdfName.Count] = new PdfInteger(2); break;
+            case "RemoveName": dictionary.Remove(PdfName.Count); break;
+            case "RemoveText": dictionary.Remove("Count"); break;
+            case "Clear": dictionary.Clear(); break;
+            case "CollectionAdd": collection.Add(new(PdfName.Type, PdfName.Page)); break;
+            default: collection.Remove(new(PdfName.Count, value)); break;
+        }
+
+        // Assert: the change is flagged
+        Assert.True(dictionary.IsModified);
+    }
+
+    /// <summary>
+    ///     Proves that a new dictionary with entries is modified, that marking it unmodified clears the flag, and
+    ///     that reads and changes that change nothing leave the flag clear.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_ModificationFlag_ReadsAndNoOpChanges_LeaveFlagClear()
+    {
+        // Arrange: a new dictionary with one entry, and a new empty dictionary
+        var dictionary = new PdfDictionary { { PdfName.Count, new PdfInteger(1) } };
+        var empty = new PdfDictionary();
+        var collection = (ICollection<KeyValuePair<PdfName, PdfObject>>)dictionary;
+        var createdModified = dictionary.IsModified;
+
+        // Act: mark the baseline, then read and make changes that change nothing
+        dictionary.MarkUnmodified();
+        _ = dictionary[PdfName.Count];
+        _ = dictionary.Get<PdfInteger>("Count");
+        _ = dictionary.ContainsKey(PdfName.Type);
+        _ = dictionary.TryGetValue("Count", out _);
+        _ = dictionary.Remove(PdfName.Type);
+        _ = collection.Remove(new(PdfName.Count, PdfNull.Instance));
+        _ = dictionary.ToList();
+        empty.Clear();
+
+        // Assert: only the new dictionary with entries started modified
+        Assert.True(createdModified);
+        Assert.False(dictionary.IsModified);
+        Assert.False(empty.IsModified);
+    }
+
+    /// <summary>
+    ///     Proves that assigning the value an entry already holds, through either indexer, leaves the modification
+    ///     flag clear, while an equal but different instance still counts as a change.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_Indexer_SameReference_LeavesFlagClear()
+    {
+        // Arrange: two one-entry dictionaries holding the same value, marked as the unchanged baseline
+        var value = new PdfName("Page");
+        var same = new PdfDictionary { { PdfName.Type, value } };
+        var replaced = new PdfDictionary { { PdfName.Type, value } };
+        same.MarkUnmodified();
+        replaced.MarkUnmodified();
+        var equal = new PdfName("Page");
+
+        // Act: assign the same instance through both indexers, and an equal but different instance to the other
+        same[PdfName.Type] = value;
+        same["Type"] = value;
+        replaced[PdfName.Type] = equal;
+
+        // Assert: the same instance changed nothing; the different instance is a change and is stored
+        Assert.False(same.IsModified);
+        Assert.Equal(value, equal);
+        Assert.True(replaced.IsModified);
+        Assert.Same(equal, replaced[PdfName.Type]);
+    }
+
+    /// <summary>
+    ///     Proves that the change handler is called before each real change and never for reads or no-op changes,
+    ///     and that a handler that throws leaves the entries and the modification flag unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_Changing_RealChanges_InvokedBeforeChange()
+    {
+        // Arrange: a one-entry dictionary whose handler records the entry count it sees, and one whose handler
+        // refuses every change
+        var value = new PdfInteger(1);
+        var dictionary = new PdfDictionary { { PdfName.Count, value } };
+        var seenCounts = new List<int>();
+        dictionary.Changing = () => seenCounts.Add(dictionary.Count);
+        var guarded = new PdfDictionary { { PdfName.Count, value } };
+        guarded.MarkUnmodified();
+        guarded.Changing = () => throw new InvalidOperationException("refused");
+
+        // Act: reads and no-op changes, then one of each real change
+        _ = dictionary.Get(PdfName.Count);
+        _ = dictionary.Remove(PdfName.Type);
+        dictionary[PdfName.Count] = value;
+        Assert.Throws<ArgumentException>(() => dictionary.Add(PdfName.Count, PdfNull.Instance));
+        var callsForNoOps = seenCounts.Count;
+        dictionary.Add(PdfName.Type, PdfName.Page);
+        dictionary["Extra"] = PdfNull.Instance;
+        dictionary[PdfName.Count] = new PdfInteger(2);
+        dictionary.Remove(PdfName.Type);
+        dictionary.Clear();
+
+        // Assert: no calls for the no-ops, one call per real change, each seeing the entries before the change
+        Assert.Equal(0, callsForNoOps);
+        Assert.Equal([1, 2, 3, 3, 2], seenCounts);
+
+        // Act / Assert: every change to the guarded dictionary is refused by its handler
+        Assert.Throws<InvalidOperationException>(() => guarded.Add(PdfName.Type, PdfName.Page));
+        Assert.Throws<InvalidOperationException>(() => guarded["Extra"] = PdfNull.Instance);
+        Assert.Throws<InvalidOperationException>(() => guarded[PdfName.Count] = new PdfInteger(2));
+        Assert.Throws<InvalidOperationException>(() => guarded.Remove(PdfName.Count));
+        Assert.Throws<InvalidOperationException>(() => guarded.Clear());
+
+        // Assert: the guarded dictionary kept its entry and its clear flag
+        Assert.Same(value, Assert.Single(guarded).Value);
+        Assert.False(guarded.IsModified);
+    }
 }

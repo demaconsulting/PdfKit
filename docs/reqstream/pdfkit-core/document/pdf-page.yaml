@@ -81,3 +81,52 @@ sections:
                   use-after-dispose bugs.
                 tests:
                   - PdfPage_GetContentData_ResolverDisposed_ThrowsObjectDisposedException
+
+              - id: PdfKitCore-PdfPage-SetGeometry
+                title: >-
+                  The PdfPage unit shall write a set media box or crop box as the page's own entry, with whole
+                  coordinates as integers, and report the crop box limited to the media box afterwards.
+                justification: |
+                  A page's own entries override inherited values; the effective crop box must follow the same rule as
+                  when reading (ISO 32000-2 §14.11.2).
+                tests:
+                  - PdfPage_MediaBox_Set_WritesEntryAndLimitsCropBox
+                  - PdfPage_CropBox_Set_WritesEntryLimitedToMediaBox
+
+              - id: PdfKitCore-PdfPage-SetRotation
+                title: >-
+                  The PdfPage unit shall write a set rotation normalized to 0, 90, 180, or 270 as the page's own entry,
+                  and refuse rotations that are not multiples of 90.
+                justification: |
+                  /Rotate must be a multiple of 90 (ISO 32000-2 §7.7.3.3); normalizing keeps the value predictable.
+                tests:
+                  - PdfPage_Rotation_Set_WritesNormalizedValue
+
+              - id: PdfKitCore-PdfPage-ReplaceContent
+                title: >-
+                  The PdfPage unit shall replace the page's content with a new stream object holding given bytes, and
+                  refuse when the page does not belong to a document.
+                justification: |
+                  Streams must be indirect objects of the document; a page outside a document has nowhere to add them.
+                tests:
+                  - PdfPage_SetContent_ExistingContent_ReplacedByNewStream
+                  - PdfPage_SetContent_NoDocument_ThrowsInvalidOperationException
+
+              - id: PdfKitCore-PdfPage-AppendContent
+                title: >-
+                  The PdfPage unit shall append given bytes as a new stream object after the page's content, whether
+                  the page has no content, one stream (direct or indirect), or an array (direct or indirect).
+                justification: |
+                  Stamping and watermarking add content after the existing content, which writers store in all of
+                  these forms (ISO 32000-2 §7.7.3.3).
+                tests:
+                  - PdfPage_AppendContent_ContentForms_JoinsAfterExisting
+                  - PdfPage_SetContent_NoDocument_ThrowsInvalidOperationException
+
+              - id: PdfKitCore-PdfPage-StandardSizes
+                title: >-
+                  The PdfPage unit shall provide the Letter, Legal, A3, A4, and A5 paper sizes as media boxes in points.
+                justification: |
+                  Applications create pages of standard sizes and should not have to convert millimeters or inches.
+                tests:
+                  - PdfPageSize_StandardSizes_HaveDocumentedDimensions

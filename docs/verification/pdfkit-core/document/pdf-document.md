@@ -5,7 +5,9 @@
 The `PdfDocument` unit is verified with unit tests in `Document/PdfDocumentTests.cs`. The document is a facade over
 the object store and the page tree, so the tests use real file bytes from the independent `PdfTestFileBuilder` and
 the fixtures, and the real store and page tree; nothing is mocked. `PdfRevision` is verified through the revisions
-of files whose section offsets the builder records.
+of files whose section offsets the builder records. Saved output is opened again with `PdfDocument.Open`, whose
+reading is verified by the reading scenarios of this unit, and the *Writing* subsystem that performs the saves is a
+documented dependency, used as is.
 
 #### Test Environment
 
@@ -21,6 +23,18 @@ environment.
   the header is tolerated; data without a valid header is refused with `PdfFormatException`.
 - Revisions match the builder's offsets and kinds; a repaired document has none.
 - Objects, references, typed resolution, and cycles behave as specified; pages and information are cached.
+- A created document has the documented minimal structure and saves to a valid empty document.
+- Added objects are numbered past the file's numbers and resolve at once; set objects replace loaded ones and refresh
+  the page list; invalid identities and null values are refused.
+- Saves to a stream, a file, and an array give the same bytes; invalid arguments are refused before anything is
+  written; incremental saves keep the original prefix and write only changed objects, or nothing new when nothing
+  changed; the documented refusals throw the documented exceptions.
+- Version setting writes the header of a created document or the catalog version of an opened one, and refuses
+  values that are not PDF versions; information set on a document without it, or holding it directly in the trailer,
+  is added to the trailer as an object.
+- Pages are added, inserted, moved, and removed as requested, the returned pages accept content, and positions
+  outside the page list are refused; imported pages are inserted in the requested order at the requested position,
+  and invalid imports are refused before anything is copied.
 - Every member throws `ObjectDisposedException` after disposal.
 
 #### Test Scenarios
@@ -85,4 +99,102 @@ encryption, an unencrypted file does not, and a missing password is refused. Thi
 `PdfDocument_Open_EncryptedDocument_ReportsEncryption`.
 
 **PdfDocument_Dispose_Members_ThrowObjectDisposedException** (error path): after two calls to `Dispose`, every member
-throws. This scenario is tested by `PdfDocument_Dispose_Members_ThrowObjectDisposedException`.
+throws, including adding and replacing objects, saving, and setting the version. This scenario is tested by
+`PdfDocument_Dispose_Members_ThrowObjectDisposedException`.
+
+**PdfDocument_Info_SetAfterDispose_ThrowsObjectDisposedException** (error path): information read from a file whose
+trailer names an indirect information dictionary is disposed with its document; setting the title then throws
+`ObjectDisposedException`, and the property and the entry keep the old title. This scenario is tested by
+`PdfDocument_Info_SetAfterDispose_ThrowsObjectDisposedException`.
+
+**PdfDocument_Create_NewDocument_HasCatalogAndEmptyPageTree**: a created document has version 1.7, the catalog as
+object 1 naming the page tree root as object 2 with a zero count, no pages, revisions, information, encryption, or
+repair. This scenario is tested by `PdfDocument_Create_NewDocument_HasCatalogAndEmptyPageTree`.
+
+**PdfDocument_Save_CreatedDocument_ReopensEmpty**: a created document saves to a file with one revision, no pages,
+and header version 1.7. This scenario is tested by `PdfDocument_Save_CreatedDocument_ReopensEmpty`.
+
+**PdfDocument_AddObject_NewObject_NumberedPastFileAndSaved** (boundary): a file declaring `/Size 20` numbers its
+first new object 20, which resolves at once and is saved when referenced. This scenario is tested by
+`PdfDocument_AddObject_NewObject_NumberedPastFileAndSaved`.
+
+**PdfDocument_AddObject_MaximumObjectNumberInFile_ThrowsInvalidOperationException** (boundary): a hand-written classic
+file holds object number `int.MaxValue` and declares `/Size 2147483648`; adding an object throws
+`InvalidOperationException` instead of receiving a number below the highest one, and an incremental save after an edit
+to that object throws `InvalidOperationException` with nothing written to the stream. This scenario is tested by
+`PdfDocument_AddObject_MaximumObjectNumberInFile_ThrowsInvalidOperationException`.
+
+**PdfDocument_SetObject_ReplacedObject_TakesPrecedence**: a replaced page is loaded in place of the file's page, a
+stale generation is null, the page list is rebuilt with the new media box, and object 0 and null values are refused.
+This scenario is tested by `PdfDocument_SetObject_ReplacedObject_TakesPrecedence`.
+
+**PdfDocument_Save_TargetKinds_WriteSameFullSave**: saving to a stream, a temporary file, and an array gives the same
+bytes, the stream stays open, and an edit made to a loaded page is written. This scenario is tested by
+`PdfDocument_Save_TargetKinds_WriteSameFullSave`.
+
+**PdfDocument_Save_InvalidArguments_ThrowArgumentExceptions** (error path): a null stream or path, an empty path, a
+read-only stream, and object streams with a classic table are refused and nothing is written. This scenario is tested
+by `PdfDocument_Save_InvalidArguments_ThrowArgumentExceptions`.
+
+**PdfDocument_Save_StreamNotAtStart_ThrowsArgumentException** (error path): a memory stream already holding three bytes
+and positioned after them is refused with `ArgumentException` naming `output` for both a full and an incremental save of
+an edited document, and the stream keeps its length and position. This scenario is tested by
+`PdfDocument_Save_StreamNotAtStart_ThrowsArgumentException`.
+
+**PdfDocument_Save_Incremental_AppendsChangedObjects**: an edited page is the only object of the update, the output
+starts with the original bytes, the result's offsets match the reopened second revision, and the document in memory
+still has one revision. This scenario is tested by `PdfDocument_Save_Incremental_AppendsChangedObjects`.
+
+**PdfDocument_Save_IncrementalWithoutChanges_WritesOriginal** (boundary): after reading the pages, content, and
+information, an incremental save writes the original bytes and reports no new revision. This scenario is tested by
+`PdfDocument_Save_IncrementalWithoutChanges_WritesOriginal`.
+
+**PdfDocument_Save_Refusals_ThrowDocumentedExceptions** (error path): incremental saves of a created and a repaired
+document throw `InvalidOperationException`; incremental and plain full saves of an encrypted document throw
+`PdfUnsupportedFeatureException`; a requested decrypted copy opens unencrypted. This scenario is tested by
+`PdfDocument_Save_Refusals_ThrowDocumentedExceptions`.
+
+**PdfDocument_Version_Set_WritesHeaderOrCatalogVersion**: version 1.4 set on a created document is its saved header
+version; version 2.0 set on an opened 1.7 file is written to the catalog and is the effective version of the
+incremental update. This scenario is tested by `PdfDocument_Version_Set_WritesHeaderOrCatalogVersion`.
+
+**PdfDocument_Version_InvalidOrLowered_RefusedOrCatalogVersionRemoved** (error path): lowering a raised version
+removes the catalog version; 1.8, 2.1, 3.0, 1.7.0, and null are refused. This scenario is tested by
+`PdfDocument_Version_InvalidOrLowered_RefusedOrCatalogVersionRemoved`.
+
+**PdfDocument_Info_FirstChange_AddsInformationDictionary**: reading the information of a created document does not
+add `/Info`; setting the title adds the dictionary as an object named by the trailer, and the saved file reports the
+title. This scenario is tested by `PdfDocument_Info_FirstChange_AddsInformationDictionary`.
+
+**PdfDocument_Info_DirectDictionary_PromotedOnFirstChange** (boundary): a file whose trailer holds `/Info` directly
+reports its title, and an incremental save after only reading writes the original bytes; setting the author makes
+`/Info` a reference to the same dictionary, and both a full and an incremental save read back with the title and the
+author, the update as a second revision. This scenario is tested by
+`PdfDocument_Info_DirectDictionary_PromotedOnFirstChange`.
+
+**PdfDocument_Info_DictionaryOnlyChange_AddsInformationDictionary**: a custom entry set directly in the information
+dictionary of a created document makes the trailer name the dictionary at once as an object of the document, and the
+saved file has the entry. This scenario is tested by `PdfDocument_Info_DictionaryOnlyChange_AddsInformationDictionary`.
+
+**PdfDocument_Info_DirectDictionaryOnlyChange_PromotedAndSavedIncrementally** (boundary): a custom entry set directly in
+an information dictionary held in the trailer is written by an incremental save as a new revision whose trailer refers
+to the information object, which has the existing title and the new entry. This scenario is tested by
+`PdfDocument_Info_DirectDictionaryOnlyChange_PromotedAndSavedIncrementally`.
+
+**PdfDocument_PageOperations_CreatedDocument_EditsPageList**: Letter and A4 pages are added, A5 inserted first and
+moved last, A4 removed, and the first page given content; the document and its saved copy have Letter (with content)
+then A5, and the root counts two pages. This scenario is tested by
+`PdfDocument_PageOperations_CreatedDocument_EditsPageList`.
+
+**PdfDocument_PageOperations_InvalidIndexes_ThrowArgumentOutOfRangeException** (error path): insertions at -1 and 2,
+removal at 1, and a move to 1 of a one-page document are refused, and the page count is unchanged. This scenario is
+tested by `PdfDocument_PageOperations_InvalidIndexes_ThrowArgumentOutOfRangeException`.
+
+**PdfDocument_ImportPages_OtherDocument_InsertsCopies**: pages 2 and 0 of a three-page source are inserted before the
+target's page, and the whole source appended; the content reads C, A, T, A, B, C, the returned pages have the new
+positions, and importing no pages returns an empty list. This scenario is tested by
+`PdfDocument_ImportPages_OtherDocument_InsertsCopies`.
+
+**PdfDocument_ImportPages_InvalidArguments_Throw** (error path): a null source or index list, the same document, a
+source index or insertion position out of range, a disposed source, and a null document to append are refused, and
+the target stays empty. This scenario is tested by `PdfDocument_ImportPages_InvalidArguments_Throw`.

@@ -44,3 +44,54 @@ sections:
                 tests:
                   - PdfDocumentInfo_Constructor_MissingOrInvalidEntries_ReadAsNull
                   - PdfDocumentInfo_Constructor_NullArgument_ThrowsArgumentNullException
+
+              - id: PdfKitCore-PdfDocumentInfo-Update
+                title: >-
+                  The PdfDocumentInfo unit shall write a set text property as a text string entry and a set date as a
+                  PDF date entry, and report the property as read back from the entry.
+                justification: |
+                  The properties must describe what a save writes; dates are stored to the whole second, so reading back
+                  shows the stored value.
+                tests:
+                  - PdfDocumentInfo_Setters_NewValues_WriteEntries
+
+              - id: PdfKitCore-PdfDocumentInfo-RemoveEntry
+                title: The PdfDocumentInfo unit shall remove the entry of a property set to null.
+                justification: |
+                  Applications must be able to clear outdated or sensitive information such as an author name.
+                tests:
+                  - PdfDocumentInfo_Setters_NullValues_RemoveEntries
+
+              - id: PdfKitCore-PdfDocumentInfo-TextEncoding
+                title: >-
+                  The PdfDocumentInfo unit shall write text that PDFDocEncoding can represent in PDFDocEncoding and
+                  other text as UTF-16 with a byte order mark.
+                justification: |
+                  PDFDocEncoding is readable by every reader, and UTF-16 represents any text (ISO 32000-2 §7.9.2.2).
+                tests:
+                  - PdfDocumentInfo_Setters_NonLatinText_WritesUnicodeString
+
+              - id: PdfKitCore-PdfDocumentInfo-DeferredAttach
+                title: >-
+                  The PdfDocumentInfo unit shall request that its dictionary be added to the document once, before its
+                  first change, made through a property or directly to the dictionary, when the dictionary is not yet
+                  an object of the document, and never when only read or changed in a way that changes nothing.
+                justification: |
+                  A document without information must gain a dictionary when information is set, and one held directly
+                  in the trailer must become an object so that saves carry the change, while reading must leave the
+                  document unchanged. Custom entries are set directly in the dictionary and must not be silently
+                  dropped.
+                tests:
+                  - PdfDocumentInfo_Setters_DetachedDictionary_AttachesOnFirstChange
+                  - PdfDocumentInfo_Setters_ExistingDetachedDictionary_AttachesWithExistingEntries
+                  - PdfDocumentInfo_Dictionary_DirectChange_AttachesOnFirstChange
+
+              - id: PdfKitCore-PdfDocumentInfo-Disposal
+                title: >-
+                  The PdfDocumentInfo unit shall refuse every property set with ObjectDisposedException, leaving the
+                  dictionary unchanged, once its document is disposed.
+                justification: |
+                  Information obtained before disposal must not keep changing a document that can no longer be saved,
+                  whether or not its dictionary already is an object of the document.
+                tests:
+                  - PdfDocumentInfo_Setters_ClosedOwner_ThrowObjectDisposedException

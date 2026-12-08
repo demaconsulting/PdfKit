@@ -3,9 +3,12 @@
 ### Verification Approach
 
 The `Document` subsystem is verified with integration tests in `Document/DocumentSubsystemTests.cs`. Each test drives
-the subsystem through its entry point, `PdfDocument.Open`, and asserts on what the document, its pages, and its
-information report. The object store, page tree, pages, information, and date units are real, and so are the
-Parsing, Filters, Security, and Objects subsystems below them; nothing is mocked.
+the subsystem through its entry points, `PdfDocument.Open` and `PdfDocument.Create`, edits and saves the document where
+the scenario requires, and asserts on what the document, its pages, and its information report. The object store, change
+tracker, page tree, pages, information, and date units are real, and so are the Parsing, Filters, Security, Writing, and
+Objects subsystems below them; nothing is mocked. Saved output is opened again through the subsystem's own reading path,
+which the reading scenarios verify against independent fixtures; the import scenario also counts the objects of the
+saved file with the `ParsedPdf` test helper, which reads it with the Parsing subsystem.
 
 The input files come from three sources: the hand-authored fixtures imported from CanvasNet (cross-reference kinds,
 damaged files, page trees, filtered content), the seven pypdf-encrypted fixtures, which were produced by a separate
@@ -28,6 +31,16 @@ afterwards; otherwise N/A - standard test environment.
 - Damaged fixtures open as repaired; an incremental update shows its newest page and every revision.
 - A cyclic page tree ends without hanging; a page whose content starts a chain of 5000 streams with indirect lengths
   is read without exhausting the stack; a disposed document refuses its content.
+- A created document saves to an empty document; every kind of fixture saved in full in every format reads back with
+  the same pages, geometry, and content.
+- Incremental saves keep the original bytes and append a section of the original's kind in its offset convention,
+  rewrite compressed objects as plain objects, and write only edited objects; the documented refusals apply.
+- Added and replaced objects, information, and versions are written by the saves, including edits of information
+  held directly in the trailer.
+- Pages inserted, moved out of their subtree, and removed keep their effective attributes after saving, with correct
+  counts and no empty nodes; page geometry and content edits are saved; pages imported in separate calls share one
+  copy of their common font, links to pages that were not imported are removed, and only the needed objects are
+  written; pages imported from an encrypted document name no crypt filter, in memory or after an incremental save.
 
 ### Test Scenarios
 
@@ -85,3 +98,78 @@ the timeout instead of overflowing the stack. This scenario is tested by
 **DocumentSubsystem_Disposal_DocumentAndPages_RefuseContentAccess** (error path): after disposal the page geometry is
 still readable, while page content and object access throw `ObjectDisposedException`. This scenario is tested by
 `DocumentSubsystem_Disposal_DocumentAndPages_RefuseContentAccess`.
+
+**DocumentSubsystem_Create_SavedAndReopened_IsEmptyDocument**: a created document saved with a classic table and with
+a cross-reference stream opens as a catalog without pages and without repair. This scenario is tested by
+`DocumentSubsystem_Create_SavedAndReopened_IsEmptyDocument`.
+
+**DocumentSubsystem_Save_FixtureFullSaves_ReopenWithSamePages**: the classic, cross-reference stream, hybrid,
+object-stream, three-page, two-content-stream, and LZW fixtures are each saved with the default options, without
+compression, with a cross-reference stream and object streams, and with an uncompressed cross-reference stream; every
+copy opens without repair with the same media boxes, crop boxes, rotations, and decoded content. This scenario is
+tested by `DocumentSubsystem_Save_FixtureFullSaves_ReopenWithSamePages`.
+
+**DocumentSubsystem_IncrementalSave_ObjectStreamOriginal_AppendsStreamSection**: the compressed page of the
+object-stream fixture is edited; the update starts with the original bytes, adds a cross-reference stream revision,
+and shows the edit without repair. This scenario is tested by
+`DocumentSubsystem_IncrementalSave_ObjectStreamOriginal_AppendsStreamSection`.
+
+**DocumentSubsystem_IncrementalSave_HybridAndJunkPrefixedOriginals_ReopenWithoutRepair** (boundary): the hybrid
+fixture's update is a classic section, and the update of the classic fixture behind junk follows its header-relative
+offsets; both open without repair with two revisions and the edit. This scenario is tested by
+`DocumentSubsystem_IncrementalSave_HybridAndJunkPrefixedOriginals_ReopenWithoutRepair`.
+
+**DocumentSubsystem_SaveRefusals_UnsupportedSaves_Refused** (error path): incremental saves of a created and a
+repaired document throw `InvalidOperationException`; incremental and plain full saves of the RC4 fixture throw
+`PdfUnsupportedFeatureException`; a requested decrypted copy has the decrypted content. This scenario is tested by
+`DocumentSubsystem_SaveRefusals_UnsupportedSaves_Refused`.
+
+**DocumentSubsystem_EditObjects_AddedAndReplacedObjects_Saved**: a page replaced with `SetObject`, referring to a
+content stream added with `AddObject`, is shown by a full and an incremental save. This scenario is tested by
+`DocumentSubsystem_EditObjects_AddedAndReplacedObjects_Saved`.
+
+**DocumentSubsystem_ChangeTracking_NestedEdit_OnlyEditedObjectWritten**: after every object is read, an entry added to
+a font dictionary nested in a page's direct resources makes the page the only object of the update. This scenario is
+tested by `DocumentSubsystem_ChangeTracking_NestedEdit_OnlyEditedObjectWritten`.
+
+**DocumentSubsystem_EditDocumentInfo_SetAndRemove_Saved**: a title with a non-Latin character and a creation date are
+added to a fixture without information and saved incrementally; an author is set and a subject set and removed on a
+created document saved in full; all read back as set. This scenario is tested by
+`DocumentSubsystem_EditDocumentInfo_SetAndRemove_Saved`.
+
+**DocumentSubsystem_EditDocumentInfo_DirectInfoDictionary_Saved** (boundary): a cross-reference stream file whose
+trailer holds the title and producer directly keeps both in an unedited full save, as an object; after setting the
+author, a full save and an incremental save (a second revision, not repaired) both read back with all three entries.
+This scenario is tested by `DocumentSubsystem_EditDocumentInfo_DirectInfoDictionary_Saved`.
+
+**DocumentSubsystem_SetVersion_CreatedAndOpened_SavedVersion**: version 1.5 is the header of a saved created
+document; version 2.0 set on a 1.7 fixture is the effective version of its incremental update, whose header stays
+1.7. This scenario is tested by `DocumentSubsystem_SetVersion_CreatedAndOpened_SavedVersion`.
+
+**DocumentSubsystem_EditPages_TwoLevelTree_KeepsEffectiveAttributes**: in a two-level tree, page 10 (300 by 400,
+rotated 90, a Courier font inherited from node 3) is moved behind page 12 in node 4, page 12 is removed, and an A5 page
+inserted first; after a full save the moved page has the same media box, rotation, and font, the root counts three
+pages, and every node has kids and a matching count. This scenario is tested by
+`DocumentSubsystem_EditPages_TwoLevelTree_KeepsEffectiveAttributes`.
+
+**DocumentSubsystem_EditPageGeometry_SetValues_SavedIncrementally**: the second page of the three-page fixture gets a
+fractional media box, a crop box, and rotation -90; the incremental update shows them (rotation 270) and leaves the
+first page unchanged. This scenario is tested by `DocumentSubsystem_EditPageGeometry_SetValues_SavedIncrementally`.
+
+**DocumentSubsystem_EditPageContent_SetAndAppend_Saved**: content appended to the two-stream fixture page and content
+set on a new page are read back from a full and an incremental save. This scenario is tested by
+`DocumentSubsystem_EditPageContent_SetAndAppend_Saved`.
+
+**DocumentSubsystem_ImportPages_SharedFont_CopiedOnce**: the two pages of a source that share a font are imported in
+separate calls; both refer to one font, the saved file holds exactly one font dictionary and seven objects (catalog,
+root, two pages, font, two content streams), and the link to the third source page is removed. This scenario is
+tested by `DocumentSubsystem_ImportPages_SharedFont_CopiedOnce`.
+
+**DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters**: the page of an AES-128 (version 4)
+encrypted file built with `PdfTestFileBuilder` and `PdfTestEncryptor`, whose content streams name
+`[/Crypt /FlateDecode]` with `[<</Name /StdCF>> null]` and `/Crypt` with `<</Name /Identity>>`, each once directly
+and once through indirect `/Filter` (and `/DecodeParms`) objects, is imported into the
+unencrypted classic fixture; the four copied content streams name no crypt filter and have no decode parameters, and
+the incremental save keeps the original bytes, contains neither `/Crypt`, `/StdCF`, nor `/Encrypt`, reopens
+unencrypted with two revisions, and the imported page's content decodes to the source's content. This scenario is
+tested by `DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters`.

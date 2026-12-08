@@ -3,7 +3,7 @@ package PdfKitCore_FlateFilter {
     private import PdfKitCore_PdfException::*;
 
     part def FlateFilter {
-        doc /* Tolerant decoder for FlateDecode (zlib/deflate) data that returns the data decoded before truncation or corruption, ignores the checksum, and bounds the output size. */
+        doc /* Tolerant decoder for FlateDecode (zlib/deflate) data that returns the data decoded before truncation or corruption, ignores the checksum, and bounds the output size; also compresses data into zlib streams for writing. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Filters/FlateFilter.cs");

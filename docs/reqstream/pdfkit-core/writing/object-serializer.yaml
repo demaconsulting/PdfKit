@@ -1,0 +1,154 @@
+---
+# ObjectSerializer Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ObjectSerializer unit of the Writing subsystem: writing every PDF object
+#   type in PDF syntax to a positioned output that can hash what it writes
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Writing Subsystem Requirements
+        sections:
+          - title: ObjectSerializer Unit Requirements
+            requirements:
+              - id: PdfKitCore-ObjectSerializer-Scalars
+                title: >-
+                  The ObjectSerializer unit shall write null, booleans, and integers as the PDF keywords and
+                  invariant decimal integers.
+                justification: |
+                  These values must read back exactly, whatever the culture of the computer that writes them.
+                tests:
+                  - ObjectSerializer_WriteValue_Scalars_WritesPdfSyntax
+
+              - id: PdfKitCore-ObjectSerializer-Reals
+                title: >-
+                  The ObjectSerializer unit shall write real numbers as plain decimals that always contain a
+                  decimal point, rounded to ten decimal places, without an exponent or a negative zero.
+                justification: |
+                  PDF has no exponent syntax, and a number without a decimal point reads back as an integer; ten
+                  places are far finer than any PDF coordinate needs and keep the text short.
+                tests:
+                  - ObjectSerializer_FormatReal_Values_WritesPlainDecimal
+                  - ObjectSerializer_FormatReal_NotFinite_ThrowsArgumentOutOfRangeException
+
+              - id: PdfKitCore-ObjectSerializer-Names
+                title: >-
+                  The ObjectSerializer unit shall write names with a leading slash, writing every byte that is not
+                  a regular printable character, and the number sign, as a two-digit hexadecimal escape.
+                justification: |
+                  Spaces, delimiters, and non-ASCII bytes would otherwise end or change the name when it is read
+                  back (ISO 32000-2 §7.3.5).
+                tests:
+                  - ObjectSerializer_WriteValue_Names_EscapesAndRoundTrips
+
+              - id: PdfKitCore-ObjectSerializer-LiteralStrings
+                title: >-
+                  The ObjectSerializer unit shall write literal strings with the backslash and parentheses escaped,
+                  carriage returns and line feeds written as escapes, and every other byte unchanged.
+                justification: |
+                  Unescaped delimiters would end the string early, and readers normalize raw line breaks inside
+                  literal strings; all other bytes, including binary ones, must survive unchanged.
+                tests:
+                  - ObjectSerializer_WriteValue_LiteralString_EscapesAndRoundTrips
+
+              - id: PdfKitCore-ObjectSerializer-HexStrings
+                title: >-
+                  The ObjectSerializer unit shall write hexadecimal strings as uppercase digit pairs between angle
+                  brackets.
+                justification: |
+                  Keeping the hexadecimal form of strings such as file identifiers and signature values preserves
+                  the source syntax and keeps binary data readable.
+                tests:
+                  - ObjectSerializer_WriteValue_HexString_WritesUppercasePairs
+
+              - id: PdfKitCore-ObjectSerializer-Containers
+                title: >-
+                  The ObjectSerializer unit shall write arrays and dictionaries with single spaces between items
+                  and dictionary entries in their insertion order.
+                justification: |
+                  Deterministic, compact container syntax that keeps the entry order makes saved files reproducible
+                  and comparable with their source.
+                tests:
+                  - ObjectSerializer_WriteValue_Containers_WritesInOrderWithSingleSpaces
+                  - ObjectSerializer_WriteValue_DeepAndSharedValues_WritesThem
+                  - ObjectSerializer_ToBytes_Value_MatchesWrittenBytes
+
+              - id: PdfKitCore-ObjectSerializer-References
+                title: >-
+                  The ObjectSerializer unit shall write references unchanged, or renumbered through a given map in
+                  which a reference to an object that is not written becomes null.
+                justification: |
+                  A full save renumbers objects densely and drops unreachable ones, so every reference must follow
+                  the new numbering and none may point at an object that is not in the file.
+                tests:
+                  - ObjectSerializer_WriteValue_References_WritesThroughRemap
+
+              - id: PdfKitCore-ObjectSerializer-Streams
+                title: >-
+                  The ObjectSerializer unit shall write a stream with a direct length entry equal to the number of
+                  data bytes written, without changing the stream's dictionary in memory.
+                justification: |
+                  A wrong or indirect length makes readers look for the stream data in the wrong place; the in-memory
+                  document must not change because it was saved.
+                tests:
+                  - ObjectSerializer_WriteIndirectObject_Stream_WritesActualLength
+                  - ObjectSerializer_WriteIndirectObject_StreamWithoutLength_AppendsLength
+
+              - id: PdfKitCore-ObjectSerializer-StreamCompression
+                title: >-
+                  The ObjectSerializer unit shall, when requested, Flate-compress on output the streams that have no
+                  filter and no decode parameters and are not XMP metadata streams, and leave all other streams as
+                  they are.
+                justification: |
+                  Compressing unfiltered streams makes files smaller without risk; re-encoding filtered streams could
+                  lose data, and XMP metadata is kept uncompressed so that it stays discoverable.
+                tests:
+                  - ObjectSerializer_WriteIndirectObject_CompressStreams_CompressesOnlyEligibleStreams
+
+              - id: PdfKitCore-ObjectSerializer-RemoveCryptFilters
+                title: >-
+                  The ObjectSerializer unit shall write every stream without its /Crypt filters and the decode
+                  parameters that belong to them, including a /Filter or /DecodeParms given as an indirect reference
+                  followed through the save's resolver, keeping the remaining filters and parameters aligned, without
+                  changing the stream's dictionary in memory.
+                justification: |
+                  PdfKit never writes encryption and holds stream data in the clear, so no written file has an
+                  encryption dictionary that could define a crypt filter, and crypt filters must not be written; the
+                  decode parameters are matched to filters by position (ISO 32000-2 §7.4.10). A file may give them
+                  as indirect objects, so a crypt filter named through a reference must not be written either.
+                tests:
+                  - ObjectSerializer_WriteIndirectObject_CryptFilteredStream_WritesWithoutCryptFilters
+                  - ObjectSerializer_WriteIndirectObject_IndirectCryptFilterEntries_WritesWithoutCryptFilters
+
+              - id: PdfKitCore-ObjectSerializer-Unwritable
+                title: >-
+                  The ObjectSerializer unit shall refuse to write a container that contains itself, nesting deeper
+                  than the parser accepts, a stream that is not an indirect object, and a name containing a NUL byte.
+                justification: |
+                  Such objects have no readable PDF form; refusing them is better than writing a file that cannot be
+                  read back.
+                tests:
+                  - ObjectSerializer_WriteValue_UnwritableObjects_ThrowsInvalidOperationException
+                  - ObjectSerializer_WriteValue_DeepAndSharedValues_WritesThem
+
+              - id: PdfKitCore-ObjectSerializer-Positions
+                title: >-
+                  The ObjectSerializer unit shall report the offset of every byte it writes and, for selected
+                  values, the offset and length of every place they were written, delimiters included.
+                justification: |
+                  Cross-reference entries need the offset of every object, and signing needs the exact location of
+                  its placeholders.
+                tests:
+                  - ObjectSerializer_WriteIndirectObject_TrackedObjects_RecordsPositions
+                  - ObjectSerializer_PdfOutput_Writes_TracksPositionAndBytes
+                  - ObjectSerializer_PdfOutput_ReadOnlyStream_ThrowsArgumentException
+
+              - id: PdfKitCore-ObjectSerializer-Digest
+                title: >-
+                  The ObjectSerializer unit shall compute the SHA-256 digest of the bytes written since a chosen
+                  point.
+                justification: |
+                  The file identifier is derived from a digest of the written content.
+                tests:
+                  - ObjectSerializer_PdfOutput_Hash_CoversBytesSinceStart

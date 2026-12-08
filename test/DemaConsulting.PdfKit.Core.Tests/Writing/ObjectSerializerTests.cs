@@ -1,0 +1,582 @@
+using System.Security.Cryptography;
+using System.Text;
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
+using DemaConsulting.PdfKit.Parsing;
+using DemaConsulting.PdfKit.Writing;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Writing;
+
+/// <summary>
+///     Unit tests for the ObjectSerializer unit (the object serializer and its byte output).
+/// </summary>
+/// <remarks>
+///     Expected bytes are asserted exactly; where the bytes must also be readable, they are parsed back with the
+///     Parsing subsystem's <see cref="Lexer"/> and <see cref="ObjectParser"/>, an independent read-back oracle.
+/// </remarks>
+public class ObjectSerializerTests
+{
+    /// <summary>
+    ///     Proves that null, booleans, and integers are written in PDF syntax.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteValue_Scalars_WritesPdfSyntax()
+    {
+        // Arrange: one value of each scalar kind
+        PdfObject[] values = [PdfNull.Instance, PdfBoolean.True, PdfBoolean.False, new PdfInteger(42),
+            new PdfInteger(-7), new PdfInteger(long.MaxValue)];
+
+        // Act: serialize each
+        var texts = values.Select(value => Serialize(value)).ToList();
+
+        // Assert: the keywords and invariant decimal integers
+        Assert.Equal(["null", "true", "false", "42", "-7", "9223372036854775807"], texts);
+    }
+
+    /// <summary>
+    ///     Proves that reals are written as plain decimals that always contain a decimal point.
+    /// </summary>
+    /// <param name="value">The real value.</param>
+    /// <param name="expected">The expected text.</param>
+    [Theory]
+    [InlineData(1e-7, "0.0000001")]
+    [InlineData(1e20, "100000000000000000000.0")]
+    [InlineData(1e-11, "0.0")]
+    [InlineData(-0.0, "0.0")]
+    [InlineData(0.1, "0.1")]
+    [InlineData(-2.5, "-2.5")]
+    [InlineData(612.0, "612.0")]
+    [InlineData(-1.5e-6, "-0.0000015")]
+    [InlineData(123456789.12345679, "123456789.12345679")]
+    [InlineData(2.5e15, "2500000000000000.0")]
+    public void ObjectSerializer_FormatReal_Values_WritesPlainDecimal(double value, string expected)
+    {
+        // Arrange / Act: format the value
+        var text = ObjectSerializer.FormatReal(value);
+
+        // Assert: plain decimal text that reads back as a real of the rounded value
+        Assert.Equal(expected, text);
+        var parsed = Assert.IsType<PdfReal>(Parse(Encoding.ASCII.GetBytes(text)));
+        Assert.Equal(double.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), parsed.Value);
+    }
+
+    /// <summary>
+    ///     Proves that a non-finite real cannot be formatted.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_FormatReal_NotFinite_ThrowsArgumentOutOfRangeException()
+    {
+        // Arrange / Act / Assert: infinities and NaN have no PDF form
+        Assert.Throws<ArgumentOutOfRangeException>(() => ObjectSerializer.FormatReal(double.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ObjectSerializer.FormatReal(double.NaN));
+    }
+
+    /// <summary>
+    ///     Proves that name bytes outside the regular printable range are escaped and read back unchanged.
+    /// </summary>
+    /// <param name="value">The name text.</param>
+    /// <param name="expected">The expected syntax.</param>
+    [Theory]
+    [InlineData("Type", "/Type")]
+    [InlineData("A B", "/A#20B")]
+    [InlineData("a#b", "/a#23b")]
+    [InlineData("x/y", "/x#2Fy")]
+    [InlineData("(p)[q]{r}<s>%", "/#28p#29#5Bq#5D#7Br#7D#3Cs#3E#25")]
+    [InlineData("Ün", "/#C3#9Cn")]
+    [InlineData("", "/")]
+    public void ObjectSerializer_WriteValue_Names_EscapesAndRoundTrips(string value, string expected)
+    {
+        // Arrange: the name
+        var name = new PdfName(value);
+
+        // Act: serialize it
+        var text = Serialize(name);
+
+        // Assert: the escaped syntax reads back as the same name
+        Assert.Equal(expected, text);
+        Assert.Equal(name, Parse(Encoding.ASCII.GetBytes(text + " ")));
+    }
+
+    /// <summary>
+    ///     Proves that a literal string escapes delimiters and line breaks and keeps binary bytes.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteValue_LiteralString_EscapesAndRoundTrips()
+    {
+        // Arrange: text with parentheses, a backslash, CR, LF, NUL, and high bytes
+        byte[] bytes = [.. "a(b)c\\d\r\n"u8, 0x00, 0x80, 0xFF];
+        var value = new PdfString(bytes);
+
+        // Act: serialize it
+        var written = SerializeBytes(value);
+
+        // Assert: exact escapes, raw binary bytes, and an identical literal string when read back
+        Assert.Equal([.. "(a\\(b\\)c\\\\d\\r\\n"u8, 0x00, 0x80, 0xFF, (byte)')'], written);
+        var parsed = Assert.IsType<PdfString>(Parse(written));
+        Assert.Equal(bytes, parsed.Bytes.ToArray());
+        Assert.Equal(PdfStringFormat.Literal, parsed.Format);
+    }
+
+    /// <summary>
+    ///     Proves that a hexadecimal string is written as uppercase digit pairs and reads back unchanged.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteValue_HexString_WritesUppercasePairs()
+    {
+        // Arrange: binary bytes in hexadecimal form
+        var value = new PdfString(new byte[] { 0x00, 0xFF, 0x80, 0x0A }, PdfStringFormat.Hexadecimal);
+
+        // Act: serialize it
+        var text = Serialize(value);
+
+        // Assert: uppercase pairs that read back as the same hexadecimal string
+        Assert.Equal("<00FF800A>", text);
+        var parsed = Assert.IsType<PdfString>(Parse(Encoding.ASCII.GetBytes(text)));
+        Assert.Equal(value.Bytes.ToArray(), parsed.Bytes.ToArray());
+        Assert.Equal(PdfStringFormat.Hexadecimal, parsed.Format);
+    }
+
+    /// <summary>
+    ///     Proves that arrays and dictionaries are written with single spaces and dictionary entries in order.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteValue_Containers_WritesInOrderWithSingleSpaces()
+    {
+        // Arrange: nested containers, including empty ones
+        var value = new PdfDictionary
+        {
+            { PdfName.Type, PdfName.Page },
+            { "Array", new PdfArray { new PdfInteger(1), new PdfName("N"), new PdfString("s"u8.ToArray()), new PdfArray() } },
+            { "Empty", new PdfDictionary() },
+            { "Nested", new PdfDictionary { { "K", PdfNull.Instance } } },
+        };
+
+        // Act: serialize it
+        var text = Serialize(value);
+
+        // Assert: exact syntax that reads back with the same order
+        Assert.Equal("<</Type /Page /Array [1 /N (s) []] /Empty <<>> /Nested <</K null>>>>", text);
+        var parsed = Assert.IsType<PdfDictionary>(Parse(Encoding.ASCII.GetBytes(text)));
+        Assert.Equal(value.Keys, parsed.Keys);
+    }
+
+    /// <summary>
+    ///     Proves that references are written unchanged without a remap, renumbered with one, and written as
+    ///     null when the remap has no entry.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteValue_References_WritesThroughRemap()
+    {
+        // Arrange: a reference and a remap that renumbers object 12 only
+        var reference = new PdfReference(12, 0);
+        var other = new PdfReference(13, 0);
+        var remap = new Dictionary<PdfObjectId, PdfObjectId> { [new PdfObjectId(12, 0)] = new PdfObjectId(3, 0) };
+        var settings = new SerializerSettings(false, remap, [], null);
+
+        // Act: serialize with and without the remap
+        var plain = Serialize(reference);
+        var renumbered = Serialize(reference, settings);
+        var dropped = Serialize(other, settings);
+
+        // Assert: the identity, the new identity, and null for an unwritten target
+        Assert.Equal("12 0 R", plain);
+        Assert.Equal("3 0 R", renumbered);
+        Assert.Equal("null", dropped);
+    }
+
+    /// <summary>
+    ///     Proves that a stream is written with a direct /Length equal to its data, in place of a wrong one,
+    ///     without changing the in-memory dictionary.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteIndirectObject_Stream_WritesActualLength()
+    {
+        // Arrange: a stream whose dictionary declares a wrong, indirect-looking length
+        var dictionary = new PdfDictionary { { PdfName.Length, new PdfInteger(999) }, { PdfName.Type, new PdfName("XObject") } };
+        var stream = new PdfStream(dictionary, "abc"u8.ToArray());
+
+        // Act: write it as object 1
+        var written = Write(serializer => serializer.WriteIndirectObject(new PdfObjectId(1, 0), stream));
+
+        // Assert: the exact framing, the dictionary unchanged, and the data read back by the parser
+        Assert.Equal("1 0 obj\n<</Length 3 /Type /XObject>>\nstream\nabc\nendstream\nendobj\n", Encoding.ASCII.GetString(written));
+        Assert.Equal(999L, ((PdfInteger)dictionary[PdfName.Length]).Value);
+        var parsed = Assert.IsType<PdfStream>(new ObjectParser(new Lexer(written)).ParseIndirectObject().Value);
+        Assert.Equal("abc"u8.ToArray(), parsed.EncodedData.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that a stream without /Length gets one appended.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteIndirectObject_StreamWithoutLength_AppendsLength()
+    {
+        // Arrange: a stream with an empty dictionary
+        var stream = new PdfStream([], "12345"u8.ToArray());
+
+        // Act: write it as object 4
+        var text = Encoding.ASCII.GetString(Write(serializer => serializer.WriteIndirectObject(new PdfObjectId(4, 0), stream)));
+
+        // Assert: the length is appended and the dictionary stays empty
+        Assert.StartsWith("4 0 obj\n<</Length 5>>\nstream\n12345\nendstream", text);
+        Assert.Empty(stream.Dictionary);
+    }
+
+    /// <summary>
+    ///     Proves that compression on output applies only to unfiltered, non-metadata streams without decode
+    ///     parameters, and that compressed streams decode to the original data.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteIndirectObject_CompressStreams_CompressesOnlyEligibleStreams()
+    {
+        // Arrange: an unfiltered stream, an already filtered one, a metadata stream, and one with parameters
+        var content = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("0 0 m 10 10 l S\n", 50)));
+        var plain = new PdfStream([], content);
+        var filtered = PdfStream.Create(content, [PdfName.ASCIIHexDecode]);
+        var metadata = new PdfStream(new PdfDictionary { { PdfName.Type, PdfName.Metadata } }, content);
+        var parms = new PdfStream(new PdfDictionary { { PdfName.DecodeParms, new PdfDictionary() } }, content);
+        var settings = new SerializerSettings(true, null, [], null);
+
+        // Act: write each and parse it back
+        var results = new[] { plain, filtered, metadata, parms }
+            .Select(stream => ReadStream(Write(s => s.WriteIndirectObject(new PdfObjectId(1, 0), stream), settings)))
+            .ToList();
+
+        // Assert: only the plain stream gained a filter; every stream still decodes to the content
+        Assert.Equal(PdfName.FlateDecode, results[0].Dictionary.Get(PdfName.Filter));
+        Assert.True(results[0].EncodedData.Length < content.Length);
+        Assert.Equal(filtered.EncodedData.ToArray(), results[1].EncodedData.ToArray());
+        Assert.Equal(content, results[2].EncodedData.ToArray());
+        Assert.Equal(content, results[3].EncodedData.ToArray());
+        Assert.All(results.Take(3), stream => Assert.Equal(content, stream.GetDecodedData()));
+        Assert.False(plain.Dictionary.ContainsKey(PdfName.Filter));
+    }
+
+    /// <summary>
+    ///     Proves that streams are always written without their crypt filters and the decode parameters at the
+    ///     same positions, leaving the other filters, their parameters, and the dictionaries in memory alone.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteIndirectObject_CryptFilteredStream_WritesWithoutCryptFilters()
+    {
+        // Arrange: a crypt filter alone with its parameters, one before Flate with aligned parameters, and a
+        // stream with no crypt filter; the default settings ask for nothing special
+        var crypt = new PdfName("Crypt");
+        var cryptParameters = new PdfDictionary { { PdfName.Type, new PdfName("CryptFilterDecodeParms") }, { "Name", new PdfName("StdCF") } };
+        var flateParameters = new PdfDictionary { { "Predictor", new PdfInteger(12) }, { "Columns", new PdfInteger(4) } };
+        var alone = new PdfStream(new PdfDictionary { { PdfName.Filter, crypt }, { PdfName.DecodeParms, cryptParameters } }, "data"u8.ToArray());
+        var aligned = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, new PdfArray { crypt, PdfName.FlateDecode } }, { PdfName.DecodeParms, new PdfArray { cryptParameters, flateParameters } } },
+            "data"u8.ToArray());
+        var untouched = new PdfStream(new PdfDictionary { { PdfName.Filter, PdfName.FlateDecode }, { PdfName.DecodeParms, flateParameters } }, "data"u8.ToArray());
+
+        // Act: write each with the plain settings and parse it back
+        var results = new[] { alone, aligned, untouched }
+            .Select(stream => ReadStream(Write(s => s.WriteIndirectObject(new PdfObjectId(1, 0), stream), SerializerSettings.Plain)))
+            .ToList();
+
+        // Assert: a lone crypt filter goes with its parameters, and the data is written unchanged
+        Assert.False(results[0].Dictionary.ContainsKey(PdfName.Filter));
+        Assert.False(results[0].Dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.Equal("data"u8.ToArray(), results[0].EncodedData.ToArray());
+
+        // Assert: in an array, the parameters stay aligned with the remaining filters
+        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(results[1].Dictionary[PdfName.Filter]));
+        var remaining = Assert.Single(Assert.IsType<PdfArray>(results[1].Dictionary[PdfName.DecodeParms]));
+        Assert.Equal(12L, Assert.IsType<PdfDictionary>(remaining).Get<PdfInteger>("Predictor")!.Value);
+
+        // Assert: other filters are untouched
+        Assert.Equal(PdfName.FlateDecode, results[2].Dictionary[PdfName.Filter]);
+        Assert.IsType<PdfDictionary>(results[2].Dictionary[PdfName.DecodeParms]);
+
+        // Assert: the dictionaries in memory are unchanged
+        Assert.Equal([crypt, PdfName.FlateDecode], Assert.IsType<PdfArray>(aligned.Dictionary[PdfName.Filter]));
+        Assert.Equal(2, ((PdfArray)aligned.Dictionary[PdfName.DecodeParms]).Count);
+        Assert.Equal(crypt, alone.Dictionary[PdfName.Filter]);
+        Assert.Same(cryptParameters, alone.Dictionary[PdfName.DecodeParms]);
+    }
+
+    /// <summary>
+    ///     Proves that a stream whose <c>/Filter</c> or <c>/DecodeParms</c> is an indirect reference naming a crypt
+    ///     filter is written without it, with the remaining entries inlined and aligned, while indirect entries
+    ///     without a crypt filter are written as the same references and the dictionaries in memory are unchanged.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteIndirectObject_IndirectCryptFilterEntries_WritesWithoutCryptFilters()
+    {
+        // Arrange: a resolver holding a lone crypt filter, a crypt-then-Flate array with aligned parameters, and
+        // a Flate filter with parameters, each as an indirect object
+        var resolver = new TestObjectResolver();
+        var cryptParameters = new PdfDictionary { { PdfName.Type, new PdfName("CryptFilterDecodeParms") }, { "Name", new PdfName("StdCF") } };
+        var flateParameters = new PdfDictionary { { "Predictor", new PdfInteger(12) }, { "Columns", new PdfInteger(4) } };
+        var cryptReference = resolver.Add(8, new PdfName("Crypt"));
+        var cryptParametersReference = resolver.Add(9, cryptParameters);
+        var arrayReference = resolver.Add(10, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode });
+        var parametersReference = resolver.Add(11, new PdfArray { cryptParameters, flateParameters });
+        var flateReference = resolver.Add(12, PdfName.FlateDecode);
+        var flateParametersReference = resolver.Add(13, flateParameters);
+        var alone = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, cryptReference }, { PdfName.DecodeParms, cryptParametersReference } },
+            "data"u8.ToArray());
+        var aligned = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, arrayReference }, { PdfName.DecodeParms, parametersReference } },
+            "data"u8.ToArray());
+        var untouched = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, flateReference }, { PdfName.DecodeParms, flateParametersReference } },
+            "data"u8.ToArray());
+        var settings = SerializerSettings.Plain with { Resolver = resolver };
+
+        // Act: write each with the resolver and parse it back
+        var written = new[] { alone, aligned, untouched }
+            .Select(stream => Write(s => s.WriteIndirectObject(new PdfObjectId(1, 0), stream), settings))
+            .ToList();
+        var results = written.Select(ReadStream).ToList();
+
+        // Assert: the lone indirect crypt filter goes with its parameters, and no crypt filter is named
+        Assert.False(results[0].Dictionary.ContainsKey(PdfName.Filter));
+        Assert.False(results[0].Dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.All(written.Take(2), bytes => Assert.DoesNotContain("Crypt", Encoding.ASCII.GetString(bytes), StringComparison.Ordinal));
+        Assert.All(written.Take(2), bytes => Assert.DoesNotContain("StdCF", Encoding.ASCII.GetString(bytes), StringComparison.Ordinal));
+
+        // Assert: the indirect array and parameters are inlined, still aligned
+        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(results[1].Dictionary[PdfName.Filter]));
+        var remaining = Assert.Single(Assert.IsType<PdfArray>(results[1].Dictionary[PdfName.DecodeParms]));
+        Assert.Equal(12L, Assert.IsType<PdfDictionary>(remaining).Get<PdfInteger>("Predictor")!.Value);
+
+        // Assert: indirect entries without a crypt filter are written as the same references
+        Assert.Equal(flateReference.Id, Assert.IsType<PdfReference>(results[2].Dictionary[PdfName.Filter]).Id);
+        Assert.Equal(flateParametersReference.Id, Assert.IsType<PdfReference>(results[2].Dictionary[PdfName.DecodeParms]).Id);
+
+        // Assert: the dictionaries in memory are unchanged
+        Assert.Same(cryptReference, alone.Dictionary[PdfName.Filter]);
+        Assert.Same(cryptParametersReference, alone.Dictionary[PdfName.DecodeParms]);
+        Assert.Same(arrayReference, aligned.Dictionary[PdfName.Filter]);
+        Assert.Same(parametersReference, aligned.Dictionary[PdfName.DecodeParms]);
+    }
+
+    /// <summary>
+    ///     Proves that objects that cannot be read back are refused: a container that contains itself, nesting
+    ///     beyond the parser limit, a direct stream, and a name with a NUL byte.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteValue_UnwritableObjects_ThrowsInvalidOperationException()
+    {
+        // Arrange: a self-containing array, 65 nested arrays, a direct stream, and a NUL name
+        var cyclic = new PdfArray();
+        cyclic.Add(cyclic);
+        var deep = Nest(ObjectParser.MaxNestingDepth + 1);
+        var direct = new PdfDictionary { { PdfName.Contents, new PdfStream([], ReadOnlyMemory<byte>.Empty) } };
+        var nul = PdfName.FromBytes("A\0"u8);
+
+        // Act / Assert: each is refused
+        Assert.Throws<InvalidOperationException>(() => Serialize(cyclic));
+        Assert.Throws<InvalidOperationException>(() => Serialize(deep));
+        Assert.Throws<InvalidOperationException>(() => Serialize(direct));
+        Assert.Throws<InvalidOperationException>(() => Serialize(nul));
+    }
+
+    /// <summary>
+    ///     Proves that nesting exactly at the parser limit, and a value shared twice without a cycle, are written.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteValue_DeepAndSharedValues_WritesThem()
+    {
+        // Arrange: 64 nested arrays, and a dictionary that holds the same array twice
+        var deep = Nest(ObjectParser.MaxNestingDepth);
+        var shared = new PdfArray { new PdfInteger(1) };
+        var twice = new PdfArray { shared, shared };
+
+        // Act: serialize both
+        var deepText = Serialize(deep);
+        var twiceText = Serialize(twice);
+
+        // Assert: both are written and read back by the parser
+        Assert.Equal(new string('[', 64) + new string(']', 64), deepText);
+        Assert.Equal("[[1] [1]]", twiceText);
+        Assert.IsType<PdfArray>(Parse(Encoding.ASCII.GetBytes(deepText)));
+    }
+
+    /// <summary>
+    ///     Proves that the positions of tracked objects are recorded, delimiters included, for every place they
+    ///     are written.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_WriteIndirectObject_TrackedObjects_RecordsPositions()
+    {
+        // Arrange: a signature-like dictionary with placeholder contents and byte range, the range used twice
+        var contents = new PdfString(new byte[8], PdfStringFormat.Hexadecimal);
+        var range = new PdfArray { new PdfInteger(0), new PdfInteger(0) };
+        var signature = new PdfDictionary { { "Contents", contents }, { "ByteRange", range }, { "Copy", range } };
+        var settings = new SerializerSettings(false, null, [contents, range], null);
+        ObjectSerializer? serializer = null;
+
+        // Act: write the dictionary as object 7 after some leading bytes
+        var written = Write(
+            s =>
+            {
+                serializer = s;
+                s.Output.WriteAscii("%PDF-1.7\n");
+                s.WriteIndirectObject(new PdfObjectId(7, 0), signature);
+            },
+            settings);
+
+        // Assert: each recorded range holds exactly the serialized value
+        var text = Encoding.ASCII.GetString(written);
+        var contentsRange = Assert.Single(serializer!.Positions[contents]);
+        Assert.Equal("<0000000000000000>", text.Substring((int)contentsRange.Offset, (int)contentsRange.Length));
+        Assert.Equal(2, serializer.Positions[range].Count);
+        Assert.All(serializer.Positions[range], item => Assert.Equal("[0 0]", text.Substring((int)item.Offset, (int)item.Length)));
+        Assert.False(serializer.Positions.ContainsKey(signature));
+    }
+
+    /// <summary>
+    ///     Proves that serializing to a byte array gives the same bytes as writing the value to an output.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_ToBytes_Value_MatchesWrittenBytes()
+    {
+        // Arrange: a dictionary with a reference that is renumbered
+        var value = new PdfDictionary { { PdfName.Parent, new PdfReference(9, 0) } };
+        var settings = new SerializerSettings(false, new Dictionary<PdfObjectId, PdfObjectId> { [new(9, 0)] = new(2, 0) }, [value], null);
+
+        // Act: serialize both ways
+        var bytes = ObjectSerializer.ToBytes(value, settings);
+
+        // Assert: identical, renumbered syntax
+        Assert.Equal("<</Parent 2 0 R>>", Encoding.ASCII.GetString(bytes));
+        Assert.Equal(SerializeBytes(value, settings), bytes);
+    }
+
+    /// <summary>
+    ///     Proves that the output counts every byte written, including large blocks, and passes them to the stream
+    ///     in order.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_PdfOutput_Writes_TracksPositionAndBytes()
+    {
+        // Arrange: a small write, a block larger than the internal buffer, and ASCII text
+        using var memory = new MemoryStream();
+        var block = Enumerable.Range(0, 40000).Select(i => (byte)i).ToArray();
+
+        // Act: write through the output
+        long afterFirst;
+        using (var output = new PdfOutput(memory))
+        {
+            output.WriteByte(0x25);
+            afterFirst = output.Position;
+            output.Write(block);
+            output.WriteAscii("EOF");
+            output.Flush();
+            Assert.Equal(1 + block.Length + 3, output.Position);
+        }
+
+        // Assert: positions and the bytes in order
+        Assert.Equal(1, afterFirst);
+        Assert.Equal([0x25, .. block, .. "EOF"u8], memory.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that the output hashes exactly the bytes written after the hash is started.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_PdfOutput_Hash_CoversBytesSinceStart()
+    {
+        // Arrange: an output with bytes before and after the hash starts
+        using var memory = new MemoryStream();
+        using var output = new PdfOutput(memory);
+        output.WriteAscii("before");
+
+        // Act: hash the following bytes
+        output.StartHash();
+        output.WriteAscii("hashed content");
+        var hash = output.GetHash();
+
+        // Assert: SHA-256 of exactly the hashed bytes; no hash in progress afterwards
+        Assert.Equal(SHA256.HashData("hashed content"u8), hash);
+        Assert.Throws<InvalidOperationException>(() => output.GetHash());
+    }
+
+    /// <summary>
+    ///     Proves that an output cannot be created over a stream that cannot be written.
+    /// </summary>
+    [Fact]
+    public void ObjectSerializer_PdfOutput_ReadOnlyStream_ThrowsArgumentException()
+    {
+        // Arrange: a read-only stream
+        using var readOnly = new MemoryStream([1, 2, 3], writable: false);
+
+        // Act / Assert: the stream is refused
+        Assert.Throws<ArgumentException>(() => new PdfOutput(readOnly));
+        Assert.Throws<ArgumentNullException>(() => new PdfOutput(null!));
+    }
+
+    /// <summary>
+    ///     Builds arrays nested to a depth.
+    /// </summary>
+    /// <param name="depth">The number of nested arrays.</param>
+    /// <returns>The outermost array.</returns>
+    private static PdfArray Nest(int depth)
+    {
+        var outer = new PdfArray();
+        var current = outer;
+        for (var i = 1; i < depth; i++)
+        {
+            var inner = new PdfArray();
+            current.Add(inner);
+            current = inner;
+        }
+
+        return outer;
+    }
+
+    /// <summary>
+    ///     Serializes a value and returns its text (Latin-1, byte for byte).
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <param name="settings">The settings; plain when null.</param>
+    /// <returns>The text.</returns>
+    private static string Serialize(PdfObject value, SerializerSettings? settings = null) =>
+        Encoding.Latin1.GetString(SerializeBytes(value, settings));
+
+    /// <summary>
+    ///     Serializes a value with <see cref="ObjectSerializer.WriteValue"/>.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <param name="settings">The settings; plain when null.</param>
+    /// <returns>The bytes.</returns>
+    private static byte[] SerializeBytes(PdfObject value, SerializerSettings? settings = null) =>
+        Write(serializer => serializer.WriteValue(value), settings);
+
+    /// <summary>
+    ///     Runs an action against a new serializer over memory and returns the bytes written.
+    /// </summary>
+    /// <param name="action">The writing action.</param>
+    /// <param name="settings">The settings; plain when null.</param>
+    /// <returns>The bytes.</returns>
+    private static byte[] Write(Action<ObjectSerializer> action, SerializerSettings? settings = null)
+    {
+        using var memory = new MemoryStream();
+        using (var output = new PdfOutput(memory))
+        {
+            action(new ObjectSerializer(output, settings ?? SerializerSettings.Plain));
+            output.Flush();
+        }
+
+        return memory.ToArray();
+    }
+
+    /// <summary>
+    ///     Parses one direct object with the Parsing subsystem.
+    /// </summary>
+    /// <param name="bytes">The bytes.</param>
+    /// <returns>The object.</returns>
+    private static PdfObject Parse(byte[] bytes) => new ObjectParser(new Lexer(bytes)).ParseObject();
+
+    /// <summary>
+    ///     Parses an indirect stream object with the Parsing subsystem.
+    /// </summary>
+    /// <param name="bytes">The bytes of the indirect object.</param>
+    /// <returns>The stream.</returns>
+    private static PdfStream ReadStream(byte[] bytes) =>
+        Assert.IsType<PdfStream>(new ObjectParser(new Lexer(bytes)).ParseIndirectObject().Value);
+}

@@ -167,4 +167,50 @@ public class AsciiHexFilterTests
         // Act / Assert: a negative limit is refused before decoding
         Assert.Throws<ArgumentOutOfRangeException>(() => AsciiHexFilter.Decode(encoded, -1));
     }
+
+    /// <summary>
+    ///     Proves that bytes encode to uppercase digit pairs followed by the end-of-data marker.
+    /// </summary>
+    [Fact]
+    public void AsciiHexFilter_Encode_KnownVectors_ReturnsUppercaseDigitsAndMarker()
+    {
+        // Arrange: a text vector, a vector with high nibbles, and empty data
+        var hello = "Hello"u8.ToArray();
+        byte[] high = [0x00, 0x9C, 0xFF];
+
+        // Act: encode each
+        var helloText = Encoding.ASCII.GetString(AsciiHexFilter.Encode(hello));
+        var highText = Encoding.ASCII.GetString(AsciiHexFilter.Encode(high));
+        var emptyText = Encoding.ASCII.GetString(AsciiHexFilter.Encode([]));
+
+        // Assert: uppercase digits and the marker, nothing else
+        Assert.Equal("48656C6C6F>", helloText);
+        Assert.Equal("009CFF>", highText);
+        Assert.Equal(">", emptyText);
+    }
+
+    /// <summary>
+    ///     Proves that long data is broken into lines of 64 digits that decode back to the original.
+    /// </summary>
+    /// <param name="length">The data length in bytes.</param>
+    [Theory]
+    [InlineData(32)]
+    [InlineData(33)]
+    [InlineData(100)]
+    public void AsciiHexFilter_Encode_LongData_BreaksLinesAndRoundTrips(int length)
+    {
+        // Arrange: data of the given length
+        var data = Enumerable.Range(0, length).Select(i => (byte)(i * 7)).ToArray();
+
+        // Act: encode, split into lines, and decode
+        var encoded = AsciiHexFilter.Encode(data);
+        var lines = Encoding.ASCII.GetString(encoded).Split('\n');
+        var decoded = AsciiHexFilter.Decode(encoded, Limit);
+
+        // Assert: full lines of 64 digits, the marker on the last line, and an exact round trip
+        Assert.All(lines[..^1], line => Assert.Equal(64, line.Length));
+        Assert.EndsWith(">", lines[^1]);
+        Assert.Equal(((length * 2) + 63) / 64, lines.Length);
+        Assert.Equal(data, decoded);
+    }
 }

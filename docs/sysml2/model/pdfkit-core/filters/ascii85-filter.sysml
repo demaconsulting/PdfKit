@@ -3,7 +3,7 @@ package PdfKitCore_Ascii85Filter {
     private import PdfKitCore_PdfException::*;
 
     part def Ascii85Filter {
-        doc /* Decoder for ASCII85Decode data that tolerates loosely marked data ends and bounds the output size. */
+        doc /* Decoder for ASCII85Decode data that tolerates loosely marked data ends and bounds the output size, and encoder of base-85 data for writing. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Filters/Ascii85Filter.cs");

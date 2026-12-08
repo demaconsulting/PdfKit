@@ -66,3 +66,17 @@ sections:
                   - PdfString_ToText_UndefinedCodes_DecodeToReplacementCharacter
                   - PdfString_ToText_LongPdfDocEncodingText_DecodesAllBytes
                   - PdfString_ToText_EmptyOrBomOnly_ReturnsEmpty
+
+              - id: PdfKitCore-PdfString-FromText
+                title: >-
+                  The PdfString unit shall create a text string from text, in PDFDocEncoding when every character can
+                  be represented and the result cannot be mistaken for a byte order mark, and in UTF-16BE with a byte
+                  order mark otherwise, such that decoding it yields the text.
+                justification: |
+                  Document titles and other text written by PdfKit must be readable by every PDF reader; PDFDocEncoding
+                  is the most compatible form, and UTF-16BE represents any text.
+                tests:
+                  - PdfString_FromText_PdfDocEncodableText_ReturnsLiteralPdfDocBytes
+                  - PdfString_FromText_NonEncodableText_ReturnsHexUtf16
+                  - PdfString_FromText_TextLookingLikeByteOrderMark_ReturnsUtf16
+                  - PdfString_FromText_EmptyOrNull_ReturnsEmptyOrThrows

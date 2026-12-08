@@ -525,6 +525,8 @@ reviews:
       - "docs/design/pdfkit-core/document/pdf-document.md"                    # unit design
       - "docs/verification/pdfkit-core/document/pdf-document.md"              # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Editing.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Saving.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
 
@@ -542,6 +544,21 @@ reviews:
       - "docs/verification/pdfkit-core/document/object-store.md"              # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/ObjectStore.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/ObjectStoreTests.cs"  # unit tests
+
+  # PdfKitCore-Document-ChangeTracker Review (one per unit)
+  - id: PdfKitCore-Document-ChangeTracker
+    title: Review that PdfKitCore Document ChangeTracker Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/change-tracker.yaml"             # unit requirements
+      - "docs/design/pdfkit-core/document/change-tracker.md"                  # unit design
+      - "docs/verification/pdfkit-core/document/change-tracker.md"            # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/ChangeTracker.cs"            # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/ChangeTrackerTests.cs"  # unit tests
 
   # PdfKitCore-Document-PageTree Review (one per unit)
   - id: PdfKitCore-Document-PageTree
@@ -572,7 +589,38 @@ reviews:
       - "docs/verification/pdfkit-core/document/pdf-page.md"                  # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs"                  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRectangle.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPageSize.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageTests.cs"      # unit tests
+
+  # PdfKitCore-Document-PageEditor Review (one per unit)
+  - id: PdfKitCore-Document-PageEditor
+    title: Review that PdfKitCore Document PageEditor Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/page-editor.yaml"                # unit requirements
+      - "docs/design/pdfkit-core/document/page-editor.md"                     # unit design
+      - "docs/verification/pdfkit-core/document/page-editor.md"               # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PageEditor.cs"               # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PageEditorTests.cs"   # unit tests
+
+  # PdfKitCore-Document-ObjectImporter Review (one per unit)
+  - id: PdfKitCore-Document-ObjectImporter
+    title: Review that PdfKitCore Document ObjectImporter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/object-importer.yaml"            # unit requirements
+      - "docs/design/pdfkit-core/document/object-importer.md"                 # unit design
+      - "docs/verification/pdfkit-core/document/object-importer.md"           # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/ObjectImporter.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/ObjectImporterTests.cs"  # unit tests
 
   # PdfKitCore-Document-PdfDocumentInfo Review (one per unit)
   - id: PdfKitCore-Document-PdfDocumentInfo
@@ -603,6 +651,142 @@ reviews:
       - "docs/verification/pdfkit-core/document/pdf-date.md"                  # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDate.cs"                  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDateTests.cs"      # unit tests
+
+  # PdfKitCore-Writing Review (one per subsystem)
+  - id: PdfKitCore-Writing
+    title: Review that PdfKitCore Writing Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing.yaml"                           # subsystem requirements
+      - "docs/design/pdfkit-core/writing.md"                                # subsystem design
+      - "docs/verification/pdfkit-core/writing.md"                          # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/WritingSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Writing-ObjectSerializer Review (one per unit)
+  - id: PdfKitCore-Writing-ObjectSerializer
+    title: Review that PdfKitCore Writing ObjectSerializer Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/object-serializer.yaml"             # unit requirements
+      - "docs/design/pdfkit-core/writing/object-serializer.md"                  # unit design
+      - "docs/verification/pdfkit-core/writing/object-serializer.md"            # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/ObjectSerializer.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Writing/PdfOutput.cs"                   # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/ObjectSerializerTests.cs"  # unit tests
+
+  # PdfKitCore-Writing-CrossReferenceWriter Review (one per unit)
+  - id: PdfKitCore-Writing-CrossReferenceWriter
+    title: Review that PdfKitCore Writing CrossReferenceWriter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/cross-reference-writer.yaml"        # unit requirements
+      - "docs/design/pdfkit-core/writing/cross-reference-writer.md"             # unit design
+      - "docs/verification/pdfkit-core/writing/cross-reference-writer.md"       # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/CrossReferenceWriter.cs"        # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/CrossReferenceWriterTests.cs"  # unit tests
+
+  # PdfKitCore-Writing-ObjectStreamWriter Review (one per unit)
+  - id: PdfKitCore-Writing-ObjectStreamWriter
+    title: Review that PdfKitCore Writing ObjectStreamWriter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/object-stream-writer.yaml"          # unit requirements
+      - "docs/design/pdfkit-core/writing/object-stream-writer.md"               # unit design
+      - "docs/verification/pdfkit-core/writing/object-stream-writer.md"         # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/ObjectStreamWriter.cs"          # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/ObjectStreamWriterTests.cs"  # unit tests
+
+  # PdfKitCore-Writing-TrailerBuilder Review (one per unit)
+  - id: PdfKitCore-Writing-TrailerBuilder
+    title: Review that PdfKitCore Writing TrailerBuilder Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/trailer-builder.yaml"               # unit requirements
+      - "docs/design/pdfkit-core/writing/trailer-builder.md"                    # unit design
+      - "docs/verification/pdfkit-core/writing/trailer-builder.md"              # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/TrailerBuilder.cs"              # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/TrailerBuilderTests.cs"  # unit tests
+
+  # PdfKitCore-Writing-DocumentWriter Review (one per unit)
+  - id: PdfKitCore-Writing-DocumentWriter
+    title: Review that PdfKitCore Writing DocumentWriter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/document-writer.yaml"               # unit requirements
+      - "docs/design/pdfkit-core/writing/document-writer.md"                    # unit design
+      - "docs/verification/pdfkit-core/writing/document-writer.md"              # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/DocumentWriter.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Core/Writing/FullSaveInput.cs"               # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/DocumentWriterTests.cs"  # unit tests
+
+  # PdfKitCore-Writing-IncrementalWriter Review (one per unit)
+  - id: PdfKitCore-Writing-IncrementalWriter
+    title: Review that PdfKitCore Writing IncrementalWriter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/incremental-writer.yaml"            # unit requirements
+      - "docs/design/pdfkit-core/writing/incremental-writer.md"                 # unit design
+      - "docs/verification/pdfkit-core/writing/incremental-writer.md"           # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/IncrementalWriter.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Writing/IncrementalSaveInput.cs"        # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/IncrementalWriterTests.cs"  # unit tests
+
+  # PdfKitCore-Writing-PdfSaveOptions Review (one per unit)
+  - id: PdfKitCore-Writing-PdfSaveOptions
+    title: Review that PdfKitCore Writing PdfSaveOptions Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/pdf-save-options.yaml"              # unit requirements
+      - "docs/design/pdfkit-core/writing/pdf-save-options.md"                   # unit design
+      - "docs/verification/pdfkit-core/writing/pdf-save-options.md"             # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/PdfSaveOptions.cs"              # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/PdfSaveOptionsTests.cs"  # unit tests
+
+  # PdfKitCore-Writing-PdfSaveResult Review (one per unit)
+  - id: PdfKitCore-Writing-PdfSaveResult
+    title: Review that PdfKitCore Writing PdfSaveResult Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/pdf-save-result.yaml"               # unit requirements
+      - "docs/design/pdfkit-core/writing/pdf-save-result.md"                    # unit design
+      - "docs/verification/pdfkit-core/writing/pdf-save-result.md"              # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/PdfSaveResult.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Writing/PdfByteRange.cs"                # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/PdfSaveResultTests.cs"   # unit tests
 
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture

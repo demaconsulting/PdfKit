@@ -3,7 +3,7 @@ package PdfKitCore_PdfString {
     private import PdfKitCore_PdfObject::*;
 
     part def PdfString {
-        doc /* PDF string objects with their syntax form, and text-string decoding (UTF-16BE, UTF-8, and PDFDocEncoding). */
+        doc /* PDF string objects with their syntax form, text-string decoding (UTF-16BE, UTF-8, and PDFDocEncoding), and text-string creation for writing. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

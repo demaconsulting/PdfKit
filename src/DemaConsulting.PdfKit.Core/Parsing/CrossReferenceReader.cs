@@ -142,7 +142,7 @@ internal static class CrossReferenceReader
         }
 
         var sections = Enumerable.Reverse(newestFirst).ToList();
-        return new CrossReferenceTable(merged, newestFirst[0].Trailer, sections, isRepaired: false, []);
+        return new CrossReferenceTable(merged, newestFirst[0].Trailer, sections, isRepaired: false, [], offsetBase);
     }
 
     /// <summary>

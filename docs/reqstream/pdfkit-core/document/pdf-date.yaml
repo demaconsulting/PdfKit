@@ -42,3 +42,15 @@ sections:
                 tests:
                   - PdfDate_TryParse_InvalidText_ReturnsFalse
                   - PdfDate_TryParse_ExtremeDates_DoesNotThrow
+
+              - id: PdfKitCore-PdfDate-Write
+                title: >-
+                  The PdfDate unit shall format a date and time as a PDF date string with every field and its offset
+                  from universal time (Z for none), dropping fractions of a second, such that parsing it gives the same
+                  date and offset.
+                justification: |
+                  Created and edited documents must store dates that every reader parses, including the PDF 1.7 form of
+                  the offset, which PDF 2.0 readers also accept.
+                tests:
+                  - PdfDate_Format_Offsets_WritesFullDate
+                  - PdfDate_Format_ParsedBack_GivesSameDate

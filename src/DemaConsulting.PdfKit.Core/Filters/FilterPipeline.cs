@@ -4,7 +4,7 @@ namespace DemaConsulting.PdfKit.Filters;
 
 /// <summary>
 ///     Decodes stream data by applying the filters named in a stream dictionary, in order, with their
-///     parameters.
+///     parameters, and encodes data for a list of filters.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -36,6 +36,18 @@ namespace DemaConsulting.PdfKit.Filters;
 ///         changes (no <c>/Filter</c>, or only <c>Crypt</c>) is returned as given without any allocation, so a
 ///         caller that bounds the final size of a stream checks the length of the result. The class is
 ///         stateless and thread-safe; it only reads the dictionary, which must not be modified concurrently.
+///     </para>
+///     <para>
+///         Encoding is the inverse for the filters a writer needs: <c>FlateDecode</c>, <c>ASCIIHexDecode</c>,
+///         and <c>ASCII85Decode</c>, full or abbreviated names, without parameters. Because a reader applies the
+///         <c>/Filter</c> list first to last, the encoders run last to first.
+///     </para>
+///     <para>
+///         For output, the pipeline also removes the <c>Crypt</c> filters from a <c>/Filter</c> and
+///         <c>/DecodeParms</c> pair, keeping the remaining filters and their parameters aligned, and following
+///         entries given as indirect references when a resolver is supplied. PdfKit never writes
+///         encryption and holds stream data already decrypted, so a written <c>Crypt</c> filter would name a crypt
+///         filter that the written file does not define.
 ///     </para>
 /// </remarks>
 internal static class FilterPipeline
@@ -70,6 +82,11 @@ internal static class FilterPipeline
     ///     The <c>/EarlyChange</c> parameter name.
     /// </summary>
     private static readonly PdfName EarlyChangeKey = new("EarlyChange");
+
+    /// <summary>
+    ///     The <c>/Crypt</c> stream filter, which is never written because PdfKit never writes encryption.
+    /// </summary>
+    private static readonly PdfName CryptFilter = new("Crypt");
 
     /// <summary>
     ///     The known filters, keyed by every accepted spelling (full and abbreviated name).
@@ -171,6 +188,186 @@ internal static class FilterPipeline
 
         return new PdfStreamDecodeResult(current, [], []);
     }
+
+    /// <summary>
+    ///     Encodes data so that decoding it through the given filters, in order, yields the data again.
+    /// </summary>
+    /// <remarks>
+    ///     Used to build stream data for a <c>/Filter</c> entry that lists <paramref name="filters"/>. The
+    ///     encoders are applied from the last filter to the first; no predictor is applied, so the stream needs
+    ///     no <c>/DecodeParms</c>. The method has no side effects and is thread-safe.
+    /// </remarks>
+    /// <param name="data">The data to encode; may be empty.</param>
+    /// <param name="filters">
+    ///     The filter names in <c>/Filter</c> order; must not be null and must not contain null; may be empty, in
+    ///     which case the data is returned unchanged (as a copy).
+    /// </param>
+    /// <returns>A new array holding the encoded data.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     Thrown when <paramref name="filters"/> is null or contains a null name.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">
+    ///     Thrown when a filter is not <c>FlateDecode</c>, <c>ASCIIHexDecode</c>, or <c>ASCII85Decode</c> (in
+    ///     full or abbreviated form); the caller should choose a supported filter.
+    /// </exception>
+    public static byte[] Encode(ReadOnlySpan<byte> data, IReadOnlyList<PdfName> filters)
+    {
+        ArgumentNullException.ThrowIfNull(filters);
+
+        // Validate every name before encoding, so an unsupported filter is reported without wasted work
+        var kinds = new FilterKind[filters.Count];
+        for (var i = 0; i < filters.Count; i++)
+        {
+            var name = filters[i] ?? throw new ArgumentNullException(nameof(filters), "A filter name is null.");
+            if (!KnownFilters.TryGetValue(name, out var filter) ||
+                filter.Kind is not (FilterKind.Flate or FilterKind.AsciiHex or FilterKind.Ascii85))
+            {
+                throw new PdfUnsupportedFeatureException($"Encoding with the stream filter /{name.Value} is not supported.");
+            }
+
+            kinds[i] = filter.Kind;
+        }
+
+        // A reader undoes the first filter first, so the writer applies the last filter first
+        var current = data.ToArray();
+        for (var i = kinds.Length - 1; i >= 0; i--)
+        {
+            current = kinds[i] switch
+            {
+                FilterKind.Flate => FlateFilter.Encode(current),
+                FilterKind.AsciiHex => AsciiHexFilter.Encode(current),
+                _ => Ascii85Filter.Encode(current),
+            };
+        }
+
+        return current;
+    }
+
+    /// <summary>
+    ///     Computes a stream's <c>/Filter</c> and <c>/DecodeParms</c> without its <c>/Crypt</c> filters.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Used wherever a stream leaves PdfKit (written to a file, or copied into another document), because
+    ///         the data is already decrypted and the target has no <c>/Encrypt</c> that could define the crypt
+    ///         filter. The decode parameters stay aligned with the filters: an array loses the elements at the
+    ///         positions of the removed filters, and a single dictionary, which belongs to the first filter, is
+    ///         dropped when that filter is <c>/Crypt</c>. A filter list or parameter list that becomes empty, or
+    ///         holds only nulls, is omitted.
+    ///     </para>
+    ///     <para>
+    ///         When a resolver is given, a <c>/Filter</c> or <c>/DecodeParms</c> entry given as an indirect
+    ///         reference, and each filter-array element given as one, is followed before the test, so that a crypt
+    ///         filter named through a reference is removed too. A removal writes the changed lists as direct values
+    ///         (inlined), while a kept element, and a kept single parameter dictionary, keep their stored form, so
+    ///         an untouched reference stays a reference. When nothing is removed the stored values are returned
+    ///         unchanged, references included. Without a resolver, references are not followed and are kept as
+    ///         they are, for callers whose values hold no references.
+    ///     </para>
+    ///     <para>
+    ///         Pure and thread-safe, provided the resolver is safe to read; the values passed in are not changed.
+    ///     </para>
+    /// </remarks>
+    /// <param name="filter">The stored <c>/Filter</c> value, or <see langword="null"/>.</param>
+    /// <param name="parameters">The stored <c>/DecodeParms</c> value, or <see langword="null"/>.</param>
+    /// <param name="resolver">
+    ///     The resolver used to follow indirect <c>/Filter</c>, <c>/DecodeParms</c>, and filter-array entries; may be
+    ///     null, in which case references are not followed.
+    /// </param>
+    /// <param name="newFilter">Receives the filter to write, or <see langword="null"/> to omit it.</param>
+    /// <param name="newParameters">Receives the decode parameters to write, or <see langword="null"/> to omit them.</param>
+    /// <returns><see langword="true"/> when a crypt filter was removed; otherwise the outputs are the inputs.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown by the resolver when an indirect entry forms a reference cycle or cannot be read.
+    /// </exception>
+    public static bool TryRemoveCryptFilters(
+        PdfObject? filter,
+        PdfObject? parameters,
+        IPdfObjectResolver? resolver,
+        out PdfObject? newFilter,
+        out PdfObject? newParameters)
+    {
+        // Unchanged entries are returned in their stored form, references included
+        newFilter = filter;
+        newParameters = parameters;
+
+        // Follow indirect entries when a resolver is given, so a crypt filter named through a reference is found
+        var resolvedFilter = Follow(filter, resolver);
+        var resolvedParameters = Follow(parameters, resolver);
+        switch (resolvedFilter)
+        {
+            case PdfName name when name == CryptFilter:
+                // The only filter, together with its parameters
+                newFilter = null;
+                newParameters = null;
+                return true;
+
+            case PdfArray filters when filters.Any(element => IsCryptFilter(element, resolver)):
+                // Keep the other filters and the parameters at their positions, each in its stored form
+                var parameterList = resolvedParameters as PdfArray;
+                var keptFilters = new PdfArray();
+                var keptParameters = new PdfArray();
+                for (var i = 0; i < filters.Count; i++)
+                {
+                    if (IsCryptFilter(filters[i], resolver))
+                    {
+                        continue;
+                    }
+
+                    keptFilters.Add(filters[i]);
+                    if (parameterList is not null && i < parameterList.Count)
+                    {
+                        keptParameters.Add(parameterList[i]);
+                    }
+                }
+
+                newFilter = keptFilters.Count > 0 ? keptFilters : null;
+                if (parameterList is not null)
+                {
+                    // A parameter list holding only nulls says nothing, so it is omitted
+                    newParameters = keptParameters.Any(value => Follow(value, resolver) is not PdfNull)
+                        ? keptParameters
+                        : null;
+                }
+                else if (resolvedParameters is PdfDictionary && IsCryptFilter(filters[0], resolver))
+                {
+                    // A single dictionary belongs to the first filter, which was removed
+                    newParameters = null;
+                }
+
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    ///     Determines whether a filter entry is the <c>/Crypt</c> filter.
+    /// </summary>
+    /// <param name="value">A filter name, a reference to one, or another value.</param>
+    /// <param name="resolver">The resolver used to follow a reference; may be null, in which case it is not followed.</param>
+    /// <returns><see langword="true"/> for the name <c>/Crypt</c>, given directly or through a followed reference.</returns>
+    /// <exception cref="PdfFormatException">Thrown by the resolver when the reference cannot be followed.</exception>
+    private static bool IsCryptFilter(PdfObject value, IPdfObjectResolver? resolver) =>
+        Follow(value, resolver) is PdfName name && name == CryptFilter;
+
+    /// <summary>
+    ///     Follows a value that may be an indirect reference, when a resolver is given.
+    /// </summary>
+    /// <remarks>
+    ///     Unlike <see cref="Resolve"/>, a reference without a resolver is not an error: crypt-filter removal works
+    ///     on the stored values alone when no resolver is available.
+    /// </remarks>
+    /// <param name="value">The value, or <see langword="null"/> for an absent entry.</param>
+    /// <param name="resolver">The resolver; may be null.</param>
+    /// <returns>
+    ///     The direct value when <paramref name="value"/> is a reference and a resolver is given; otherwise
+    ///     <paramref name="value"/> itself (including <see langword="null"/>).
+    /// </returns>
+    /// <exception cref="PdfFormatException">Thrown by the resolver when the reference cannot be followed.</exception>
+    private static PdfObject? Follow(PdfObject? value, IPdfObjectResolver? resolver) =>
+        value is PdfReference && resolver is not null ? resolver.Resolve(value) : value;
 
     /// <summary>
     ///     Applies one non-image filter (and its predictor, where one may follow).

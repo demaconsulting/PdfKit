@@ -3,7 +3,8 @@
 #### Verification Approach
 
 The `AsciiHexFilter` unit is verified with unit tests in `Filters/AsciiHexFilterTests.cs`. The unit has no
-dependencies beyond the exception types, so no mocking is used. Tests decode hand-written hexadecimal text.
+dependencies beyond the exception types, so no mocking is used. Tests decode hand-written hexadecimal text. The
+encoder is verified against known vectors and by decoding its output with the unit's decoder.
 
 #### Test Environment
 
@@ -17,6 +18,7 @@ N/A - standard test environment.
 - An invalid character is reported as `PdfFormatException` with its offset.
 - Output of exactly the limit is accepted; one byte more, from a digit pair or an odd final digit, is refused, and a
   negative limit is an argument error.
+- Encoding writes uppercase digit pairs in lines of 64 digits and the marker, and decodes back exactly.
 
 #### Test Scenarios
 
@@ -51,3 +53,11 @@ tested by `AsciiHexFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException`.
 **AsciiHexFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException** (error path): a limit of -1 is refused as
 `ArgumentOutOfRangeException`. This scenario is tested by
 `AsciiHexFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException`.
+
+**AsciiHexFilter_Encode_KnownVectors_ReturnsUppercaseDigitsAndMarker**: "Hello" encodes to `48656C6C6F>`, the bytes
+`00 9C FF` to `009CFF>`, and empty data to `>`. This scenario is tested by
+`AsciiHexFilter_Encode_KnownVectors_ReturnsUppercaseDigitsAndMarker`.
+
+**AsciiHexFilter_Encode_LongData_BreaksLinesAndRoundTrips** (boundary): 32, 33, and 100 bytes encode to lines of
+exactly 64 digits with the marker on the last line, and decode back exactly. This scenario is tested by
+`AsciiHexFilter_Encode_LongData_BreaksLinesAndRoundTrips`.

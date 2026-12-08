@@ -99,3 +99,13 @@ sections:
                   - CrossReferenceReader_Read_MalformedClassicTable_ThrowsPdfFormatException
                   - CrossReferenceReader_Read_MalformedStream_ThrowsPdfFormatException
                   - CrossReferenceReader_Read_IndexStartNearInt64Max_ThrowsPdfFormatException
+
+              - id: PdfKitCore-CrossReferenceReader-OffsetBase
+                title: >-
+                  The CrossReferenceReader unit shall report the correction it added to the file's offsets: the number
+                  of bytes before the header when the file's offsets count from the header, and 0 otherwise.
+                justification: |
+                  An incremental update appended to the file must write its offsets in the same convention as the
+                  file's own offsets.
+                tests:
+                  - CrossReferenceReader_Read_OffsetConventions_ReportsOffsetBase

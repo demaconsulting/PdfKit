@@ -41,10 +41,10 @@ sections:
                   - PdfName_ToString_Called_ReturnsSlashPrefixedName
 
               - id: PdfKitCore-PdfName-Predefined
-                title: The PdfName unit shall provide predefined names for the dictionary keys used to read PDF
-                  structure.
+                title: The PdfName unit shall provide predefined names for the dictionary keys and filter names used to
+                  read and write PDF structure.
                 justification: |
-                  Code that navigates documents uses the same structural keys repeatedly; predefined names avoid
-                  spelling mistakes and repeated allocations.
+                  Code that navigates, edits, and writes documents uses the same structural keys repeatedly; predefined
+                  names avoid spelling mistakes and repeated allocations.
                 tests:
                   - PdfName_PredefinedNames_Read_HaveExpectedValues

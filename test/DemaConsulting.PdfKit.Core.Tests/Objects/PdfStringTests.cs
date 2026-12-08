@@ -276,4 +276,74 @@ public class PdfStringTests
         Assert.Equal(string.Empty, utf8);
         Assert.Equal("Hi", new PdfString("Hi"u8.ToArray()).ToString());
     }
+
+    /// <summary>
+    ///     Proves that text PDFDocEncoding can represent becomes a literal string in that encoding.
+    /// </summary>
+    [Fact]
+    public void PdfString_FromText_PdfDocEncodableText_ReturnsLiteralPdfDocBytes()
+    {
+        // Arrange: text with a Latin-1 letter and the euro sign (0xA0 in PDFDocEncoding)
+        const string text = "Café €";
+
+        // Act: create the string
+        var value = PdfString.FromText(text);
+
+        // Assert: one PDFDocEncoding byte per character, literal syntax, and the text reads back
+        Assert.Equal(PdfStringFormat.Literal, value.Format);
+        Assert.Equal(new byte[] { 0x43, 0x61, 0x66, 0xE9, 0x20, 0xA0 }, value.Bytes.ToArray());
+        Assert.Equal(text, value.ToText());
+    }
+
+    /// <summary>
+    ///     Proves that text PDFDocEncoding cannot represent becomes a hexadecimal UTF-16BE string with a byte
+    ///     order mark.
+    /// </summary>
+    [Fact]
+    public void PdfString_FromText_NonEncodableText_ReturnsHexUtf16()
+    {
+        // Arrange: Japanese text and a supplementary-plane character
+        const string text = "日本 \U0001F600";
+
+        // Act: create the string
+        var value = PdfString.FromText(text);
+
+        // Assert: hexadecimal syntax, the byte order mark, and the text reads back
+        Assert.Equal(PdfStringFormat.Hexadecimal, value.Format);
+        Assert.Equal(new byte[] { 0xFE, 0xFF, 0x65, 0xE5 }, value.Bytes[..4].ToArray());
+        Assert.Equal(text, value.ToText());
+    }
+
+    /// <summary>
+    ///     Proves that text whose PDFDocEncoding bytes would look like a byte order mark is written as
+    ///     UTF-16BE, so it reads back unchanged.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    [Theory]
+    [InlineData("þÿ")]
+    [InlineData("ï»¿")]
+    public void PdfString_FromText_TextLookingLikeByteOrderMark_ReturnsUtf16(string text)
+    {
+        // Arrange / Act: create the string
+        var value = PdfString.FromText(text);
+
+        // Assert: the text is not mistaken for a marked string when read back
+        Assert.Equal(PdfStringFormat.Hexadecimal, value.Format);
+        Assert.Equal(text, value.ToText());
+    }
+
+    /// <summary>
+    ///     Proves that empty text becomes an empty literal string and that null is rejected.
+    /// </summary>
+    [Fact]
+    public void PdfString_FromText_EmptyOrNull_ReturnsEmptyOrThrows()
+    {
+        // Arrange / Act: create an empty string
+        var value = PdfString.FromText(string.Empty);
+
+        // Assert: empty literal, and null text is rejected
+        Assert.Equal(PdfStringFormat.Literal, value.Format);
+        Assert.True(value.Bytes.IsEmpty);
+        Assert.Throws<ArgumentNullException>(() => PdfString.FromText(null!));
+    }
 }

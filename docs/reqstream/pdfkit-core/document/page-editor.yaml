@@ -1,0 +1,89 @@
+---
+# PageEditor Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PageEditor unit of the Document subsystem: inserting, removing, and moving pages in
+#   the page tree, maintaining its counts, and keeping each page's effective attributes
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PageEditor Unit Requirements
+            requirements:
+              - id: PdfKitCore-PageEditor-Insert
+                title: >-
+                  The PageEditor unit shall insert pages so that the first has the requested position, placing them in
+                  the parent of the page at that position, after the last page when appending, or in the root of an
+                  empty tree, and shall set each inserted page's parent.
+                justification: |
+                  Joining the neighbor's parent keeps the tree's shape and needs no rebalancing; /Parent is required
+                  on every page (ISO 32000-2 §7.7.3.3).
+                tests:
+                  - PageEditor_InsertAt_Positions_InsertsInOrder
+                  - PageEditor_InsertAt_EmptyTree_AddsToRoot
+
+              - id: PdfKitCore-PageEditor-Remove
+                title: >-
+                  The PageEditor unit shall remove a page from its parent and remove every ancestor left without kids,
+                  except the root.
+                justification: |
+                  Empty intermediate nodes are useless and some readers handle them badly; the root must remain so the
+                  document still has a page tree.
+                tests:
+                  - PageEditor_Remove_LastPageOfNode_PrunesNodeAndUpdatesCounts
+                  - PageEditor_Remove_OnlyPage_LeavesEmptyRoot
+
+              - id: PdfKitCore-PageEditor-Move
+                title: >-
+                  The PageEditor unit shall move a page so that it has the requested position, within its parent or
+                  into the parent of the page now at that position.
+                justification: |
+                  Reordering pages is a structural edit that must not copy or recreate the page.
+                tests:
+                  - PageEditor_Move_ToOtherSubtree_MaterializesInheritedAttributes
+                  - PageEditor_Move_WithinParent_ReordersWithoutMaterializing
+
+              - id: PdfKitCore-PageEditor-Counts
+                title: >-
+                  The PageEditor unit shall set the count of every page tree node whose number of pages changed, and
+                  leave correct counts unchanged.
+                justification: |
+                  Readers use /Count to navigate the tree; leaving correct counts alone keeps incremental updates
+                  minimal.
+                tests:
+                  - PageEditor_UpdateCounts_CorrectAndWrongCounts_RewritesOnlyWrongOnes
+                  - PageEditor_InsertAt_Positions_InsertsInOrder
+
+              - id: PdfKitCore-PageEditor-Materialize
+                title: >-
+                  The PageEditor unit shall give a page that changes parent its own copies of the resources, media
+                  box, crop box, and rotation it inherited, and shall give a page placed under a new parent a media
+                  box, resources, and, where its new ancestors define them, a crop box and rotation of its own.
+                justification: |
+                  Inherited attributes depend on the ancestors (ISO 32000-2 §7.7.3.4); without its own values a moved
+                  or inserted page would change size, rotation, or resources.
+                tests:
+                  - PageEditor_Move_ToOtherSubtree_MaterializesInheritedAttributes
+                  - PageEditor_InsertAt_ParentWithCropBoxAndRotation_AppliesDefaults
+
+              - id: PdfKitCore-PageEditor-IndexRange
+                title: >-
+                  The PageEditor unit shall refuse positions outside the page list before changing anything.
+                justification: |
+                  A wrong position is a caller error that must not leave a half-edited page tree.
+                tests:
+                  - PageEditor_FindInsertionPoint_InvalidPlaces_Throw
+                  - PageEditor_Move_InvalidMoves_Throw
+                  - PageEditor_Remove_OnlyPage_LeavesEmptyRoot
+
+              - id: PdfKitCore-PageEditor-DirectNodes
+                title: >-
+                  The PageEditor unit shall report as unsupported an edit that needs a page or a parent that is not an
+                  indirect object, before changing anything.
+                justification: |
+                  A page's /Parent must be a reference, which a direct node cannot be the target of.
+                tests:
+                  - PageEditor_FindInsertionPoint_InvalidPlaces_Throw
+                  - PageEditor_Move_InvalidMoves_Throw

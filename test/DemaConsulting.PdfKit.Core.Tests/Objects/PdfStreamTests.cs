@@ -208,4 +208,84 @@ public class PdfStreamTests
         // Assert: the message names the image filter
         Assert.Contains("JPXDecode", exception.Message, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    ///     Proves that a stream created with one filter holds encoded data, names the filter, and decodes to the
+    ///     original data.
+    /// </summary>
+    [Fact]
+    public void PdfStream_Create_FlateFilter_DecodesToOriginal()
+    {
+        // Arrange: compressible content
+        var content = "q 1 0 0 1 0 0 cm 0 0 m 100 100 l S Q\n"u8.ToArray();
+
+        // Act: create a Flate-encoded stream
+        var stream = PdfStream.Create(content, [PdfName.FlateDecode]);
+
+        // Assert: /Filter is the single name, the data is encoded, and it decodes back
+        Assert.Equal(PdfName.FlateDecode, stream.Dictionary.Get(PdfName.Filter));
+        Assert.NotEqual(content, stream.EncodedData.ToArray());
+        Assert.Equal(content, stream.GetDecodedData());
+    }
+
+    /// <summary>
+    ///     Proves that a stream created with two filters lists them in an array, in the given order.
+    /// </summary>
+    [Fact]
+    public void PdfStream_Create_TwoFilters_WritesFilterArray()
+    {
+        // Arrange: binary data
+        byte[] content = [0, 1, 2, 250, 251, 252];
+
+        // Act: create a stream encoded with ASCII hexadecimal over Flate
+        var stream = PdfStream.Create(content, [PdfName.ASCIIHexDecode, PdfName.FlateDecode]);
+
+        // Assert: the filter array keeps the order and the data decodes back
+        var filters = Assert.IsType<PdfArray>(stream.Dictionary.Get(PdfName.Filter));
+        Assert.Equal([PdfName.ASCIIHexDecode, PdfName.FlateDecode], filters.ToList());
+        Assert.Equal(content, stream.GetDecodedData());
+    }
+
+    /// <summary>
+    ///     Proves that a stream created without filters keeps the caller's dictionary, removes filter entries
+    ///     that no longer apply, and holds a copy of the data.
+    /// </summary>
+    [Fact]
+    public void PdfStream_Create_NoFiltersWithDictionary_StoresCopyAndRemovesFilterEntries()
+    {
+        // Arrange: a dictionary with a type and stale filter entries, and a data buffer
+        var dictionary = new PdfDictionary
+        {
+            { PdfName.Type, new PdfName("XObject") },
+            { PdfName.Filter, PdfName.FlateDecode },
+            { PdfName.DecodeParms, new PdfDictionary() },
+        };
+        byte[] content = [1, 2, 3];
+
+        // Act: create an unencoded stream, then change the caller's buffer
+        var stream = PdfStream.Create(content, dictionary: dictionary);
+        content[0] = 9;
+
+        // Assert: the same dictionary, no filter entries, the other entry kept, and the original bytes
+        Assert.Same(dictionary, stream.Dictionary);
+        Assert.False(dictionary.ContainsKey(PdfName.Filter));
+        Assert.False(dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.True(dictionary.ContainsKey(PdfName.Type));
+        Assert.Equal(new byte[] { 1, 2, 3 }, stream.EncodedData.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that a filter without an encoder is refused and the caller's dictionary is left unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfStream_Create_UnsupportedFilter_ThrowsAndLeavesDictionary()
+    {
+        // Arrange: a dictionary with an existing filter entry
+        var dictionary = new PdfDictionary { { PdfName.Filter, PdfName.FlateDecode } };
+
+        // Act / Assert: LZW encoding is not supported, and the dictionary keeps its entry
+        Assert.Throws<PdfUnsupportedFeatureException>(
+            () => PdfStream.Create([1, 2, 3], [new PdfName("LZWDecode")], dictionary));
+        Assert.Equal(PdfName.FlateDecode, dictionary.Get(PdfName.Filter));
+    }
 }

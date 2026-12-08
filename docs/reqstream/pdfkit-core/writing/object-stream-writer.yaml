@@ -1,0 +1,43 @@
+---
+# ObjectStreamWriter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ObjectStreamWriter unit of the Writing subsystem: packing serialized
+#   objects into object streams
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Writing Subsystem Requirements
+        sections:
+          - title: ObjectStreamWriter Unit Requirements
+            requirements:
+              - id: PdfKitCore-ObjectStreamWriter-Pack
+                title: >-
+                  The ObjectStreamWriter unit shall pack objects into an object stream whose header lists each object
+                  number with the offset of its body, such that readers load each object by its index.
+                justification: |
+                  ISO 32000-2 §7.5.7 defines how readers find objects inside an object stream; packed objects must be
+                  found exactly where the cross-reference stream says they are.
+                tests:
+                  - ObjectStreamWriter_Build_ThreeObjects_ReadsBackEachObject
+                  - ObjectStreamWriter_Build_Header_ListsNumbersAndOffsets
+                  - ObjectStreamWriter_Build_InvalidObjects_Throws
+
+              - id: PdfKitCore-ObjectStreamWriter-Capacity
+                title: >-
+                  The ObjectStreamWriter unit shall hold at least one and at most 100 objects in one object stream.
+                justification: |
+                  A reader decodes a whole object stream to load one of its objects, so bounding the size keeps
+                  loading cheap.
+                tests:
+                  - ObjectStreamWriter_Build_Capacity_AcceptsOneToMaximum
+
+              - id: PdfKitCore-ObjectStreamWriter-Compression
+                title: >-
+                  The ObjectStreamWriter unit shall, when requested, Flate-compress the object stream data.
+                justification: |
+                  Object streams exist to make files smaller, which needs compression; it stays optional so that
+                  uncompressed output can be inspected.
+                tests:
+                  - ObjectStreamWriter_Build_Compress_AddsFlateFilterWithSameContent

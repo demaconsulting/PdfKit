@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
@@ -421,6 +422,573 @@ public class PdfDocumentTests
         Assert.Throws<ObjectDisposedException>(() => document.GetObject(new PdfObjectId(1, 0)));
         Assert.Throws<ObjectDisposedException>(() => document.Resolve(null));
         Assert.Throws<ObjectDisposedException>(() => document.Resolve<PdfDictionary>(null));
+        Assert.Throws<ObjectDisposedException>(() => document.AddObject(PdfNull.Instance));
+        Assert.Throws<ObjectDisposedException>(() => document.SetObject(new PdfObjectId(1, 0), PdfNull.Instance));
+        Assert.Throws<ObjectDisposedException>(() => document.ToArray());
+        Assert.Throws<ObjectDisposedException>(() => document.Save(new MemoryStream()));
+        Assert.Throws<ObjectDisposedException>(() => document.Version = new Version(1, 4));
+    }
+
+    /// <summary>
+    ///     Proves that information obtained before the document was disposed refuses changes afterwards, even when
+    ///     the information dictionary already is an object of the document, and leaves the dictionary unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Info_SetAfterDispose_ThrowsObjectDisposedException()
+    {
+        // Arrange: a file whose trailer names an indirect information dictionary; read it, then dispose
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Object(3, "<< /Title (Old) >>")
+            .ClassicXref("/Root 1 0 R /Info 3 0 R")
+            .Build();
+        var document = PdfDocument.Open(data);
+        var info = document.Info;
+        document.Dispose();
+
+        // Act: attempt to change the title
+        var error = Record.Exception(() => info.Title = "New");
+
+        // Assert: refused, with the entry and the property unchanged
+        Assert.IsType<ObjectDisposedException>(error);
+        Assert.Equal("Old", info.Title);
+        Assert.Equal("Old", Assert.IsType<PdfString>(info.Dictionary[PdfName.Title]).ToText());
+    }
+
+    /// <summary>
+    ///     Proves that a created document has version 1.7, a catalog naming an empty page tree, no information, no
+    ///     revisions, and is neither encrypted nor repaired.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Create_NewDocument_HasCatalogAndEmptyPageTree()
+    {
+        // Act: create a document
+        using var document = PdfDocument.Create();
+
+        // Assert: the minimal structure
+        Assert.Equal(new Version(1, 7), document.Version);
+        Assert.Equal(new Version(1, 7), document.HeaderVersion);
+        Assert.Equal(new PdfReference(1, 0), document.Trailer[PdfName.Root]);
+        Assert.Equal(PdfName.Catalog, document.Catalog[PdfName.Type]);
+        Assert.Equal(new PdfReference(2, 0), document.Catalog[PdfName.Pages]);
+        var root = Assert.IsType<PdfDictionary>(document.GetObject(new PdfObjectId(2, 0)));
+        Assert.Equal(new PdfInteger(0).Value, Assert.IsType<PdfInteger>(root[PdfName.Count]).Value);
+        Assert.Equal(0, document.PageCount);
+        Assert.Empty(document.Revisions);
+        Assert.False(document.IsEncrypted);
+        Assert.False(document.IsRepaired);
+        Assert.False(document.Trailer.ContainsKey(PdfName.Info));
+    }
+
+    /// <summary>
+    ///     Proves that a created document saves to a file that opens with the same structure.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_CreatedDocument_ReopensEmpty()
+    {
+        // Arrange: a created document
+        using var document = PdfDocument.Create();
+
+        // Act: save it and open the result
+        using var reopened = PdfDocument.Open(document.ToArray());
+
+        // Assert: an empty, well-formed document
+        Assert.Equal(0, reopened.PageCount);
+        Assert.False(reopened.IsRepaired);
+        Assert.Single(reopened.Revisions);
+        Assert.Equal(new Version(1, 7), reopened.HeaderVersion);
+    }
+
+    /// <summary>
+    ///     Proves that an added object is numbered past every number the file declares, resolves at once, and is
+    ///     saved when referenced.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_AddObject_NewObject_NumberedPastFileAndSaved()
+    {
+        // Arrange: a file whose trailer declares /Size 20
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .ClassicXref("/Root 1 0 R /Size 20")
+            .Build();
+        using var document = PdfDocument.Open(data);
+        var value = new PdfDictionary { ["Note"] = new PdfInteger(5) };
+
+        // Act: add the object and refer to it from the catalog
+        var reference = document.AddObject(value);
+        document.Catalog["Extra"] = reference;
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: number 20, resolvable now and after saving
+        Assert.Equal(new PdfObjectId(20, 0), reference.Id);
+        Assert.Same(value, document.GetObject(reference.Id));
+        var extra = Assert.IsType<PdfDictionary>(saved.Resolve(saved.Catalog["Extra"]));
+        Assert.Equal(5, Assert.IsType<PdfInteger>(extra["Note"]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that a file using object number <see cref="int.MaxValue"/> leaves no number to add an object
+    ///     under, so the addition is refused instead of reusing a lower number, and that an incremental save of an
+    ///     edit to that object is refused before anything is written.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_AddObject_MaximumObjectNumberInFile_ThrowsInvalidOperationException()
+    {
+        // Arrange: a classic file holding object int.MaxValue, with an edit to that object
+        using var document = PdfDocument.Open(MaximumObjectNumberFile());
+        var highest = Assert.IsType<PdfDictionary>(document.GetObject(new PdfObjectId(int.MaxValue, 0)));
+        highest["Note"] = new PdfInteger(2);
+
+        // Act: attempt an addition and an incremental save
+        var addError = Record.Exception(() => document.AddObject(new PdfDictionary()));
+        using var output = new MemoryStream();
+        var saveError = Record.Exception(() => document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: both refused, and nothing was written
+        Assert.IsType<InvalidOperationException>(addError);
+        Assert.IsType<InvalidOperationException>(saveError);
+        Assert.Equal(0, output.Length);
+    }
+
+    /// <summary>
+    ///     Proves that a set object replaces the loaded one, rebuilds the page list, and rejects invalid numbers.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_SetObject_ReplacedObject_TakesPrecedence()
+    {
+        // Arrange: the single-page file, with its page list built
+        using var document = PdfDocument.Open(SimpleFile());
+        var before = document.Pages;
+        var replacement = new PdfDictionary
+        {
+            [PdfName.Type] = PdfName.Page,
+            [PdfName.Parent] = new PdfReference(2, 0),
+            [PdfName.MediaBox] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(100), new PdfInteger(200)]),
+        };
+
+        // Act: replace the page object
+        document.SetObject(new PdfObjectId(3, 0), replacement);
+
+        // Assert: the replacement is loaded and the page list reflects it
+        Assert.Same(replacement, document.GetObject(new PdfObjectId(3, 0)));
+        Assert.Same(PdfNull.Instance, document.GetObject(new PdfObjectId(3, 1)));
+        Assert.NotSame(before, document.Pages);
+        Assert.Equal(new PdfRectangle(0, 0, 100, 200), document.Pages[0].MediaBox);
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.SetObject(new PdfObjectId(0, 0), PdfNull.Instance));
+        Assert.Throws<ArgumentNullException>(() => document.SetObject(new PdfObjectId(4, 0), null!));
+        Assert.Throws<ArgumentNullException>(() => document.AddObject(null!));
+    }
+
+    /// <summary>
+    ///     Proves that saving to a stream, a file, and an array writes the same full save, leaving the stream
+    ///     open, and that edits to loaded objects are written.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_TargetKinds_WriteSameFullSave()
+    {
+        // Arrange: an opened file with an edited page and a temporary path
+        using var document = PdfDocument.Open(SimpleFile());
+        document.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(90);
+        var path = Path.Combine(Path.GetTempPath(), $"pdfkit-save-{Guid.NewGuid():N}.pdf");
+        using var stream = new MemoryStream();
+        try
+        {
+            // Act: save in each way
+            var result = document.Save(stream);
+            document.Save(path);
+            var array = document.ToArray();
+
+            // Assert: identical output, the edit written, and the stream left open
+            Assert.Equal(array, stream.ToArray());
+            Assert.Equal(array, File.ReadAllBytes(path));
+            Assert.Equal(array.Length, result.Length);
+            Assert.True(stream.CanWrite);
+            using var reopened = PdfDocument.Open(array);
+            Assert.Equal(90, reopened.Pages[0].Rotation);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    ///     Proves that invalid save arguments are refused before anything is written.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_InvalidArguments_ThrowArgumentExceptions()
+    {
+        // Arrange: a document, a read-only stream, and an invalid option combination
+        using var document = PdfDocument.Create();
+        using var readOnly = new MemoryStream([], writable: false);
+        using var output = new MemoryStream();
+        var invalid = new PdfSaveOptions { UseObjectStreams = true };
+
+        // Act / Assert: each is refused, and nothing is written
+        Assert.Throws<ArgumentNullException>(() => document.Save((Stream)null!));
+        Assert.Throws<ArgumentNullException>(() => document.Save((string)null!));
+        Assert.Throws<ArgumentException>(() => document.Save(string.Empty));
+        Assert.Throws<ArgumentException>(() => document.Save(readOnly));
+        Assert.Throws<ArgumentException>(() => document.Save(output, invalid));
+        Assert.Equal(0, output.Length);
+    }
+
+    /// <summary>
+    ///     Proves that a seekable stream that is not at its start is refused for both save modes before anything is
+    ///     written, because the offsets the file records would not match the stream.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_StreamNotAtStart_ThrowsArgumentException()
+    {
+        // Arrange: an edited document and a stream already holding three bytes, positioned after them
+        using var document = PdfDocument.Open(SimpleFile());
+        document.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(90);
+        using var stream = new MemoryStream();
+        stream.Write([1, 2, 3]);
+
+        // Act: attempt a full and an incremental save
+        var fullError = Record.Exception(() => document.Save(stream));
+        var incrementalError = Record.Exception(() => document.Save(stream, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: both refused as invalid arguments, and the stream is unchanged
+        Assert.Equal("output", Assert.IsType<ArgumentException>(fullError).ParamName);
+        Assert.Equal("output", Assert.IsType<ArgumentException>(incrementalError).ParamName);
+        Assert.Equal(3, stream.Length);
+        Assert.Equal(3, stream.Position);
+    }
+
+    /// <summary>
+    ///     Proves that an incremental save keeps the original bytes, appends only the changed object, and adds a
+    ///     revision that the saved file reports.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_Incremental_AppendsChangedObjects()
+    {
+        // Arrange: the single-page file with an edited page
+        var original = SimpleFile();
+        using var document = PdfDocument.Open(original);
+        document.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(180);
+
+        // Act: save incrementally
+        using var stream = new MemoryStream();
+        var result = document.Save(stream, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        var updated = stream.ToArray();
+        using var reopened = PdfDocument.Open(updated);
+
+        // Assert: the original prefix, only object 3 written, and a second revision with the edit
+        Assert.Equal(original, updated[..original.Length]);
+        Assert.True(result.HasNewRevision);
+        Assert.Equal(original.Length, result.StartOffset);
+        Assert.Equal(new[] { new PdfObjectId(3, 0) }, result.ObjectIds.Keys);
+        Assert.Equal(2, reopened.Revisions.Count);
+        Assert.Equal(result.CrossReferenceOffset, reopened.Revisions[1].CrossReferenceOffset);
+        Assert.Equal(180, reopened.Pages[0].Rotation);
+        Assert.Single(document.Revisions);
+    }
+
+    /// <summary>
+    ///     Proves that an incremental save of a document that was only read writes the original unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_IncrementalWithoutChanges_WritesOriginal()
+    {
+        // Arrange: a document whose pages and information were read
+        var original = SimpleFile();
+        using var document = PdfDocument.Open(original);
+        _ = document.Pages[0].GetContentData();
+        _ = document.Info.Title;
+
+        // Act: save incrementally
+        using var stream = new MemoryStream();
+        var result = document.Save(stream, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+
+        // Assert: the original bytes and no new revision
+        Assert.Equal(original, stream.ToArray());
+        Assert.False(result.HasNewRevision);
+    }
+
+    /// <summary>
+    ///     Proves that incremental saves are refused for created, repaired, and encrypted documents, and full
+    ///     saves of encrypted documents unless a decrypted copy is requested.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_Refusals_ThrowDocumentedExceptions()
+    {
+        // Arrange: a created, a repaired, and an encrypted document
+        var incremental = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
+        using var created = PdfDocument.Create();
+        using var repaired = PdfDocument.Open(FixtureLoader.Load("malformed-startxref.pdf"));
+        using var encrypted = PdfDocument.Open(FixtureLoader.Load("encrypted-aes256-r6-user-password.pdf"), "user-secret");
+
+        // Act: write a decrypted copy of the encrypted document
+        using var copy = PdfDocument.Open(encrypted.ToArray(new PdfSaveOptions { RemoveEncryption = true }));
+
+        // Assert: the refusals, and the decrypted copy opens without a password
+        Assert.Throws<InvalidOperationException>(() => created.ToArray(incremental));
+        Assert.Throws<InvalidOperationException>(() => repaired.ToArray(incremental));
+        Assert.Throws<PdfUnsupportedFeatureException>(() => encrypted.ToArray(incremental));
+        Assert.Throws<PdfUnsupportedFeatureException>(() => encrypted.ToArray());
+        Assert.False(copy.IsEncrypted);
+        Assert.Equal(encrypted.PageCount, copy.PageCount);
+    }
+
+    /// <summary>
+    ///     Proves that setting the version of a created document sets its header version, and that raising the
+    ///     version of an opened document writes the catalog version, which an incremental save carries.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Version_Set_WritesHeaderOrCatalogVersion()
+    {
+        // Arrange: a created document and an opened 1.7 file
+        using var created = PdfDocument.Create();
+        using var opened = PdfDocument.Open(SimpleFile());
+
+        // Act: set version 1.4 on the created document and 2.0 on the opened one
+        created.Version = new Version(1, 4);
+        opened.Version = new Version(2, 0);
+        using var savedCreated = PdfDocument.Open(created.ToArray());
+        using var updated = PdfDocument.Open(opened.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: the created header, and the raised effective version of the update
+        Assert.Equal(new Version(1, 4), created.HeaderVersion);
+        Assert.Equal(new Version(1, 4), savedCreated.HeaderVersion);
+        Assert.Equal(new PdfName("2.0"), opened.Catalog[PdfName.Version]);
+        Assert.Equal(new Version(1, 7), updated.HeaderVersion);
+        Assert.Equal(new Version(2, 0), updated.Version);
+    }
+
+    /// <summary>
+    ///     Proves that lowering the version again removes the catalog version, and that values that are not PDF
+    ///     versions are refused.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Version_InvalidOrLowered_RefusedOrCatalogVersionRemoved()
+    {
+        // Arrange: an opened 1.7 file whose version was raised
+        using var document = PdfDocument.Open(SimpleFile());
+        document.Version = new Version(2, 0);
+
+        // Act: lower it to the header version
+        document.Version = new Version(1, 7);
+
+        // Assert: no catalog version, and invalid versions refused
+        Assert.False(document.Catalog.ContainsKey(PdfName.Version));
+        Assert.Equal(new Version(1, 7), document.Version);
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.Version = new Version(1, 8));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.Version = new Version(2, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.Version = new Version(3, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.Version = new Version(1, 7, 0));
+        Assert.Throws<ArgumentNullException>(() => document.Version = null!);
+    }
+
+    /// <summary>
+    ///     Proves that setting the information of a document without an information dictionary adds one to the
+    ///     document and the trailer, and that the saved file reports it.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Info_FirstChange_AddsInformationDictionary()
+    {
+        // Arrange: a created document, whose information was read
+        using var document = PdfDocument.Create();
+        var info = document.Info;
+        var trailerHadInfo = document.Trailer.ContainsKey(PdfName.Info);
+
+        // Act: set the title and save
+        info.Title = "Created";
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: reading did not add /Info, the change did, and the saved file has the title
+        Assert.False(trailerHadInfo);
+        var reference = Assert.IsType<PdfReference>(document.Trailer[PdfName.Info]);
+        Assert.Same(info.Dictionary, document.GetObject(reference.Id));
+        Assert.Equal("Created", saved.Info.Title);
+    }
+
+    /// <summary>
+    ///     Proves that an information dictionary held directly in the trailer is read without changing the
+    ///     document, and on the first change becomes a new object named by the trailer, so that both a full and an
+    ///     incremental save keep the existing entries and the change.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Info_DirectDictionary_PromotedOnFirstChange()
+    {
+        // Arrange: a file whose trailer holds the information directly; read it before changing it
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .ClassicXref("/Root 1 0 R /Info << /Title (Direct) >>")
+            .Build();
+        using var document = PdfDocument.Open(data);
+        var title = document.Info.Title;
+        var unchanged = document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+
+        // Act: add an author, then save in full and incrementally
+        document.Info.Author = "Me";
+        using var full = PdfDocument.Open(document.ToArray());
+        using var incremental = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: reading wrote no update; the change made /Info a reference to the same dictionary
+        Assert.Equal("Direct", title);
+        Assert.Equal(data, unchanged);
+        var reference = Assert.IsType<PdfReference>(document.Trailer[PdfName.Info]);
+        Assert.Same(document.Info.Dictionary, document.GetObject(reference.Id));
+
+        // Assert: both saves keep the title and add the author; the update is a new revision
+        Assert.Equal(("Direct", "Me"), (full.Info.Title, full.Info.Author));
+        Assert.Equal(("Direct", "Me"), (incremental.Info.Title, incremental.Info.Author));
+        Assert.Equal(2, incremental.Revisions.Count);
+        Assert.IsType<PdfReference>(incremental.Trailer[PdfName.Info]);
+    }
+
+    /// <summary>
+    ///     Proves that a custom entry set directly in the information dictionary of a document without one adds
+    ///     the dictionary to the document and the trailer, so that a save writes the entry.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Info_DictionaryOnlyChange_AddsInformationDictionary()
+    {
+        // Arrange: a created document, whose information was read
+        using var document = PdfDocument.Create();
+        var info = document.Info;
+        var trailerHadInfo = document.Trailer.ContainsKey(PdfName.Info);
+
+        // Act: set a custom entry directly in the dictionary, then save
+        info.Dictionary["Custom"] = PdfString.FromText("Value");
+        var trailerEntry = document.Trailer.Get(PdfName.Info);
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the change named the dictionary in the trailer at once, and the saved file has the entry
+        Assert.False(trailerHadInfo);
+        var reference = Assert.IsType<PdfReference>(trailerEntry);
+        Assert.Same(info.Dictionary, document.GetObject(reference.Id));
+        Assert.Equal("Value", saved.Info.Dictionary.Get<PdfString>("Custom")!.ToText());
+    }
+
+    /// <summary>
+    ///     Proves that a custom entry set directly in an information dictionary held in the trailer promotes it to
+    ///     an object, so that an incremental save writes a new revision with the entry and the existing ones.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Info_DirectDictionaryOnlyChange_PromotedAndSavedIncrementally()
+    {
+        // Arrange: a file whose trailer holds the information directly
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .ClassicXref("/Root 1 0 R /Info << /Title (Direct) >>")
+            .Build();
+        using var document = PdfDocument.Open(data);
+
+        // Act: set a custom entry directly in the dictionary, then save incrementally
+        document.Info.Dictionary["Custom"] = PdfString.FromText("Value");
+        using var stream = new MemoryStream();
+        var result = document.Save(stream, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var updated = PdfDocument.Open(stream.ToArray());
+
+        // Assert: a new revision whose information object has both entries
+        Assert.True(result.HasNewRevision);
+        Assert.Equal(2, updated.Revisions.Count);
+        Assert.IsType<PdfReference>(updated.Trailer[PdfName.Info]);
+        Assert.Equal("Direct", updated.Info.Title);
+        Assert.Equal("Value", updated.Info.Dictionary.Get<PdfString>("Custom")!.ToText());
+    }
+
+    /// <summary>
+    ///     Proves that pages can be added, inserted, moved, and removed, that the returned pages accept content,
+    ///     and that the saved document has the edited page list.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_PageOperations_CreatedDocument_EditsPageList()
+    {
+        // Arrange: a created document
+        using var document = PdfDocument.Create();
+
+        // Act: add Letter and A4, insert A5 first, move it last, remove the A4 page, and give the first page content
+        document.AddPage(PdfPageSize.Letter).SetContent("0 0 m 1 1 l S"u8);
+        document.AddPage(PdfPageSize.A4);
+        document.InsertPage(0, PdfPageSize.A5);
+        document.MovePage(0, 2);
+        document.RemovePage(1);
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: Letter (with content) then A5, in memory and saved
+        Assert.Equal(new[] { PdfPageSize.Letter, PdfPageSize.A5 }, document.Pages.Select(page => page.MediaBox));
+        Assert.Equal(new[] { PdfPageSize.Letter, PdfPageSize.A5 }, saved.Pages.Select(page => page.MediaBox));
+        Assert.Equal("0 0 m 1 1 l S", Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
+        Assert.Equal(2, Assert.IsType<PdfInteger>(saved.Resolve<PdfDictionary>(saved.Catalog[PdfName.Pages])![PdfName.Count]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that page positions outside the page list are refused.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_PageOperations_InvalidIndexes_ThrowArgumentOutOfRangeException()
+    {
+        // Arrange: a document with one page
+        using var document = PdfDocument.Create();
+        document.AddPage(PdfPageSize.Letter);
+
+        // Act / Assert: every operation refuses positions outside the list
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.InsertPage(-1, PdfPageSize.Letter));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.InsertPage(2, PdfPageSize.Letter));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.RemovePage(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.MovePage(0, 1));
+        Assert.Equal(1, document.PageCount);
+    }
+
+    /// <summary>
+    ///     Proves that pages imported from another document are inserted at the requested position in the
+    ///     requested order, with their content, and are returned.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_ImportPages_OtherDocument_InsertsCopies()
+    {
+        // Arrange: a source of three pages with distinct content, and a target with one page
+        using var source = PdfDocument.Create();
+        foreach (var text in new[] { "A", "B", "C" })
+        {
+            source.AddPage(PdfPageSize.Letter).SetContent(Encoding.ASCII.GetBytes(text));
+        }
+
+        using var target = PdfDocument.Create();
+        target.AddPage(PdfPageSize.A4).SetContent("T"u8);
+
+        // Act: import pages 2 and 0 before the target's page, then append the whole source
+        var imported = target.ImportPages(source, [2, 0], 0);
+        var appended = target.AppendDocument(source);
+
+        // Assert: C, A, T, A, B, C, with the returned pages being the new ones
+        Assert.Equal(["C", "A", "T", "A", "B", "C"], target.Pages.Select(page => Encoding.ASCII.GetString(page.GetContentData())));
+        Assert.Equal([0, 1], imported.Select(page => page.Index));
+        Assert.Equal([3, 4, 5], appended.Select(page => page.Index));
+        Assert.Empty(target.ImportPages(source, []));
+    }
+
+    /// <summary>
+    ///     Proves that invalid imports are refused before anything is copied.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_ImportPages_InvalidArguments_Throw()
+    {
+        // Arrange: a target, a source of one page, and a disposed source
+        using var target = PdfDocument.Create();
+        using var source = PdfDocument.Create();
+        source.AddPage(PdfPageSize.Letter);
+        var disposed = PdfDocument.Create();
+        disposed.Dispose();
+
+        // Act / Assert: each is refused and the target is unchanged
+        Assert.Throws<ArgumentNullException>(() => target.ImportPages(null!, [0]));
+        Assert.Throws<ArgumentNullException>(() => target.ImportPages(source, null!));
+        Assert.Throws<ArgumentException>(() => target.ImportPages(target, [0]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => target.ImportPages(source, [1]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => target.ImportPages(source, [0], 1));
+        Assert.Throws<ObjectDisposedException>(() => target.ImportPages(disposed, [0]));
+        Assert.Throws<ArgumentNullException>(() => target.AppendDocument(null!));
+        Assert.Equal(0, target.PageCount);
     }
 
     /// <summary>
@@ -434,4 +1002,38 @@ public class PdfDocumentTests
             .Object(3, "<< /Type /Page /Parent 2 0 R >>")
             .ClassicXref("/Root 1 0 R")
             .Build();
+
+    /// <summary>
+    ///     Builds a classic file that holds object number <see cref="int.MaxValue"/> and declares the matching
+    ///     <c>/Size</c>.
+    /// </summary>
+    /// <remarks>
+    ///     Written by hand because the test file builder lists every number up to the highest in the first
+    ///     table, which is not practical at the largest integer.
+    /// </remarks>
+    /// <returns>The file bytes.</returns>
+    private static byte[] MaximumObjectNumberFile()
+    {
+        // The header and the three objects, recording where each starts
+        var text = new StringBuilder("%PDF-1.7\n");
+        var offsets = new List<int>();
+        foreach (var (number, body) in new[]
+                 {
+                     (1, "<< /Type /Catalog /Pages 2 0 R >>"),
+                     (2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+                     (int.MaxValue, "<< /Note 1 >>"),
+                 })
+        {
+            offsets.Add(text.Length);
+            text.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n{body}\nendobj\n");
+        }
+
+        // A table with two subsections: 0 to 2, and the largest number on its own
+        var xref = text.Length;
+        text.Append("xref\n0 3\n0000000000 65535 f \n");
+        text.Append(CultureInfo.InvariantCulture, $"{offsets[0]:D10} 00000 n \n{offsets[1]:D10} 00000 n \n");
+        text.Append(CultureInfo.InvariantCulture, $"{int.MaxValue} 1\n{offsets[2]:D10} 00000 n \n");
+        text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {int.MaxValue + 1L} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        return Encoding.ASCII.GetBytes(text.ToString());
+    }
 }

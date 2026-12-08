@@ -23,7 +23,10 @@ namespace DemaConsulting.PdfKit.Objects;
 ///     </para>
 ///     <para>
 ///         The dictionary is mutable so that documents can be edited in place. It is not synchronized:
-///         concurrent reads are safe, but any modification requires exclusive access.
+///         concurrent reads are safe, but any modification requires exclusive access. Every change sets an
+///         internal modification flag, which the library clears after loading an object and reads when saving
+///         an incremental update, so edits made through any member are never lost; assigning the value an
+///         entry already holds changes nothing.
 ///     </para>
 /// </remarks>
 public sealed class PdfDictionary : PdfObject, IDictionary<PdfName, PdfObject>
@@ -47,6 +50,32 @@ public sealed class PdfDictionary : PdfObject, IDictionary<PdfName, PdfObject>
     ///     Gets a value indicating whether the dictionary is read-only; always <see langword="false"/>.
     /// </summary>
     public bool IsReadOnly => false;
+
+    /// <summary>
+    ///     Gets a value indicating whether the entries changed since the dictionary was created or last marked
+    ///     unmodified.
+    /// </summary>
+    /// <remarks>
+    ///     Set by every member that changes the entries (the indexer setters, both <c>Add</c> and <c>Remove</c>
+    ///     overloads, <see cref="Clear"/>, and the explicit collection members); a new dictionary that received
+    ///     entries is therefore modified. Assigning the value an entry already holds (the same instance) changes
+    ///     nothing and leaves the flag as it was; an equal but different instance is a change, because saves track
+    ///     values by instance. The flag covers this dictionary only, not the containers it holds. It
+    ///     is a plain field: reading it while another thread modifies the dictionary is not synchronized.
+    /// </remarks>
+    internal bool IsModified { get; private set; }
+
+    /// <summary>
+    ///     Gets or sets the action called just before each real change of the entries, or <see langword="null"/>.
+    /// </summary>
+    /// <remarks>
+    ///     The library uses it to add a dictionary to its document on the first change, for example the document
+    ///     information dictionary when a custom entry is set directly. It is called by the members that set the
+    ///     modification flag, after their argument and duplicate checks and only when the entries actually
+    ///     change, so reads and no-op changes never call it. An exception it throws propagates and leaves the
+    ///     entries and the modification flag unchanged.
+    /// </remarks>
+    internal Action? Changing { get; set; }
 
     /// <summary>
     ///     Gets the keys in insertion order, as a read-only live view.
@@ -95,10 +124,16 @@ public sealed class PdfDictionary : PdfObject, IDictionary<PdfName, PdfObject>
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(value);
+        if (_entries.ContainsKey(key))
+        {
+            throw new ArgumentException($"An entry named {key} already exists.", nameof(key));
+        }
 
-        // Dictionary.Add rejects a duplicate before the order list is touched, keeping both in step
+        // Notify the owner before the change, so a refusal leaves the entries unchanged
+        Changing?.Invoke();
         _entries.Add(key, value);
         _order.Add(key);
+        IsModified = true;
     }
 
     /// <summary>
@@ -134,13 +169,17 @@ public sealed class PdfDictionary : PdfObject, IDictionary<PdfName, PdfObject>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="key"/> is null.</exception>
     public bool Remove(PdfName key)
     {
-        // Remove from the map first; only an entry that existed needs to leave the order list
-        if (!_entries.Remove(key))
+        // Only an entry that exists is removed; notify the owner before the change
+        ArgumentNullException.ThrowIfNull(key);
+        if (!_entries.ContainsKey(key))
         {
             return false;
         }
 
+        Changing?.Invoke();
+        _entries.Remove(key);
         _order.Remove(key);
+        IsModified = true;
         return true;
     }
 
@@ -234,8 +273,16 @@ public sealed class PdfDictionary : PdfObject, IDictionary<PdfName, PdfObject>
     /// </summary>
     public void Clear()
     {
+        // Clearing an empty dictionary changes nothing, so it does not mark the dictionary modified
+        if (_order.Count == 0)
+        {
+            return;
+        }
+
+        Changing?.Invoke();
         _entries.Clear();
         _order.Clear();
+        IsModified = true;
     }
 
     /// <summary>
@@ -288,6 +335,15 @@ public sealed class PdfDictionary : PdfObject, IDictionary<PdfName, PdfObject>
         ((ICollection<KeyValuePair<PdfName, PdfObject>>)this).Contains(item) && Remove(item.Key);
 
     /// <summary>
+    ///     Clears the modification flag, recording the current entries as the unchanged baseline.
+    /// </summary>
+    /// <remarks>
+    ///     Called by the library after an object has been loaded (and decrypted) so that only later edits count
+    ///     as changes. Affects this dictionary only, not the containers it holds.
+    /// </remarks>
+    internal void MarkUnmodified() => IsModified = false;
+
+    /// <summary>
     ///     Returns a short summary of the dictionary, for diagnostics.
     /// </summary>
     /// <remarks>
@@ -309,12 +365,21 @@ public sealed class PdfDictionary : PdfObject, IDictionary<PdfName, PdfObject>
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(value);
 
-        // Only a new key changes the order; replacing a value keeps the original position
-        if (!_entries.ContainsKey(key))
+        // Assigning the value already held (the same instance) changes nothing
+        var exists = _entries.TryGetValue(key, out var existing);
+        if (exists && ReferenceEquals(existing, value))
+        {
+            return;
+        }
+
+        // Notify the owner before the change; only a new key changes the order, a replaced value keeps its position
+        Changing?.Invoke();
+        if (!exists)
         {
             _order.Add(key);
         }
 
         _entries[key] = value;
+        IsModified = true;
     }
 }

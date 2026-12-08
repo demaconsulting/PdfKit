@@ -49,6 +49,7 @@ sections:
             children:
               - PdfKitCore-PdfDocument-Disposal
               - PdfKitCore-PdfPage-Disposal
+              - PdfKitCore-PdfDocumentInfo-Disposal
             tests:
               - DocumentSubsystem_Disposal_DocumentAndPages_RefuseContentAccess
 
@@ -223,3 +224,190 @@ sections:
             tests:
               - DocumentSubsystem_MalformedInput_CyclicPageTree_EndsWalk
               - DocumentSubsystem_MalformedInput_IndirectLengthChain_ReadsContent
+
+          - id: PdfKitCore-Document-Create
+            title: >-
+              The Document subsystem shall create a new, empty document with a catalog and an empty page tree, which
+              can be saved in full.
+            justification: |
+              A valid starting structure lets applications build documents from scratch through the same object
+              model they use to edit opened documents.
+            children:
+              - PdfKitCore-PdfDocument-Create
+            tests:
+              - DocumentSubsystem_Create_SavedAndReopened_IsEmptyDocument
+
+          - id: PdfKitCore-Document-Save
+            title: >-
+              The Document subsystem shall save a created or opened document in full, in every supported format, to a
+              stream, a file, or a byte array, such that the saved file reads back with the same pages and content.
+            justification: |
+              A full save is the normal way to deliver a created, edited, or merged document, and must preserve what
+              the document shows.
+            children:
+              - PdfKitCore-PdfDocument-Save
+            tests:
+              - DocumentSubsystem_Save_FixtureFullSaves_ReopenWithSamePages
+
+          - id: PdfKitCore-Document-IncrementalSave
+            title: >-
+              The Document subsystem shall save an opened document incrementally, writing the original bytes
+              unchanged followed by every new and changed object, in a section that readers of the original's
+              cross-reference kind and offset convention accept.
+            justification: |
+              Incremental updates keep existing signatures valid; the update must follow the original's conventions
+              so that the updated file opens without repair.
+            children:
+              - PdfKitCore-PdfDocument-SaveIncremental
+              - PdfKitCore-ObjectStore-OriginalData
+              - PdfKitCore-ObjectStore-LoadedObjects
+            tests:
+              - DocumentSubsystem_IncrementalSave_ObjectStreamOriginal_AppendsStreamSection
+              - DocumentSubsystem_IncrementalSave_HybridAndJunkPrefixedOriginals_ReopenWithoutRepair
+
+          - id: PdfKitCore-Document-SaveRefusals
+            title: >-
+              The Document subsystem shall refuse incremental saves of created, repaired, and encrypted documents, and
+              full saves of encrypted documents unless a decrypted copy is requested.
+            justification: |
+              A created document has no original to append to, a repaired one has unreliable offsets, and encryption
+              cannot be written; refusing clearly is better than writing a damaged or unprotected file.
+            children:
+              - PdfKitCore-PdfDocument-SaveRefusals
+            tests:
+              - DocumentSubsystem_SaveRefusals_UnsupportedSaves_Refused
+
+          - id: PdfKitCore-Document-EditObjects
+            title: >-
+              The Document subsystem shall add new indirect objects under unused object numbers and replace existing
+              ones, resolving them in place of the file's objects and writing them on save.
+            justification: |
+              New content needs new objects, and immutable values such as stream data are changed by replacing the
+              object; numbers must never collide with objects of earlier revisions.
+            children:
+              - PdfKitCore-PdfDocument-AddObject
+              - PdfKitCore-PdfDocument-SetObject
+              - PdfKitCore-ChangeTracker-NewObjects
+              - PdfKitCore-ChangeTracker-ReplacedObjects
+              - PdfKitCore-ChangeTracker-NumberAllocation
+              - PdfKitCore-ChangeTracker-Disposal
+            tests:
+              - DocumentSubsystem_EditObjects_AddedAndReplacedObjects_Saved
+
+          - id: PdfKitCore-Document-ChangeTracking
+            title: >-
+              The Document subsystem shall find every loaded object that was edited in place, however deeply the edit
+              is nested in its direct value, and shall not count loading or decryption as an edit.
+            justification: |
+              An incremental update must contain every change and nothing else; applications edit the object model
+              directly and must not have to report their edits.
+            children:
+              - PdfKitCore-ChangeTracker-DetectModified
+              - PdfKitCore-ChangeTracker-MarkUnmodified
+              - PdfKitCore-ChangeTracker-CollectChanges
+              - PdfKitCore-ObjectStore-LoadedObjects
+            tests:
+              - DocumentSubsystem_ChangeTracking_NestedEdit_OnlyEditedObjectWritten
+
+          - id: PdfKitCore-Document-EditDocumentInfo
+            title: >-
+              The Document subsystem shall set and remove the document information entries as text strings and PDF
+              dates, adding an information dictionary when the document has none and keeping the existing entries of
+              one held directly in the trailer.
+            justification: |
+              Created and edited documents must carry their own title, author, and dates; a document without an
+              information dictionary must be able to gain one, and an edit must never lose the information a file
+              already has, whichever way the file stores it.
+            children:
+              - PdfKitCore-PdfDocumentInfo-Update
+              - PdfKitCore-PdfDocumentInfo-RemoveEntry
+              - PdfKitCore-PdfDocumentInfo-TextEncoding
+              - PdfKitCore-PdfDocumentInfo-DeferredAttach
+              - PdfKitCore-PdfDate-Write
+              - PdfKitCore-PdfDocument-AddInformation
+              - PdfKitCore-PdfDocument-PromoteInformation
+            tests:
+              - DocumentSubsystem_EditDocumentInfo_SetAndRemove_Saved
+              - DocumentSubsystem_EditDocumentInfo_DirectInfoDictionary_Saved
+
+          - id: PdfKitCore-Document-SetVersion
+            title: >-
+              The Document subsystem shall set the version of a document, writing it in the header of a full save and
+              raising it through the catalog for an incremental save.
+            justification: |
+              An incremental update cannot change the file header, so ISO 32000-2 §7.7.2 raises the version through
+              the catalog's /Version entry.
+            children:
+              - PdfKitCore-PdfDocument-SetVersion
+            tests:
+              - DocumentSubsystem_SetVersion_CreatedAndOpened_SavedVersion
+
+          - id: PdfKitCore-Document-EditPages
+            title: >-
+              The Document subsystem shall insert new pages of a given size, remove pages, and move pages, keeping the
+              page tree's counts correct, removing nodes left empty, and keeping each moved page's effective
+              attributes.
+            justification: |
+              Structural edits must leave a valid page tree (ISO 32000-2 §7.7.3) that every reader shows as edited,
+              with every page looking as before.
+            children:
+              - PdfKitCore-PdfDocument-PageOperations
+              - PdfKitCore-PageEditor-Insert
+              - PdfKitCore-PageEditor-Remove
+              - PdfKitCore-PageEditor-Move
+              - PdfKitCore-PageEditor-Counts
+              - PdfKitCore-PageEditor-Materialize
+              - PdfKitCore-PageEditor-IndexRange
+              - PdfKitCore-PageEditor-DirectNodes
+              - PdfKitCore-PageTree-Ancestry
+              - PdfKitCore-PdfPage-StandardSizes
+            tests:
+              - DocumentSubsystem_EditPages_TwoLevelTree_KeepsEffectiveAttributes
+
+          - id: PdfKitCore-Document-EditPageGeometry
+            title: >-
+              The Document subsystem shall set a page's own media box, crop box, and rotation, which override inherited
+              values and are saved.
+            justification: |
+              A page's own entries take precedence over inherited ones, so setting them changes exactly that page.
+            children:
+              - PdfKitCore-PdfPage-SetGeometry
+              - PdfKitCore-PdfPage-SetRotation
+            tests:
+              - DocumentSubsystem_EditPageGeometry_SetValues_SavedIncrementally
+
+          - id: PdfKitCore-Document-EditPageContent
+            title: >-
+              The Document subsystem shall replace a page's content with new content-stream bytes and append
+              content-stream bytes after the existing content, whatever form the existing content has.
+            justification: |
+              Pages store content as one stream or an array of streams, directly or indirectly; both edits must work
+              with every form and survive saving.
+            children:
+              - PdfKitCore-PdfPage-ReplaceContent
+              - PdfKitCore-PdfPage-AppendContent
+            tests:
+              - DocumentSubsystem_EditPageContent_SetAndAppend_Saved
+
+          - id: PdfKitCore-Document-ImportPages
+            title: >-
+              The Document subsystem shall copy pages of another document, with every object they use, into a
+              document, copying objects shared by pages imported from the same source once, and copying nothing of the
+              source's page tree, structure tree, links to pages that were not imported, or crypt filters.
+            justification: |
+              Merged documents must be complete, compact, and valid: shared fonts once, no hidden copy of the source
+              document, no links that lead nowhere, and no crypt filter that only the source's encryption defines.
+            children:
+              - PdfKitCore-PdfDocument-ImportPages
+              - PdfKitCore-ObjectImporter-DeepCopy
+              - PdfKitCore-ObjectImporter-Deduplicate
+              - PdfKitCore-ObjectImporter-Cycles
+              - PdfKitCore-ObjectImporter-PageTreeReferences
+              - PdfKitCore-ObjectImporter-ExcludedEntries
+              - PdfKitCore-ObjectImporter-BrokenLinks
+              - PdfKitCore-ObjectImporter-StreamData
+              - PdfKitCore-ObjectImporter-Inheritance
+              - PdfKitCore-ObjectImporter-RemoveCryptFilters
+            tests:
+              - DocumentSubsystem_ImportPages_SharedFont_CopiedOnce
+              - DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters

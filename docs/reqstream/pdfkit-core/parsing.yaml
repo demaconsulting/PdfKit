@@ -152,3 +152,15 @@ sections:
             tests:
               - ParsingSubsystem_MalformedInput_DeepNestingAndPrevCycle_ReportOrTerminate
               - ParsingSubsystem_Repair_BrokenCrossReference_RecoversObjects
+
+          - id: PdfKitCore-Parsing-OffsetBase
+            title: >-
+              The Parsing subsystem shall report the correction it applies to the offsets of a file whose offsets
+              count from a header preceded by other bytes.
+            justification: |
+              An incremental update appended to such a file must record its offsets in the same convention, or
+              readers would find the new objects at the wrong place.
+            children:
+              - PdfKitCore-CrossReferenceReader-OffsetBase
+            tests:
+              - ParsingSubsystem_OffsetBase_JunkBeforeHeader_ReportsCorrection

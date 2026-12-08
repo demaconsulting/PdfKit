@@ -50,3 +50,18 @@ sections:
                 tests:
                   - PdfStream_GetDecodedData_FlateStream_ReturnsDecodedBytes
                   - PdfStream_GetDecodedData_ImageFilter_ThrowsPdfUnsupportedFeatureException
+
+              - id: PdfKitCore-PdfStream-Create
+                title: >-
+                  The PdfStream unit shall create a stream from decoded data and a list of filters, holding the encoded
+                  data and a filter entry that names exactly the filters applied, and shall refuse filters it cannot
+                  encode without changing the given dictionary.
+                justification: |
+                  New page content and other streams enter a document as decoded bytes; the stream must decode back to
+                  them with the filters its dictionary names, and a refused request must leave the caller's objects
+                  intact.
+                tests:
+                  - PdfStream_Create_FlateFilter_DecodesToOriginal
+                  - PdfStream_Create_TwoFilters_WritesFilterArray
+                  - PdfStream_Create_NoFiltersWithDictionary_StoresCopyAndRemovesFilterEntries
+                  - PdfStream_Create_UnsupportedFilter_ThrowsAndLeavesDictionary

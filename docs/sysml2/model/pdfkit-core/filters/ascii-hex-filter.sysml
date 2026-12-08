@@ -3,7 +3,7 @@ package PdfKitCore_AsciiHexFilter {
     private import PdfKitCore_PdfException::*;
 
     part def AsciiHexFilter {
-        doc /* Decoder for ASCIIHexDecode data that tolerates a missing end-of-data marker. */
+        doc /* Decoder for ASCIIHexDecode data that tolerates a missing end-of-data marker, and encoder of hexadecimal data for writing. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Filters/AsciiHexFilter.cs");

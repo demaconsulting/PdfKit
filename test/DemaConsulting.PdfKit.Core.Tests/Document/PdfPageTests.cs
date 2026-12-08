@@ -252,6 +252,182 @@ public class PdfPageTests
     }
 
     /// <summary>
+    ///     Proves that setting the media box writes the page's own entry, with whole coordinates as integers, and
+    ///     limits the crop box to the new media box.
+    /// </summary>
+    [Fact]
+    public void PdfPage_MediaBox_Set_WritesEntryAndLimitsCropBox()
+    {
+        // Arrange: a Letter page with a crop box inset by 10
+        var dictionary = new PdfDictionary();
+        var page = new PdfPage(new TestObjectResolver(), 0, null, dictionary, new PdfRectangle(0, 0, 612, 792), new PdfRectangle(10, 10, 602, 782), 0, new PdfDictionary(), null, new PdfRectangle(10, 10, 602, 782));
+
+        // Act: shrink the media box to a box with a fractional edge
+        page.MediaBox = new PdfRectangle(0, 0, 300, 400.5);
+
+        // Assert: the entry, the new media box, and the crop box limited to it
+        var entry = Assert.IsType<PdfArray>(dictionary[PdfName.MediaBox]);
+        Assert.IsType<PdfInteger>(entry[2]);
+        Assert.Equal(400.5, Assert.IsType<PdfReal>(entry[3]).Value);
+        Assert.Equal(new PdfRectangle(0, 0, 300, 400.5), page.MediaBox);
+        Assert.Equal(new PdfRectangle(10, 10, 300, 400.5), page.CropBox);
+    }
+
+    /// <summary>
+    ///     Proves that setting the crop box writes the entry as given and reports it limited to the media box.
+    /// </summary>
+    [Fact]
+    public void PdfPage_CropBox_Set_WritesEntryLimitedToMediaBox()
+    {
+        // Arrange: a page of 200 by 100
+        var dictionary = new PdfDictionary();
+        var box = new PdfRectangle(0, 0, 200, 100);
+        var page = new PdfPage(new TestObjectResolver(), 0, null, dictionary, box, box, 0, new PdfDictionary());
+
+        // Act: set a crop box reaching beyond the media box
+        page.CropBox = new PdfRectangle(50, 50, 300, 300);
+
+        // Assert: written as given, reported limited
+        Assert.Equal(new PdfInteger(300).Value, Assert.IsType<PdfInteger>(Assert.IsType<PdfArray>(dictionary[PdfName.CropBox])[2]).Value);
+        Assert.Equal(new PdfRectangle(50, 50, 200, 100), page.CropBox);
+    }
+
+    /// <summary>
+    ///     Proves that setting the rotation writes the normalized value and refuses values that are not multiples
+    ///     of 90.
+    /// </summary>
+    /// <param name="value">The rotation set.</param>
+    /// <param name="expected">The normalized rotation.</param>
+    [Theory]
+    [InlineData(-90, 270)]
+    [InlineData(450, 90)]
+    [InlineData(0, 0)]
+    [InlineData(-720, 0)]
+    public void PdfPage_Rotation_Set_WritesNormalizedValue(int value, int expected)
+    {
+        // Arrange: a page without rotation
+        var page = CreatePage(new TestObjectResolver(), null);
+
+        // Act: set the rotation
+        page.Rotation = value;
+
+        // Assert: the normalized value in the property and the entry
+        Assert.Equal(expected, page.Rotation);
+        Assert.Equal(expected, Assert.IsType<PdfInteger>(page.Dictionary[PdfName.Rotate]).Value);
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.Rotation = 45);
+    }
+
+    /// <summary>
+    ///     Proves that setting the content replaces it with a new unfiltered stream object.
+    /// </summary>
+    [Fact]
+    public void PdfPage_SetContent_ExistingContent_ReplacedByNewStream()
+    {
+        // Arrange: a page with content, owned by a tracking resolver
+        var resolver = new TrackingTestResolver();
+        var page = CreateTrackedPage(resolver, resolver.Add(4, Stream("old")));
+
+        // Act: set new content
+        page.SetContent("0 0 m 10 10 l S"u8);
+
+        // Assert: a reference to a new object holding the content
+        var reference = Assert.IsType<PdfReference>(page.Dictionary[PdfName.Contents]);
+        Assert.Equal(1000, reference.Id.Number);
+        Assert.Equal("0 0 m 10 10 l S", Encoding.ASCII.GetString(page.GetContentData()));
+    }
+
+    /// <summary>
+    ///     Proves that appended content follows the existing content for every form of <c>/Contents</c>.
+    /// </summary>
+    /// <param name="form">The form of the existing content.</param>
+    [Theory]
+    [InlineData("none")]
+    [InlineData("reference")]
+    [InlineData("direct-stream")]
+    [InlineData("direct-array")]
+    [InlineData("indirect-array")]
+    public void PdfPage_AppendContent_ContentForms_JoinsAfterExisting(string form)
+    {
+        // Arrange: a page whose content has the given form
+        var resolver = new TrackingTestResolver();
+        PdfObject? contents = form switch
+        {
+            "reference" => resolver.Add(4, Stream("A")),
+            "direct-stream" => Stream("A"),
+            "direct-array" => new PdfArray([resolver.Add(4, Stream("A"))]),
+            "indirect-array" => resolver.Add(5, new PdfArray([resolver.Add(4, Stream("A"))])),
+            _ => null,
+        };
+        var page = CreateTrackedPage(resolver, contents);
+
+        // Act: append content
+        page.AppendContent("B"u8);
+
+        // Assert: the joined content, and every part an indirect stream
+        var expected = form == "none" ? "B" : "A\nB";
+        Assert.Equal(expected, Encoding.ASCII.GetString(page.GetContentData()));
+        Assert.All(ContentEntries(resolver, page), part => Assert.IsType<PdfReference>(part));
+    }
+
+    /// <summary>
+    ///     Proves that the content methods of a page that does not belong to a document are refused.
+    /// </summary>
+    [Fact]
+    public void PdfPage_SetContent_NoDocument_ThrowsInvalidOperationException()
+    {
+        // Arrange: a page without a tracker
+        var page = CreatePage(new TestObjectResolver(), null);
+
+        // Act / Assert: both content methods are refused
+        Assert.Throws<InvalidOperationException>(() => page.SetContent("q Q"u8));
+        Assert.Throws<InvalidOperationException>(() => page.AppendContent("q Q"u8));
+    }
+
+    /// <summary>
+    ///     Proves that the standard paper sizes have their documented dimensions.
+    /// </summary>
+    [Fact]
+    public void PdfPageSize_StandardSizes_HaveDocumentedDimensions()
+    {
+        // Act / Assert: every size, portrait, from the origin
+        Assert.Equal(new PdfRectangle(0, 0, 612, 792), PdfPageSize.Letter);
+        Assert.Equal(new PdfRectangle(0, 0, 612, 1008), PdfPageSize.Legal);
+        Assert.Equal(new PdfRectangle(0, 0, 841.89, 1190.55), PdfPageSize.A3);
+        Assert.Equal(new PdfRectangle(0, 0, 595.28, 841.89), PdfPageSize.A4);
+        Assert.Equal(new PdfRectangle(0, 0, 419.53, 595.28), PdfPageSize.A5);
+    }
+
+    /// <summary>
+    ///     Creates a page with the given <c>/Contents</c> entry that belongs to a tracking resolver.
+    /// </summary>
+    /// <param name="resolver">The resolver that supplies and receives the page's objects.</param>
+    /// <param name="contents">The <c>/Contents</c> value, or <see langword="null"/> for none.</param>
+    /// <returns>The page.</returns>
+    private static PdfPage CreateTrackedPage(TrackingTestResolver resolver, PdfObject? contents)
+    {
+        var dictionary = new PdfDictionary { [PdfName.Type] = PdfName.Page };
+        if (contents is not null)
+        {
+            dictionary[PdfName.Contents] = contents;
+        }
+
+        var box = new PdfRectangle(0, 0, 612, 792);
+        return new PdfPage(resolver, 0, null, dictionary, box, box, 0, new PdfDictionary()) { Tracker = resolver.Tracker };
+    }
+
+    /// <summary>
+    ///     Lists the parts of a page's <c>/Contents</c> as written: the value itself, or the items of its array.
+    /// </summary>
+    /// <param name="resolver">The resolver.</param>
+    /// <param name="page">The page.</param>
+    /// <returns>The parts.</returns>
+    private static IEnumerable<PdfObject> ContentEntries(TrackingTestResolver resolver, PdfPage page)
+    {
+        var contents = page.Dictionary[PdfName.Contents];
+        return resolver.Resolve(contents) is PdfArray array ? array : [contents];
+    }
+
+    /// <summary>
     ///     Creates an unfiltered stream holding text.
     /// </summary>
     /// <param name="text">The ASCII text.</param>

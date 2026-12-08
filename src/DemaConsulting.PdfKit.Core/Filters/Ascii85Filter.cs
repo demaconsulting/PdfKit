@@ -1,7 +1,7 @@
 namespace DemaConsulting.PdfKit.Filters;
 
 /// <summary>
-///     Decodes data encoded with the PDF <c>ASCII85Decode</c> filter (ISO 32000-2 §7.4.3).
+///     Decodes and encodes data for the PDF <c>ASCII85Decode</c> filter (ISO 32000-2 §7.4.3).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -20,6 +20,11 @@ namespace DemaConsulting.PdfKit.Filters;
 ///         Because <c>z</c> expands one character to four bytes, the output is bounded by a caller-supplied
 ///         limit checked before the bytes are written. Ported from CanvasNet (same owner, MIT). The class is
 ///         stateless and thread-safe.
+///     </para>
+///     <para>
+///         Encoding writes each four-byte group as five digits, abbreviates a whole group of zero bytes as
+///         <c>z</c>, writes a final partial group of <c>n</c> bytes as <c>n + 1</c> digits, breaks the output
+///         into lines of <see cref="LineLength"/> characters, and always ends with <c>~&gt;</c>.
 ///     </para>
 /// </remarks>
 internal static class Ascii85Filter
@@ -48,6 +53,90 @@ internal static class Ascii85Filter
     ///     The number of digits in a full group.
     /// </summary>
     private const int GroupDigits = 5;
+
+    /// <summary>
+    ///     The number of bytes in a full group.
+    /// </summary>
+    private const int GroupBytes = 4;
+
+    /// <summary>
+    ///     The number of characters written per line when encoding, well under the 255-character line length
+    ///     that ISO 32000-2 §7.2.3 recommends.
+    /// </summary>
+    private const int LineLength = 75;
+
+    /// <summary>
+    ///     Encodes data as base-85 digits terminated by the end-of-data marker <c>~&gt;</c>.
+    /// </summary>
+    /// <remarks>
+    ///     Writers use it to make binary stream data printable with less overhead than hexadecimal. A line feed
+    ///     is written before a character that would make a line longer than <see cref="LineLength"/>, never
+    ///     after the last character; the marker follows the last character directly. The method has no side
+    ///     effects and is thread-safe.
+    /// </remarks>
+    /// <param name="data">The data to encode; may be empty (the result is then just <c>~&gt;</c>).</param>
+    /// <returns>A new array holding the encoded text as ASCII bytes.</returns>
+    public static byte[] Encode(ReadOnlySpan<byte> data)
+    {
+        // At most five characters per four bytes, plus line feeds and the marker
+        var output = new List<byte>((data.Length / GroupBytes * 6) + 16);
+        var line = 0;
+        Span<byte> digits = stackalloc byte[GroupDigits];
+
+        for (var offset = 0; offset < data.Length; offset += GroupBytes)
+        {
+            // Read the group big-endian, zero-padding a final partial group
+            var length = Math.Min(GroupBytes, data.Length - offset);
+            var value = 0U;
+            for (var i = 0; i < GroupBytes; i++)
+            {
+                value = (value << 8) | (i < length ? data[offset + i] : 0U);
+            }
+
+            // A full group of zero bytes is abbreviated; a partial one never is
+            if (value == 0 && length == GroupBytes)
+            {
+                WriteCharacter(output, ref line, ZeroGroup);
+                continue;
+            }
+
+            // Split the value into five base-85 digits, most significant first
+            for (var i = GroupDigits - 1; i >= 0; i--)
+            {
+                digits[i] = (byte)((value % 85) + FirstDigit);
+                value /= 85;
+            }
+
+            // A partial group of n bytes keeps only its first n + 1 digits
+            foreach (var digit in digits[..(length + 1)])
+            {
+                WriteCharacter(output, ref line, digit);
+            }
+        }
+
+        output.Add(EndOfData);
+        output.Add((byte)'>');
+        return [.. output];
+    }
+
+    /// <summary>
+    ///     Writes one encoded character, starting a new line first when the current line is full.
+    /// </summary>
+    /// <param name="output">The output being built.</param>
+    /// <param name="line">The number of characters on the current line; updated by this method.</param>
+    /// <param name="character">The character to write.</param>
+    private static void WriteCharacter(List<byte> output, ref int line, byte character)
+    {
+        // Break before a character, not after, so the output never ends with a line feed
+        if (line == LineLength)
+        {
+            output.Add((byte)'\n');
+            line = 0;
+        }
+
+        output.Add(character);
+        line++;
+    }
 
     /// <summary>
     ///     Decodes base-85 data up to its end-of-data marker or the end of the input.

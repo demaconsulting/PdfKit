@@ -1,7 +1,7 @@
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     Parses PDF date strings such as <c>D:20240131154500+01'00'</c>.
+///     Parses and formats PDF date strings such as <c>D:20240131154500+01'00'</c>.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -82,6 +82,34 @@ public static class PdfDate
 
         value = new DateTimeOffset(local, offset);
         return true;
+    }
+
+    /// <summary>
+    ///     Formats a date and time as a PDF date string, for example <c>D:20240131154500+01'00'</c>.
+    /// </summary>
+    /// <remarks>
+    ///     Every field is written, with the offset from universal time in the PDF 1.7 form <c>+HH'mm'</c> (or
+    ///     <c>-HH'mm'</c>), or <c>Z</c> when the offset is zero, so that the string is readable by PDF 1.x and 2.0
+    ///     readers alike and <see cref="TryParse"/> returns the same instant. PDF dates have whole seconds:
+    ///     fractions of a second are dropped. Stateless and thread-safe.
+    /// </remarks>
+    /// <param name="value">The date and time with its offset from universal time.</param>
+    /// <returns>The PDF date string, always 23 characters with an offset or 17 with <c>Z</c>.</returns>
+    public static string Format(DateTimeOffset value)
+    {
+        // The local date and time fields, then the relationship to universal time
+        var text = value.ToString("'D:'yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        var offset = value.Offset;
+        if (offset == TimeSpan.Zero)
+        {
+            return text + "Z";
+        }
+
+        var sign = offset < TimeSpan.Zero ? '-' : '+';
+        var magnitude = offset.Duration();
+        return string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"{text}{sign}{magnitude.Hours:00}'{magnitude.Minutes:00}'");
     }
 
     /// <summary>

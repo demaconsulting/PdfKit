@@ -56,3 +56,15 @@ sections:
                 tests:
                   - Ascii85Filter_Decode_OutputAtLimit_ReturnsData
                   - Ascii85Filter_Decode_OutputBeyondLimit_ThrowsPdfFormatException
+
+              - id: PdfKitCore-Ascii85Filter-Encode
+                title: >-
+                  The Ascii85Filter unit shall encode data as base-85 digits, abbreviating complete groups of zero
+                  bytes, in lines of at most 75 characters, followed by the end-of-data marker.
+                justification: |
+                  ASCII85Decode makes binary data printable with less overhead than hexadecimal; the encoding must
+                  follow ISO 32000-2 so that every reader decodes it.
+                tests:
+                  - Ascii85Filter_Encode_KnownVectors_ReturnsDigits
+                  - Ascii85Filter_Encode_AnyLength_RoundTripsThroughDecode
+                  - Ascii85Filter_Encode_LongData_BreaksLines

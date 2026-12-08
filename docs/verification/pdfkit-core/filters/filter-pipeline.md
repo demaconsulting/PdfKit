@@ -21,6 +21,12 @@ N/A - standard test environment.
 - Decoding stops before every image filter, reporting full names and parameters.
 - `Crypt` passes data through; unknown filters, malformed entries, and output beyond the limit of any decoding
   filter, including `ASCIIHexDecode`, are reported.
+- Encoding applies the encodable filters (full or abbreviated names) so that decoding in `/Filter` order restores the
+  data, and refuses every other filter and null input.
+- Removing crypt filters drops every `/Crypt` with the decode parameters at its position in every shape of entry,
+  follows indirect `/Filter`, `/DecodeParms`, and filter-array elements through a resolver when one is given, omits
+  entries that become empty or hold only nulls, keeps entries without a crypt filter (references included) as they
+  are, reports whether anything was removed, and never changes the values passed in.
 
 #### Test Scenarios
 
@@ -78,6 +84,27 @@ filter is reported, not rejected. This scenario is tested by
 **FilterPipeline_Decode_CryptFilter_PassesThrough**: an Identity crypt filter before Flate passes the data through.
 This scenario is tested by `FilterPipeline_Decode_CryptFilter_PassesThrough`.
 
+**FilterPipeline_TryRemoveCryptFilters_FilterShapes_RemovesCryptFiltersAndAlignedParameters** (boundary): a lone
+`/Crypt` is dropped with its parameters; `[/Crypt /FlateDecode]` with `[<<crypt>> <<Predictor 12>>]` becomes
+`[/FlateDecode]` with the Flate parameters; parameters left holding only null, and a single parameter dictionary of a
+leading crypt filter, are dropped; `[/Crypt]` alone is dropped; every call reports a removal and the inputs are
+unchanged. This scenario is tested by
+`FilterPipeline_TryRemoveCryptFilters_FilterShapes_RemovesCryptFiltersAndAlignedParameters`.
+
+**FilterPipeline_TryRemoveCryptFilters_NoCryptFilter_ReturnsFalseWithInputs** (boundary): no filter, a Flate filter
+with parameters, a filter array without `/Crypt`, and indirect `/Filter` and `/DecodeParms` entries without a
+resolver, and, with a resolver, indirect entries and a filter array with an indirect element that name no crypt
+filter, report no removal and return the inputs themselves (the same references). This scenario is tested by
+`FilterPipeline_TryRemoveCryptFilters_NoCryptFilter_ReturnsFalseWithInputs`.
+
+**FilterPipeline_TryRemoveCryptFilters_IndirectEntries_ResolvedAndRemoved** (boundary): with a resolver, a `/Filter`
+reference to `/Crypt` is dropped with direct or indirect parameters; a reference to `[/Crypt /FlateDecode]` with a
+reference to `[<<crypt>> <<Predictor 12>>]` becomes direct `[/FlateDecode]` with the direct Flate parameters; a
+direct `[/Crypt /FlateDecode]` whose indirect parameters leave only null drops them; `[R /FlateDecode]` with `R`
+naming `/Crypt` becomes `[/FlateDecode]`; `[/FlateDecode R]` with an indirect single parameter dictionary keeps the
+parameters as the same reference; every call reports a removal and the inputs are unchanged. This scenario is tested
+by `FilterPipeline_TryRemoveCryptFilters_IndirectEntries_ResolvedAndRemoved`.
+
 **FilterPipeline_Decode_UnknownFilter_ThrowsPdfUnsupportedFeatureException** (error path): an undefined filter is
 unsupported. This scenario is tested by `FilterPipeline_Decode_UnknownFilter_ThrowsPdfUnsupportedFeatureException`.
 
@@ -93,3 +120,20 @@ malformed. This scenario is tested by `FilterPipeline_Decode_ParameterNotInteger
 **FilterPipeline_Decode_AsciiHexBeyondLimit_ThrowsPdfFormatException** (boundary): `ASCIIHexDecode` data of 22 digits
 (eleven bytes) with a limit of ten is refused, so the limit binds a filter that cannot expand its input. This scenario
 is tested by `FilterPipeline_Decode_AsciiHexBeyondLimit_ThrowsPdfFormatException`.
+
+**FilterPipeline_Encode_TwoFilterChain_DecodesThroughDictionary**: data encoded for `ASCII85Decode` then `FlateDecode`
+is ASCII base-85 text on the outside and decodes through a dictionary listing the same filters. This scenario is
+tested by `FilterPipeline_Encode_TwoFilterChain_DecodesThroughDictionary`.
+
+**FilterPipeline_Encode_AbbreviatedNames_EncodesData**: the abbreviations `AHx`, `A85`, and `Fl` are accepted and the
+data round-trips. This scenario is tested by `FilterPipeline_Encode_AbbreviatedNames_EncodesData`.
+
+**FilterPipeline_Encode_NoFilters_ReturnsCopyOfData** (boundary): with no filters the result is an independent copy of
+the data. This scenario is tested by `FilterPipeline_Encode_NoFilters_ReturnsCopyOfData`.
+
+**FilterPipeline_Encode_UnsupportedFilter_ThrowsPdfUnsupportedFeatureException** (error path): `LZWDecode`,
+`RunLengthDecode`, `DCTDecode`, `Crypt`, and an unknown name are refused. This scenario is tested by
+`FilterPipeline_Encode_UnsupportedFilter_ThrowsPdfUnsupportedFeatureException`.
+
+**FilterPipeline_Encode_NullFilters_ThrowsArgumentNullException** (error path): a null list and a null name are
+rejected. This scenario is tested by `FilterPipeline_Encode_NullFilters_ThrowsArgumentNullException`.

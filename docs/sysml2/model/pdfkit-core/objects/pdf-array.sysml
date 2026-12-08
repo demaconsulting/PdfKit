@@ -3,7 +3,7 @@ package PdfKitCore_PdfArray {
     private import PdfKitCore_PdfObject::*;
 
     part def PdfArray {
-        doc /* The mutable, ordered PDF array object with typed element access. */
+        doc /* The mutable, ordered PDF array object with typed element access and a modification flag. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Objects/PdfArray.cs");

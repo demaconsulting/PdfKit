@@ -16,6 +16,24 @@ namespace DemaConsulting.PdfKit.Core.Tests.Parsing;
 public class ParsingSubsystemTests
 {
     /// <summary>
+    ///     Proves that the offset correction applied to a file whose offsets count from a header preceded by junk
+    ///     is reported, and that the corrected entries locate the objects.
+    /// </summary>
+    [Fact]
+    public void ParsingSubsystem_OffsetBase_JunkBeforeHeader_ReportsCorrection()
+    {
+        // Arrange: the classic fixture behind 7 bytes of junk
+        byte[] data = [.. "JUNK\r\n\n"u8.ToArray(), .. FixtureLoader.Load("classic-xref-single-page.pdf")];
+
+        // Act: read the table and load the catalog
+        var table = CrossReferenceReader.Read(data);
+        var objects = LoadAll(data, table);
+
+        // Assert: the correction is the junk length and the objects are found
+        Assert.Equal(7, table.OffsetBase);
+        Assert.Equal(PdfName.Catalog, Assert.IsType<PdfDictionary>(objects[1])[PdfName.Type]);
+    }
+    /// <summary>
     ///     Proves that every object of a classic file is parsed at its cross-reference entry.
     /// </summary>
     [Fact]

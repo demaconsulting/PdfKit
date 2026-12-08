@@ -18,14 +18,16 @@ digitally signing PDF files without relying on heavy layout engines or restricti
 engine for CanvasNet, DocDown, ReviewCenter, and MarkPrint. A companion `pdfkit` dotnet tool provides command-line PDF
 manipulation.
 
-> **Status**: The library reads PDF documents: pages, document information, and every object, including encrypted
-> and damaged files. Writing, page manipulation, content building, text extraction, and signing are planned. The
-> `pdfkit` tool has its standard options, built-in help, and self-validation, but no PDF commands yet.
+> **Status**: The library reads, creates, edits, merges, and saves PDF documents: pages, document information, and
+> every object. It reads encrypted and damaged files, and saves complete files and incremental updates; encrypted
+> files are saved only as decrypted complete copies, and damaged files only as complete files. Content building with
+> fonts and images, text extraction, tagged PDF, and signing are planned. The `pdfkit` tool has its standard options,
+> built-in help, and self-validation, but no PDF commands yet.
 
 The diagram below shows how an application calls the library and how a user or CI pipeline runs the `pdfkit` tool;
 dashed parts are planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption) and is built on the .NET Base Class Library; writing, text, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), and is built on the .NET Base Class Library; content building, text, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
 
 ## Features
 
@@ -47,6 +49,18 @@ Available today:
   `ASCII85Decode`, and `RunLengthDecode`; JPEG and other image data is handed back undecoded with its filter
 - 🔐 **Decryption**: The Standard security handler, revisions 2 to 6 (RC4 40-bit to 128-bit, AES-128, and AES-256),
   with the user or the owner password
+- 🆕 **Creating Documents**: Create a document, add pages in standard or custom sizes, and set its version and
+  document information
+- 📑 **Page Editing**: Insert, remove, and move pages, set their media box, crop box, and rotation, and set or append
+  raw page content
+- 🔀 **Merging**: Import chosen pages or whole documents from other PDF files; fonts and images shared by the pages are
+  copied once
+- 💾 **Saving**: Write a complete new file with a classic cross-reference table, or a compact one with
+  cross-reference and object streams; unfiltered streams are compressed, new streams can be encoded with
+  `FlateDecode`, `ASCIIHexDecode`, or `ASCII85Decode`, and an encrypted document can be saved as a decrypted copy
+  (writing encryption is not supported)
+- 🧾 **Incremental Updates**: Append changes after the original bytes, which keeps existing signatures valid, and
+  report where chosen values were written so that fixed-length placeholders can be filled in afterwards
 - 📦 **Two Packages**: `DemaConsulting.PdfKit.Core` (library) and `DemaConsulting.PdfKit.Tool` (`pdfkit` command)
 - 🧭 **Standard Options**: `pdfkit` handles `--version`, `--help`, `--silent`, `--log`, and `--depth`
 - 💡 **Built-in Help**: `pdfkit help` serves help topics with runnable examples, searchable and as JSON
@@ -60,9 +74,8 @@ Available today:
 
 Planned (not available yet):
 
-- ✍️ **Writing and Page Manipulation**: Save new and modified documents, including incremental updates, and
-  manipulate their pages
-- 🎨 **Content Building**: Draw page content with fonts and images
+- 🎨 **Content Building**: Draw page content with fonts and images (today, page content is written as raw
+  content-stream operators)
 - 🔠 **TrueType Fonts**: Embed TrueType fonts
 - 🔤 **Text Extraction**: Extract the text of a page
 - ♿ **Tagged PDF and Layout**: Tagged, accessible documents and page layout
@@ -114,6 +127,50 @@ Page 2: 612 x 792 points, rotated 90
 `PdfDocument.Open` also accepts a `Stream`, a `byte[]`, or `ReadOnlyMemory<byte>`, and a password for an encrypted
 document. The [User Guide][link-guide-usage] shows how to read page content, streams, and low-level objects.
 
+Create a document with a cover page, append every page of an existing report, and save the result:
+
+```csharp
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Objects;
+
+using var document = PdfDocument.Create();
+document.Info.Title = "Quarterly Report";
+
+// A cover page drawn with raw content-stream operators and a standard font
+var cover = document.AddPage(PdfPageSize.A4);
+cover.Resources["Font"] = new PdfDictionary
+{
+    ["F1"] = document.AddObject(new PdfDictionary
+    {
+        ["Type"] = new PdfName("Font"),
+        ["Subtype"] = new PdfName("Type1"),
+        ["BaseFont"] = new PdfName("Helvetica"),
+    }),
+};
+cover.SetContent("BT /F1 28 Tf 72 720 Td (Quarterly Report) Tj ET"u8);
+
+// Fonts and images the report's pages share are copied once
+using (var report = PdfDocument.Open("report.pdf"))
+{
+    document.AppendDocument(report);
+}
+
+document.Save("report-with-cover.pdf");
+Console.WriteLine($"{document.PageCount} pages"); // 3 pages with the two-page report above
+```
+
+To change a signed document without invalidating its signature, save an incremental update, which keeps every
+original byte and appends the changes:
+
+```csharp
+using var signed = PdfDocument.Open("contract.pdf");
+signed.Info.Subject = "Reviewed";
+signed.Save("contract-reviewed.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+```
+
+The [User Guide][link-guide-writing] covers creating documents, editing pages, merging, saving, and incremental
+updates.
+
 Run the tool:
 
 ```bash
@@ -140,7 +197,8 @@ pdfkit --validate --results results.trx
 
 The [User Guide][link-guide] covers everything else:
 
-- [Library usage][link-guide-usage] and the [API reference][link-guide-api]
+- [Library usage][link-guide-usage], [creating, editing, and saving documents][link-guide-writing], and the
+  [API reference][link-guide-api]
 - [Command-line options][link-guide-options] and [built-in help][link-guide-help]
 - [Self-validation and the validation report][link-guide-validation]
 - [Examples][link-guide-examples]
@@ -197,6 +255,7 @@ By contributing to this project, you agree that your contributions will be licen
 [link-guide]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md
 [link-guide-usage]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#library-usage
 [link-guide-api]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#api-reference
+[link-guide-writing]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#creating-a-document
 [link-guide-options]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#command-line-options
 [link-guide-help]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#built-in-help
 [link-guide-validation]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#self-validation

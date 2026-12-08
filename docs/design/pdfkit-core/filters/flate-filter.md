@@ -4,9 +4,9 @@
 
 #### Purpose
 
-The `FlateFilter` unit decodes `FlateDecode` data (zlib, RFC 1950, wrapping deflate, RFC 1951). Its single
-responsibility is to inflate the data tolerantly — accepting a missing header, a bad checksum, truncation, and
-corruption — while bounding the output size.
+The `FlateFilter` unit handles `FlateDecode` data (zlib, RFC 1950, wrapping deflate, RFC 1951). Its single
+responsibility is the Flate format: to inflate the data tolerantly — accepting a missing header, a bad checksum,
+truncation, and corruption — while bounding the output size, and to compress data for writing.
 
 Source file: `src/DemaConsulting.PdfKit.Core/Filters/FlateFilter.cs`.
 
@@ -50,6 +50,17 @@ platform decoder discards the output of a read call that hits corrupt data, and 
 between target frameworks. A local decoder gives exact, framework-independent partial output. The bit-by-bit
 Huffman decode is simpler to review than table-driven decoding and is fast enough for PDF stream sizes.
 
+**Encode(ReadOnlySpan<byte> data)**: compresses data into a complete zlib stream.
+
+- *Algorithm*: write the data through `System.IO.Compression.ZLibStream` at `CompressionLevel.Optimal` into a memory
+  stream; disposing the compressor flushes the final block and the Adler-32 checksum.
+- *Postconditions*: Returns a new array that `Decode` (and any zlib reader) restores to `data`. The exact bytes may
+  differ between .NET versions, because the platform compressor changed implementation; only the round trip is
+  guaranteed. No predictor is applied.
+
+Encoding uses the platform compressor because none of the tolerance concerns of decoding apply: the input is trusted
+and the output only has to be valid.
+
 #### Error Handling
 
 Damage never throws: every reading method signals "out of input" with a negative result, and every block decoder
@@ -59,12 +70,13 @@ distance reaching before the start of the output). Decoding stops and the output
 Huffman codes are tolerated; a bit pattern outside them is detected as an undefined symbol.
 
 `PdfFormatException` is thrown when the output would exceed `maxOutputBytes`, before any byte beyond the limit is
-written. `ArgumentOutOfRangeException` is thrown for an invalid limit.
+written. `ArgumentOutOfRangeException` is thrown for an invalid limit. `Encode` throws nothing for any input.
 
 #### Dependencies
 
 - **PdfException** — `PdfFormatException`.
+- **.NET BCL** — `System.IO.Compression.ZLibStream` for encoding.
 
 #### Callers
 
-- **FilterPipeline** — for `FlateDecode` (`Fl`).
+- **FilterPipeline** — for `FlateDecode` (`Fl`), decoding and encoding.

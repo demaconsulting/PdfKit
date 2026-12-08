@@ -1,0 +1,36 @@
+---
+# PdfSaveResult Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfSaveResult unit of the Writing subsystem: the public report of what a
+#   save wrote
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Writing Subsystem Requirements
+        sections:
+          - title: PdfSaveResult Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfSaveResult-Offsets
+                title: >-
+                  The PdfSaveResult unit shall report the length written, the offset of the first new byte, the offset
+                  of the new cross-reference section, whether a revision was added, the offset of every object written
+                  directly, and the written identity of every in-memory object, unaffected by later changes to the
+                  writer's data.
+                justification: |
+                  Callers such as a signing library locate the new revision and their objects in the saved file from
+                  this report.
+                tests:
+                  - PdfSaveResult_Properties_ReportWrittenLayout
+                  - PdfSaveResult_PdfByteRange_ValueSemantics
+
+              - id: PdfKitCore-PdfSaveResult-TrackedPositions
+                title: >-
+                  The PdfSaveResult unit shall report every byte range where a tracked value was written, by the value's
+                  identity, and nothing for other values.
+                justification: |
+                  A signature's placeholders are patched in place; looking them up by identity avoids confusing them
+                  with equal values elsewhere in the file.
+                tests:
+                  - PdfSaveResult_GetPositions_TrackedValue_ReturnsRangesByIdentity

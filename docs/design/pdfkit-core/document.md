@@ -4,28 +4,39 @@
 
 ### Overview
 
-The `Document` subsystem is the public face of PDF reading. It opens a PDF file, finds and decrypts its objects on
-demand, and presents the document as consumers think of it: a version, a trailer and catalog, a list of pages with
-their geometry, resources, and content, the document information, and the revisions of the file. Everything else in
-the library serves it: the `Parsing` subsystem reads the cross-reference data and the objects, the `Filters` subsystem
-decodes streams, the `Security` subsystem decrypts encrypted documents, and the `Objects` subsystem is the vocabulary
-in which all of them exchange values.
+The `Document` subsystem is the public face of the library. It opens a PDF file, or creates an empty document, finds and
+decrypts its objects on demand, and presents the document as consumers think of it: a version, a trailer and catalog, a
+list of pages with their geometry, resources, and content, the document information, and the revisions of the file. It
+records the objects the caller adds and replaces, finds the loaded objects the caller edited, edits the page list and
+imports pages from other documents, and saves the document in full or as an incremental update. Everything else in the
+library serves it: the `Parsing` subsystem reads the cross-reference data and the objects, the `Filters` subsystem
+decodes and encodes streams, the `Security` subsystem decrypts encrypted documents, the `Writing` subsystem writes the
+saved file, and the `Objects` subsystem is the vocabulary in which all of them exchange values.
 
 The subsystem lives in the `Document/` source folder but uses the root `DemaConsulting.PdfKit` namespace, so that a
-consumer needs a single `using` directive for the common types. It contains six units:
+consumer needs a single `using` directive for the common types. It contains nine units:
 
-- **PdfDocument** — the public entry point: the `Open` overloads, versions, trailer, catalog, revisions, object
-  access, and the lazily built page list and document information. `PdfRevision` belongs to this unit.
+- **PdfDocument** — the public entry point: the `Open` overloads, `Create`, versions, trailer, catalog, revisions,
+  object access, adding and replacing objects, saving, and the lazily built page list and document information.
+  `PdfRevision` belongs to this unit.
 - **ObjectStore** — the internal engine that reads or rebuilds the cross-reference table, sets up decryption, and
-  loads, decrypts, and caches indirect objects.
-- **PageTree** — the internal walk of the page tree that produces the pages with their inherited attributes.
-- **PdfPage** — one page: dictionary, geometry, resources, and content streams. `PdfRectangle` belongs to this unit.
-- **PdfDocumentInfo** — the document information dictionary with decoded text and parsed dates.
-- **PdfDate** — the parser for PDF date strings.
+  loads, decrypts, and caches indirect objects, clearing their modification flags as they are cached.
+- **ChangeTracker** — the internal record of added and replaced objects, the allocator of new object numbers, and
+  the detector of loaded objects that were edited in place.
+- **PageTree** — the internal walk of the page tree that produces the pages with their inherited attributes and their
+  ancestry.
+- **PdfPage** — one page: dictionary, settable geometry, resources, and content streams that can be replaced or
+  appended to. `PdfRectangle` and `PdfPageSize` belong to this unit.
+- **PageEditor** — the internal page tree editing: insertion, removal with pruning, moves with materialized inherited
+  attributes, and count maintenance.
+- **ObjectImporter** — the internal deep copy of pages and the objects they use from another document.
+- **PdfDocumentInfo** — the document information dictionary with decoded text and parsed dates, and setters that
+  write them.
+- **PdfDate** — the parser and formatter of PDF date strings.
 
-Not covered here: modifying or writing documents, interpreting content streams (text extraction and rendering), and
-signatures, which are later steps; the object model, revisions, and stable object instances are already shaped for
-them.
+Not covered here: the syntax of the saved file, which is the `Writing` subsystem's; interpreting content streams
+(text extraction and rendering) and signatures, which are later steps. The object model, revisions, stable object
+instances, and the positions reported by saves are already shaped for them.
 
 ### Interfaces
 
@@ -43,32 +54,57 @@ them.
   can be found; `PdfPasswordException` for a wrong or missing password; `PdfUnsupportedFeatureException` for
   unsupported encryption.
 
-**PdfDocument members**: the opened document.
+**PdfDocument.Create**: creates an empty document.
 
-- *Type*: Public instance members: `HeaderVersion`, `Version`, `Trailer`, `Catalog`, `Info`, `Pages`, `PageCount`,
-  `Revisions`, `IsEncrypted`, `IsRepaired`, `GetObject(PdfObjectId)`, `Resolve(PdfObject?)`,
-  `Resolve<T>(PdfObject?)`, and `Dispose()`. `PdfDocument` implements `IPdfObjectResolver` and `IDisposable`.
+- *Type*: Public static method `Create()`.
+- *Role*: Provider, consumed by applications.
+- *Contract*: Returns a version 1.7 document whose catalog (object 1) names an empty page tree root (object 2), with
+  no information dictionary and no revisions; it can only be saved in full.
+- *Constraints*: None.
+
+**PdfDocument members**: the opened or created document.
+
+- *Type*: Public instance members: `HeaderVersion`, `Version` (get and set), `Trailer`, `Catalog`, `Info`, `Pages`,
+  `PageCount`, `Revisions`, `IsEncrypted`, `IsRepaired`, `GetObject(PdfObjectId)`, `Resolve(PdfObject?)`,
+  `Resolve<T>(PdfObject?)`, `AddObject(PdfObject)`, `SetObject(PdfObjectId, PdfObject)`, `AddPage(PdfRectangle)`,
+  `InsertPage(int, PdfRectangle)`, `RemovePage(int)`, `MovePage(int, int)`,
+  `ImportPages(PdfDocument, IEnumerable<int>)`, `ImportPages(PdfDocument, IEnumerable<int>, int)`,
+  `AppendDocument(PdfDocument)`, `Save(Stream, PdfSaveOptions?)`, `Save(string, PdfSaveOptions?)`,
+  `ToArray(PdfSaveOptions?)`, and `Dispose()`.
+  `PdfDocument` implements `IPdfObjectResolver` and `IDisposable`.
 - *Role*: Provider, consumed by applications and by later PdfKit steps.
-- *Contract*: Objects are loaded on first access and the same instance is returned every time; missing objects are
-  `PdfNull.Instance`. The page list and information are built on first access. After `Dispose` every member throws
-  `ObjectDisposedException`.
+- *Contract*: Objects are loaded on first access and the same instance is returned every time; added and replaced
+  objects take precedence over the file's; missing objects are `PdfNull.Instance`. The page list and information are
+  built on first access and rebuilt after every page operation, which makes earlier `PdfPage` instances out of date.
+  Page operations keep counts and effective attributes; imports copy shared objects once per source document. Edits
+  to loaded objects are found when saving. A full save writes the reachable objects
+  renumbered; an incremental save writes the original bytes, then the changed objects; neither changes the document
+  in memory. After `Dispose` every member throws `ObjectDisposedException`.
 - *Constraints*: Not thread-safe. Lazy access throws `PdfFormatException` (or `PdfUnsupportedFeatureException`) when
-  an object it needs cannot be read.
+  an object it needs cannot be read. Saving refuses incremental saves of created and repaired documents
+  (`InvalidOperationException`) and encrypted documents, and full saves of encrypted documents without
+  `RemoveEncryption` (`PdfUnsupportedFeatureException`).
 
 **PdfPage, PdfRectangle, PdfDocumentInfo, PdfDate, and PdfRevision**: the values the document reports.
 
 - *Type*: Public classes and structs with internal constructors (except `PdfRectangle` and the static `PdfDate`).
 - *Role*: Provider, consumed by applications.
-- *Contract*: `PdfPage` exposes `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation`, `Resources`,
-  `GetContentStreams()`, and `GetContentData()`; `PdfDocumentInfo` exposes the six text entries, the two dates, and
-  the dictionary; `PdfDate.TryParse` parses a date string; `PdfRevision` exposes `Index`, `CrossReferenceOffset`,
+- *Contract*: `PdfPage` exposes `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three
+  settable), `Resources`, `GetContentStreams()`, `GetContentData()`, `SetContent(ReadOnlySpan<byte>)`, and
+  `AppendContent(ReadOnlySpan<byte>)`; `PdfPageSize` provides `Letter`, `Legal`, `A3`, `A4`, and `A5`;
+  `PdfDocumentInfo` exposes the six text entries and the two dates,
+  settable, and the dictionary; `PdfDate.TryParse` parses and `PdfDate.Format` writes a date string; `PdfRevision`
+  exposes `Index`, `CrossReferenceOffset`,
   `IsCrossReferenceStream`, `HybridStreamOffset`, `EndOffset`, and `Trailer`.
 - *Constraints*: Page content methods throw `ObjectDisposedException` once the document is disposed.
 
 **Parsing, Filters, and Security subsystems** (consumed): `CrossReferenceReader.Read`, `FindHeaderOffset`,
-`CrossReferenceRepair.Scan` and `AddObjectStreams`, `Lexer`, `ObjectParser.ParseIndirectObject`,
-`ObjectStreamReader`, `StandardSecurityHandler.FromTrailer` and `DecryptObject`, and, through `PdfStream`, the filter
-pipeline. **Objects subsystem** (consumed): the object model and `IPdfObjectResolver`.
+`CrossReferenceRepair.Scan` and `AddObjectStreams`, `Lexer`, `ObjectParser.ParseIndirectObject`, `ObjectStreamReader`,
+`StandardSecurityHandler.FromTrailer` and `DecryptObject`, through `PdfStream`, the filter pipeline, and
+`FilterPipeline.TryRemoveCryptFilters` for the streams `ObjectImporter` copies. **Writing subsystem** (consumed):
+`DocumentWriter.Write` with `FullSaveInput`, `IncrementalWriter.Write` with `IncrementalSaveInput`, `PdfSaveOptions`,
+and `PdfSaveResult`. **Objects subsystem** (consumed): the object model, `IPdfObjectResolver`, the containers'
+modification flags, `PdfString.FromText`, and `PdfStream.Create`.
 
 ### Design
 
@@ -98,7 +134,60 @@ loading; the parser turns that into a search for `endstream` when it happens for
 
 The page list is built on first access by `PageTree`, which walks the tree recursively in kid order, carrying the
 inheritable attributes down. Pages are created with the document as their resolver, so their content is loaded
-through the cache and refused after disposal. The information is read on first access from the trailer's `/Info`.
+through the cache and refused after disposal. The information is read on first access from the trailer's `/Info`;
+when there is none, an empty dictionary is attached to the document (as a new object named by the trailer) only when
+it is first changed, through a property or directly in `Info.Dictionary`, so reading never changes the document. A
+dictionary held directly in the trailer is attached
+the same way, with its entries, so that an incremental save, which writes objects and not trailer edits alone,
+carries the change; a full save writes a direct `/Info` as an object even when it is not edited.
+
+Editing and saving work as follows:
+
+1. **Loading is not editing.** The `ObjectStore` calls `ChangeTracker.MarkUnmodified` on every object just before it
+   caches it, after decryption (which rewrites strings in place), clearing the modification flag of each array and
+   dictionary in the object's direct value, stream dictionaries included.
+2. **Edits set flags.** Every mutator of `PdfArray` and `PdfDictionary` sets the container's flag, so edits nested at
+   any depth of a loaded object are recorded without parent pointers. Stream data is immutable; a stream is changed by
+   replacing it.
+3. **Added and replaced objects** go into the `ChangeTracker` overlay. `GetObject` consults the overlay first, so a
+   replacement hides the file's object of the same number. New numbers start past the larger of the trailer's
+   `/Size` and the highest table number, so no revision's number is ever reused.
+4. **Full save.** `PdfDocument` passes itself as the resolver, with its trailer and version, to `DocumentWriter`,
+   which writes the objects reachable from `/Root` and `/Info`, renumbered densely; unreachable objects are dropped.
+5. **Incremental save.** After the refusals (created, repaired, encrypted), `PdfDocument` asks the tracker for the
+   changes: every overlay object, plus every loaded object (`ObjectStore.LoadedObjects`) whose direct value has a
+   flagged container. It passes them with the original bytes, the newest section's physical offset and kind, the
+   table's offset base, the trailer, the previous size, and itself as the resolver to `IncrementalWriter`, which
+   writes a section of the same kind (classic for a hybrid file). Without changes the output is the original file.
+6. **Version.** Raising the version of an opened document writes the catalog's `/Version`, which marks the catalog
+   as changed, so an incremental save carries the new version.
+
+The document in memory is not rebased after a save: its revisions and loaded objects keep describing the opened
+file, and its flags stay set, so a second incremental save writes an update of the same original again.
+
+Pages are edited as follows:
+
+1. **Ancestry.** `PageTree` records for each page the `/Pages` nodes from the root to its parent, so an edit can reach
+   the parent and the ancestors the page inherits from. `PdfDocument` gives each page of its list the tracker, so
+   `SetContent` and `AppendContent` add their new stream objects to the document.
+2. **Structure.** `PageEditor` inserts into the parent of the neighboring page (or the root of an empty tree), removes
+   a page and prunes nodes left without kids (never the root), and moves a page by removing and inserting it. The
+   receiving parent must be an indirect object, because pages refer to it with `/Parent`; positions and parents are
+   checked before anything changes.
+3. **Appearance.** A page that changes parent first receives its inherited `/Resources`, `/MediaBox`, `/CropBox`, and
+   `/Rotate` as entries of its own (references stay references), and pages placed under a new parent get explicit
+   defaults where they have no value, so no page changes size, rotation, or resources.
+4. **Counts.** After each edit the tree is walked again and `/Count` is written only where it changed, so incremental
+   saves carry only the nodes that really changed; the new page list replaces the old one.
+5. **Import.** `ObjectImporter` copies the chosen pages of another document with every object they reach, numbering
+   each copy before copying it (which ends cycles) and keeping the mapping per source document in the target, so
+   shared fonts and images are copied once across imports. References to source pages that are not imported, and to
+   the source's page tree, become null; `/Parent`, structure parents, and beads are not copied; link annotations to
+   pages that were not imported are removed; inherited attributes are made the page's own. Copied streams keep their
+   (already decrypted) data but lose their `/Crypt` filters and the decode parameters that belong to them, including
+   filters given as indirect references (whose objects are then not copied), so pages imported from an encrypted
+   document name no crypt filter the target does not define. The copies are then inserted
+   with `PageEditor`.
 
 Robustness limits: the page tree is walked to a depth of 64 below the root and each node is visited once; reference
 chains, `/Prev` chains, and `/Extends` chains are followed with visited sets; object loads nest at most 32 deep, every
@@ -110,6 +199,20 @@ limited by the Parsing and Filters subsystems. Damage is tolerated where the int
 broken or missing cross-reference data, wrong offsets, wrong stream lengths, invalid page
 attributes, invalid kids, cycles in the page tree, a missing media box (US Letter), and invalid information entries
 (null).
+
+The following diagram shows how a save is dispatched:
+
+```mermaid
+flowchart TD
+    S[Save options] --> M{Mode}
+    M -- Full --> F[FullSaveInput: document as resolver, trailer, version]
+    F --> DW[DocumentWriter]
+    M -- Incremental --> R{Created, repaired, or encrypted?}
+    R -- yes --> X[Refused]
+    R -- no --> C[ChangeTracker.CollectChanges over loaded objects]
+    C --> I[IncrementalSaveInput: original bytes, newest section, offset base, trailer, changes, document as resolver]
+    I --> IW[IncrementalWriter]
+```
 
 The following diagram shows how an object is loaded:
 
@@ -125,6 +228,6 @@ flowchart TD
     G --> H
     D -- compressed --> I[Object stream reader of container]
     I --> J[Parse from decoded data]
-    H --> K[Cache and return]
+    H --> K[Mark unmodified, cache, and return]
     J --> K
 ```

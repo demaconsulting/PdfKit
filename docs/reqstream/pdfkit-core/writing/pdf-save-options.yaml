@@ -1,0 +1,35 @@
+---
+# PdfSaveOptions Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfSaveOptions unit of the Writing subsystem: the public choices that
+#   control how a document is saved
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Writing Subsystem Requirements
+        sections:
+          - title: PdfSaveOptions Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfSaveOptions-Defaults
+                title: >-
+                  The PdfSaveOptions unit shall default to a full save with a classic cross-reference table and
+                  compressed streams, without object streams, encryption removal, or tracked values.
+                justification: |
+                  These defaults produce files every PDF reader understands, at a reasonable size, and never remove
+                  protection by accident.
+                tests:
+                  - PdfSaveOptions_Defaults_AreFullTableCompressedAndValid
+                  - PdfSaveOptions_Validate_ValidCombinations_Pass
+
+              - id: PdfKitCore-PdfSaveOptions-InvalidCombination
+                title: >-
+                  The PdfSaveOptions unit shall refuse object streams without a cross-reference stream, full-save
+                  choices for an incremental save, undefined mode or format values, and a missing or null tracked
+                  value.
+                justification: |
+                  Object streams can only be located through a cross-reference stream, and an incremental save follows
+                  the original file; refusing these combinations avoids silently ignored options.
+                tests:
+                  - PdfSaveOptions_Validate_InvalidCombinations_ThrowsArgumentException

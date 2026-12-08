@@ -1,0 +1,107 @@
+---
+# ObjectImporter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ObjectImporter unit of the Document subsystem: copying pages and the objects they
+#   use from one document into another
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: ObjectImporter Unit Requirements
+            requirements:
+              - id: PdfKitCore-ObjectImporter-DeepCopy
+                title: >-
+                  The ObjectImporter unit shall copy each imported page and every object it reaches into the target
+                  under new object numbers, leaving the source unchanged.
+                justification: |
+                  Objects of one document cannot be referred to from another; the source must remain usable.
+                tests:
+                  - ObjectImporter_Import_Pages_DeepCopiesWithInheritedAttributes
+
+              - id: PdfKitCore-ObjectImporter-Deduplicate
+                title: >-
+                  The ObjectImporter unit shall copy an object shared by imported pages once, also across imports from
+                  the same source, while copying the annotations of each imported page for every import.
+                justification: |
+                  Merged documents must not duplicate fonts and images; an annotation, however, belongs to exactly one
+                  page.
+                tests:
+                  - ObjectImporter_Import_SeparateCallsWithSharedMapping_CopiesSharedObjectsOnce
+
+              - id: PdfKitCore-ObjectImporter-Cycles
+                title: >-
+                  The ObjectImporter unit shall copy cyclic references once, and refuse direct values nested deeper than
+                  the parser allows.
+                justification: |
+                  Object graphs often contain cycles, which must not make an import loop; an unbounded direct value
+                  would exhaust the stack.
+                tests:
+                  - ObjectImporter_Import_CyclicReferences_CopiedOnce
+                  - ObjectImporter_Import_TooDeepValue_ThrowsInvalidOperationException
+
+              - id: PdfKitCore-ObjectImporter-PageTreeReferences
+                title: >-
+                  The ObjectImporter unit shall map a reference to an imported page to its copy, and a reference to any
+                  other page or page tree node of the source to the null object.
+                justification: |
+                  Following such references would copy the whole source document into the target.
+                tests:
+                  - ObjectImporter_Import_PageReferences_RemappedOrRemoved
+
+              - id: PdfKitCore-ObjectImporter-ExcludedEntries
+                title: >-
+                  The ObjectImporter unit shall not copy /Parent entries, structure parent entries, or a page's article
+                  beads.
+                justification: |
+                  The page tree, form field hierarchy, structure tree, and article threads of the source are not merged
+                  into the target, so these entries would refer to objects that are not copied.
+                tests:
+                  - ObjectImporter_Import_Pages_DeepCopiesWithInheritedAttributes
+                  - ObjectImporter_Import_PageReferences_RemappedOrRemoved
+
+              - id: PdfKitCore-ObjectImporter-BrokenLinks
+                title: >-
+                  The ObjectImporter unit shall remove from the imported pages the link annotations whose explicit
+                  destination leads to a page that was not imported.
+                justification: |
+                  A link without a target page is broken; removing it is better than a link that does nothing.
+                tests:
+                  - ObjectImporter_Import_PageReferences_RemappedOrRemoved
+
+              - id: PdfKitCore-ObjectImporter-StreamData
+                title: >-
+                  The ObjectImporter unit shall copy streams with their encoded data unchanged, without their length,
+                  which a save writes.
+                justification: |
+                  Re-encoding would be slow and could change the data; an indirect length would otherwise be copied as
+                  a needless object.
+                tests:
+                  - ObjectImporter_Import_ContentStream_KeepsEncodedDataWithoutLength
+
+              - id: PdfKitCore-ObjectImporter-Inheritance
+                title: >-
+                  The ObjectImporter unit shall give each imported page its own copies of the attributes it inherits in
+                  the source.
+                justification: |
+                  The source's ancestors are not copied, so without its own values an imported page would lose its
+                  size, rotation, and resources.
+                tests:
+                  - ObjectImporter_Import_Pages_DeepCopiesWithInheritedAttributes
+
+              - id: PdfKitCore-ObjectImporter-RemoveCryptFilters
+                title: >-
+                  The ObjectImporter unit shall copy streams without their /Crypt filters and the decode parameters
+                  that belong to them, including a /Filter or /DecodeParms given as an indirect reference in the
+                  source, keeping the remaining filters and parameters aligned and the encoded data unchanged, without
+                  copying an object that only a removed entry referred to and without changing the source streams.
+                justification: |
+                  The source holds its stream data decrypted, and the target has no encryption dictionary that could
+                  define the crypt filter the source named, so a copied crypt filter would make the target invalid. A
+                  copy of an indirect filter object that named the crypt filter would be written by a later
+                  incremental update even though no stream refers to it.
+                tests:
+                  - ObjectImporter_Import_CryptFilteredStreams_CopiesWithoutCryptFilters
+                  - ObjectImporter_Import_IndirectCryptFilterEntries_CopiesWithoutCryptFilters

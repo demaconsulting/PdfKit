@@ -1,0 +1,209 @@
+---
+# Writing Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfKitCore Writing subsystem: turning the object model into PDF files,
+#   either as complete new files or as incremental updates appended to an existing file
+# - Subsystem requirements describe the writing behavior as a whole and list the unit requirements that
+#   decompose them
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Writing Subsystem Requirements
+        requirements:
+          - id: PdfKitCore-Writing-SerializeObjects
+            title: >-
+              The Writing subsystem shall write every PDF object type in PDF syntax such that reading the written
+              file gives equal values, and shall refuse objects that cannot be written that way.
+            justification: |
+              A saved document is only useful when every value reads back as it was: names and strings with
+              delimiters or binary bytes, reals of any magnitude, nested containers, references, and streams.
+              Writing an object that no reader can parse would silently damage the document.
+            children:
+              - PdfKitCore-ObjectSerializer-Scalars
+              - PdfKitCore-ObjectSerializer-Reals
+              - PdfKitCore-ObjectSerializer-Names
+              - PdfKitCore-ObjectSerializer-LiteralStrings
+              - PdfKitCore-ObjectSerializer-HexStrings
+              - PdfKitCore-ObjectSerializer-Containers
+              - PdfKitCore-ObjectSerializer-References
+              - PdfKitCore-ObjectSerializer-Streams
+              - PdfKitCore-ObjectSerializer-Unwritable
+            tests:
+              - WritingSubsystem_SerializeObjects_EveryObjectType_ReadsBackEqual
+
+          - id: PdfKitCore-Writing-CrossReferenceStreams
+            title: >-
+              The Writing subsystem shall write cross-reference streams that locate objects stored directly and
+              objects stored in object streams.
+            justification: |
+              Cross-reference streams (PDF 1.5) are compact and are the only way to locate objects stored in object
+              streams, so a compact file needs them.
+            children:
+              - PdfKitCore-CrossReferenceWriter-Stream
+              - PdfKitCore-CrossReferenceWriter-Widths
+              - PdfKitCore-DocumentWriter-StreamFormat
+            tests:
+              - WritingSubsystem_CrossReferenceStreams_ObjectStreamFile_ReadsBack
+
+          - id: PdfKitCore-Writing-ObjectStreams
+            title: >-
+              The Writing subsystem shall pack objects into object streams of limited size that readers can load
+              objects from.
+            justification: |
+              Object streams make files that consist mostly of small dictionaries much smaller; limiting their size
+              keeps loading one object cheap.
+            children:
+              - PdfKitCore-ObjectStreamWriter-Pack
+              - PdfKitCore-ObjectStreamWriter-Capacity
+              - PdfKitCore-DocumentWriter-ObjectStreams
+            tests:
+              - WritingSubsystem_CrossReferenceStreams_ObjectStreamFile_ReadsBack
+
+          - id: PdfKitCore-Writing-StreamCompression
+            title: >-
+              The Writing subsystem shall, when requested, write unfiltered streams, object streams, and
+              cross-reference streams Flate-compressed, without changing the objects in memory.
+            justification: |
+              Compression makes saved files much smaller; doing it only on output keeps the in-memory document
+              exactly as the caller built it.
+            children:
+              - PdfKitCore-ObjectSerializer-StreamCompression
+              - PdfKitCore-ObjectStreamWriter-Compression
+            tests:
+              - WritingSubsystem_StreamCompression_UnfilteredStream_ReadsBackCompressed
+
+          - id: PdfKitCore-Writing-FileIdentifier
+            title: >-
+              The Writing subsystem shall write a file identifier whose permanent part is kept from the source when
+              it has one and whose changing part is derived from the written content.
+            justification: |
+              ISO 32000-2 §14.4 identifies a document across versions by the permanent part and each version by
+              the changing part; deriving it from the content makes equal output byte-identical.
+            children:
+              - PdfKitCore-ObjectSerializer-Digest
+              - PdfKitCore-TrailerBuilder-Identifier
+              - PdfKitCore-TrailerBuilder-KeepPermanentIdentifier
+            tests:
+              - WritingSubsystem_FileIdentifier_ContentDigest_ChangesWithContent
+
+          - id: PdfKitCore-Writing-Positions
+            title: >-
+              The Writing subsystem shall report the byte positions where selected values were written, such that
+              replacing those bytes with a value of equal length keeps the file readable.
+            justification: |
+              Digital signatures reserve placeholders for the signed byte range and the signature value, then patch
+              them once the file is complete; the signing code needs to know exactly where the placeholders are.
+            children:
+              - PdfKitCore-ObjectSerializer-Positions
+              - PdfKitCore-IncrementalWriter-Positions
+              - PdfKitCore-PdfSaveResult-TrackedPositions
+            tests:
+              - WritingSubsystem_Positions_PatchedPlaceholders_ReadBackPatchedValues
+
+          - id: PdfKitCore-Writing-FullSave
+            title: >-
+              The Writing subsystem shall write a document as a complete new file, with a classic cross-reference
+              table or a cross-reference stream, that reads back with the same page tree, content, and document
+              information, and shall report the layout of what it wrote.
+            justification: |
+              Saving a created or edited document as a new file is the basic writing capability; reporting the
+              written layout lets callers locate objects in the result.
+            children:
+              - PdfKitCore-DocumentWriter-Header
+              - PdfKitCore-DocumentWriter-TableFormat
+              - PdfKitCore-DocumentWriter-StreamFormat
+              - PdfKitCore-DocumentWriter-Deterministic
+              - PdfKitCore-DocumentWriter-UnreadableObjects
+              - PdfKitCore-CrossReferenceWriter-ClassicTable
+              - PdfKitCore-CrossReferenceWriter-StartXref
+              - PdfKitCore-TrailerBuilder-FullTrailer
+              - PdfKitCore-PdfSaveResult-Offsets
+              - PdfKitCore-DocumentWriter-DirectInfo
+            tests:
+              - WritingSubsystem_FullSave_Document_ReadsBackSamePagesAndContent
+              - WritingSubsystem_FullSave_DirectInfo_KeepsDocumentInformation
+
+          - id: PdfKitCore-Writing-Renumber
+            title: >-
+              The Writing subsystem shall write, in a full save, only the objects reachable from the catalog and the
+              document information, numbered densely from 1, with references to objects it does not write replaced
+              by null.
+            justification: |
+              Edited and merged documents accumulate unused objects and sparse numbers; a full save should produce a
+              compact file that never refers to an object it does not contain.
+            children:
+              - PdfKitCore-DocumentWriter-Reachable
+              - PdfKitCore-DocumentWriter-Renumber
+              - PdfKitCore-ObjectSerializer-References
+            tests:
+              - WritingSubsystem_Renumber_SparseAndUnreachable_WritesDenseReachableObjects
+
+          - id: PdfKitCore-Writing-IncrementalSave
+            title: >-
+              The Writing subsystem shall write an incremental update that keeps every byte of the original file and
+              appends the new and changed objects and a cross-reference section of the same kind as the original's
+              newest section, linked to it.
+            justification: |
+              Incremental updates (ISO 32000-2 §7.5.6) keep existing digital signatures valid and are how new
+              signatures are added; they must leave the original bytes untouched.
+            children:
+              - PdfKitCore-IncrementalWriter-PreservePrefix
+              - PdfKitCore-IncrementalWriter-AppendChanges
+              - PdfKitCore-IncrementalWriter-SectionKind
+              - PdfKitCore-IncrementalWriter-OffsetBase
+              - PdfKitCore-IncrementalWriter-NoChanges
+              - PdfKitCore-CrossReferenceWriter-Subsections
+              - PdfKitCore-TrailerBuilder-IncrementalTrailer
+            tests:
+              - WritingSubsystem_IncrementalSave_ClassicFixture_AppendsRevision
+
+          - id: PdfKitCore-Writing-Encryption
+            title: >-
+              The Writing subsystem shall refuse to save an encrypted document unless a decrypted full copy is
+              requested, shall write that copy without encryption or crypt filters, and shall always refuse an
+              incremental update of an encrypted document.
+            justification: |
+              Writing encryption is not supported, so saving an encrypted document would silently remove its
+              protection; that must only happen when the caller asks for it, and an update cannot be mixed into an
+              encrypted file.
+            children:
+              - PdfKitCore-DocumentWriter-Encryption
+              - PdfKitCore-IncrementalWriter-Refusals
+              - PdfKitCore-DocumentWriter-DecryptedStreams
+              - PdfKitCore-ObjectSerializer-RemoveCryptFilters
+            tests:
+              - WritingSubsystem_Encryption_EncryptedDocument_RefusedUnlessDecryptedCopy
+              - WritingSubsystem_Encryption_DecryptedCopy_WritesStreamsWithoutCryptFilters
+
+          - id: PdfKitCore-Writing-NoCryptFilters
+            title: >-
+              The Writing subsystem shall write every stream of a full save and of an incremental update without its
+              crypt filters and the decode parameters that belong to them, including filters and decode parameters
+              given as indirect references, keeping the remaining filters and decode parameters aligned.
+            justification: |
+              Writing encryption is not supported, so no written file has an encryption dictionary that could define
+              a crypt filter; a stream that named one, such as the content of a page imported from an encrypted
+              document, would make the file invalid for other readers, whether it names the filter directly or
+              through an indirect object.
+            children:
+              - PdfKitCore-ObjectSerializer-RemoveCryptFilters
+              - PdfKitCore-DocumentWriter-DecryptedStreams
+              - PdfKitCore-IncrementalWriter-NoCryptFilters
+            tests:
+              - WritingSubsystem_NoCryptFilters_FullAndIncrementalSaves_WriteStreamsWithoutCryptFilters
+              - WritingSubsystem_NoCryptFilters_IndirectFilterEntries_WriteStreamsWithoutCryptFilters
+
+          - id: PdfKitCore-Writing-Options
+            title: >-
+              The Writing subsystem shall save with documented default options and refuse invalid combinations of
+              options before writing anything.
+            justification: |
+              Sensible defaults let most callers save without configuration, and refusing an invalid combination
+              early never leaves a partial file behind.
+            children:
+              - PdfKitCore-PdfSaveOptions-Defaults
+              - PdfKitCore-PdfSaveOptions-InvalidCombination
+            tests:
+              - WritingSubsystem_Options_InvalidCombination_RefusedBeforeWriting

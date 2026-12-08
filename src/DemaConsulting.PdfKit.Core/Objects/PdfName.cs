@@ -57,8 +57,23 @@ public sealed class PdfName : PdfObject, IEquatable<PdfName>
         _hashCode = ComputeHash(bytes);
     }
 
+    /// <summary>Gets the name <c>/A</c> (annotation action).</summary>
+    public static PdfName A { get; } = new("A");
+
+    /// <summary>Gets the name <c>/Annots</c> (page annotations).</summary>
+    public static PdfName Annots { get; } = new("Annots");
+
+    /// <summary>Gets the name <c>/ASCII85Decode</c> (ASCII base-85 stream filter).</summary>
+    public static PdfName ASCII85Decode { get; } = new("ASCII85Decode");
+
+    /// <summary>Gets the name <c>/ASCIIHexDecode</c> (ASCII hexadecimal stream filter).</summary>
+    public static PdfName ASCIIHexDecode { get; } = new("ASCIIHexDecode");
+
     /// <summary>Gets the name <c>/Author</c> (document information).</summary>
     public static PdfName Author { get; } = new("Author");
+
+    /// <summary>Gets the name <c>/B</c> (page article beads).</summary>
+    public static PdfName B { get; } = new("B");
 
     /// <summary>Gets the name <c>/Catalog</c> (document catalog type).</summary>
     public static PdfName Catalog { get; } = new("Catalog");
@@ -78,8 +93,14 @@ public sealed class PdfName : PdfObject, IEquatable<PdfName>
     /// <summary>Gets the name <c>/CropBox</c> (page crop box).</summary>
     public static PdfName CropBox { get; } = new("CropBox");
 
+    /// <summary>Gets the name <c>/D</c> (action destination).</summary>
+    public static PdfName D { get; } = new("D");
+
     /// <summary>Gets the name <c>/DecodeParms</c> (stream filter parameters).</summary>
     public static PdfName DecodeParms { get; } = new("DecodeParms");
+
+    /// <summary>Gets the name <c>/Dest</c> (annotation destination).</summary>
+    public static PdfName Dest { get; } = new("Dest");
 
     /// <summary>Gets the name <c>/Encrypt</c> (trailer encryption dictionary).</summary>
     public static PdfName Encrypt { get; } = new("Encrypt");
@@ -92,6 +113,9 @@ public sealed class PdfName : PdfObject, IEquatable<PdfName>
 
     /// <summary>Gets the name <c>/First</c> (object stream first object offset).</summary>
     public static PdfName First { get; } = new("First");
+
+    /// <summary>Gets the name <c>/FlateDecode</c> (zlib/deflate stream filter).</summary>
+    public static PdfName FlateDecode { get; } = new("FlateDecode");
 
     /// <summary>Gets the name <c>/ID</c> (trailer file identifier).</summary>
     public static PdfName ID { get; } = new("ID");
@@ -126,6 +150,9 @@ public sealed class PdfName : PdfObject, IEquatable<PdfName>
     /// <summary>Gets the name <c>/ObjStm</c> (object stream type).</summary>
     public static PdfName ObjStm { get; } = new("ObjStm");
 
+    /// <summary>Gets the name <c>/P</c> (annotation page).</summary>
+    public static PdfName P { get; } = new("P");
+
     /// <summary>Gets the name <c>/Page</c> (page object type).</summary>
     public static PdfName Page { get; } = new("Page");
 
@@ -152,6 +179,12 @@ public sealed class PdfName : PdfObject, IEquatable<PdfName>
 
     /// <summary>Gets the name <c>/Size</c> (cross-reference size).</summary>
     public static PdfName Size { get; } = new("Size");
+
+    /// <summary>Gets the name <c>/StructParent</c> (annotation structure parent key).</summary>
+    public static PdfName StructParent { get; } = new("StructParent");
+
+    /// <summary>Gets the name <c>/StructParents</c> (page structure parents key).</summary>
+    public static PdfName StructParents { get; } = new("StructParents");
 
     /// <summary>Gets the name <c>/Subject</c> (document information).</summary>
     public static PdfName Subject { get; } = new("Subject");

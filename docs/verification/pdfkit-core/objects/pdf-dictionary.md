@@ -19,6 +19,8 @@ N/A - standard test environment.
 - Null keys and values are rejected on every write path.
 - The typed accessor returns matching values, returns null for other types, absent entries, and null-valued entries,
   and follows references only with a resolver.
+- Every operation that changes the entries sets the modification flag; reads and operations that change nothing do
+  not.
 
 #### Test Scenarios
 
@@ -67,3 +69,22 @@ is rejected. This scenario is tested by `PdfDictionary_CollectionInterface_KeyVa
 **PdfDictionary_ToString_SelfContainingDictionary_ReturnsCount** (boundary): a dictionary that contains itself formats
 as its entry count without endless recursion. This scenario is tested by
 `PdfDictionary_ToString_SelfContainingDictionary_ReturnsCount`.
+
+**PdfDictionary_ModificationFlag_EachMutator_SetsFlag**: for each of both `Add` overloads, both indexer setters
+(adding and replacing), both `Remove` overloads, clear, and the collection-interface add and remove, a dictionary
+marked unmodified becomes modified. This scenario is tested by `PdfDictionary_ModificationFlag_EachMutator_SetsFlag`.
+
+**PdfDictionary_ModificationFlag_ReadsAndNoOpChanges_LeaveFlagClear** (boundary): a new dictionary with an entry
+starts modified; after marking it unmodified, reads, removing an absent key or a pair with a different value, and
+clearing an empty dictionary leave the flag clear. This scenario is tested by
+`PdfDictionary_ModificationFlag_ReadsAndNoOpChanges_LeaveFlagClear`.
+
+**PdfDictionary_Indexer_SameReference_LeavesFlagClear** (boundary): assigning the value an entry already holds through
+both indexers leaves the flag of an unmodified dictionary clear, while an equal but different instance sets it and is
+stored. This scenario is tested by `PdfDictionary_Indexer_SameReference_LeavesFlagClear`.
+
+**PdfDictionary_Changing_RealChanges_InvokedBeforeChange** (error path): the change handler is not called for a read,
+removing an absent key, assigning the same instance, or a duplicate `Add`, and is called once before each of `Add`, a
+new-key and a replacing indexer set, `Remove`, and `Clear`, seeing the entries as they were; a handler that throws
+refuses each of these changes and leaves the entries and the clear flag unchanged. This scenario is tested by
+`PdfDictionary_Changing_RealChanges_InvokedBeforeChange`.

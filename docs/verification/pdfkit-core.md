@@ -6,11 +6,14 @@ This document describes the system-level verification strategy for PdfKitCore, t
 ## Verification Approach
 
 The PdfKitCore system is verified through system-level tests that exercise the library as a whole from the
-perspective of a consumer. Each test uses only the public API: it opens a complete PDF file with `PdfDocument.Open`
-and asserts on what the document, its pages, its information, and its objects report, or on the exception thrown.
-The tests make no assumptions about internal implementation details, and no mocking or stubbing is used: the entire
-integrated system (Document, Objects, Parsing, Filters, and Security subsystems and the PdfException unit) is
-exercised as a real caller would use it.
+perspective of a consumer. Each test uses only the public API: it opens a complete PDF file with `PdfDocument.Open`,
+or creates one with `PdfDocument.Create`, edits and saves it where the scenario requires, and asserts on what the
+document, its pages, its information, and its objects report, or on the exception thrown. Saved output is verified by
+opening it again with the library's own reader: the reading scenarios below establish that reader against
+independent fixtures, so a value that reads back equal was written correctly. The tests make no assumptions about
+internal implementation details, and no mocking or stubbing is used: the entire integrated system (Document, Objects,
+Parsing, Filters, Security, and Writing subsystems and the PdfException unit) is exercised as a real caller would use
+it.
 
 System tests reside in `PdfKitCoreTests.cs` within the `DemaConsulting.PdfKit.Core.Tests` project. Their input files
 are:
@@ -31,8 +34,8 @@ and by timeouts on the tests whose input could make a careless reader loop.
 - **Execution**: `dotnet test` invoked by `build.ps1` and the CI pipeline, on every target framework (`net8.0` to
   `net11.0`) and on Windows, Linux, and macOS
 - **Dependencies**: No external services, databases, or network access required
-- **Files**: The fixtures are embedded resources of the test assembly; the file path test writes a temporary file
-  under the system temporary folder and deletes it
+- **Files**: The fixtures are embedded resources of the test assembly; the file path tests write a temporary file
+  under the system temporary folder and delete it
 - **Isolation**: Each test opens its own documents; no shared state between tests
 
 ## Acceptance Criteria
@@ -48,7 +51,7 @@ timeout constitutes a failure.
 **Test**: `PdfKitCore_Open_ByteArray_ReportsPageCount`
 
 Opens the classic single-page fixture from a byte array and asserts one page. This test is also the platform evidence
-for every operating system and runtime.
+for every operating system and runtime, together with *Saving: Created Document Reopens* below.
 
 ### Opening: From a Stream
 
@@ -217,3 +220,154 @@ of whatever opens, and asserts that no exception other than a `PdfException` occ
 **Test**: `PdfKitCore_MalformedInput_CyclicPageTree_ReturnsWithoutHanging`
 
 Counts the pages of the cyclic page tree fixture within the timeout and asserts zero.
+
+### Creating: Empty Document
+
+**Test**: `PdfKitCore_CreateDocument_NewDocument_SavesEmptyDocument`
+
+Creates a document, saves it, opens the result, and asserts zero pages, version 1.7, and no repair.
+
+### Saving: Created Document Reopens
+
+**Test**: `PdfKitCore_Save_CreatedDocument_ReopensWithSamePages`
+
+Creates a document with a Letter page and an A4 page built through the object model, saves it with the default
+options (compressed streams), and asserts the media boxes and content after reopening. Because compression uses the
+platform's compressor, this test is also the platform evidence for writing on every operating system and runtime.
+
+### Saving: Stream, File, and Array
+
+**Test**: `PdfKitCore_SaveDocument_StreamFileAndArray_ReadBackSameDocument`
+
+Opens the three-page fixture, adds an object referenced from the catalog, saves it to a stream, a temporary file, and
+a byte array, and asserts that each copy has the same media boxes, rotations, and added object.
+
+### Serialization: Edge Values
+
+**Test**: `PdfKitCore_SerializeObjects_EdgeValues_ReadBackEqual`
+
+Saves a dictionary holding a name with a space, `#`, `/`, parentheses, and non-ASCII bytes, the largest integer,
+literal and hexadecimal strings with parentheses, a backslash, CR, LF, NUL, and high bytes, the reals 1e-7 and 1e20,
+and nested containers, and asserts every value after reopening and that the reals are written as `0.0000001` and
+`100000000000000000000.0` without exponents.
+
+### Save Formats: Every Combination
+
+**Test**: `PdfKitCore_SaveFormats_AllCombinations_ReadBack`
+
+Saves the two-content-stream fixture with a classic table and with a cross-reference stream, the latter with and
+without object streams, each with compression on and off, and asserts the section kind, no repair, and the content.
+
+### Compact Save: Unreachable Objects and Large Numbers
+
+**Test**: `PdfKitCore_CompactSave_UnreachableAndLargeNumbers_WrittenDensely`
+
+Adds an unreachable object and a reachable object numbered 1,000,000, and asserts that the full save numbers its
+objects 1 to N without the unreachable one and still resolves the value, while an incremental save keeps number
+1,000,000.
+
+### File Identifier: Successive Saves
+
+**Test**: `PdfKitCore_FileIdentifier_SuccessiveSaves_KeepPermanentPart`
+
+Saves a created document, reopens and edits it, saves it in full and incrementally, and asserts that both keep the
+first identifier part and change the second.
+
+### Editing Objects: Add, Replace, and Nested Edit
+
+**Test**: `PdfKitCore_EditObjects_AddReplaceAndNestedEdit_Saved`
+
+Replaces the content stream of the LZW fixture, adds an object referenced from the page dictionary, and asserts both
+edits after an incremental and a full save.
+
+### Document Information: Set and Remove
+
+**Test**: `PdfKitCore_EditDocumentInfo_AllProperties_Saved`
+
+Sets every information property, including non-Latin text and dates with offsets, removes the keywords, saves, and
+asserts every value after reopening.
+
+### Version: Set
+
+**Test**: `PdfKitCore_SetVersion_CreatedDocument_SavedWithVersion`
+
+Sets version 2.0 on a created document and asserts the header and effective versions of the saved file.
+
+### Incremental Save: New Revision
+
+**Test**: `PdfKitCore_IncrementalSave_ChangedDocument_AppendsRevision`
+
+Changes the title of the classic and the cross-reference stream fixtures, adds an object, saves incrementally, and
+asserts that the output starts with the original bytes, has one more revision at the reported cross-reference offset
+and of the original's kind, shows the edits, and opens without repair.
+
+### Encrypted Documents: Refused Unless Decrypted Copy
+
+**Test**: `PdfKitCore_SaveEncrypted_EncryptedDocument_RefusedUnlessDecryptedCopy`
+
+Asserts that the AES-128 fixture cannot be saved in full or incrementally without a request, and that a requested
+decrypted copy opens without a password with the original content.
+
+### Written Positions: Patched Placeholders
+
+**Test**: `PdfKitCore_WrittenPositions_PatchedPlaceholders_ReadBack`
+
+Tracks a zero-filled hexadecimal string and an array of ten-digit integers in an incremental save, asserts the bytes
+at their reported positions, overwrites them with values of the same length, and asserts that the patched file opens
+without repair and reads the patched values.
+
+### Encoded Streams: Every Encoder
+
+**Test**: `PdfKitCore_EncodeStreams_EncodedContent_DecodesAfterSave`
+
+Creates pages whose content is encoded with FlateDecode, ASCIIHexDecode, ASCII85Decode, and an ASCII85-over-Flate
+chain, saves, and asserts that every page decodes to the original content.
+
+### Pages: Insert, Move, and Remove
+
+**Test**: `PdfKitCore_EditPages_InsertMoveRemove_SavedWithEffectiveAttributes`
+
+Moves the only page of a rotated, smaller subtree to the front, inserts an A4 page, removes another page, saves, and
+asserts the media boxes and rotations in order, that the emptied subtree was removed, and that the root counts three
+pages.
+
+### Page Geometry: Set
+
+**Test**: `PdfKitCore_EditPageGeometry_AllSetters_Saved`
+
+Sets the media box, crop box, and rotation of a new A4 page and asserts them after saving.
+
+### Page Content: Replace and Append
+
+**Test**: `PdfKitCore_EditPageContent_ReplaceAndAppend_Saved`
+
+Replaces the LZW fixture's content, appends to it, saves incrementally, and asserts the joined content.
+
+### Import: Merge Documents
+
+**Test**: `PdfKitCore_ImportPages_MergeDocuments_SharedResourcesCopiedOnce`
+
+Appends the three-page fixture to a created document, imports the two pages of a source that share a font in
+separate calls at the front and the end, saves, and asserts five pages in order with their geometry and content and
+one shared font.
+
+### No Crypt Filters: Pages Imported from an Encrypted Document
+
+**Test**: `PdfKitCore_NoCryptFilters_PagesImportedFromEncryptedSource_SavedWithoutCryptFilters`
+
+Builds an AES-128 (version 4) encrypted single-page file whose content streams name crypt filters,
+`[/Crypt /FlateDecode]` with `[<</Name /StdCF>> null]` and `/Crypt` with `<</Name /Identity>>`, each once directly
+and once through indirect `/Filter` (and `/DecodeParms`) objects, opens it with the
+user password, and imports its page into a created document saved in full with a classic table, a created document
+saved in full with a cross-reference stream and object streams, and the unencrypted classic fixture saved
+incrementally. For each save, asserts that the bytes contain neither `/Crypt` nor `/StdCF`, that the file reopens
+unencrypted, and that the imported page's content decodes to the source's content.
+
+### No Crypt Filters: Decrypted Copy with Indirect Filters
+
+**Test**: `PdfKitCore_NoCryptFilters_DecryptedCopyWithIndirectFilters_SavedWithoutCryptFilters`
+
+Opens the same encrypted file (crypt filters named directly and through indirect `/Filter` and `/DecodeParms`
+objects) with the user password and writes a decrypted full copy (`RemoveEncryption`). Asserts that the bytes contain
+neither `/Crypt`, `/StdCF`, nor `/Encrypt`, that the copy reopens unencrypted, and that its page content equals the
+source's content.

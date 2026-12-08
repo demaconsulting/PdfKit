@@ -4,7 +4,7 @@ package PdfKitCore_PdfDictionary {
     private import PdfKitCore_PdfName::*;
 
     part def PdfDictionary {
-        doc /* The mutable, insertion-ordered PDF dictionary object with typed entry access. */
+        doc /* The mutable, insertion-ordered PDF dictionary object with typed entry access and a modification flag. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Objects/PdfDictionary.cs");

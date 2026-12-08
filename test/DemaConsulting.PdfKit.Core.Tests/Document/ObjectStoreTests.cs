@@ -713,6 +713,52 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that the store reports each loaded object with its identity, unmodified even when decryption
+    ///     rewrote its strings, and that an edit made afterwards is visible on the reported instance.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_LoadedObjects_DecryptedObjects_ReportedUnmodified()
+    {
+        // Arrange: an encrypted file whose dictionary 5 holds an encrypted string
+        var data = BuildEncryptedFile(PdfTestEncryptor.CreateRc4(3, 128, "user", "owner"));
+        var store = ObjectStore.Open(data, "user");
+        var dictionary = Assert.IsType<PdfDictionary>(store.GetObject(new PdfObjectId(5, 0)));
+
+        // Act: list the loaded objects before and after an edit
+        var loaded = store.LoadedObjects;
+        var cleanBefore = loaded.All(item => !ChangeTracker.IsModified(item.Value));
+        dictionary[PdfName.Author] = new PdfString("Editor"u8.ToArray(), PdfStringFormat.Literal);
+
+        // Assert: the dictionary is reported as loaded, clean after loading, and modified after the edit
+        Assert.Contains(loaded, item => item.Key == new PdfObjectId(5, 0) && ReferenceEquals(item.Value, dictionary));
+        Assert.True(cleanBefore);
+        Assert.True(ChangeTracker.IsModified(dictionary));
+    }
+
+    /// <summary>
+    ///     Proves that the store reports the original file data, the highest object number, and the offset base.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Data_OpenedFile_ReportsOriginalBytesAndNumbering()
+    {
+        // Arrange: a file with objects 1, 2, and 7
+        var data = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, Pages)
+            .Object(7, "(seven)")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the bytes are the input, the highest number is 7, and offsets need no correction
+        Assert.Equal(data, store.Data.ToArray());
+        Assert.Equal(7, store.HighestObjectNumber);
+        Assert.Equal(0, store.OffsetBase);
+    }
+
+    /// <summary>
     ///     Proves that an encrypted file refuses a wrong password.
     /// </summary>
     [Fact]

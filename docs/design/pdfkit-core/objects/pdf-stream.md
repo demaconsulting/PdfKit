@@ -5,8 +5,8 @@
 #### Purpose
 
 The `PdfStream` unit represents PDF stream objects, which carry page content, images, fonts, and other bulk data.
-Its single responsibility is to keep a stream dictionary and the stream's encoded data together and to give access to
-the decoded data.
+Its single responsibility is to keep a stream dictionary and the stream's encoded data together, to give access to
+the decoded data, and to create new streams from decoded data and chosen filters.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Objects/PdfStream.cs` and
 `src/DemaConsulting.PdfKit.Core/Objects/PdfStreamDecodeResult.cs`.
@@ -41,6 +41,18 @@ The stream is not synchronized: concurrent reads are safe, modifying its diction
 - *Preconditions*: `dictionary` is not null; `encodedData` may be empty.
 - *Postconditions*: `Dictionary` is the same instance; `EncodedData` is the same memory.
 
+**Create(ReadOnlySpan<byte> data, IReadOnlyList<PdfName>? filters = null, PdfDictionary? dictionary = null)**
+(static): creates a stream holding `data` encoded with `filters`.
+
+- *Algorithm*:
+  1. Encode the data with `FilterPipeline.Encode` (see *FilterPipeline*) before touching the dictionary, so a refused
+     filter leaves the caller's dictionary unchanged. `null` filters mean none.
+  2. Use the given dictionary as is (or a new one), remove `/DecodeParms` (no predictor is applied), and set
+     `/Filter` to the single name for one filter, an array of the names for several, or remove it for none.
+     `/Length` is left alone, because a writer derives it from the data.
+- *Postconditions*: `GetDecodedData()` of the result equals `data`; the encoded data is a new array, so the caller may
+  reuse its buffer.
+
 **Decode(IPdfObjectResolver? resolver = null)**: decodes the data through the filters named in the dictionary.
 
 - *Algorithm*: delegates to `FilterPipeline.Decode` (see *FilterPipeline*) with the default output limit.
@@ -61,7 +73,9 @@ content stream within the room left by the page content limit.
 
 #### Error Handling
 
-The constructor throws `ArgumentNullException` for a null dictionary. A `/Length` entry that disagrees with the data
+The constructor throws `ArgumentNullException` for a null dictionary. `Create` throws `ArgumentNullException` for a
+null filter name and `PdfUnsupportedFeatureException` for a filter that cannot be encoded (propagated from
+`FilterPipeline.Encode`). A `/Length` entry that disagrees with the data
 is not an error: files often declare a wrong length, so the data actually held is what counts.
 
 `Decode` and `GetDecodedData` propagate what `FilterPipeline` throws: `PdfFormatException` for malformed filter
@@ -74,10 +88,12 @@ also throws `PdfUnsupportedFeatureException` when an image filter prevents full 
 - **PdfObject** — base class.
 - **PdfDictionary** — the stream dictionary.
 - **PdfName** — the remaining filter names of a decode result.
-- **FilterPipeline** — decoding the data (see *Filters*).
+- **FilterPipeline** — decoding and encoding the data (see *Filters*).
+- **PdfArray** — the `/Filter` array of a stream created with several filters.
 - **PdfException** — `PdfUnsupportedFeatureException` from `GetDecodedData`.
 
 #### Callers
 
-- **Consumers** read stream dictionaries, encoded data, and decoded data, for example page content streams.
+- **Consumers** read stream dictionaries, encoded data, and decoded data, for example page content streams, and
+  create new streams to add to a document.
 - **FilterPipeline** constructs `PdfStreamDecodeResult` instances.

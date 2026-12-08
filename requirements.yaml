@@ -42,6 +42,18 @@ includes:
   - docs/reqstream/pdfkit-core/document/pdf-page.yaml
   - docs/reqstream/pdfkit-core/document/pdf-document-info.yaml
   - docs/reqstream/pdfkit-core/document/pdf-date.yaml
+  - docs/reqstream/pdfkit-core/document/change-tracker.yaml
+  - docs/reqstream/pdfkit-core/document/page-editor.yaml
+  - docs/reqstream/pdfkit-core/document/object-importer.yaml
+  - docs/reqstream/pdfkit-core/writing.yaml
+  - docs/reqstream/pdfkit-core/writing/object-serializer.yaml
+  - docs/reqstream/pdfkit-core/writing/cross-reference-writer.yaml
+  - docs/reqstream/pdfkit-core/writing/object-stream-writer.yaml
+  - docs/reqstream/pdfkit-core/writing/trailer-builder.yaml
+  - docs/reqstream/pdfkit-core/writing/document-writer.yaml
+  - docs/reqstream/pdfkit-core/writing/incremental-writer.yaml
+  - docs/reqstream/pdfkit-core/writing/pdf-save-options.yaml
+  - docs/reqstream/pdfkit-core/writing/pdf-save-result.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml

@@ -1,0 +1,124 @@
+---
+# DocumentWriter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the DocumentWriter unit of the Writing subsystem: writing a full save of a
+#   document as a complete new file
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Writing Subsystem Requirements
+        sections:
+          - title: DocumentWriter Unit Requirements
+            requirements:
+              - id: PdfKitCore-DocumentWriter-Header
+                title: >-
+                  The DocumentWriter unit shall start the file with the document's version, raised to 1.5 when a
+                  cross-reference stream is written, followed by a comment line of four bytes above 127.
+                justification: |
+                  Readers take the version from the header, cross-reference streams need PDF 1.5, and the binary
+                  comment line makes transfer tools treat the file as binary (ISO 32000-2 §7.5.2).
+                tests:
+                  - DocumentWriter_Write_Header_WritesVersionAndBinaryComment
+
+              - id: PdfKitCore-DocumentWriter-Reachable
+                title: >-
+                  The DocumentWriter unit shall write only the objects reachable from the catalog and the document
+                  information.
+                justification: |
+                  Objects that nothing refers to are dead weight left behind by editing; a full save drops them.
+                tests:
+                  - DocumentWriter_Write_UnreachableObjects_AreOmitted
+
+              - id: PdfKitCore-DocumentWriter-DirectInfo
+                title: >-
+                  The DocumentWriter unit shall write a document information dictionary held directly in the trailer
+                  as an indirect object of its own, named by the trailer it writes, with all its entries.
+                justification: |
+                  Some files hold the information dictionary directly in the trailer; a full save rebuilds the trailer,
+                  so the dictionary must be carried into the new file instead of being dropped with the old trailer.
+                tests:
+                  - DocumentWriter_Write_DirectInfo_WritesInformationObject
+
+              - id: PdfKitCore-DocumentWriter-Renumber
+                title: >-
+                  The DocumentWriter unit shall number the written objects densely from 1 with generation 0, report
+                  the new identity of each in-memory object, and write references to objects it does not write as
+                  null.
+                justification: |
+                  Dense numbering keeps the cross-reference data small; callers need the new identities to find their
+                  objects, and a file must not refer to objects it does not contain.
+                tests:
+                  - DocumentWriter_Write_SparseNumbers_RenumbersDensely
+
+              - id: PdfKitCore-DocumentWriter-TableFormat
+                title: >-
+                  The DocumentWriter unit shall write, when asked for a classic table, one classic cross-reference
+                  section and report its offset and the offset of every written object.
+                justification: |
+                  A classic table is the most widely readable form; the offsets let callers locate the written
+                  structures.
+                tests:
+                  - DocumentWriter_Write_TableFormat_WritesClassicSection
+
+              - id: PdfKitCore-DocumentWriter-StreamFormat
+                title: >-
+                  The DocumentWriter unit shall write, when asked for a cross-reference stream, one cross-reference
+                  stream numbered after every other written object.
+                justification: |
+                  A cross-reference stream is the compact form and is needed for object streams.
+                tests:
+                  - DocumentWriter_Write_StreamFormat_WritesCrossReferenceStream
+
+              - id: PdfKitCore-DocumentWriter-ObjectStreams
+                title: >-
+                  The DocumentWriter unit shall, when asked, store every written object that is not a stream and holds
+                  no tracked value in object streams of at most 100 objects.
+                justification: |
+                  Object streams make documents that consist mostly of small dictionaries much smaller; streams cannot
+                  be stored in them, and tracked values must stay in uncompressed bytes so that they can be patched.
+                tests:
+                  - DocumentWriter_Write_ObjectStreams_PacksNonStreamObjects
+
+              - id: PdfKitCore-DocumentWriter-Encryption
+                title: >-
+                  The DocumentWriter unit shall refuse to save an encrypted document unless a decrypted copy is
+                  requested, and shall write the copy without an encryption entry.
+                justification: |
+                  Writing encryption is not supported, so a full save of an encrypted document removes its protection;
+                  that must be the caller's explicit choice.
+                tests:
+                  - DocumentWriter_Write_EncryptedInput_RequiresRemoveEncryption
+
+              - id: PdfKitCore-DocumentWriter-DecryptedStreams
+                title: >-
+                  The DocumentWriter unit shall write every stream of a full save without crypt filters, including
+                  the streams of a decrypted copy and of an unencrypted document and filters given as indirect
+                  references, and shall not write an object that only a removed filter entry referred to.
+                justification: |
+                  A full save has no encryption dictionary, so a stream that still named a crypt filter such as /StdCF,
+                  whether from a decrypted copy or from a page imported from an encrypted document, would refer to
+                  encryption the file does not have, and readers may reject it. An indirect filter object that named
+                  the crypt filter would still name it if it were written as an unreferenced object.
+                tests:
+                  - DocumentWriter_Write_CryptFilteredStreams_RemovesCryptFilters
+                  - DocumentWriter_Write_IndirectCryptFilterEntries_OmitsCryptFiltersAndTheirObjects
+
+              - id: PdfKitCore-DocumentWriter-Deterministic
+                title: >-
+                  The DocumentWriter unit shall write identical bytes when the same document is saved twice with the
+                  same options.
+                justification: |
+                  Reproducible output makes saved files comparable and lets builds and tests detect real changes.
+                tests:
+                  - DocumentWriter_Write_SameInputTwice_ProducesIdenticalBytes
+
+              - id: PdfKitCore-DocumentWriter-UnreadableObjects
+                title: >-
+                  The DocumentWriter unit shall report a document without a catalog, or with a reachable object that
+                  cannot be read, as malformed instead of writing an incomplete file.
+                justification: |
+                  Silently dropping content the caller expects to be saved would lose data without warning.
+                tests:
+                  - DocumentWriter_Write_InvalidInput_Throws

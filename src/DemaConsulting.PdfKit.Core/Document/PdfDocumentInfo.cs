@@ -15,99 +15,297 @@ namespace DemaConsulting.PdfKit;
 ///         of XMP metadata, but most documents still carry it.
 ///     </para>
 ///     <para>
-///         The values are read once when the instance is created and are immutable; the instance is thread-safe.
-///         <see cref="Dictionary"/> is the document's own mutable dictionary and gives access to custom entries.
+///         The values are read once when the instance is created. Setting a property writes the entry into
+///         <see cref="Dictionary"/> (text with <see cref="PdfString.FromText"/>, dates with
+///         <see cref="PdfDate.Format"/>) and reads the property back from it, so the property always reports what
+///         a save writes; setting <see langword="null"/> removes the entry. When the document had no information
+///         dictionary, or held it directly in the trailer rather than as an object, the first change adds
+///         <see cref="Dictionary"/> to the document as a new object and names it in the trailer, so that an
+///         incremental save writes the change and merely reading the information never changes the document.
+///         The first change may be made through a property or directly to <see cref="Dictionary"/> (for example
+///         a custom entry); reads and changes that change nothing (such as removing an absent entry) never add
+///         it. Nothing is stamped
+///         automatically (for example no producer or modification date). Like the document, an instance is not
+///         thread-safe; <see cref="Dictionary"/> is the document's own mutable dictionary and gives access to
+///         custom entries. After the document is disposed, the setters throw
+///         <see cref="ObjectDisposedException"/> and leave the dictionary unchanged.
 ///     </para>
 /// </remarks>
 public sealed class PdfDocumentInfo
 {
     /// <summary>
+    ///     The resolver for entries written as indirect references.
+    /// </summary>
+    private readonly IPdfObjectResolver _resolver;
+
+    /// <summary>
+    ///     The action that throws <see cref="ObjectDisposedException"/> when the owning document has been
+    ///     disposed, or <see langword="null"/> when there is no owning document to check.
+    /// </summary>
+    private readonly Action? _ensureOpen;
+
+    /// <summary>
+    ///     The action that adds the dictionary to the document as an object on the first change;
+    ///     <see langword="null"/> once done or when the dictionary already is an object of the document.
+    /// </summary>
+    private Action<PdfDictionary>? _attach;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfDocumentInfo"/> class by reading a document
     ///     information dictionary.
     /// </summary>
+    /// <remarks>
+    ///     When <paramref name="attach"/> is given, it is installed as the dictionary's change handler, so that the
+    ///     first real change, made through a property or directly to the dictionary, adds the dictionary to the
+    ///     document first; the handler is removed once the dictionary has been added.
+    /// </remarks>
     /// <param name="dictionary">The document information dictionary; must not be null (empty when absent).</param>
     /// <param name="resolver">The resolver for entries written as indirect references; must not be null.</param>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <param name="attach">
+    ///     The action that adds <paramref name="dictionary"/> to the document as an object and names it in the
+    ///     trailer, called once before the first change; <see langword="null"/> when the dictionary already is an
+    ///     object of the document.
+    /// </param>
+    /// <param name="ensureOpen">
+    ///     The action that throws <see cref="ObjectDisposedException"/> when the owning document has been
+    ///     disposed, called before every property set and before the dictionary is added to the document;
+    ///     <see langword="null"/> when there is no document to check.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="dictionary"/> or <paramref name="resolver"/> is null.</exception>
     /// <exception cref="PdfFormatException">Thrown when loading an indirect entry fails.</exception>
-    internal PdfDocumentInfo(PdfDictionary dictionary, IPdfObjectResolver resolver)
+    internal PdfDocumentInfo(
+        PdfDictionary dictionary,
+        IPdfObjectResolver resolver,
+        Action<PdfDictionary>? attach = null,
+        Action? ensureOpen = null)
     {
         ArgumentNullException.ThrowIfNull(dictionary);
         ArgumentNullException.ThrowIfNull(resolver);
         Dictionary = dictionary;
-        Title = ReadText(dictionary, PdfName.Title, resolver);
-        Author = ReadText(dictionary, PdfName.Author, resolver);
-        Subject = ReadText(dictionary, PdfName.Subject, resolver);
-        Keywords = ReadText(dictionary, PdfName.Keywords, resolver);
-        Creator = ReadText(dictionary, PdfName.Creator, resolver);
-        Producer = ReadText(dictionary, PdfName.Producer, resolver);
-        CreationDate = ReadDate(dictionary, PdfName.CreationDate, resolver);
-        ModificationDate = ReadDate(dictionary, PdfName.ModDate, resolver);
+        _resolver = resolver;
+        _ensureOpen = ensureOpen;
+        _title = ReadText(PdfName.Title);
+        _author = ReadText(PdfName.Author);
+        _subject = ReadText(PdfName.Subject);
+        _keywords = ReadText(PdfName.Keywords);
+        _creator = ReadText(PdfName.Creator);
+        _producer = ReadText(PdfName.Producer);
+        _creationDate = ReadDate(PdfName.CreationDate);
+        _modificationDate = ReadDate(PdfName.ModDate);
+
+        // A dictionary that does not belong to the document yet is added on its first real change, however made
+        if (attach is not null)
+        {
+            _attach = attach;
+            dictionary.Changing = OnFirstChange;
+        }
     }
 
     /// <summary>
-    ///     Gets the document's title (<c>/Title</c>), or <see langword="null"/>.
+    ///     Gets or sets the document's title (<c>/Title</c>), or <see langword="null"/>.
     /// </summary>
-    public string? Title { get; }
+    /// <exception cref="ObjectDisposedException">Thrown on set when the document has been disposed.</exception>
+    public string? Title
+    {
+        get => _title;
+        set => _title = WriteText(PdfName.Title, value);
+    }
 
     /// <summary>
-    ///     Gets the name of the person who created the document (<c>/Author</c>), or <see langword="null"/>.
-    /// </summary>
-    public string? Author { get; }
-
-    /// <summary>
-    ///     Gets the subject of the document (<c>/Subject</c>), or <see langword="null"/>.
-    /// </summary>
-    public string? Subject { get; }
-
-    /// <summary>
-    ///     Gets the keywords associated with the document (<c>/Keywords</c>), or <see langword="null"/>.
-    /// </summary>
-    public string? Keywords { get; }
-
-    /// <summary>
-    ///     Gets the name of the application that created the original content (<c>/Creator</c>), or
+    ///     Gets or sets the name of the person who created the document (<c>/Author</c>), or
     ///     <see langword="null"/>.
     /// </summary>
-    public string? Creator { get; }
+    /// <exception cref="ObjectDisposedException">Thrown on set when the document has been disposed.</exception>
+    public string? Author
+    {
+        get => _author;
+        set => _author = WriteText(PdfName.Author, value);
+    }
 
     /// <summary>
-    ///     Gets the name of the application that wrote the PDF file (<c>/Producer</c>), or <see langword="null"/>.
+    ///     Gets or sets the subject of the document (<c>/Subject</c>), or <see langword="null"/>.
     /// </summary>
-    public string? Producer { get; }
+    /// <exception cref="ObjectDisposedException">Thrown on set when the document has been disposed.</exception>
+    public string? Subject
+    {
+        get => _subject;
+        set => _subject = WriteText(PdfName.Subject, value);
+    }
 
     /// <summary>
-    ///     Gets the date and time the document was created (<c>/CreationDate</c>), or <see langword="null"/>.
+    ///     Gets or sets the keywords associated with the document (<c>/Keywords</c>), or <see langword="null"/>.
     /// </summary>
-    public DateTimeOffset? CreationDate { get; }
+    /// <exception cref="ObjectDisposedException">Thrown on set when the document has been disposed.</exception>
+    public string? Keywords
+    {
+        get => _keywords;
+        set => _keywords = WriteText(PdfName.Keywords, value);
+    }
 
     /// <summary>
-    ///     Gets the date and time the document was most recently modified (<c>/ModDate</c>), or
+    ///     Gets or sets the name of the application that created the original content (<c>/Creator</c>), or
     ///     <see langword="null"/>.
     /// </summary>
-    public DateTimeOffset? ModificationDate { get; }
+    /// <exception cref="ObjectDisposedException">Thrown on set when the document has been disposed.</exception>
+    public string? Creator
+    {
+        get => _creator;
+        set => _creator = WriteText(PdfName.Creator, value);
+    }
+
+    /// <summary>
+    ///     Gets or sets the name of the application that wrote the PDF file (<c>/Producer</c>), or
+    ///     <see langword="null"/>.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">Thrown on set when the document has been disposed.</exception>
+    public string? Producer
+    {
+        get => _producer;
+        set => _producer = WriteText(PdfName.Producer, value);
+    }
+
+    /// <summary>
+    ///     Gets or sets the date and time the document was created (<c>/CreationDate</c>), or
+    ///     <see langword="null"/>; set values are stored to the whole second.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">Thrown on set when the document has been disposed.</exception>
+    public DateTimeOffset? CreationDate
+    {
+        get => _creationDate;
+        set => _creationDate = WriteDate(PdfName.CreationDate, value);
+    }
+
+    /// <summary>
+    ///     Gets or sets the date and time the document was most recently modified (<c>/ModDate</c>), or
+    ///     <see langword="null"/>; set values are stored to the whole second.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">Thrown on set when the document has been disposed.</exception>
+    public DateTimeOffset? ModificationDate
+    {
+        get => _modificationDate;
+        set => _modificationDate = WriteDate(PdfName.ModDate, value);
+    }
 
     /// <summary>
     ///     Gets the document information dictionary itself, for entries without a property.
     /// </summary>
+    /// <remarks>
+    ///     Changes made directly to the dictionary, such as custom entries, are saved like property changes: when
+    ///     the dictionary does not belong to the document yet, the first real change adds it to the document as a
+    ///     new object and names it in the trailer. Such a first change throws <see cref="ObjectDisposedException"/>
+    ///     and leaves the dictionary unchanged when the document has been disposed. The properties are not
+    ///     refreshed by direct changes to their entries.
+    /// </remarks>
     public PdfDictionary Dictionary { get; }
+
+    /// <summary>
+    ///     The title read from or written to the dictionary.
+    /// </summary>
+    private string? _title;
+
+    /// <summary>
+    ///     The author read from or written to the dictionary.
+    /// </summary>
+    private string? _author;
+
+    /// <summary>
+    ///     The subject read from or written to the dictionary.
+    /// </summary>
+    private string? _subject;
+
+    /// <summary>
+    ///     The keywords read from or written to the dictionary.
+    /// </summary>
+    private string? _keywords;
+
+    /// <summary>
+    ///     The creator read from or written to the dictionary.
+    /// </summary>
+    private string? _creator;
+
+    /// <summary>
+    ///     The producer read from or written to the dictionary.
+    /// </summary>
+    private string? _producer;
+
+    /// <summary>
+    ///     The creation date read from or written to the dictionary.
+    /// </summary>
+    private DateTimeOffset? _creationDate;
+
+    /// <summary>
+    ///     The modification date read from or written to the dictionary.
+    /// </summary>
+    private DateTimeOffset? _modificationDate;
 
     /// <summary>
     ///     Reads a text string entry.
     /// </summary>
-    /// <param name="dictionary">The document information dictionary.</param>
     /// <param name="key">The entry key.</param>
-    /// <param name="resolver">The resolver for an indirect value.</param>
     /// <returns>The decoded text, or <see langword="null"/> when the entry is missing or not a string.</returns>
-    private static string? ReadText(PdfDictionary dictionary, PdfName key, IPdfObjectResolver resolver) =>
-        (resolver.Resolve(dictionary.Get(key)) as PdfString)?.ToText();
+    /// <exception cref="PdfFormatException">Thrown when loading an indirect entry fails.</exception>
+    private string? ReadText(PdfName key) => (_resolver.Resolve(Dictionary.Get(key)) as PdfString)?.ToText();
 
     /// <summary>
     ///     Reads a date entry.
     /// </summary>
-    /// <param name="dictionary">The document information dictionary.</param>
     /// <param name="key">The entry key.</param>
-    /// <param name="resolver">The resolver for an indirect value.</param>
     /// <returns>The date, or <see langword="null"/> when the entry is missing, not a string, or not a valid date.</returns>
-    private static DateTimeOffset? ReadDate(PdfDictionary dictionary, PdfName key, IPdfObjectResolver resolver) =>
-        PdfDate.TryParse(ReadText(dictionary, key, resolver), out var value) ? value : null;
+    /// <exception cref="PdfFormatException">Thrown when loading an indirect entry fails.</exception>
+    private DateTimeOffset? ReadDate(PdfName key) => PdfDate.TryParse(ReadText(key), out var value) ? value : null;
+
+    /// <summary>
+    ///     Writes or removes a text string entry and reads it back.
+    /// </summary>
+    /// <param name="key">The entry key.</param>
+    /// <param name="text">The text; <see langword="null"/> removes the entry.</param>
+    /// <returns>The text as it now reads from the dictionary.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private string? WriteText(PdfName key, string? text)
+    {
+        // Refuse before anything changes; the dictionary's change handler adds it to the document when needed
+        _ensureOpen?.Invoke();
+        if (text is null)
+        {
+            Dictionary.Remove(key);
+            return null;
+        }
+
+        var value = PdfString.FromText(text);
+        Dictionary[key] = value;
+        return value.ToText();
+    }
+
+    /// <summary>
+    ///     Writes or removes a date entry and reads it back.
+    /// </summary>
+    /// <param name="key">The entry key.</param>
+    /// <param name="date">The date; <see langword="null"/> removes the entry.</param>
+    /// <returns>The date as it now reads from the dictionary, to the whole second.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private DateTimeOffset? WriteDate(PdfName key, DateTimeOffset? date)
+    {
+        var text = WriteText(key, date is { } value ? PdfDate.Format(value) : null);
+        return PdfDate.TryParse(text, out var written) ? written : null;
+    }
+
+    /// <summary>
+    ///     Adds the dictionary to the document just before its first real change, when it does not belong to it
+    ///     yet; installed as the dictionary's change handler.
+    /// </summary>
+    /// <remarks>
+    ///     The handler is removed only after the dictionary has been added, so a failed attempt refuses the change
+    ///     and the next change tries again.
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private void OnFirstChange()
+    {
+        _ensureOpen?.Invoke();
+        if (_attach is { } attach)
+        {
+            attach(Dictionary);
+            _attach = null;
+            Dictionary.Changing = null;
+        }
+    }
 }

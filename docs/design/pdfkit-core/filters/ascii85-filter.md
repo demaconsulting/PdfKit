@@ -4,9 +4,9 @@
 
 #### Purpose
 
-The `Ascii85Filter` unit decodes `ASCII85Decode` data (ISO 32000-2 §7.4.3). Its single responsibility is to turn
-groups of base-85 digits back into bytes, tolerating loosely marked data ends and bounding the output size. Ported
-from CanvasNet (same owner, MIT).
+The `Ascii85Filter` unit handles `ASCII85Decode` data (ISO 32000-2 §7.4.3). Its single responsibility is the base-85
+format: to turn groups of base-85 digits back into bytes, tolerating loosely marked data ends and bounding the output
+size, and to encode bytes as base-85 digits for writing. The decoder is ported from CanvasNet (same owner, MIT).
 
 Source file: `src/DemaConsulting.PdfKit.Core/Filters/Ascii85Filter.cs`.
 
@@ -14,6 +14,10 @@ Source file: `src/DemaConsulting.PdfKit.Core/Filters/Ascii85Filter.cs`.
 
 The unit is a static class with no shared state. Each call holds a five-digit group buffer and an output array that
 starts at the input length (five digits make four bytes) and doubles when `z` groups need more, capped at the limit.
+
+**GroupBytes** (4) and **GroupDigits** (5): `int` constants, the sizes of a group. **LineLength**: `int` constant,
+75 — the number of characters per encoded line, well under the 255-character line length ISO 32000-2 §7.2.3
+recommends.
 
 #### Key Methods
 
@@ -29,6 +33,15 @@ starts at the input length (five digits make four bytes) and doubles when `z` gr
 - *Preconditions*: `maxOutputBytes` is not negative.
 - *Postconditions*: Returns a new array of at most `maxOutputBytes` bytes.
 
+**Encode(ReadOnlySpan<byte> data)**: encodes data as base-85 digits.
+
+- *Algorithm*: Take the data four bytes at a time as a big-endian 32-bit value (a final partial group is padded with
+  zero bytes). A full group of zero bytes is written as `z`; any other group is split into five base-85 digits, most
+  significant first, of which a partial group of `n` bytes keeps the first `n + 1`. A line feed is written before a
+  character that would make a line longer than 75 characters, and `~>` follows the last character.
+- *Postconditions*: Returns a new array of ASCII bytes; empty data encodes to `~>`; a partial group of zero bytes is
+  never abbreviated. `Decode` restores the data exactly.
+
 **WriteGroup**: evaluates a group as a base-85 number and writes its leading bytes. **EnsureRoom**: checks the limit
 before writing and grows the buffer.
 
@@ -38,7 +51,7 @@ before writing and grows the buffer.
 group, or a group whose value exceeds 2^32 - 1: such data is not ASCII base-85 at all. It is also thrown, before
 writing, when the output would exceed `maxOutputBytes` (each `z` expands one character to four bytes).
 `ArgumentOutOfRangeException` is thrown for a negative limit. A missing or incomplete end-of-data marker is tolerated
-(CanvasNet rejected it) because nothing is lost by accepting it.
+(CanvasNet rejected it) because nothing is lost by accepting it. `Encode` throws nothing for any input.
 
 #### Dependencies
 
@@ -46,4 +59,4 @@ writing, when the output would exceed `maxOutputBytes` (each `z` expands one cha
 
 #### Callers
 
-- **FilterPipeline** — for `ASCII85Decode` (`A85`).
+- **FilterPipeline** — for `ASCII85Decode` (`A85`), decoding and encoding.

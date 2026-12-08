@@ -116,3 +116,32 @@ sections:
               - PdfKitCore-PdfStream-DecodedData
             tests:
               - ObjectsSubsystem_StreamDecoding_CompressedStreamInGraph_DecodesData
+
+          - id: PdfKitCore-Objects-CreateValues
+            title: >-
+              The Objects subsystem shall create text strings from text and streams from decoded data encoded with
+              chosen filters, such that both read back through the object graph as the original text and data.
+            justification: |
+              Writing documents needs new values: titles and other text in the most compatible text-string encoding,
+              and page content and other streams stored compressed or ASCII-encoded with a matching filter entry.
+            children:
+              - PdfKitCore-PdfString-FromText
+              - PdfKitCore-PdfStream-Create
+              - PdfKitCore-PdfName-Predefined
+            tests:
+              - ObjectsSubsystem_CreateValues_TextStringAndEncodedStream_ReadBackFromGraph
+
+          - id: PdfKitCore-Objects-ModificationTracking
+            title: >-
+              The Objects subsystem shall record, for each array and dictionary, whether its contents changed since
+              it was last marked unchanged.
+            justification: |
+              Saving an incremental update writes only the objects that changed; edits are made directly on the
+              object graph, often deep inside nested direct values, so every container must record its own changes
+              for the library to find them.
+            children:
+              - PdfKitCore-PdfArray-ModificationFlag
+              - PdfKitCore-PdfDictionary-ModificationFlag
+              - PdfKitCore-PdfDictionary-ChangeNotification
+            tests:
+              - ObjectsSubsystem_ModificationTracking_NestedEdit_FlagsOnlyEditedContainer

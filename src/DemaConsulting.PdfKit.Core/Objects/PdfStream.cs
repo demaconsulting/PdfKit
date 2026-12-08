@@ -48,6 +48,69 @@ public sealed class PdfStream : PdfObject
     }
 
     /// <summary>
+    ///     Creates a stream that holds the given data, encoded with the given filters.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This is how new content (page descriptions, embedded files, images already in their final
+    ///         form) enters a document: the caller passes the decoded bytes and chooses the filters, and the
+    ///         stream receives the encoded bytes together with a matching <c>/Filter</c> entry, so that
+    ///         <see cref="GetDecodedData"/> returns the original data. <c>FlateDecode</c>,
+    ///         <c>ASCIIHexDecode</c>, and <c>ASCII85Decode</c> are supported, in full or abbreviated form; they
+    ///         are applied so that a reader undoing them in <c>/Filter</c> order recovers the data.
+    ///     </para>
+    ///     <para>
+    ///         <c>/Filter</c> is a single name for one filter, an array for several, and removed for none.
+    ///         <c>/DecodeParms</c> is removed, because no predictor is applied. <c>/Length</c> is left alone; a
+    ///         writer always derives it from the data. The data is copied, so the caller may reuse its buffer.
+    ///         The method is thread-safe as long as nobody else uses <paramref name="dictionary"/> concurrently.
+    ///     </para>
+    /// </remarks>
+    /// <param name="data">The decoded data; may be empty.</param>
+    /// <param name="filters">
+    ///     The filters in <c>/Filter</c> order; <see langword="null"/> or empty for unencoded data. Must not
+    ///     contain null.
+    /// </param>
+    /// <param name="dictionary">
+    ///     The stream dictionary to use, for example with <c>/Type</c> or <c>/Subtype</c> entries; it is used as
+    ///     given (not copied) and its <c>/Filter</c> and <c>/DecodeParms</c> entries are replaced as described.
+    ///     <see langword="null"/> for a new, empty dictionary.
+    /// </param>
+    /// <returns>A new stream whose decoded data equals <paramref name="data"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="filters"/> contains a null name.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">
+    ///     Thrown when a filter cannot be used for encoding; choose <c>FlateDecode</c>, <c>ASCIIHexDecode</c>, or
+    ///     <c>ASCII85Decode</c> instead.
+    /// </exception>
+    public static PdfStream Create(
+        ReadOnlySpan<byte> data,
+        IReadOnlyList<PdfName>? filters = null,
+        PdfDictionary? dictionary = null)
+    {
+        // Encode first, so an unsupported filter leaves the caller's dictionary untouched
+        filters ??= [];
+        var encoded = FilterPipeline.Encode(data, filters);
+
+        // Describe exactly the filters applied: one name, an array of names, or no entry at all
+        dictionary ??= [];
+        dictionary.Remove(PdfName.DecodeParms);
+        switch (filters.Count)
+        {
+            case 0:
+                dictionary.Remove(PdfName.Filter);
+                break;
+            case 1:
+                dictionary[PdfName.Filter] = filters[0];
+                break;
+            default:
+                dictionary[PdfName.Filter] = new PdfArray(filters);
+                break;
+        }
+
+        return new PdfStream(dictionary, encoded);
+    }
+
+    /// <summary>
     ///     Gets the stream dictionary, which describes the data (for example <c>/Filter</c> and
     ///     <c>/DecodeParms</c>).
     /// </summary>

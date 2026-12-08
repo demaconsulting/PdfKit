@@ -6,7 +6,9 @@
 
 The `FilterPipeline` unit applies the filters of a stream. Its single responsibility is to interpret the `/Filter` and
 `/DecodeParms` entries of a stream dictionary and apply the named filters in order with their parameters, stopping
-before image filters and bounding every filter's output.
+before image filters and bounding every filter's output. For writing, it also encodes data so that the named filters
+decode it again, and removes the `Crypt` filters from a stream's filter entries, because PdfKit never writes
+encryption.
 
 Source file: `src/DemaConsulting.PdfKit.Core/Filters/FilterPipeline.cs`.
 
@@ -24,6 +26,8 @@ once and only read afterwards, so concurrent lookups are safe.
 
 **Parameter names**: private `PdfName` constants for `/Predictor`, `/Colors`, `/BitsPerComponent`, `/Columns`, and
 `/EarlyChange`.
+
+**CryptFilter**: private `PdfName` constant `/Crypt`, the filter that `TryRemoveCryptFilters` removes.
 
 #### Key Methods
 
@@ -49,11 +53,52 @@ DefaultMaxOutputBytes)**: decodes the data.
   caller that bounds the final size checks the result's length. `IsComplete` is `true` exactly when no image filter
   was reached.
 
+**Encode(ReadOnlySpan<byte> data, IReadOnlyList<PdfName> filters)**: encodes data for a `/Filter` list.
+
+- *Algorithm*:
+  1. Look up every name in `KnownFilters` before encoding; a name that is unknown or whose kind is not `Flate`,
+     `AsciiHex`, or `Ascii85` is refused.
+  2. Copy the data, then apply the unit encoders (`FlateFilter.Encode`, `AsciiHexFilter.Encode`,
+     `Ascii85Filter.Encode`) from the last filter to the first, because a reader undoes them from the first to the
+     last.
+- *Preconditions*: `filters` is not null and holds no null name.
+- *Postconditions*: Returns a new array; decoding it with `Decode` through a dictionary whose `/Filter` lists the same
+  names yields `data`. With no filters, the result is a copy of `data`. No predictor is applied.
+
+**TryRemoveCryptFilters(PdfObject? filter, PdfObject? parameters, IPdfObjectResolver? resolver, out PdfObject?
+newFilter, out PdfObject? newParameters)** (static, pure): computes the `/Filter` and `/DecodeParms` of a stream
+without its crypt filters.
+
+- *Algorithm*:
+  1. With a resolver, a `/Filter` or `/DecodeParms` given as an indirect reference is followed, and so is each element
+     of a filter array when it is tested for `/Crypt`. Without a resolver, references are not followed.
+  2. A `/Filter` that is the name `/Crypt` is dropped together with its `/DecodeParms`.
+  3. A filter array that holds `/Crypt` loses every `/Crypt` element, and a parameter array loses the elements at the
+     same positions (ISO 32000-2 §7.4.10 matches them by position). A single parameter dictionary belongs to the first
+     filter and is dropped when that filter is `/Crypt`; otherwise it is kept in its stored form (a reference stays a
+     reference).
+  4. A filter array that becomes empty, and a parameter array that becomes empty or holds only nulls, are omitted
+     (`null` output).
+  5. Any other value is returned as it is. When nothing is removed, the stored values are returned unchanged,
+     references included.
+- *Preconditions*: none; `resolver` may be null when the entries hold no references.
+- *Postconditions*: Returns `true` when a crypt filter was removed; otherwise `false`, with the outputs equal to the
+  inputs. The values passed in, and the objects the resolver returns, are never changed. On a removal the changed
+  lists are new direct arrays (an indirect list is inlined), whose kept elements are the stored elements, possibly
+  references.
+- *Why here*: the pipeline is the unit that interprets `/Filter` and `/DecodeParms` pairs and owns the `Crypt`
+  filter kind, so the writers and the page importer share one rule. Stream data is always held decrypted (the reader
+  decrypts on load and keeps `/Crypt` in the dictionary), and PdfKit never writes encryption, so a crypt filter
+  leaving PdfKit would name a filter that the written file does not define.
+
 **ReadInteger(parms, key, defaultValue, resolver)**: returns the default for missing parameters or a `null` value,
 otherwise a number truncated to an integer; any other value, or a number outside the `int` range, is malformed.
 
 **Resolve(value, resolver, what)**: returns a direct value, following a reference through the resolver; a reference
 with no resolver is a caller error.
+
+**Follow(value, resolver)**: returns the direct value of a reference when a resolver is given, and the value itself
+otherwise; used by `TryRemoveCryptFilters`, for which a reference without a resolver is not an error.
 
 #### Error Handling
 
@@ -64,7 +109,10 @@ with no resolver is a caller error.
   unit reports malformed data or output beyond the limit (propagated unchanged).
 - `PdfUnsupportedFeatureException` for an unknown filter that must be applied. Unknown filters after an image filter
   are only reported in the result, since PdfKit never applies them.
-- Whatever the resolver throws propagates unchanged.
+- Whatever the resolver throws propagates unchanged, including from `TryRemoveCryptFilters` (for example a
+  `PdfFormatException` for an indirect filter entry that forms a reference cycle).
+- `Encode` throws `ArgumentNullException` for a null filter list or name and `PdfUnsupportedFeatureException` for a
+  filter it cannot encode, before encoding anything.
 
 #### Dependencies
 
@@ -77,5 +125,9 @@ with no resolver is a caller error.
 
 #### Callers
 
-- **PdfStream** — `Decode` and `GetDecodedData` delegate to this unit.
+- **PdfStream** — `Decode` and `GetDecodedData` delegate to this unit, and `Create` encodes through it.
+- **ObjectSerializer** — removes the crypt filters of every stream it writes with `TryRemoveCryptFilters`, passing the
+  save's resolver (see *Writing*).
+- **ObjectImporter** — removes the crypt filters of every stream it copies with `TryRemoveCryptFilters`, passing the
+  source resolver (see *Document*).
 - Later steps: the cross-reference stream and object stream readers decode their stream data through this unit.

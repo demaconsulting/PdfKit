@@ -17,6 +17,7 @@ N/A - standard test environment.
 - Each inheritable attribute comes from the nearest ancestor; defaults apply when none defines it; the crop box is
   limited to the media box.
 - Rotations are normalized, and invalid rotations read as 0.
+- Each page records its ancestors with their identifiers (null for a direct node) and the crop box before limiting.
 - Invalid attributes and kids are ignored; cycles and repeated kids end the walk without repeating pages.
 - A tree at the depth limit is walked; a deeper tree, a missing root, and null arguments are refused.
 - A tree within the limit is refused when the stack is nearly exhausted.
@@ -70,3 +71,8 @@ nearly exhausted is refused with a `PdfFormatException` marked as a refusal. Thi
 
 **PageTree_Build_NullArgument_ThrowsArgumentNullException** (error path): both arguments are required. This scenario
 is tested by `PageTree_Build_NullArgument_ThrowsArgumentNullException`.
+
+**PageTree_Build_NestedTree_RecordsAncestry**: a page under the root records the root; a page under node 20 and a
+direct node records all three with identifiers 1, 20, and null; after its media box shrinks to 100 by 100, the
+inherited root crop box is limited to the new media box. This scenario is tested by
+`PageTree_Build_NestedTree_RecordsAncestry`.

@@ -1,0 +1,58 @@
+---
+# TrailerBuilder Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the TrailerBuilder unit of the Writing subsystem: building the trailers of
+#   full saves and incremental updates, and the file identifier
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Writing Subsystem Requirements
+        sections:
+          - title: TrailerBuilder Unit Requirements
+            requirements:
+              - id: PdfKitCore-TrailerBuilder-FullTrailer
+                title: >-
+                  The TrailerBuilder unit shall build the trailer of a full save with only the size, the catalog,
+                  the document information when present, and the file identifier.
+                justification: |
+                  A full save rebuilds the file structure, so every other trailer entry of the source describes a
+                  structure that no longer exists.
+                tests:
+                  - TrailerBuilder_BuildFull_RootAndInfo_WritesOnlyDocumentEntries
+                  - TrailerBuilder_Build_InvalidArguments_Throws
+
+              - id: PdfKitCore-TrailerBuilder-IncrementalTrailer
+                title: >-
+                  The TrailerBuilder unit shall build the trailer of an incremental update from the newest trailer,
+                  keeping its document entries, dropping the entries that describe one section, and setting the new
+                  size, the previous section offset, and the file identifier.
+                justification: |
+                  ISO 32000-2 §7.5.6 requires an update trailer to repeat the document entries and point at the
+                  previous section; entries such as stream widths or the hybrid stream offset belong to the old
+                  section only.
+                tests:
+                  - TrailerBuilder_BuildIncremental_NewestTrailer_CarriesDocumentEntries
+                  - TrailerBuilder_Build_InvalidArguments_Throws
+
+              - id: PdfKitCore-TrailerBuilder-Identifier
+                title: >-
+                  The TrailerBuilder unit shall write the file identifier as two hexadecimal strings, generating each
+                  new part from the first 16 bytes of the content digest.
+                justification: |
+                  ISO 32000-2 §14.4 recommends a 16-byte identifier; deriving it from the content makes it both unique
+                  in practice and reproducible.
+                tests:
+                  - TrailerBuilder_BuildFull_NoExistingId_GeneratesBothPartsFromDigest
+
+              - id: PdfKitCore-TrailerBuilder-KeepPermanentIdentifier
+                title: >-
+                  The TrailerBuilder unit shall keep the first part of an existing two-string file identifier and
+                  replace the second part.
+                justification: |
+                  The first part identifies the document across all its versions and must not change when the
+                  document is saved again; the second part identifies the version.
+                tests:
+                  - TrailerBuilder_BuildFull_ExistingId_KeepsPermanentPart
+                  - TrailerBuilder_BuildIncremental_NewestTrailer_CarriesDocumentEntries

@@ -2,7 +2,7 @@ package PdfKitCore_PdfDate {
     private import SoftwareItemMetadata::*;
 
     part def PdfDate {
-        doc /* Parses PDF date strings, tolerating partial dates, a missing prefix, and the apostrophe forms of the offset. */
+        doc /* Parses PDF date strings, tolerating partial dates, a missing prefix, and the apostrophe forms of the offset, and formats dates as complete PDF date strings. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Document/PdfDate.cs");

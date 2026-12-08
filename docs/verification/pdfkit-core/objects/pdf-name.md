@@ -49,5 +49,6 @@ tested by `PdfName_Constructor_Null_ThrowsArgumentNullException`.
 **PdfName_ToString_Called_ReturnsSlashPrefixedName**: `MediaBox` formats as `/MediaBox`. This scenario is tested by
 `PdfName_ToString_Called_ReturnsSlashPrefixedName`.
 
-**PdfName_PredefinedNames_Read_HaveExpectedValues**: a sample of predefined names have their expected values and
-equal freshly built names. This scenario is tested by `PdfName_PredefinedNames_Read_HaveExpectedValues`.
+**PdfName_PredefinedNames_Read_HaveExpectedValues**: a sample of predefined names, including every name added for
+writing and page editing, have their expected values and equal freshly built names. This scenario is tested by
+`PdfName_PredefinedNames_Read_HaveExpectedValues`.

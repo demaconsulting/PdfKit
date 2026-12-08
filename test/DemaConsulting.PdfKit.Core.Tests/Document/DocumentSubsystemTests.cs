@@ -352,4 +352,533 @@ public class DocumentSubsystemTests
         Assert.Throws<ObjectDisposedException>(() => page.GetContentData());
         Assert.Throws<ObjectDisposedException>(() => document.GetObject(new PdfObjectId(1, 0)));
     }
+
+    /// <summary>
+    ///     Proves that a created document is a valid empty document that can be saved and read back.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Create_SavedAndReopened_IsEmptyDocument()
+    {
+        // Arrange: a created document
+        using var document = PdfDocument.Create();
+
+        // Act: save it with each cross-reference format and open the results
+        using var table = PdfDocument.Open(document.ToArray());
+        using var stream = PdfDocument.Open(document.ToArray(new PdfSaveOptions { CrossReferenceFormat = PdfCrossReferenceFormat.Stream }));
+
+        // Assert: both are well-formed documents without pages
+        Assert.All(new[] { table, stream }, saved =>
+        {
+            Assert.Equal(0, saved.PageCount);
+            Assert.False(saved.IsRepaired);
+            Assert.Equal(PdfName.Catalog, saved.Catalog[PdfName.Type]);
+        });
+    }
+
+    /// <summary>
+    ///     Proves that every kind of fixture saved in full, in each format and with and without compression, opens
+    ///     without repair and reports the same pages, geometry, and content.
+    /// </summary>
+    /// <param name="fixture">The fixture file name.</param>
+    [Theory]
+    [InlineData("classic-xref-single-page.pdf")]
+    [InlineData("xref-stream-single-page.pdf")]
+    [InlineData("hybrid-xref.pdf")]
+    [InlineData("object-stream.pdf")]
+    [InlineData("multi-page-mixed-mediabox-rotate.pdf")]
+    [InlineData("contents-array-two-streams.pdf")]
+    [InlineData("content-stream-lzw.pdf")]
+    public void DocumentSubsystem_Save_FixtureFullSaves_ReopenWithSamePages(string fixture)
+    {
+        // Arrange: the fixture and the save variants
+        using var document = PdfDocument.Open(FixtureLoader.Load(fixture));
+        PdfSaveOptions[] variants =
+        [
+            new(),
+            new() { CompressStreams = false },
+            new() { CrossReferenceFormat = PdfCrossReferenceFormat.Stream, UseObjectStreams = true },
+            new() { CrossReferenceFormat = PdfCrossReferenceFormat.Stream, CompressStreams = false },
+        ];
+
+        // Act: save with each variant and open the results
+        var saved = variants.Select(options => PdfDocument.Open(document.ToArray(options))).ToList();
+
+        // Assert: every result matches the original page by page
+        foreach (var copy in saved)
+        {
+            using (copy)
+            {
+                Assert.False(copy.IsRepaired);
+                Assert.Equal(document.PageCount, copy.PageCount);
+                for (var index = 0; index < document.PageCount; index++)
+                {
+                    Assert.Equal(document.Pages[index].MediaBox, copy.Pages[index].MediaBox);
+                    Assert.Equal(document.Pages[index].CropBox, copy.Pages[index].CropBox);
+                    Assert.Equal(document.Pages[index].Rotation, copy.Pages[index].Rotation);
+                    Assert.Equal(document.Pages[index].GetContentData(), copy.Pages[index].GetContentData());
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Proves that an incremental update of a cross-reference stream file keeps the original bytes, appends a
+    ///     cross-reference stream section, and rewrites a changed object from an object stream as a plain object
+    ///     that the reopened file reads.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_IncrementalSave_ObjectStreamOriginal_AppendsStreamSection()
+    {
+        // Arrange: the object-stream fixture, whose page is compressed, with the page edited
+        var original = FixtureLoader.Load("object-stream.pdf");
+        using var document = PdfDocument.Open(original);
+        document.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(270);
+
+        // Act: save incrementally and open the result
+        var updated = document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var reopened = PdfDocument.Open(updated);
+
+        // Assert: the original prefix, a new stream section, and the edit
+        Assert.Equal(original, updated[..original.Length]);
+        Assert.Equal(document.Revisions.Count + 1, reopened.Revisions.Count);
+        Assert.True(reopened.Revisions[^1].IsCrossReferenceStream);
+        Assert.Equal(270, reopened.Pages[0].Rotation);
+        Assert.False(reopened.IsRepaired);
+    }
+
+    /// <summary>
+    ///     Proves that an incremental update of a hybrid file appends a classic section, and that an update of a
+    ///     file whose offsets count from a header preceded by junk records offsets in the same convention.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_IncrementalSave_HybridAndJunkPrefixedOriginals_ReopenWithoutRepair()
+    {
+        // Arrange: the hybrid fixture and the classic fixture behind junk, each with its page edited
+        var hybridOriginal = FixtureLoader.Load("hybrid-xref.pdf");
+        byte[] junkOriginal = [.. "HTTP junk\r\n"u8.ToArray(), .. FixtureLoader.Load("classic-xref-single-page.pdf")];
+        using var hybrid = PdfDocument.Open(hybridOriginal);
+        using var junk = PdfDocument.Open(junkOriginal);
+        hybrid.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(90);
+        junk.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(90);
+
+        // Act: save both incrementally and open the results
+        var incremental = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
+        using var hybridUpdated = PdfDocument.Open(hybrid.ToArray(incremental));
+        using var junkUpdated = PdfDocument.Open(junk.ToArray(incremental));
+
+        // Assert: both read without repair and show the edit; the hybrid update is a classic section
+        Assert.False(hybridUpdated.Revisions[^1].IsCrossReferenceStream);
+        Assert.All(new[] { hybridUpdated, junkUpdated }, updated =>
+        {
+            Assert.False(updated.IsRepaired);
+            Assert.Equal(2, updated.Revisions.Count);
+            Assert.Equal(90, updated.Pages[0].Rotation);
+        });
+    }
+
+    /// <summary>
+    ///     Proves that the documented refusals apply: incremental saves of created, repaired, and encrypted
+    ///     documents, and full saves of encrypted documents without the request for a decrypted copy.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_SaveRefusals_UnsupportedSaves_Refused()
+    {
+        // Arrange: the three kinds of document
+        var incremental = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
+        using var created = PdfDocument.Create();
+        using var repaired = PdfDocument.Open(FixtureLoader.Load("malformed-startxref.pdf"));
+        using var encrypted = PdfDocument.Open(FixtureLoader.Load("encrypted-rc4-128-r3-user-password.pdf"), "user-secret");
+
+        // Act: write a decrypted full copy
+        using var copy = PdfDocument.Open(encrypted.ToArray(new PdfSaveOptions { RemoveEncryption = true }));
+
+        // Assert: the refusals, and the copy's content equals the decrypted original
+        Assert.Throws<InvalidOperationException>(() => created.ToArray(incremental));
+        Assert.Throws<InvalidOperationException>(() => repaired.ToArray(incremental));
+        Assert.Throws<PdfUnsupportedFeatureException>(() => encrypted.ToArray(incremental));
+        Assert.Throws<PdfUnsupportedFeatureException>(() => encrypted.ToArray());
+        Assert.False(copy.IsEncrypted);
+        Assert.Equal(encrypted.Pages[0].GetContentData(), copy.Pages[0].GetContentData());
+    }
+
+    /// <summary>
+    ///     Proves that added and replaced objects are resolved by the document and written by both kinds of save.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_EditObjects_AddedAndReplacedObjects_Saved()
+    {
+        // Arrange: the classic fixture, a new stream object, and a replacement page
+        var original = FixtureLoader.Load("classic-xref-single-page.pdf");
+        using var document = PdfDocument.Open(original);
+        var page = document.Pages[0];
+        var content = document.AddObject(PdfStream.Create("0 0 m 5 5 l S"u8));
+        var replacement = new PdfDictionary
+        {
+            [PdfName.Type] = PdfName.Page,
+            [PdfName.Parent] = page.Dictionary[PdfName.Parent],
+            [PdfName.MediaBox] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(300), new PdfInteger(300)]),
+            [PdfName.Contents] = content,
+        };
+
+        // Act: replace the page and save both ways
+        document.SetObject(page.ObjectId!.Value, replacement);
+        using var full = PdfDocument.Open(document.ToArray());
+        using var updated = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: both saves show the replacement page with the new content
+        Assert.All(new[] { full, updated }, saved =>
+        {
+            Assert.Equal(new PdfRectangle(0, 0, 300, 300), saved.Pages[0].MediaBox);
+            Assert.Equal("0 0 m 5 5 l S", Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
+        });
+    }
+
+    /// <summary>
+    ///     Proves that an incremental save writes exactly the objects edited in place, however deeply nested the
+    ///     edit, and nothing for objects that were only read.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_ChangeTracking_NestedEdit_OnlyEditedObjectWritten()
+    {
+        // Arrange: a file whose page has direct nested resources, every object read
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
+            .Object(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+            .Stream(5, string.Empty, "BT ET"u8.ToArray())
+            .Object(6, "<< /Title (Read only) >>")
+            .ClassicXref("/Root 1 0 R /Info 6 0 R")
+            .Build();
+        using var document = PdfDocument.Open(data);
+        _ = document.Pages[0].GetContentData();
+        _ = document.Info.Title;
+        var fonts = document.Pages[0].Resources.Get<PdfDictionary>("Font")!;
+        _ = document.Resolve(fonts["F1"]);
+
+        // Act: edit the nested font dictionary and save incrementally
+        fonts["F2"] = new PdfReference(4, 0);
+        var result = document.Save(new MemoryStream(), new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+
+        // Assert: only the page object was written
+        Assert.Equal(new[] { new PdfObjectId(3, 0) }, result.ObjectIds.Keys);
+    }
+
+    /// <summary>
+    ///     Proves that document information set and removed through the properties is saved, including on a
+    ///     document that had no information dictionary.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_EditDocumentInfo_SetAndRemove_Saved()
+    {
+        // Arrange: a fixture without information and one with a title
+        using var withoutInfo = PdfDocument.Open(FixtureLoader.Load("classic-xref-single-page.pdf"));
+        using var created = PdfDocument.Create();
+        var date = new DateTimeOffset(2025, 5, 6, 7, 8, 9, TimeSpan.FromHours(-4));
+
+        // Act: set entries on both, remove one, and save each in a different mode
+        withoutInfo.Info.Title = "Added \u2603";
+        withoutInfo.Info.CreationDate = date;
+        created.Info.Author = "Someone";
+        created.Info.Subject = "Temporary";
+        created.Info.Subject = null;
+        using var updated = PdfDocument.Open(withoutInfo.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+        using var saved = PdfDocument.Open(created.ToArray());
+
+        // Assert: the values read back
+        Assert.Equal("Added \u2603", updated.Info.Title);
+        Assert.Equal(date, updated.Info.CreationDate);
+        Assert.Equal("Someone", saved.Info.Author);
+        Assert.Null(saved.Info.Subject);
+    }
+
+    /// <summary>
+    ///     Proves that document information held directly in the trailer survives a full save unedited, and that
+    ///     an edit of it is written by both a full and an incremental save together with the existing entries.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_EditDocumentInfo_DirectInfoDictionary_Saved()
+    {
+        // Arrange: a cross-reference stream file whose trailer holds the information directly
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .StreamXref(4, "/Root 1 0 R /Info << /Title (Direct) /Producer (Tool) >>")
+            .Build();
+        using var unedited = PdfDocument.Open(data);
+        using var edited = PdfDocument.Open(data);
+
+        // Act: save one unedited, and set the author of the other and save it both ways
+        using var copy = PdfDocument.Open(unedited.ToArray());
+        edited.Info.Author = "Me";
+        using var full = PdfDocument.Open(edited.ToArray());
+        using var updated = PdfDocument.Open(edited.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: the unedited copy keeps the information, as an object
+        Assert.Equal(("Direct", "Tool"), (copy.Info.Title, copy.Info.Producer));
+        Assert.IsType<PdfReference>(copy.Trailer[PdfName.Info]);
+
+        // Assert: both saves of the edit carry the existing entries and the author, the update as a new revision
+        Assert.Equal(("Direct", "Tool", "Me"), (full.Info.Title, full.Info.Producer, full.Info.Author));
+        Assert.Equal(("Direct", "Tool", "Me"), (updated.Info.Title, updated.Info.Producer, updated.Info.Author));
+        Assert.Equal(2, updated.Revisions.Count);
+        Assert.False(updated.IsRepaired);
+    }
+
+    /// <summary>
+    ///     Proves that a version set on a created document is written in the header of a full save, and a raised
+    ///     version of an opened document is carried by an incremental save.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_SetVersion_CreatedAndOpened_SavedVersion()
+    {
+        // Arrange: a created document and a 1.7 fixture
+        using var created = PdfDocument.Create();
+        using var opened = PdfDocument.Open(FixtureLoader.Load("classic-xref-single-page.pdf"));
+
+        // Act: set the versions and save
+        created.Version = new Version(1, 5);
+        opened.Version = new Version(2, 0);
+        using var savedCreated = PdfDocument.Open(created.ToArray());
+        using var updated = PdfDocument.Open(opened.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: the header of the full save and the effective version of the update
+        Assert.Equal(new Version(1, 5), savedCreated.HeaderVersion);
+        Assert.Equal(new Version(1, 7), updated.HeaderVersion);
+        Assert.Equal(new Version(2, 0), updated.Version);
+    }
+
+    /// <summary>
+    ///     Proves that pages inserted, moved out of their subtree, and removed in a two-level page tree keep their
+    ///     effective attributes after saving, and that the saved tree has correct counts and no empty nodes.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_EditPages_TwoLevelTree_KeepsEffectiveAttributes()
+    {
+        // Arrange: root 2 -> [node 3 (300 by 400, rotated 90, font resources) -> [10, 11], node 4 -> [12]]
+        using var document = PdfDocument.Open(TwoLevelTreeFile());
+        var before = document.Pages[0];
+        var expected = (before.MediaBox, before.Rotation, Font: FontName(document, before));
+
+        // Act: move page 10 behind page 12, remove page 12, insert an A5 page first, and save
+        document.MovePage(0, 2);
+        document.RemovePage(1);
+        document.InsertPage(0, PdfPageSize.A5);
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: A5, page 11, page 10 with its attributes; node 4 kept for page 10 and counts that match
+        var moved = saved.Pages[2];
+        Assert.Equal(3, saved.PageCount);
+        Assert.Equal(PdfPageSize.A5, saved.Pages[0].MediaBox);
+        Assert.Equal(expected, (moved.MediaBox, moved.Rotation, FontName(saved, moved)));
+        var root = saved.Resolve<PdfDictionary>(saved.Catalog[PdfName.Pages])!;
+        Assert.Equal(3, Assert.IsType<PdfInteger>(root[PdfName.Count]).Value);
+        Assert.All(root.Get<PdfArray>(PdfName.Kids)!, kid =>
+        {
+            var node = Assert.IsType<PdfDictionary>(saved.Resolve(kid));
+            Assert.NotEmpty(node.Get<PdfArray>(PdfName.Kids, saved)!);
+            Assert.Equal(node.Get<PdfArray>(PdfName.Kids, saved)!.Count, Assert.IsType<PdfInteger>(node[PdfName.Count]).Value);
+        });
+    }
+
+    /// <summary>
+    ///     Proves that page geometry set on an opened document is saved incrementally and read back.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_EditPageGeometry_SetValues_SavedIncrementally()
+    {
+        // Arrange: the three-page fixture
+        using var document = PdfDocument.Open(FixtureLoader.Load("multi-page-mixed-mediabox-rotate.pdf"));
+
+        // Act: set the geometry of the second page and save incrementally
+        var page = document.Pages[1];
+        page.MediaBox = new PdfRectangle(0, 0, 250.5, 300);
+        page.CropBox = new PdfRectangle(10, 10, 240, 290);
+        page.Rotation = -90;
+        using var updated = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: the new geometry, and the other pages unchanged
+        Assert.Equal(new PdfRectangle(0, 0, 250.5, 300), updated.Pages[1].MediaBox);
+        Assert.Equal(new PdfRectangle(10, 10, 240, 290), updated.Pages[1].CropBox);
+        Assert.Equal(270, updated.Pages[1].Rotation);
+        Assert.Equal(document.Pages[0].MediaBox, updated.Pages[0].MediaBox);
+    }
+
+    /// <summary>
+    ///     Proves that page content replaced and appended on an opened document is saved and read back.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_EditPageContent_SetAndAppend_Saved()
+    {
+        // Arrange: the fixture whose page has two content streams, and a document with a blank page
+        using var document = PdfDocument.Open(FixtureLoader.Load("contents-array-two-streams.pdf"));
+        var original = Encoding.ASCII.GetString(document.Pages[0].GetContentData());
+
+        // Act: append to the page, then add a page with new content, and save both ways
+        document.Pages[0].AppendContent("0 0 1 rg"u8);
+        document.AddPage(PdfPageSize.Letter).SetContent("BT ET"u8);
+        using var full = PdfDocument.Open(document.ToArray());
+        using var updated = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: the joined and the new content in both saves
+        Assert.All(new[] { full, updated }, saved =>
+        {
+            Assert.Equal(original + "\n0 0 1 rg", Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
+            Assert.Equal("BT ET", Encoding.ASCII.GetString(saved.Pages[1].GetContentData()));
+        });
+    }
+
+    /// <summary>
+    ///     Proves that pages imported in two calls share one copy of their common font in the saved file, that a
+    ///     link to a page that was not imported is removed, and that nothing of the source's page tree is copied.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_ImportPages_SharedFont_CopiedOnce()
+    {
+        // Arrange: a source whose two pages share a font and whose first page links to its third page
+        using var source = PdfDocument.Open(MergeSourceFile());
+        using var target = PdfDocument.Create();
+
+        // Act: import the two pages in separate calls and save in full
+        target.ImportPages(source, [0]);
+        target.ImportPages(source, [1]);
+        var bytes = target.ToArray(new PdfSaveOptions { CompressStreams = false });
+        using var saved = PdfDocument.Open(bytes);
+        var parsed = new ParsedPdf(bytes);
+
+        // Assert: both pages use one font object, the link is gone, and only the needed objects were written
+        var fonts = saved.Pages.Select(page => page.Resources.Get<PdfDictionary>("Font")!["F1"]).ToList();
+        Assert.Equal(fonts[0], fonts[1]);
+        var fontObjects = parsed.ObjectNumbers().Count(number => parsed.GetObject(new PdfObjectId(number, 0)) is PdfDictionary { } dictionary && dictionary.Get("Type") is PdfName { Value: "Font" });
+        Assert.Equal(1, fontObjects);
+        Assert.Empty(saved.Pages[0].Dictionary.Get<PdfArray>(PdfName.Annots, saved)!);
+        Assert.Equal(2 + 2 + 2 + 1, parsed.ObjectCount);
+    }
+
+    /// <summary>
+    ///     Proves that pages imported from an encrypted document hold no crypt filter in the target, before and
+    ///     after an incremental update of an unencrypted document, and that their content still decodes.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters()
+    {
+        // Arrange: an encrypted source whose content streams name crypt filters, and an unencrypted target
+        using var source = PdfDocument.Open(BuildEncryptedSourceWithCryptFilters(), "user");
+        var original = FixtureLoader.Load("classic-xref-single-page.pdf");
+        using var target = PdfDocument.Open(original);
+        var expected = source.Pages[0].GetContentData();
+
+        // Act: import the page, inspect its content streams in memory, and save incrementally
+        target.ImportPages(source, [0]);
+        var copied = target.Resolve<PdfArray>(target.Pages[1].Dictionary[PdfName.Contents])!
+            .Select(value => target.Resolve<PdfStream>(value)!)
+            .ToList();
+        var bytes = target.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var saved = PdfDocument.Open(bytes);
+
+        // Assert: the copies in memory, including those whose filters were indirect, name no crypt filter and
+        // have no decode parameters
+        Assert.Equal(4, copied.Count);
+        Assert.All(copied, stream => Assert.DoesNotContain("Crypt", FilterNames(stream)));
+        Assert.All(copied, stream => Assert.False(stream.Dictionary.ContainsKey(PdfName.DecodeParms)));
+
+        // Assert: the update names no crypt filter or encryption, adds one revision, and the content decodes
+        var text = Encoding.Latin1.GetString(bytes);
+        Assert.DoesNotContain("/Crypt", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("/StdCF", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("/Encrypt", text, StringComparison.Ordinal);
+        Assert.Equal(original, bytes[..original.Length]);
+        Assert.Equal(2, saved.Revisions.Count);
+        Assert.False(saved.IsEncrypted);
+        Assert.Equal(expected, saved.Pages[1].GetContentData());
+        Assert.Contains("0 0 10 10 re f", Encoding.ASCII.GetString(expected), StringComparison.Ordinal);
+        Assert.Contains("60 60 10 10 re f", Encoding.ASCII.GetString(expected), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Builds a file whose page tree has two levels with inherited attributes.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    private static byte[] TwoLevelTreeFile() =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 3 >>")
+            .Object(3, "<< /Type /Pages /Parent 2 0 R /Kids [10 0 R 11 0 R] /Count 2 /MediaBox [0 0 300 400] /Rotate 90 /Resources 20 0 R >>")
+            .Object(4, "<< /Type /Pages /Parent 2 0 R /Kids [12 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .Object(10, "<< /Type /Page /Parent 3 0 R >>")
+            .Object(11, "<< /Type /Page /Parent 3 0 R >>")
+            .Object(12, "<< /Type /Page /Parent 4 0 R >>")
+            .Object(20, "<< /Font << /F1 21 0 R >> >>")
+            .Object(21, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+    /// <summary>
+    ///     Builds a three-page file whose first two pages share a font and whose first page links to the third.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    private static byte[] MergeSourceFile() =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 6 0 R >> >> /Contents 7 0 R /Annots [9 0 R] >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 6 0 R >> >> /Contents 8 0 R >>")
+            .Object(5, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(6, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+            .Stream(7, string.Empty, "BT /F1 9 Tf (one) Tj ET"u8.ToArray())
+            .Stream(8, string.Empty, "BT /F1 9 Tf (two) Tj ET"u8.ToArray())
+            .Object(9, "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest [5 0 R /Fit] >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+    /// <summary>
+    ///     Builds a version 4 AES-128 encrypted single-page file (user password <c>user</c>) whose content streams
+    ///     name crypt filters: <c>[/Crypt /FlateDecode]</c> with <c>[&lt;&lt;/Name /StdCF&gt;&gt; null]</c>, and
+    ///     <c>/Crypt</c> with <c>&lt;&lt;/Name /Identity&gt;&gt;</c> over data in the clear, each once directly and
+    ///     once through indirect <c>/Filter</c> (and <c>/DecodeParms</c>) objects: stream 7 with <c>/Filter 8 0 R</c>
+    ///     and <c>/DecodeParms 9 0 R</c>, and stream 10 with <c>/Filter 11 0 R</c>.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    private static byte[] BuildEncryptedSourceWithCryptFilters()
+    {
+        var encryptor = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner");
+        var encrypted = encryptor.EncryptStream(4, 0, TestEncoders.ZlibCompress("q 1 0 0 rg 0 0 10 10 re f Q"u8.ToArray()), filterName: "StdCF");
+        var indirectEncrypted = encryptor.EncryptStream(7, 0, TestEncoders.ZlibCompress("q 0 1 0 rg 40 40 10 10 re f Q"u8.ToArray()), filterName: "StdCF");
+        return new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents [4 0 R 5 0 R 7 0 R 10 0 R] >>")
+            .Stream(4, "/Filter [/Crypt /FlateDecode] /DecodeParms [<< /Name /StdCF >> null]", encrypted)
+            .Stream(5, "/Filter /Crypt /DecodeParms << /Name /Identity >>", "q 0 0 1 rg 20 20 10 10 re f Q"u8.ToArray())
+            .Object(6, encryptor.EncryptDictionaryText)
+            .Stream(7, "/Filter 8 0 R /DecodeParms 9 0 R", indirectEncrypted)
+            .Object(8, "[/Crypt /FlateDecode]")
+            .Object(9, "[<< /Name /StdCF >> null]")
+            .Stream(10, "/Filter 11 0 R /DecodeParms << /Name /Identity >>", "q 1 1 0 rg 60 60 10 10 re f Q"u8.ToArray())
+            .Object(11, "/Crypt")
+            .ClassicXref("/Root 1 0 R /Encrypt 6 0 R " + PdfTestEncryptor.TrailerId)
+            .Build();
+    }
+
+    /// <summary>
+    ///     Lists the filter names of a stream, whether its <c>/Filter</c> is one name or an array.
+    /// </summary>
+    /// <param name="stream">The stream.</param>
+    /// <returns>The filter names; empty when there is no filter.</returns>
+    private static List<string> FilterNames(PdfStream stream) => stream.Dictionary.Get(PdfName.Filter) switch
+    {
+        PdfName name => [name.Value],
+        PdfArray array => [.. array.OfType<PdfName>().Select(name => name.Value)],
+        _ => [],
+    };
+
+    /// <summary>
+    ///     Reads the base font of a page's font F1.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="page">The page.</param>
+    /// <returns>The base font name.</returns>
+    private static PdfObject FontName(PdfDocument document, PdfPage page) =>
+        document.Resolve<PdfDictionary>(page.Resources.Get<PdfDictionary>("Font", document)!["F1"])!["BaseFont"];
 }
