@@ -1007,6 +1007,122 @@ public class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that pages can be inserted, reordered, and removed, that a page moved out of its subtree keeps the
+    ///     attributes it inherited, and that a subtree left empty is removed from the saved file.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_EditPages_InsertMoveRemove_SavedWithEffectiveAttributes()
+    {
+        // Arrange: root -> [node 3 -> [10, 11], node 4 (100 by 100, rotated 180) -> [12]]
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 3 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Pages /Parent 2 0 R /Kids [10 0 R 11 0 R] /Count 2 >>")
+            .Object(4, "<< /Type /Pages /Parent 2 0 R /Kids [12 0 R] /Count 1 /MediaBox [0 0 100 100] /Rotate 180 >>")
+            .Object(10, "<< /Type /Page /Parent 3 0 R >>")
+            .Object(11, "<< /Type /Page /Parent 3 0 R >>")
+            .Object(12, "<< /Type /Page /Parent 4 0 R >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var document = PdfDocument.Open(data);
+
+        // Act: move page 12 to the front, insert an A4 page second, remove page 11, and save
+        document.MovePage(2, 0);
+        document.InsertPage(1, PdfPageSize.A4);
+        document.RemovePage(3);
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: 12 (its own size and rotation), A4, 10; node 4 removed; the root counts three pages
+        Assert.Equal(
+            new[] { new PdfRectangle(0, 0, 100, 100), PdfPageSize.A4, PdfPageSize.Letter },
+            saved.Pages.Select(page => page.MediaBox));
+        Assert.Equal(new[] { 180, 0, 0 }, saved.Pages.Select(page => page.Rotation));
+        var root = saved.Resolve<PdfDictionary>(saved.Catalog[PdfName.Pages])!;
+        Assert.Single(root.Get<PdfArray>(PdfName.Kids)!);
+        Assert.Equal(3, Assert.IsType<PdfInteger>(root[PdfName.Count]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that a page's media box, crop box, and rotation can be set and are saved.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_EditPageGeometry_AllSetters_Saved()
+    {
+        // Arrange: a created document with an A4 page
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.A4);
+
+        // Act: change the media box, crop box, and rotation, and save
+        page.MediaBox = PdfPageSize.Legal;
+        page.CropBox = new PdfRectangle(36, 36, 576, 972);
+        page.Rotation = 90;
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the geometry as set
+        Assert.Equal(PdfPageSize.Legal, saved.Pages[0].MediaBox);
+        Assert.Equal(new PdfRectangle(36, 36, 576, 972), saved.Pages[0].CropBox);
+        Assert.Equal(90, saved.Pages[0].Rotation);
+    }
+
+    /// <summary>
+    ///     Proves that a page's content can be replaced and appended to, and is saved.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_EditPageContent_ReplaceAndAppend_Saved()
+    {
+        // Arrange: a fixture page with LZW-encoded content
+        using var document = PdfDocument.Open(FixtureLoader.Load("content-stream-lzw.pdf"));
+        var page = document.Pages[0];
+
+        // Act: replace the content, append to it, and save incrementally
+        page.SetContent("q 1 0 0 rg 0 0 10 10 re f Q"u8);
+        page.AppendContent("q 0 0 1 rg 20 20 10 10 re f Q"u8);
+        using var updated = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: the replaced content followed by the appended content
+        Assert.Equal(
+            "q 1 0 0 rg 0 0 10 10 re f Q\nq 0 0 1 rg 20 20 10 10 re f Q",
+            Encoding.ASCII.GetString(updated.Pages[0].GetContentData()));
+    }
+
+    /// <summary>
+    ///     Proves that documents can be merged and pages imported, with resources shared by imported pages copied
+    ///     once and the content of every page preserved.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ImportPages_MergeDocuments_SharedResourcesCopiedOnce()
+    {
+        // Arrange: a source whose two pages share a font, and the three-page fixture
+        var shared = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 300 300] /Resources << /Font << /F1 5 0 R >> >> >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>")
+            .Object(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>")
+            .Stream(6, string.Empty, "BT /F1 9 Tf (first) Tj ET"u8.ToArray())
+            .Stream(7, string.Empty, "BT /F1 9 Tf (second) Tj ET"u8.ToArray())
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var fonts = PdfDocument.Open(shared);
+        using var mixed = PdfDocument.Open(FixtureLoader.Load("multi-page-mixed-mediabox-rotate.pdf"));
+        using var merged = PdfDocument.Create();
+
+        // Act: append the fixture, import the second shared page first and the first one later, and save
+        merged.AppendDocument(mixed);
+        merged.ImportPages(fonts, [1], 0);
+        merged.ImportPages(fonts, [0]);
+        using var saved = PdfDocument.Open(merged.ToArray());
+
+        // Assert: five pages in order with their geometry and content, and one font object for both pages
+        Assert.Equal(5, saved.PageCount);
+        Assert.Equal(mixed.Pages.Select(page => page.MediaBox), saved.Pages.Skip(1).Take(3).Select(page => page.MediaBox));
+        Assert.Equal(mixed.Pages.Select(page => page.Rotation), saved.Pages.Skip(1).Take(3).Select(page => page.Rotation));
+        Assert.Equal("BT /F1 9 Tf (second) Tj ET", Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
+        Assert.Equal("BT /F1 9 Tf (first) Tj ET", Encoding.ASCII.GetString(saved.Pages[4].GetContentData()));
+        Assert.Equal(saved.Pages[0].Resources["Font"], saved.Pages[4].Resources["Font"]);
+    }
+
+    /// <summary>
     ///     Reads the two parts of a document's file identifier as hexadecimal text.
     /// </summary>
     /// <param name="document">The document.</param>

@@ -31,6 +31,9 @@ environment.
   changed; the documented refusals throw the documented exceptions.
 - Version setting writes the header of a created document or the catalog version of an opened one, and refuses
   values that are not PDF versions; information set on a document without it is added to the trailer.
+- Pages are added, inserted, moved, and removed as requested, the returned pages accept content, and positions
+  outside the page list are refused; imported pages are inserted in the requested order at the requested position,
+  and invalid imports are refused before anything is copied.
 - Every member throws `ObjectDisposedException` after disposal.
 
 #### Test Scenarios
@@ -145,3 +148,21 @@ removes the catalog version; 1.8, 2.1, 3.0, 1.7.0, and null are refused. This sc
 **PdfDocument_Info_FirstChange_AddsInformationDictionary**: reading the information of a created document does not
 add `/Info`; setting the title adds the dictionary as an object named by the trailer, and the saved file reports the
 title. This scenario is tested by `PdfDocument_Info_FirstChange_AddsInformationDictionary`.
+
+**PdfDocument_PageOperations_CreatedDocument_EditsPageList**: Letter and A4 pages are added, A5 inserted first and
+moved last, A4 removed, and the first page given content; the document and its saved copy have Letter (with content)
+then A5, and the root counts two pages. This scenario is tested by
+`PdfDocument_PageOperations_CreatedDocument_EditsPageList`.
+
+**PdfDocument_PageOperations_InvalidIndexes_ThrowArgumentOutOfRangeException** (error path): insertions at -1 and 2,
+removal at 1, and a move to 1 of a one-page document are refused, and the page count is unchanged. This scenario is
+tested by `PdfDocument_PageOperations_InvalidIndexes_ThrowArgumentOutOfRangeException`.
+
+**PdfDocument_ImportPages_OtherDocument_InsertsCopies**: pages 2 and 0 of a three-page source are inserted before the
+target's page, and the whole source appended; the content reads C, A, T, A, B, C, the returned pages have the new
+positions, and importing no pages returns an empty list. This scenario is tested by
+`PdfDocument_ImportPages_OtherDocument_InsertsCopies`.
+
+**PdfDocument_ImportPages_InvalidArguments_Throw** (error path): a null source or index list, the same document, a
+source index or insertion position out of range, a disposed source, and a null document to append are refused, and
+the target stays empty. This scenario is tested by `PdfDocument_ImportPages_InvalidArguments_Throw`.

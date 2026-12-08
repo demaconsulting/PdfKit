@@ -614,4 +614,156 @@ public class DocumentSubsystemTests
         Assert.Equal(new Version(1, 7), updated.HeaderVersion);
         Assert.Equal(new Version(2, 0), updated.Version);
     }
+
+    /// <summary>
+    ///     Proves that pages inserted, moved out of their subtree, and removed in a two-level page tree keep their
+    ///     effective attributes after saving, and that the saved tree has correct counts and no empty nodes.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_EditPages_TwoLevelTree_KeepsEffectiveAttributes()
+    {
+        // Arrange: root 2 -> [node 3 (300 by 400, rotated 90, font resources) -> [10, 11], node 4 -> [12]]
+        using var document = PdfDocument.Open(TwoLevelTreeFile());
+        var before = document.Pages[0];
+        var expected = (before.MediaBox, before.Rotation, Font: FontName(document, before));
+
+        // Act: move page 10 behind page 12, remove page 12, insert an A5 page first, and save
+        document.MovePage(0, 2);
+        document.RemovePage(1);
+        document.InsertPage(0, PdfPageSize.A5);
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: A5, page 11, page 10 with its attributes; node 4 kept for page 10 and counts that match
+        var moved = saved.Pages[2];
+        Assert.Equal(3, saved.PageCount);
+        Assert.Equal(PdfPageSize.A5, saved.Pages[0].MediaBox);
+        Assert.Equal(expected, (moved.MediaBox, moved.Rotation, FontName(saved, moved)));
+        var root = saved.Resolve<PdfDictionary>(saved.Catalog[PdfName.Pages])!;
+        Assert.Equal(3, Assert.IsType<PdfInteger>(root[PdfName.Count]).Value);
+        Assert.All(root.Get<PdfArray>(PdfName.Kids)!, kid =>
+        {
+            var node = Assert.IsType<PdfDictionary>(saved.Resolve(kid));
+            Assert.NotEmpty(node.Get<PdfArray>(PdfName.Kids, saved)!);
+            Assert.Equal(node.Get<PdfArray>(PdfName.Kids, saved)!.Count, Assert.IsType<PdfInteger>(node[PdfName.Count]).Value);
+        });
+    }
+
+    /// <summary>
+    ///     Proves that page geometry set on an opened document is saved incrementally and read back.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_EditPageGeometry_SetValues_SavedIncrementally()
+    {
+        // Arrange: the three-page fixture
+        using var document = PdfDocument.Open(FixtureLoader.Load("multi-page-mixed-mediabox-rotate.pdf"));
+
+        // Act: set the geometry of the second page and save incrementally
+        var page = document.Pages[1];
+        page.MediaBox = new PdfRectangle(0, 0, 250.5, 300);
+        page.CropBox = new PdfRectangle(10, 10, 240, 290);
+        page.Rotation = -90;
+        using var updated = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: the new geometry, and the other pages unchanged
+        Assert.Equal(new PdfRectangle(0, 0, 250.5, 300), updated.Pages[1].MediaBox);
+        Assert.Equal(new PdfRectangle(10, 10, 240, 290), updated.Pages[1].CropBox);
+        Assert.Equal(270, updated.Pages[1].Rotation);
+        Assert.Equal(document.Pages[0].MediaBox, updated.Pages[0].MediaBox);
+    }
+
+    /// <summary>
+    ///     Proves that page content replaced and appended on an opened document is saved and read back.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_EditPageContent_SetAndAppend_Saved()
+    {
+        // Arrange: the fixture whose page has two content streams, and a document with a blank page
+        using var document = PdfDocument.Open(FixtureLoader.Load("contents-array-two-streams.pdf"));
+        var original = Encoding.ASCII.GetString(document.Pages[0].GetContentData());
+
+        // Act: append to the page, then add a page with new content, and save both ways
+        document.Pages[0].AppendContent("0 0 1 rg"u8);
+        document.AddPage(PdfPageSize.Letter).SetContent("BT ET"u8);
+        using var full = PdfDocument.Open(document.ToArray());
+        using var updated = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: the joined and the new content in both saves
+        Assert.All(new[] { full, updated }, saved =>
+        {
+            Assert.Equal(original + "\n0 0 1 rg", Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
+            Assert.Equal("BT ET", Encoding.ASCII.GetString(saved.Pages[1].GetContentData()));
+        });
+    }
+
+    /// <summary>
+    ///     Proves that pages imported in two calls share one copy of their common font in the saved file, that a
+    ///     link to a page that was not imported is removed, and that nothing of the source's page tree is copied.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_ImportPages_SharedFont_CopiedOnce()
+    {
+        // Arrange: a source whose two pages share a font and whose first page links to its third page
+        using var source = PdfDocument.Open(MergeSourceFile());
+        using var target = PdfDocument.Create();
+
+        // Act: import the two pages in separate calls and save in full
+        target.ImportPages(source, [0]);
+        target.ImportPages(source, [1]);
+        var bytes = target.ToArray(new PdfSaveOptions { CompressStreams = false });
+        using var saved = PdfDocument.Open(bytes);
+        var parsed = new ParsedPdf(bytes);
+
+        // Assert: both pages use one font object, the link is gone, and only the needed objects were written
+        var fonts = saved.Pages.Select(page => page.Resources.Get<PdfDictionary>("Font")!["F1"]).ToList();
+        Assert.Equal(fonts[0], fonts[1]);
+        var fontObjects = parsed.ObjectNumbers().Count(number => parsed.GetObject(new PdfObjectId(number, 0)) is PdfDictionary { } dictionary && dictionary.Get("Type") is PdfName { Value: "Font" });
+        Assert.Equal(1, fontObjects);
+        Assert.Empty(saved.Pages[0].Dictionary.Get<PdfArray>(PdfName.Annots, saved)!);
+        Assert.Equal(2 + 2 + 2 + 1, parsed.ObjectCount);
+    }
+
+    /// <summary>
+    ///     Builds a file whose page tree has two levels with inherited attributes.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    private static byte[] TwoLevelTreeFile() =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 3 >>")
+            .Object(3, "<< /Type /Pages /Parent 2 0 R /Kids [10 0 R 11 0 R] /Count 2 /MediaBox [0 0 300 400] /Rotate 90 /Resources 20 0 R >>")
+            .Object(4, "<< /Type /Pages /Parent 2 0 R /Kids [12 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .Object(10, "<< /Type /Page /Parent 3 0 R >>")
+            .Object(11, "<< /Type /Page /Parent 3 0 R >>")
+            .Object(12, "<< /Type /Page /Parent 4 0 R >>")
+            .Object(20, "<< /Font << /F1 21 0 R >> >>")
+            .Object(21, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+    /// <summary>
+    ///     Builds a three-page file whose first two pages share a font and whose first page links to the third.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    private static byte[] MergeSourceFile() =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 6 0 R >> >> /Contents 7 0 R /Annots [9 0 R] >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 6 0 R >> >> /Contents 8 0 R >>")
+            .Object(5, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(6, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+            .Stream(7, string.Empty, "BT /F1 9 Tf (one) Tj ET"u8.ToArray())
+            .Stream(8, string.Empty, "BT /F1 9 Tf (two) Tj ET"u8.ToArray())
+            .Object(9, "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest [5 0 R /Fit] >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+    /// <summary>
+    ///     Reads the base font of a page's font F1.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="page">The page.</param>
+    /// <returns>The base font name.</returns>
+    private static PdfObject FontName(PdfDocument document, PdfPage page) =>
+        document.Resolve<PdfDictionary>(page.Resources.Get<PdfDictionary>("Font", document)!["F1"])!["BaseFont"];
 }

@@ -22,6 +22,10 @@ N/A - standard test environment.
 - Content access fails with `ObjectDisposedException` when the document is disposed, while the geometry stays
   readable.
 - Rectangles are normalized, reject non-finite coordinates, are read only from four numbers, and intersect correctly.
+- Setting the media box and crop box writes the page's own entries (whole coordinates as integers) and keeps the crop
+  box limited to the media box; setting the rotation writes the normalized value and refuses non-multiples of 90.
+- Replacing and appending content adds new stream objects through the tracker for every form of `/Contents`, and is
+  refused for a page outside a document; the standard paper sizes have their documented dimensions.
 
 #### Test Scenarios
 
@@ -65,3 +69,26 @@ numbers, a name, and null are rejected. This scenario is tested by `PdfRectangle
 
 **PdfRectangle_Intersect_Rectangles_ReturnsOverlap** (boundary): an overlap is computed; touching and distant
 rectangles have none. This scenario is tested by `PdfRectangle_Intersect_Rectangles_ReturnsOverlap`.
+
+**PdfPage_MediaBox_Set_WritesEntryAndLimitsCropBox**: a Letter page with an inset crop box gets a 300 by 400.5 media
+box; the entry has an integer and a real coordinate, and the crop box is limited to the new media box. This scenario
+is tested by `PdfPage_MediaBox_Set_WritesEntryAndLimitsCropBox`.
+
+**PdfPage_CropBox_Set_WritesEntryLimitedToMediaBox** (boundary): a crop box reaching beyond the media box is written as
+given and reported limited. This scenario is tested by `PdfPage_CropBox_Set_WritesEntryLimitedToMediaBox`.
+
+**PdfPage_Rotation_Set_WritesNormalizedValue** (boundary): -90, 450, 0, and -720 are written as 270, 90, 0, and 0, and
+45 is refused. This scenario is tested by `PdfPage_Rotation_Set_WritesNormalizedValue`.
+
+**PdfPage_SetContent_ExistingContent_ReplacedByNewStream**: the content is replaced by a reference to new object 1000
+whose data reads back. This scenario is tested by `PdfPage_SetContent_ExistingContent_ReplacedByNewStream`.
+
+**PdfPage_AppendContent_ContentForms_JoinsAfterExisting**: for no content, a referenced stream, a direct stream, a
+direct array, and an indirect array, the appended bytes follow the existing content and every part is a reference.
+This scenario is tested by `PdfPage_AppendContent_ContentForms_JoinsAfterExisting`.
+
+**PdfPage_SetContent_NoDocument_ThrowsInvalidOperationException** (error path): both content methods are refused for a
+page without a tracker. This scenario is tested by `PdfPage_SetContent_NoDocument_ThrowsInvalidOperationException`.
+
+**PdfPageSize_StandardSizes_HaveDocumentedDimensions**: the five sizes equal their documented rectangles. This
+scenario is tested by `PdfPageSize_StandardSizes_HaveDocumentedDimensions`.

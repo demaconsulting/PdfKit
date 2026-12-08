@@ -19,6 +19,14 @@ namespace DemaConsulting.PdfKit;
 ///         disposed. Like the document, a page is not thread-safe; the dictionaries it returns are the document's
 ///         own mutable objects.
 ///     </para>
+///     <para>
+///         <strong>Editing.</strong> Setting <see cref="MediaBox"/>, <see cref="CropBox"/>, or <see cref="Rotation"/>
+///         writes the page's own entry, which overrides any inherited value, and updates the effective values of
+///         this instance. <see cref="SetContent"/> and <see cref="AppendContent"/> add new content streams to the
+///         document. A page from a structural edit of the document (inserting, removing, moving, or importing
+///         pages) is out of date: its <see cref="Index"/> and inherited values describe the old page tree, so read
+///         <see cref="PdfDocument.Pages"/> again after such an edit.
+///     </para>
 /// </remarks>
 public sealed class PdfPage
 {
@@ -34,6 +42,27 @@ public sealed class PdfPage
     private readonly IPdfObjectResolver _resolver;
 
     /// <summary>
+    ///     The crop box in effect before it is limited to the media box: the page's own or the inherited value, or
+    ///     <see langword="null"/> when the page has none.
+    /// </summary>
+    private PdfRectangle? _declaredCropBox;
+
+    /// <summary>
+    ///     The effective media box.
+    /// </summary>
+    private PdfRectangle _mediaBox;
+
+    /// <summary>
+    ///     The effective crop box, limited to the media box.
+    /// </summary>
+    private PdfRectangle _cropBox;
+
+    /// <summary>
+    ///     The effective rotation.
+    /// </summary>
+    private int _rotation;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfPage"/> class.
     /// </summary>
     /// <param name="resolver">The resolver that loads objects from the owning document; must not be null.</param>
@@ -44,7 +73,14 @@ public sealed class PdfPage
     /// <param name="cropBox">The effective crop box, already limited to the media box.</param>
     /// <param name="rotation">The effective rotation: 0, 90, 180, or 270.</param>
     /// <param name="resources">The effective resource dictionary; must not be null.</param>
-    /// <exception cref="ArgumentNullException">Thrown when a reference argument is null.</exception>
+    /// <param name="ancestors">
+    ///     The <c>/Pages</c> nodes from the root to the page's parent; <see langword="null"/> or empty when unknown.
+    /// </param>
+    /// <param name="declaredCropBox">
+    ///     The effective crop box before it was limited to the media box, or <see langword="null"/> when the page has
+    ///     none.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Thrown when a required reference argument is null.</exception>
     internal PdfPage(
         IPdfObjectResolver resolver,
         int index,
@@ -53,7 +89,9 @@ public sealed class PdfPage
         PdfRectangle mediaBox,
         PdfRectangle cropBox,
         int rotation,
-        PdfDictionary resources)
+        PdfDictionary resources,
+        IReadOnlyList<PageTreeNode>? ancestors = null,
+        PdfRectangle? declaredCropBox = null)
     {
         ArgumentNullException.ThrowIfNull(resolver);
         ArgumentNullException.ThrowIfNull(dictionary);
@@ -62,10 +100,12 @@ public sealed class PdfPage
         Index = index;
         ObjectId = objectId;
         Dictionary = dictionary;
-        MediaBox = mediaBox;
-        CropBox = cropBox;
-        Rotation = rotation;
+        _mediaBox = mediaBox;
+        _cropBox = cropBox;
+        _rotation = rotation;
+        _declaredCropBox = declaredCropBox;
         Resources = resources;
+        Ancestors = ancestors ?? [];
     }
 
     /// <summary>
@@ -85,31 +125,68 @@ public sealed class PdfPage
     public PdfDictionary Dictionary { get; }
 
     /// <summary>
-    ///     Gets the effective media box: the boundaries of the physical medium.
+    ///     Gets or sets the effective media box: the boundaries of the physical medium.
     /// </summary>
     /// <remarks>
     ///     When no node of the page's ancestry defines a valid <c>/MediaBox</c>, which ISO 32000-2 requires, the
-    ///     US Letter size of 612 by 792 points is used, as other readers do.
+    ///     US Letter size of 612 by 792 points is used, as other readers do. Setting the value writes the page's own
+    ///     <c>/MediaBox</c> (whole coordinates as integers) and recomputes <see cref="CropBox"/>, which is limited
+    ///     to the new media box.
     /// </remarks>
-    public PdfRectangle MediaBox { get; }
+    public PdfRectangle MediaBox
+    {
+        get => _mediaBox;
+        set
+        {
+            Dictionary[PdfName.MediaBox] = value.ToPdfArray();
+            _mediaBox = value;
+            _cropBox = _declaredCropBox?.Intersect(value) ?? value;
+        }
+    }
 
     /// <summary>
-    ///     Gets the effective crop box: the region to which the page contents are clipped when displayed.
+    ///     Gets or sets the effective crop box: the region to which the page contents are clipped when displayed.
     /// </summary>
     /// <remarks>
     ///     The crop box defaults to the media box and is limited to its overlap with the media box (ISO 32000-2
-    ///     §14.11.2); a crop box that does not overlap the media box is ignored.
+    ///     §14.11.2); a crop box that does not overlap the media box is ignored. Setting the value writes the page's
+    ///     own <c>/CropBox</c> as given; the property then reports it limited to the media box in the same way.
     /// </remarks>
-    public PdfRectangle CropBox { get; }
+    public PdfRectangle CropBox
+    {
+        get => _cropBox;
+        set
+        {
+            Dictionary[PdfName.CropBox] = value.ToPdfArray();
+            _declaredCropBox = value;
+            _cropBox = value.Intersect(_mediaBox) ?? _mediaBox;
+        }
+    }
 
     /// <summary>
-    ///     Gets the effective clockwise rotation of the page when displayed, in degrees: 0, 90, 180, or 270.
+    ///     Gets or sets the effective clockwise rotation of the page when displayed, in degrees: 0, 90, 180, or 270.
     /// </summary>
     /// <remarks>
     ///     <c>/Rotate</c> must be a multiple of 90; the value is normalized into the range 0 to 270, so -90
-    ///     becomes 270 and 450 becomes 90. A value that is not a multiple of 90 is ignored and read as 0.
+    ///     becomes 270 and 450 becomes 90. A value that is not a multiple of 90 is ignored and read as 0. Setting the
+    ///     value writes the page's own <c>/Rotate</c>, normalized the same way.
     /// </remarks>
-    public int Rotation { get; }
+    /// <exception cref="ArgumentOutOfRangeException">Thrown on set when the value is not a multiple of 90.</exception>
+    public int Rotation
+    {
+        get => _rotation;
+        set
+        {
+            if (value % 90 != 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The rotation must be a multiple of 90 degrees.");
+            }
+
+            var normalized = ((value % 360) + 360) % 360;
+            Dictionary[PdfName.Rotate] = new PdfInteger(normalized);
+            _rotation = normalized;
+        }
+    }
 
     /// <summary>
     ///     Gets the effective resource dictionary (fonts, images, and other named resources of the content).
@@ -118,6 +195,18 @@ public sealed class PdfPage
     ///     A page without resources in its ancestry gets a new empty dictionary.
     /// </remarks>
     public PdfDictionary Resources { get; }
+
+    /// <summary>
+    ///     Gets the <c>/Pages</c> nodes from the root of the page tree to the page's parent, as found when the page
+    ///     list was built; empty when unknown.
+    /// </summary>
+    internal IReadOnlyList<PageTreeNode> Ancestors { get; }
+
+    /// <summary>
+    ///     Gets or sets the change tracker of the owning document, through which content methods add new objects;
+    ///     <see langword="null"/> for a page that does not belong to a document.
+    /// </summary>
+    internal ChangeTracker? Tracker { get; set; }
 
     /// <summary>
     ///     Gets the page's content streams in order.
@@ -244,6 +333,68 @@ public sealed class PdfPage
     }
 
     /// <summary>
+    ///     Replaces the page's content with the given content-stream bytes.
+    /// </summary>
+    /// <remarks>
+    ///     The bytes are stored unfiltered in a new stream object (a save compresses it unless compression is turned
+    ///     off), and <c>/Contents</c> is set to refer to it; the old streams stay in the document until a full save
+    ///     drops them. The bytes are page-description operators (ISO 32000-2 §8) and are not checked; they must use
+    ///     only resources that the page's <see cref="Resources"/> define.
+    /// </remarks>
+    /// <param name="content">The content-stream bytes; may be empty for a blank page.</param>
+    /// <exception cref="InvalidOperationException">Thrown when the page does not belong to a document.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public void SetContent(ReadOnlySpan<byte> content)
+    {
+        var tracker = RequireTracker();
+        Dictionary[PdfName.Contents] = tracker.Add(PdfStream.Create(content));
+    }
+
+    /// <summary>
+    ///     Appends content-stream bytes after the page's existing content.
+    /// </summary>
+    /// <remarks>
+    ///     The bytes are stored unfiltered in a new stream object that is added to the end of <c>/Contents</c>: a
+    ///     page without content gets the stream as its content, a single stream becomes an array of the old and
+    ///     the new stream, and an array (direct or indirect) gains the new stream. Readers join the parts with white
+    ///     space between them. The bytes run in the graphics state the existing content leaves behind; to be
+    ///     independent of it, the caller wraps the existing content in <c>q</c> and <c>Q</c> (for example with a new
+    ///     first part) and starts the appended content from a known state.
+    /// </remarks>
+    /// <param name="content">The content-stream bytes.</param>
+    /// <exception cref="InvalidOperationException">Thrown when the page does not belong to a document.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the existing content cannot be loaded.</exception>
+    public void AppendContent(ReadOnlySpan<byte> content)
+    {
+        var tracker = RequireTracker();
+        var added = tracker.Add(PdfStream.Create(content));
+        var existing = Dictionary.Get(PdfName.Contents);
+        switch (existing is null ? null : _resolver.Resolve(existing))
+        {
+            // An array, written directly or as its own object, gains the new part in place
+            case PdfArray array:
+                array.Add(added);
+                break;
+
+            // A direct stream cannot be saved as a part of an array, so it becomes an object of its own
+            case PdfStream stream when existing is not PdfReference:
+                Dictionary[PdfName.Contents] = new PdfArray([tracker.Add(stream), added]);
+                break;
+
+            // A referenced stream is kept by reference as the first part
+            case PdfStream:
+                Dictionary[PdfName.Contents] = new PdfArray([existing, added]);
+                break;
+
+            // No content (or content that is not a stream) is replaced by the new part
+            default:
+                Dictionary[PdfName.Contents] = added;
+                break;
+        }
+    }
+
+    /// <summary>
     ///     Returns a short description of the page, for diagnostics.
     /// </summary>
     /// <returns>The page number, media box, and rotation, for example <c>page 1 [0 0 612 792] rotated 0</c>.</returns>
@@ -256,4 +407,12 @@ public sealed class PdfPage
     /// <returns>The exception.</returns>
     private static PdfFormatException ContentTooLarge(long maxBytes) =>
         new($"The page content is larger than the limit of {maxBytes} bytes.");
+
+    /// <summary>
+    ///     Returns the change tracker of the owning document, for the content methods.
+    /// </summary>
+    /// <returns>The tracker.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the page does not belong to a document.</exception>
+    private ChangeTracker RequireTracker() =>
+        Tracker ?? throw new InvalidOperationException("The page does not belong to a document that can add objects.");
 }

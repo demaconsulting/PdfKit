@@ -589,7 +589,38 @@ reviews:
       - "docs/verification/pdfkit-core/document/pdf-page.md"                  # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs"                  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRectangle.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPageSize.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageTests.cs"      # unit tests
+
+  # PdfKitCore-Document-PageEditor Review (one per unit)
+  - id: PdfKitCore-Document-PageEditor
+    title: Review that PdfKitCore Document PageEditor Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/page-editor.yaml"                # unit requirements
+      - "docs/design/pdfkit-core/document/page-editor.md"                     # unit design
+      - "docs/verification/pdfkit-core/document/page-editor.md"               # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PageEditor.cs"               # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PageEditorTests.cs"   # unit tests
+
+  # PdfKitCore-Document-ObjectImporter Review (one per unit)
+  - id: PdfKitCore-Document-ObjectImporter
+    title: Review that PdfKitCore Document ObjectImporter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/object-importer.yaml"            # unit requirements
+      - "docs/design/pdfkit-core/document/object-importer.md"                 # unit design
+      - "docs/verification/pdfkit-core/document/object-importer.md"           # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/ObjectImporter.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/ObjectImporterTests.cs"  # unit tests
 
   # PdfKitCore-Document-PdfDocumentInfo Review (one per unit)
   - id: PdfKitCore-Document-PdfDocumentInfo

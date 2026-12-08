@@ -28,13 +28,16 @@ signing) and the planned PDF commands of PdfKitTool are not yet verified.
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
     features
-  - **Document (Subsystem)** — opening or creating a document, presenting its pages, information, and objects,
-    and saving it
-    - **PdfDocument (Unit)** — public entry point: open, create, versions, catalog, objects, revisions, and saving
+  - **Document (Subsystem)** — opening or creating a document, presenting and editing its pages, information, and
+    objects, and saving it
+    - **PdfDocument (Unit)** — public entry point: open, create, versions, catalog, objects, revisions, pages, import,
+      and saving
     - **ObjectStore (Unit)** — internal engine: cross-reference loading, decryption, caching, repair
     - **ChangeTracker (Unit)** — added and replaced objects, number allocation, and detection of edited objects
-    - **PageTree (Unit)** — page tree walk with inherited attributes
-    - **PdfPage (Unit)** — one page: geometry, resources, and content
+    - **PageTree (Unit)** — page tree walk with inherited attributes and ancestry
+    - **PdfPage (Unit)** — one page: settable geometry, resources, and content; standard page sizes
+    - **PageEditor (Unit)** — page insertion, removal, and moves with count maintenance
+    - **ObjectImporter (Unit)** — deep copy of pages and their objects from another document
     - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
     - **PdfDate (Unit)** — PDF date string parsing and formatting
   - **Objects (Subsystem)** — the public PDF object model

@@ -18,6 +18,8 @@ input-files:
   - docs/design/pdfkit-core/document/pdf-document-info.md
   - docs/design/pdfkit-core/document/pdf-date.md
   - docs/design/pdfkit-core/document/change-tracker.md
+  - docs/design/pdfkit-core/document/page-editor.md
+  - docs/design/pdfkit-core/document/object-importer.md
   - docs/design/pdfkit-core/objects.md
   - docs/design/pdfkit-core/objects/pdf-object.md
   - docs/design/pdfkit-core/objects/pdf-name.md

@@ -127,6 +127,24 @@ public readonly record struct PdfRectangle
     }
 
     /// <summary>
+    ///     Writes the rectangle as a PDF array <c>[left bottom right top]</c>.
+    /// </summary>
+    /// <remarks>
+    ///     Whole coordinates are written as integers, which every reader accepts and which keeps saved files
+    ///     compact; other coordinates are written as reals.
+    /// </remarks>
+    /// <returns>A new array of four numbers.</returns>
+    internal PdfArray ToPdfArray() => new([Number(Left), Number(Bottom), Number(Right), Number(Top)]);
+
+    /// <summary>
+    ///     Creates the PDF number for a coordinate: an integer when the coordinate is whole, otherwise a real.
+    /// </summary>
+    /// <param name="value">The finite coordinate.</param>
+    /// <returns>The number object.</returns>
+    private static PdfNumber Number(double value) =>
+        double.IsInteger(value) && Math.Abs(value) < 1e15 ? new PdfInteger((long)value) : new PdfReal(value);
+
+    /// <summary>
     ///     Throws when a coordinate is not a finite number.
     /// </summary>
     /// <param name="value">The coordinate.</param>

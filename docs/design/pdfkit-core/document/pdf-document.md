@@ -6,15 +6,17 @@
 
 The `PdfDocument` unit is the public entry point of the library. It opens a document from a stream, a file, a byte
 array, or read-only memory, or creates an empty one, and exposes the document's versions, trailer, catalog, objects,
-pages, document information, and revisions. It adds and replaces objects, sets the version, and saves the document in
-full or as an incremental update by assembling the input of the *Writing* subsystem. It also contains `PdfRevision`,
+pages, document information, and revisions. It adds and replaces objects, sets the version, adds, inserts, removes,
+moves, and imports pages, and saves the document in full or as an incremental update by assembling the input of the
+*Writing* subsystem. It also contains `PdfRevision`,
 the public description of one revision of the file. The open pattern was ported from the CanvasNet reader (same
 owner, MIT); the memory overloads, the versions, the revisions, the public object access, creating, editing, and
 saving are new.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening, reading, creating, versions),
-`Document/PdfDocument.Editing.cs` (adding and replacing objects), `Document/PdfDocument.Saving.cs` (saving), and
-`Document/PdfRevision.cs`. The three `PdfDocument` files are one partial class.
+`Document/PdfDocument.Editing.cs` (adding and replacing objects, page operations, and import),
+`Document/PdfDocument.Saving.cs` (saving), and `Document/PdfRevision.cs`. The three `PdfDocument` files are one partial
+class.
 
 #### Data Model
 
@@ -28,7 +30,11 @@ Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening,
 - the header version and the effective version, computed when the document is opened and changed by the `Version`
   setter (a created document starts at 1.7 for both);
 - the revisions, built from the store's cross-reference sections when the document is opened (none when created);
-- the page list and the document information, built on first access and cached; `SetObject` discards both.
+- the page list and the document information, built on first access and cached; `SetObject` discards both, and
+  every page operation replaces the page list with the one rebuilt after the edit;
+- the import mappings: a `ConditionalWeakTable` from each source document instance to the mapping of its objects to
+  their copies in this document, so that later imports from the same source reuse the copies without keeping the
+  source alive.
 
 `PdfRevision` is an immutable sealed class with an internal constructor: `Index` (0 for the original file),
 `CrossReferenceOffset`, `IsCrossReferenceStream`, `HybridStreamOffset` (nullable), `EndOffset` (just past the `%%EOF`
@@ -60,7 +66,22 @@ with `/Root 1 0 R`. No `/Info` is added until information is set.
 **Catalog**: the dictionary the trailer's `/Root` resolves to, so that a replaced catalog is seen; the catalog found
 when opening or creating when `/Root` no longer leads to a dictionary.
 
-**Pages**: on first access, `PageTree.Build(Catalog, this)`; cached. **PageCount** is `Pages.Count`.
+**Pages**: on first access, `PageTree.Build(Catalog, this)`, with the tracker set on every page so that its content
+methods can add objects; cached. **PageCount** is `Pages.Count`.
+
+**InsertPage(index, mediaBox)** and **AddPage(mediaBox)** (at the end): find the insertion point with
+`PageEditor.FindInsertionPoint` first, so a refused insertion adds no object; add a new page dictionary
+(`/Type /Page`, `/MediaBox` from `PdfRectangle.ToPdfArray`) with the tracker; insert it with `PageEditor.InsertAt`;
+then rebuild the page list with `PageEditor.UpdateCounts` and return the page at `index`.
+
+**RemovePage(index)** and **MovePage(fromIndex, toIndex)**: delegate to `PageEditor.Remove` and `PageEditor.Move` and
+rebuild the page list.
+
+**ImportPages(source, indexes, insertIndex)**: checks the arguments (null, the same document, disposal through the
+source's `Pages`, each source index, and the insertion point) before copying anything; returns an empty list for no
+indexes. It then gets or creates the mapping for the source, calls `ObjectImporter.Import` with the chosen source
+pages, inserts the copies with `PageEditor.InsertAt`, rebuilds the page list, and returns the new pages.
+**ImportPages(source, indexes)** inserts at the end and **AppendDocument(source)** imports every source page in order.
 
 **Info**: on first access, resolves the trailer's `/Info`. An existing dictionary is passed to `PdfDocumentInfo`
 as is; otherwise a new empty dictionary is passed with an attach action that adds it with `AddObject` and sets the
@@ -106,8 +127,9 @@ Every member then throws `ObjectDisposedException`.
 - `PdfFormatException` for a missing header or version, or when no catalog is found; and from lazy members when an
   object cannot be read or the page tree has no root or is too deep.
 - `PdfPasswordException` and `PdfUnsupportedFeatureException` propagate from the security handler.
-- `ArgumentOutOfRangeException` for a version that is not a PDF version and for object number 0; `ArgumentNullException`
-  for null values.
+- `ArgumentOutOfRangeException` for a version that is not a PDF version, for object number 0, and for page positions
+  outside the page lists; `ArgumentNullException` for null values; `ArgumentException` for importing from the same
+  document; `PdfUnsupportedFeatureException` for page edits that need a direct page tree node to be referred to.
 - On save: `ArgumentException` for an unwritable stream, an empty path, or invalid options; `InvalidOperationException`
   for an incremental save of a created or repaired document and for objects that cannot be written;
   `PdfUnsupportedFeatureException` for encrypted documents (incremental, or full without `RemoveEncryption`);
@@ -122,6 +144,7 @@ The class is not thread-safe: object loading updates shared caches.
   repair state.
 - **ChangeTracker** — added and replaced objects, number allocation, and the changes of an incremental save.
 - **PageTree**, **PdfPage**, and **PdfDocumentInfo** — the page list and document information.
+- **PageEditor** and **ObjectImporter** — page operations and page import.
 - **CrossReferenceReader** — `FindHeaderOffset`.
 - **DocumentWriter** and **IncrementalWriter** (*Writing* subsystem) — the two save operations, with their inputs
   `FullSaveInput` and `IncrementalSaveInput`.

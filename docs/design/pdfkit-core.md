@@ -8,12 +8,13 @@ This document provides the system-level design for PdfKitCore, the `DemaConsulti
 
 PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and
 digitally signing PDF files. Today it reads PDF documents at the structure level, creates and edits documents through
-the object model, and saves them in full or as incremental updates; content extraction and signing are planned. The
-system consists of six subsystems and one unit:
+the object model, edits, reorders, and merges pages, and saves documents in full or as incremental updates; content
+extraction and signing are planned. The system consists of six subsystems and one unit:
 
 - **Document Subsystem**: Opens or creates a document and presents its version, trailer, catalog, objects, revisions,
   pages, and document information; its internal object store loads, decrypts, and caches objects and repairs damaged
-  files, and its change tracker records added and replaced objects and finds edited ones for saving
+  files, its change tracker records added and replaced objects and finds edited ones for saving, its page editor
+  inserts, removes, and moves pages, and its object importer copies pages from other documents
 - **Objects Subsystem**: The public PDF object model (null, boolean, numbers, strings, names, arrays, dictionaries,
   streams, references) through which all other parts exchange values
 - **Parsing Subsystem**: Reads PDF syntax, cross-reference tables and streams, incremental updates, and object
@@ -66,12 +67,14 @@ The system exposes the following public API to external consumers:
 - **PdfDocument.Create**: Creates an empty document
 - **PdfDocument**: `HeaderVersion`, `Version` (settable), `Trailer`, `Catalog`, `Info`, `Pages`, `PageCount`,
   `Revisions`, `IsEncrypted`, `IsRepaired`, `GetObject`, `Resolve`, `Resolve<T>`, `AddObject`, `SetObject`,
-  `Save(Stream)`, `Save(string)`, `ToArray`, and `Dispose`
+  `AddPage`, `InsertPage`, `RemovePage`, `MovePage`, `ImportPages` (two overloads), `AppendDocument`, `Save(Stream)`,
+  `Save(string)`, `ToArray`, and `Dispose`
 - **Saving**: `PdfSaveOptions` (`Mode`, `CrossReferenceFormat`, `UseObjectStreams`, `CompressStreams`,
   `RemoveEncryption`, `TrackedObjects`) and `PdfSaveResult` (`Length`, `StartOffset`, `CrossReferenceOffset`,
   `HasNewRevision`, `ObjectOffsets`, `ObjectIds`, `GetPositions`)
-- **PdfPage**: `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation`, `Resources`,
-  `GetContentStreams()`, and `GetContentData()`
+- **PdfPage**: `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three settable),
+  `Resources`, `GetContentStreams()`, `GetContentData()`, `SetContent`, and `AppendContent`
+- **PdfPageSize**: the `Letter`, `Legal`, `A3`, `A4`, and `A5` media boxes
 - **PdfDocumentInfo**, **PdfDate**, **PdfRectangle**, and **PdfRevision**: document information (settable), date
   parsing and formatting, rectangles, and revisions
 - **Object model**: `PdfObject` and its derived types, `PdfObjectId`, `IPdfObjectResolver`, `PdfStream.Decode`,
@@ -142,6 +145,13 @@ segregated items.
    `SetObject`
 2. **Tracking**: loading clears the modification flags of each object's containers; every container mutator sets its
    flag; added and replaced objects are kept in the change tracker's overlay, which `GetObject` consults first
+
+**Page editing path:**
+
+1. **Input**: a page operation (add, insert, remove, move) or an import of pages from another document
+2. **Edit**: the page tree is changed in place; moved and imported pages receive their inherited attributes as their
+   own entries; imported pages are deep-copied with shared objects copied once per source document
+3. **Output**: the page tree with updated counts and a rebuilt page list
 
 **Full save path:**
 

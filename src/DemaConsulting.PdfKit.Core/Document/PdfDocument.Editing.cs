@@ -1,12 +1,22 @@
+using System.Runtime.CompilerServices;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     The editing members of <see cref="PdfDocument"/>: adding and replacing indirect objects.
+///     The editing members of <see cref="PdfDocument"/>: adding and replacing indirect objects, editing the page
+///     list, and importing pages from other documents.
 /// </summary>
 public sealed partial class PdfDocument
 {
+    /// <summary>
+    ///     The mapping from source objects to their copies in this document, per source document instance, so that
+    ///     objects shared by pages imported in separate calls are copied once.
+    /// </summary>
+    /// <remarks>
+    ///     A weak table, so that the mappings do not keep source documents alive.
+    /// </remarks>
+    private readonly ConditionalWeakTable<PdfDocument, Dictionary<PdfObjectId, PdfReference>> _importMaps = new();
     /// <summary>
     ///     Adds a new indirect object to the document.
     /// </summary>
@@ -66,5 +76,238 @@ public sealed partial class PdfDocument
         // The replaced object may be part of the page tree or the information dictionary
         _pages = null;
         _info = null;
+    }
+
+    /// <summary>
+    ///     Adds a new, blank page of the given size at the end of the document.
+    /// </summary>
+    /// <remarks>
+    ///     See <see cref="InsertPage"/>; common sizes are in <see cref="PdfPageSize"/>.
+    /// </remarks>
+    /// <param name="mediaBox">The page's media box, for example <see cref="PdfPageSize.A4"/>.</param>
+    /// <returns>The new page.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the page tree cannot be read.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the page tree node that receives the page is not an indirect object.</exception>
+    public PdfPage AddPage(PdfRectangle mediaBox)
+    {
+        ThrowIfDisposed();
+        return InsertPage(Pages.Count, mediaBox);
+    }
+
+    /// <summary>
+    ///     Inserts a new, blank page of the given size, so that it has the given position.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The page is a new object with its own <c>/MediaBox</c> and an empty <c>/Resources</c> dictionary, and
+    ///         no content; add content with <see cref="PdfPage.SetContent"/>. It joins the page tree node that holds
+    ///         the page currently at <paramref name="index"/>, just before it, or, when appending, the node that
+    ///         holds the last page (the root of an empty document). Where that node defines a crop box or a rotation,
+    ///         the new page gets its media box as crop box and no rotation, so it looks as created. The counts of the
+    ///         page tree are updated.
+    ///     </para>
+    ///     <para>
+    ///         <see cref="PdfPage"/> instances obtained before the call are out of date afterwards: read
+    ///         <see cref="Pages"/> again.
+    ///     </para>
+    /// </remarks>
+    /// <param name="index">The position of the new page, from 0 (first) to <see cref="PageCount"/> (last).</param>
+    /// <param name="mediaBox">The page's media box, for example <see cref="PdfPageSize.Letter"/>.</param>
+    /// <returns>The new page.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="index"/> is outside 0 to <see cref="PageCount"/>.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the page tree cannot be read.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the page tree node that receives the page is not an indirect object.</exception>
+    public PdfPage InsertPage(int index, PdfRectangle mediaBox)
+    {
+        ThrowIfDisposed();
+
+        // Find the place first, so a refused insertion adds no object
+        var point = PageEditor.FindInsertionPoint(Catalog, this, Pages, index);
+        var page = new PdfDictionary
+        {
+            [PdfName.Type] = PdfName.Page,
+            [PdfName.MediaBox] = mediaBox.ToPdfArray(),
+        };
+        PageEditor.InsertAt(point, [(_tracker.Add(page), page)], this);
+        return RebuildPages()[index];
+    }
+
+    /// <summary>
+    ///     Removes a page from the document.
+    /// </summary>
+    /// <remarks>
+    ///     The page leaves the page tree, and page tree nodes left without kids are removed too (never the root);
+    ///     the counts of the page tree are updated. The page object stays in the document until a full save leaves
+    ///     it out, and annotations or outlines of other pages that point to it are not changed.
+    ///     <see cref="PdfPage"/> instances obtained before the call are out of date afterwards.
+    /// </remarks>
+    /// <param name="index">The position of the page to remove, from 0 to <see cref="PageCount"/> minus 1.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="index"/> is not a page position.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the page tree cannot be read.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the page is the root of the page tree.</exception>
+    public void RemovePage(int index)
+    {
+        ThrowIfDisposed();
+        PageEditor.Remove(Pages, index, this);
+        RebuildPages();
+    }
+
+    /// <summary>
+    ///     Moves a page to another position.
+    /// </summary>
+    /// <remarks>
+    ///     The page joins the page tree node of the page now at <paramref name="toIndex"/> (counted without the
+    ///     moved page). A page that changes node first receives the inherited <c>/Resources</c>,
+    ///     <c>/MediaBox</c>, <c>/CropBox</c>, and <c>/Rotate</c> values it used as entries of its own, so it looks
+    ///     the same in its new place; nodes left without kids are removed and the counts are updated.
+    ///     <see cref="PdfPage"/> instances obtained before the call are out of date afterwards.
+    /// </remarks>
+    /// <param name="fromIndex">The position of the page to move.</param>
+    /// <param name="toIndex">The position the page has after the move.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when an index is not a page position.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the page tree cannot be read.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">
+    ///     Thrown when the page or the node that receives it is not an indirect object.
+    /// </exception>
+    public void MovePage(int fromIndex, int toIndex)
+    {
+        ThrowIfDisposed();
+        PageEditor.Move(Pages, fromIndex, toIndex, this);
+        RebuildPages();
+    }
+
+    /// <summary>
+    ///     Imports pages from another document at the end of this document.
+    /// </summary>
+    /// <remarks>
+    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int)"/>.
+    /// </remarks>
+    /// <param name="source">The document to copy from; must not be this document.</param>
+    /// <param name="sourcePageIndexes">The positions of the pages to copy, in the order they are added; may repeat.</param>
+    /// <returns>The new pages, in order.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="source"/> is this document.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a source index is not a page position of the source.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when either document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when a page tree or a source object cannot be read.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the node that receives the pages is not an indirect object.</exception>
+    public IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes)
+    {
+        ThrowIfDisposed();
+        return ImportPages(source, sourcePageIndexes, Pages.Count);
+    }
+
+    /// <summary>
+    ///     Imports pages from another document, inserting them at a position of this document.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Each page is copied with every object it uses (content, resources, fonts, images, annotations),
+    ///         renumbered into this document. Objects shared by imported pages are copied once, also across calls
+    ///         that import from the same source instance, so merging documents that share fonts does not duplicate
+    ///         them. The attributes a page inherits in the source become its own entries. Nothing of the source's
+    ///         page tree, document structure, article threads, or forms is copied: references to pages that are not
+    ///         imported become null, link annotations to such pages are removed, and form fields are not merged into
+    ///         this document's form. An encrypted source is allowed (its objects are held decrypted); the copies are
+    ///         not encrypted.
+    ///     </para>
+    ///     <para>
+    ///         The source is read but not changed, and may be disposed afterwards. <see cref="PdfPage"/> instances of
+    ///         this document obtained before the call are out of date afterwards.
+    ///     </para>
+    /// </remarks>
+    /// <param name="source">The document to copy from; must not be this document.</param>
+    /// <param name="sourcePageIndexes">The positions of the pages to copy, in the order they are inserted; may repeat.</param>
+    /// <param name="insertIndex">The position of the first new page, from 0 to <see cref="PageCount"/>.</param>
+    /// <returns>The new pages, in order.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="source"/> is this document.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when a source index is not a page position of the source, or <paramref name="insertIndex"/> is
+    ///     outside 0 to <see cref="PageCount"/>.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Thrown when either document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when a page tree or a source object cannot be read.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the node that receives the pages is not an indirect object.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when a source value is nested too deeply to copy.</exception>
+    public IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, int insertIndex)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(sourcePageIndexes);
+        ThrowIfDisposed();
+        if (ReferenceEquals(source, this))
+        {
+            throw new ArgumentException("Pages cannot be imported from the same document; use MovePage instead.", nameof(source));
+        }
+
+        // Check every argument before anything is copied
+        var sourcePages = source.Pages;
+        var indexes = sourcePageIndexes.ToList();
+        var invalid = indexes.FindIndex(index => index < 0 || index >= sourcePages.Count);
+        if (invalid >= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sourcePageIndexes), indexes[invalid], "A source page index is not a page of the source document.");
+        }
+
+        var point = PageEditor.FindInsertionPoint(Catalog, this, Pages, insertIndex);
+        if (indexes.Count == 0)
+        {
+            return [];
+        }
+
+        // Copy the pages and their objects, then link the copies into the page tree
+        var shared = _importMaps.GetValue(source, _ => []);
+        var copies = ObjectImporter.Import(source, sourcePages, [.. indexes.Select(index => sourcePages[index])], this, _tracker, shared);
+        PageEditor.InsertAt(point, copies, this);
+        return [.. RebuildPages().Skip(insertIndex).Take(copies.Count)];
+    }
+
+    /// <summary>
+    ///     Appends every page of another document to the end of this document, in order.
+    /// </summary>
+    /// <remarks>
+    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int)"/> for what is copied.
+    /// </remarks>
+    /// <param name="source">The document to copy from; must not be this document.</param>
+    /// <returns>The new pages, in order.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="source"/> is this document.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when either document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when a page tree or a source object cannot be read.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the node that receives the pages is not an indirect object.</exception>
+    public IReadOnlyList<PdfPage> AppendDocument(PdfDocument source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return ImportPages(source, Enumerable.Range(0, source.PageCount));
+    }
+
+    /// <summary>
+    ///     Rewrites the page tree counts after a structural edit and replaces the page list with the new one.
+    /// </summary>
+    /// <returns>The new page list.</returns>
+    /// <exception cref="PdfFormatException">Thrown when the page tree cannot be read.</exception>
+    private IReadOnlyList<PdfPage> RebuildPages()
+    {
+        _pages = AttachPages(PageEditor.UpdateCounts(Catalog, this));
+        return _pages;
+    }
+
+    /// <summary>
+    ///     Gives every page of a new page list the document's tracker, so that its content methods can add objects.
+    /// </summary>
+    /// <param name="pages">The page list.</param>
+    /// <returns>The same page list.</returns>
+    private IReadOnlyList<PdfPage> AttachPages(IReadOnlyList<PdfPage> pages)
+    {
+        foreach (var page in pages)
+        {
+            page.Tracker = _tracker;
+        }
+
+        return pages;
     }
 }

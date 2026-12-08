@@ -731,6 +731,101 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that pages can be added, inserted, moved, and removed, that the returned pages accept content,
+    ///     and that the saved document has the edited page list.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_PageOperations_CreatedDocument_EditsPageList()
+    {
+        // Arrange: a created document
+        using var document = PdfDocument.Create();
+
+        // Act: add Letter and A4, insert A5 first, move it last, remove the A4 page, and give the first page content
+        document.AddPage(PdfPageSize.Letter).SetContent("0 0 m 1 1 l S"u8);
+        document.AddPage(PdfPageSize.A4);
+        document.InsertPage(0, PdfPageSize.A5);
+        document.MovePage(0, 2);
+        document.RemovePage(1);
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: Letter (with content) then A5, in memory and saved
+        Assert.Equal(new[] { PdfPageSize.Letter, PdfPageSize.A5 }, document.Pages.Select(page => page.MediaBox));
+        Assert.Equal(new[] { PdfPageSize.Letter, PdfPageSize.A5 }, saved.Pages.Select(page => page.MediaBox));
+        Assert.Equal("0 0 m 1 1 l S", Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
+        Assert.Equal(2, Assert.IsType<PdfInteger>(saved.Resolve<PdfDictionary>(saved.Catalog[PdfName.Pages])![PdfName.Count]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that page positions outside the page list are refused.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_PageOperations_InvalidIndexes_ThrowArgumentOutOfRangeException()
+    {
+        // Arrange: a document with one page
+        using var document = PdfDocument.Create();
+        document.AddPage(PdfPageSize.Letter);
+
+        // Act / Assert: every operation refuses positions outside the list
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.InsertPage(-1, PdfPageSize.Letter));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.InsertPage(2, PdfPageSize.Letter));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.RemovePage(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.MovePage(0, 1));
+        Assert.Equal(1, document.PageCount);
+    }
+
+    /// <summary>
+    ///     Proves that pages imported from another document are inserted at the requested position in the
+    ///     requested order, with their content, and are returned.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_ImportPages_OtherDocument_InsertsCopies()
+    {
+        // Arrange: a source of three pages with distinct content, and a target with one page
+        using var source = PdfDocument.Create();
+        foreach (var text in new[] { "A", "B", "C" })
+        {
+            source.AddPage(PdfPageSize.Letter).SetContent(Encoding.ASCII.GetBytes(text));
+        }
+
+        using var target = PdfDocument.Create();
+        target.AddPage(PdfPageSize.A4).SetContent("T"u8);
+
+        // Act: import pages 2 and 0 before the target's page, then append the whole source
+        var imported = target.ImportPages(source, [2, 0], 0);
+        var appended = target.AppendDocument(source);
+
+        // Assert: C, A, T, A, B, C, with the returned pages being the new ones
+        Assert.Equal(["C", "A", "T", "A", "B", "C"], target.Pages.Select(page => Encoding.ASCII.GetString(page.GetContentData())));
+        Assert.Equal([0, 1], imported.Select(page => page.Index));
+        Assert.Equal([3, 4, 5], appended.Select(page => page.Index));
+        Assert.Empty(target.ImportPages(source, []));
+    }
+
+    /// <summary>
+    ///     Proves that invalid imports are refused before anything is copied.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_ImportPages_InvalidArguments_Throw()
+    {
+        // Arrange: a target, a source of one page, and a disposed source
+        using var target = PdfDocument.Create();
+        using var source = PdfDocument.Create();
+        source.AddPage(PdfPageSize.Letter);
+        var disposed = PdfDocument.Create();
+        disposed.Dispose();
+
+        // Act / Assert: each is refused and the target is unchanged
+        Assert.Throws<ArgumentNullException>(() => target.ImportPages(null!, [0]));
+        Assert.Throws<ArgumentNullException>(() => target.ImportPages(source, null!));
+        Assert.Throws<ArgumentException>(() => target.ImportPages(target, [0]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => target.ImportPages(source, [1]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => target.ImportPages(source, [0], 1));
+        Assert.Throws<ObjectDisposedException>(() => target.ImportPages(disposed, [0]));
+        Assert.Throws<ArgumentNullException>(() => target.AppendDocument(null!));
+        Assert.Equal(0, target.PageCount);
+    }
+
+    /// <summary>
     ///     Builds a well-formed single-page file.
     /// </summary>
     /// <returns>The file bytes.</returns>

@@ -1,0 +1,54 @@
+### ObjectImporter
+
+#### Verification Approach
+
+The `ObjectImporter` unit is verified with unit tests in `Document/ObjectImporterTests.cs`. The source document is a
+page tree built in memory in a `TestObjectResolver`, with its page list from the real `PageTree`; the target is the
+`TrackingTestResolver` double, whose real `ChangeTracker` receives the copies. `PageEditor`, which makes inherited
+attributes the page's own, is a documented dependency and is used as is; nothing is mocked.
+
+The source has three pages under a root that defines the media box, resources, and rotation; its font and a helper
+object refer to each other; its first page has a hexadecimal content stream, structure and bead entries, a link to
+the second page, a GoTo link to the third page, a widget of a form field, and references to the root and to a page
+object outside the tree.
+
+#### Test Environment
+
+N/A - standard test environment.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- Imported pages are new objects without parent, structure, and bead entries, with their inherited attributes, and
+  resolvable copied resources; the source is unchanged.
+- A link to an imported page leads to its copy; a link to another page is removed; a widget loses its field parent;
+  references to the page tree and to stray pages become null.
+- Cycles are copied once; too deeply nested values are refused.
+- Separate imports with one mapping share copies of common objects but copy annotations again.
+- Streams keep their encoded data and filter, without the length.
+
+#### Test Scenarios
+
+**ObjectImporter_Import_Pages_DeepCopiesWithInheritedAttributes**: pages 10 and 12 are copied; the first copy has no
+`/Parent`, `/StructParents`, or `/B`, has rotation 90, a media box, and resources whose font resolves to Helvetica,
+while the source page keeps its entries. This scenario is tested by
+`ObjectImporter_Import_Pages_DeepCopiesWithInheritedAttributes`.
+
+**ObjectImporter_Import_PageReferences_RemappedOrRemoved**: with page 11 not imported, its link is removed; the GoTo
+link's destination is the copy of page 12; the widget has no `/Parent` or `/StructParent` and its `/P` is the copy of
+page 10; references to the root and to a stray page are null. This scenario is tested by
+`ObjectImporter_Import_PageReferences_RemappedOrRemoved`.
+
+**ObjectImporter_Import_CyclicReferences_CopiedOnce** (boundary): the copied font's helper refers back to the copied
+font. This scenario is tested by `ObjectImporter_Import_CyclicReferences_CopiedOnce`.
+
+**ObjectImporter_Import_SeparateCallsWithSharedMapping_CopiesSharedObjectsOnce**: page 10, then pages 11 and 10,
+imported with one mapping, share one copy of the resources, while the second copy of page 10 has its own annotations.
+This scenario is tested by `ObjectImporter_Import_SeparateCallsWithSharedMapping_CopiesSharedObjectsOnce`.
+
+**ObjectImporter_Import_ContentStream_KeepsEncodedDataWithoutLength**: the copied content stream shares the encoded
+data, keeps its filter, has no `/Length`, and decodes to the original text. This scenario is tested by
+`ObjectImporter_Import_ContentStream_KeepsEncodedDataWithoutLength`.
+
+**ObjectImporter_Import_TooDeepValue_ThrowsInvalidOperationException** (error path): a page holding arrays nested 70
+deep is refused. This scenario is tested by `ObjectImporter_Import_TooDeepValue_ThrowsInvalidOperationException`.

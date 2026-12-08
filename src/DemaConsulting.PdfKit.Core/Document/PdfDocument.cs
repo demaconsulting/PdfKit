@@ -316,7 +316,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
         get
         {
             ThrowIfDisposed();
-            return _pages ??= PageTree.Build(Catalog, this);
+            return _pages ??= AttachPages(PageTree.Build(Catalog, this));
         }
     }
 

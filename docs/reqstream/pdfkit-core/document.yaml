@@ -336,3 +336,71 @@ sections:
               - PdfKitCore-PdfDocument-SetVersion
             tests:
               - DocumentSubsystem_SetVersion_CreatedAndOpened_SavedVersion
+
+          - id: PdfKitCore-Document-EditPages
+            title: >-
+              The Document subsystem shall insert new pages of a given size, remove pages, and move pages, keeping the
+              page tree's counts correct, removing nodes left empty, and keeping each moved page's effective
+              attributes.
+            justification: |
+              Structural edits must leave a valid page tree (ISO 32000-2 §7.7.3) that every reader shows as edited,
+              with every page looking as before.
+            children:
+              - PdfKitCore-PdfDocument-PageOperations
+              - PdfKitCore-PageEditor-Insert
+              - PdfKitCore-PageEditor-Remove
+              - PdfKitCore-PageEditor-Move
+              - PdfKitCore-PageEditor-Counts
+              - PdfKitCore-PageEditor-Materialize
+              - PdfKitCore-PageEditor-IndexRange
+              - PdfKitCore-PageEditor-DirectNodes
+              - PdfKitCore-PageTree-Ancestry
+              - PdfKitCore-PdfPage-StandardSizes
+            tests:
+              - DocumentSubsystem_EditPages_TwoLevelTree_KeepsEffectiveAttributes
+
+          - id: PdfKitCore-Document-EditPageGeometry
+            title: >-
+              The Document subsystem shall set a page's own media box, crop box, and rotation, which override inherited
+              values and are saved.
+            justification: |
+              A page's own entries take precedence over inherited ones, so setting them changes exactly that page.
+            children:
+              - PdfKitCore-PdfPage-SetGeometry
+              - PdfKitCore-PdfPage-SetRotation
+            tests:
+              - DocumentSubsystem_EditPageGeometry_SetValues_SavedIncrementally
+
+          - id: PdfKitCore-Document-EditPageContent
+            title: >-
+              The Document subsystem shall replace a page's content with new content-stream bytes and append
+              content-stream bytes after the existing content, whatever form the existing content has.
+            justification: |
+              Pages store content as one stream or an array of streams, directly or indirectly; both edits must work
+              with every form and survive saving.
+            children:
+              - PdfKitCore-PdfPage-ReplaceContent
+              - PdfKitCore-PdfPage-AppendContent
+            tests:
+              - DocumentSubsystem_EditPageContent_SetAndAppend_Saved
+
+          - id: PdfKitCore-Document-ImportPages
+            title: >-
+              The Document subsystem shall copy pages of another document, with every object they use, into a
+              document, copying objects shared by pages imported from the same source once, and copying nothing of the
+              source's page tree, structure tree, or links to pages that were not imported.
+            justification: |
+              Merged documents must be complete, compact, and valid: shared fonts once, no hidden copy of the source
+              document, and no links that lead nowhere.
+            children:
+              - PdfKitCore-PdfDocument-ImportPages
+              - PdfKitCore-ObjectImporter-DeepCopy
+              - PdfKitCore-ObjectImporter-Deduplicate
+              - PdfKitCore-ObjectImporter-Cycles
+              - PdfKitCore-ObjectImporter-PageTreeReferences
+              - PdfKitCore-ObjectImporter-ExcludedEntries
+              - PdfKitCore-ObjectImporter-BrokenLinks
+              - PdfKitCore-ObjectImporter-StreamData
+              - PdfKitCore-ObjectImporter-Inheritance
+            tests:
+              - DocumentSubsystem_ImportPages_SharedFont_CopiedOnce

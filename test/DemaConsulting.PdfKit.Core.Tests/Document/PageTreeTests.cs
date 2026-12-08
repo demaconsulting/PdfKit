@@ -32,6 +32,33 @@ public class PageTreeTests
     }
 
     /// <summary>
+    ///     Proves that each page records the nodes from the root to its parent, with their identifiers, and the
+    ///     crop box it inherits before it is limited to the media box.
+    /// </summary>
+    [Fact]
+    public void PageTree_Build_NestedTree_RecordsAncestry()
+    {
+        // Arrange: root (object 1) -> [page 10, node 20 -> [direct node -> [page 11]]], with a root crop box
+        var resolver = new TestObjectResolver();
+        var direct = Node(Page(resolver, 11));
+        var inner = Node(direct);
+        var innerReference = resolver.Add(20, inner);
+        var root = Node(Page(resolver, 10), innerReference);
+        root[PdfName.CropBox] = Box(-10, -10, 1000, 1000);
+
+        // Act: walk the tree and shrink the second page's media box
+        var pages = PageTree.Build(Catalog(resolver, root), resolver);
+        pages[1].MediaBox = new PdfRectangle(0, 0, 100, 100);
+
+        // Assert: the root alone for the first page; root, node 20, and the direct node for the second
+        Assert.Equal([new PdfObjectId(1, 0)], pages[0].Ancestors.Select(node => node.Id!.Value));
+        Assert.Same(root, pages[0].Ancestors[0].Node);
+        Assert.Equal([new PdfObjectId(1, 0), new PdfObjectId(20, 0), null], pages[1].Ancestors.Select(node => node.Id));
+        Assert.Same(direct, pages[1].Ancestors[2].Node);
+        Assert.Equal(new PdfRectangle(0, 0, 100, 100), pages[1].CropBox);
+    }
+
+    /// <summary>
     ///     Proves that a page inherits each attribute from its nearest ancestor that defines it.
     /// </summary>
     [Fact]

@@ -84,3 +84,13 @@ sections:
                   - PageTree_Build_StackNearlyExhausted_ThrowsPdfFormatException
                   - PageTree_Build_MissingRoot_ThrowsPdfFormatException
                   - PageTree_Build_NullArgument_ThrowsArgumentNullException
+
+              - id: PdfKitCore-PageTree-Ancestry
+                title: >-
+                  The PageTree unit shall record for each page the page tree nodes from the root to its parent, with
+                  their object identifiers, and the crop box it inherits before it is limited to the media box.
+                justification: |
+                  Page editing needs each page's parent and the ancestors it inherits from, and recomputing the
+                  effective crop box after a media box change needs the unlimited value.
+                tests:
+                  - PageTree_Build_NestedTree_RecordsAncestry

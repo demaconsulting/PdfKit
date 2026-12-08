@@ -322,3 +322,31 @@ without repair and reads the patched values.
 
 Creates pages whose content is encoded with FlateDecode, ASCIIHexDecode, ASCII85Decode, and an ASCII85-over-Flate
 chain, saves, and asserts that every page decodes to the original content.
+
+### Pages: Insert, Move, and Remove
+
+**Test**: `PdfKitCore_EditPages_InsertMoveRemove_SavedWithEffectiveAttributes`
+
+Moves the only page of a rotated, smaller subtree to the front, inserts an A4 page, removes another page, saves, and
+asserts the media boxes and rotations in order, that the emptied subtree was removed, and that the root counts three
+pages.
+
+### Page Geometry: Set
+
+**Test**: `PdfKitCore_EditPageGeometry_AllSetters_Saved`
+
+Sets the media box, crop box, and rotation of a new A4 page and asserts them after saving.
+
+### Page Content: Replace and Append
+
+**Test**: `PdfKitCore_EditPageContent_ReplaceAndAppend_Saved`
+
+Replaces the LZW fixture's content, appends to it, saves incrementally, and asserts the joined content.
+
+### Import: Merge Documents
+
+**Test**: `PdfKitCore_ImportPages_MergeDocuments_SharedResourcesCopiedOnce`
+
+Appends the three-page fixture to a created document, imports the two pages of a source that share a font in
+separate calls at the front and the end, saves, and asserts five pages in order with their geometry and content and
+one shared font.

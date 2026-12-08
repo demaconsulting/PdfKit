@@ -1,0 +1,67 @@
+### ObjectImporter
+
+![Document Structure](DocumentView.svg)
+
+#### Purpose
+
+The `ObjectImporter` unit copies pages, and every object they use, from one document into another, renumbering them
+into the target, so that documents can be merged and pages assembled from several sources. It copies what the pages
+need and nothing of the source's page tree, structure tree, article threads, or form, and copies objects shared by
+imported pages once. New in PdfKit.
+
+Source file: `src/DemaConsulting.PdfKit.Core/Document/ObjectImporter.cs`.
+
+#### Data Model
+
+An internal sealed class used for one import call, created by the static `Import` method. It holds:
+
+- the source resolver, the target resolver, and the target's `ChangeTracker`;
+- the shared mapping from source identities to target references, owned by the target document per source document
+  instance (a `ConditionalWeakTable` in `PdfDocument`) and updated by every import from that source;
+- a local mapping for objects copied fresh for this import (the annotations of the imported pages);
+- the mapping of the imported source pages to their copies (the first copy when a page is imported twice);
+- the identities of every page and page tree node of the source, from the source's page list and ancestry;
+- a queue of source objects that have a target number but are not copied yet.
+
+#### Key Methods
+
+**Import(source, sourcePages, pages, target, tracker, shared)**: runs one import and returns the copied pages (their
+references and dictionaries, without `/Parent`), in order:
+
+1. Reserve a target number for each imported page, so references between imported pages map to their copies.
+2. Copy each page dictionary, leaving out `/Parent`, `/StructParents`, `/StructParent`, and `/B`; its `/Annots` items
+   are copied fresh; then `PageEditor.Materialize` copies, with the importer's copier, the attributes the page
+   inherits in the source.
+3. Copy the queued objects until the queue is empty.
+4. Remove from each copied page's `/Annots` the link annotations whose explicit destination (`/Dest`, or the `/D` of a
+   `/GoTo` action) is an array whose first element became null.
+
+**Copy(value, depth)**: arrays and dictionaries are copied (dictionaries without `/Parent`, `/StructParent`, and
+`/StructParents`), streams get a copied dictionary without `/Length` and the same encoded data (the memory is shared
+with the source and never written), references are mapped, and other values are shared because they are immutable.
+A value nested deeper than `ObjectParser.MaxNestingDepth` is refused.
+
+**MapReference(reference, fresh)**: an imported page maps to its copy; any other page or node of the source page tree,
+a missing object, and an object that is a `/Page` or `/Pages` dictionary map to the null object; an object already in
+the local mapping, or (when not fresh) in the shared mapping, maps to its copy; otherwise a target number is reserved
+(`ChangeTracker.Add` of the null object), recorded in the local or shared mapping, and the object is queued. Numbering
+before copying is what ends reference cycles.
+
+#### Error Handling
+
+`PdfFormatException` (or `PdfUnsupportedFeatureException`) propagates when a source object cannot be loaded;
+`InvalidOperationException` is thrown for a direct value nested too deeply. Nothing is caught; the source is never
+changed, so a failed import leaves only unreferenced objects in the target, which a full save leaves out. Not
+thread-safe.
+
+#### Dependencies
+
+- **ChangeTracker** — reserves target numbers and stores the copies.
+- **PageEditor** — `Materialize` for the inherited attributes.
+- **PdfPage** and **PageTree** — the source pages, their dictionaries, identities, and ancestry (`PageTreeNode`).
+- **PdfDictionary**, **PdfArray**, **PdfStream**, **PdfReference**, **PdfName**, and **PdfObject** — the copied values.
+- **ObjectParser** — the `MaxNestingDepth` bound.
+
+#### Callers
+
+- **PdfDocument** — `ImportPages` and `AppendDocument`.

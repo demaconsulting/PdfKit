@@ -11,13 +11,15 @@ package PdfKitCore_PdfDocument {
     private import PdfKitCore_PdfPage::*;
     private import PdfKitCore_PdfDocumentInfo::*;
     private import PdfKitCore_ChangeTracker::*;
+    private import PdfKitCore_PageEditor::*;
+    private import PdfKitCore_ObjectImporter::*;
     private import PdfKitCore_DocumentWriter::*;
     private import PdfKitCore_IncrementalWriter::*;
     private import PdfKitCore_PdfSaveOptions::*;
     private import PdfKitCore_PdfSaveResult::*;
 
     part def PdfDocument {
-        doc /* Public entry point: opens a document from a stream, file, or memory or creates an empty one, reports its versions, trailer, catalog, revisions, encryption, and repair, resolves, adds, and replaces objects, sets the version, builds the page list and document information on first access, and saves the document in full or incrementally. */
+        doc /* Public entry point: opens a document from a stream, file, or memory or creates an empty one, reports its versions, trailer, catalog, revisions, encryption, and repair, resolves, adds, and replaces objects, sets the version, edits and imports pages, builds the page list and document information on first access, and saves the document in full or incrementally. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -44,6 +46,10 @@ package PdfKitCore_PdfDocument {
     dependency PdfDocument to IncrementalWriter;
     dependency PdfDocument to PdfSaveOptions;
     dependency PdfDocument to PdfSaveResult;
+
+    // Inserts, removes, moves, and imports pages
+    dependency PdfDocument to PageEditor;
+    dependency PdfDocument to ObjectImporter;
 
     // Builds the page list and the document information on first access
     dependency PdfDocument to PageTree;

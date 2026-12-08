@@ -3,11 +3,12 @@
 ### Verification Approach
 
 The `Document` subsystem is verified with integration tests in `Document/DocumentSubsystemTests.cs`. Each test drives
-the subsystem through its entry points, `PdfDocument.Open` and `PdfDocument.Create`, edits and saves the document
-where the scenario requires, and asserts on what the document, its pages, and its information report. The object
-store, change tracker, page tree, pages, information, and date units are real, and so are the Parsing, Filters,
-Security, Writing, and Objects subsystems below them; nothing is mocked. Saved output is opened again through the
-subsystem's own reading path, which the reading scenarios verify against independent fixtures.
+the subsystem through its entry points, `PdfDocument.Open` and `PdfDocument.Create`, edits and saves the document where
+the scenario requires, and asserts on what the document, its pages, and its information report. The object store, change
+tracker, page tree, pages, information, and date units are real, and so are the Parsing, Filters, Security, Writing, and
+Objects subsystems below them; nothing is mocked. Saved output is opened again through the subsystem's own reading path,
+which the reading scenarios verify against independent fixtures; the import scenario also counts the objects of the
+saved file with the `ParsedPdf` test helper, which reads it with the Parsing subsystem.
 
 The input files come from three sources: the hand-authored fixtures imported from CanvasNet (cross-reference kinds,
 damaged files, page trees, filtered content), the seven pypdf-encrypted fixtures, which were produced by a separate
@@ -35,6 +36,10 @@ afterwards; otherwise N/A - standard test environment.
 - Incremental saves keep the original bytes and append a section of the original's kind in its offset convention,
   rewrite compressed objects as plain objects, and write only edited objects; the documented refusals apply.
 - Added and replaced objects, information, and versions are written by the saves.
+- Pages inserted, moved out of their subtree, and removed keep their effective attributes after saving, with correct
+  counts and no empty nodes; page geometry and content edits are saved; pages imported in separate calls share one
+  copy of their common font, links to pages that were not imported are removed, and only the needed objects are
+  written.
 
 ### Test Scenarios
 
@@ -134,3 +139,22 @@ created document saved in full; all read back as set. This scenario is tested by
 **DocumentSubsystem_SetVersion_CreatedAndOpened_SavedVersion**: version 1.5 is the header of a saved created
 document; version 2.0 set on a 1.7 fixture is the effective version of its incremental update, whose header stays
 1.7. This scenario is tested by `DocumentSubsystem_SetVersion_CreatedAndOpened_SavedVersion`.
+
+**DocumentSubsystem_EditPages_TwoLevelTree_KeepsEffectiveAttributes**: in a two-level tree, page 10 (300 by 400,
+rotated 90, a Courier font inherited from node 3) is moved behind page 12 in node 4, page 12 is removed, and an A5 page
+inserted first; after a full save the moved page has the same media box, rotation, and font, the root counts three
+pages, and every node has kids and a matching count. This scenario is tested by
+`DocumentSubsystem_EditPages_TwoLevelTree_KeepsEffectiveAttributes`.
+
+**DocumentSubsystem_EditPageGeometry_SetValues_SavedIncrementally**: the second page of the three-page fixture gets a
+fractional media box, a crop box, and rotation -90; the incremental update shows them (rotation 270) and leaves the
+first page unchanged. This scenario is tested by `DocumentSubsystem_EditPageGeometry_SetValues_SavedIncrementally`.
+
+**DocumentSubsystem_EditPageContent_SetAndAppend_Saved**: content appended to the two-stream fixture page and content
+set on a new page are read back from a full and an incremental save. This scenario is tested by
+`DocumentSubsystem_EditPageContent_SetAndAppend_Saved`.
+
+**DocumentSubsystem_ImportPages_SharedFont_CopiedOnce**: the two pages of a source that share a font are imported in
+separate calls; both refer to one font, the saved file holds exactly one font dictionary and seven objects (catalog,
+root, two pages, font, two content streams), and the link to the third source page is removed. This scenario is
+tested by `DocumentSubsystem_ImportPages_SharedFont_CopiedOnce`.

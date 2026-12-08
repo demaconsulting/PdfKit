@@ -538,3 +538,51 @@ sections:
           - PdfKitCore-Filters-Encode
         tests:
           - PdfKitCore_EncodeStreams_EncodedContent_DecodesAfterSave
+
+      - id: PdfKitCore-EditPages
+        title: >-
+          The library shall insert new blank pages of a given size, with the common paper sizes provided, remove
+          pages, and reorder pages, keeping the effective attributes of every page.
+        tags: [system]
+        justification: |
+          Assembling, trimming, and reordering pages are the most common document edits; a page must look the same
+          after it moves, although most writers store its size, rotation, and resources on its ancestors.
+        children:
+          - PdfKitCore-Document-EditPages
+        tests:
+          - PdfKitCore_EditPages_InsertMoveRemove_SavedWithEffectiveAttributes
+
+      - id: PdfKitCore-EditPageGeometry
+        title: The library shall set the media box, crop box, and rotation of a page.
+        tags: [system]
+        justification: |
+          Resizing, cropping, and rotating pages are common corrections of scanned and generated documents.
+        children:
+          - PdfKitCore-Document-EditPageGeometry
+        tests:
+          - PdfKitCore_EditPageGeometry_AllSetters_Saved
+
+      - id: PdfKitCore-EditPageContent
+        title: >-
+          The library shall replace the content of a page, or append content to it, as raw content-stream bytes.
+        tags: [system]
+        justification: |
+          Stamping, watermarking, and generating pages start from content-stream bytes; higher-level drawing builds
+          on this step.
+        children:
+          - PdfKitCore-Document-EditPageContent
+        tests:
+          - PdfKitCore_EditPageContent_ReplaceAndAppend_Saved
+
+      - id: PdfKitCore-ImportPages
+        title: >-
+          The library shall import pages from another document and append whole documents, copying the resources the
+          imported pages share once and leaving out the parts of the source that the pages do not need.
+        tags: [system]
+        justification: |
+          Merging documents and assembling packets from existing pages are core PDF tasks; duplicated fonts and
+          images, or a copied source page tree, would bloat and corrupt the result.
+        children:
+          - PdfKitCore-Document-ImportPages
+        tests:
+          - PdfKitCore_ImportPages_MergeDocuments_SharedResourcesCopiedOnce

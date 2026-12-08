@@ -234,3 +234,26 @@ sections:
                   write an update.
                 tests:
                   - PdfDocument_Info_FirstChange_AddsInformationDictionary
+
+              - id: PdfKitCore-PdfDocument-PageOperations
+                title: >-
+                  The PdfDocument unit shall add a blank page of a given size at the end, insert one at a position,
+                  remove a page, and move a page, returning the new page where one is created, rebuilding its page
+                  list, and refusing positions outside the page list.
+                justification: |
+                  These are the structural page edits applications need, through the document they already hold.
+                tests:
+                  - PdfDocument_PageOperations_CreatedDocument_EditsPageList
+                  - PdfDocument_PageOperations_InvalidIndexes_ThrowArgumentOutOfRangeException
+
+              - id: PdfKitCore-PdfDocument-ImportPages
+                title: >-
+                  The PdfDocument unit shall import chosen pages of another document at a position or at the end, and
+                  append all pages of another document, returning the new pages, and shall refuse the same document,
+                  null arguments, positions outside either page list, and a disposed source before copying anything.
+                justification: |
+                  Merging and assembling documents are done through the target document; invalid requests must not
+                  leave half-imported pages.
+                tests:
+                  - PdfDocument_ImportPages_OtherDocument_InsertsCopies
+                  - PdfDocument_ImportPages_InvalidArguments_Throw

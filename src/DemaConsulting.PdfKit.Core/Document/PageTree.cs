@@ -21,6 +21,12 @@ namespace DemaConsulting.PdfKit;
 ///         calling thread allows, is reported, because it cannot be walked safely.
 ///     </para>
 ///     <para>
+///         Each page records its ancestry, the nodes from the root to its parent (<see cref="PageTreeNode"/>), so
+///         that pages can be inserted next to it, removed from its parent, and moved with their inherited
+///         attributes, and the node's raw crop box, so that the effective crop box can be recomputed when the media
+///         box changes.
+///     </para>
+///     <para>
 ///         The class is stateless; each call keeps its state in locals and is as thread-safe as the resolver it is
 ///         given.
 ///     </para>
@@ -72,6 +78,23 @@ internal static class PageTree
     }
 
     /// <summary>
+    ///     Finds the root node of a document's page tree.
+    /// </summary>
+    /// <param name="catalog">The document catalog; must not be null.</param>
+    /// <param name="resolver">The resolver that loads objects; must not be null.</param>
+    /// <returns>The root node, with its identifier when it is an indirect object.</returns>
+    /// <exception cref="PdfFormatException">Thrown when the catalog has no <c>/Pages</c> dictionary.</exception>
+    public static PageTreeNode FindRoot(PdfDictionary catalog, IPdfObjectResolver resolver)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(resolver);
+        var rootEntry = catalog.Get(PdfName.Pages);
+        return resolver.Resolve(rootEntry) is PdfDictionary root
+            ? new PageTreeNode(root, (rootEntry as PdfReference)?.Id)
+            : throw new PdfFormatException("The document catalog has no /Pages dictionary.");
+    }
+
+    /// <summary>
     ///     The inheritable attributes in effect at a node.
     /// </summary>
     /// <param name="Resources">The effective resources, or <see langword="null"/> when none is defined.</param>
@@ -81,7 +104,8 @@ internal static class PageTree
     private sealed record Inherited(PdfDictionary? Resources, PdfRectangle? MediaBox, PdfRectangle? CropBox, int Rotation);
 
     /// <summary>
-    ///     The state of one walk: the resolver, the nodes visited, and the pages found.
+    ///     The state of one walk: the resolver, the nodes visited, the path to the current node, and the pages
+    ///     found.
     /// </summary>
     /// <param name="resolver">The resolver that loads objects.</param>
     private sealed class Walk(IPdfObjectResolver resolver)
@@ -91,6 +115,11 @@ internal static class PageTree
         ///     same object, so this also catches cycles through references.
         /// </summary>
         private readonly HashSet<PdfDictionary> _visited = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>
+        ///     The <c>/Pages</c> nodes from the root to the node being visited.
+        /// </summary>
+        private readonly List<PageTreeNode> _path = [];
 
         /// <summary>
         ///     Gets the pages found so far, in document order.
@@ -143,6 +172,7 @@ internal static class PageTree
                 return;
             }
 
+            _path.Add(new PageTreeNode(node, id));
             foreach (var kid in kids)
             {
                 if (resolver.Resolve(kid) is PdfDictionary child)
@@ -150,6 +180,8 @@ internal static class PageTree
                     Visit(child, (kid as PdfReference)?.Id, current, depth + 1);
                 }
             }
+
+            _path.RemoveAt(_path.Count - 1);
         }
 
         /// <summary>
@@ -209,7 +241,29 @@ internal static class PageTree
             var mediaBox = attributes.MediaBox ?? DefaultMediaBox;
             var cropBox = attributes.CropBox?.Intersect(mediaBox) ?? mediaBox;
             var resources = attributes.Resources ?? new PdfDictionary();
-            Pages.Add(new PdfPage(resolver, Pages.Count, id, node, mediaBox, cropBox, attributes.Rotation, resources));
+            Pages.Add(new PdfPage(
+                resolver,
+                Pages.Count,
+                id,
+                node,
+                mediaBox,
+                cropBox,
+                attributes.Rotation,
+                resources,
+                _path.ToList().AsReadOnly(),
+                attributes.CropBox));
         }
     }
 }
+
+/// <summary>
+///     One <c>/Pages</c> node on the path from the root of a page tree to a page.
+/// </summary>
+/// <remarks>
+///     Recorded by <see cref="PageTree"/> for every page, so that page editing can reach the page's parent and the
+///     ancestors whose inheritable attributes the page uses. Immutable, except that <paramref name="Node"/> is the
+///     document's mutable dictionary.
+/// </remarks>
+/// <param name="Node">The node dictionary.</param>
+/// <param name="Id">The node's object identifier, or <see langword="null"/> when it is written directly in its parent.</param>
+internal sealed record PageTreeNode(PdfDictionary Node, PdfObjectId? Id);
