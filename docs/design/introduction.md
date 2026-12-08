@@ -85,8 +85,8 @@ and self-validation; its PDF commands are planned.
   - **Images (Subsystem)** — images from JPEG, PNG, and pixel data, with their masks and image XObjects
     - **PdfImage (Unit)** — public image: factories, properties, and the image XObject added to a document
     - **JpegReader (Unit)** — JPEG frame header and Adobe marker reader for unchanged embedding
-    - **PngDecoder (Unit)** — PNG decoder for every color type, bit depth, and interlace method
-    - **RawImageEncoder (Unit)** — pixel buffer checks, alpha separation, and sample compression
+    - **PngReader (Unit)** — PNG chunk reader that passes gray, RGB, and palette image data through undecoded
+    - **RawImageEncoder (Unit)** — pixel and alpha buffer checks, alpha separation, and sample compression
   - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, and transparency
     - **PdfContentBuilder (Unit)** — public checked, fluent builder of content-stream operators, with colors and text
       items
@@ -199,7 +199,7 @@ src/
 │   │   └── thirdparty/           — unmodified third-party font data: Adobe Core14 AFM files with Adobe's notice,
 │   │                               and the Adobe glyph lists (embedded in the assembly; see its README)
 │   ├── Images/                   — Images subsystem (PdfImage.cs, PdfPixelFormat.cs, PdfImageColorSpace.cs,
-│   │                               JpegReader.cs, PngDecoder.cs, PngDecoder.Interlace.cs, RawImageEncoder.cs)
+│   │                               JpegReader.cs, PngReader.cs, RawImageEncoder.cs)
 │   └── Content/                  — Content subsystem (PdfContentBuilder.cs and its .Paths, .Text, and .XObjects parts,
 │                                   IContentTarget.cs, PdfColor.cs, PdfGraphicsEnums.cs, PdfTextItem.cs,
 │                                   PdfContentPlacement.cs, PdfMatrix.cs, ContentWriter.cs, ResourceRegistry.cs,
@@ -264,3 +264,4 @@ Review-sets: defined in `.reviewmark.yaml`
   (PNG): Functional specification.
 - ITU-T Recommendation T.81 — Information technology — Digital compression and coding of continuous-tone still images
   (JPEG).
+- RFC 1950 — ZLIB Compressed Data Format Specification version 3.3.

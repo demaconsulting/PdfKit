@@ -694,27 +694,51 @@ sections:
 
       - id: PdfKitCore-PngImages
         title: >-
-          The library shall create images from PNG data of every color type, bit depth, and interlace method,
-          keeping palette images indexed and turning PNG transparency into image masks.
+          The library shall create images from gray, RGB, and palette PNG data at every bit depth those color types
+          allow, when not interlaced, embedding the compressed PNG image data unchanged so that readers decode it,
+          keeping palette images indexed, and turning a transparent key color or a range of fully transparent palette
+          entries into a color key mask.
         tags: [system]
         justification: |
-          Screenshots, diagrams, and logos are usually PNG files, often with transparency; all valid PNG files must
-          be accepted, and transparent areas must stay transparent on the page.
+          Screenshots, diagrams, and logos are often PNG files. PDF's FlateDecode filter with the PNG predictors
+          (ISO 32000-2 §7.4.4.4) decodes PNG image data directly, so these PNGs can be embedded without loss and
+          without the library decoding any pixel; PdfKit embeds images, it does not decode pixels. Transparent areas
+          that a color key mask can express must stay transparent on the page.
         children:
           - PdfKitCore-Images-Png
           - PdfKitCore-Images-Transparency
           - PdfKitCore-Images-ImageXObject
         tests:
-          - PdfKitCore_PngImages_EveryColorTypeAndInterlace_ReportDepthColorSpaceAndMasks
+          - PdfKitCore_PngImages_GrayRgbPalette_EmbeddedUnchangedAndDecodable
+
+      - id: PdfKitCore-PngImagesNeedingDecoding
+        title: >-
+          The library shall reject PNG data that cannot be embedded without decoding its pixels (an alpha channel,
+          Adam7 interlacing, partially transparent palette entries, or fully transparent palette entries that are not
+          one range of indices) with PdfUnsupportedFeatureException whose message tells the caller to decode the image
+          with an imaging library and create it from the raw pixels.
+        tags: [system]
+        justification: |
+          PdfKit contains no pixel codecs: decoding pixels belongs to imaging libraries such as CanvasNet, which
+          depends on PdfKit, and duplicating a codec here is not allowed. A PNG that needs its pixels decoded must
+          therefore fail clearly, with the remedy in the message, rather than be shown wrongly; the caller decodes it
+          and passes the pixels and alpha to the raw pixel image factory.
+        children:
+          - PdfKitCore-Images-PixelDecodingRequired
+          - PdfKitCore-Images-Pixels
+        tests:
+          - PdfKitCore_PngImagesNeedingDecoding_AlphaInterlaceOrPaletteAlpha_ThrowUnsupported
 
       - id: PdfKitCore-PixelImages
         title: >-
-          The library shall create images from raw 8-bit gray, RGB, and RGBA pixel buffers, with the alpha of an
-          RGBA buffer as transparency.
+          The library shall create images from raw 8-bit gray, RGB, and RGBA pixel buffers, and from gray or RGB
+          buffers with a separate alpha buffer, with the alpha as transparency.
         tags: [system]
         justification: |
-          Applications that render pictures themselves, such as charts and diagrams, hold them as pixel buffers and
-          need to place them on pages without encoding them in an image file format first.
+          Applications that render pictures themselves, such as charts and diagrams, and imaging libraries that decode
+          image files, hold pictures as pixel buffers, often with the alpha interleaved or kept apart, and need to
+          place them on pages without encoding them in an image file format first. This is the path for every picture
+          whose pixels PdfKit does not decode itself.
         children:
           - PdfKitCore-Images-Pixels
           - PdfKitCore-Images-Transparency
@@ -725,8 +749,8 @@ sections:
       - id: PdfKitCore-InvalidImages
         title: >-
           The library shall reject corrupt image data with PdfFormatException, image variants it does not support
-          with PdfUnsupportedFeatureException, and invalid pixel buffers with an argument exception, when the image
-          is created.
+          with PdfUnsupportedFeatureException, and invalid pixel or alpha buffers with an argument exception, when the
+          image is created.
         tags: [system]
         justification: |
           Image files come from users and other systems and may be damaged or hostile; reporting the problem when the
@@ -776,7 +800,7 @@ sections:
       - id: PdfKitCore-DrawImages
         title: >-
           The library shall draw JPEG, PNG, and pixel images on pages, in the current coordinate system or placed in a
-          rectangle, saved as image XObjects with their soft masks.
+          rectangle, saved as image XObjects with their masks.
         tags: [system]
         justification: |
           Logos, photographs, screenshots, and rendered pictures must be placed on pages at a chosen position and

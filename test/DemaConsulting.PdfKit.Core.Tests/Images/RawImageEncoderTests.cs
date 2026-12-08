@@ -7,8 +7,8 @@ namespace DemaConsulting.PdfKit.Core.Tests.Images;
 ///     Unit tests for the <see cref="RawImageEncoder"/> class.
 /// </summary>
 /// <remarks>
-///     The inputs are small hand-made pixel buffers whose expected color and alpha samples are written out in each
-///     test. Compressed output is checked with the .NET decompressor, independent of the library's Flate code;
+///     The inputs are small hand-made pixel and alpha buffers whose expected color and alpha samples are written out
+///     in each test. Compressed output is checked with the .NET decompressor, independent of the library's Flate code;
 ///     nothing is mocked.
 /// </remarks>
 public class RawImageEncoderTests
@@ -101,34 +101,64 @@ public class RawImageEncoderTests
     }
 
     /// <summary>
-    ///     Proves that 16-bit gray-and-alpha samples are split into two-byte components.
+    ///     Proves that a gray or RGB buffer with a separate alpha buffer is returned as copies of both.
     /// </summary>
     [Fact]
-    public void RawImageEncoder_SplitAlpha_SixteenBit_SplitsTwoByteComponents()
+    public void RawImageEncoder_SplitPixels_SeparateAlpha_ReturnsColorAndAlphaCopies()
     {
-        // Arrange: two 16-bit gray pixels with 16-bit alpha
-        byte[] samples = [0x12, 0x34, 0xFF, 0xFF, 0x56, 0x78, 0x80, 0x01];
+        // Arrange: two RGB pixels and their alphas
+        byte[] pixels = [10, 20, 30, 40, 50, 60];
+        byte[] alpha = [0, 128];
 
-        // Act: separate one color channel and alpha
-        var separated = RawImageEncoder.SplitAlpha(samples, 2, 1, 2);
+        // Act: separate the samples
+        var samples = RawImageEncoder.SplitPixels(pixels, 2, 1, PdfPixelFormat.Rgb24, alpha);
 
-        // Assert: the gray values and the alphas, most significant byte first
-        Assert.Equal([0x12, 0x34, 0x56, 0x78], separated.Color);
-        Assert.Equal([0xFF, 0xFF, 0x80, 0x01], separated.Alpha);
+        // Assert: equal but separate arrays
+        Assert.Equal(pixels, samples.Color);
+        Assert.NotSame(pixels, samples.Color);
+        Assert.Equal(alpha, samples.Alpha);
+        Assert.NotSame(alpha, samples.Alpha);
     }
 
     /// <summary>
-    ///     Proves that samples whose length does not match the pixel count are rejected.
+    ///     Proves that a fully opaque separate alpha buffer produces no alpha.
     /// </summary>
     [Fact]
-    public void RawImageEncoder_SplitAlpha_WrongLength_ThrowsArgumentException()
+    public void RawImageEncoder_SplitPixels_SeparateOpaqueAlpha_ReturnsNoAlpha()
     {
-        // Act / Assert: three RGBA pixels need 12 bytes
-        Assert.Throws<ArgumentException>(() => RawImageEncoder.SplitAlpha(new byte[11], 3, 3, 1));
+        // Act: separate two gray pixels with opaque alpha
+        var samples = RawImageEncoder.SplitPixels([1, 2], 1, 2, PdfPixelFormat.Gray8, [255, 255]);
+
+        // Assert: colors only
+        Assert.Equal([1, 2], samples.Color);
+        Assert.Null(samples.Alpha);
     }
 
     /// <summary>
-    ///     Proves that the opaque check accepts only all-0xFF alpha, and no alpha at all.
+    ///     Proves that a separate alpha buffer whose length is not the pixel count is rejected.
+    /// </summary>
+    [Fact]
+    public void RawImageEncoder_SplitPixels_SeparateAlphaWrongLength_ThrowsArgumentException()
+    {
+        // Act / Assert: 3 × 2 pixels need 6 alpha bytes, not 5
+        var exception = Assert.Throws<ArgumentException>(
+            () => RawImageEncoder.SplitPixels(new byte[6], 3, 2, PdfPixelFormat.Gray8, new byte[5]));
+        Assert.Equal("alpha", exception.ParamName);
+    }
+
+    /// <summary>
+    ///     Proves that a separate alpha buffer is rejected for an RGBA buffer, which already carries alpha.
+    /// </summary>
+    [Fact]
+    public void RawImageEncoder_SplitPixels_SeparateAlphaWithRgba_ThrowsArgumentException()
+    {
+        // Act / Assert: the format is the wrong argument
+        var exception = Assert.Throws<ArgumentException>(
+            () => RawImageEncoder.SplitPixels(new byte[4], 1, 1, PdfPixelFormat.Rgba32, new byte[1]));
+        Assert.Equal("format", exception.ParamName);
+    }
+    /// <summary>
+    ///     Proves that the opaque check accepts only all-255 alpha, and no alpha at all.
     /// </summary>
     [Fact]
     public void RawImageEncoder_IsOpaque_Values_DetectsTransparency()

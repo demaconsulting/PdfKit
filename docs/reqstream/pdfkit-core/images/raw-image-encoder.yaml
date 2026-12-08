@@ -2,8 +2,8 @@
 # RawImageEncoder Unit Requirements
 #
 # PURPOSE:
-# - Define requirements for the RawImageEncoder unit of the Images subsystem: checking raw pixel buffers, separating
-#   interleaved alpha, and compressing samples
+# - Define requirements for the RawImageEncoder unit of the Images subsystem: checking raw 8-bit pixel and alpha
+#   buffers, arranging color and alpha into separate arrays, and compressing samples
 
 sections:
   - title: PdfKitCore Requirements
@@ -15,9 +15,10 @@ sections:
               - id: PdfKitCore-RawImageEncoder-Pixels
                 title: >-
                   The RawImageEncoder unit shall accept a Gray8, Rgb24, or Rgba32 pixel buffer whose length is width ×
-                  height × 1, 3, or 4 bytes, return a copy of its color samples, and reject a width or height that is
-                  not positive or an undefined format with ArgumentOutOfRangeException and a wrong length with
-                  ArgumentException.
+                  height × 1, 3, or 4 bytes, and a Gray8 or Rgb24 buffer with a separate alpha buffer of width × height
+                  bytes, return a copy of its color samples, and reject a width or height that is not positive or an
+                  undefined format with ArgumentOutOfRangeException, and a wrong pixel or alpha length or a separate
+                  alpha buffer with Rgba32 with ArgumentException naming the wrong argument.
                 justification: |
                   A buffer of the wrong size would produce a skewed or truncated image; the error must say which
                   argument is wrong.
@@ -25,20 +26,22 @@ sections:
                   - RawImageEncoder_SplitPixels_GrayAndRgb_ReturnsCopyWithoutAlpha
                   - RawImageEncoder_SplitPixels_InvalidArguments_ThrowsArgumentOutOfRangeException
                   - RawImageEncoder_SplitPixels_WrongLength_ThrowsArgumentException
+                  - RawImageEncoder_SplitPixels_SeparateAlphaWrongLength_ThrowsArgumentException
+                  - RawImageEncoder_SplitPixels_SeparateAlphaWithRgba_ThrowsArgumentException
                   - RawImageEncoder_GetBytesPerPixel_EachFormat_ReturnsSize
 
               - id: PdfKitCore-RawImageEncoder-Alpha
                 title: >-
-                  The RawImageEncoder unit shall separate interleaved color and alpha samples of 8 or 16 bits into
-                  color samples and alpha samples, and report no alpha when every alpha sample is fully opaque.
+                  The RawImageEncoder unit shall separate the 8-bit RGB and alpha bytes of an RGBA buffer, return a copy
+                  of a separate 8-bit alpha buffer, and report no alpha when every alpha byte is fully opaque.
                 justification: |
-                  PDF images carry alpha as a separate soft mask image; RGBA buffers and PNG images with an alpha
-                  channel interleave it.
+                  PDF images carry alpha as a separate soft mask image; RGBA buffers interleave it, and imaging
+                  libraries often keep it apart.
                 tests:
                   - RawImageEncoder_SplitPixels_Rgba_SplitsColorAndAlpha
                   - RawImageEncoder_SplitPixels_OpaqueRgba_ReturnsNoAlpha
-                  - RawImageEncoder_SplitAlpha_SixteenBit_SplitsTwoByteComponents
-                  - RawImageEncoder_SplitAlpha_WrongLength_ThrowsArgumentException
+                  - RawImageEncoder_SplitPixels_SeparateAlpha_ReturnsColorAndAlphaCopies
+                  - RawImageEncoder_SplitPixels_SeparateOpaqueAlpha_ReturnsNoAlpha
                   - RawImageEncoder_IsOpaque_Values_DetectsTransparency
 
               - id: PdfKitCore-RawImageEncoder-Compress

@@ -62,7 +62,7 @@ input-files:
   - docs/design/pdfkit-core/images.md
   - docs/design/pdfkit-core/images/pdf-image.md
   - docs/design/pdfkit-core/images/jpeg-reader.md
-  - docs/design/pdfkit-core/images/png-decoder.md
+  - docs/design/pdfkit-core/images/png-reader.md
   - docs/design/pdfkit-core/images/raw-image-encoder.md
   - docs/design/pdfkit-core/content.md
   - docs/design/pdfkit-core/content/pdf-content-builder.md

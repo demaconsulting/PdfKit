@@ -9,7 +9,7 @@ namespace DemaConsulting.PdfKit.Core.Tests.Images;
 /// <remarks>
 ///     The inputs are synthetic JPEG marker streams, PNG files from the independent <see cref="TestPngWriter"/>, and
 ///     hand-made pixel buffers. The image XObjects are inspected through the internal hook that adds them to a
-///     document, with <see cref="TestImageCollector"/> standing in for the document. The JPEG reader, PNG decoder,
+///     document, with <see cref="TestImageCollector"/> standing in for the document. The JPEG reader, PNG reader,
 ///     raw image encoder, and object model are documented dependencies used as they are; nothing is mocked.
 /// </remarks>
 public class PdfImageTests
@@ -144,33 +144,38 @@ public class PdfImageTests
     [Fact]
     public void PdfImage_Factories_CorruptOrUnsupportedData_ThrowPdfExceptions()
     {
-        // Arrange: a truncated JPEG, a lossless JPEG, and a PNG with a broken signature
+        // Arrange: a truncated JPEG, a lossless JPEG, a PNG with a broken signature, and a PNG with an alpha channel
         var truncated = TestJpegBuilder.Create(8, 8, 3)[..10];
         var lossless = TestJpegBuilder.Create(8, 8, 3, 0xC3);
         var png = TestPngWriter.Write(2, 2, 0, 8, TestPngWriter.CreatePattern(2, 2, 1, 8));
         png[1] = 0;
+        var alphaPng = TestPngWriter.Write(2, 2, 6, 8, TestPngWriter.CreatePattern(2, 2, 4, 8));
 
         // Act / Assert: each is rejected with its exception type
         Assert.Throws<PdfFormatException>(() => PdfImage.FromJpeg(truncated));
         Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromJpeg(lossless));
         Assert.Throws<PdfFormatException>(() => PdfImage.FromPng(png));
+        Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromPng(alphaPng));
     }
 
     /// <summary>
-    ///     Proves that gray and RGB PNGs keep their bit depth and samples.
+    ///     Proves that gray and RGB PNGs keep their bit depth and embed their image data unchanged, with the decode
+    ///     parameters that reverse the PNG row filters.
     /// </summary>
     /// <param name="colorType">The PNG color type.</param>
     /// <param name="bitDepth">The PNG bit depth.</param>
     /// <param name="colorSpace">The expected color space.</param>
+    /// <param name="colors">The expected number of samples per pixel.</param>
     [Theory]
-    [InlineData(0, 1, PdfImageColorSpace.DeviceGray)]
-    [InlineData(0, 16, PdfImageColorSpace.DeviceGray)]
-    [InlineData(2, 8, PdfImageColorSpace.DeviceRgb)]
-    [InlineData(2, 16, PdfImageColorSpace.DeviceRgb)]
-    public void PdfImage_FromPng_GrayAndRgb_KeepDepthAndSamples(
+    [InlineData(0, 1, PdfImageColorSpace.DeviceGray, 1)]
+    [InlineData(0, 16, PdfImageColorSpace.DeviceGray, 1)]
+    [InlineData(2, 8, PdfImageColorSpace.DeviceRgb, 3)]
+    [InlineData(2, 16, PdfImageColorSpace.DeviceRgb, 3)]
+    public void PdfImage_FromPng_GrayAndRgb_EmbedImageDataWithDecodeParms(
         int colorType,
         int bitDepth,
-        PdfImageColorSpace colorSpace)
+        PdfImageColorSpace colorSpace,
+        int colors)
     {
         // Arrange: a 7 × 5 PNG
         var samples = TestPngWriter.CreatePattern(7, 5, TestPngWriter.GetChannels(colorType), bitDepth);
@@ -181,11 +186,18 @@ public class PdfImageTests
         var image = PdfImage.FromPng(data);
         var stream = collector.GetStream(image.AddTo(collector.Add));
 
-        // Assert: the depth and color space, and the Flate-encoded samples
+        // Assert: the depth and color space, the unchanged image data, and the PNG predictor parameters
         Assert.Equal(colorSpace, image.ColorSpace);
         Assert.Equal(bitDepth, image.BitsPerComponent);
         Assert.Equal(bitDepth, TestImageCollector.GetInteger(stream.Dictionary, "BitsPerComponent"));
-        Assert.Equal(samples, TestImageCollector.Inflate(stream));
+        Assert.Equal(PdfName.FlateDecode, stream.Dictionary[PdfName.Filter]);
+        Assert.Equal(TestPngWriter.ReadImageData(data), stream.EncodedData.ToArray());
+        var parameters = Assert.IsType<PdfDictionary>(stream.Dictionary[PdfName.DecodeParms]);
+        Assert.Equal(15, TestImageCollector.GetInteger(parameters, "Predictor"));
+        Assert.Equal(colors, TestImageCollector.GetInteger(parameters, "Colors"));
+        Assert.Equal(bitDepth, TestImageCollector.GetInteger(parameters, "BitsPerComponent"));
+        Assert.Equal(7, TestImageCollector.GetInteger(parameters, "Columns"));
+        Assert.False(image.HasAlpha);
         Assert.Single(collector.Objects);
     }
 
@@ -233,7 +245,8 @@ public class PdfImageTests
     }
 
     /// <summary>
-    ///     Proves that a palette PNG becomes an indexed image with its palette as a hexadecimal string.
+    ///     Proves that a palette PNG becomes an indexed image over its image data, with its palette extended to every
+    ///     index the bit depth can express, as a hexadecimal string.
     /// </summary>
     [Fact]
     public void PdfImage_FromPng_Palette_BecomesIndexedImage()
@@ -248,25 +261,28 @@ public class PdfImageTests
         var image = PdfImage.FromPng(data);
         var stream = collector.GetStream(image.AddTo(collector.Add));
 
-        // Assert: [/Indexed /DeviceRGB 2 <palette>] with 2-bit indices
+        // Assert: [/Indexed /DeviceRGB 3 <palette + black>] with 2-bit indices and one color per pixel
         Assert.Equal(PdfImageColorSpace.Indexed, image.ColorSpace);
         Assert.Equal(2, image.BitsPerComponent);
         var colorSpace = Assert.IsType<PdfArray>(stream.Dictionary["ColorSpace"]);
         Assert.Equal(new PdfName("Indexed"), colorSpace[0]);
         Assert.Equal(new PdfName("DeviceRGB"), colorSpace[1]);
-        Assert.Equal(2, Assert.IsType<PdfInteger>(colorSpace[2]).Value);
+        Assert.Equal(3, Assert.IsType<PdfInteger>(colorSpace[2]).Value);
         var lookup = Assert.IsType<PdfString>(colorSpace[3]);
         Assert.Equal(PdfStringFormat.Hexadecimal, lookup.Format);
-        Assert.Equal(palette, lookup.Bytes.ToArray());
-        Assert.Equal(samples, TestImageCollector.Inflate(stream));
+        Assert.Equal([.. palette, 0, 0, 0], lookup.Bytes.ToArray());
+        Assert.Equal(TestPngWriter.ReadImageData(data), stream.EncodedData.ToArray());
+        var parameters = Assert.IsType<PdfDictionary>(stream.Dictionary[PdfName.DecodeParms]);
+        Assert.Equal(1, TestImageCollector.GetInteger(parameters, "Colors"));
+        Assert.Equal(2, TestImageCollector.GetInteger(parameters, "BitsPerComponent"));
         Assert.False(image.HasAlpha);
     }
 
     /// <summary>
-    ///     Proves that palette transparency becomes an 8-bit soft mask with one alpha value per pixel.
+    ///     Proves that fully transparent palette entries become a color key mask over their index range.
     /// </summary>
     [Fact]
-    public void PdfImage_FromPng_PaletteTransparency_AddsSoftMask()
+    public void PdfImage_FromPng_TransparentPaletteEntries_AddsIndexMask()
     {
         // Arrange: a 1-bit palette PNG whose first entry is transparent
         var samples = TestPngWriter.CreateSamples(3, 2, 1, 1, (x, y, _) => (x + y) % 2);
@@ -277,89 +293,47 @@ public class PdfImageTests
         var image = PdfImage.FromPng(data);
         var stream = collector.GetStream(image.AddTo(collector.Add));
 
-        // Assert: an 8-bit gray soft mask, 0 for index 0 and 255 for index 1
-        Assert.True(image.HasAlpha);
-        var mask = collector.GetStream(stream.Dictionary["SMask"]);
-        Assert.Equal(new PdfName("DeviceGray"), mask.Dictionary["ColorSpace"]);
-        Assert.Equal(8, TestImageCollector.GetInteger(mask.Dictionary, "BitsPerComponent"));
-        Assert.Equal([0, 255, 0, 255, 0, 255], TestImageCollector.Inflate(mask));
+        // Assert: /Mask [0 0] on the indices, and no soft mask
+        Assert.True(image.HasColorKeyMask);
+        Assert.False(image.HasAlpha);
+        Assert.Equal([0, 0], TestImageCollector.GetIntegers(stream.Dictionary["Mask"]));
+        Assert.Single(collector.Objects);
     }
 
     /// <summary>
-    ///     Proves that palette transparency that no pixel uses adds no soft mask.
+    ///     Proves that palette transparency in which every entry is fully opaque adds no mask.
     /// </summary>
     [Fact]
-    public void PdfImage_FromPng_UnusedPaletteTransparency_AddsNoSoftMask()
+    public void PdfImage_FromPng_OpaquePaletteTransparency_AddsNoMask()
     {
-        // Arrange: entry 1 is transparent, but every pixel uses entry 0
-        var samples = TestPngWriter.CreateSamples(2, 2, 1, 8, (_, _, _) => 0);
-        var data = TestPngWriter.Write(2, 2, 3, 8, samples, palette: [1, 2, 3, 4, 5, 6], transparency: [255, 0]);
+        // Arrange: both entries of the transparency chunk are opaque
+        var samples = TestPngWriter.CreateSamples(2, 2, 1, 8, (x, _, _) => x);
+        var data = TestPngWriter.Write(2, 2, 3, 8, samples, palette: [1, 2, 3, 4, 5, 6], transparency: [255, 255]);
 
         // Act: create the image
         var image = PdfImage.FromPng(data);
 
-        // Assert: no soft mask
+        // Assert: no mask of either kind
+        Assert.False(image.HasColorKeyMask);
         Assert.False(image.HasAlpha);
     }
 
     /// <summary>
-    ///     Proves that the alpha channel of a PNG becomes a soft mask of the same bit depth.
-    /// </summary>
-    /// <param name="colorType">The PNG color type: 4 or 6.</param>
-    /// <param name="bitDepth">The PNG bit depth: 8 or 16.</param>
-    [Theory]
-    [InlineData(4, 8)]
-    [InlineData(4, 16)]
-    [InlineData(6, 8)]
-    [InlineData(6, 16)]
-    public void PdfImage_FromPng_AlphaChannel_AddsSoftMask(int colorType, int bitDepth)
-    {
-        // Arrange: a PNG whose alpha varies
-        var channels = TestPngWriter.GetChannels(colorType);
-        var samples = TestPngWriter.CreatePattern(4, 3, channels, bitDepth);
-        var data = TestPngWriter.Write(4, 3, colorType, bitDepth, samples, interlaced: true);
-        var collector = new TestImageCollector();
-
-        // Act: create the image and add it
-        var image = PdfImage.FromPng(data);
-        var stream = collector.GetStream(image.AddTo(collector.Add));
-
-        // Assert: the soft mask is added first, at the bit depth, and image and mask hold the separated samples
-        var bytes = bitDepth / 8;
-        var colorBytes = (channels - 1) * bytes;
-        var expectedColor = Enumerable.Range(0, 12)
-            .SelectMany(p => samples.Skip(p * channels * bytes).Take(colorBytes)).ToArray();
-        var expectedAlpha = Enumerable.Range(0, 12)
-            .SelectMany(p => samples.Skip((p * channels * bytes) + colorBytes).Take(bytes)).ToArray();
-        Assert.True(image.HasAlpha);
-        Assert.Equal(new PdfReference(1, 0), stream.Dictionary["SMask"]);
-        var mask = collector.GetStream(stream.Dictionary["SMask"]);
-        Assert.Equal(bitDepth, TestImageCollector.GetInteger(mask.Dictionary, "BitsPerComponent"));
-        Assert.Equal(expectedColor, TestImageCollector.Inflate(stream));
-        Assert.Equal(expectedAlpha, TestImageCollector.Inflate(mask));
-    }
-
-    /// <summary>
-    ///     Proves that a PNG whose alpha channel is fully opaque adds no soft mask.
+    ///     Proves that PNGs whose pixels would have to be decoded are rejected with advice to pass the pixels.
     /// </summary>
     [Fact]
-    public void PdfImage_FromPng_OpaqueAlphaChannel_AddsNoSoftMask()
+    public void PdfImage_FromPng_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException()
     {
-        // Arrange: an RGBA PNG with alpha 255 everywhere
-        var samples = TestPngWriter.CreateSamples(3, 3, 4, 8, (x, y, c) => c == 3 ? 255 : x + y + c);
-        var data = TestPngWriter.Write(3, 3, 6, 8, samples);
-        var collector = new TestImageCollector();
+        // Arrange: an RGBA PNG and an interlaced gray PNG
+        var rgba = TestPngWriter.Write(4, 3, 6, 8, TestPngWriter.CreatePattern(4, 3, 4, 8));
+        var interlaced = TestPngWriter.Write(4, 3, 0, 8, TestPngWriter.CreatePattern(4, 3, 1, 8), interlaced: true);
 
-        // Act: create the image and add it
-        var image = PdfImage.FromPng(data);
-        image.AddTo(collector.Add);
-
-        // Assert: an RGB image only
-        Assert.False(image.HasAlpha);
-        Assert.Equal(PdfImageColorSpace.DeviceRgb, image.ColorSpace);
-        Assert.Single(collector.Objects);
+        // Act / Assert: both are unsupported and name the pixel factory
+        var alphaError = Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromPng(rgba));
+        var interlaceError = Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromPng(interlaced));
+        Assert.Contains("FromPixels", alphaError.Message, StringComparison.Ordinal);
+        Assert.Contains("FromPixels", interlaceError.Message, StringComparison.Ordinal);
     }
-
     /// <summary>
     ///     Proves that a PNG is read from a stream.
     /// </summary>
@@ -402,6 +376,66 @@ public class PdfImageTests
         Assert.Equal([0, 200], TestImageCollector.Inflate(collector.GetStream(stream.Dictionary["SMask"])));
     }
 
+    /// <summary>
+    ///     Proves that a separate alpha buffer becomes an 8-bit soft mask, added before the image.
+    /// </summary>
+    [Fact]
+    public void PdfImage_FromPixels_SeparateAlpha_AddsSoftMask()
+    {
+        // Arrange: two RGB pixels and their alphas
+        var collector = new TestImageCollector();
+
+        // Act: create the image and add it
+        var image = PdfImage.FromPixels([1, 2, 3, 4, 5, 6], 2, 1, PdfPixelFormat.Rgb24, [0, 200]);
+        var stream = collector.GetStream(image.AddTo(collector.Add));
+
+        // Assert: an RGB image whose soft mask, object 1, holds the alphas
+        Assert.Equal(PdfImageColorSpace.DeviceRgb, image.ColorSpace);
+        Assert.True(image.HasAlpha);
+        Assert.Equal(new PdfReference(1, 0), stream.Dictionary["SMask"]);
+        var mask = collector.GetStream(stream.Dictionary["SMask"]);
+        Assert.Equal(new PdfName("DeviceGray"), mask.Dictionary["ColorSpace"]);
+        Assert.Equal(8, TestImageCollector.GetInteger(mask.Dictionary, "BitsPerComponent"));
+        Assert.Equal([1, 2, 3, 4, 5, 6], TestImageCollector.Inflate(stream));
+        Assert.Equal([0, 200], TestImageCollector.Inflate(mask));
+    }
+
+    /// <summary>
+    ///     Proves that a fully opaque separate alpha buffer adds no soft mask.
+    /// </summary>
+    [Fact]
+    public void PdfImage_FromPixels_OpaqueSeparateAlpha_AddsNoSoftMask()
+    {
+        // Arrange: a 2 × 1 gray buffer with opaque alpha
+        var collector = new TestImageCollector();
+
+        // Act: create the image and add it
+        var image = PdfImage.FromPixels([10, 20], 2, 1, PdfPixelFormat.Gray8, [255, 255]);
+        image.AddTo(collector.Add);
+
+        // Assert: a gray image alone
+        Assert.Equal(PdfImageColorSpace.DeviceGray, image.ColorSpace);
+        Assert.False(image.HasAlpha);
+        Assert.Single(collector.Objects);
+    }
+
+    /// <summary>
+    ///     Proves that a separate alpha buffer of the wrong length, or with a format that already carries alpha, is
+    ///     rejected.
+    /// </summary>
+    [Fact]
+    public void PdfImage_FromPixels_SeparateAlphaInvalid_ThrowArgumentExceptions()
+    {
+        // Act: a short alpha buffer and an RGBA buffer with a separate alpha
+        var shortAlpha = Assert.Throws<ArgumentException>(
+            () => PdfImage.FromPixels([1, 2], 2, 1, PdfPixelFormat.Gray8, [0]));
+        var rgba = Assert.Throws<ArgumentException>(
+            () => PdfImage.FromPixels([1, 2, 3, 4], 1, 1, PdfPixelFormat.Rgba32, [0]));
+
+        // Assert: each names the argument that is wrong
+        Assert.Equal("alpha", shortAlpha.ParamName);
+        Assert.Equal("format", rgba.ParamName);
+    }
     /// <summary>
     ///     Proves that invalid pixel buffers are rejected.
     /// </summary>

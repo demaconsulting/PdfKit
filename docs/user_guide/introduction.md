@@ -798,22 +798,34 @@ text then throws `ArgumentException`, naming the character and its position, and
 
 ## Images
 
+PdfKit embeds images; it does not decode pixels — decode with an imaging library such as CanvasNet and pass raw
+pixels. JPEG data and most PNG data are embedded in a form PDF readers decode themselves; any other picture, and every
+PNG that would need its pixels decoded, is decoded by your imaging library and passed to PdfKit as a raw pixel buffer.
+
 `PdfImage` creates an image once from JPEG data, PNG data, or a raw pixel buffer; `DrawImage` then draws it. All
-decoding and checking happens when the image is created, so a bad image is reported there and never when the document
-is saved. An image is immutable and thread-safe, and can be drawn any number of times, on any page of any document:
-each document stores it once.
+checking happens when the image is created, so a bad image is reported there and never when the document is saved. An
+image is immutable and thread-safe, and can be drawn any number of times, on any page of any document: each document
+stores it once.
 
 - `PdfImage.FromJpeg` embeds the JPEG data unchanged, so there is no loss of quality; readers decode it themselves.
   Gray, RGB, and CMYK JPEGs, baseline or progressive, are supported. EXIF orientation is not applied.
-- `PdfImage.FromPng` decodes every PNG color type, bit depth, and interlace method. An alpha channel becomes a soft
-  mask, the transparent color of a gray or RGB image becomes a color key mask, and palette images keep their palette
-  and its transparency. Gamma and color profiles are not applied.
+- `PdfImage.FromPng` embeds the compressed image data of a PNG unchanged, with the PNG predictor parameters that let
+  readers decode it: gray PNGs at 1, 2, 4, 8, or 16 bits, RGB PNGs at 8 or 16 bits, and palette PNGs at 1, 2, 4, or
+  8 bits, when they are not interlaced. Palette images keep their palette. The transparent key color of a gray or RGB
+  PNG, and fully transparent palette entries that form one range of indices, become a color key mask. Gamma and color
+  profiles are not applied.
+- `PdfImage.FromPng` throws `PdfUnsupportedFeatureException` for a PNG that would need its pixels decoded: one with an
+  alpha channel (gray or RGB with alpha), an interlaced one, or a palette PNG with partially transparent entries (or
+  transparent entries that are not one range). The message says so; decode such a PNG with an imaging library and use
+  `FromPixels` instead.
 - `PdfImage.FromPixels` takes a raw buffer in `PdfPixelFormat.Gray8`, `Rgb24`, or `Rgba32`: 8 bits per component,
   rows top to bottom without padding, and straight (not premultiplied) alpha, which becomes a soft mask. The buffer
-  length must be the width times the height times the bytes per pixel.
+  length must be the width times the height times the bytes per pixel. A second overload takes a `Gray8` or `Rgb24`
+  buffer with a separate alpha buffer of one byte per pixel, for imaging libraries that keep alpha apart. PdfKit only
+  arranges and compresses the bytes.
 
 `FromJpeg` and `FromPng` take a `byte[]`, a `ReadOnlySpan<byte>`, or a `Stream` (read from its current position to its
-end and left open). An alpha channel in which every pixel is opaque never produces a soft mask.
+end and left open). Alpha in which every pixel is opaque never produces a soft mask.
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -822,7 +834,7 @@ using var document = PdfDocument.Create();
 var page = document.AddPage(PdfPageSize.Letter);
 
 var photo = PdfImage.FromJpeg(File.ReadAllBytes("photo.jpg"));
-var logo = PdfImage.FromPng(File.ReadAllBytes("logo.png"));
+var diagram = PdfImage.FromPng(File.ReadAllBytes("diagram.png")); // an RGB PNG without alpha
 
 // A 64 x 64 RGBA gradient that fades from opaque to transparent
 var pixels = new byte[64 * 64 * 4];
@@ -844,7 +856,7 @@ var gradient = PdfImage.FromPixels(pixels, 64, 64, PdfPixelFormat.Rgba32);
 var height = 300.0 * photo.Height / photo.Width;
 page.BeginContent()
     .DrawImage(photo, 72, 400, 300, height)
-    .DrawImage(logo, 400, 700, 120, 40)
+    .DrawImage(diagram, 400, 700, 120, 40)
     .DrawImage(gradient, 400, 400, 128, 128)
     .DrawImage(gradient, 400, 200, 64, 64)    // drawn twice, stored once
     .Finish();
@@ -852,23 +864,45 @@ page.BeginContent()
 document.Save("images.pdf");
 ```
 
+A PNG logo with an alpha channel is decoded first, for example with CanvasNet, and its pixels passed with the alpha.
+`DecodeWithYourImagingLibrary` stands for that library's call, returning the width, the height, the RGB bytes, and one
+alpha byte per pixel:
+
+```csharp
+byte[] png = File.ReadAllBytes("logo.png");
+PdfImage logo;
+try
+{
+    logo = PdfImage.FromPng(png);
+}
+catch (PdfUnsupportedFeatureException)
+{
+    // An alpha channel, interlacing, or palette alpha: decode the pixels and pass them with their alpha
+    var (width, height, rgb, alpha) = DecodeWithYourImagingLibrary(png);
+    logo = PdfImage.FromPixels(rgb, width, height, PdfPixelFormat.Rgb24, alpha);
+}
+```
+
 `DrawImage(image, x, y, width, height)` stretches the image to the rectangle; a negative width or height mirrors it.
 `DrawImage(image)` draws it into the unit square of the current coordinate system, so `Translate`, `Scale`, and
 `Rotate` place it. `Width`, `Height`, `BitsPerComponent`, `ColorSpace`, `HasAlpha`, and `HasColorKeyMask` describe the
-image.
+image; only pixel images have alpha (a soft mask), and only PNG images have a color key mask.
 
 Malformed image data throws `PdfFormatException`, whose `Offset` is the position in the image data; a lossless,
-hierarchical, arithmetic-coded, or 12-bit JPEG, or a PNG with an unknown critical chunk, throws
-`PdfUnsupportedFeatureException`. Decoded PNG data is limited to 512 MiB per image.
+hierarchical, arithmetic-coded, or 12-bit JPEG, a PNG that would need its pixels decoded, or a PNG with an unknown
+critical chunk throws `PdfUnsupportedFeatureException`. A PNG whose header implies more than 512 MiB of image data is
+rejected as malformed. PdfKit checks the PNG chunks and the zlib header of the image data but does not inflate it, so
+damage inside the compressed data is not detected when the image is created; readers show such an image damaged.
 
-Soft masks need PDF 1.4 and 16-bit samples (from 16-bit PNG images) need PDF 1.5. The document version is not raised
-automatically: a created document is version 1.7, which covers both, but for an opened older document, raise the
-version yourself:
+`FlateDecode` with predictors (every PNG and pixel image) needs PDF 1.2, color key masks PDF 1.3, soft masks PDF 1.4,
+and 16-bit samples (from 16-bit PNG images) PDF 1.5. The document version is not raised automatically: a created
+document is version 1.7, which covers all of them, but for an opened older document, raise the version yourself:
 
 ```csharp
-var needed = logo.BitsPerComponent == 16 ? new Version(1, 5)
-    : logo.HasAlpha ? new Version(1, 4)
-    : new Version(1, 0);
+var needed = diagram.BitsPerComponent == 16 ? new Version(1, 5)
+    : diagram.HasAlpha ? new Version(1, 4)
+    : diagram.HasColorKeyMask ? new Version(1, 3)
+    : new Version(1, 2);
 if (document.Version < needed)
 {
     document.Version = needed;
@@ -1471,12 +1505,16 @@ from a `string` or a `double`; `bool IsText`, `string? Text`, and `double Adjust
 
 - `static PdfImage FromJpeg(byte[] data)`, `FromJpeg(ReadOnlySpan<byte> data)`, and `FromJpeg(Stream stream)`: a JPEG,
   embedded unchanged.
-- `static PdfImage FromPng(byte[] data)`, `FromPng(ReadOnlySpan<byte> data)`, and `FromPng(Stream stream)`: a decoded
-  PNG.
+- `static PdfImage FromPng(byte[] data)`, `FromPng(ReadOnlySpan<byte> data)`, and `FromPng(Stream stream)`: a gray,
+  RGB, or palette PNG that is not interlaced, its image data embedded without decoding; a PNG that would need its pixels
+  decoded throws `PdfUnsupportedFeatureException`.
 - `static PdfImage FromPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format)`: a raw
   buffer in `PdfPixelFormat.Gray8`, `Rgb24`, or `Rgba32`.
+- `static PdfImage FromPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format,
+  ReadOnlySpan<byte> alpha)`: a raw `Gray8` or `Rgb24` buffer with a separate buffer of one alpha byte per pixel.
 - `int Width`, `int Height`, `int BitsPerComponent` (1, 2, 4, 8, or 16), `PdfImageColorSpace ColorSpace`
-  (`DeviceGray`, `DeviceRgb`, `DeviceCmyk`, or `Indexed`), `bool HasAlpha` (a soft mask), and `bool HasColorKeyMask`.
+  (`DeviceGray`, `DeviceRgb`, `DeviceCmyk`, or `Indexed`), `bool HasAlpha` (a soft mask, pixel images only), and
+  `bool HasColorKeyMask` (PNG images only).
 
 ### PdfFormXObject, PdfExtGState, and PdfTransparencyGroup
 

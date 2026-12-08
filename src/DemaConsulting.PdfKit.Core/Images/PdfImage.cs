@@ -9,10 +9,16 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
+///         PdfKit embeds images; it does not decode pixels. Compressed image files are embedded in a form PDF readers
+///         decode themselves, and pictures that need their pixels decoded are decoded by the caller with an imaging
+///         library such as CanvasNet and passed as raw pixels to
+///         <see cref="FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat)"/>.
+///     </para>
+///     <para>
 ///         An image is created once and can be drawn any number of times, on any page of any document: each document
-///         stores it as one image XObject (ISO 32000-2 §8.9.5), however often it is drawn. All decoding and checking
-///         happens in the factory methods, so malformed or unsupported data is reported when the image is created,
-///         never later when a document is saved. The instance then holds the final, encoded sample data.
+///         stores it as one image XObject (ISO 32000-2 §8.9.5), however often it is drawn. All checking happens in the
+///         factory methods, so malformed or unsupported data is reported when the image is created, never later when a
+///         document is saved. The instance then holds the final, encoded sample data.
 ///     </para>
 ///     <para>
 ///         <see cref="FromJpeg(ReadOnlySpan{byte})"/> embeds JPEG data unchanged with the <c>DCTDecode</c> filter, so
@@ -21,24 +27,33 @@ namespace DemaConsulting.PdfKit;
 ///         <c>/Decode</c> array that inverts them back. EXIF orientation is not applied.
 ///     </para>
 ///     <para>
-///         <see cref="FromPng(ReadOnlySpan{byte})"/> decodes every PNG color type, bit depth, and interlace method
-///         and re-compresses the samples with <c>FlateDecode</c> at their own bit depth. Palette images stay indexed;
-///         an alpha channel becomes a soft mask (<c>/SMask</c>), the palette transparency of a palette image becomes
-///         an 8-bit soft mask, and the transparent key color of a gray or RGB image becomes a color key mask
-///         (<c>/Mask</c>). Gamma, color profiles, and other ancillary chunks are not applied.
+///         <see cref="FromPng(ReadOnlySpan{byte})"/> embeds the compressed image data of a gray, RGB, or palette PNG
+///         that is not interlaced unchanged, with the <c>FlateDecode</c> filter and the PNG predictor parameters
+///         (<c>/DecodeParms</c>), so readers decode it themselves. Palette images stay indexed; a transparent key color
+///         and a consecutive range of fully transparent palette entries become a color key mask (<c>/Mask</c>). PNGs
+///         that would need their pixels decoded (an alpha channel, Adam7 interlacing, or partially transparent palette
+///         entries) are rejected with <see cref="PdfUnsupportedFeatureException"/>. Gamma, color profiles, and other
+///         ancillary chunks are not applied.
 ///     </para>
 ///     <para>
-///         <see cref="FromPixels"/> compresses a raw gray, RGB, or RGBA buffer; the alpha of an RGBA buffer becomes a
-///         soft mask. An alpha channel in which every pixel is fully opaque never produces a soft mask.
+///         <see cref="FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat)"/> compresses a raw gray, RGB, or RGBA
+///         buffer, and the alpha of an RGBA buffer, or a separate alpha buffer passed to
+///         <see cref="FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat, ReadOnlySpan{byte})"/>, becomes a soft
+///         mask (<c>/SMask</c>). Alpha in which every pixel is fully opaque never produces a soft mask.
 ///     </para>
 ///     <para>
-///         Soft masks need PDF 1.4 and 16-bit samples need PDF 1.5. The document version is not raised
-///         automatically: the caller chooses a version that covers the features used. Instances are immutable and
-///         thread-safe.
+///         <c>FlateDecode</c> with predictors needs PDF 1.2, color key masks PDF 1.3, soft masks PDF 1.4, and 16-bit
+///         samples PDF 1.5. The document version is not raised automatically: the caller chooses a version that covers
+///         the features used. Instances are immutable and thread-safe.
 ///     </para>
 /// </remarks>
 public sealed class PdfImage
 {
+    /// <summary>
+    ///     The predictor value that announces PNG row filters, chosen per row (ISO 32000-2 §7.4.4.4).
+    /// </summary>
+    private const int PngPredictor = 15;
+
     /// <summary>
     ///     The name <c>XObject</c>, the type of an image dictionary.
     /// </summary>
@@ -83,6 +98,21 @@ public sealed class PdfImage
     ///     The name <c>SMask</c>, the key of a soft mask.
     /// </summary>
     private static readonly PdfName SoftMaskKey = new("SMask");
+
+    /// <summary>
+    ///     The name <c>Predictor</c>, the key of the predictor in the decode parameters.
+    /// </summary>
+    private static readonly PdfName PredictorKey = new("Predictor");
+
+    /// <summary>
+    ///     The name <c>Colors</c>, the key of the number of samples per pixel in the decode parameters.
+    /// </summary>
+    private static readonly PdfName ColorsKey = new("Colors");
+
+    /// <summary>
+    ///     The name <c>Columns</c>, the key of the number of pixels per row in the decode parameters.
+    /// </summary>
+    private static readonly PdfName ColumnsKey = new("Columns");
 
     /// <summary>
     ///     The name <c>DCTDecode</c>, the filter of JPEG data.
@@ -164,12 +194,20 @@ public sealed class PdfImage
     ///     Gets a value indicating whether the image has varying transparency, written as a soft mask
     ///     (<c>/SMask</c>).
     /// </summary>
+    /// <remarks>
+    ///     Only images created from pixel buffers can have a soft mask: the alpha of an RGBA buffer or a separate alpha
+    ///     buffer, when some pixel is not fully opaque. JPEG and PNG images never have one.
+    /// </remarks>
     public bool HasAlpha => SoftMask is not null;
 
     /// <summary>
-    ///     Gets a value indicating whether the image has a transparent key color, written as a color key mask
+    ///     Gets a value indicating whether the image has fully transparent samples, written as a color key mask
     ///     (<c>/Mask</c>).
     /// </summary>
+    /// <remarks>
+    ///     Only PNG images can have a color key mask: the transparent key color of a gray or RGB PNG, or the range of
+    ///     fully transparent palette entries of a palette PNG.
+    /// </remarks>
     public bool HasColorKeyMask => ColorKeyMask is not null;
 
     /// <summary>
@@ -193,19 +231,21 @@ public sealed class PdfImage
     private int[]? DecodeValues { get; init; }
 
     /// <summary>
-    ///     Gets the color key mask as minimum and maximum pairs per component, or <see langword="null"/>.
+    ///     Gets the color key mask as minimum and maximum pairs per component (palette indices for an indexed image),
+    ///     or <see langword="null"/>.
     /// </summary>
     private int[]? ColorKeyMask { get; init; }
 
     /// <summary>
-    ///     Gets the Flate-encoded alpha samples of the soft mask, or <see langword="null"/>.
+    ///     Gets the Flate-encoded 8-bit alpha samples of the soft mask, or <see langword="null"/>.
     /// </summary>
     private byte[]? SoftMask { get; init; }
 
     /// <summary>
-    ///     Gets the component size of the soft mask in bits: 8 or 16.
+    ///     Gets the number of samples per pixel of PNG-predicted data (the <c>/Colors</c> decode parameter), or 0 when
+    ///     the data is not predicted and needs no decode parameters.
     /// </summary>
-    private int SoftMaskBits { get; init; }
+    private int PredictorColors { get; init; }
 
     /// <summary>
     ///     Creates an image from JPEG data held in an array.
@@ -282,13 +322,14 @@ public sealed class PdfImage
     ///     Creates an image from PNG data held in an array.
     /// </summary>
     /// <param name="data">The complete PNG data; only read.</param>
-    /// <returns>The decoded image.</returns>
+    /// <returns>The image, embedding the compressed PNG image data unchanged.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="data"/> is null.</exception>
     /// <exception cref="PdfFormatException">
     ///     Thrown when the PNG data is malformed (see <see cref="FromPng(ReadOnlySpan{byte})"/>).
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">
-    ///     Thrown when the PNG has an unknown critical chunk.
+    ///     Thrown when the PNG would need its pixels decoded or has an unknown critical chunk (see
+    ///     <see cref="FromPng(ReadOnlySpan{byte})"/>).
     /// </exception>
     public static PdfImage FromPng(byte[] data)
     {
@@ -297,36 +338,68 @@ public sealed class PdfImage
     }
 
     /// <summary>
-    ///     Creates an image from PNG data.
+    ///     Creates an image from PNG data, embedding its compressed image data without decoding any pixel.
     /// </summary>
     /// <remarks>
-    ///     Every color type (gray, RGB, palette, gray with alpha, RGB with alpha), every bit depth it allows (1, 2, 4,
-    ///     8, 16), and both interlace methods are decoded. Gray and RGB images keep their bit depth, with a
-    ///     transparent key color (<c>tRNS</c>) as a color key mask; palette images become indexed images, with their
-    ///     palette transparency as an 8-bit soft mask; images with an alpha channel become gray or RGB images with
-    ///     the alpha as a soft mask of the same bit depth, unless every pixel is fully opaque.
+    ///     <para>
+    ///         PdfKit embeds images; it does not decode pixels. The image data of the PNG (its <c>IDAT</c> chunks
+    ///         joined) is embedded unchanged with the <c>FlateDecode</c> filter and the decode parameters
+    ///         <c>&lt;&lt;/Predictor 15 /Colors c /BitsPerComponent d /Columns w&gt;&gt;</c>, with which PDF readers
+    ///         reverse the PNG row filters themselves. This works for gray PNGs at 1, 2, 4, 8, or 16 bits, RGB PNGs at
+    ///         8 or 16 bits, and palette PNGs at 1, 2, 4, or 8 bits, when they are not interlaced. Gray and RGB images
+    ///         use DeviceGray or DeviceRGB at the PNG bit depth; palette images become
+    ///         <c>[/Indexed /DeviceRGB n &lt;palette&gt;]</c> with the palette extended with black entries to
+    ///         2^depth entries (n = 2^depth − 1), so that any index a pixel can hold has a defined color.
+    ///     </para>
+    ///     <para>
+    ///         The transparent key color (<c>tRNS</c>) of a gray or RGB PNG becomes a color key mask
+    ///         <c>/Mask [v v]</c> or <c>[r r g g b b]</c>, unless it lies beyond the bit depth and so matches no
+    ///         pixel. Fully transparent palette entries that form one range of indices become <c>/Mask [a b]</c>;
+    ///         palette transparency in which every entry is fully opaque adds no mask.
+    ///     </para>
+    ///     <para>
+    ///         PNGs that would need their pixels decoded are rejected with
+    ///         <see cref="PdfUnsupportedFeatureException"/>: an alpha channel (color types 4 and 6), Adam7 interlacing,
+    ///         partially transparent palette entries, and fully transparent palette entries that are not one range of
+    ///         indices. Decode such a PNG with an imaging library such as CanvasNet and create the image with
+    ///         <see cref="FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat)"/> or
+    ///         <see cref="FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat, ReadOnlySpan{byte})"/>.
+    ///     </para>
+    ///     <para>
+    ///         Only the chunk structure and the two-byte zlib header of the image data are checked; the compressed
+    ///         data is not inflated, so damage inside it is not detected here, and readers show such an image damaged.
+    ///         Gamma, color profiles, and other ancillary chunks are not applied.
+    ///     </para>
     /// </remarks>
     /// <param name="data">The complete PNG data; only read.</param>
-    /// <returns>The decoded image.</returns>
+    /// <returns>The image, embedding the compressed PNG image data unchanged.</returns>
     /// <exception cref="PdfFormatException">
     ///     Thrown when the PNG data is malformed: wrong signature, a truncated chunk, a CRC mismatch, a missing,
     ///     invalid, or misplaced required chunk, an invalid palette or transparency chunk, image data that does not
-    ///     inflate to the size the header implies or has an unknown row filter, a palette index beyond the palette,
-    ///     or image data over 512 MiB. <see cref="PdfFormatException.Offset"/> is the position in the PNG data.
+    ///     start with a valid zlib header, or a header that implies more than 512 MiB of image data.
+    ///     <see cref="PdfFormatException.Offset"/> is the position in the PNG data.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">
-    ///     Thrown when the PNG has an unknown critical chunk.
+    ///     Thrown when the PNG has an alpha channel, is interlaced, has partially transparent palette entries or fully
+    ///     transparent palette entries that are not one range of indices, or has an unknown critical chunk. The
+    ///     message tells the caller to decode the image and pass its pixels instead.
     /// </exception>
     public static PdfImage FromPng(ReadOnlySpan<byte> data)
     {
-        // Decode the samples, then map the PNG color type to a PDF color space and masks
-        var png = PngDecoder.Decode(data);
-        return png.ColorType switch
+        // Read the container only; the compressed image data is embedded as it is
+        var png = PngReader.Read(data);
+        var colorSpace = png.ColorType switch
         {
-            PngDecoder.Gray => FromPngColor(png, PdfImageColorSpace.DeviceGray),
-            PngDecoder.Rgb => FromPngColor(png, PdfImageColorSpace.DeviceRgb),
-            PngDecoder.Palette => FromPngPalette(png),
-            _ => FromPngAlpha(png),
+            PngReader.Gray => PdfImageColorSpace.DeviceGray,
+            PngReader.Rgb => PdfImageColorSpace.DeviceRgb,
+            _ => PdfImageColorSpace.Indexed,
+        };
+
+        return new PdfImage(png.Width, png.Height, png.BitDepth, colorSpace, PdfName.FlateDecode, png.ImageData)
+        {
+            Palette = png.Palette,
+            ColorKeyMask = png.TransparentRanges,
+            PredictorColors = png.Colors,
         };
     }
 
@@ -334,7 +407,7 @@ public sealed class PdfImage
     ///     Creates an image from PNG data read from a stream.
     /// </summary>
     /// <param name="stream">The stream, read from its current position to its end and left open.</param>
-    /// <returns>The decoded image.</returns>
+    /// <returns>The image, embedding the compressed PNG image data unchanged.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="stream"/> is not readable.</exception>
     /// <exception cref="IOException">Thrown when reading the stream fails.</exception>
@@ -342,7 +415,8 @@ public sealed class PdfImage
     ///     Thrown when the PNG data is malformed (see <see cref="FromPng(ReadOnlySpan{byte})"/>).
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">
-    ///     Thrown when the PNG has an unknown critical chunk.
+    ///     Thrown when the PNG would need its pixels decoded or has an unknown critical chunk (see
+    ///     <see cref="FromPng(ReadOnlySpan{byte})"/>).
     /// </exception>
     public static PdfImage FromPng(Stream stream) => FromPng(ReadAll(stream));
 
@@ -350,9 +424,10 @@ public sealed class PdfImage
     ///     Creates an image from a raw pixel buffer.
     /// </summary>
     /// <remarks>
-    ///     The pixels are compressed with <c>FlateDecode</c> as an 8-bit gray or RGB image. The alpha of
-    ///     <see cref="PdfPixelFormat.Rgba32"/> (straight, not premultiplied) becomes an 8-bit soft mask, unless every
-    ///     pixel is fully opaque.
+    ///     This is the way to place pictures whose pixels were decoded or rendered by the caller, for example with an
+    ///     imaging library such as CanvasNet: PdfKit only arranges and compresses the bytes. The pixels are compressed
+    ///     with <c>FlateDecode</c> as an 8-bit gray or RGB image. The alpha of <see cref="PdfPixelFormat.Rgba32"/>
+    ///     (straight, not premultiplied) becomes an 8-bit soft mask, unless every pixel is fully opaque.
     /// </remarks>
     /// <param name="pixels">
     ///     The pixels in <paramref name="format"/>, rows top to bottom, left to right, without row padding; copied.
@@ -369,17 +444,44 @@ public sealed class PdfImage
     ///     Thrown when the length of <paramref name="pixels"/> is not width × height × the bytes per pixel of
     ///     <paramref name="format"/>.
     /// </exception>
-    public static PdfImage FromPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format)
-    {
-        var samples = RawImageEncoder.SplitPixels(pixels, width, height, format);
-        var colorSpace = format == PdfPixelFormat.Gray8 ? PdfImageColorSpace.DeviceGray : PdfImageColorSpace.DeviceRgb;
-        return new PdfImage(
-            width, height, 8, colorSpace, PdfName.FlateDecode, RawImageEncoder.Compress(samples.Color))
-        {
-            SoftMask = CompressOptional(samples.Alpha),
-            SoftMaskBits = 8,
-        };
-    }
+    public static PdfImage FromPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format) =>
+        FromSamples(RawImageEncoder.SplitPixels(pixels, width, height, format), width, height, format);
+
+    /// <summary>
+    ///     Creates an image from a raw gray or RGB pixel buffer and a separate alpha buffer.
+    /// </summary>
+    /// <remarks>
+    ///     Imaging libraries often hold the alpha of a picture apart from its colors; this overload takes both without
+    ///     interleaving them first. The pixels are compressed with <c>FlateDecode</c> as an 8-bit gray or RGB image,
+    ///     and the alpha (straight, not premultiplied; 0 fully transparent, 255 fully opaque) becomes an 8-bit soft
+    ///     mask, unless every pixel is fully opaque. PdfKit only arranges and compresses the bytes.
+    /// </remarks>
+    /// <param name="pixels">
+    ///     The pixels in <paramref name="format"/>, rows top to bottom, left to right, without row padding; copied.
+    /// </param>
+    /// <param name="width">The number of pixels per row; must be positive.</param>
+    /// <param name="height">The number of rows; must be positive.</param>
+    /// <param name="format">
+    ///     The layout of each pixel: <see cref="PdfPixelFormat.Gray8"/> or <see cref="PdfPixelFormat.Rgb24"/>.
+    /// </param>
+    /// <param name="alpha">One alpha byte per pixel, in the same order as <paramref name="pixels"/>; copied.</param>
+    /// <returns>The image.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when <paramref name="width"/> or <paramref name="height"/> is not positive or
+    ///     <paramref name="format"/> is not defined.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the length of <paramref name="pixels"/> is not width × height × the bytes per pixel of
+    ///     <paramref name="format"/>, when <paramref name="format"/> is <see cref="PdfPixelFormat.Rgba32"/>, which
+    ///     already carries alpha, or when the length of <paramref name="alpha"/> is not width × height.
+    /// </exception>
+    public static PdfImage FromPixels(
+        ReadOnlySpan<byte> pixels,
+        int width,
+        int height,
+        PdfPixelFormat format,
+        ReadOnlySpan<byte> alpha) =>
+        FromSamples(RawImageEncoder.SplitPixels(pixels, width, height, format, alpha), width, height, format);
 
     /// <summary>
     ///     Adds the image XObject of this image, and its soft mask if it has one, to a document.
@@ -388,8 +490,8 @@ public sealed class PdfImage
     ///     The content building code calls this once per document and image, and refers to the returned reference
     ///     from page and form resources. Each call creates new stream objects (sharing the immutable encoded data),
     ///     so the image can be added to any number of documents. The soft mask, when present, is added first and
-    ///     referenced from the image's <c>/SMask</c> entry. The streams carry their <c>/Filter</c>, so a save
-    ///     writes them as they are.
+    ///     referenced from the image's <c>/SMask</c> entry. The streams carry their <c>/Filter</c> (and, for PNG data,
+    ///     their <c>/DecodeParms</c>), so a save writes them as they are.
     /// </remarks>
     /// <param name="addObject">
     ///     Adds an object to the document as a new indirect object and returns its reference, for example
@@ -413,10 +515,22 @@ public sealed class PdfImage
             dictionary[MaskKey] = CreateIntegerArray(ColorKeyMask);
         }
 
-        // The soft mask is a gray image of the same size whose samples are the alpha values
+        // PNG image data is still PNG-filtered; the decode parameters let readers reverse the row filters
+        if (PredictorColors > 0)
+        {
+            dictionary[PdfName.DecodeParms] = new PdfDictionary
+            {
+                [PredictorKey] = new PdfInteger(PngPredictor),
+                [ColorsKey] = new PdfInteger(PredictorColors),
+                [BitsPerComponentKey] = new PdfInteger(BitsPerComponent),
+                [ColumnsKey] = new PdfInteger(Width),
+            };
+        }
+
+        // The soft mask is an 8-bit gray image of the same size whose samples are the alpha values
         if (SoftMask is not null)
         {
-            var maskDictionary = CreateImageDictionary(DeviceGrayName, SoftMaskBits, PdfName.FlateDecode);
+            var maskDictionary = CreateImageDictionary(DeviceGrayName, 8, PdfName.FlateDecode);
             dictionary[SoftMaskKey] = addObject(new PdfStream(maskDictionary, SoftMask));
         }
 
@@ -424,113 +538,21 @@ public sealed class PdfImage
     }
 
     /// <summary>
-    ///     Maps a decoded gray or RGB PNG, with its transparent key color if any.
+    ///     Creates an 8-bit image from checked and separated pixel samples.
     /// </summary>
-    /// <param name="png">The decoded PNG.</param>
-    /// <param name="colorSpace">The color space of its samples.</param>
-    /// <returns>The image.</returns>
-    private static PdfImage FromPngColor(PngImage png, PdfImageColorSpace colorSpace) =>
-        new(png.Width, png.Height, png.BitDepth, colorSpace, PdfName.FlateDecode, RawImageEncoder.Compress(png.Samples))
-        {
-            ColorKeyMask = GetColorKeyMask(png),
-        };
-
-    /// <summary>
-    ///     Maps a decoded palette PNG to an indexed image, with its palette transparency as a soft mask if any.
-    /// </summary>
-    /// <param name="png">The decoded PNG.</param>
-    /// <returns>The image.</returns>
-    private static PdfImage FromPngPalette(PngImage png) =>
-        new(png.Width, png.Height, png.BitDepth, PdfImageColorSpace.Indexed, PdfName.FlateDecode,
-            RawImageEncoder.Compress(png.Samples))
-        {
-            Palette = png.Palette,
-            SoftMask = CompressOptional(GetPaletteAlpha(png)),
-            SoftMaskBits = 8,
-        };
-
-    /// <summary>
-    ///     Maps a decoded PNG with an alpha channel to a gray or RGB image with a soft mask of the same bit depth.
-    /// </summary>
-    /// <param name="png">The decoded PNG of color type 4 or 6.</param>
-    /// <returns>The image.</returns>
-    private static PdfImage FromPngAlpha(PngImage png)
+    /// <param name="samples">The color samples and the optional alpha from <see cref="RawImageEncoder"/>.</param>
+    /// <param name="width">The number of pixels per row.</param>
+    /// <param name="height">The number of rows.</param>
+    /// <param name="format">The pixel format the samples came from; gray stays gray, the others are RGB.</param>
+    /// <returns>The image, with a soft mask when there is alpha.</returns>
+    private static PdfImage FromSamples(SeparatedSamples samples, int width, int height, PdfPixelFormat format)
     {
-        var samples = RawImageEncoder.SplitAlpha(
-            png.Samples, (long)png.Width * png.Height, png.Channels - 1, png.BitDepth / 8);
-        var colorSpace = png.ColorType == PngDecoder.GrayAlpha
-            ? PdfImageColorSpace.DeviceGray
-            : PdfImageColorSpace.DeviceRgb;
+        var colorSpace = format == PdfPixelFormat.Gray8 ? PdfImageColorSpace.DeviceGray : PdfImageColorSpace.DeviceRgb;
         return new PdfImage(
-            png.Width, png.Height, png.BitDepth, colorSpace, PdfName.FlateDecode, RawImageEncoder.Compress(samples.Color))
+            width, height, 8, colorSpace, PdfName.FlateDecode, RawImageEncoder.Compress(samples.Color))
         {
             SoftMask = CompressOptional(samples.Alpha),
-            SoftMaskBits = png.BitDepth,
         };
-    }
-
-    /// <summary>
-    ///     Converts the transparent key color of a gray or RGB PNG into a color key mask.
-    /// </summary>
-    /// <param name="png">The decoded PNG.</param>
-    /// <returns>
-    ///     A minimum and maximum (both the key) per component, or <see langword="null"/> when the PNG has no key, or
-    ///     its key lies beyond the bit depth and so matches no pixel.
-    /// </returns>
-    private static int[]? GetColorKeyMask(PngImage png)
-    {
-        if (png.Transparency is not { } key)
-        {
-            return null;
-        }
-
-        // Each key component is a 16-bit value; one beyond the bit depth can match no sample
-        var maximum = (1 << png.BitDepth) - 1;
-        var mask = new int[png.Channels * 2];
-        for (var i = 0; i < png.Channels; i++)
-        {
-            var value = (key[i * 2] << 8) | key[(i * 2) + 1];
-            if (value > maximum)
-            {
-                return null;
-            }
-
-            mask[i * 2] = value;
-            mask[(i * 2) + 1] = value;
-        }
-
-        return mask;
-    }
-
-    /// <summary>
-    ///     Builds the per-pixel alpha of a palette PNG from its palette transparency.
-    /// </summary>
-    /// <param name="png">The decoded palette PNG.</param>
-    /// <returns>
-    ///     One alpha byte per pixel (255 for entries beyond the transparency chunk), or <see langword="null"/> when
-    ///     the PNG has no transparency or every pixel is fully opaque.
-    /// </returns>
-    private static byte[]? GetPaletteAlpha(PngImage png)
-    {
-        if (png.Transparency is not { } entryAlpha || RawImageEncoder.IsOpaque(entryAlpha))
-        {
-            return null;
-        }
-
-        // Look up the alpha of each pixel's palette entry
-        var alpha = new byte[(long)png.Width * png.Height];
-        var rowBytes = (int)PngDecoder.GetRowBytes(png.Width, 1, png.BitDepth);
-        for (var y = 0; y < png.Height; y++)
-        {
-            var row = png.Samples.AsSpan(y * rowBytes, rowBytes);
-            for (var x = 0; x < png.Width; x++)
-            {
-                var index = PngDecoder.ReadSample(row, x, png.BitDepth);
-                alpha[((long)y * png.Width) + x] = index < entryAlpha.Length ? entryAlpha[index] : byte.MaxValue;
-            }
-        }
-
-        return RawImageEncoder.IsOpaque(alpha) ? null : alpha;
     }
 
     /// <summary>

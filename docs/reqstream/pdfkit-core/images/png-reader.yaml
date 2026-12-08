@@ -1,0 +1,120 @@
+---
+# PngReader Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PngReader unit of the Images subsystem: reading the chunk structure of PNG files so
+#   that their compressed image data can be embedded unchanged, and rejecting PNG data that is malformed, oversized,
+#   or would need its pixels decoded
+# - PdfKit embeds images; it does not decode pixels, so the unit never inflates image data or reverses its row filters
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Images Subsystem Requirements
+        sections:
+          - title: PngReader Unit Requirements
+            requirements:
+              - id: PdfKitCore-PngReader-ColorTypes
+                title: >-
+                  The PngReader unit shall return the width, height, color type, bit depth, and samples per pixel of
+                  gray PNGs at 1, 2, 4, 8, and 16 bits, RGB PNGs at 8 and 16 bits, and palette PNGs at 1, 2, 4, and 8
+                  bits that are not interlaced.
+                justification: |
+                  These are the PNGs whose image data PDF readers decode directly with FlateDecode and the PNG
+                  predictors; the image dictionary and its decode parameters need these values.
+                tests:
+                  - PngReader_Read_EmbeddableColorTypeAndDepth_ReturnsHeaderAndImageData
+
+              - id: PdfKitCore-PngReader-ImageData
+                title: >-
+                  The PngReader unit shall return the data of all IDAT chunks joined in file order, unchanged, after
+                  checking that it starts with a zlib header with deflate compression, a window of at most 32 KiB, a
+                  correct check value, and no preset dictionary.
+                justification: |
+                  The joined IDAT data is the zlib stream a PDF reader decodes; image data may be split over many
+                  chunks. The header check catches data that is not a zlib stream without inflating anything.
+                tests:
+                  - PngReader_Read_EmbeddableColorTypeAndDepth_ReturnsHeaderAndImageData
+                  - PngReader_Read_SeveralImageDataChunks_JoinsThemUnchanged
+                  - PngReader_Read_InvalidZlibHeader_ThrowsPdfFormatException
+
+              - id: PdfKitCore-PngReader-Palette
+                title: >-
+                  The PngReader unit shall return the palette of a palette PNG extended with black entries to one entry
+                  per index value the bit depth can express.
+                justification: |
+                  An index beyond the palette can only be found by decoding the pixels; with an entry for every index,
+                  each pixel has a defined color without decoding.
+                tests:
+                  - PngReader_Read_EmbeddableColorTypeAndDepth_ReturnsHeaderAndImageData
+                  - PngReader_Read_ShortPalette_ExtendedWithBlack
+
+              - id: PdfKitCore-PngReader-Transparency
+                title: >-
+                  The PngReader unit shall return the transparent key color of a gray or RGB PNG as one range per
+                  component, unless a component lies beyond the bit depth, and the fully transparent entries of a
+                  palette PNG as one range of indices, with no range when every palette entry is fully opaque.
+                justification: |
+                  A color key mask expresses these transparencies by comparing samples or palette indices (ISO 32000-2
+                  §8.9.6.4); a key beyond the bit depth matches no pixel.
+                tests:
+                  - PngReader_Read_KeyColor_ReturnsKeyRanges
+                  - PngReader_Read_KeyBeyondBitDepth_ReturnsNoRanges
+                  - PngReader_Read_TransparentPaletteRange_ReturnsIndexRange
+                  - PngReader_Read_OpaquePaletteTransparency_ReturnsNoRanges
+
+              - id: PdfKitCore-PngReader-PixelDecodingRequired
+                title: >-
+                  The PngReader unit shall report a PNG with an alpha channel (color type 4 or 6), with Adam7
+                  interlacing, with a partially transparent palette entry, or with fully transparent palette entries
+                  that are not one range of indices with PdfUnsupportedFeatureException whose message advises decoding
+                  the image with an imaging library such as CanvasNet and creating it from the raw pixels.
+                justification: |
+                  These PNGs cannot be embedded without decoding their pixels, and the library contains no pixel
+                  codecs; the message gives the caller the remedy.
+                tests:
+                  - PngReader_Read_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException
+
+              - id: PdfKitCore-PngReader-Chunks
+                title: >-
+                  The PngReader unit shall check the CRC-32 of every chunk and skip ancillary chunks, the suggested
+                  palette of an RGB image, and data after IEND.
+                justification: |
+                  The CRC detects damaged files; ancillary chunks and a suggested palette do not affect the image data.
+                tests:
+                  - PngReader_Read_AncillaryChunksAndSuggestedPalette_Ignored
+                  - PngReader_Read_CorruptCrc_ThrowsPdfFormatExceptionAtChunk
+                  - PngReader_ComputeCrc_EndChunk_MatchesKnownValue
+
+              - id: PdfKitCore-PngReader-UnknownCriticalChunk
+                title: >-
+                  The PngReader unit shall report a critical chunk it does not know with
+                  PdfUnsupportedFeatureException naming the chunk.
+                justification: |
+                  A critical chunk is needed to show the image correctly (ISO/IEC 15948 §5.4), so it cannot be skipped.
+                tests:
+                  - PngReader_Read_UnknownCriticalChunk_ThrowsPdfUnsupportedFeatureException
+
+              - id: PdfKitCore-PngReader-Malformed
+                title: >-
+                  The PngReader unit shall report with PdfFormatException a wrong signature, a truncated chunk, a CRC
+                  mismatch, an invalid chunk type, a missing, misplaced, repeated, or invalid IHDR, PLTE, tRNS, IDAT,
+                  or IEND chunk, and image data without a valid zlib header, giving the position of the offending
+                  chunk.
+                justification: |
+                  Damaged or inconsistent PNG data cannot be shown correctly; it must be rejected rather than embedded,
+                  and the position helps find the damage.
+                tests:
+                  - PngReader_Read_MalformedData_ThrowsPdfFormatException
+                  - PngReader_Read_CorruptCrc_ThrowsPdfFormatExceptionAtChunk
+                  - PngReader_Read_InvalidZlibHeader_ThrowsPdfFormatException
+
+              - id: PdfKitCore-PngReader-SizeLimit
+                title: >-
+                  The PngReader unit shall report with PdfFormatException, before collecting any image data, a PNG
+                  whose header implies more than 512 MiB of filtered image data.
+                justification: |
+                  Every image the library writes must also be readable within the library's own decoding limit, and a
+                  small hostile file can declare an enormous image.
+                tests:
+                  - PngReader_Read_OversizedImage_ThrowsPdfFormatException

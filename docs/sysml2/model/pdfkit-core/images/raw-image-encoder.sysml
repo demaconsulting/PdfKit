@@ -3,7 +3,7 @@ package PdfKitCore_RawImageEncoder {
     private import PdfKitCore_FlateFilter::*;
 
     part def RawImageEncoder {
-        doc /* Checks raw pixel buffers, separates interleaved 8-bit or 16-bit alpha from color (dropping fully opaque alpha), and compresses samples for the FlateDecode filter. */
+        doc /* Checks raw 8-bit pixel buffers and separate alpha buffers, moves the alpha of RGBA buffers into its own array (dropping fully opaque alpha), and compresses samples for the FlateDecode filter; it only arranges bytes and decodes nothing. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Images/RawImageEncoder.cs");

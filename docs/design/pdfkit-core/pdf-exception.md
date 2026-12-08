@@ -78,8 +78,9 @@ N/A - the unit depends only on the .NET base class library (`System.Exception`, 
 
 - **Consumers** catch these types around calls into the library.
 - **PdfObject** (Objects subsystem) throws `PdfFormatException` when it detects a reference cycle.
-- **JpegReader** and **PngDecoder** (Images subsystem) throw `PdfFormatException` with the position in the image data
-  for malformed images, and `PdfUnsupportedFeatureException` for image variants the library does not support.
+- **JpegReader** and **PngReader** (Images subsystem) throw `PdfFormatException` with the position in the image data
+  for malformed images, and `PdfUnsupportedFeatureException` for image variants the library does not support,
+  including PNG images that would need their pixels decoded (an alpha channel, interlacing, or palette alpha).
 - **ObjectParser**, **ObjectStore**, **PageTree**, and **StandardSecurityHandler** call `EnsureSufficientStack` at
   each level of their recursive walks, and the ObjectStore creates and recognizes refusals.
 - Every other unit that detects a PDF-specific failure throws one of these types; PdfException is therefore a hub

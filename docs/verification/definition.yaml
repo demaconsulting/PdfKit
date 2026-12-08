@@ -59,7 +59,7 @@ input-files:
   - docs/verification/pdfkit-core/images.md
   - docs/verification/pdfkit-core/images/pdf-image.md
   - docs/verification/pdfkit-core/images/jpeg-reader.md
-  - docs/verification/pdfkit-core/images/png-decoder.md
+  - docs/verification/pdfkit-core/images/png-reader.md
   - docs/verification/pdfkit-core/images/raw-image-encoder.md
   - docs/verification/pdfkit-core/content.md
   - docs/verification/pdfkit-core/content/pdf-content-builder.md

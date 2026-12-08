@@ -8,10 +8,11 @@ namespace DemaConsulting.PdfKit.Core.Tests.Images;
 /// </summary>
 /// <remarks>
 ///     Each test drives the subsystem through its interface (the <see cref="PdfImage"/> factories and the image
-///     XObjects it adds to a document) with the real units: the JPEG reader, PNG decoder, and raw image encoder;
+///     XObjects it adds to a document) with the real units: the JPEG reader, PNG reader, and raw image encoder;
 ///     nothing is mocked. The inputs come from the independent <see cref="TestJpegBuilder"/> and
-///     <see cref="TestPngWriter"/>; <see cref="TestImageCollector"/> stands in for the document. The object model
-///     and the Flate code are documented dependencies.
+///     <see cref="TestPngWriter"/>, whose own chunk walk gives the PNG image data expected to be embedded;
+///     <see cref="TestImageCollector"/> stands in for the document. The object model and the Flate encoder are
+///     documented dependencies.
 /// </remarks>
 public class ImagesSubsystemTests
 {
@@ -40,8 +41,8 @@ public class ImagesSubsystemTests
     }
 
     /// <summary>
-    ///     Proves that PNGs of every color type, interlaced, decode to image XObjects whose samples equal the written
-    ///     samples at the PNG's bit depth.
+    ///     Proves that gray, RGB, and palette PNGs become image XObjects that hold the PNG image data unchanged, with
+    ///     the bit depth, color space, and PNG predictor parameters that let readers decode it.
     /// </summary>
     /// <param name="colorType">The PNG color type.</param>
     /// <param name="bitDepth">The PNG bit depth.</param>
@@ -50,51 +51,81 @@ public class ImagesSubsystemTests
     [InlineData(0, 4, PdfImageColorSpace.DeviceGray)]
     [InlineData(2, 16, PdfImageColorSpace.DeviceRgb)]
     [InlineData(3, 8, PdfImageColorSpace.Indexed)]
-    public void ImagesSubsystem_Png_InterlacedColorTypes_DecodeToMatchingSamples(
+    public void ImagesSubsystem_Png_ColorTypesAndDepths_EmbedImageDataWithPredictorParameters(
         int colorType,
         int bitDepth,
         PdfImageColorSpace colorSpace)
     {
-        // Arrange: an interlaced 11 × 9 PNG (a full palette for type 3)
-        var samples = TestPngWriter.CreatePattern(11, 9, TestPngWriter.GetChannels(colorType), bitDepth);
+        // Arrange: an 11 × 9 PNG with its data in two chunks (a full palette for type 3)
+        var colors = TestPngWriter.GetChannels(colorType);
+        var samples = TestPngWriter.CreatePattern(11, 9, colors, bitDepth);
         byte[]? palette = colorType == 3 ? [.. Enumerable.Range(0, 768).Select(i => (byte)i)] : null;
-        var data = TestPngWriter.Write(11, 9, colorType, bitDepth, samples, interlaced: true, palette: palette);
+        var data = TestPngWriter.Write(11, 9, colorType, bitDepth, samples, palette: palette, imageDataChunks: 2);
         var collector = new TestImageCollector();
 
         // Act: create the image and add it
         var image = PdfImage.FromPng(data);
         var stream = collector.GetStream(image.AddTo(collector.Add));
 
-        // Assert: the color space, the bit depth, and the de-interlaced samples
+        // Assert: the color space, the bit depth, the joined image data, and the decode parameters
         Assert.Equal(colorSpace, image.ColorSpace);
         Assert.Equal(bitDepth, TestImageCollector.GetInteger(stream.Dictionary, "BitsPerComponent"));
-        Assert.Equal(samples, TestImageCollector.Inflate(stream));
+        Assert.Equal(PdfName.FlateDecode, stream.Dictionary[PdfName.Filter]);
+        Assert.Equal(TestPngWriter.ReadImageData(data), stream.EncodedData.ToArray());
+        var parameters = Assert.IsType<PdfDictionary>(stream.Dictionary[PdfName.DecodeParms]);
+        Assert.Equal(15, TestImageCollector.GetInteger(parameters, "Predictor"));
+        Assert.Equal(colors, TestImageCollector.GetInteger(parameters, "Colors"));
+        Assert.Equal(bitDepth, TestImageCollector.GetInteger(parameters, "BitsPerComponent"));
+        Assert.Equal(11, TestImageCollector.GetInteger(parameters, "Columns"));
     }
 
     /// <summary>
-    ///     Proves that the three kinds of PNG transparency become the matching masks.
+    ///     Proves that PNGs whose pixels would have to be decoded are rejected as unsupported, with guidance to
+    ///     decode them and pass the pixels.
     /// </summary>
     [Fact]
-    public void ImagesSubsystem_Transparency_AlphaKeyAndPalette_BecomeMasks()
+    public void ImagesSubsystem_Png_PixelDecodingRequired_ThrowsUnsupportedWithGuidance()
     {
-        // Arrange: a gray-and-alpha PNG, an RGB PNG with a key color, and a palette PNG with palette alpha
-        var alphaPng = TestPngWriter.Write(2, 1, 4, 8, [10, 0, 20, 255]);
+        // Arrange: a gray-and-alpha PNG, an interlaced RGB PNG, and a palette PNG with a half-transparent entry
+        var alpha = TestPngWriter.Write(2, 1, 4, 8, [10, 0, 20, 255]);
+        var interlaced = TestPngWriter.Write(3, 3, 2, 8, TestPngWriter.CreatePattern(3, 3, 3, 8), interlaced: true);
+        var paletteAlpha = TestPngWriter.Write(2, 1, 3, 8, [0, 1], palette: [0, 0, 0, 9, 9, 9], transparency: [64]);
+
+        // Act / Assert: each is unsupported and names the remedy
+        foreach (var png in new[] { alpha, interlaced, paletteAlpha })
+        {
+            var exception = Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromPng(png));
+            Assert.Contains("CanvasNet", exception.Message, StringComparison.Ordinal);
+            Assert.Contains("FromPixels", exception.Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Proves that a PNG key color and a range of transparent palette entries become color key masks, and pixel
+    ///     alpha becomes a soft mask.
+    /// </summary>
+    [Fact]
+    public void ImagesSubsystem_Transparency_KeyPaletteAndAlpha_BecomeMasks()
+    {
+        // Arrange: an RGB PNG with a key color, a palette PNG with a transparent entry, and gray pixels with alpha
         var keyPng = TestPngWriter.Write(2, 1, 2, 8, [1, 2, 3, 4, 5, 6], transparency: [0, 1, 0, 2, 0, 3]);
-        var palettePng = TestPngWriter.Write(2, 1, 3, 8, [0, 1], palette: [0, 0, 0, 9, 9, 9], transparency: [64]);
+        var palettePng = TestPngWriter.Write(
+            2, 1, 3, 8, [0, 1], palette: [0, 0, 0, 9, 9, 9, 7, 7, 7], transparency: [255, 0]);
         var collector = new TestImageCollector();
 
         // Act: create the images and add them
-        var alpha = collector.GetStream(PdfImage.FromPng(alphaPng).AddTo(collector.Add));
         var key = collector.GetStream(PdfImage.FromPng(keyPng).AddTo(collector.Add));
         var palette = collector.GetStream(PdfImage.FromPng(palettePng).AddTo(collector.Add));
+        var alpha = collector.GetStream(
+            PdfImage.FromPixels([10, 20], 2, 1, PdfPixelFormat.Gray8, [0, 255]).AddTo(collector.Add));
 
-        // Assert: soft masks from the alpha channel and the palette alpha, and a color key mask from the key color
-        Assert.Equal([0, 255], TestImageCollector.Inflate(collector.GetStream(alpha.Dictionary["SMask"])));
+        // Assert: color key masks on the key and on the palette index, and a soft mask from the alpha
         Assert.Equal([1, 1, 2, 2, 3, 3], TestImageCollector.GetIntegers(key.Dictionary["Mask"]));
         Assert.False(key.Dictionary.ContainsKey("SMask"));
-        Assert.Equal([64, 255], TestImageCollector.Inflate(collector.GetStream(palette.Dictionary["SMask"])));
+        Assert.Equal([1, 1], TestImageCollector.GetIntegers(palette.Dictionary["Mask"]));
+        Assert.False(palette.Dictionary.ContainsKey("SMask"));
+        Assert.Equal([0, 255], TestImageCollector.Inflate(collector.GetStream(alpha.Dictionary["SMask"])));
     }
-
     /// <summary>
     ///     Proves that an RGBA pixel buffer becomes an RGB image with its alpha as a soft mask.
     /// </summary>
@@ -116,14 +147,34 @@ public class ImagesSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that an RGB pixel buffer with a separate alpha buffer becomes an RGB image with that alpha as a soft
+    ///     mask.
+    /// </summary>
+    [Fact]
+    public void ImagesSubsystem_Pixels_SeparateAlpha_BecomesSoftMask()
+    {
+        // Arrange: a 2 × 2 RGB buffer and its alphas
+        byte[] pixels = [255, 0, 0, 0, 255, 0, 0, 0, 255, 9, 9, 9];
+        var collector = new TestImageCollector();
+
+        // Act: create the image and add it
+        var image = PdfImage.FromPixels(pixels, 2, 2, PdfPixelFormat.Rgb24, [255, 128, 0, 255]);
+        var stream = collector.GetStream(image.AddTo(collector.Add));
+
+        // Assert: the RGB samples and the 8-bit alpha
+        Assert.True(image.HasAlpha);
+        Assert.Equal(pixels, TestImageCollector.Inflate(stream));
+        Assert.Equal([255, 128, 0, 255], TestImageCollector.Inflate(collector.GetStream(stream.Dictionary["SMask"])));
+    }
+    /// <summary>
     ///     Proves that adding an image creates its soft mask and image streams through the callback and returns the
     ///     reference to the image.
     /// </summary>
     [Fact]
     public void ImagesSubsystem_ImageXObject_WithSoftMask_AddsMaskThenImage()
     {
-        // Arrange: a gray-and-alpha PNG
-        var image = PdfImage.FromPng(TestPngWriter.Write(1, 1, 4, 8, [50, 100]));
+        // Arrange: a translucent RGBA pixel
+        var image = PdfImage.FromPixels([50, 60, 70, 100], 1, 1, PdfPixelFormat.Rgba32);
         var collector = new TestImageCollector();
 
         // Act: add the image
@@ -147,15 +198,21 @@ public class ImagesSubsystemTests
     [Fact]
     public void ImagesSubsystem_InvalidInput_CorruptAndUnsupported_Rejected()
     {
-        // Arrange: a PNG with a damaged CRC, a truncated PNG, an arithmetic-coded JPEG, and a 12-bit JPEG
+        // Arrange: a PNG with a damaged CRC, a truncated PNG, a PNG whose image data is not a zlib stream, an
+        // arithmetic-coded JPEG, and a 12-bit JPEG
         var png = TestPngWriter.Write(3, 3, 2, 8, TestPngWriter.CreatePattern(3, 3, 3, 8));
         var badCrc = png.ToArray();
         badCrc[20] ^= 0xFF;
         var truncated = png[..^15];
+        var notZlib = TestPngWriter.Assemble(
+            TestPngWriter.Chunk("IHDR", TestPngWriter.Header(3, 3, 2, 8)),
+            TestPngWriter.Chunk("IDAT", [1, 2, 3, 4]),
+            TestPngWriter.Chunk("IEND", []));
 
         // Act / Assert: each is rejected with the documented exception
         Assert.Throws<PdfFormatException>(() => PdfImage.FromPng(badCrc));
         Assert.Throws<PdfFormatException>(() => PdfImage.FromPng(truncated));
+        Assert.Throws<PdfFormatException>(() => PdfImage.FromPng(notZlib));
         Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromJpeg(TestJpegBuilder.Create(8, 8, 3, 0xC9)));
         Assert.Throws<PdfUnsupportedFeatureException>(
             () => PdfImage.FromJpeg(TestJpegBuilder.Create(8, 8, 3, 0xC1, 12)));

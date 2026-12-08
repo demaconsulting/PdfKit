@@ -69,8 +69,10 @@ Available today:
 - 🔤 **Standard Fonts and Text Measurement**: Show text in the 14 standard fonts (Helvetica, Times, Courier, Symbol,
   and ZapfDingbats), with WinAnsi encoding for the text fonts and optional kerning, and measure text widths and line
   heights with Adobe's font metrics so that your code can wrap and align text
-- 🖼️ **Images**: Draw JPEG images (embedded unchanged), PNG images of every color type, bit depth, and interlace
-  method, and raw gray, RGB, or RGBA pixel buffers; alpha channels become soft masks
+- 🖼️ **Images**: Draw JPEG images (embedded unchanged), gray, RGB, and palette PNG images (embedded without
+  decoding, with key-color transparency), and raw gray, RGB, or RGBA pixel buffers with optional separate alpha
+  (alpha becomes a soft mask). PdfKit embeds images; it does not decode pixels — decode with an imaging library such
+  as CanvasNet and pass raw pixels (for example, PNGs with an alpha channel or interlacing)
 - 🧩 **Form XObjects and Transparency**: Draw reusable content such as a logo or a stamp once and paint it on any
   page, with fill and stroke opacity, blend modes, and isolated or knockout transparency groups
 - 🔖 **Marked Content**: Mark content as artifacts or with marked-content identifiers for tagged PDF
@@ -147,7 +149,7 @@ using DemaConsulting.PdfKit;
 using var document = PdfDocument.Create();
 document.Info.Title = "Quarterly Report";
 
-// A cover page: a colored band, a centered heading in a standard font, and a logo
+// A cover page: a colored band, a centered heading in a standard font, and a photo
 var cover = document.AddPage(PdfPageSize.A4);
 var font = PdfStandardFont.HelveticaBold;
 var titleWidth = font.MeasureWidth("Quarterly Report", 28); // 222.488 points
@@ -160,7 +162,7 @@ cover.BeginContent()
     .MoveText((595.28 - titleWidth) / 2, 782)
     .ShowText("Quarterly Report")
     .EndText()
-    .DrawImage(PdfImage.FromPng(File.ReadAllBytes("logo.png")), 72, 72, 120, 40)
+    .DrawImage(PdfImage.FromJpeg(File.ReadAllBytes("photo.jpg")), 72, 72, 120, 90)
     .Finish();
 
 // Fonts and images the report's pages share are copied once

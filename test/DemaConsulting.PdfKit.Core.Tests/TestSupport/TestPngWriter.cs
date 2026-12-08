@@ -3,15 +3,17 @@ using System.Text;
 namespace DemaConsulting.PdfKit.Core.Tests.TestSupport;
 
 /// <summary>
-///     A small, independent PNG writer that produces test images for the PNG decoder.
+///     A small, independent PNG writer that produces test images for the PNG reader, and extracts the image data the
+///     reader is expected to embed.
 /// </summary>
 /// <remarks>
-///     The image tests decode files produced here and compare the samples with the ones written, so this writer must
-///     not share code with the production decoder: the CRC-32 is computed bit by bit (the decoder uses a table), the
-///     Adam7 passes are extracted by reading each sample of the full image, compression comes from the .NET library,
-///     and the row filters come from <see cref="TestEncoders.PngPredict"/>. The writer can also build files with
-///     chosen chunks, so malformed files can be made by changing one chunk. All members are stateless and
-///     thread-safe.
+///     The image tests embed files produced here and compare the embedded data with the image data written, and the
+///     system tests decode the embedded data again and compare it with the samples written, so this writer must not
+///     share code with the production reader: the CRC-32 is computed bit by bit (the reader uses a table),
+///     compression comes from the .NET library, and the row filters come from <see cref="TestEncoders.PngPredict"/>.
+///     Interlaced files, whose Adam7 passes are extracted by reading each sample of the full image, are real fixtures
+///     for the images that must be rejected. The writer can also build files with chosen chunks, so malformed files
+///     can be made by changing one chunk. All members are stateless and thread-safe.
 /// </remarks>
 internal static class TestPngWriter
 {
@@ -240,7 +242,40 @@ internal static class TestPngWriter
     public static byte[] ImageData(byte[] filtered) => Chunk("IDAT", TestEncoders.ZlibCompress(filtered));
 
     /// <summary>
-    ///     Computes the PNG CRC-32 bit by bit, independently of the decoder's table.
+    ///     Extracts the joined data of the <c>IDAT</c> chunks of a PNG file, the bytes the reader is expected to embed.
+    /// </summary>
+    /// <remarks>
+    ///     An independent chunk walk: it follows the chunk lengths from the signature to <c>IEND</c> without checking
+    ///     anything else, so it only suits files that are valid.
+    /// </remarks>
+    /// <param name="png">The PNG file.</param>
+    /// <returns>The image data, in file order.</returns>
+    public static byte[] ReadImageData(byte[] png)
+    {
+        var output = new List<byte>();
+        var offset = Signature.Length;
+        while (offset + 8 <= png.Length)
+        {
+            // Each chunk is a big-endian length, a four-letter type, the data, and a CRC
+            var length = (png[offset] << 24) | (png[offset + 1] << 16) | (png[offset + 2] << 8) | png[offset + 3];
+            var type = Encoding.ASCII.GetString(png, offset + 4, 4);
+            if (type == "IDAT")
+            {
+                output.AddRange(png.AsSpan(offset + 8, length).ToArray());
+            }
+            else if (type == "IEND")
+            {
+                break;
+            }
+
+            offset += 12 + length;
+        }
+
+        return [.. output];
+    }
+
+    /// <summary>
+    ///     Computes the PNG CRC-32 bit by bit, independently of the reader's table.
     /// </summary>
     /// <param name="data">The chunk type and data.</param>
     /// <returns>The CRC-32.</returns>

@@ -1339,40 +1339,105 @@ public class PdfKitCoreTests
     }
 
     /// <summary>
-    ///     Proves that PNGs of every color type, interlaced and not, become images with their depth, color space,
-    ///     and transparency.
+    ///     Proves that gray, RGB, and palette PNGs are embedded with their image data unchanged, saved, and decoded
+    ///     again to the samples written, through the library's own Flate and PNG predictor reading path, with their
+    ///     key color and transparent palette entry as color key masks.
     /// </summary>
     [Fact]
-    public void PdfKitCore_PngImages_EveryColorTypeAndInterlace_ReportDepthColorSpaceAndMasks()
+    public void PdfKitCore_PngImages_GrayRgbPalette_EmbeddedUnchangedAndDecodable()
     {
-        // Arrange: one PNG per color type, alternating the interlace method
-        var gray = TestPngWriter.Write(9, 7, 0, 1, TestPngWriter.CreatePattern(9, 7, 1, 1), transparency: [0, 1]);
-        var rgb = TestPngWriter.Write(9, 7, 2, 16, TestPngWriter.CreatePattern(9, 7, 3, 16), interlaced: true);
-        var palette = TestPngWriter.Write(
-            9, 7, 3, 4, TestPngWriter.CreateSamples(9, 7, 1, 4, (x, y, _) => (x + y) % 3),
-            palette: [0, 0, 0, 128, 128, 128, 255, 255, 255], transparency: [0]);
-        var grayAlpha = TestPngWriter.Write(9, 7, 4, 8, TestPngWriter.CreatePattern(9, 7, 2, 8), interlaced: true);
-        var rgbAlpha = TestPngWriter.Write(9, 7, 6, 16, TestPngWriter.CreatePattern(9, 7, 4, 16));
+        // Arrange: a 1-bit gray PNG with a key color, a 16-bit RGB PNG, and a 4-bit palette PNG whose entry 0 is
+        // transparent
+        var graySamples = TestPngWriter.CreatePattern(9, 7, 1, 1);
+        var rgbSamples = TestPngWriter.CreatePattern(9, 7, 3, 16);
+        var paletteSamples = TestPngWriter.CreateSamples(9, 7, 1, 4, (x, y, _) => (x + y) % 3);
+        var files = new[]
+        {
+            TestPngWriter.Write(9, 7, 0, 1, graySamples, transparency: [0, 1]),
+            TestPngWriter.Write(9, 7, 2, 16, rgbSamples, imageDataChunks: 3),
+            TestPngWriter.Write(
+                9, 7, 3, 4, paletteSamples, palette: [0, 0, 0, 128, 128, 128, 255, 255, 255], transparency: [0]),
+        };
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.Letter);
 
-        // Act: create the images
-        var images = new[] { gray, rgb, palette, grayAlpha, rgbAlpha }.Select(PdfImage.FromPng).ToArray();
+        // Act: create the images, draw them, then save and reopen
+        var images = files.Select(PdfImage.FromPng).ToArray();
+        page.BeginContent()
+            .DrawImage(images[0], 72, 500, 90, 70)
+            .DrawImage(images[1], 200, 500, 90, 70)
+            .DrawImage(images[2], 328, 500, 90, 70)
+            .Finish();
+        using var saved = PdfDocument.Open(document.ToArray());
+        var resources = saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["XObject"])!;
+        var streams = new[] { "Im1", "Im2", "Im3" }.Select(name => saved.Resolve<PdfStream>(resources[name])!).ToArray();
 
-        // Assert: depth, color space, and masks of each
+        // Assert: the reported depth, color space, and masks
         Assert.Equal((9, 7, 1, PdfImageColorSpace.DeviceGray), Describe(images[0]));
         Assert.True(images[0].HasColorKeyMask);
         Assert.Equal((9, 7, 16, PdfImageColorSpace.DeviceRgb), Describe(images[1]));
         Assert.False(images[1].HasAlpha || images[1].HasColorKeyMask);
         Assert.Equal((9, 7, 4, PdfImageColorSpace.Indexed), Describe(images[2]));
-        Assert.True(images[2].HasAlpha);
-        Assert.Equal((9, 7, 8, PdfImageColorSpace.DeviceGray), Describe(images[3]));
-        Assert.True(images[3].HasAlpha);
-        Assert.Equal((9, 7, 16, PdfImageColorSpace.DeviceRgb), Describe(images[4]));
-        Assert.True(images[4].HasAlpha);
+        Assert.True(images[2].HasColorKeyMask);
+        Assert.False(images[2].HasAlpha);
+
+        // Assert: each saved stream holds the PNG image data unchanged with the PNG predictor parameters
+        var colors = new[] { 1, 3, 1 };
+        var depths = new[] { 1, 16, 4 };
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(new PdfName("FlateDecode"), streams[i].Dictionary["Filter"]);
+            Assert.Equal(TestPngWriter.ReadImageData(files[i]), streams[i].EncodedData.ToArray());
+            var parameters = saved.Resolve<PdfDictionary>(streams[i].Dictionary["DecodeParms"])!;
+            Assert.Equal(15, Assert.IsType<PdfInteger>(parameters["Predictor"]).Value);
+            Assert.Equal(colors[i], Assert.IsType<PdfInteger>(parameters["Colors"]).Value);
+            Assert.Equal(depths[i], Assert.IsType<PdfInteger>(parameters["BitsPerComponent"]).Value);
+            Assert.Equal(9, Assert.IsType<PdfInteger>(parameters["Columns"]).Value);
+        }
+
+        // Assert: the masks are on the gray key and on the palette index
+        Assert.Equal(new long[] { 1, 1 }, saved.Resolve<PdfArray>(streams[0].Dictionary["Mask"])!.Select(item => ((PdfInteger)item).Value));
+        Assert.Equal(new long[] { 0, 0 }, saved.Resolve<PdfArray>(streams[2].Dictionary["Mask"])!.Select(item => ((PdfInteger)item).Value));
+
+        // Assert: decoding the saved streams again gives the samples written
+        Assert.Equal(graySamples, streams[0].GetDecodedData(saved));
+        Assert.Equal(rgbSamples, streams[1].GetDecodedData(saved));
+        Assert.Equal(paletteSamples, streams[2].GetDecodedData(saved));
     }
 
     /// <summary>
-    ///     Proves that raw gray, RGB, and RGBA pixel buffers become 8-bit images, with alpha only where a pixel is
-    ///     not opaque.
+    ///     Proves that PNGs whose pixels would have to be decoded (alpha channels, interlacing, and partially
+    ///     transparent palette entries) are rejected as unsupported with guidance, and that the documented fallback,
+    ///     the decoded pixels passed with a separate alpha buffer, keeps their transparency.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_PngImagesNeedingDecoding_AlphaInterlaceOrPaletteAlpha_ThrowUnsupported()
+    {
+        // Arrange: an RGBA PNG with known samples, a gray-and-alpha PNG, an interlaced gray PNG, and a palette PNG
+        // with a half-transparent entry
+        var rgbaSamples = TestPngWriter.CreateSamples(4, 2, 4, 8, (x, _, c) => c == 3 ? x * 85 : 200 - (c * 50));
+        var files = new[]
+        {
+            TestPngWriter.Write(4, 2, 6, 8, rgbaSamples),
+            TestPngWriter.Write(4, 2, 4, 8, TestPngWriter.CreatePattern(4, 2, 2, 8)),
+            TestPngWriter.Write(4, 2, 0, 8, TestPngWriter.CreatePattern(4, 2, 1, 8), interlaced: true),
+            TestPngWriter.Write(4, 2, 3, 8, new byte[8], palette: [0, 0, 0, 9, 9, 9], transparency: [128]),
+        };
+
+        // Act: create each PNG image, then the fallback image from the decoded RGBA samples
+        var errors = files.Select(png => Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromPng(png))).ToArray();
+        var rgb = Enumerable.Range(0, 8).SelectMany(p => rgbaSamples.Skip(p * 4).Take(3)).ToArray();
+        var alpha = Enumerable.Range(0, 8).Select(p => rgbaSamples[(p * 4) + 3]).ToArray();
+        var fallback = PdfImage.FromPixels(rgb, 4, 2, PdfPixelFormat.Rgb24, alpha);
+
+        // Assert: every rejection names the remedy, and the fallback image keeps the alpha as a soft mask
+        Assert.All(errors, error => Assert.Contains("FromPixels", error.Message, StringComparison.Ordinal));
+        Assert.Equal((4, 2, 8, PdfImageColorSpace.DeviceRgb), Describe(fallback));
+        Assert.True(fallback.HasAlpha);
+    }
+    /// <summary>
+    ///     Proves that raw gray, RGB, and RGBA pixel buffers, and gray or RGB buffers with a separate alpha buffer,
+    ///     become 8-bit images, with alpha only where a pixel is not opaque.
     /// </summary>
     [Fact]
     public void PdfKitCore_PixelImages_GrayRgbRgba_ReportColorSpaceAndAlpha()
@@ -1381,18 +1446,23 @@ public class PdfKitCoreTests
         byte[] opaque = [1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255];
         byte[] translucent = [.. opaque[..^1], 0];
 
-        // Act: create the images
+        // Act: create the images, two with a separate alpha buffer
         var gray = PdfImage.FromPixels([0, 85, 170, 255], 2, 2, PdfPixelFormat.Gray8);
         var rgb = PdfImage.FromPixels(new byte[12], 2, 2, PdfPixelFormat.Rgb24);
         var opaqueImage = PdfImage.FromPixels(opaque, 2, 2, PdfPixelFormat.Rgba32);
         var translucentImage = PdfImage.FromPixels(translucent, 2, 2, PdfPixelFormat.Rgba32);
+        var grayWithAlpha = PdfImage.FromPixels([0, 85, 170, 255], 2, 2, PdfPixelFormat.Gray8, [255, 128, 0, 255]);
+        var rgbWithOpaqueAlpha = PdfImage.FromPixels(new byte[12], 2, 2, PdfPixelFormat.Rgb24, [255, 255, 255, 255]);
 
-        // Assert: color spaces at 8 bits, and alpha for the translucent buffer only
+        // Assert: color spaces at 8 bits, and alpha for the translucent buffers only
         Assert.Equal((2, 2, 8, PdfImageColorSpace.DeviceGray), Describe(gray));
         Assert.Equal((2, 2, 8, PdfImageColorSpace.DeviceRgb), Describe(rgb));
         Assert.Equal((2, 2, 8, PdfImageColorSpace.DeviceRgb), Describe(opaqueImage));
         Assert.False(opaqueImage.HasAlpha);
         Assert.True(translucentImage.HasAlpha);
+        Assert.Equal((2, 2, 8, PdfImageColorSpace.DeviceGray), Describe(grayWithAlpha));
+        Assert.True(grayWithAlpha.HasAlpha);
+        Assert.False(rgbWithOpaqueAlpha.HasAlpha);
     }
 
     /// <summary>
@@ -1523,16 +1593,19 @@ public class PdfKitCoreTests
     }
 
     /// <summary>
-    ///     Proves that JPEG, PNG, and pixel images drawn on a page are saved as image XObjects: the JPEG data
-    ///     unchanged with DCTDecode, PNG alpha as a soft mask, and pixel samples that decode to the input.
+    ///     Proves that JPEG, PNG, and pixel images drawn on a page are saved as image XObjects with their masks: the
+    ///     JPEG data unchanged with DCTDecode, the PNG image data unchanged with its transparent palette entry as a
+    ///     color key mask, and pixel samples and alpha that decode to the input.
     /// </summary>
     [Fact]
     public void PdfKitCore_DrawImages_JpegPngAndPixels_SavedAsImageXObjects()
     {
-        // Arrange: a JPEG, an RGBA PNG with transparency, and a gray pixel buffer
+        // Arrange: a JPEG, a palette PNG with a transparent entry, and an RGBA pixel buffer with varying alpha
         var jpegData = TestJpegBuilder.Create(64, 48, 3);
+        var paletteSamples = TestPngWriter.CreateSamples(4, 2, 1, 2, (x, _, _) => x);
         var pngData = TestPngWriter.Write(
-            4, 2, 6, 8, TestPngWriter.CreateSamples(4, 2, 4, 8, (x, _, c) => c == 3 ? x * 85 : 200));
+            4, 2, 3, 2, paletteSamples, palette: [0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255], transparency: [0]);
+        byte[] rgba = [200, 0, 0, 0, 0, 200, 0, 85, 0, 0, 200, 170, 9, 9, 9, 255];
         using var document = PdfDocument.Create();
         var page = document.AddPage(PdfPageSize.Letter);
 
@@ -1540,7 +1613,7 @@ public class PdfKitCoreTests
         page.BeginContent()
             .DrawImage(PdfImage.FromJpeg(jpegData), 72, 500, 128, 96)
             .DrawImage(PdfImage.FromPng(pngData), 250, 500, 100, 50)
-            .DrawImage(PdfImage.FromPixels([0, 128, 255, 64], 2, 2, PdfPixelFormat.Gray8), 400, 500, 50, 50)
+            .DrawImage(PdfImage.FromPixels(rgba, 2, 2, PdfPixelFormat.Rgba32), 400, 500, 50, 50)
             .Finish();
         using var saved = PdfDocument.Open(document.ToArray());
 
@@ -1556,18 +1629,21 @@ public class PdfKitCoreTests
         Assert.Equal(new PdfName("DCTDecode"), jpeg.Dictionary["Filter"]);
         Assert.Equal(jpegData, jpeg.EncodedData.ToArray());
 
-        // Assert: the PNG XObject is RGB with a gray soft mask holding the alpha
+        // Assert: the PNG XObject is indexed with a color key mask on index 0, and decodes to the palette indices
         var png = saved.Resolve<PdfStream>(images["Im2"])!;
-        Assert.Equal(new PdfName("DeviceRGB"), png.Dictionary["ColorSpace"]);
-        var mask = saved.Resolve<PdfStream>(png.Dictionary["SMask"])!;
-        Assert.Equal(new PdfName("DeviceGray"), mask.Dictionary["ColorSpace"]);
-        Assert.Equal(new byte[] { 0, 85, 170, 255, 0, 85, 170, 255 }, mask.GetDecodedData(saved));
+        Assert.Equal(new PdfName("Indexed"), saved.Resolve<PdfArray>(png.Dictionary["ColorSpace"])![0]);
+        Assert.Equal(TestPngWriter.ReadImageData(pngData), png.EncodedData.ToArray());
+        Assert.Equal(0, Assert.IsType<PdfInteger>(saved.Resolve<PdfArray>(png.Dictionary["Mask"])![0]).Value);
+        Assert.Equal(paletteSamples, png.GetDecodedData(saved));
 
-        // Assert: the pixel image decodes to the buffer
+        // Assert: the pixel XObject decodes to the RGB samples, with a gray soft mask holding the alpha
         var pixels = saved.Resolve<PdfStream>(images["Im3"])!;
-        Assert.Equal(new byte[] { 0, 128, 255, 64 }, pixels.GetDecodedData(saved));
+        Assert.Equal(new PdfName("DeviceRGB"), pixels.Dictionary["ColorSpace"]);
+        Assert.Equal(new byte[] { 200, 0, 0, 0, 200, 0, 0, 0, 200, 9, 9, 9 }, pixels.GetDecodedData(saved));
+        var mask = saved.Resolve<PdfStream>(pixels.Dictionary["SMask"])!;
+        Assert.Equal(new PdfName("DeviceGray"), mask.Dictionary["ColorSpace"]);
+        Assert.Equal(new byte[] { 0, 85, 170, 255 }, mask.GetDecodedData(saved));
     }
-
     /// <summary>
     ///     Proves that a font, image, and graphics state used on several pages are saved once each, that each page
     ///     names its resources uniquely, and that names already used by an existing file are not overwritten.

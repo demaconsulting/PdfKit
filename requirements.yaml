@@ -62,7 +62,7 @@ includes:
   - docs/reqstream/pdfkit-core/images.yaml
   - docs/reqstream/pdfkit-core/images/pdf-image.yaml
   - docs/reqstream/pdfkit-core/images/jpeg-reader.yaml
-  - docs/reqstream/pdfkit-core/images/png-decoder.yaml
+  - docs/reqstream/pdfkit-core/images/png-reader.yaml
   - docs/reqstream/pdfkit-core/images/raw-image-encoder.yaml
   - docs/reqstream/pdfkit-core/content.yaml
   - docs/reqstream/pdfkit-core/content/pdf-content-builder.yaml

@@ -30,9 +30,11 @@ content of pages and form XObjects with a checked content builder. The system co
 - **Fonts Subsystem**: Provides the 14 standard fonts with Adobe's metrics, encodes text with WinAnsiEncoding and the
   built-in Symbol and ZapfDingbats encodings, measures text with or without kerning, and creates the font dictionaries
   documents refer to
-- **Images Subsystem**: Creates images from JPEG data (embedded unchanged), PNG data of every color type, bit depth,
-  and interlace method, and raw pixel buffers, maps their transparency to soft masks and color key masks, and adds the
-  image XObjects documents refer to
+- **Images Subsystem**: Creates images from JPEG data (embedded unchanged), gray, RGB, and palette PNG data that is
+  not interlaced (its compressed image data embedded unchanged), and raw pixel buffers with optional separate alpha,
+  maps their transparency to color key masks and soft masks, and adds the image XObjects documents refer to. It embeds
+  images and decodes no pixels: pictures that need decoding are decoded by an imaging library such as CanvasNet and
+  passed as raw pixels
 - **Content Subsystem**: Builds the content streams of pages and form XObjects with checked graphics state, color,
   path, text, image, form, transparency, and marked-content operators, names their resources uniquely per page or form,
   and adds each font, image, and graphics state to a document once
@@ -46,7 +48,8 @@ through itself as resolver, the trailer and version, or the original bytes and t
 on `Document`. The `Fonts` subsystem stands beside them: applications use its fonts directly to encode and measure text,
 and it depends only on `Objects` (and the `PdfRectangle` type of `Document`) to build font dictionaries and report
 metrics. The `Images` subsystem stands beside them too: applications create images directly, and it depends on `Objects`
-to build image XObjects and on `Filters` to inflate PNG data, reverse PNG row filters, and compress samples. The
+to build image XObjects and on `Filters` only to compress pixel samples; PNG image data is embedded as it is, and
+readers reverse its row filters themselves. The
 `Content` subsystem sits between the `Document` subsystem and these two: `PdfPage.BeginContent` and
 `PdfDocument.CreateFormXObject` hand applications content builders, which encode text with the `Fonts` subsystem, add
 fonts and images through their per-document hooks, and write operands with the serializer of the `Writing` subsystem;
@@ -117,8 +120,9 @@ The system exposes the following public API to external consumers:
 - **Fonts**: `PdfFont` (`BaseFontName`, `Metrics`, `CanEncode`, `Encode`, `MeasureWidth`, `GetLineHeight`),
   `PdfStandardFont` (the 14 font properties, `Get`, and `Name`), `PdfStandardFontName`, `PdfFontMetrics`, and
   `PdfUnmappableCharacterHandling`
-- **Images**: `PdfImage` (`FromJpeg`, `FromPng`, `FromPixels`, `Width`, `Height`, `BitsPerComponent`,
-  `ColorSpace`, `HasAlpha`, `HasColorKeyMask`), `PdfPixelFormat`, and `PdfImageColorSpace`
+- **Images**: `PdfImage` (`FromJpeg`, `FromPng`, `FromPixels` with or without a separate alpha buffer, `Width`,
+  `Height`, `BitsPerComponent`, `ColorSpace`, `HasAlpha`, `HasColorKeyMask`), `PdfPixelFormat`, and
+  `PdfImageColorSpace`
 - **Content**: `PdfContentBuilder` (graphics state, color, path, shape, text, image, form, graphics state, and marked
   content methods, `Finish`, `IsFinished`, `StateDepth`, `InTextObject`, `UnmappableCharacters`), `PdfMatrix`,
   `PdfColor`, `PdfTextItem`, `PdfExtGState`, `PdfFormXObject` (`BoundingBox`, `Matrix`, `Group`, `IsFinished`,
@@ -136,7 +140,7 @@ The system exposes the following public API to external consumers:
 | `PdfPage.GetContentData()` | Outbound | Decoded content bytes | Document not disposed |
 | `PdfFont.Encode`, `MeasureWidth` | Outbound | Font codes; widths in points | Thread-safe; font data loaded once |
 | `PdfImage.FromJpeg`, `FromPng` | Inbound | JPEG or PNG bytes from an array, span, or stream | Checked on creation |
-| `PdfImage.FromPixels` | Inbound | Gray, RGB, or RGBA pixel buffer | Length must match size and format |
+| `PdfImage.FromPixels` | Inbound | Gray, RGB, or RGBA pixels; optional alpha buffer | Lengths must match size |
 | `PdfContentBuilder` methods | Inbound | Drawing calls with fonts, images, forms | Checked per call; not thread-safe |
 | `PdfContentBuilder.Finish` | Outbound | Content stream and resources of the page or form | Once; content complete |
 | Exceptions | Outbound | `PdfException` hierarchy | Documented per member |
@@ -163,8 +167,8 @@ N/A - PdfKitCore is a general-purpose library with no safety-critical behavior r
 (IEC 62304 §5.3.3). Its security-relevant behavior is defensive reading of untrusted input: resource limits (nesting
 depth 64, page tree depth 64, object load depth 32, a stack check at every level of every recursive walk, decoded
 output 512 MiB per filter, joined page content 512 MiB, cached object streams 512 MiB, object stream decoding 4 GiB
-per document, parsed values 16 Mi units per document, 8,388,608 entries per cross-reference section, PNG image data
-512 MiB per image), visited sets for
+per document, parsed values 16 Mi units per document, 8,388,608 entries per cross-reference section, the image data a
+PNG header implies 512 MiB per image), visited sets for
 every chain, a loading guard against self-referencing objects, and the rule that only documented exception types
 escape. On output, the library never silently loses protection or data: encrypted documents are saved only as an
 explicitly requested decrypted copy, an incremental update writes the original bytes unchanged, and objects that
@@ -221,9 +225,9 @@ segregated items.
 **Image path:**
 
 1. **Input**: JPEG data, PNG data, or a pixel buffer
-2. **Check and decode**: JPEG markers are read up to the first scan; PNG chunks are checked, the image data is
-   inflated to exactly the size the header implies and unfiltered (de-interlaced when needed); pixel buffers are
-   checked; alpha is separated and compressed
+2. **Check**: JPEG markers are read up to the first scan; PNG chunks and the zlib header of the image data are
+   checked, and the image data is joined without being inflated; pixel buffers are checked, alpha is separated, and
+   samples and alpha are compressed. No pixel is decoded
 3. **Output**: an immutable `PdfImage`, which adds its image XObject (and soft mask) to a document on request
 
 **Content building path:**

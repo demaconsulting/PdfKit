@@ -4,6 +4,8 @@
 # PURPOSE:
 # - Define requirements for the PdfKitCore Images subsystem: images from JPEG data, PNG data, and raw pixel buffers,
 #   their transparency, the image XObjects that documents refer to, and the rejection of invalid image data
+# - PdfKit embeds images; it does not decode pixels: pictures that need decoding are decoded by an imaging library
+#   such as CanvasNet and passed as raw pixels
 # - Subsystem requirements describe the image behavior as a whole and list the unit requirements that decompose them
 
 sections:
@@ -32,58 +34,79 @@ sections:
 
           - id: PdfKitCore-Images-Png
             title: >-
-              The Images subsystem shall create an image from PNG data of every color type, bit depth, filter type,
-              and interlace method, with the samples at the PNG bit depth, gray and RGB data in the matching device
-              color space, and palette data as an indexed image with the PNG palette.
+              The Images subsystem shall create an image from gray PNG data at 1, 2, 4, 8, or 16 bits, RGB PNG data at
+              8 or 16 bits, or palette PNG data at 1, 2, 4, or 8 bits, not interlaced, embedding the joined image data
+              unchanged with the FlateDecode filter and the PNG predictor decode parameters, at the PNG bit depth, in
+              the matching device color space, and for palette data as an indexed image whose palette has an entry for
+              every index the bit depth can express.
             justification: |
-              PNG files may use any valid combination (ISO/IEC 15948), and PDF images support 1, 2, 4, 8, and 16 bits
-              per component and indexed color directly, so every PNG can be shown without loss.
+              PDF's FlateDecode filter with predictor 15 (ISO 32000-2 §7.4.4.4) reverses the PNG row filters, so the
+              PNG image data is already valid PDF image data and is embedded without decoding any pixel. An entry for
+              every index gives each pixel a defined color without reading the indices.
             children:
               - PdfKitCore-PdfImage-FromPng
               - PdfKitCore-PdfImage-Inputs
-              - PdfKitCore-PngDecoder-ColorTypes
-              - PdfKitCore-PngDecoder-Filters
-              - PdfKitCore-PngDecoder-Interlace
-              - PdfKitCore-PngDecoder-PaletteAndTransparency
-              - PdfKitCore-PngDecoder-Chunks
+              - PdfKitCore-PngReader-ColorTypes
+              - PdfKitCore-PngReader-ImageData
+              - PdfKitCore-PngReader-Palette
+              - PdfKitCore-PngReader-Chunks
             tests:
-              - ImagesSubsystem_Png_InterlacedColorTypes_DecodeToMatchingSamples
+              - ImagesSubsystem_Png_ColorTypesAndDepths_EmbedImageDataWithPredictorParameters
+
+          - id: PdfKitCore-Images-PixelDecodingRequired
+            title: >-
+              The Images subsystem shall reject PNG data with an alpha channel, with Adam7 interlacing, with partially
+              transparent palette entries, or with fully transparent palette entries that are not one range of indices
+              with PdfUnsupportedFeatureException whose message names the raw pixel factory as the remedy.
+            justification: |
+              These PNGs can only be embedded by decoding their pixels, which the library does not do: pixel decoding
+              belongs to imaging libraries such as CanvasNet. The message tells the caller how to proceed.
+            children:
+              - PdfKitCore-PngReader-PixelDecodingRequired
+              - PdfKitCore-PdfImage-CreationErrors
+            tests:
+              - ImagesSubsystem_Png_PixelDecodingRequired_ThrowsUnsupportedWithGuidance
 
           - id: PdfKitCore-Images-Transparency
             title: >-
-              The Images subsystem shall turn an alpha channel (of a PNG or an RGBA pixel buffer) into a soft mask of
-              the same bit depth, the palette transparency of a palette PNG into an 8-bit soft mask, and the
-              transparent key color of a gray or RGB PNG into a color key mask, and shall add no soft mask when every
-              pixel is fully opaque.
+              The Images subsystem shall turn the transparent key color of a gray or RGB PNG and a range of fully
+              transparent palette entries of a palette PNG into a color key mask, the alpha of an RGBA pixel buffer or
+              of a separate alpha buffer into an 8-bit soft mask, and shall add no soft mask when every pixel is fully
+              opaque.
             justification: |
               PDF keeps transparency apart from the color samples, as a soft mask or a color key mask (ISO 32000-2
-              §8.9.6, §11.6.5.3); a soft mask that changes nothing would only cost space and require PDF 1.4.
+              §8.9.6, §11.6.5.3); a color key mask compares the samples or palette indices without decoding them, and
+              a soft mask that changes nothing would only cost space and require PDF 1.4.
             children:
               - PdfKitCore-PdfImage-SoftMask
               - PdfKitCore-PdfImage-ColorKeyMask
+              - PdfKitCore-PngReader-Transparency
               - PdfKitCore-RawImageEncoder-Alpha
             tests:
-              - ImagesSubsystem_Transparency_AlphaKeyAndPalette_BecomeMasks
+              - ImagesSubsystem_Transparency_KeyPaletteAndAlpha_BecomeMasks
               - ImagesSubsystem_Pixels_Rgba_SplitIntoImageAndSoftMask
 
           - id: PdfKitCore-Images-Pixels
             title: >-
               The Images subsystem shall create an 8-bit gray or RGB image from a tightly packed gray, RGB, or RGBA
-              pixel buffer of a given width and height.
+              pixel buffer of a given width and height, or from a gray or RGB pixel buffer with a separate buffer of
+              one alpha byte per pixel.
             justification: |
-              Rendered pictures are held as pixel buffers in these common layouts; callers place them without
-              encoding them as image files first.
+              Rendered pictures, and pictures decoded by imaging libraries, are held as pixel buffers in these common
+              layouts, with the alpha interleaved or apart; callers place them without encoding them as image files
+              first, and only the bytes are arranged and compressed.
             children:
               - PdfKitCore-PdfImage-FromPixels
               - PdfKitCore-RawImageEncoder-Pixels
             tests:
               - ImagesSubsystem_Pixels_Rgba_SplitIntoImageAndSoftMask
+              - ImagesSubsystem_Pixels_SeparateAlpha_BecomesSoftMask
 
           - id: PdfKitCore-Images-ImageXObject
             title: >-
               The Images subsystem shall add to a document, on request, the image XObject of an image, preceded by its
-              soft mask image when it has one, with compressed samples or the unchanged JPEG data, and provide the
-              reference to the image XObject.
+              soft mask image when it has one, with compressed samples, the unchanged JPEG data, or the unchanged PNG
+              image data with its decode parameters, and provide the reference to the image XObject.
             justification: |
               Page content draws an image through an image XObject in its resources (ISO 32000-2 §8.9.5); each
               document needs its own objects, while the image itself is created once and reused.
@@ -95,10 +118,10 @@ sections:
 
           - id: PdfKitCore-Images-InvalidInput
             title: >-
-              The Images subsystem shall reject, when the image is created, malformed JPEG or PNG data with
-              PdfFormatException giving the position in the image data, unsupported JPEG or PNG variants with
-              PdfUnsupportedFeatureException, PNG image data beyond 512 MiB as malformed, and invalid arguments with
-              argument exceptions.
+              The Images subsystem shall reject, when the image is created, malformed JPEG or PNG data (including PNG
+              image data without a valid zlib header) with PdfFormatException giving the position in the image data,
+              unsupported JPEG or PNG variants with PdfUnsupportedFeatureException, a PNG whose header implies more
+              than 512 MiB of image data as malformed, and invalid arguments with argument exceptions.
             justification: |
               Image data comes from outside the application and may be damaged or hostile; errors must surface early,
               identify their cause and position, and never exhaust memory.
@@ -107,9 +130,9 @@ sections:
               - PdfKitCore-PdfImage-InvalidArguments
               - PdfKitCore-JpegReader-Unsupported
               - PdfKitCore-JpegReader-Malformed
-              - PdfKitCore-PngDecoder-UnknownCriticalChunk
-              - PdfKitCore-PngDecoder-Malformed
-              - PdfKitCore-PngDecoder-SizeLimit
+              - PdfKitCore-PngReader-UnknownCriticalChunk
+              - PdfKitCore-PngReader-Malformed
+              - PdfKitCore-PngReader-SizeLimit
               - PdfKitCore-RawImageEncoder-Pixels
             tests:
               - ImagesSubsystem_InvalidInput_CorruptAndUnsupported_Rejected

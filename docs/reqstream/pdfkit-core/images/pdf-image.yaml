@@ -27,50 +27,56 @@ sections:
 
               - id: PdfKitCore-PdfImage-FromPng
                 title: >-
-                  The PdfImage unit shall create an image from PNG data with the PNG bit depth and samples, in
-                  DeviceGray for gray data, DeviceRGB for RGB data, and an Indexed color space over DeviceRGB with the
-                  PNG palette as a hexadecimal string for palette data.
+                  The PdfImage unit shall create an image from PNG data that embeds the PNG image data unchanged with
+                  the FlateDecode filter and the decode parameters Predictor 15, Colors, BitsPerComponent, and Columns,
+                  at the PNG bit depth, in DeviceGray for gray data, DeviceRGB for RGB data, and an Indexed color space
+                  over DeviceRGB with the extended PNG palette as a hexadecimal string for palette data.
                 justification: |
-                  Keeping the bit depth and the palette shows the PNG exactly and keeps the image small.
+                  With these decode parameters PDF readers reverse the PNG row filters themselves (ISO 32000-2
+                  §7.4.4.4), so the PNG is shown exactly without the library decoding any pixel, and keeping the bit
+                  depth and the palette keeps the image small.
                 tests:
-                  - PdfImage_FromPng_GrayAndRgb_KeepDepthAndSamples
+                  - PdfImage_FromPng_GrayAndRgb_EmbedImageDataWithDecodeParms
                   - PdfImage_FromPng_Palette_BecomesIndexedImage
 
               - id: PdfKitCore-PdfImage-SoftMask
                 title: >-
-                  The PdfImage unit shall give an image a DeviceGray soft mask holding the alpha of every pixel: at the
-                  PNG bit depth for a PNG alpha channel, at 8 bits for palette transparency or an RGBA buffer, and
-                  none when every pixel is fully opaque.
+                  The PdfImage unit shall give an image created from pixels an 8-bit DeviceGray soft mask holding the
+                  alpha of every pixel, from an RGBA buffer or a separate alpha buffer, and none when every pixel is
+                  fully opaque.
                 justification: |
                   A soft mask carries varying transparency (ISO 32000-2 §11.6.5.3); omitting one that changes nothing
                   avoids needless size and the PDF 1.4 requirement.
                 tests:
-                  - PdfImage_FromPng_AlphaChannel_AddsSoftMask
-                  - PdfImage_FromPng_PaletteTransparency_AddsSoftMask
-                  - PdfImage_FromPng_UnusedPaletteTransparency_AddsNoSoftMask
-                  - PdfImage_FromPng_OpaqueAlphaChannel_AddsNoSoftMask
                   - PdfImage_FromPixels_Formats_MapToColorSpacesAndSoftMask
+                  - PdfImage_FromPixels_SeparateAlpha_AddsSoftMask
+                  - PdfImage_FromPixels_OpaqueSeparateAlpha_AddsNoSoftMask
 
               - id: PdfKitCore-PdfImage-ColorKeyMask
                 title: >-
                   The PdfImage unit shall turn the transparent key color of a gray or RGB PNG into a color key mask
-                  whose range for each component is the key value, and add none when the key lies beyond the bit
-                  depth.
+                  whose range for each component is the key value, and the range of fully transparent palette entries
+                  of a palette PNG into a color key mask over those indices, and add none when the key lies beyond the
+                  bit depth or every palette entry is fully opaque.
                 justification: |
-                  A color key mask hides exactly the pixels of the key color (ISO 32000-2 §8.9.6.4); a key beyond the
-                  bit depth matches no pixel.
+                  A color key mask hides exactly the pixels whose samples or palette indices lie in its ranges (ISO
+                  32000-2 §8.9.6.4), without decoding the image; a key beyond the bit depth matches no pixel.
                 tests:
                   - PdfImage_FromPng_KeyColor_AddsColorKeyMask
                   - PdfImage_FromPng_KeyBeyondBitDepth_AddsNoMask
+                  - PdfImage_FromPng_TransparentPaletteEntries_AddsIndexMask
+                  - PdfImage_FromPng_OpaquePaletteTransparency_AddsNoMask
 
               - id: PdfKitCore-PdfImage-FromPixels
                 title: >-
-                  The PdfImage unit shall create an 8-bit image from a pixel buffer: DeviceGray for Gray8, and
-                  DeviceRGB for Rgb24 and Rgba32.
+                  The PdfImage unit shall create an 8-bit image from a pixel buffer, alone or with a separate alpha
+                  buffer: DeviceGray for Gray8, and DeviceRGB for Rgb24 and Rgba32.
                 justification: |
-                  Pixel buffers from renderers are placed on pages directly, in the color space of their layout.
+                  Pixel buffers from renderers and imaging libraries are placed on pages directly, in the color space
+                  of their layout; this is the path for pictures the library does not decode itself.
                 tests:
                   - PdfImage_FromPixels_Formats_MapToColorSpacesAndSoftMask
+                  - PdfImage_FromPixels_SeparateAlpha_AddsSoftMask
 
               - id: PdfKitCore-PdfImage-Inputs
                 title: >-
@@ -87,35 +93,40 @@ sections:
               - id: PdfKitCore-PdfImage-InvalidArguments
                 title: >-
                   The PdfImage unit shall throw ArgumentNullException for a null array, stream, or callback,
-                  ArgumentException for an unreadable stream or a pixel buffer of the wrong length, and
-                  ArgumentOutOfRangeException for a width or height that is not positive.
+                  ArgumentException for an unreadable stream, a pixel or alpha buffer of the wrong length, or a
+                  separate alpha buffer with the Rgba32 format, and ArgumentOutOfRangeException for a width or height
+                  that is not positive.
                 justification: |
                   Programming errors must be reported as such, distinct from bad image data.
                 tests:
                   - PdfImage_Factories_InvalidInputs_ThrowArgumentExceptions
                   - PdfImage_FromPixels_InvalidArguments_ThrowArgumentExceptions
+                  - PdfImage_FromPixels_SeparateAlphaInvalid_ThrowArgumentExceptions
                   - PdfImage_AddTo_NullCallback_ThrowsArgumentNullException
 
               - id: PdfKitCore-PdfImage-CreationErrors
                 title: >-
-                  The PdfImage unit shall report malformed and unsupported JPEG and PNG data when the image is created,
-                  with PdfFormatException and PdfUnsupportedFeatureException respectively.
+                  The PdfImage unit shall report malformed and unsupported JPEG and PNG data, including PNG data that
+                  would need its pixels decoded, when the image is created, with PdfFormatException and
+                  PdfUnsupportedFeatureException respectively.
                 justification: |
                   Errors found while creating the image can be handled at once; errors found later, while saving a
                   document, could not be tied to the image that caused them.
                 tests:
                   - PdfImage_Factories_CorruptOrUnsupportedData_ThrowPdfExceptions
+                  - PdfImage_FromPng_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException
 
               - id: PdfKitCore-PdfImage-ImageXObject
                 title: >-
                   The PdfImage unit shall, on each request, add to a document an image XObject stream stating type,
-                  subtype, width, height, color space, bits per component, and filter, with its decode array and color
-                  key mask when present, after adding its soft mask image and referring to it, and return the image
-                  XObject's reference.
+                  subtype, width, height, color space, bits per component, and filter, with its decode array, decode
+                  parameters, and color key mask when present, after adding its soft mask image and referring to it,
+                  and return the image XObject's reference.
                 justification: |
                   Every document that draws the image needs its own objects; the soft mask must exist before the image
                   can refer to it.
                 tests:
                   - PdfImage_FromJpeg_Rgb_EmbedsDataUnchanged
                   - PdfImage_AddTo_CalledTwice_AddsNewObjectsEachTime
-                  - PdfImage_FromPng_AlphaChannel_AddsSoftMask
+                  - PdfImage_FromPng_GrayAndRgb_EmbedImageDataWithDecodeParms
+                  - PdfImage_FromPixels_SeparateAlpha_AddsSoftMask

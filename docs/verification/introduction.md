@@ -84,8 +84,8 @@ and the planned PDF commands of PdfKitTool are not yet verified.
   - **Images (Subsystem)** — images from JPEG, PNG, and pixel data, with their masks and image XObjects
     - **PdfImage (Unit)** — public image: factories, properties, and the image XObject added to a document
     - **JpegReader (Unit)** — JPEG frame header and Adobe marker reader for unchanged embedding
-    - **PngDecoder (Unit)** — PNG decoder for every color type, bit depth, and interlace method
-    - **RawImageEncoder (Unit)** — pixel buffer checks, alpha separation, and sample compression
+    - **PngReader (Unit)** — PNG chunk reader that passes gray, RGB, and palette image data through undecoded
+    - **RawImageEncoder (Unit)** — pixel and alpha buffer checks, alpha separation, and sample compression
   - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, and transparency
     - **PdfContentBuilder (Unit)** — public checked, fluent builder of content-stream operators, with colors and text
       items

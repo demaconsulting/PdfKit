@@ -3,10 +3,11 @@
 #### Verification Approach
 
 The `PdfImage` unit is verified with unit tests in `Images/PdfImageTests.cs`. The inputs are synthetic JPEG marker
-streams, PNG files from the independent test PNG writer, and hand-made pixel buffers. The image XObjects are inspected
-through the internal `AddTo` hook with a collector standing in for the document. The JPEG reader, PNG decoder, raw
-image encoder, and object model are documented dependencies used as they are; nothing is mocked. Samples are inflated
-with the .NET zlib decompressor, independent of the library's Flate code.
+streams, PNG files from the independent test PNG writer, and hand-made pixel and alpha buffers. The image XObjects are
+inspected through the internal `AddTo` hook with a collector standing in for the document. The JPEG reader, PNG
+reader, raw image encoder, and object model are documented dependencies used as they are; nothing is mocked. The PNG
+image data expected to be embedded comes from the writer's own chunk walk, and pixel samples are inflated with the
+.NET zlib decompressor, independent of the library's Flate code.
 
 #### Test Environment
 
@@ -17,9 +18,12 @@ N/A - standard test environment.
 - All unit tests pass with zero failures on every target framework.
 - JPEG data is embedded unchanged with its size, 8-bit depth, the color space of its component count, and the
   inverting decode array for Adobe CMYK only.
-- PNG data keeps its bit depth and samples, palette images become indexed images with a hexadecimal palette.
-- Alpha channels, palette alpha, and RGBA alpha become soft masks at the right depth; fully opaque alpha adds none.
-- Key colors become color key masks; a key beyond the bit depth adds none.
+- PNG image data is embedded unchanged at its bit depth with the PNG predictor decode parameters; palette images
+  become indexed images with a hexadecimal palette extended to every index.
+- PNGs that would need their pixels decoded are rejected as unsupported, naming `FromPixels`.
+- RGBA alpha and separate alpha become 8-bit soft masks; fully opaque alpha adds none.
+- Key colors and transparent palette entries become color key masks; a key beyond the bit depth and opaque palette
+  transparency add none.
 - Inputs are copied, streams are read from their position, and invalid arguments are rejected.
 - Each `AddTo` call adds new objects, soft mask first, and returns the image's reference.
 
@@ -48,12 +52,13 @@ stays open. This scenario is tested by `PdfImage_FromJpeg_Stream_ReadsFromPositi
 `PdfImage_Factories_InvalidInputs_ThrowArgumentExceptions`.
 
 **PdfImage_Factories_CorruptOrUnsupportedData_ThrowPdfExceptions** (error path): a truncated JPEG and a PNG with a
-broken signature throw `PdfFormatException` and a lossless JPEG `PdfUnsupportedFeatureException`. This scenario is
-tested by `PdfImage_Factories_CorruptOrUnsupportedData_ThrowPdfExceptions`.
+broken signature throw `PdfFormatException`, and a lossless JPEG and an RGBA PNG `PdfUnsupportedFeatureException`.
+This scenario is tested by `PdfImage_Factories_CorruptOrUnsupportedData_ThrowPdfExceptions`.
 
-**PdfImage_FromPng_GrayAndRgb_KeepDepthAndSamples**: 1-bit and 16-bit gray and 8-bit and 16-bit RGB PNGs keep their
-bit depth and color space, add one object, and their samples equal those written. This scenario is tested by
-`PdfImage_FromPng_GrayAndRgb_KeepDepthAndSamples`.
+**PdfImage_FromPng_GrayAndRgb_EmbedImageDataWithDecodeParms**: 1-bit and 16-bit gray and 8-bit and 16-bit RGB PNGs
+keep their bit depth and color space, add one object, hold the PNG image data unchanged with `/FlateDecode`, and have
+`/DecodeParms` with `/Predictor 15`, their samples per pixel, bit depth, and width. This scenario is tested by
+`PdfImage_FromPng_GrayAndRgb_EmbedImageDataWithDecodeParms`.
 
 **PdfImage_FromPng_KeyColor_AddsColorKeyMask**: a gray key 9 gives `/Mask [9 9]` and an RGB key gives `/Mask [1 1 2 2
 3 3]`, with no soft mask. This scenario is tested by `PdfImage_FromPng_KeyColor_AddsColorKeyMask`.
@@ -62,26 +67,33 @@ bit depth and color space, add one object, and their samples equal those written
 scenario is tested by `PdfImage_FromPng_KeyBeyondBitDepth_AddsNoMask`.
 
 **PdfImage_FromPng_Palette_BecomesIndexedImage**: a 2-bit palette PNG with three entries becomes `[/Indexed /DeviceRGB
-2 <palette>]` with a hexadecimal palette string, 2 bits per component, and the indices as samples. This scenario is
-tested by `PdfImage_FromPng_Palette_BecomesIndexedImage`.
+3 <palette>]` with the hexadecimal palette extended by one black entry, 2 bits per component, the PNG image data, and
+`/DecodeParms` with one color at 2 bits. This scenario is tested by `PdfImage_FromPng_Palette_BecomesIndexedImage`.
 
-**PdfImage_FromPng_PaletteTransparency_AddsSoftMask**: a 1-bit palette PNG whose entry 0 is transparent gets an 8-bit
-DeviceGray soft mask of 0 and 255 per pixel. This scenario is tested by
-`PdfImage_FromPng_PaletteTransparency_AddsSoftMask`.
+**PdfImage_FromPng_TransparentPaletteEntries_AddsIndexMask**: a 1-bit palette PNG whose entry 0 is transparent gets
+`/Mask [0 0]` and no soft mask. This scenario is tested by `PdfImage_FromPng_TransparentPaletteEntries_AddsIndexMask`.
 
-**PdfImage_FromPng_UnusedPaletteTransparency_AddsNoSoftMask** (boundary): a transparent entry no pixel uses adds no
-soft mask. This scenario is tested by `PdfImage_FromPng_UnusedPaletteTransparency_AddsNoSoftMask`.
+**PdfImage_FromPng_OpaquePaletteTransparency_AddsNoMask** (boundary): palette transparency whose entries are all
+opaque adds no mask. This scenario is tested by `PdfImage_FromPng_OpaquePaletteTransparency_AddsNoMask`.
 
-**PdfImage_FromPng_AlphaChannel_AddsSoftMask**: interlaced gray-and-alpha and RGBA PNGs at 8 and 16 bits get a soft
-mask at their bit depth, added as object 1 and referenced by the image, with the separated color and alpha samples.
-This scenario is tested by `PdfImage_FromPng_AlphaChannel_AddsSoftMask`.
-
-**PdfImage_FromPng_OpaqueAlphaChannel_AddsNoSoftMask** (boundary): an RGBA PNG with alpha 255 everywhere becomes an
-RGB image alone. This scenario is tested by `PdfImage_FromPng_OpaqueAlphaChannel_AddsNoSoftMask`.
+**PdfImage_FromPng_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException** (error path): an RGBA PNG and an
+interlaced gray PNG throw `PdfUnsupportedFeatureException` whose message names `FromPixels`. This scenario is tested
+by `PdfImage_FromPng_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException`.
 
 **PdfImage_FromPixels_Formats_MapToColorSpacesAndSoftMask**: Gray8, Rgb24, and Rgba32 buffers map to DeviceGray,
 DeviceRGB, and DeviceRGB with an 8-bit soft mask of the alphas. This scenario is tested by
 `PdfImage_FromPixels_Formats_MapToColorSpacesAndSoftMask`.
+
+**PdfImage_FromPixels_SeparateAlpha_AddsSoftMask**: two RGB pixels with alphas 0 and 200 become an RGB image whose
+8-bit DeviceGray soft mask, added as object 1 and referenced by the image, holds the alphas. This scenario is tested
+by `PdfImage_FromPixels_SeparateAlpha_AddsSoftMask`.
+
+**PdfImage_FromPixels_OpaqueSeparateAlpha_AddsNoSoftMask** (boundary): a gray buffer with all-255 alpha becomes a gray
+image alone. This scenario is tested by `PdfImage_FromPixels_OpaqueSeparateAlpha_AddsNoSoftMask`.
+
+**PdfImage_FromPixels_SeparateAlphaInvalid_ThrowArgumentExceptions** (error path): a short alpha buffer is rejected
+naming `alpha`, and an RGBA buffer with a separate alpha buffer naming `format`. This scenario is tested by
+`PdfImage_FromPixels_SeparateAlphaInvalid_ThrowArgumentExceptions`.
 
 **PdfImage_FromPixels_InvalidArguments_ThrowArgumentExceptions** (error path): a zero width and a short buffer are
 rejected. This scenario is tested by `PdfImage_FromPixels_InvalidArguments_ThrowArgumentExceptions`.

@@ -8,11 +8,11 @@ package PdfKitCore_PdfImage {
     private import PdfKitCore_PdfString::*;
     private import PdfKitCore_PdfStream::*;
     private import PdfKitCore_JpegReader::*;
-    private import PdfKitCore_PngDecoder::*;
+    private import PdfKitCore_PngReader::*;
     private import PdfKitCore_RawImageEncoder::*;
 
     part def PdfImage {
-        doc /* The public image: created from JPEG data, PNG data, or a pixel buffer, checked and encoded when created, reporting its size, depth, color space, and masks, and adding its image XObject and soft mask to any document on request. */
+        doc /* The public image: created from JPEG data, PNG data (both embedded without decoding pixels), or a pixel buffer with optional separate alpha, checked and encoded when created, reporting its size, depth, color space, and masks, and adding its image XObject, with its decode parameters and soft mask, to any document on request. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -27,9 +27,9 @@ package PdfKitCore_PdfImage {
         }
     }
 
-    // Reads JPEG frames, decodes PNG files, and splits and compresses samples when an image is created
+    // Reads JPEG frames and PNG chunks, and arranges and compresses pixel samples, when an image is created
     dependency PdfImage to JpegReader;
-    dependency PdfImage to PngDecoder;
+    dependency PdfImage to PngReader;
     dependency PdfImage to RawImageEncoder;
 
     // Builds the image XObject streams, their dictionaries, and the indexed color space with its palette

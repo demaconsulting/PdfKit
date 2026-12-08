@@ -4,17 +4,19 @@
 
 #### Purpose
 
-The `RawImageEncoder` unit prepares uncompressed samples for an image XObject. Its single responsibility is to check
-raw pixel buffers, to separate interleaved alpha from color (for raw RGBA buffers and PNG images with an alpha
-channel), and to compress samples for the `FlateDecode` filter.
+The `RawImageEncoder` unit prepares raw 8-bit pixel buffers for an image XObject. Its single responsibility is to
+check pixel and alpha buffers, to arrange color and alpha into separate arrays (moving the alpha of an RGBA buffer out
+of the interleaved pixels, or copying a separate alpha buffer), and to compress samples for the `FlateDecode` filter.
+It only arranges bytes: the pixels were decoded or rendered by the caller, for example with an imaging library such as
+CanvasNet.
 
 Source file: `src/DemaConsulting.PdfKit.Core/Images/RawImageEncoder.cs`.
 
 #### Data Model
 
-- **SeparatedSamples** (internal record struct): `Color` (the color components of every pixel) and `Alpha` (the alpha
-  of every pixel, or null when every pixel is fully opaque or there is no alpha). Both arrays are new and owned by the
-  receiver.
+- **SeparatedSamples** (internal record struct): `Color` (the 8-bit color components of every pixel) and `Alpha` (the
+  8-bit alpha of every pixel, or null when every pixel is fully opaque or there is no alpha). Both arrays are new and
+  owned by the receiver.
 
 The encoder is a stateless static class.
 
@@ -24,22 +26,22 @@ The encoder is a stateless static class.
 
 **SplitPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format)**: checks that width and height
 are positive and the buffer length equals width × height × bytes per pixel (computed in `Int128`), then returns a copy
-of gray or RGB buffers, or splits an RGBA buffer with `SplitAlpha` (3 color channels, 1 byte each).
+of gray or RGB buffers, or splits an RGBA buffer with the private `SplitAlpha`, which copies each pixel's three color
+bytes and its alpha byte into separate arrays and returns null alpha when `IsOpaque` holds.
 
-**SplitAlpha(ReadOnlySpan<byte> samples, long pixelCount, int colorChannels, int bytesPerComponent)**: requires the
-sample length to be pixel count × (color channels + 1) × bytes per component; copies each pixel's color bytes and alpha
-bytes into separate arrays; returns null alpha when `IsOpaque` holds.
+**SplitPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format, ReadOnlySpan<byte> alpha)**:
+performs the same checks on the pixels, then rejects `Rgba32` (which already carries alpha) and an alpha length other
+than width × height, and returns copies of the pixels and the alpha (null alpha when `IsOpaque` holds).
 
-**IsOpaque(ReadOnlySpan<byte> alpha)**: true when every byte is `0xFF`, which is full opacity for both 8-bit (255) and
-16-bit (65535) alpha.
+**IsOpaque(ReadOnlySpan<byte> alpha)**: true when every byte is 255.
 
 **Compress(ReadOnlySpan<byte> samples)**: `FlateFilter.Encode`, a zlib stream.
 
 #### Error Handling
 
 `SplitPixels` throws `ArgumentOutOfRangeException` for a non-positive width or height or an undefined format, and
-`ArgumentException` (parameter `pixels`) for a wrong buffer length. `SplitAlpha` throws `ArgumentException` for a
-sample length that does not match; `PdfImage` always passes matching lengths.
+`ArgumentException` for a wrong pixel buffer length (parameter `pixels`), a separate alpha buffer with `Rgba32`
+(parameter `format`), or a wrong alpha buffer length (parameter `alpha`). The checks run before any data is copied.
 
 #### Dependencies
 
@@ -48,5 +50,5 @@ sample length that does not match; `PdfImage` always passes matching lengths.
 
 #### Callers
 
-- **PdfImage** — checks and splits pixel buffers, splits PNG alpha channels, detects opaque palette alpha, and
-  compresses every image and soft mask.
+- **PdfImage** — checks and splits pixel and alpha buffers, and compresses the samples of every pixel image and soft
+  mask.

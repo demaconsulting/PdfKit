@@ -24,7 +24,9 @@ are:
 - **Built files**: files written by the independent `PdfTestFileBuilder` test helper for incremental updates,
   versions, object model content, resources, document information, and image streams.
 - **Generated images**: JPEG marker streams from the `TestJpegBuilder` test helper and PNG files from the
-  independent `TestPngWriter` test helper, which has its own CRC-32, Adam7 pass extraction, and row filters.
+  independent `TestPngWriter` test helper, which has its own CRC-32, Adam7 pass extraction, and row filters, and
+  extracts with its own chunk walk the PNG image data expected to be embedded. Embedded PNG image data is decoded
+  again through the library's reading filters (Flate and the PNG predictors) and compared with the samples written.
 - **Built content**: documents created and drawn with the content builder, saved, and reopened; their decoded content
   streams are compared with the exact operator text, and their resources and font, image, and form dictionaries are
   read back through the object model.
@@ -421,20 +423,33 @@ recorded in the provenance README when the files were imported.
 Creates images from a baseline gray JPEG, a progressive RGB JPEG read from a stream, and an Adobe CMYK JPEG, and
 asserts their sizes, 8 bits per component, the DeviceGray, DeviceRGB, and DeviceCMYK color spaces, and no alpha.
 
-### PNG Images: Every Color Type and Interlace
+### PNG Images: Gray, RGB, and Palette Embedded Unchanged
 
-**Test**: `PdfKitCore_PngImages_EveryColorTypeAndInterlace_ReportDepthColorSpaceAndMasks`
+**Test**: `PdfKitCore_PngImages_GrayRgbPalette_EmbeddedUnchangedAndDecodable`
 
-Creates images from a 1-bit gray PNG with a key color, an interlaced 16-bit RGB PNG, a 4-bit palette PNG with palette
-transparency, an interlaced 8-bit gray-and-alpha PNG, and a 16-bit RGBA PNG, and asserts each bit depth and color
-space (Indexed for the palette PNG), the color key mask of the gray PNG, and the alpha of the last three.
+Creates images from a 1-bit gray PNG with a key color, a 16-bit RGB PNG with its data in three chunks, and a 4-bit
+palette PNG whose entry 0 is transparent, draws them, saves, and reopens. Asserts each bit depth and color space
+(Indexed for the palette PNG) and the color key masks; that each saved image stream holds the PNG image data unchanged
+with `/FlateDecode` and `/DecodeParms` (`/Predictor 15`, the samples per pixel, the bit depth, and the width); that the
+masks are `[1 1]` on the gray key and `[0 0]` on the palette index; and that decoding each saved stream through the
+library's own Flate and PNG predictor reading path gives the samples written.
+
+### PNG Images Needing Decoding: Alpha, Interlace, or Palette Alpha
+
+**Test**: `PdfKitCore_PngImagesNeedingDecoding_AlphaInterlaceOrPaletteAlpha_ThrowUnsupported`
+
+Asserts that an RGBA PNG, a gray-and-alpha PNG, an interlaced gray PNG, and a palette PNG with a half-transparent
+entry each throw `PdfUnsupportedFeatureException` whose message names `FromPixels`, and that the documented fallback,
+the RGBA PNG's known samples passed as an RGB buffer with a separate alpha buffer, gives an 8-bit RGB image with
+alpha.
 
 ### Pixel Images: Gray, RGB, and RGBA
 
 **Test**: `PdfKitCore_PixelImages_GrayRgbRgba_ReportColorSpaceAndAlpha`
 
-Creates images from 2 × 2 Gray8, Rgb24, opaque Rgba32, and translucent Rgba32 buffers, and asserts 8 bits per
-component, DeviceGray or DeviceRGB, and alpha for the translucent buffer only.
+Creates images from 2 × 2 Gray8, Rgb24, opaque Rgba32, and translucent Rgba32 buffers, and from a Gray8 buffer with
+a translucent separate alpha buffer and an Rgb24 buffer with an opaque one, and asserts 8 bits per component,
+DeviceGray or DeviceRGB, and alpha for the translucent buffers only.
 
 ### Invalid Images: Corrupt or Unsupported Data
 
@@ -474,9 +489,10 @@ with the PostScript names and `/Encoding /WinAnsiEncoding` for the text fonts on
 
 **Test**: `PdfKitCore_DrawImages_JpegPngAndPixels_SavedAsImageXObjects`
 
-Places a JPEG, an RGBA PNG, and a gray pixel buffer in rectangles and saves. Asserts the `q cm Do Q` placements, the
-JPEG XObject's original bytes with `/DCTDecode`, the PNG XObject's DeviceRGB color space and DeviceGray soft mask
-holding the PNG's alpha, and the pixel samples.
+Places a JPEG, a 2-bit palette PNG whose entry 0 is transparent, and a translucent RGBA pixel buffer in rectangles
+and saves. Asserts the `q cm Do Q` placements, the JPEG XObject's original bytes with `/DCTDecode`, the PNG XObject's
+Indexed color space, unchanged image data, color key mask on index 0, and palette indices when decoded, and the pixel
+XObject's RGB samples and DeviceGray soft mask holding the alpha.
 
 ### Content Resources: Shared Across Pages and Existing Names
 

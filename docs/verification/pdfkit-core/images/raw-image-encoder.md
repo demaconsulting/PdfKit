@@ -3,7 +3,7 @@
 #### Verification Approach
 
 The `RawImageEncoder` unit is verified with unit tests in `Images/RawImageEncoderTests.cs`. The inputs are small
-hand-made pixel and sample buffers whose expected color and alpha samples are written out in each test. Compressed
+hand-made pixel and alpha buffers whose expected color and alpha samples are written out in each test. Compressed
 output is checked with the .NET zlib decompressor, independent of the library's Flate code. The Flate encoder is a
 documented dependency used as it is; nothing is mocked.
 
@@ -14,9 +14,10 @@ N/A - standard test environment.
 #### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
-- Gray and RGB buffers are copied with no alpha; RGBA buffers are split; fully opaque alpha is dropped.
-- 16-bit samples are split into two-byte components.
-- Invalid dimensions, formats, and lengths are rejected with the documented argument exceptions.
+- Gray and RGB buffers are copied with no alpha; RGBA buffers are split; separate alpha buffers are copied; fully
+  opaque alpha is dropped.
+- Invalid dimensions, formats, pixel and alpha lengths, and a separate alpha buffer with RGBA are rejected with the
+  documented argument exceptions naming the wrong argument.
 - Compressed samples are a zlib stream of the input.
 
 #### Test Scenarios
@@ -39,12 +40,20 @@ negative height, and an undefined format are rejected. This scenario is tested b
 rejected naming the `pixels` parameter. This scenario is tested by
 `RawImageEncoder_SplitPixels_WrongLength_ThrowsArgumentException`.
 
-**RawImageEncoder_SplitAlpha_SixteenBit_SplitsTwoByteComponents**: two 16-bit gray-and-alpha pixels split into
-`12 34 56 78` and `FF FF 80 01`. This scenario is tested by
-`RawImageEncoder_SplitAlpha_SixteenBit_SplitsTwoByteComponents`.
+**RawImageEncoder_SplitPixels_SeparateAlpha_ReturnsColorAndAlphaCopies**: two RGB pixels with alphas 0 and 128 are
+returned as equal but separate color and alpha arrays. This scenario is tested by
+`RawImageEncoder_SplitPixels_SeparateAlpha_ReturnsColorAndAlphaCopies`.
 
-**RawImageEncoder_SplitAlpha_WrongLength_ThrowsArgumentException** (error path): 11 bytes for three RGBA pixels are
-rejected. This scenario is tested by `RawImageEncoder_SplitAlpha_WrongLength_ThrowsArgumentException`.
+**RawImageEncoder_SplitPixels_SeparateOpaqueAlpha_ReturnsNoAlpha** (boundary): two gray pixels with all-255 alpha
+give no alpha. This scenario is tested by `RawImageEncoder_SplitPixels_SeparateOpaqueAlpha_ReturnsNoAlpha`.
+
+**RawImageEncoder_SplitPixels_SeparateAlphaWrongLength_ThrowsArgumentException** (error path): 5 alpha bytes for 3 × 2
+pixels are rejected naming the `alpha` parameter. This scenario is tested by
+`RawImageEncoder_SplitPixels_SeparateAlphaWrongLength_ThrowsArgumentException`.
+
+**RawImageEncoder_SplitPixels_SeparateAlphaWithRgba_ThrowsArgumentException** (error path): a separate alpha buffer
+with an RGBA buffer is rejected naming the `format` parameter. This scenario is tested by
+`RawImageEncoder_SplitPixels_SeparateAlphaWithRgba_ThrowsArgumentException`.
 
 **RawImageEncoder_IsOpaque_Values_DetectsTransparency** (boundary): no alpha and all-255 alpha are opaque; a single
 254 is not. This scenario is tested by `RawImageEncoder_IsOpaque_Values_DetectsTransparency`.
