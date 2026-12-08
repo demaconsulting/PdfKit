@@ -17,6 +17,8 @@ N/A - standard test environment.
 - Every path that adds an element rejects null.
 - The typed accessor returns matching elements, returns null for other types and bad indexes, and follows references
   only with a resolver.
+- Every operation that changes the elements sets the modification flag; reads and operations that change nothing do
+  not.
 
 #### Test Scenarios
 
@@ -48,3 +50,11 @@ when a resolver is given. This scenario is tested by `PdfArray_Get_ReferenceElem
 **PdfArray_ToString_SelfContainingArray_ReturnsCount** (boundary): an array that contains itself formats as its
 element count without endless recursion. This scenario is tested by
 `PdfArray_ToString_SelfContainingArray_ReturnsCount`.
+
+**PdfArray_ModificationFlag_EachMutator_SetsFlag**: for each of add, insert, indexer set, remove, remove at, clear,
+and the collection-interface add and remove, an array marked unmodified becomes modified. This scenario is tested by
+`PdfArray_ModificationFlag_EachMutator_SetsFlag`.
+
+**PdfArray_ModificationFlag_ReadsAndNoOpChanges_LeaveFlagClear** (boundary): a new array with an element starts
+modified; after marking it unmodified, reads, removing an absent element, and clearing an empty array leave the flag
+clear. This scenario is tested by `PdfArray_ModificationFlag_ReadsAndNoOpChanges_LeaveFlagClear`.

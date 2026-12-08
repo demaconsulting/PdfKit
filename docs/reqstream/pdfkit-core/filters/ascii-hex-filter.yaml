@@ -54,3 +54,14 @@ sections:
                   - AsciiHexFilter_Decode_OutputAtLimit_ReturnsData
                   - AsciiHexFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException
                   - AsciiHexFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException
+
+              - id: PdfKitCore-AsciiHexFilter-Encode
+                title: >-
+                  The AsciiHexFilter unit shall encode data as uppercase hexadecimal digit pairs in lines of at most 64
+                  digits, followed by the end-of-data marker.
+                justification: |
+                  ASCIIHexDecode makes binary data printable; short lines and the end-of-data marker keep the output
+                  readable and unambiguous for every reader.
+                tests:
+                  - AsciiHexFilter_Encode_KnownVectors_ReturnsUppercaseDigitsAndMarker
+                  - AsciiHexFilter_Encode_LongData_BreaksLinesAndRoundTrips

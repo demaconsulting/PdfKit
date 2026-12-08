@@ -7,18 +7,20 @@
 The `Filters` subsystem decodes stream data. PDF streams are usually stored encoded by one or more filters named in
 the stream dictionary (ISO 32000-2 §7.4): compression (`FlateDecode`, `LZWDecode`, `RunLengthDecode`), ASCII
 encodings (`ASCIIHexDecode`, `ASCII85Decode`), the image compression filters, and `Crypt`. The subsystem turns the
-filter entries of a stream dictionary into decoded bytes.
+filter entries of a stream dictionary into decoded bytes, and, for writing, encodes data for the `FlateDecode`,
+`ASCIIHexDecode`, and `ASCII85Decode` filters.
 
 The subsystem lives in the internal `DemaConsulting.PdfKit.Filters` namespace and the `Filters/` source folder. It
 contains seven units:
 
 - **FilterPipeline** — interprets `/Filter` and `/DecodeParms`, applies the filters in order, stops before image
-  filters, and enforces the output limit. It is the subsystem's entry point.
-- **FlateFilter** — a tolerant zlib/deflate decoder.
+  filters, and enforces the output limit; it also encodes data for a list of filters. It is the subsystem's entry
+  point.
+- **FlateFilter** — a tolerant zlib/deflate decoder and a zlib encoder.
 - **Predictor** — reverses the PNG and TIFF predictors that may follow `FlateDecode` and `LZWDecode`.
 - **LzwFilter** — a tolerant LZW decoder with both code-width timings.
-- **AsciiHexFilter** — the hexadecimal decoder.
-- **Ascii85Filter** — the ASCII base-85 decoder.
+- **AsciiHexFilter** — the hexadecimal decoder and encoder.
+- **Ascii85Filter** — the ASCII base-85 decoder and encoder.
 - **RunLengthFilter** — the run-length (PackBits) decoder.
 
 The subsystem does not decode the image compression filters (`DCTDecode`, `JPXDecode`, `CCITTFaxDecode`,
@@ -27,7 +29,7 @@ are loaded, before their filters are applied.
 
 ### Interfaces
 
-**FilterPipeline.Decode**: The subsystem's only entry point.
+**FilterPipeline.Decode**: The subsystem's decoding entry point.
 
 - *Type*: In-process internal static method,
   `Decode(PdfDictionary dictionary, ReadOnlyMemory<byte> data, IPdfObjectResolver? resolver, long maxOutputBytes)`.
@@ -39,6 +41,17 @@ are loaded, before their filters are applied.
   `PdfFormatException` for malformed entries, parameters, or data and for output beyond the limit (512 MiB by
   default), `PdfUnsupportedFeatureException` for an unknown filter that must be applied, and
   `InvalidOperationException` when an entry is an indirect reference and no resolver is given.
+
+**FilterPipeline.Encode**: The subsystem's encoding entry point.
+
+- *Type*: In-process internal static method, `Encode(ReadOnlySpan<byte> data, IReadOnlyList<PdfName> filters)`.
+- *Role*: Provider, consumed by `PdfStream.Create` (see *PdfStream*) and by the *Writing* subsystem when it
+  compresses streams on output.
+- *Contract*: Returns a new array that decodes to `data` when the filters are applied in the given order. The
+  encoders run from the last filter to the first; no predictor is applied.
+- *Constraints*: Stateless and thread-safe. Accepts `FlateDecode`, `ASCIIHexDecode`, and `ASCII85Decode` in full or
+  abbreviated form; any other filter throws `PdfUnsupportedFeatureException`, and a null list or name throws
+  `ArgumentNullException`.
 
 **Object model** (consumed): `PdfDictionary`, `PdfArray`, `PdfName`, `PdfNumber`, `PdfNull`, `PdfReference`, and
 `IPdfObjectResolver` to read the filter entries, and `PdfStreamDecodeResult` (part of the *PdfStream* unit) to return
@@ -54,6 +67,13 @@ of names, or nothing) and one parameter entry per filter (a dictionary or `PdfNu
 3. `Crypt` passes the data through.
 4. Every other filter is applied by its unit. After `FlateFilter` and `LzwFilter`, the pipeline reads `/Predictor`,
    `/Colors`, `/BitsPerComponent`, and `/Columns` and calls `Predictor`; for `LzwFilter` it also reads `/EarlyChange`.
+
+Encoding is the mirror image for the three filters a writer needs. `FilterPipeline.Encode` validates every name first
+(so an unsupported filter is reported before any work), then applies the unit encoders from the last name to the
+first, because a reader undoes them from the first to the last. Each filter keeps its encoder beside its decoder in
+one unit, so the two directions of one format are reviewed together. `FlateFilter.Encode` uses the platform zlib
+compressor, whose exact bytes may differ between .NET versions; only the round trip is guaranteed. The ASCII encoders
+are deterministic and break their output into short lines so that files stay readable in text tools.
 
 The individual filter units are pure functions from bytes to bytes. They know nothing of the object model: the
 pipeline reads every parameter and passes plain values, so each filter can be tested and reviewed in isolation.

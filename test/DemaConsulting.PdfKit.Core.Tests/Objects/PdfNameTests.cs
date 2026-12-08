@@ -184,6 +184,10 @@ public class PdfNameTests
             (PdfName.Length, "Length"), (PdfName.Filter, "Filter"), (PdfName.DecodeParms, "DecodeParms"),
             (PdfName.Root, "Root"), (PdfName.Encrypt, "Encrypt"), (PdfName.XRefStm, "XRefStm"),
             (PdfName.ID, "ID"), (PdfName.ModDate, "ModDate"), (PdfName.ObjStm, "ObjStm"),
+            (PdfName.A, "A"), (PdfName.Annots, "Annots"), (PdfName.ASCII85Decode, "ASCII85Decode"),
+            (PdfName.ASCIIHexDecode, "ASCIIHexDecode"), (PdfName.B, "B"), (PdfName.D, "D"),
+            (PdfName.Dest, "Dest"), (PdfName.FlateDecode, "FlateDecode"), (PdfName.P, "P"),
+            (PdfName.StructParent, "StructParent"), (PdfName.StructParents, "StructParents"),
         ];
 
         // Act / Assert: every predefined name has the expected value and equals a freshly built name

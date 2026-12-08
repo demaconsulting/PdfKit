@@ -281,4 +281,76 @@ public class PdfDictionaryTests
         // Assert: the summary is returned without endless recursion
         Assert.Equal("<<1 entries>>", text);
     }
+
+    /// <summary>
+    ///     Proves that every member that changes the entries sets the modification flag.
+    /// </summary>
+    /// <param name="mutator">The member exercised.</param>
+    [Theory]
+    [InlineData("AddName")]
+    [InlineData("AddText")]
+    [InlineData("IndexerName")]
+    [InlineData("IndexerText")]
+    [InlineData("IndexerReplace")]
+    [InlineData("RemoveName")]
+    [InlineData("RemoveText")]
+    [InlineData("Clear")]
+    [InlineData("CollectionAdd")]
+    [InlineData("CollectionRemove")]
+    public void PdfDictionary_ModificationFlag_EachMutator_SetsFlag(string mutator)
+    {
+        // Arrange: a one-entry dictionary marked as the unchanged baseline
+        var value = new PdfInteger(1);
+        var dictionary = new PdfDictionary { { PdfName.Count, value } };
+        dictionary.MarkUnmodified();
+        var collection = (ICollection<KeyValuePair<PdfName, PdfObject>>)dictionary;
+
+        // Act: change the dictionary through the member
+        switch (mutator)
+        {
+            case "AddName": dictionary.Add(PdfName.Type, PdfName.Page); break;
+            case "AddText": dictionary.Add("Type", PdfName.Page); break;
+            case "IndexerName": dictionary[PdfName.Type] = PdfName.Page; break;
+            case "IndexerText": dictionary["Type"] = PdfName.Page; break;
+            case "IndexerReplace": dictionary[PdfName.Count] = new PdfInteger(2); break;
+            case "RemoveName": dictionary.Remove(PdfName.Count); break;
+            case "RemoveText": dictionary.Remove("Count"); break;
+            case "Clear": dictionary.Clear(); break;
+            case "CollectionAdd": collection.Add(new(PdfName.Type, PdfName.Page)); break;
+            default: collection.Remove(new(PdfName.Count, value)); break;
+        }
+
+        // Assert: the change is flagged
+        Assert.True(dictionary.IsModified);
+    }
+
+    /// <summary>
+    ///     Proves that a new dictionary with entries is modified, that marking it unmodified clears the flag, and
+    ///     that reads and changes that change nothing leave the flag clear.
+    /// </summary>
+    [Fact]
+    public void PdfDictionary_ModificationFlag_ReadsAndNoOpChanges_LeaveFlagClear()
+    {
+        // Arrange: a new dictionary with one entry, and a new empty dictionary
+        var dictionary = new PdfDictionary { { PdfName.Count, new PdfInteger(1) } };
+        var empty = new PdfDictionary();
+        var collection = (ICollection<KeyValuePair<PdfName, PdfObject>>)dictionary;
+        var createdModified = dictionary.IsModified;
+
+        // Act: mark the baseline, then read and make changes that change nothing
+        dictionary.MarkUnmodified();
+        _ = dictionary[PdfName.Count];
+        _ = dictionary.Get<PdfInteger>("Count");
+        _ = dictionary.ContainsKey(PdfName.Type);
+        _ = dictionary.TryGetValue("Count", out _);
+        _ = dictionary.Remove(PdfName.Type);
+        _ = collection.Remove(new(PdfName.Count, PdfNull.Instance));
+        _ = dictionary.ToList();
+        empty.Clear();
+
+        // Assert: only the new dictionary with entries started modified
+        Assert.True(createdModified);
+        Assert.False(dictionary.IsModified);
+        Assert.False(empty.IsModified);
+    }
 }

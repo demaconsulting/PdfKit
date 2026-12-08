@@ -1,7 +1,10 @@
+using System.IO.Compression;
+
 namespace DemaConsulting.PdfKit.Filters;
 
 /// <summary>
-///     Decodes data compressed with the PDF <c>FlateDecode</c> filter (zlib/deflate, ISO 32000-2 §7.4.4).
+///     Decodes and encodes data compressed with the PDF <c>FlateDecode</c> filter (zlib/deflate, ISO 32000-2
+///     §7.4.4).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -23,6 +26,12 @@ namespace DemaConsulting.PdfKit.Filters;
 ///     <para>
 ///         The output is hard-bounded by a caller-supplied limit to defeat decompression bombs: the limit is
 ///         checked before any byte beyond it is written. The class is stateless and thread-safe.
+///     </para>
+///     <para>
+///         Encoding has none of these concerns, so it uses the platform compressor
+///         (<c>System.IO.Compression.ZLibStream</c>), which writes a complete zlib stream with header and
+///         checksum. Its exact output may differ between .NET versions, but any of them decodes to the same
+///         data.
 ///     </para>
 /// </remarks>
 internal static class FlateFilter
@@ -78,6 +87,28 @@ internal static class FlateFilter
         var output = new OutputBuffer(maxOutputBytes, data.Length);
         var inflater = new Inflater(data[start..], output);
         inflater.Run();
+        return output.ToArray();
+    }
+
+    /// <summary>
+    ///     Compresses data into a zlib stream for the <c>FlateDecode</c> filter.
+    /// </summary>
+    /// <remarks>
+    ///     Writers compress stream data to keep files small; the optimal compression level trades a little speed
+    ///     for size, which suits documents written once and read many times. No predictor is applied. The
+    ///     method has no side effects and is thread-safe.
+    /// </remarks>
+    /// <param name="data">The data to compress; may be empty.</param>
+    /// <returns>A new array holding the zlib stream (header, deflate data, and Adler-32 checksum).</returns>
+    public static byte[] Encode(ReadOnlySpan<byte> data)
+    {
+        // Compress into memory; disposing the compressor flushes the final block and the checksum
+        using var output = new MemoryStream();
+        using (var zlib = new ZLibStream(output, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(data);
+        }
+
         return output.ToArray();
     }
 

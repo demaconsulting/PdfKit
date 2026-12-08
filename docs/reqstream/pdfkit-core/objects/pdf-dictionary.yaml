@@ -61,3 +61,15 @@ sections:
                   - PdfDictionary_Get_TypedAccess_ReturnsMatchingTypeOnly
                   - PdfDictionary_Get_NullValuedEntry_TreatedAsAbsentForSpecificType
                   - PdfDictionary_Get_ReferenceValue_FollowsOnlyWithResolver
+
+              - id: PdfKitCore-PdfDictionary-ModificationFlag
+                title: >-
+                  The PdfDictionary unit shall report whether its entries changed since it was created or last marked
+                  unchanged, for every operation that changes the entries, and shall not report reads or operations
+                  that change nothing as changes.
+                justification: |
+                  An incremental save must find every edited dictionary, whichever operation made the edit, and must
+                  not rewrite dictionaries that were only read.
+                tests:
+                  - PdfDictionary_ModificationFlag_EachMutator_SetsFlag
+                  - PdfDictionary_ModificationFlag_ReadsAndNoOpChanges_LeaveFlagClear

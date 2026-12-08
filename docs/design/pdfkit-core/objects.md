@@ -16,14 +16,15 @@ units:
   `PdfInteger`, `PdfReal`), indirect references (`PdfReference`, `PdfObjectId`), and the `IPdfObjectResolver`
   interface.
 - **PdfName** — name objects with byte-exact equality and predefined well-known names.
-- **PdfString** — string objects and PDF text-string decoding, including the internal PDFDocEncoding table.
+- **PdfString** — string objects, PDF text-string decoding, and text-string creation, including the internal
+  PDFDocEncoding table.
 - **PdfArray** — the mutable array object.
 - **PdfDictionary** — the mutable, insertion-ordered dictionary object.
-- **PdfStream** — the stream object, which pairs a dictionary with encoded data and gives access to the decoded data
-  (with `PdfStreamDecodeResult`).
+- **PdfStream** — the stream object, which pairs a dictionary with encoded data, gives access to the decoded data
+  (with `PdfStreamDecodeResult`), and creates new encoded streams.
 
 The subsystem does no I/O, parsing, or decryption. Those belong to other parts of the library, which create objects of
-these types. Stream decoding is offered on `PdfStream` but performed by the *Filters* subsystem.
+these types. Stream decoding and encoding are offered on `PdfStream` but performed by the *Filters* subsystem.
 
 ### Interfaces
 
@@ -54,6 +55,23 @@ these types. Stream decoding is offered on `PdfStream` but performed by the *Fil
 - *Constraints*: Throw `PdfFormatException`, `PdfUnsupportedFeatureException`, or `InvalidOperationException` as
   described in *PdfStream*.
 
+**Value creation**: `PdfString.FromText` and `PdfStream.Create`.
+
+- *Type*: In-process .NET public static methods.
+- *Role*: Provider, used by consumers and by the library to build values for writing.
+- *Contract*: `FromText` returns a text string that reads back as the given text (PDFDocEncoding literal when
+  possible, otherwise UTF-16BE hexadecimal). `Create` returns a stream whose decoded data is the given data, encoded
+  with the given filters and with a matching `/Filter` entry.
+- *Constraints*: `Create` throws `PdfUnsupportedFeatureException` for a filter that cannot be encoded.
+
+**Modification tracking**: internal `IsModified` and `MarkUnmodified` on `PdfArray` and `PdfDictionary`.
+
+- *Type*: In-process .NET internal members.
+- *Role*: Provider, consumed by the *Document* subsystem.
+- *Contract*: Every member that changes a container's contents sets its flag; `MarkUnmodified` clears it. The flag
+  covers one container, not the containers it holds.
+- *Constraints*: Not synchronized, like the containers themselves.
+
 **Typed accessors**: `PdfDictionary.Get<T>` and `PdfArray.Get<T>`.
 
 - *Type*: In-process .NET methods.
@@ -79,9 +97,21 @@ Text and bytes are kept apart. Names and strings store bytes; `PdfName.Value` an
 as text by the rules of ISO 32000-2 (UTF-8 for names, and UTF-16BE, UTF-8, or PDFDocEncoding for text strings).
 Equality of names is byte-exact so that dictionary lookups match the file.
 
+The two containers record their own modification. Each keeps a flag that every mutating member sets, so an edit made
+anywhere in the object graph — even deep inside a direct dictionary — can be found later by walking the graph and
+looking for a flagged container, without parent pointers. The library clears the flags after loading an object (so
+decryption, which replaces string values in place, does not count as an edit), and an incremental save writes only
+the objects whose graph holds a flagged container. Streams need no flag: their data is immutable, and a new stream
+is a new object.
+
+Values for writing are created with the same types that reading produces. `PdfString.FromText` chooses the most
+compact text-string encoding that represents the text exactly, and `PdfStream.Create` encodes data through the
+*Filters* subsystem and records the filters in the stream dictionary, so that a new stream decodes like a loaded one.
+
 `PdfStream` keeps the data after decryption but before the stream filters are applied. Its `Decode` and
 `GetDecodedData` methods delegate to the *Filters* subsystem's `FilterPipeline`, passing the stream dictionary, the
 encoded data, and the caller's resolver; the result type `PdfStreamDecodeResult` belongs to this subsystem because it
-is part of the public object model. This is the only dependency of the object model on another subsystem. It is
+is part of the public object model. `PdfStream.Create` encodes through the same unit. This is the only dependency of
+the object model on another subsystem. It is
 mutual at the unit level (`PdfStream` calls `FilterPipeline`, which returns the `PdfStream` unit's result type), but
 no other `Filters` unit uses the object model, and `FilterPipeline` never uses the `PdfStream` class itself.

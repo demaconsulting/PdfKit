@@ -27,6 +27,8 @@ N/A - standard test environment.
   `PdfFormatException`.
 - Edits to nested containers are visible through the graph and dictionary order is preserved.
 - A compressed stream reached through the graph decodes, with indirect parameters resolved by the same resolver.
+- Text strings and encoded streams created for writing read back through the graph as the original text and data.
+- An edit inside a nested container flags exactly that container.
 
 ### Test Scenarios
 
@@ -61,3 +63,12 @@ through a reference; its dictionary and data arrive together. This scenario is t
 **ObjectsSubsystem_StreamDecoding_CompressedStreamInGraph_DecodesData**: a page's compressed content stream with an
 indirect parameter dictionary is reached through a reference and decoded to its text. This scenario is tested by
 `ObjectsSubsystem_StreamDecoding_CompressedStreamInGraph_DecodesData`.
+
+**ObjectsSubsystem_CreateValues_TextStringAndEncodedStream_ReadBackFromGraph**: a page holds a title created from
+non-ASCII text and refers to a content stream created with ASCII base-85 over Flate; the title reads back as the text
+and the stream, reached through the resolver, decodes to the content. This scenario is tested by
+`ObjectsSubsystem_CreateValues_TextStringAndEncodedStream_ReadBackFromGraph`.
+
+**ObjectsSubsystem_ModificationTracking_NestedEdit_FlagsOnlyEditedContainer**: a page with nested resources and an
+annotation array is marked unmodified, then a font is added two levels down; only the font dictionary is flagged. This
+scenario is tested by `ObjectsSubsystem_ModificationTracking_NestedEdit_FlagsOnlyEditedContainer`.

@@ -15,7 +15,9 @@ namespace DemaConsulting.PdfKit.Objects;
 ///     </para>
 ///     <para>
 ///         The array is mutable so that documents can be edited in place. It is not synchronized: concurrent
-///         reads are safe, but any modification requires exclusive access.
+///         reads are safe, but any modification requires exclusive access. Every change sets an internal
+///         modification flag, which the library clears after loading an object and reads when saving an
+///         incremental update, so edits made through any member are never lost.
 ///     </para>
 /// </remarks>
 public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObject>
@@ -63,6 +65,18 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
     public bool IsReadOnly => false;
 
     /// <summary>
+    ///     Gets a value indicating whether the elements changed since the array was created or last marked
+    ///     unmodified.
+    /// </summary>
+    /// <remarks>
+    ///     Set by every member that changes the elements (including the indexer setter and the explicit
+    ///     collection members); a new array that received elements is therefore modified. The flag covers this
+    ///     array only, not the containers it holds. It is a plain field: reading it while another thread
+    ///     modifies the array is not synchronized.
+    /// </remarks>
+    internal bool IsModified { get; private set; }
+
+    /// <summary>
     ///     Gets or sets the element at an index.
     /// </summary>
     /// <param name="index">The zero-based index; must be less than <see cref="Count"/>.</param>
@@ -76,6 +90,7 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
         {
             ArgumentNullException.ThrowIfNull(value);
             _items[index] = value;
+            IsModified = true;
         }
     }
 
@@ -88,6 +103,7 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
     {
         ArgumentNullException.ThrowIfNull(item);
         _items.Add(item);
+        IsModified = true;
     }
 
     /// <summary>
@@ -101,6 +117,7 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
     {
         ArgumentNullException.ThrowIfNull(item);
         _items.Insert(index, item);
+        IsModified = true;
     }
 
     /// <summary>
@@ -108,19 +125,43 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
     /// </summary>
     /// <param name="item">The element to remove.</param>
     /// <returns><see langword="true"/> when an element was removed.</returns>
-    public bool Remove(PdfObject item) => _items.Remove(item);
+    public bool Remove(PdfObject item)
+    {
+        // Only a real removal changes the array, so only then is it marked modified
+        if (!_items.Remove(item))
+        {
+            return false;
+        }
+
+        IsModified = true;
+        return true;
+    }
 
     /// <summary>
     ///     Removes the element at an index.
     /// </summary>
     /// <param name="index">The zero-based index; must be less than <see cref="Count"/>.</param>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="index"/> is out of range.</exception>
-    public void RemoveAt(int index) => _items.RemoveAt(index);
+    public void RemoveAt(int index)
+    {
+        _items.RemoveAt(index);
+        IsModified = true;
+    }
 
     /// <summary>
     ///     Removes all elements.
     /// </summary>
-    public void Clear() => _items.Clear();
+    public void Clear()
+    {
+        // Clearing an empty array changes nothing, so it does not mark the array modified
+        if (_items.Count == 0)
+        {
+            return;
+        }
+
+        _items.Clear();
+        IsModified = true;
+    }
 
     /// <summary>
     ///     Determines whether the array contains an element, compared with <see cref="object.Equals(object)"/>.
@@ -182,6 +223,15 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
 
     /// <inheritdoc />
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    /// <summary>
+    ///     Clears the modification flag, recording the current elements as the unchanged baseline.
+    /// </summary>
+    /// <remarks>
+    ///     Called by the library after an object has been loaded (and decrypted) so that only later edits count
+    ///     as changes. Affects this array only, not the containers it holds.
+    /// </remarks>
+    internal void MarkUnmodified() => IsModified = false;
 
     /// <summary>
     ///     Returns a short summary of the array, for diagnostics.

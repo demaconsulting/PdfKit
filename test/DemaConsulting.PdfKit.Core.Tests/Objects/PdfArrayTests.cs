@@ -193,4 +193,70 @@ public class PdfArrayTests
         // Assert: the summary is returned without endless recursion
         Assert.Equal("[1 elements]", text);
     }
+
+    /// <summary>
+    ///     Proves that every member that changes the elements sets the modification flag.
+    /// </summary>
+    /// <param name="mutator">The member exercised.</param>
+    [Theory]
+    [InlineData("Add")]
+    [InlineData("Insert")]
+    [InlineData("Indexer")]
+    [InlineData("Remove")]
+    [InlineData("RemoveAt")]
+    [InlineData("Clear")]
+    [InlineData("CollectionAdd")]
+    [InlineData("CollectionRemove")]
+    public void PdfArray_ModificationFlag_EachMutator_SetsFlag(string mutator)
+    {
+        // Arrange: a two-element array marked as the unchanged baseline
+        var one = new PdfInteger(1);
+        var array = new PdfArray { one, new PdfInteger(2) };
+        array.MarkUnmodified();
+        var collection = (ICollection<PdfObject>)array;
+
+        // Act: change the array through the member
+        switch (mutator)
+        {
+            case "Add": array.Add(PdfNull.Instance); break;
+            case "Insert": array.Insert(0, PdfNull.Instance); break;
+            case "Indexer": array[1] = PdfNull.Instance; break;
+            case "Remove": array.Remove(one); break;
+            case "RemoveAt": array.RemoveAt(0); break;
+            case "Clear": array.Clear(); break;
+            case "CollectionAdd": collection.Add(PdfNull.Instance); break;
+            default: collection.Remove(one); break;
+        }
+
+        // Assert: the change is flagged
+        Assert.True(array.IsModified);
+    }
+
+    /// <summary>
+    ///     Proves that a new array with elements is modified, that marking it unmodified clears the flag, and that
+    ///     reads and changes that change nothing leave the flag clear.
+    /// </summary>
+    [Fact]
+    public void PdfArray_ModificationFlag_ReadsAndNoOpChanges_LeaveFlagClear()
+    {
+        // Arrange: a new array with one element, and a new empty array
+        var array = new PdfArray { new PdfInteger(1) };
+        var empty = new PdfArray();
+        var createdModified = array.IsModified;
+
+        // Act: mark the baseline, then read and make changes that change nothing
+        array.MarkUnmodified();
+        _ = array[0];
+        _ = array.Get<PdfInteger>(0);
+        _ = array.Contains(PdfNull.Instance);
+        _ = array.IndexOf(PdfNull.Instance);
+        _ = array.Remove(PdfNull.Instance);
+        _ = array.ToList();
+        empty.Clear();
+
+        // Assert: only the new array with elements started modified
+        Assert.True(createdModified);
+        Assert.False(array.IsModified);
+        Assert.False(empty.IsModified);
+    }
 }

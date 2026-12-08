@@ -9,7 +9,7 @@ package PdfKitCore_FiltersSubsystem {
     private import SoftwareItemMetadata::*;
 
     part def FiltersSubsystem {
-        doc /* Decodes stream data through the standard PDF stream filters and predictors, stopping before image compression filters. */
+        doc /* Decodes stream data through the standard PDF stream filters and predictors, stopping before image compression filters, and encodes data for the Flate, ASCII hexadecimal, and ASCII base-85 filters. */
 
         metadata info : SoftwareInfo {
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Filters/FiltersSubsystemTests.cs");

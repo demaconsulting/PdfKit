@@ -4,7 +4,7 @@ namespace DemaConsulting.PdfKit.Filters;
 
 /// <summary>
 ///     Decodes stream data by applying the filters named in a stream dictionary, in order, with their
-///     parameters.
+///     parameters, and encodes data for a list of filters.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -36,6 +36,11 @@ namespace DemaConsulting.PdfKit.Filters;
 ///         changes (no <c>/Filter</c>, or only <c>Crypt</c>) is returned as given without any allocation, so a
 ///         caller that bounds the final size of a stream checks the length of the result. The class is
 ///         stateless and thread-safe; it only reads the dictionary, which must not be modified concurrently.
+///     </para>
+///     <para>
+///         Encoding is the inverse for the filters a writer needs: <c>FlateDecode</c>, <c>ASCIIHexDecode</c>,
+///         and <c>ASCII85Decode</c>, full or abbreviated names, without parameters. Because a reader applies the
+///         <c>/Filter</c> list first to last, the encoders run last to first.
 ///     </para>
 /// </remarks>
 internal static class FilterPipeline
@@ -170,6 +175,60 @@ internal static class FilterPipeline
         }
 
         return new PdfStreamDecodeResult(current, [], []);
+    }
+
+    /// <summary>
+    ///     Encodes data so that decoding it through the given filters, in order, yields the data again.
+    /// </summary>
+    /// <remarks>
+    ///     Used to build stream data for a <c>/Filter</c> entry that lists <paramref name="filters"/>. The
+    ///     encoders are applied from the last filter to the first; no predictor is applied, so the stream needs
+    ///     no <c>/DecodeParms</c>. The method has no side effects and is thread-safe.
+    /// </remarks>
+    /// <param name="data">The data to encode; may be empty.</param>
+    /// <param name="filters">
+    ///     The filter names in <c>/Filter</c> order; must not be null and must not contain null; may be empty, in
+    ///     which case the data is returned unchanged (as a copy).
+    /// </param>
+    /// <returns>A new array holding the encoded data.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     Thrown when <paramref name="filters"/> is null or contains a null name.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">
+    ///     Thrown when a filter is not <c>FlateDecode</c>, <c>ASCIIHexDecode</c>, or <c>ASCII85Decode</c> (in
+    ///     full or abbreviated form); the caller should choose a supported filter.
+    /// </exception>
+    public static byte[] Encode(ReadOnlySpan<byte> data, IReadOnlyList<PdfName> filters)
+    {
+        ArgumentNullException.ThrowIfNull(filters);
+
+        // Validate every name before encoding, so an unsupported filter is reported without wasted work
+        var kinds = new FilterKind[filters.Count];
+        for (var i = 0; i < filters.Count; i++)
+        {
+            var name = filters[i] ?? throw new ArgumentNullException(nameof(filters), "A filter name is null.");
+            if (!KnownFilters.TryGetValue(name, out var filter) ||
+                filter.Kind is not (FilterKind.Flate or FilterKind.AsciiHex or FilterKind.Ascii85))
+            {
+                throw new PdfUnsupportedFeatureException($"Encoding with the stream filter /{name.Value} is not supported.");
+            }
+
+            kinds[i] = filter.Kind;
+        }
+
+        // A reader undoes the first filter first, so the writer applies the last filter first
+        var current = data.ToArray();
+        for (var i = kinds.Length - 1; i >= 0; i--)
+        {
+            current = kinds[i] switch
+            {
+                FilterKind.Flate => FlateFilter.Encode(current),
+                FilterKind.AsciiHex => AsciiHexFilter.Encode(current),
+                _ => Ascii85Filter.Encode(current),
+            };
+        }
+
+        return current;
     }
 
     /// <summary>

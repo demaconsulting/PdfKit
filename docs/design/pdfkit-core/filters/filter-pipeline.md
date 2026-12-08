@@ -6,7 +6,8 @@
 
 The `FilterPipeline` unit applies the filters of a stream. Its single responsibility is to interpret the `/Filter` and
 `/DecodeParms` entries of a stream dictionary and apply the named filters in order with their parameters, stopping
-before image filters and bounding every filter's output.
+before image filters and bounding every filter's output. For writing, it also encodes data so that the named filters
+decode it again.
 
 Source file: `src/DemaConsulting.PdfKit.Core/Filters/FilterPipeline.cs`.
 
@@ -49,6 +50,18 @@ DefaultMaxOutputBytes)**: decodes the data.
   caller that bounds the final size checks the result's length. `IsComplete` is `true` exactly when no image filter
   was reached.
 
+**Encode(ReadOnlySpan<byte> data, IReadOnlyList<PdfName> filters)**: encodes data for a `/Filter` list.
+
+- *Algorithm*:
+  1. Look up every name in `KnownFilters` before encoding; a name that is unknown or whose kind is not `Flate`,
+     `AsciiHex`, or `Ascii85` is refused.
+  2. Copy the data, then apply the unit encoders (`FlateFilter.Encode`, `AsciiHexFilter.Encode`,
+     `Ascii85Filter.Encode`) from the last filter to the first, because a reader undoes them from the first to the
+     last.
+- *Preconditions*: `filters` is not null and holds no null name.
+- *Postconditions*: Returns a new array; decoding it with `Decode` through a dictionary whose `/Filter` lists the same
+  names yields `data`. With no filters, the result is a copy of `data`. No predictor is applied.
+
 **ReadInteger(parms, key, defaultValue, resolver)**: returns the default for missing parameters or a `null` value,
 otherwise a number truncated to an integer; any other value, or a number outside the `int` range, is malformed.
 
@@ -65,6 +78,8 @@ with no resolver is a caller error.
 - `PdfUnsupportedFeatureException` for an unknown filter that must be applied. Unknown filters after an image filter
   are only reported in the result, since PdfKit never applies them.
 - Whatever the resolver throws propagates unchanged.
+- `Encode` throws `ArgumentNullException` for a null filter list or name and `PdfUnsupportedFeatureException` for a
+  filter it cannot encode, before encoding anything.
 
 #### Dependencies
 
@@ -77,5 +92,5 @@ with no resolver is a caller error.
 
 #### Callers
 
-- **PdfStream** — `Decode` and `GetDecodedData` delegate to this unit.
+- **PdfStream** — `Decode` and `GetDecodedData` delegate to this unit, and `Create` encodes through it.
 - Later steps: the cross-reference stream and object stream readers decode their stream data through this unit.

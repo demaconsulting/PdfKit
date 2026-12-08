@@ -171,4 +171,77 @@ public class Ascii85FilterTests
         // Assert: twelve zero bytes are returned
         Assert.Equal(new byte[12], decoded);
     }
+
+    /// <summary>
+    ///     Proves that published vectors encode to their expected digits, with <c>z</c> for a zero group.
+    /// </summary>
+    [Fact]
+    public void Ascii85Filter_Encode_KnownVectors_ReturnsDigits()
+    {
+        // Arrange: "Man ", the bytes 00 01 02 03, a zero group, a partial zero group, and empty data
+        var man = "Man "u8.ToArray();
+        byte[] counting = [0, 1, 2, 3];
+        byte[] zeros = [0, 0, 0, 0];
+        byte[] partialZeros = [0, 0];
+
+        // Act: encode each
+        var manText = Encoding.ASCII.GetString(Ascii85Filter.Encode(man));
+        var countingText = Encoding.ASCII.GetString(Ascii85Filter.Encode(counting));
+        var zerosText = Encoding.ASCII.GetString(Ascii85Filter.Encode(zeros));
+        var partialText = Encoding.ASCII.GetString(Ascii85Filter.Encode(partialZeros));
+        var emptyText = Encoding.ASCII.GetString(Ascii85Filter.Encode([]));
+
+        // Assert: full groups are five digits, a zero group is 'z' only when complete, and the marker ends
+        Assert.Equal("9jqo^~>", manText);
+        Assert.Equal("!!*-'~>", countingText);
+        Assert.Equal("z~>", zerosText);
+        Assert.Equal("!!!~>", partialText);
+        Assert.Equal("~>", emptyText);
+    }
+
+    /// <summary>
+    ///     Proves that data of every final-group size encodes to text the decoder turns back into the data.
+    /// </summary>
+    /// <param name="length">The data length in bytes.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(255)]
+    public void Ascii85Filter_Encode_AnyLength_RoundTripsThroughDecode(int length)
+    {
+        // Arrange: sample data including zero groups
+        var data = TestEncoders.CreateSampleData(length);
+        if (length >= 8)
+        {
+            data.AsSpan(4, 4).Clear();
+        }
+
+        // Act: encode, then decode with the production decoder
+        var decoded = Ascii85Filter.Decode(Ascii85Filter.Encode(data), Limit);
+
+        // Assert: the round trip restores the data exactly
+        Assert.Equal(data, decoded);
+    }
+
+    /// <summary>
+    ///     Proves that long data is broken into lines of at most 75 characters.
+    /// </summary>
+    [Fact]
+    public void Ascii85Filter_Encode_LongData_BreaksLines()
+    {
+        // Arrange: 400 bytes of non-zero data (500 digits)
+        var data = Enumerable.Range(0, 400).Select(i => (byte)((i % 250) + 1)).ToArray();
+
+        // Act: encode and split into lines
+        var lines = Encoding.ASCII.GetString(Ascii85Filter.Encode(data)).Split('\n');
+
+        // Assert: every line but the last is exactly 75 characters, and the last ends with the marker
+        Assert.All(lines[..^1], line => Assert.Equal(75, line.Length));
+        Assert.EndsWith("~>", lines[^1]);
+        Assert.Equal(7, lines.Length);
+    }
 }

@@ -6,7 +6,9 @@ The `FlateFilter` unit is verified with unit tests in `Filters/FlateFilterTests.
 beyond the exception types, so no mocking is used. Compressed test data is produced by the .NET compression library
 (`ZLibStream` and `DeflateStream` in `TestSupport/TestEncoders.cs`), an independent zlib implementation, at every
 compression level so that stored, fixed-Huffman, and dynamic-Huffman blocks are all exercised. Published zlib vectors
-and hand-built bit streams cover specific cases.
+and hand-built bit streams cover specific cases. The encoder is verified by decoding its output with the unit's own
+decoder (itself verified against the independent library) and with the platform `ZLibStream`; tests never compare
+compressed bytes, because they may differ between .NET versions.
 
 #### Test Environment
 
@@ -19,6 +21,7 @@ N/A - standard test environment.
 - Raw deflate data and data with a wrong or missing checksum decode completely.
 - Truncated and corrupt data yield exactly the data decoded before the damage.
 - Output of exactly the limit is accepted; one byte more is refused with `PdfFormatException`.
+- Encoded data of any size decodes back exactly, and is a valid zlib stream for the platform decompressor.
 
 #### Test Scenarios
 
@@ -60,3 +63,11 @@ byte smaller is refused. This scenario is tested by `FlateFilter_Decode_OutputBe
 
 **FlateFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException** (error path): a negative limit is rejected.
 This scenario is tested by `FlateFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException`.
+
+**FlateFilter_Encode_VariousData_RoundTripsThroughDecode** (boundary): empty data, one byte, 100 KiB of seeded random
+data, and highly compressible text each encode and decode back exactly. This scenario is tested by
+`FlateFilter_Encode_VariousData_RoundTripsThroughDecode`.
+
+**FlateFilter_Encode_CompressibleData_WritesSmallerZlibStream**: repetitive content encodes to less than a tenth of its
+size and the platform `ZLibStream` decompresses it to the content. This scenario is tested by
+`FlateFilter_Encode_CompressibleData_WritesSmallerZlibStream`.

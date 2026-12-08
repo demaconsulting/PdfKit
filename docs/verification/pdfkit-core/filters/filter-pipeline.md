@@ -21,6 +21,8 @@ N/A - standard test environment.
 - Decoding stops before every image filter, reporting full names and parameters.
 - `Crypt` passes data through; unknown filters, malformed entries, and output beyond the limit of any decoding
   filter, including `ASCIIHexDecode`, are reported.
+- Encoding applies the encodable filters (full or abbreviated names) so that decoding in `/Filter` order restores the
+  data, and refuses every other filter and null input.
 
 #### Test Scenarios
 
@@ -93,3 +95,20 @@ malformed. This scenario is tested by `FilterPipeline_Decode_ParameterNotInteger
 **FilterPipeline_Decode_AsciiHexBeyondLimit_ThrowsPdfFormatException** (boundary): `ASCIIHexDecode` data of 22 digits
 (eleven bytes) with a limit of ten is refused, so the limit binds a filter that cannot expand its input. This scenario
 is tested by `FilterPipeline_Decode_AsciiHexBeyondLimit_ThrowsPdfFormatException`.
+
+**FilterPipeline_Encode_TwoFilterChain_DecodesThroughDictionary**: data encoded for `ASCII85Decode` then `FlateDecode`
+is ASCII base-85 text on the outside and decodes through a dictionary listing the same filters. This scenario is
+tested by `FilterPipeline_Encode_TwoFilterChain_DecodesThroughDictionary`.
+
+**FilterPipeline_Encode_AbbreviatedNames_EncodesData**: the abbreviations `AHx`, `A85`, and `Fl` are accepted and the
+data round-trips. This scenario is tested by `FilterPipeline_Encode_AbbreviatedNames_EncodesData`.
+
+**FilterPipeline_Encode_NoFilters_ReturnsCopyOfData** (boundary): with no filters the result is an independent copy of
+the data. This scenario is tested by `FilterPipeline_Encode_NoFilters_ReturnsCopyOfData`.
+
+**FilterPipeline_Encode_UnsupportedFilter_ThrowsPdfUnsupportedFeatureException** (error path): `LZWDecode`,
+`RunLengthDecode`, `DCTDecode`, `Crypt`, and an unknown name are refused. This scenario is tested by
+`FilterPipeline_Encode_UnsupportedFilter_ThrowsPdfUnsupportedFeatureException`.
+
+**FilterPipeline_Encode_NullFilters_ThrowsArgumentNullException** (error path): a null list and a null name are
+rejected. This scenario is tested by `FilterPipeline_Encode_NullFilters_ThrowsArgumentNullException`.

@@ -206,4 +206,63 @@ public class ObjectsSubsystemTests
         // Assert: the content text is returned
         Assert.Equal(text, decoded);
     }
+
+    /// <summary>
+    ///     Proves that values created for writing (a text string and an encoded stream) read back through the
+    ///     object graph as the original text and data.
+    /// </summary>
+    [Fact]
+    public void ObjectsSubsystem_CreateValues_TextStringAndEncodedStream_ReadBackFromGraph()
+    {
+        // Arrange: a page that refers to a newly created, encoded content stream, with a text title
+        var content = "BT /F1 12 Tf 72 712 Td (Hello) Tj ET\n"u8.ToArray();
+        var resolver = new TestObjectResolver();
+        var contents = resolver.Add(5, PdfStream.Create(content, [PdfName.ASCII85Decode, PdfName.FlateDecode]));
+        var page = new PdfDictionary
+        {
+            { PdfName.Title, PdfString.FromText("Café 日本") },
+            { PdfName.Contents, contents },
+        };
+
+        // Act: read the title and the content back through the graph
+        var title = page.Get<PdfString>(PdfName.Title)!.ToText();
+        var stream = page.Get<PdfStream>(PdfName.Contents, resolver)!;
+
+        // Assert: the text and the decoded data equal what was created
+        Assert.Equal("Café 日本", title);
+        Assert.Equal(content, stream.GetDecodedData(resolver));
+    }
+
+    /// <summary>
+    ///     Proves that an edit deep inside a graph flags exactly the container that was changed.
+    /// </summary>
+    [Fact]
+    public void ObjectsSubsystem_ModificationTracking_NestedEdit_FlagsOnlyEditedContainer()
+    {
+        // Arrange: a page with a nested resources dictionary and annotation array, all marked unmodified
+        var fonts = new PdfDictionary { { "F1", new PdfReference(new PdfObjectId(7, 0)) } };
+        var resources = new PdfDictionary { { PdfName.Resources, fonts } };
+        var annotations = new PdfArray { new PdfReference(new PdfObjectId(8, 0)) };
+        var page = new PdfDictionary { { PdfName.Resources, resources }, { PdfName.Annots, annotations } };
+        foreach (var container in new PdfObject[] { fonts, resources, annotations, page })
+        {
+            if (container is PdfDictionary dictionary)
+            {
+                dictionary.MarkUnmodified();
+            }
+            else
+            {
+                ((PdfArray)container).MarkUnmodified();
+            }
+        }
+
+        // Act: add a font two levels below the page
+        fonts["F2"] = new PdfReference(new PdfObjectId(9, 0));
+
+        // Assert: only the font dictionary is flagged; its ancestors and siblings are not
+        Assert.True(fonts.IsModified);
+        Assert.False(resources.IsModified);
+        Assert.False(annotations.IsModified);
+        Assert.False(page.IsModified);
+    }
 }

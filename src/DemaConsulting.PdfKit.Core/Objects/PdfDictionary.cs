@@ -23,7 +23,9 @@ namespace DemaConsulting.PdfKit.Objects;
 ///     </para>
 ///     <para>
 ///         The dictionary is mutable so that documents can be edited in place. It is not synchronized:
-///         concurrent reads are safe, but any modification requires exclusive access.
+///         concurrent reads are safe, but any modification requires exclusive access. Every change sets an
+///         internal modification flag, which the library clears after loading an object and reads when saving
+///         an incremental update, so edits made through any member are never lost.
 ///     </para>
 /// </remarks>
 public sealed class PdfDictionary : PdfObject, IDictionary<PdfName, PdfObject>
@@ -47,6 +49,18 @@ public sealed class PdfDictionary : PdfObject, IDictionary<PdfName, PdfObject>
     ///     Gets a value indicating whether the dictionary is read-only; always <see langword="false"/>.
     /// </summary>
     public bool IsReadOnly => false;
+
+    /// <summary>
+    ///     Gets a value indicating whether the entries changed since the dictionary was created or last marked
+    ///     unmodified.
+    /// </summary>
+    /// <remarks>
+    ///     Set by every member that changes the entries (the indexer setters, both <c>Add</c> and <c>Remove</c>
+    ///     overloads, <see cref="Clear"/>, and the explicit collection members); a new dictionary that received
+    ///     entries is therefore modified. The flag covers this dictionary only, not the containers it holds. It
+    ///     is a plain field: reading it while another thread modifies the dictionary is not synchronized.
+    /// </remarks>
+    internal bool IsModified { get; private set; }
 
     /// <summary>
     ///     Gets the keys in insertion order, as a read-only live view.
@@ -99,6 +113,7 @@ public sealed class PdfDictionary : PdfObject, IDictionary<PdfName, PdfObject>
         // Dictionary.Add rejects a duplicate before the order list is touched, keeping both in step
         _entries.Add(key, value);
         _order.Add(key);
+        IsModified = true;
     }
 
     /// <summary>
@@ -141,6 +156,7 @@ public sealed class PdfDictionary : PdfObject, IDictionary<PdfName, PdfObject>
         }
 
         _order.Remove(key);
+        IsModified = true;
         return true;
     }
 
@@ -234,8 +250,15 @@ public sealed class PdfDictionary : PdfObject, IDictionary<PdfName, PdfObject>
     /// </summary>
     public void Clear()
     {
+        // Clearing an empty dictionary changes nothing, so it does not mark the dictionary modified
+        if (_order.Count == 0)
+        {
+            return;
+        }
+
         _entries.Clear();
         _order.Clear();
+        IsModified = true;
     }
 
     /// <summary>
@@ -288,6 +311,15 @@ public sealed class PdfDictionary : PdfObject, IDictionary<PdfName, PdfObject>
         ((ICollection<KeyValuePair<PdfName, PdfObject>>)this).Contains(item) && Remove(item.Key);
 
     /// <summary>
+    ///     Clears the modification flag, recording the current entries as the unchanged baseline.
+    /// </summary>
+    /// <remarks>
+    ///     Called by the library after an object has been loaded (and decrypted) so that only later edits count
+    ///     as changes. Affects this dictionary only, not the containers it holds.
+    /// </remarks>
+    internal void MarkUnmodified() => IsModified = false;
+
+    /// <summary>
     ///     Returns a short summary of the dictionary, for diagnostics.
     /// </summary>
     /// <remarks>
@@ -316,5 +348,6 @@ public sealed class PdfDictionary : PdfObject, IDictionary<PdfName, PdfObject>
         }
 
         _entries[key] = value;
+        IsModified = true;
     }
 }

@@ -3,11 +3,12 @@ package PdfKitCore_PdfStream {
     private import PdfKitCore_PdfObject::*;
     private import PdfKitCore_PdfDictionary::*;
     private import PdfKitCore_PdfName::*;
+    private import PdfKitCore_PdfArray::*;
     private import PdfKitCore_FilterPipeline::*;
     private import PdfKitCore_PdfException::*;
 
     part def PdfStream {
-        doc /* The PDF stream object, which pairs a stream dictionary with its encoded data and gives access to the decoded data. */
+        doc /* The PDF stream object, which pairs a stream dictionary with its encoded data, gives access to the decoded data, and creates new streams encoded with chosen filters. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -30,7 +31,10 @@ package PdfKitCore_PdfStream {
     // Names the remaining filters of a decode result
     dependency PdfStream to PdfName;
 
-    // Decodes the data through the stream filters
+    // Lists several filters in the /Filter array of a created stream
+    dependency PdfStream to PdfArray;
+
+    // Decodes the data through the stream filters, and encodes the data of created streams
     dependency PdfStream to FilterPipeline;
 
     // Reports a stream that an image filter prevents from being fully decoded

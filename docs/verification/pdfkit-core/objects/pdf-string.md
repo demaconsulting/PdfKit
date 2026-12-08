@@ -18,6 +18,7 @@ N/A - standard test environment.
 - UTF-16BE, UTF-8, and PDFDocEncoding text decode correctly, including surrogate pairs, language escapes, symbols,
   diacritics, and undefined codes.
 - Damaged text (odd UTF-16BE length, invalid UTF-8) decodes to its readable part without throwing.
+- Text created for writing uses PDFDocEncoding when possible, UTF-16BE otherwise, and always reads back as the text.
 
 #### Test Scenarios
 
@@ -72,3 +73,19 @@ tested by `PdfString_ToText_LongPdfDocEncodingText_DecodesAllBytes`.
 
 **PdfString_ToText_EmptyOrBomOnly_ReturnsEmpty** (boundary): an empty string and bare byte order marks decode to
 empty text, and formatting matches decoding. This scenario is tested by `PdfString_ToText_EmptyOrBomOnly_ReturnsEmpty`.
+
+**PdfString_FromText_PdfDocEncodableText_ReturnsLiteralPdfDocBytes**: "Café €" becomes a literal string of six
+PDFDocEncoding bytes (the euro sign as `0xA0`) that reads back as the text. This scenario is tested by
+`PdfString_FromText_PdfDocEncodableText_ReturnsLiteralPdfDocBytes`.
+
+**PdfString_FromText_NonEncodableText_ReturnsHexUtf16**: Japanese text with a supplementary-plane character becomes a
+hexadecimal string starting with `FE FF` that reads back as the text. This scenario is tested by
+`PdfString_FromText_NonEncodableText_ReturnsHexUtf16`.
+
+**PdfString_FromText_TextLookingLikeByteOrderMark_ReturnsUtf16** (boundary): text beginning with the characters whose
+PDFDocEncoding codes form a UTF-16 or UTF-8 byte order mark is written as UTF-16BE and reads back unchanged. This
+scenario is tested by `PdfString_FromText_TextLookingLikeByteOrderMark_ReturnsUtf16`.
+
+**PdfString_FromText_EmptyOrNull_ReturnsEmptyOrThrows** (boundary, error path): empty text gives an empty literal
+string; null text throws `ArgumentNullException`. This scenario is tested by
+`PdfString_FromText_EmptyOrNull_ReturnsEmptyOrThrows`.

@@ -229,4 +229,69 @@ public class FlateFilterTests
         // Arrange / Act / Assert: the limit cannot be negative
         Assert.Throws<ArgumentOutOfRangeException>(() => FlateFilter.Decode([], -1));
     }
+
+    /// <summary>
+    ///     Proves that encoded data of various sizes and kinds decodes back to the original.
+    /// </summary>
+    /// <param name="kind">The kind of sample data: empty, one byte, random, or highly compressible.</param>
+    [Theory]
+    [InlineData("empty")]
+    [InlineData("one")]
+    [InlineData("random")]
+    [InlineData("compressible")]
+    public void FlateFilter_Encode_VariousData_RoundTripsThroughDecode(string kind)
+    {
+        // Arrange: the sample data (random data is seeded so the test is repeatable)
+        var data = kind switch
+        {
+            "empty" => [],
+            "one" => [0x42],
+            "random" => CreateRandomData(100 * 1024),
+            _ => Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("0 0 m 100 100 l S\n", 5000))),
+        };
+
+        // Act: encode, then decode with the production decoder
+        var encoded = FlateFilter.Encode(data);
+        var decoded = FlateFilter.Decode(encoded, Limit);
+
+        // Assert: the round trip restores the data exactly
+        Assert.Equal(data, decoded);
+    }
+
+    /// <summary>
+    ///     Proves that the encoder writes a complete zlib stream that the platform decompressor also accepts,
+    ///     and that compressible data becomes smaller.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Encode_CompressibleData_WritesSmallerZlibStream()
+    {
+        // Arrange: highly repetitive content
+        var data = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("BT /F1 12 Tf (Hello) Tj ET\n", 1000)));
+
+        // Act: encode, then decompress independently with the platform zlib reader
+        var encoded = FlateFilter.Encode(data);
+        using var input = new MemoryStream(encoded);
+        using var zlib = new ZLibStream(input, CompressionMode.Decompress);
+        using var output = new MemoryStream();
+        zlib.CopyTo(output);
+
+        // Assert: the stream is valid zlib, restores the data, and is much smaller than the data
+        Assert.Equal(data, output.ToArray());
+        Assert.True(encoded.Length < data.Length / 10);
+    }
+
+    /// <summary>
+    ///     Creates repeatable pseudo-random data that does not compress.
+    /// </summary>
+    /// <param name="length">The number of bytes.</param>
+    /// <returns>The data.</returns>
+    private static byte[] CreateRandomData(int length)
+    {
+        // A fixed seed keeps the data the same on every run; the data only feeds a round-trip test
+        var data = new byte[length];
+#pragma warning disable CA5394 // Random is used for repeatable test data, not for security
+        new Random(1234).NextBytes(data);
+#pragma warning restore CA5394
+        return data;
+    }
 }

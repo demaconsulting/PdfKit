@@ -21,6 +21,8 @@ N/A - standard test environment.
   filter, reports remaining image filters with their parameters, and follows indirect parameters through a resolver.
 - The fully decoded data is a new array per call; an image filter makes it unavailable with
   `PdfUnsupportedFeatureException`.
+- A stream created from data and filters names exactly those filters, decodes to the data, and holds its own copy;
+  a refused filter leaves the dictionary unchanged.
 
 #### Test Scenarios
 
@@ -59,3 +61,20 @@ This scenario is tested by `PdfStream_GetDecodedData_FlateStream_ReturnsDecodedB
 **PdfStream_GetDecodedData_ImageFilter_ThrowsPdfUnsupportedFeatureException** (error path): a `JPXDecode` stream
 cannot be fully decoded and the message names the filter. This scenario is tested by
 `PdfStream_GetDecodedData_ImageFilter_ThrowsPdfUnsupportedFeatureException`.
+
+**PdfStream_Create_FlateFilter_DecodesToOriginal**: content created with `FlateDecode` has a single-name `/Filter`,
+differs from the content, and decodes back to it. This scenario is tested by
+`PdfStream_Create_FlateFilter_DecodesToOriginal`.
+
+**PdfStream_Create_TwoFilters_WritesFilterArray**: binary data created with `ASCIIHexDecode` over `FlateDecode` has a
+`/Filter` array in that order and decodes back. This scenario is tested by
+`PdfStream_Create_TwoFilters_WritesFilterArray`.
+
+**PdfStream_Create_NoFiltersWithDictionary_StoresCopyAndRemovesFilterEntries** (boundary): a caller's dictionary with
+stale `/Filter` and `/DecodeParms` is reused; both entries are removed, other entries stay, and changing the caller's
+buffer afterwards does not change the stream data. This scenario is tested by
+`PdfStream_Create_NoFiltersWithDictionary_StoresCopyAndRemovesFilterEntries`.
+
+**PdfStream_Create_UnsupportedFilter_ThrowsAndLeavesDictionary** (error path): `LZWDecode` is refused with
+`PdfUnsupportedFeatureException` and the dictionary keeps its previous `/Filter`. This scenario is tested by
+`PdfStream_Create_UnsupportedFilter_ThrowsAndLeavesDictionary`.

@@ -8,7 +8,7 @@ package PdfKitCore_ObjectsSubsystem {
     private import SoftwareItemMetadata::*;
 
     part def ObjectsSubsystem {
-        doc /* The public PDF object model: null, boolean, number, string, name, array, dictionary, stream, references, and object identities. */
+        doc /* The public PDF object model: null, boolean, number, string, name, array, dictionary, stream, references, and object identities, with modification tracking of containers and creation of values for writing. */
 
         metadata info : SoftwareInfo {
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Objects/ObjectsSubsystemTests.cs");

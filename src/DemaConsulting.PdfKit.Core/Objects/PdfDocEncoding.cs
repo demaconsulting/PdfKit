@@ -3,14 +3,16 @@ using System.Text;
 namespace DemaConsulting.PdfKit.Objects;
 
 /// <summary>
-///     Decodes PDFDocEncoding, the single-byte encoding of PDF text strings that have no byte order mark.
+///     Decodes and encodes PDFDocEncoding, the single-byte encoding of PDF text strings that have no byte order
+///     mark.
 /// </summary>
 /// <remarks>
 ///     PDFDocEncoding (ISO 32000-2 Annex D.2 and D.3) matches ISO Latin-1 except in three ranges:
 ///     <c>0x18</c>–<c>0x1F</c> hold spacing diacritics, <c>0x80</c>–<c>0x9F</c> hold typographic symbols, and
 ///     <c>0xA0</c> is the euro sign. The codes <c>0x7F</c>, <c>0x9F</c>, and <c>0xAD</c> are undefined and
 ///     decode to U+FFFD. Control codes <c>0x00</c>–<c>0x17</c> keep their own values so that tab, line feed,
-///     and carriage return survive. The class is stateless and thread-safe.
+///     and carriage return survive. Encoding is the exact inverse of decoding: a character is encodable only
+///     when some defined code decodes to it. The class is stateless and thread-safe.
 /// </remarks>
 internal static class PdfDocEncoding
 {
@@ -41,6 +43,50 @@ internal static class PdfDocEncoding
     ];
 
     /// <summary>
+    ///     The byte for each character that PDFDocEncoding can represent, built once from the decoding table.
+    /// </summary>
+    /// <remarks>
+    ///     Built by decoding every defined code, so encoding can never disagree with decoding. Only read after
+    ///     construction, so concurrent lookups are safe.
+    /// </remarks>
+    private static readonly Dictionary<char, byte> EncodeTable = CreateEncodeTable();
+
+    /// <summary>
+    ///     Encodes text as PDFDocEncoding bytes when every character can be represented.
+    /// </summary>
+    /// <remarks>
+    ///     Used to write text strings in their most compact and widely readable form; a caller falls back to
+    ///     UTF-16BE when this method returns <see langword="false"/>. The method has no side effects.
+    /// </remarks>
+    /// <param name="text">The text to encode; must not be null; may be empty.</param>
+    /// <param name="bytes">The encoded bytes, one per character, when the method succeeds; otherwise empty.</param>
+    /// <returns>
+    ///     <see langword="true"/> when every character has a PDFDocEncoding code; <see langword="false"/> when
+    ///     any character (for example a CJK character or an unpaired surrogate) has none.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="text"/> is null.</exception>
+    public static bool TryEncode(string text, out byte[] bytes)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        // One character always becomes one byte; stop at the first character with no code
+        var result = new byte[text.Length];
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (!EncodeTable.TryGetValue(text[i], out var code))
+            {
+                bytes = [];
+                return false;
+            }
+
+            result[i] = code;
+        }
+
+        bytes = result;
+        return true;
+    }
+
+    /// <summary>
     ///     Decodes PDFDocEncoding bytes to text.
     /// </summary>
     /// <param name="bytes">The encoded bytes; may be empty.</param>
@@ -56,6 +102,26 @@ internal static class PdfDocEncoding
         }
 
         return new string(chars);
+    }
+
+    /// <summary>
+    ///     Builds the encoding table by decoding every code that PDFDocEncoding defines.
+    /// </summary>
+    /// <returns>The map from character to code.</returns>
+    private static Dictionary<char, byte> CreateEncodeTable()
+    {
+        // Undefined codes decode to U+FFFD and are skipped, so U+FFFD itself is not encodable
+        var table = new Dictionary<char, byte>();
+        for (var code = 0; code <= byte.MaxValue; code++)
+        {
+            var character = DecodeByte((byte)code);
+            if (character != Undefined)
+            {
+                table[character] = (byte)code;
+            }
+        }
+
+        return table;
     }
 
     /// <summary>

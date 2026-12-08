@@ -130,3 +130,18 @@ sections:
                 tests:
                   - FilterPipeline_Decode_OutputBeyondLimit_ThrowsPdfFormatException
                   - FilterPipeline_Decode_AsciiHexBeyondLimit_ThrowsPdfFormatException
+
+              - id: PdfKitCore-FilterPipeline-Encode
+                title: >-
+                  The FilterPipeline unit shall encode data for a list of FlateDecode, ASCIIHexDecode, and
+                  ASCII85Decode filters, named in full or abbreviated, such that decoding through the same list in
+                  order yields the data, and shall report any other filter as an unsupported feature.
+                justification: |
+                  A stream's filter entry lists the filters a reader applies first to last, so a writer must apply the
+                  encoders last to first; a filter without an encoder must be reported rather than written wrongly.
+                tests:
+                  - FilterPipeline_Encode_TwoFilterChain_DecodesThroughDictionary
+                  - FilterPipeline_Encode_AbbreviatedNames_EncodesData
+                  - FilterPipeline_Encode_NoFilters_ReturnsCopyOfData
+                  - FilterPipeline_Encode_UnsupportedFilter_ThrowsPdfUnsupportedFeatureException
+                  - FilterPipeline_Encode_NullFilters_ThrowsArgumentNullException

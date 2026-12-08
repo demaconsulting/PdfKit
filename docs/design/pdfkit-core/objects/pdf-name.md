@@ -23,8 +23,10 @@ bytes always present the same value.
 
 **Bytes**: `ReadOnlyMemory<byte>` — a read-only view of `_bytes`.
 
-**Predefined names**: static read-only properties for the structural keys the library reads, for example `Type`,
-`Pages`, `Kids`, `Length`, `Filter`, `DecodeParms`, `Root`, `Encrypt`, `XRefStm`, and the document information keys.
+**Predefined names**: static read-only properties for the structural keys the library reads and writes, for example
+`Type`, `Pages`, `Kids`, `Length`, `Filter`, `DecodeParms`, `Root`, `Encrypt`, `XRefStm`, the document information
+keys, the encodable filter names (`FlateDecode`, `ASCIIHexDecode`, `ASCII85Decode`), and the page and annotation keys
+that page editing and import handle (`Annots`, `A`, `B`, `D`, `Dest`, `P`, `StructParent`, `StructParents`).
 
 Instances are immutable and thread-safe.
 

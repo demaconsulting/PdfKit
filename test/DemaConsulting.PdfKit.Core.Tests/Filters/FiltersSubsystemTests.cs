@@ -272,4 +272,30 @@ public class FiltersSubsystemTests
         { "BitsPerComponent", new PdfInteger(8) },
         { "Columns", new PdfInteger(10) },
     };
+
+    /// <summary>
+    ///     Proves that data encoded by the subsystem for each encodable filter, and for a chain of them, decodes
+    ///     through a matching stream dictionary to the original data.
+    /// </summary>
+    /// <param name="filterNames">The filter names in <c>/Filter</c> order, separated by spaces.</param>
+    [Theory]
+    [InlineData("FlateDecode")]
+    [InlineData("ASCIIHexDecode")]
+    [InlineData("ASCII85Decode")]
+    [InlineData("A85 Fl")]
+    [InlineData("ASCIIHexDecode ASCII85Decode FlateDecode")]
+    public void FiltersSubsystem_Encode_EncodableFiltersAndChains_DecodeToOriginalData(string filterNames)
+    {
+        // Arrange: the filters and a stream dictionary that names them
+        var filters = filterNames.Split(' ').Select(name => new PdfName(name)).ToList();
+        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfArray(filters) } };
+
+        // Act: encode through the subsystem, then decode through the same subsystem
+        var encoded = FilterPipeline.Encode(Content, filters);
+        var result = FilterPipeline.Decode(dictionary, encoded, null);
+
+        // Assert: the round trip restores the content completely
+        Assert.True(result.IsComplete);
+        Assert.Equal(Content, result.Data.ToArray());
+    }
 }

@@ -148,3 +148,18 @@ sections:
               - PdfKitCore-Predictor-InvalidParameters
             tests:
               - FiltersSubsystem_InvalidData_MalformedAsciiAndParameters_ThrowsPdfFormatException
+
+          - id: PdfKitCore-Filters-Encode
+            title: >-
+              The Filters subsystem shall encode data for the FlateDecode, ASCIIHexDecode, and ASCII85Decode filters,
+              alone or in a chain, such that decoding through the same filters yields the original data.
+            justification: |
+              Writing documents stores streams compressed to keep files small, and sometimes ASCII-encoded to keep
+              them printable; the encoded data must decode with the same filters every reader applies.
+            children:
+              - PdfKitCore-FilterPipeline-Encode
+              - PdfKitCore-FlateFilter-Encode
+              - PdfKitCore-AsciiHexFilter-Encode
+              - PdfKitCore-Ascii85Filter-Encode
+            tests:
+              - FiltersSubsystem_Encode_EncodableFiltersAndChains_DecodeToOriginalData

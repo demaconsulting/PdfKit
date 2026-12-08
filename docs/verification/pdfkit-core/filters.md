@@ -28,6 +28,8 @@ N/A - standard test environment.
 - The Identity crypt filter passes data through.
 - An unknown filter is reported as `PdfUnsupportedFeatureException`; malformed text and parameters as
   `PdfFormatException`.
+- Data encoded for each encodable filter, and for chains of them, decodes through a matching stream dictionary to the
+  original data.
 
 ### Test Scenarios
 
@@ -66,3 +68,8 @@ filter name is reported as unsupported. This scenario is tested by
 **FiltersSubsystem_InvalidData_MalformedAsciiAndParameters_ThrowsPdfFormatException** (error path): text that is not
 hexadecimal and an undefined predictor value are reported as malformed. This scenario is tested by
 `FiltersSubsystem_InvalidData_MalformedAsciiAndParameters_ThrowsPdfFormatException`.
+
+**FiltersSubsystem_Encode_EncodableFiltersAndChains_DecodeToOriginalData**: content is encoded through the pipeline
+for each of `FlateDecode`, `ASCIIHexDecode`, and `ASCII85Decode`, for an abbreviated two-filter chain, and for a
+three-filter chain, then decoded through a dictionary naming the same filters; the content is restored completely.
+This scenario is tested by `FiltersSubsystem_Encode_EncodableFiltersAndChains_DecodeToOriginalData`.

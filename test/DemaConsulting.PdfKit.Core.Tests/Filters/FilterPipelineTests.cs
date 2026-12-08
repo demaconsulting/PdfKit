@@ -458,4 +458,94 @@ public class FilterPipelineTests
         "ASCII85Decode" or "A85" => TestEncoders.Ascii85Encode(data),
         _ => [.. data.Chunk(128).SelectMany(chunk => new[] { (byte)(chunk.Length - 1) }.Concat(chunk)), 128],
     };
+
+    /// <summary>
+    ///     Proves that encoding for a chain of two filters applies them so that decoding in <c>/Filter</c> order
+    ///     restores the data.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Encode_TwoFilterChain_DecodesThroughDictionary()
+    {
+        // Arrange: ASCII base-85 over Flate, as a /Filter array lists them
+        PdfName[] filters = [PdfName.ASCII85Decode, PdfName.FlateDecode];
+        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfArray(filters) } };
+
+        // Act: encode, then decode through the dictionary
+        var encoded = FilterPipeline.Encode(Original, filters);
+        var result = FilterPipeline.Decode(dictionary, encoded, null);
+
+        // Assert: the outer layer is ASCII base-85 text and the round trip restores the data
+        Assert.EndsWith("~>", Encoding.ASCII.GetString(encoded));
+        Assert.True(result.IsComplete);
+        Assert.Equal(Original, result.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that the abbreviated filter names are accepted for encoding.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Encode_AbbreviatedNames_EncodesData()
+    {
+        // Arrange: the abbreviated names of the three encodable filters
+        PdfName[] filters = [new("AHx"), new("A85"), new("Fl")];
+        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfArray(filters) } };
+
+        // Act: encode, then decode through the dictionary
+        var encoded = FilterPipeline.Encode(Original, filters);
+        var result = FilterPipeline.Decode(dictionary, encoded, null);
+
+        // Assert: the outer layer is hexadecimal and the round trip restores the data
+        Assert.EndsWith(">", Encoding.ASCII.GetString(encoded));
+        Assert.Equal(Original, result.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that encoding without filters returns a copy of the data.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Encode_NoFilters_ReturnsCopyOfData()
+    {
+        // Arrange: a small buffer
+        byte[] data = [1, 2, 3];
+
+        // Act: encode with no filters, then change the source buffer
+        var encoded = FilterPipeline.Encode(data, []);
+        data[0] = 9;
+
+        // Assert: the result is an independent copy of the original bytes
+        Assert.Equal(new byte[] { 1, 2, 3 }, encoded);
+    }
+
+    /// <summary>
+    ///     Proves that a filter without an encoder is reported as an unsupported feature.
+    /// </summary>
+    /// <param name="filterName">The filter name.</param>
+    [Theory]
+    [InlineData("LZWDecode")]
+    [InlineData("RunLengthDecode")]
+    [InlineData("DCTDecode")]
+    [InlineData("Crypt")]
+    [InlineData("NoSuchDecode")]
+    public void FilterPipeline_Encode_UnsupportedFilter_ThrowsPdfUnsupportedFeatureException(string filterName)
+    {
+        // Arrange: a chain whose second filter has no encoder
+        PdfName[] filters = [PdfName.FlateDecode, new(filterName)];
+
+        // Act / Assert: the filter is refused
+        Assert.Throws<PdfUnsupportedFeatureException>(() => FilterPipeline.Encode(Original, filters));
+    }
+
+    /// <summary>
+    ///     Proves that a null filter list or name is rejected.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Encode_NullFilters_ThrowsArgumentNullException()
+    {
+        // Arrange: a list with a null name
+        PdfName[] filters = [PdfName.FlateDecode, null!];
+
+        // Act / Assert: both the null list and the null name are rejected
+        Assert.Throws<ArgumentNullException>(() => FilterPipeline.Encode(Original, null!));
+        Assert.Throws<ArgumentNullException>(() => FilterPipeline.Encode(Original, filters));
+    }
 }

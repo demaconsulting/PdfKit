@@ -20,6 +20,12 @@ once.
 **Count**, **IsReadOnly** (always `false`), **Keys** (read-only live view of `_order`), and **Values** (a new
 read-only list in key order).
 
+**IsModified** (internal): `bool` — `true` when the entries changed since the dictionary was created or last marked
+unmodified. Set by every member that changes the entries: `Add` (both overloads), the indexer setters (both
+overloads, including replacing a value), `Remove` (both overloads, only when an entry was removed), `Clear` (only
+when the dictionary was not empty), and the explicit `ICollection<KeyValuePair<…>>.Add` and `Remove`, which delegate
+to the public members. It covers this dictionary only, not the containers it holds.
+
 The dictionary implements `IDictionary<PdfName, PdfObject>`. It is mutable and not synchronized: concurrent reads are
 safe, modification needs exclusive access.
 
@@ -52,6 +58,10 @@ replacing a value does not.
 The explicit `ICollection<KeyValuePair<…>>` members compare pairs by key and by value equality, and copy in
 insertion order.
 
+**MarkUnmodified()** (internal): clears `IsModified`. The library calls it after loading an object (and after
+decrypting it, which replaces string values in place), so that only later edits count as changes when an incremental
+update is saved.
+
 **ToString()**: returns the entry count only (`<<3 entries>>`), because a dictionary may contain itself.
 
 #### Error Handling
@@ -74,3 +84,4 @@ insertion order.
 
 - **PdfStream** holds a dictionary for each stream.
 - **Consumers** read and edit dictionaries such as the catalog and page objects.
+- **The library** reads and clears the modification flag to find the objects an incremental update must write.
