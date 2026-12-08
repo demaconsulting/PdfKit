@@ -47,6 +47,10 @@ input-files:
   - docs/design/pdfkit-core/writing/cross-reference-writer.md
   - docs/design/pdfkit-core/writing/object-stream-writer.md
   - docs/design/pdfkit-core/writing/trailer-builder.md
+  - docs/design/pdfkit-core/writing/document-writer.md
+  - docs/design/pdfkit-core/writing/incremental-writer.md
+  - docs/design/pdfkit-core/writing/pdf-save-options.md
+  - docs/design/pdfkit-core/writing/pdf-save-result.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md

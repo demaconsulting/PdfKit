@@ -3,14 +3,17 @@
 ### Verification Approach
 
 The `Writing` subsystem is verified with integration tests in `Writing/WritingSubsystemTests.cs`. Each test assembles
-complete single-revision PDF files from the subsystem's units — a header, objects written by `ObjectSerializer`,
-object streams from `ObjectStreamWriter`, a trailer from `TrailerBuilder`, and a section and end from
-`CrossReferenceWriter` — and reads them back.
+complete PDF files from the subsystem's units — a header, objects written by `ObjectSerializer`, object streams from
+`ObjectStreamWriter`, a trailer from `TrailerBuilder`, and a section and end from `CrossReferenceWriter` — or through
+the save operations `DocumentWriter` and `IncrementalWriter`, and reads them back. The save operations take a
+document state from an in-memory `TestObjectResolver` or from a hand-authored fixture, standing in for the *Document*
+subsystem at the boundary.
 
-Read-back uses the Parsing subsystem (`CrossReferenceReader`, `ObjectParser`, `Lexer`, and `ObjectStreamReader`) as an
-independent oracle: the writers share no code with the readers, so a file the readers accept and decode to the
-original values is evidence that the written syntax and structure are correct. This dependency of the Writing tests
-on the Parsing subsystem is deliberate and documented here. Nothing is mocked.
+Read-back uses the Parsing subsystem (`CrossReferenceReader`, `ObjectParser`, `Lexer`, and `ObjectStreamReader`,
+directly or through the `ParsedPdf` test helper in `TestSupport/ParsedPdf.cs`) as an independent oracle: the writers
+share no code with the readers, so a file the readers accept and decode to the original values is evidence that the
+written syntax and structure are correct. This dependency of the Writing tests on the Parsing subsystem is deliberate
+and documented here. Nothing is mocked.
 
 ### Test Environment
 
@@ -25,6 +28,10 @@ N/A - standard test environment. Files are written to memory streams.
 - The file identifier is reproducible for equal content, changes with the content, and keeps a source's permanent
   part.
 - Placeholders patched at their reported positions with values of equal length read back with the new values.
+- A full save reads back with the same pages, content, and information in every format, writing only reachable
+  objects numbered densely.
+- An incremental update keeps the original bytes and adds a revision that reads back with the changes.
+- Encrypted documents and invalid options are refused before anything is written.
 
 ### Test Scenarios
 
@@ -52,3 +59,26 @@ keeps its permanent part. This scenario is tested by `WritingSubsystem_FileIdent
 zero-filled hexadecimal string and a fixed-width integer array is written with both tracked; both are patched in place
 with values of equal length, and the file reads back with the patched values. This scenario is tested by
 `WritingSubsystem_Positions_PatchedPlaceholders_ReadBackPatchedValues`.
+
+**WritingSubsystem_FullSave_Document_ReadsBackSamePagesAndContent**: a one-page document with a content stream and a
+title is saved with a classic table (compressed and uncompressed), a cross-reference stream, and object streams
+(compressed and uncompressed); each file reads back with the same page tree, media box, decoded content, title, and
+section kind. This scenario is tested by `WritingSubsystem_FullSave_Document_ReadsBackSamePagesAndContent`.
+
+**WritingSubsystem_Renumber_SparseAndUnreachable_WritesDenseReachableObjects**: a catalog at 500 and a page tree at
+90,000 become objects 1 and 2, an orphan is not written, and a reference to a missing object reads as null. This
+scenario is tested by `WritingSubsystem_Renumber_SparseAndUnreachable_WritesDenseReachableObjects`.
+
+**WritingSubsystem_IncrementalSave_ClassicFixture_AppendsRevision**: the classic fixture with a changed page and a new
+information dictionary is updated; the output starts with the original, has a second revision at the reported
+offset, and reads back with the rotation and title. This scenario is tested by
+`WritingSubsystem_IncrementalSave_ClassicFixture_AppendsRevision`.
+
+**WritingSubsystem_Encryption_EncryptedDocument_RefusedUnlessDecryptedCopy** (error path): a full save and an
+incremental update of an encrypted document are refused with `PdfUnsupportedFeatureException` and no output; the
+decrypted full copy has no `/Encrypt`. This scenario is tested by
+`WritingSubsystem_Encryption_EncryptedDocument_RefusedUnlessDecryptedCopy`.
+
+**WritingSubsystem_Options_InvalidCombination_RefusedBeforeWriting** (error path): object streams with a classic
+table are refused with `ArgumentException` and nothing is written. This scenario is tested by
+`WritingSubsystem_Options_InvalidCombination_RefusedBeforeWriting`.

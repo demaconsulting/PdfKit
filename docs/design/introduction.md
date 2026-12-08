@@ -66,6 +66,10 @@ planned.
     - **CrossReferenceWriter (Unit)** — classic tables, cross-reference streams, and the end of a revision
     - **ObjectStreamWriter (Unit)** — packing objects into object streams
     - **TrailerBuilder (Unit)** — trailers and file identifiers
+    - **DocumentWriter (Unit)** — full save: reachable objects renumbered into a complete new file
+    - **IncrementalWriter (Unit)** — incremental update appended to the original file
+    - **PdfSaveOptions (Unit)** — public save options
+    - **PdfSaveResult (Unit)** — public report of what a save wrote
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -122,14 +126,13 @@ parts of the `Toolchain` in `docs/sysml2/model/tools.sysml`, drawn in *OTS Integ
 
 ![Software Structure](SoftwareStructureView.svg)
 
-PdfKitCore is structured as the `PdfException` unit plus the Document, Objects, Filters, Parsing,
-Security, and Writing subsystems. Applications use the Document subsystem and the object model; the
-Parsing, Filters, Security, and Writing subsystems are internal and are reached through them (see
-*System Design*). The planned capabilities will add further subsystems. PdfKitTool is structured as the
-`Program` entry point plus the Cli, SelfTest, and
-Utilities subsystems. The tool project references the PdfKitCore project so that the library ships
-inside the tool package, but no tool unit uses a PdfKitCore type yet, so the model shows no
-dependency between the systems.
+PdfKitCore is structured as the `PdfException` unit plus the Document, Objects, Filters, Parsing, Security, and Writing
+subsystems. Applications use the Document subsystem and the object model; the Parsing, Filters, and Security subsystems
+are internal, and so is the Writing subsystem apart from its save options and result types; they are reached through the
+Document subsystem (see *System Design*). The planned capabilities will add further subsystems. PdfKitTool is structured
+as the `Program` entry point plus the Cli, SelfTest, and Utilities subsystems. The tool project references the
+PdfKitCore project so that the library ships inside the tool package, but no tool unit uses a PdfKitCore type yet, so
+the model shows no dependency between the systems.
 
 The diagram below complements the structure view by showing the systems in their run-time context:
 how an application calls the library, how a user or CI pipeline runs the `pdfkit` tool, and which
@@ -158,7 +161,9 @@ src/
 │   ├── Security/                 — Security subsystem (StandardSecurityHandler.cs, StandardKeyDerivation.cs,
 │   │                               Rc4.cs)
 │   └── Writing/                  — Writing subsystem (ObjectSerializer.cs, PdfOutput.cs, CrossReferenceWriter.cs,
-│                                   ObjectStreamWriter.cs, TrailerBuilder.cs)
+│                                   ObjectStreamWriter.cs, TrailerBuilder.cs, DocumentWriter.cs, FullSaveInput.cs,
+│                                   IncrementalWriter.cs, IncrementalSaveInput.cs, PdfSaveOptions.cs,
+│                                   PdfSaveResult.cs, PdfByteRange.cs)
 └── DemaConsulting.PdfKit.Tool/   — PdfKitTool dotnet tool (command pdfkit)
     ├── Program.cs                — entry point and execution orchestrator
     ├── Cli/                      — command-line interface subsystem (Context.cs, HelpCommand.cs)
@@ -167,9 +172,10 @@ src/
     └── Utilities/                — shared utilities subsystem (PathHelpers.cs)
 ```
 
-Namespaces do not follow every folder. The consumer-facing types of the `Document/` folder and the
-exceptions are in the root namespace `DemaConsulting.PdfKit`, and the object model is in
-`DemaConsulting.PdfKit.Objects`. The Parsing, Filters, Security, and Writing subsystems are `internal`, in
+Namespaces do not follow every folder. The consumer-facing types of the `Document/` folder, the save
+options and result types of the `Writing/` folder, and the exceptions are in the root namespace
+`DemaConsulting.PdfKit`, and the object model is in `DemaConsulting.PdfKit.Objects`. The Parsing,
+Filters, and Security subsystems and the other Writing units are `internal`, in
 `DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, and `.Writing`, so they can change without
 breaking consumers. As the planned capabilities are added, the library gains further subsystem folders.
 

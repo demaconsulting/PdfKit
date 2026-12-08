@@ -1,0 +1,91 @@
+---
+# IncrementalWriter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the IncrementalWriter unit of the Writing subsystem: appending an incremental
+#   update to an original file
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Writing Subsystem Requirements
+        sections:
+          - title: IncrementalWriter Unit Requirements
+            requirements:
+              - id: PdfKitCore-IncrementalWriter-PreservePrefix
+                title: >-
+                  The IncrementalWriter unit shall write the original file bytes unchanged before any appended data.
+                justification: |
+                  Existing digital signatures cover the original bytes; changing any of them would invalidate the
+                  signatures.
+                tests:
+                  - IncrementalWriter_Write_ClassicOriginal_PreservesPrefixAndAppendsTable
+                  - IncrementalWriter_Write_StreamOriginal_AppendsStreamSection
+
+              - id: PdfKitCore-IncrementalWriter-AppendChanges
+                title: >-
+                  The IncrementalWriter unit shall append each new and changed object once, with its own number and
+                  generation, in ascending number order, separated from an original that does not end with a line
+                  break, and shall set the new size past the highest object number.
+                justification: |
+                  Readers replace an object by the newest definition with the same identity (ISO 32000-2 §7.5.6); the
+                  size must cover every number in use.
+                tests:
+                  - IncrementalWriter_Write_ClassicOriginal_PreservesPrefixAndAppendsTable
+                  - IncrementalWriter_Write_HighObjectNumber_KeepsNumberAndExtendsSize
+                  - IncrementalWriter_Write_OriginalWithoutFinalLineBreak_AddsSeparator
+
+              - id: PdfKitCore-IncrementalWriter-SectionKind
+                title: >-
+                  The IncrementalWriter unit shall append a cross-reference section of the same kind as the original's
+                  newest section — a classic table for a classic or hybrid file, a cross-reference stream otherwise —
+                  whose previous-section entry points at that section.
+                justification: |
+                  A reader that understands the original understands an update of the same kind; the link to the
+                  previous section keeps every earlier object reachable.
+                tests:
+                  - IncrementalWriter_Write_ClassicOriginal_PreservesPrefixAndAppendsTable
+                  - IncrementalWriter_Write_StreamOriginal_AppendsStreamSection
+                  - IncrementalWriter_Write_HybridOriginal_AppendsClassicTableWithoutXRefStm
+
+              - id: PdfKitCore-IncrementalWriter-OffsetBase
+                title: >-
+                  The IncrementalWriter unit shall write every offset of the update counted the same way as the
+                  original's offsets, including originals whose offsets are counted from a header preceded by other
+                  bytes.
+                justification: |
+                  Readers correct the offsets of a file with one rule; an update that counted differently would be
+                  unreadable or force a repair.
+                tests:
+                  - IncrementalWriter_Write_JunkBeforeHeader_WritesOffsetsRelativeToBase
+
+              - id: PdfKitCore-IncrementalWriter-NoChanges
+                title: >-
+                  The IncrementalWriter unit shall write the original file unchanged, and report that no revision was
+                  added, when there are no changes.
+                justification: |
+                  An update without changes would only add an empty revision; the caller should get the original back
+                  and know that nothing was added.
+                tests:
+                  - IncrementalWriter_Write_NoChanges_WritesOriginalOnly
+
+              - id: PdfKitCore-IncrementalWriter-Positions
+                title: >-
+                  The IncrementalWriter unit shall report the offsets of the new section and objects, and the positions
+                  of tracked values, as positions in the complete updated file.
+                justification: |
+                  Signing an update patches placeholders in the complete file, so every reported position must count
+                  from its first byte.
+                tests:
+                  - IncrementalWriter_Write_TrackedPlaceholder_PatchedFileReadsBack
+                  - IncrementalWriter_Write_JunkBeforeHeader_WritesOffsetsRelativeToBase
+
+              - id: PdfKitCore-IncrementalWriter-Refusals
+                title: >-
+                  The IncrementalWriter unit shall refuse, before writing anything, an update of an encrypted file,
+                  an object changed twice, inconsistent offsets, and options that apply to full saves only.
+                justification: |
+                  New objects in an encrypted file would have to be encrypted, which is not supported; the other cases
+                  are caller defects that would produce a wrong file.
+                tests:
+                  - IncrementalWriter_Write_InvalidInput_RefusedBeforeWriting

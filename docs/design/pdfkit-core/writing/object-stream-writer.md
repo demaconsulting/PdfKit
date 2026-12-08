@@ -45,4 +45,4 @@ null list or body. These are caller defects; nothing is written.
 
 #### Callers
 
-- The full save operation, when object streams are requested.
+- **DocumentWriter** — when object streams are requested.

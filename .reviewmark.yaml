@@ -677,6 +677,69 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Writing/TrailerBuilder.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Writing/TrailerBuilderTests.cs"  # unit tests
 
+  # PdfKitCore-Writing-DocumentWriter Review (one per unit)
+  - id: PdfKitCore-Writing-DocumentWriter
+    title: Review that PdfKitCore Writing DocumentWriter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/document-writer.yaml"               # unit requirements
+      - "docs/design/pdfkit-core/writing/document-writer.md"                    # unit design
+      - "docs/verification/pdfkit-core/writing/document-writer.md"              # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/DocumentWriter.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Core/Writing/FullSaveInput.cs"               # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/DocumentWriterTests.cs"  # unit tests
+
+  # PdfKitCore-Writing-IncrementalWriter Review (one per unit)
+  - id: PdfKitCore-Writing-IncrementalWriter
+    title: Review that PdfKitCore Writing IncrementalWriter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/incremental-writer.yaml"            # unit requirements
+      - "docs/design/pdfkit-core/writing/incremental-writer.md"                 # unit design
+      - "docs/verification/pdfkit-core/writing/incremental-writer.md"           # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/IncrementalWriter.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Writing/IncrementalSaveInput.cs"        # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/IncrementalWriterTests.cs"  # unit tests
+
+  # PdfKitCore-Writing-PdfSaveOptions Review (one per unit)
+  - id: PdfKitCore-Writing-PdfSaveOptions
+    title: Review that PdfKitCore Writing PdfSaveOptions Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/pdf-save-options.yaml"              # unit requirements
+      - "docs/design/pdfkit-core/writing/pdf-save-options.md"                   # unit design
+      - "docs/verification/pdfkit-core/writing/pdf-save-options.md"             # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/PdfSaveOptions.cs"              # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/PdfSaveOptionsTests.cs"  # unit tests
+
+  # PdfKitCore-Writing-PdfSaveResult Review (one per unit)
+  - id: PdfKitCore-Writing-PdfSaveResult
+    title: Review that PdfKitCore Writing PdfSaveResult Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/pdf-save-result.yaml"               # unit requirements
+      - "docs/design/pdfkit-core/writing/pdf-save-result.md"                    # unit design
+      - "docs/verification/pdfkit-core/writing/pdf-save-result.md"              # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/PdfSaveResult.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Writing/PdfByteRange.cs"                # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/PdfSaveResultTests.cs"   # unit tests
+
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture
     title: Review that PdfKitTool Architecture Satisfies Requirements

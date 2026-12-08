@@ -65,6 +65,10 @@ signing) and the planned PDF commands of PdfKitTool are not yet verified.
     - **CrossReferenceWriter (Unit)** — classic tables, cross-reference streams, and the end of a revision
     - **ObjectStreamWriter (Unit)** — packing objects into object streams
     - **TrailerBuilder (Unit)** — trailers and file identifiers
+    - **DocumentWriter (Unit)** — full save: reachable objects renumbered into a complete new file
+    - **IncrementalWriter (Unit)** — incremental update appended to the original file
+    - **PdfSaveOptions (Unit)** — public save options
+    - **PdfSaveResult (Unit)** — public report of what a save wrote
 
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator

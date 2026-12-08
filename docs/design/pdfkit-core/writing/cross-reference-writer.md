@@ -65,4 +65,5 @@ reported. `ArgumentOutOfRangeException` for a non-positive stream number or a ne
 
 #### Callers
 
-- The save operations — end every full save and incremental update with a section and `WriteEnd`.
+- **DocumentWriter** and **IncrementalWriter** — end every full save and incremental update with a section and
+  `WriteEnd`.

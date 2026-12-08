@@ -100,5 +100,5 @@ buffer to the stream and flushes the stream; the stream is never closed.
 #### Callers
 
 - **CrossReferenceWriter** — writes trailers and cross-reference streams through the serializer.
-- **ObjectStreamWriter** callers — produce object bodies with `ToBytes`.
-- The save operations — write the header, the objects, and the file end.
+- **DocumentWriter** — produces object-stream bodies with `ToBytes`.
+- **DocumentWriter** and **IncrementalWriter** — write the header or original bytes, the objects, and the file end.

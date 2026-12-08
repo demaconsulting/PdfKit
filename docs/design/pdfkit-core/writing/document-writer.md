@@ -1,0 +1,91 @@
+### DocumentWriter
+
+![Writing Structure](WritingView.svg)
+
+#### Purpose
+
+The `DocumentWriter` unit performs a full save. Its single responsibility is to write a document's reachable objects
+as a complete new PDF file — renumbered densely, optionally with object streams, with a classic cross-reference table
+or a cross-reference stream — and to report what it wrote.
+
+Source files: `src/DemaConsulting.PdfKit.Core/Writing/DocumentWriter.cs` and
+`src/DemaConsulting.PdfKit.Core/Writing/FullSaveInput.cs`.
+
+#### Data Model
+
+**FullSaveInput** (immutable record):
+
+- **Resolver**: `IPdfObjectResolver` — returns the current value of each in-memory identity (new and replaced objects
+  first, then the loaded file), or `PdfNull.Instance` for an identity without an object.
+- **Trailer**: `PdfDictionary` — the in-memory trailer; `/Root` (required reference), `/Info` (optional reference),
+  and `/ID` (optional) are read.
+- **Version**: `Version` — the document version for the header.
+- **IsEncrypted**: `bool` — whether the source is encrypted (its objects are held decrypted).
+
+**SavePlan** (private record): the reachable objects in breadth-first order with their values, the remap from
+in-memory to written identity, the set of objects that may be packed into object streams, and the catalog and
+information references.
+
+**CrossReferenceStreamVersion** (1.5): the lowest version allowed with a cross-reference stream.
+
+The unit is a static class; a call keeps its state in local variables.
+
+#### Key Methods
+
+**Write(Stream output, FullSaveInput input, PdfSaveOptions options)**: writes the full save.
+
+- *Algorithm*:
+  1. Validate the options; refuse an encrypted input unless `RemoveEncryption` is set. Nothing is written yet.
+  2. Plan the save (see `Plan`), and create the serializer with the plan's remap, the compression choice, and the
+     tracked values.
+  3. Start the digest and write the header `%PDF-x.y` (the version, raised to 1.5 for a cross-reference stream) and
+     the binary comment line `%âãÏÓ`.
+  4. Write each planned object with its new identity, unless object streams are on and it is packable; collect an
+     in-use entry per object.
+  5. Pack the remaining objects into object streams of at most 100 (`ObjectStreamWriter`), numbered after the body
+     objects, with their bodies from `ObjectSerializer.ToBytes`; collect a compressed entry per packed object.
+  6. Build the trailer with `TrailerBuilder.BuildFull` from the original `/Root`, the `/Info` reference when it was
+     written, `/Size` (one past the highest number, counting a cross-reference stream), the source `/ID`, and the
+     digest of everything written so far.
+  7. Write a classic table or a cross-reference stream (numbered last) with the free-list head, then the end lines.
+- *Postconditions*: the output holds one complete revision; the document's objects are unchanged. The result reports
+  the total length, a start offset of 0, the section offset, the header offset of every directly written object, the
+  remap, and the tracked positions.
+
+**Plan(input, tracked)**: walks the reachable objects.
+
+- *Algorithm*: start from `/Root` (which must be a reference) and then `/Info`; dequeue an identity, read its value
+  through the resolver (a `PdfNull` value means no object: it is skipped and references to it become `null`), assign
+  the next number, and queue the references found by `CollectReferences` that were not seen before. An object is
+  packable when it is not a stream and contains no tracked value.
+- *Postconditions*: the catalog has number 1; numbers are dense and in breadth-first order; every reference in the
+  written file points at a written object or is `null`.
+
+**CollectReferences(value, tracked, out containsTracked)**: an explicit-stack walk of an object's direct value in
+serialization order (dictionary entries in insertion order, array elements in order), skipping a stream's `/Length`,
+with a reference-identity visited set so that a cyclic direct value ends (the serializer reports it when writing).
+
+#### Error Handling
+
+- `ArgumentNullException` for null arguments; `ArgumentException` for invalid options or a stream that is not
+  writable — before any byte is written.
+- `PdfUnsupportedFeatureException` for an encrypted input without `RemoveEncryption`, before any byte is written.
+- `PdfFormatException` when `/Root` is not a reference or the catalog does not exist, and propagated unchanged when
+  the resolver cannot read a reachable object: a full save never drops content silently.
+- `InvalidOperationException` from the serializer for an object that cannot be written; `IOException` from the
+  stream. A failure after writing has started leaves a partial output, which the caller discards.
+
+#### Dependencies
+
+- **ObjectSerializer** — writes the header bytes, objects, and remapped references, and computes the digest.
+- **CrossReferenceWriter** — writes the section and the end lines; **CrossReferenceReader** — the
+  `CrossReferenceEntry` value type (see *Parsing*).
+- **ObjectStreamWriter** — packs objects into object streams.
+- **TrailerBuilder** — builds the trailer and the file identifier.
+- **PdfSaveOptions** and **PdfSaveResult** — the options and the report.
+- **PdfObject**, **PdfName**, **PdfArray**, **PdfDictionary**, **PdfStream** — reading the objects to plan the save.
+- **PdfException** — `PdfFormatException` and `PdfUnsupportedFeatureException`.
+
+#### Callers
+
+- **PdfDocument** — full saves (see *Document*).

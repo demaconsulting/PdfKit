@@ -1,4 +1,5 @@
 using System.Text;
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Parsing;
 using DemaConsulting.PdfKit.Writing;
@@ -286,4 +287,161 @@ public class WritingSubsystemTests
     /// <param name="Bytes">The file bytes.</param>
     /// <param name="Serializer">The serializer, for its recorded positions.</param>
     private sealed record WrittenFile(byte[] Bytes, ObjectSerializer Serializer);
+
+    /// <summary>
+    ///     Proves that a full save of a document with a page, content, and information reads back with the same
+    ///     page tree, content, and information in every output format.
+    /// </summary>
+    /// <param name="format">The cross-reference format.</param>
+    /// <param name="objectStreams">Whether object streams are used.</param>
+    /// <param name="compress">Whether streams are compressed.</param>
+    [Theory]
+    [InlineData(PdfCrossReferenceFormat.Table, false, true)]
+    [InlineData(PdfCrossReferenceFormat.Table, false, false)]
+    [InlineData(PdfCrossReferenceFormat.Stream, false, true)]
+    [InlineData(PdfCrossReferenceFormat.Stream, true, true)]
+    [InlineData(PdfCrossReferenceFormat.Stream, true, false)]
+    public void WritingSubsystem_FullSave_Document_ReadsBackSamePagesAndContent(PdfCrossReferenceFormat format, bool objectStreams, bool compress)
+    {
+        // Arrange: a one-page document with content and a title
+        var content = "BT /F1 24 Tf 72 700 Td (Full save) Tj ET\n"u8.ToArray();
+        var resolver = new TestObjectResolver();
+        resolver.Add(1, new PdfDictionary { { PdfName.Type, PdfName.Catalog }, { PdfName.Pages, new PdfReference(2, 0) } });
+        resolver.Add(2, new PdfDictionary { { PdfName.Type, PdfName.Pages }, { PdfName.Kids, new PdfArray { new PdfReference(3, 0) } }, { PdfName.Count, new PdfInteger(1) } });
+        resolver.Add(3, new PdfDictionary
+        {
+            { PdfName.Type, PdfName.Page }, { PdfName.Parent, new PdfReference(2, 0) },
+            { PdfName.MediaBox, new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(612), new PdfInteger(792) } },
+            { PdfName.Contents, new PdfReference(4, 0) },
+        });
+        resolver.Add(4, new PdfStream([], content));
+        resolver.Add(5, new PdfDictionary { { PdfName.Title, PdfString.FromText("Writing") } });
+        var trailer = new PdfDictionary { { PdfName.Root, new PdfReference(1, 0) }, { PdfName.Info, new PdfReference(5, 0) } };
+        var options = new PdfSaveOptions { CrossReferenceFormat = format, UseObjectStreams = objectStreams, CompressStreams = compress };
+
+        // Act: save and read back through the Parsing subsystem
+        using var memory = new MemoryStream();
+        DocumentWriter.Write(memory, new FullSaveInput(resolver, trailer, new Version(1, 7), false), options);
+        var parsed = new ParsedPdf(memory.ToArray());
+
+        // Assert: the page tree, the page box, the decoded content, and the title
+        var pages = parsed.Catalog.Get<PdfDictionary>(PdfName.Pages, parsed)!;
+        var page = pages.Get<PdfArray>(PdfName.Kids)!.Get<PdfDictionary>(0, parsed)!;
+        Assert.Equal(1L, pages.Get<PdfInteger>(PdfName.Count)!.Value);
+        Assert.Equal(612L, page.Get<PdfArray>(PdfName.MediaBox)!.Get<PdfInteger>(2)!.Value);
+        Assert.Equal(content, page.Get<PdfStream>(PdfName.Contents, parsed)!.GetDecodedData(parsed));
+        Assert.Equal("Writing", parsed.Trailer.Get<PdfDictionary>(PdfName.Info, parsed)!.Get<PdfString>(PdfName.Title)!.ToText());
+        Assert.Equal(format == PdfCrossReferenceFormat.Stream, parsed.Table.Sections[0].IsStream);
+    }
+
+    /// <summary>
+    ///     Proves that a full save writes only reachable objects, numbered densely, and turns references to
+    ///     objects it does not write into null.
+    /// </summary>
+    [Fact]
+    public void WritingSubsystem_Renumber_SparseAndUnreachable_WritesDenseReachableObjects()
+    {
+        // Arrange: a catalog at 500 with a page tree at 90000, an orphan at 3, and a reference to a missing object
+        var resolver = new TestObjectResolver();
+        resolver.Add(500, new PdfDictionary { { PdfName.Type, PdfName.Catalog }, { PdfName.Pages, new PdfReference(90000, 0) }, { "Gone", new PdfReference(77, 0) } });
+        resolver.Add(90000, new PdfDictionary { { PdfName.Type, PdfName.Pages }, { PdfName.Kids, new PdfArray() }, { PdfName.Count, new PdfInteger(0) } });
+        resolver.Add(3, new PdfDictionary { { "Orphan", PdfBoolean.True } });
+        var trailer = new PdfDictionary { { PdfName.Root, new PdfReference(500, 0) } };
+
+        // Act: save and read back
+        using var memory = new MemoryStream();
+        var result = DocumentWriter.Write(memory, new FullSaveInput(resolver, trailer, new Version(1, 7), false), new PdfSaveOptions());
+        var parsed = new ParsedPdf(memory.ToArray());
+
+        // Assert: objects 1 and 2 only, the catalog first, and null for the missing target
+        Assert.Equal([1, 2], parsed.ObjectNumbers());
+        Assert.Equal(new PdfObjectId(1, 0), result.ObjectIds[new PdfObjectId(500, 0)]);
+        Assert.False(result.ObjectIds.ContainsKey(new PdfObjectId(3, 0)));
+        Assert.Same(PdfNull.Instance, parsed.Catalog["Gone"]);
+    }
+
+    /// <summary>
+    ///     Proves that an incremental update keeps the original bytes and appends a revision that reads back with
+    ///     the changes.
+    /// </summary>
+    [Fact]
+    public void WritingSubsystem_IncrementalSave_ClassicFixture_AppendsRevision()
+    {
+        // Arrange: the classic fixture with a changed page and a new information dictionary
+        var original = FixtureLoader.Load("classic-xref-single-page.pdf");
+        var source = new ParsedPdf(original);
+        var page = (PdfDictionary)source.GetObject(new PdfObjectId(3, 0));
+        page[PdfName.Rotate] = new PdfInteger(90);
+        var trailer = source.Trailer;
+        trailer[PdfName.Info] = new PdfReference(4, 0);
+        var info = new PdfDictionary { { PdfName.Title, PdfString.FromText("Updated") } };
+        var input = new IncrementalSaveInput(
+            original,
+            source.Table.Sections[^1].Offset,
+            false,
+            0,
+            trailer,
+            4,
+            [new(new PdfObjectId(3, 0), page), new(new PdfObjectId(4, 0), info)]);
+
+        // Act: write the update and read it back
+        using var memory = new MemoryStream();
+        var result = IncrementalWriter.Write(memory, input, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        var updated = new ParsedPdf(memory.ToArray());
+
+        // Assert: the original prefix, a second revision at the reported offset, and the changes
+        Assert.Equal(original, memory.ToArray()[..original.Length]);
+        Assert.Equal(2, updated.Table.Sections.Count);
+        Assert.Equal(result.CrossReferenceOffset, updated.Table.Sections[1].Offset);
+        Assert.Equal(90L, ((PdfDictionary)updated.GetObject(new PdfObjectId(3, 0))).Get<PdfInteger>(PdfName.Rotate)!.Value);
+        Assert.Equal("Updated", updated.Trailer.Get<PdfDictionary>(PdfName.Info, updated)!.Get<PdfString>(PdfName.Title)!.ToText());
+    }
+
+    /// <summary>
+    ///     Proves that encrypted documents are refused by both save operations unless a decrypted full copy is
+    ///     requested.
+    /// </summary>
+    [Fact]
+    public void WritingSubsystem_Encryption_EncryptedDocument_RefusedUnlessDecryptedCopy()
+    {
+        // Arrange: an encrypted document state for each operation
+        var resolver = new TestObjectResolver();
+        resolver.Add(1, new PdfDictionary { { PdfName.Type, PdfName.Catalog } });
+        var trailer = new PdfDictionary { { PdfName.Root, new PdfReference(1, 0) }, { PdfName.Encrypt, new PdfReference(2, 0) } };
+        var full = new FullSaveInput(resolver, trailer, new Version(1, 7), true);
+        var incremental = new IncrementalSaveInput(FixtureLoader.Load("classic-xref-single-page.pdf"), 186, false, 0, trailer, 4, [new(new PdfObjectId(1, 0), PdfNull.Instance)]);
+
+        // Act: attempt each save, then the decrypted copy
+        using var memory = new MemoryStream();
+        var fullError = Record.Exception(() => DocumentWriter.Write(memory, full, new PdfSaveOptions()));
+        var incrementalError = Record.Exception(() => IncrementalWriter.Write(memory, incremental, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+        var refusedLength = memory.Length;
+        DocumentWriter.Write(memory, full, new PdfSaveOptions { RemoveEncryption = true });
+
+        // Assert: both refused without output; the copy has no encryption entry
+        Assert.IsType<PdfUnsupportedFeatureException>(fullError);
+        Assert.IsType<PdfUnsupportedFeatureException>(incrementalError);
+        Assert.Equal(0, refusedLength);
+        Assert.False(new ParsedPdf(memory.ToArray()).Trailer.ContainsKey(PdfName.Encrypt));
+    }
+
+    /// <summary>
+    ///     Proves that invalid save options are refused before anything is written.
+    /// </summary>
+    [Fact]
+    public void WritingSubsystem_Options_InvalidCombination_RefusedBeforeWriting()
+    {
+        // Arrange: object streams with a classic table
+        var resolver = new TestObjectResolver();
+        resolver.Add(1, new PdfDictionary { { PdfName.Type, PdfName.Catalog } });
+        var input = new FullSaveInput(resolver, new PdfDictionary { { PdfName.Root, new PdfReference(1, 0) } }, new Version(1, 7), false);
+
+        // Act: attempt the save
+        using var memory = new MemoryStream();
+        var error = Record.Exception(() => DocumentWriter.Write(memory, input, new PdfSaveOptions { UseObjectStreams = true }));
+
+        // Assert: refused with nothing written
+        Assert.IsType<ArgumentException>(error);
+        Assert.Equal(0, memory.Length);
+    }
 }

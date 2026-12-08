@@ -6,11 +6,14 @@
 
 The `Writing` subsystem turns the object model into PDF files. It writes every object type in PDF syntax
 (ISO 32000-2 §7.3), writes the file structure around the objects — cross-reference tables or streams, object streams,
-trailers, and the end-of-file lines (§7.5) — and derives the file identifier (§14.4). It is the output counterpart of
-the *Parsing* subsystem, and every byte it writes is readable by that subsystem.
+trailers, and the end-of-file lines (§7.5) — and derives the file identifier (§14.4). It performs the two save
+operations: a full save, which writes a complete new file, and an incremental update (§7.5.6), which appends to the
+original file. It is the output counterpart of the *Parsing* subsystem, and every byte it writes is readable by that
+subsystem.
 
-The subsystem lives in the internal `DemaConsulting.PdfKit.Writing` namespace and the `Writing/` source folder. It
-contains these units:
+The subsystem lives in the `Writing/` source folder. Its internal units are in the `DemaConsulting.PdfKit.Writing`
+namespace; the public option and result types are in the root namespace `DemaConsulting.PdfKit`, next to
+`PdfDocument`, which exposes saving to applications. It contains these units:
 
 - **ObjectSerializer** — writes every object type in PDF syntax to a `PdfOutput`, the positioned and optionally
   hashed byte sink; renumbers references, compresses streams on output, and records the positions of tracked values.
@@ -18,10 +21,16 @@ contains these units:
   the `startxref` and `%%EOF` lines that end a revision.
 - **ObjectStreamWriter** — packs serialized objects into object streams.
 - **TrailerBuilder** — builds the trailers of full saves and incremental updates and the file identifier.
+- **DocumentWriter** — the full save: reachability, dense renumbering, header, body, optional object streams,
+  section, and trailer, from a `FullSaveInput`.
+- **IncrementalWriter** — the incremental update: the original bytes, the changed objects, and a section of the same
+  kind as the original's newest one, from an `IncrementalSaveInput`.
+- **PdfSaveOptions** — the public save options (with the `PdfSaveMode` and `PdfCrossReferenceFormat` enumerations).
+- **PdfSaveResult** — the public report of what a save wrote (with `PdfByteRange`).
 
-The units are pure writers over explicit inputs: they never open a document, follow references, or decide which
-objects to write. That is the job of the save operations, which build on these units. The subsystem does not encrypt:
-writing encryption is out of scope.
+The writers work over explicit inputs rather than a document, so they can be tested without one and the subsystem
+does not depend on the *Document* subsystem; the document assembles the inputs and decides which objects changed.
+The subsystem does not encrypt: writing encryption is out of scope.
 
 ### Interfaces
 
@@ -56,6 +65,30 @@ writing encryption is out of scope.
   dictionaries and never change the dictionaries passed in.
 - *Constraints*: Stateless and thread-safe.
 
+**DocumentWriter.Write** and **IncrementalWriter.Write**: The save operations.
+
+- *Type*: In-process internal static methods, `Write(Stream output, FullSaveInput input, PdfSaveOptions options)` and
+  `Write(Stream output, IncrementalSaveInput input, PdfSaveOptions options)`.
+- *Role*: Provider, consumed by `PdfDocument` (see *Document*).
+- *Contract*: `FullSaveInput` carries a resolver for the current objects, the in-memory trailer, the version, and
+  whether the source is encrypted. `IncrementalSaveInput` carries the original bytes, the physical offset and kind of
+  its newest section, its offset base, the newest trailer as held in memory, the previous size, and the changed
+  objects. Both return a `PdfSaveResult`. The output stream must be writable, need not be seekable, and is left open.
+- *Constraints*: Options are validated before any byte is written (`ArgumentException`). Encrypted documents are
+  refused with `PdfUnsupportedFeatureException` (a full save allows a decrypted copy on request). A missing catalog or
+  an unreadable reachable object is reported as `PdfFormatException`; objects that cannot be written as
+  `InvalidOperationException`.
+
+**PdfSaveOptions**, **PdfSaveResult**, **PdfByteRange**: The public types.
+
+- *Type*: In-process .NET public types in the root namespace.
+- *Role*: Provider, used by applications through `PdfDocument`.
+- *Contract*: `PdfSaveOptions` selects `Mode` (full or incremental), `CrossReferenceFormat`, `UseObjectStreams`,
+  `CompressStreams`, `RemoveEncryption`, and `TrackedObjects`. `PdfSaveResult` reports `Length`, `StartOffset`,
+  `CrossReferenceOffset`, `HasNewRevision`, `ObjectOffsets`, `ObjectIds`, and `GetPositions(trackedObject)` as
+  `PdfByteRange` values.
+- *Constraints*: Immutable once created and thread-safe.
+
 **Consumed interfaces**: the object model (*Objects*), `FilterPipeline` and `FlateFilter` for compression
 (*Filters*), and from *Parsing* the `CrossReferenceEntry` value type and the `ObjectParser.MaxNestingDepth` limit, so
 that the writer never produces nesting the reader refuses.
@@ -63,10 +96,26 @@ that the writer never produces nesting the reader refuses.
 ### Design
 
 A file is written front to back through one `PdfOutput`, so no stream needs to be seekable and every offset is
-simply the output position at the moment a structure starts. The save operation writes the header, then each object
-through `ObjectSerializer.WriteIndirectObject`, collecting the returned offsets as `CrossReferenceEntry` values; it
-then asks `TrailerBuilder` for the trailer (with the digest of the bytes written so far, from `PdfOutput.GetHash`),
-writes the section with `CrossReferenceWriter`, and ends the revision with `WriteEnd`.
+simply the output position at the moment a structure starts. Both save operations follow the same pattern: write the
+leading bytes, then each object through `ObjectSerializer.WriteIndirectObject`, collecting the returned offsets as
+`CrossReferenceEntry` values; then ask `TrailerBuilder` for the trailer (with a digest of the written content, from
+`PdfOutput.GetHash`), write the section with `CrossReferenceWriter`, and end the revision with `WriteEnd`. Both
+validate the options and refuse encrypted documents before writing the first byte, so an error never leaves a
+partial file behind.
+
+`DocumentWriter` first plans the save: a breadth-first walk from `/Root`, then `/Info`, follows every reference in
+serialization order (except a stream's `/Length`, which the serializer writes directly) and assigns new numbers
+1..N in the order objects are met. The plan becomes the serializer's remap, so every reference in the file follows
+the new numbering. The leading bytes are the header with the version (raised to 1.5 for a cross-reference stream)
+and a binary comment line. With object streams, every object that is not a stream and holds no tracked value is
+packed, 100 per stream, after the directly written objects; the cross-reference stream takes the next number.
+
+`IncrementalWriter` writes the original bytes unchanged, a line feed when the original does not end with a line
+break, the changed objects in ascending number order with their own identities, and a section of the same kind as the
+original's newest section: a classic table for a classic or hybrid file (the hybrid stream link is not repeated), a
+cross-reference stream numbered at the old `/Size` otherwise. Every offset it records is the physical offset minus
+the original's offset base, so a file whose offsets count from a header preceded by other bytes stays consistent.
+An update without changes writes nothing after the original.
 
 The serializer is the single place that knows PDF syntax, so objects written directly, packed into object streams
 (through `ToBytes`), or carried in a cross-reference stream dictionary all look the same. Its output is deterministic:
@@ -86,11 +135,15 @@ with a value of the same length leaves every offset in the file valid.
 
 ```mermaid
 flowchart LR
-    A[Objects] --> B[ObjectSerializer]
-    B --> C[PdfOutput]
-    B --> D[ObjectStreamWriter]
+    S[PdfSaveOptions] --> W[DocumentWriter / IncrementalWriter]
+    I[Save input] --> W
+    W --> B[ObjectSerializer]
+    W --> D[ObjectStreamWriter]
+    W --> E[TrailerBuilder]
+    W --> F[CrossReferenceWriter]
     D --> B
-    E[TrailerBuilder] --> F[CrossReferenceWriter]
     F --> B
+    B --> C[PdfOutput]
     C --> G[PDF bytes]
+    W --> R[PdfSaveResult]
 ```

@@ -54,5 +54,5 @@ identifier is not an error: a new permanent part is generated.
 
 #### Callers
 
-- The save operations — build the trailer from the digest of the written content, then hand it to
-  **CrossReferenceWriter**.
+- **DocumentWriter** and **IncrementalWriter** — build the trailer from the digest of the written content, then hand it
+  to **CrossReferenceWriter**.
