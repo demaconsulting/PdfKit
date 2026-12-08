@@ -1,0 +1,56 @@
+---
+# AsciiHexFilter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the AsciiHexFilter unit of the Filters subsystem: decoding hexadecimal-encoded
+#   data
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Filters Subsystem Requirements
+        sections:
+          - title: AsciiHexFilter Unit Requirements
+            requirements:
+              - id: PdfKitCore-AsciiHexFilter-Decode
+                title: >-
+                  The AsciiHexFilter unit shall decode pairs of hexadecimal digits of either case into bytes,
+                  ignoring white space, completing an odd final digit with a zero, and stopping at the end-of-data
+                  marker.
+                justification: |
+                  These are the decoding rules of ASCIIHexDecode in ISO 32000-2 §7.4.2.
+                tests:
+                  - AsciiHexFilter_Decode_HexPairs_ReturnsBytes
+                  - AsciiHexFilter_Decode_WhiteSpace_Ignored
+                  - AsciiHexFilter_Decode_OddFinalDigit_PadsWithZero
+                  - AsciiHexFilter_Decode_DataAfterEndMarker_Ignored
+                  - AsciiHexFilter_Decode_EmptyData_ReturnsEmpty
+
+              - id: PdfKitCore-AsciiHexFilter-MissingEndMarker
+                title: The AsciiHexFilter unit shall decode all data when the end-of-data marker is missing.
+                justification: |
+                  Producers and truncated files often omit the marker; nothing is lost by accepting that.
+                tests:
+                  - AsciiHexFilter_Decode_MissingEndMarker_DecodesAllData
+
+              - id: PdfKitCore-AsciiHexFilter-InvalidCharacter
+                title: >-
+                  The AsciiHexFilter unit shall report a character that is not a hexadecimal digit, white space, or
+                  the end-of-data marker as malformed input, giving its position.
+                justification: |
+                  Such a character means the data is not hexadecimal at all; its position helps locate the defect.
+                tests:
+                  - AsciiHexFilter_Decode_InvalidCharacter_ThrowsPdfFormatException
+
+              - id: PdfKitCore-AsciiHexFilter-OutputLimit
+                title: >-
+                  The AsciiHexFilter unit shall refuse to produce more than a caller-specified number of bytes,
+                  reporting larger output as malformed input before allocating or writing beyond the limit.
+                justification: |
+                  Although the output is at most half the input, callers such as the page content reader bound
+                  the decoded size and must not see a larger buffer allocated before their own check; every
+                  decoding filter therefore honors the same output limit.
+                tests:
+                  - AsciiHexFilter_Decode_OutputAtLimit_ReturnsData
+                  - AsciiHexFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException
+                  - AsciiHexFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException

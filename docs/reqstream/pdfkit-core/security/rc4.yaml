@@ -1,0 +1,38 @@
+---
+# Rc4 Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the Rc4 unit of the Security subsystem: the RC4 stream cipher that the
+#   Standard security handler mandates for revisions 2 to 4
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Security Subsystem Requirements
+        sections:
+          - title: Rc4 Unit Requirements
+            requirements:
+              - id: PdfKitCore-Rc4-Transform
+                title: >-
+                  The Rc4 unit shall combine data with the RC4 key stream of a key, starting at the first key
+                  stream byte, so that the same operation encrypts and decrypts.
+                justification: |
+                  ISO 32000-2 §7.6.3 encrypts strings and streams of revisions 2 to 4, and the password values of
+                  Algorithms 3 to 7, with RC4; .NET does not provide RC4, so PdfKit implements it and verifies it
+                  against the published RFC 6229 key stream vectors.
+                tests:
+                  - Rc4_Transform_Rfc6229Key40Bits_MatchesKeyStream
+                  - Rc4_Transform_Rfc6229Key128Bits_MatchesKeyStream
+                  - Rc4_Transform_PublishedExamples_ProduceCiphertext
+                  - Rc4_Transform_AppliedTwice_RestoresData
+                  - Rc4_Transform_EmptyData_ReturnsEmpty
+
+              - id: PdfKitCore-Rc4-KeyLength
+                title: >-
+                  The Rc4 unit shall accept keys of 1 to 256 bytes and reject other key lengths as a caller error.
+                justification: |
+                  RC4 is defined for keys of 1 to 256 bytes; an empty key would cause a division by zero in the
+                  key schedule, and accepting it silently would hide a defect in the calling code.
+                tests:
+                  - Rc4_Transform_KeyOf256Bytes_IsAccepted
+                  - Rc4_Transform_InvalidKeyLength_ThrowsArgumentException

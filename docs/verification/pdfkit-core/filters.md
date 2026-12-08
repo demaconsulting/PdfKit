@@ -1,0 +1,68 @@
+## Filters
+
+### Verification Approach
+
+The `Filters` subsystem is verified with integration tests in `Filters/FiltersSubsystemTests.cs`. Each test drives the
+subsystem through its entry point, `FilterPipeline.Decode`, with a stream dictionary built from the object model (a
+documented dependency) and encoded data, and asserts on the decoded data, the remaining filters, or the reported error.
+The filter units are real; nothing is mocked.
+
+The encoded test data is produced independently of the decoders under test, by the encoders in
+`TestSupport/TestEncoders.cs`: Flate data by the .NET compression library (a separate zlib implementation), and LZW,
+ASCII base-85, and PNG predictor data by small test-only encoders that implement the encoding side of each algorithm.
+Hexadecimal data comes from `Convert.ToHexString`, and run-length and TIFF-predicted data are built inline.
+
+### Test Environment
+
+N/A - standard test environment.
+
+### Acceptance Criteria
+
+- All subsystem tests pass with zero failures on every target framework.
+- Data encoded with each standard filter decodes to the original data.
+- A chain of filters with aligned parameters, including a predictor, decodes in order.
+- PNG and TIFF predictors are reversed after compression.
+- Damaged data (bad checksum, truncation, missing markers) yields the data decoded before the damage.
+- A decompression bomb is reported as `PdfFormatException`.
+- Decoding stops before an image filter, returning the partial data, the filter's full name, and its parameters.
+- The Identity crypt filter passes data through.
+- An unknown filter is reported as `PdfUnsupportedFeatureException`; malformed text and parameters as
+  `PdfFormatException`.
+
+### Test Scenarios
+
+**FiltersSubsystem_StandardFilters_EachFilter_DecodesOriginalData**: a content stream encoded with each of the five
+standard filters decodes to the original text. This scenario is tested by
+`FiltersSubsystem_StandardFilters_EachFilter_DecodesOriginalData`.
+
+**FiltersSubsystem_FilterChain_Ascii85ThenFlateWithPngPredictor_DecodesOriginalData**: cross-reference-like rows,
+PNG-predicted, compressed, and base-85 encoded, with a parameter array whose first entry is null, decode to the rows.
+This scenario is tested by `FiltersSubsystem_FilterChain_Ascii85ThenFlateWithPngPredictor_DecodesOriginalData`.
+
+**FiltersSubsystem_Predictors_PngAndTiff_DecodeOriginalData**: RGB rows PNG-predicted (Paeth) under Flate and
+TIFF-predicted under LZW both decode to the pixels. This scenario is tested by
+`FiltersSubsystem_Predictors_PngAndTiff_DecodeOriginalData`.
+
+**FiltersSubsystem_DamagedData_ChecksumTruncationAndMissingMarkers_DecodeAvailableData** (error path): Flate data
+with a corrupted checksum and ASCII data without end markers decode completely; Flate data cut in half yields a
+prefix of the content. This scenario is tested by
+`FiltersSubsystem_DamagedData_ChecksumTruncationAndMissingMarkers_DecodeAvailableData`.
+
+**FiltersSubsystem_OutputLimit_DecompressionBomb_ThrowsPdfFormatException** (boundary): four megabytes of zeros with
+a one-megabyte limit are refused. This scenario is tested by
+`FiltersSubsystem_OutputLimit_DecompressionBomb_ThrowsPdfFormatException`.
+
+**FiltersSubsystem_ImageFilters_FlateThenDct_StopsWithRemainingFilter**: JPEG bytes under Flate and the abbreviated
+`DCT` filter are returned with `DCTDecode` and its parameter dictionary remaining. This scenario is tested by
+`FiltersSubsystem_ImageFilters_FlateThenDct_StopsWithRemainingFilter`.
+
+**FiltersSubsystem_CryptFilter_IdentityCrypt_PassesThrough**: an Identity crypt filter before Flate leaves only the
+compression to undo. This scenario is tested by `FiltersSubsystem_CryptFilter_IdentityCrypt_PassesThrough`.
+
+**FiltersSubsystem_UnsupportedFilter_UnknownName_ThrowsPdfUnsupportedFeatureException** (error path): an undefined
+filter name is reported as unsupported. This scenario is tested by
+`FiltersSubsystem_UnsupportedFilter_UnknownName_ThrowsPdfUnsupportedFeatureException`.
+
+**FiltersSubsystem_InvalidData_MalformedAsciiAndParameters_ThrowsPdfFormatException** (error path): text that is not
+hexadecimal and an undefined predictor value are reported as malformed. This scenario is tested by
+`FiltersSubsystem_InvalidData_MalformedAsciiAndParameters_ThrowsPdfFormatException`.

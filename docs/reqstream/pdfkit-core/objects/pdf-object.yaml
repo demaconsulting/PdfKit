@@ -1,0 +1,85 @@
+---
+# PdfObject Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfObject unit of the Objects subsystem: the root of the object
+#   hierarchy, the scalar objects (null, boolean, integer, real), object identities, indirect
+#   references, and the shared reference-chain resolution
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Objects Subsystem Requirements
+        sections:
+          - title: PdfObject Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfObject-Null
+                title: The PdfObject unit shall provide a single shared PDF null object.
+                justification: |
+                  ISO 32000-2 makes every null equal; one shared instance lets callers test for null by identity
+                  and avoids allocations.
+                tests:
+                  - PdfObject_NullInstance_ReadTwice_ReturnsSameInstance
+
+              - id: PdfKitCore-PdfObject-Boolean
+                title: The PdfObject unit shall represent PDF booleans with one shared true object and one shared false
+                  object.
+                justification: |
+                  Booleans have only two values; shared instances avoid allocations and make the value obvious.
+                tests:
+                  - PdfObject_BooleanFromValue_BothValues_ReturnsSharedInstances
+
+              - id: PdfKitCore-PdfObject-Numbers
+                title: >-
+                  The PdfObject unit shall represent PDF integers as exact 64-bit values and PDF reals as
+                  double-precision values, as distinct types that both report their magnitude as a double.
+                justification: |
+                  Byte offsets in large files exceed 32 bits and must be exact; PDF distinguishes integers from
+                  reals, and many entries accept either, so callers need both the distinction and a common view.
+                tests:
+                  - PdfObject_Integer_LargeValue_PreservesExactValue
+                  - PdfObject_Real_FractionalValue_PreservesValue
+                  - PdfObject_NumberToDouble_IntegerAndReal_ReturnsMagnitude
+
+              - id: PdfKitCore-PdfObject-FiniteReal
+                title: The PdfObject unit shall reject real numbers that are not finite.
+                justification: |
+                  PDF has no syntax for not-a-number or infinity, so such values could never be written to a file.
+                tests:
+                  - PdfObject_Real_NonFinite_ThrowsArgumentOutOfRangeException
+
+              - id: PdfKitCore-PdfObject-ObjectId
+                title: >-
+                  The PdfObject unit shall identify indirect objects by object number and generation number with
+                  value equality, rejecting numbers outside the ranges PDF allows.
+                justification: |
+                  Indirect objects are addressed by this pair; value equality lets identities key caches and
+                  visited sets, and range checks keep invalid identities out of the model.
+                tests:
+                  - PdfObject_ObjectId_SameNumbers_AreEqual
+                  - PdfObject_ObjectId_OutOfRange_ThrowsArgumentOutOfRangeException
+                  - PdfObject_ObjectId_MaxGeneration_IsAccepted
+
+              - id: PdfKitCore-PdfObject-Reference
+                title: >-
+                  The PdfObject unit shall represent indirect references as objects that are equal exactly when they
+                  point to the same identity.
+                justification: |
+                  Keeping references in the model preserves the structure of the file and allows objects to be
+                  loaded only when followed; value equality lets callers compare references directly.
+                tests:
+                  - PdfObject_Reference_SameIdentity_AreEqual
+
+              - id: PdfKitCore-PdfObject-ReferenceChain
+                title: >-
+                  The PdfObject unit shall follow a chain of references to the first non-reference object, treat
+                  a missing value or object as the PDF null object, and report a reference cycle as malformed input.
+                justification: |
+                  A file may store a reference as an indirect object; every resolver must follow such chains the
+                  same way, and a hostile file must not cause an endless loop.
+                tests:
+                  - PdfObject_ResolveChain_ReferenceToReference_ReturnsFinalObject
+                  - PdfObject_ResolveChain_DirectObject_ReturnsSameObject
+                  - PdfObject_ResolveChain_NullOrMissing_ReturnsPdfNull
+                  - PdfObject_ResolveChain_Cycle_ThrowsPdfFormatException
+                  - PdfObject_ResolveChain_NullResolver_ThrowsArgumentNullException

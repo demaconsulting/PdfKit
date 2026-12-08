@@ -1,0 +1,138 @@
+### StandardSecurityHandler
+
+#### Verification Approach
+
+The `StandardSecurityHandler` unit is verified with unit tests in `Security/StandardSecurityHandlerTests.cs`. The
+encryption dictionaries and the encrypted strings and streams come from the independent test encryptor
+(`TestSupport/PdfTestEncryptor.cs`); the objects to decrypt are built with the object model, and indirect references
+are served by the `TestObjectResolver` double. The handler's documented dependencies (StandardKeyDerivation, Rc4, and
+the object model) are real; nothing is mocked.
+
+#### Test Environment
+
+N/A - standard test environment.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- Every supported version and revision opens with the user password, the owner password (reported as such), and, when
+  the user password is empty, no password.
+- Wrong and missing passwords, and revision 2 to 4 passwords outside PDFDocEncoding, throw `PdfPasswordException`
+  without revealing the password.
+- Strings and streams decrypt with RC4, AES-128, and AES-256, at any nesting, keeping string formats.
+- `/StrF`, `/StmF`, `/EFF`, `/Identity`, per-stream `/Crypt` filters, and `/EncryptMetadata false` select the right
+  cipher; an undefined filter is `PdfFormatException`.
+- The encryption dictionary, cross-reference streams, and signature `/Contents` stay in the clear, including in a
+  signature dictionary without `/Type` whose `/ByteRange` is indirect.
+- Damaged AES data decrypts as far as it goes; nesting beyond the limit, or beyond what a nearly exhausted stack
+  allows, is `PdfFormatException`.
+- Trailers without `/Encrypt` give no handler; indirect dictionaries are followed and identified; a missing `/ID` is
+  tolerated.
+- Unsupported handlers, versions, revisions, and methods throw `PdfUnsupportedFeatureException`; malformed
+  dictionaries throw `PdfFormatException`; unsigned `/P` is read as signed.
+
+#### Test Scenarios
+
+**StandardSecurityHandler_Create_Rc4UserPassword_DecryptsStrings**: revision 2 and revision 3 (40-bit and 128-bit)
+documents open with the user password, report version, revision, and permissions, and decrypt a string. This scenario
+is tested by `StandardSecurityHandler_Create_Rc4UserPassword_DecryptsStrings`.
+
+**StandardSecurityHandler_Create_OwnerPassword_AuthenticatesAsOwner**: revisions 2 to 6 open with the owner password,
+are reported as owner-authenticated, and decrypt. This scenario is tested by
+`StandardSecurityHandler_Create_OwnerPassword_AuthenticatesAsOwner`.
+
+**StandardSecurityHandler_Create_EmptyUserPasswordAndNoPassword_Opens** (boundary): revision 3 and 6 documents with
+an empty user password open without a password. This scenario is tested by
+`StandardSecurityHandler_Create_EmptyUserPasswordAndNoPassword_Opens`.
+
+**StandardSecurityHandler_Create_WrongOrMissingPassword_ThrowsPdfPasswordException** (error path): revision 2, 4,
+and 6 documents refuse a wrong password and no password, with distinct messages that do not contain the password. This
+scenario is tested by `StandardSecurityHandler_Create_WrongOrMissingPassword_ThrowsPdfPasswordException`.
+
+**StandardSecurityHandler_Create_LegacyPasswordOutsidePdfDocEncoding_ThrowsPdfPasswordException** (error path): a CJK
+password for a revision 3 document is refused. This scenario is tested by
+`StandardSecurityHandler_Create_LegacyPasswordOutsidePdfDocEncoding_ThrowsPdfPasswordException`.
+
+**StandardSecurityHandler_DecryptObject_Version4CryptFilters_DecryptsStringsAndStreams**: RC4 and AES-128 crypt
+filters, including one with a custom name, decrypt a stream and the string in its dictionary. This scenario is tested
+by `StandardSecurityHandler_DecryptObject_Version4CryptFilters_DecryptsStringsAndStreams`.
+
+**StandardSecurityHandler_DecryptObject_Aes256_DecryptsStringsAndStreams**: revision 5 and 6 documents decrypt a
+stream and its string with AES-256. This scenario is tested by
+`StandardSecurityHandler_DecryptObject_Aes256_DecryptsStringsAndStreams`.
+
+**StandardSecurityHandler_DecryptObject_NestedContainers_DecryptsEveryString**: strings in a nested array and
+dictionary decrypt with their hexadecimal format kept; references and numbers are untouched. This scenario is tested
+by `StandardSecurityHandler_DecryptObject_NestedContainers_DecryptsEveryString`.
+
+**StandardSecurityHandler_DecryptObject_IdentityStringFilter_LeavesStringsInClear**: with `/StrF /Identity` strings
+stay as they are while the stream decrypts. This scenario is tested by
+`StandardSecurityHandler_DecryptObject_IdentityStringFilter_LeavesStringsInClear`.
+
+**StandardSecurityHandler_DecryptObject_EncryptMetadataFalse_LeavesMetadataInClear**: a metadata stream is returned
+unchanged while a content stream decrypts. This scenario is tested by
+`StandardSecurityHandler_DecryptObject_EncryptMetadataFalse_LeavesMetadataInClear`.
+
+**StandardSecurityHandler_DecryptObject_EmbeddedFileFilter_DecryptsOnlyEmbeddedFiles**: with `/StmF /Identity` and
+`/EFF` naming the AES filter, only the embedded file stream decrypts. This scenario is tested by
+`StandardSecurityHandler_DecryptObject_EmbeddedFileFilter_DecryptsOnlyEmbeddedFiles`.
+
+**StandardSecurityHandler_DecryptStreamData_CryptFilterName_SelectsNamedFilter**: a `/Crypt` filter naming the AES
+filter decrypts; a bare `/Crypt` and `/Name /Identity` leave the data alone. This scenario is tested by
+`StandardSecurityHandler_DecryptStreamData_CryptFilterName_SelectsNamedFilter`.
+
+**StandardSecurityHandler_DecryptStreamData_UndefinedCryptFilter_ThrowsPdfFormatException** (error path): a
+`/Crypt` filter naming an undefined filter is malformed. This scenario is tested by
+`StandardSecurityHandler_DecryptStreamData_UndefinedCryptFilter_ThrowsPdfFormatException`.
+
+**StandardSecurityHandler_DecryptObject_ExemptObjects_LeftInClear**: the encryption dictionary (by identifier), a
+cross-reference stream with its `/ID`, and a signature's `/Contents` stay unchanged while the signature's other string
+decrypts. This scenario is tested by `StandardSecurityHandler_DecryptObject_ExemptObjects_LeftInClear`.
+
+**StandardSecurityHandler_DecryptObject_SignatureWithIndirectByteRange_LeavesContentsInClear** (boundary): a signature
+dictionary without `/Type` whose `/ByteRange` is a reference to an array is still recognized: its `/Contents` stays
+unchanged, the reference is kept, and the signer name decrypts. This scenario is tested by
+`StandardSecurityHandler_DecryptObject_SignatureWithIndirectByteRange_LeavesContentsInClear`.
+
+**StandardSecurityHandler_DecryptString_DamagedAesData_DecryptsAvailableBlocks** (error path): AES data shorter than the
+initialization vector yields nothing; data with a partial last block and data without its padding block yield the whole
+blocks. This scenario is tested by `StandardSecurityHandler_DecryptString_DamagedAesData_DecryptsAvailableBlocks`.
+
+**StandardSecurityHandler_DecryptObject_NestingBeyondLimit_ThrowsPdfFormatException** (boundary): 129 nested arrays are
+refused. This scenario is tested by `StandardSecurityHandler_DecryptObject_NestingBeyondLimit_ThrowsPdfFormatException`.
+
+**StandardSecurityHandler_DecryptObject_StackNearlyExhausted_ThrowsPdfFormatException** (boundary): a string inside
+two arrays decrypted with the stack nearly exhausted is refused with a `PdfFormatException` marked as a refusal. This
+scenario is tested by `StandardSecurityHandler_DecryptObject_StackNearlyExhausted_ThrowsPdfFormatException`.
+
+**StandardSecurityHandler_FromTrailer_EncryptEntries_CreatesHandlerWhenEncrypted**: a trailer with an indirect
+`/Encrypt` gives a handler that knows the dictionary's identifier; a trailer without one gives none. This scenario is
+tested by `StandardSecurityHandler_FromTrailer_EncryptEntries_CreatesHandlerWhenEncrypted`.
+
+**StandardSecurityHandler_FromTrailer_MissingId_UsesEmptyIdentifier** (boundary): a trailer with a direct encryption
+dictionary and no `/ID` opens. This scenario is tested by
+`StandardSecurityHandler_FromTrailer_MissingId_UsesEmptyIdentifier`.
+
+**StandardSecurityHandler_FromTrailer_InvalidEncryptEntry_Throws** (error path): an `/Encrypt` number is malformed and
+an `/Encrypt` reference without a resolver is a caller error. This scenario is tested by
+`StandardSecurityHandler_FromTrailer_InvalidEncryptEntry_Throws`.
+
+**StandardSecurityHandler_Create_PublicKeyHandler_ThrowsPdfUnsupportedFeatureException** (error path): an
+`/Adobe.PubSec` dictionary is unsupported, and the message names it. This scenario is tested by
+`StandardSecurityHandler_Create_PublicKeyHandler_ThrowsPdfUnsupportedFeatureException`.
+
+**StandardSecurityHandler_Create_UnsupportedVersionOrRevision_ThrowsPdfUnsupportedFeatureException** (error path):
+six unsupported `/V` and `/R` pairs are refused. This scenario is tested by
+`StandardSecurityHandler_Create_UnsupportedVersionOrRevision_ThrowsPdfUnsupportedFeatureException`.
+
+**StandardSecurityHandler_Create_UnsupportedCryptFilterMethod_ThrowsPdfUnsupportedFeatureException** (error path):
+`/AESV3` under version 4 and an unknown method are refused. This scenario is tested by
+`StandardSecurityHandler_Create_UnsupportedCryptFilterMethod_ThrowsPdfUnsupportedFeatureException`.
+
+**StandardSecurityHandler_Create_MalformedDictionary_ThrowsPdfFormatException** (error path): nine defects — no
+`/Filter`, `/R`, `/O`, `/U`, or `/P`, a short `/O`, a non-numeric `/P`, a 44-bit key, and an undefined `/StmF` — are
+malformed. This scenario is tested by `StandardSecurityHandler_Create_MalformedDictionary_ThrowsPdfFormatException`.
+
+**StandardSecurityHandler_Create_UnsignedPermissions_ReadAsSigned** (boundary): `/P` written as an unsigned number
+authenticates and is reported as the signed value. This scenario is tested by
+`StandardSecurityHandler_Create_UnsignedPermissions_ReadAsSigned`.

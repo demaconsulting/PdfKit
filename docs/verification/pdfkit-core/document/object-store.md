@@ -1,0 +1,163 @@
+### ObjectStore
+
+#### Verification Approach
+
+The `ObjectStore` unit is verified with unit tests in `Document/ObjectStoreTests.cs`. The store integrates the parsing
+and security units, so it is tested over real file bytes from the independent `PdfTestFileBuilder`, encrypted where
+needed with the independent `PdfTestEncryptor`; the parsing and security units are real and nothing is mocked. Files
+whose cross-reference entries must be crafted (a compressed object in the wrong stream, a stream inside itself) end
+with an uncompressed cross-reference stream written by a helper in the test class. Hostile chains are run on a thread
+with a 256 KB stack, and the stack check with the stack nearly exhausted, both through the `StackTestRunner` test
+helper; a stack overflow would terminate the test process and so fail the run. The resource limits (the object
+stream cache budget, the object stream decode limit, and the value budget) are exercised with small files through
+the internal `Open` overload that takes the limits, sized from the decoded stream sizes the store itself reports.
+
+#### Test Environment
+
+N/A - standard test environment.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- Objects are found through the cross-reference data, cached as single instances, and null when free, missing, or
+  stale.
+- Compressed objects are loaded, including through `/Extends`.
+- Wrong offsets fall back to the scan and mark the repair; objects that cannot be parsed are reported.
+- Self-referencing lengths are read by searching for `endstream`; self-containing object streams are reported.
+- A chain of 5000 streams whose lengths refer to the next stream is read completely without exhausting the stack,
+  also on a 256 KB thread with every cross-reference offset wrong.
+- Chains of object streams through indirect `/N`, with and without `/Extends`, end only in PDF exceptions on a 256 KB
+  thread.
+- A load is refused when the stack is nearly exhausted, and the refusal is not remembered.
+- Failed objects and object streams fail again at once with the first error as the cause; loads that failed only
+  because of a refusal are not remembered.
+- Object streams are cached only within the cache budget, and objects beyond it are still loaded.
+- The cache keeps the most recently used object stream, evicting the least recently used one and returning its header
+  entries to the value budget, so the objects of one stream read in sequence decode it once; a well-formed document
+  with more object streams than the cache holds loads every object with one decode of each stream.
+- Once the object stream decodes of a document reach the decode limit, a load that needs a further decode is refused
+  with `PdfFormatException` naming the resource limit, permanently, while the cached stream still serves its objects.
+- The values parsed for a document stay within the value budget; an object beyond it is refused with a message naming
+  the resource limit, and its units are returned.
+- Missing or misleading cross-reference data is rebuilt, including compressed objects; files without a catalog are
+  refused.
+- Encrypted objects are decrypted once, the encryption dictionary stays clear, and a wrong password is refused.
+- Unexpected exception types are classified for wrapping.
+
+#### Test Scenarios
+
+**ObjectStore_Open_ClassicFile_FindsCatalogAndLoadsObjects**: a well-formed file opens with its catalog, one section,
+and no repair or encryption. This scenario is tested by `ObjectStore_Open_ClassicFile_FindsCatalogAndLoadsObjects`.
+
+**ObjectStore_GetObject_RepeatedCalls_ReturnsCachedInstance**: a changed dictionary is returned again with the change.
+This scenario is tested by `ObjectStore_GetObject_RepeatedCalls_ReturnsCachedInstance`.
+
+**ObjectStore_GetObject_FreeMissingOrStaleGeneration_ReturnsNull** (boundary): the free head, a number beyond the
+table, and a wrong generation are null. This scenario is tested by
+`ObjectStore_GetObject_FreeMissingOrStaleGeneration_ReturnsNull`.
+
+**ObjectStore_GetObject_CompressedObjects_LoadsFromObjectStream**: a dictionary and a string are read from an object
+stream. This scenario is tested by `ObjectStore_GetObject_CompressedObjects_LoadsFromObjectStream`.
+
+**ObjectStore_GetObject_ObjectInExtendedStream_FollowsExtends**: an entry naming a stream that only extends the one
+holding the object finds it. This scenario is tested by `ObjectStore_GetObject_ObjectInExtendedStream_FollowsExtends`.
+
+**ObjectStore_GetObject_WrongOffset_FallsBackToScan** (error path): an entry pointing into the header still loads the
+object, and the store then reports a repair. This scenario is tested by
+`ObjectStore_GetObject_WrongOffset_FallsBackToScan`.
+
+**ObjectStore_GetObject_DamagedObject_ThrowsPdfFormatException** (error path): an unterminated dictionary at its
+correct offset is reported. This scenario is tested by `ObjectStore_GetObject_DamagedObject_ThrowsPdfFormatException`.
+
+**ObjectStore_GetObject_FailedLoads_FailAgainWithFirstError** (error path): a damaged object requested twice, and two
+objects inside an object stream whose header is invalid, are reported each time; the repeated requests carry the
+first errors as their causes. This scenario is tested by `ObjectStore_GetObject_FailedLoads_FailAgainWithFirstError`.
+
+**ObjectStore_GetObject_IndirectLengthChainBeyondLimit_FallsBackWithoutStackOverflow** (boundary): in a chain of 5000
+streams, each with `/Length` referring to the next stream, the head is loaded on a worker within the timeout and every
+stream reads its own data; the loads beyond the depth limit are refused and those streams are read up to `endstream`.
+This scenario is tested by `ObjectStore_GetObject_IndirectLengthChainBeyondLimit_FallsBackWithoutStackOverflow`.
+
+**ObjectStore_GetObject_LengthChainWithWrongOffsetsOnSmallStack_ReadsEveryStream** (boundary): a chain of 5000
+streams, each with `/Length` referring to the next and every cross-reference offset 3 bytes too far, is opened and read
+on a 256 KB thread; no exception escapes and every stream reads its own data. This scenario is tested by
+`ObjectStore_GetObject_LengthChainWithWrongOffsetsOnSmallStack_ReadsEveryStream`.
+
+**ObjectStore_GetObject_CountChainOnSmallStack_ReportsOnlyPdfExceptions** (error path): in a chain of 1000 object
+streams, each counting its objects (`/N`) with an object of the next stream, every object is requested on a 256 KB
+thread; only PDF exceptions occur, the head is refused, and the tail loads. This scenario is tested by
+`ObjectStore_GetObject_CountChainOnSmallStack_ReportsOnlyPdfExceptions`.
+
+**ObjectStore_GetObject_ExtendsAndCountChainOnSmallStack_ReportsOnlyPdfExceptions** (error path): as before, but each
+object is found only by following `/Extends` into the next stream; only PDF exceptions occur on a 256 KB thread. This
+scenario is tested by `ObjectStore_GetObject_ExtendsAndCountChainOnSmallStack_ReportsOnlyPdfExceptions`.
+
+**ObjectStore_GetObject_StackNearlyExhausted_RefusesWithoutRemembering** (boundary): a load made with the stack nearly
+exhausted is refused with `PdfFormatException`, and the same object then loads on a normal stack. This scenario is
+tested by `ObjectStore_GetObject_StackNearlyExhausted_RefusesWithoutRemembering`.
+
+**ObjectStore_GetObject_ObjectInsideRefusedChain_LoadsWhenRequestedLessDeeply** (error path): in a chain of 40 object
+streams through indirect `/N`, the head fails because a load deeper than the limit is refused; an object in the middle
+of the chain then loads, and so does the head. This scenario is tested by
+`ObjectStore_GetObject_ObjectInsideRefusedChain_LoadsWhenRequestedLessDeeply`.
+
+**ObjectStore_GetObject_ParsedValuesBeyondBudget_ThrowsPdfFormatException** (boundary): with a budget of 1000 units, a
+compressed 2000-element array is refused while a small compressed array still loads, two direct 400-element arrays
+load and a third is refused, the refusal names the resource limit, the charged units stay within the budget, and a
+negative budget is refused. This scenario is tested by
+`ObjectStore_GetObject_ParsedValuesBeyondBudget_ThrowsPdfFormatException`.
+
+**ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_LoadsWithoutCaching** (boundary): the objects of two object
+streams load identically with the default budget and with a zero budget; only the default budget keeps decoded
+streams, decoding each once, while the zero budget decodes a stream again for each object, which counts against the
+decode limit; a negative budget is refused. This scenario is tested by
+`ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_LoadsWithoutCaching`.
+
+**ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_KeepsMostRecentlyUsedStream** (boundary): with a cache that
+holds only one of two object streams and a decode limit of exactly one decode of each, an object of the first stream
+and then every object of the second load; the second stream replaced the first in the cache, each was decoded once,
+and the value budget holds 6 units (the first stream's header entries) less than a store with the default limits.
+This scenario is tested by `ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_KeepsMostRecentlyUsedStream`.
+
+**ObjectStore_GetObject_AlternatingObjectStreamsBeyondDecodeLimit_ThrowsPdfFormatException** (error path): with a
+cache that holds only one of two object streams and a decode limit of two decodes of each, objects alternating
+between the streams load four times; the fifth load, which needs a further decode, is refused with a message naming
+the resource limit, a repeated request fails at once with the first refusal as its cause, an object of the stream
+cached last still loads, the decoded total equals the limit, and a negative limit is refused. This scenario is tested
+by `ObjectStore_GetObject_AlternatingObjectStreamsBeyondDecodeLimit_ThrowsPdfFormatException`.
+
+**ObjectStore_GetObject_ManyObjectStreamsWithSmallCache_LoadsEveryObject**: nine object streams of seven objects are
+read in file order through a cache that holds about two streams, with a decode limit of exactly one decode of each
+stream; every object has its value, the decoded total is the sum of the stream sizes, and the cache stays within its
+budget. This scenario is tested by `ObjectStore_GetObject_ManyObjectStreamsWithSmallCache_LoadsEveryObject`.
+
+**ObjectStore_GetObject_LengthReferringToStream_FindsEndOfStream** (boundary): a stream whose `/Length` names itself
+is read up to `endstream`. This scenario is tested by `ObjectStore_GetObject_LengthReferringToStream_FindsEndOfStream`.
+
+**ObjectStore_GetObject_ObjectStreamContainingItself_ThrowsPdfFormatException** (error path): an object stream whose
+entry says it is inside itself is reported within the timeout. This scenario is tested by
+`ObjectStore_GetObject_ObjectStreamContainingItself_ThrowsPdfFormatException`.
+
+**ObjectStore_Open_MissingCrossReference_RebuildsTable** (error path): a file without `startxref` opens as repaired,
+without sections. This scenario is tested by `ObjectStore_Open_MissingCrossReference_RebuildsTable`.
+
+**ObjectStore_Open_RootWithoutCatalog_RebuildsTable** (error path): a readable table whose root is missing is replaced
+by the scan, which finds the catalog. This scenario is tested by `ObjectStore_Open_RootWithoutCatalog_RebuildsTable`.
+
+**ObjectStore_Open_RepairedFileWithObjectStream_FindsCompressedObjects**: the fixture with a compressed page and no
+cross-reference data finds the page. This scenario is tested by
+`ObjectStore_Open_RepairedFileWithObjectStream_FindsCompressedObjects`.
+
+**ObjectStore_Open_NoCatalog_ThrowsPdfFormatException** (error path): a file without objects and a file whose root is
+not a dictionary are refused. This scenario is tested by `ObjectStore_Open_NoCatalog_ThrowsPdfFormatException`.
+
+**ObjectStore_GetObject_EncryptedFile_DecryptsEachObjectOnce**: in an RC4-128 file a stream, a string, and a string
+inside an encrypted object stream decrypt to their plain text, and the encryption dictionary is unchanged. This
+scenario is tested by `ObjectStore_GetObject_EncryptedFile_DecryptsEachObjectOnce`.
+
+**ObjectStore_Open_WrongPassword_ThrowsPdfPasswordException** (error path): a wrong password is refused. This scenario
+is tested by `ObjectStore_Open_WrongPassword_ThrowsPdfPasswordException`.
+
+**ObjectStore_IsUnexpectedFailure_ExceptionKinds_ClassifiesFailures**: argument, index, cast, overflow, and
+invalid-operation exceptions are unexpected; PDF exceptions, disposal, and out-of-memory are not. This scenario is
+tested by `ObjectStore_IsUnexpectedFailure_ExceptionKinds_ClassifiesFailures`.

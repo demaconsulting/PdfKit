@@ -1,0 +1,20 @@
+package PdfKitCore_PdfException {
+    private import SoftwareItemMetadata::*;
+
+    part def PdfException {
+        doc /* Family of exception types that classify PDF-specific failures: malformed input, wrong password, and unsupported features; also marks refusals and provides the stack check of the recursive walks. */
+
+        metadata info : SoftwareInfo {
+            sourceFiles = (
+                "src/DemaConsulting.PdfKit.Core/PdfException.cs",
+                "src/DemaConsulting.PdfKit.Core/PdfFormatException.cs",
+                "src/DemaConsulting.PdfKit.Core/PdfPasswordException.cs",
+                "src/DemaConsulting.PdfKit.Core/PdfUnsupportedFeatureException.cs"
+            );
+            testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/PdfExceptionTests.cs");
+            designFiles = ("docs/design/pdfkit-core/pdf-exception.md");
+            verificationFiles = ("docs/verification/pdfkit-core/pdf-exception.md");
+            requirementFiles = ("docs/reqstream/pdfkit-core/pdf-exception.yaml");
+        }
+    }
+}

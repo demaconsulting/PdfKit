@@ -6,7 +6,39 @@ input-files:
   - docs/verification/title.txt
   - docs/verification/introduction.md
   - docs/verification/pdfkit-core.md
-  - docs/verification/pdfkit-core/demo.md
+  - docs/verification/pdfkit-core/pdf-exception.md
+  - docs/verification/pdfkit-core/document.md
+  - docs/verification/pdfkit-core/document/pdf-document.md
+  - docs/verification/pdfkit-core/document/object-store.md
+  - docs/verification/pdfkit-core/document/page-tree.md
+  - docs/verification/pdfkit-core/document/pdf-page.md
+  - docs/verification/pdfkit-core/document/pdf-document-info.md
+  - docs/verification/pdfkit-core/document/pdf-date.md
+  - docs/verification/pdfkit-core/objects.md
+  - docs/verification/pdfkit-core/objects/pdf-object.md
+  - docs/verification/pdfkit-core/objects/pdf-name.md
+  - docs/verification/pdfkit-core/objects/pdf-string.md
+  - docs/verification/pdfkit-core/objects/pdf-array.md
+  - docs/verification/pdfkit-core/objects/pdf-dictionary.md
+  - docs/verification/pdfkit-core/objects/pdf-stream.md
+  - docs/verification/pdfkit-core/filters.md
+  - docs/verification/pdfkit-core/filters/filter-pipeline.md
+  - docs/verification/pdfkit-core/filters/flate-filter.md
+  - docs/verification/pdfkit-core/filters/predictor.md
+  - docs/verification/pdfkit-core/filters/lzw-filter.md
+  - docs/verification/pdfkit-core/filters/ascii-hex-filter.md
+  - docs/verification/pdfkit-core/filters/ascii85-filter.md
+  - docs/verification/pdfkit-core/filters/run-length-filter.md
+  - docs/verification/pdfkit-core/parsing.md
+  - docs/verification/pdfkit-core/parsing/lexer.md
+  - docs/verification/pdfkit-core/parsing/object-parser.md
+  - docs/verification/pdfkit-core/parsing/cross-reference-reader.md
+  - docs/verification/pdfkit-core/parsing/object-stream-reader.md
+  - docs/verification/pdfkit-core/parsing/cross-reference-repair.md
+  - docs/verification/pdfkit-core/security.md
+  - docs/verification/pdfkit-core/security/standard-security-handler.md
+  - docs/verification/pdfkit-core/security/standard-key-derivation.md
+  - docs/verification/pdfkit-core/security/rc4.md
   - docs/verification/pdfkit-tool.md
   - docs/verification/pdfkit-tool/program.md
   - docs/verification/pdfkit-tool/cli.md

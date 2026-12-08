@@ -26,13 +26,13 @@
     <rect x="150" y="104" width="250" height="188" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2"/>
     <text x="166" y="126" font-size="14" font-weight="600" fill="#2563eb">DemaConsulting.PdfKit.Core</text>
     <g text-anchor="middle">
-      <rect x="166" y="138" width="218" height="56" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
-      <text x="275" y="162" font-size="14" font-weight="600" fill="#4c1d95">Demo</text>
-      <text x="275" y="182" font-size="12" fill="#5b21b6">Placeholder greeting API</text>
-      <rect x="166" y="206" width="218" height="72" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4"/>
-      <text x="275" y="228" font-size="13" font-weight="600" fill="#475569">Planned</text>
-      <text x="275" y="248" font-size="12" fill="#475569">Reading, writing, modifying</text>
-      <text x="275" y="266" font-size="12" fill="#475569">Content extraction, signing</text>
+      <rect x="166" y="138" width="218" height="78" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+      <text x="275" y="160" font-size="14" font-weight="600" fill="#4c1d95">Reading</text>
+      <text x="275" y="180" font-size="12" fill="#5b21b6">Pages, info, objects, streams</text>
+      <text x="275" y="198" font-size="12" fill="#5b21b6">Repair and decryption</text>
+      <rect x="166" y="224" width="218" height="56" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4"/>
+      <text x="275" y="245" font-size="13" font-weight="600" fill="#475569">Planned</text>
+      <text x="275" y="265" font-size="12" fill="#475569">Writing, text, signing</text>
     </g>
 
     <!-- PdfKitTool dotnet tool -->
@@ -74,12 +74,12 @@
       <text x="658" y="370" font-size="12" fill="#475569">TRX and JUnit</text>
     </g>
 
-    <!-- Inputs (planned) -->
+    <!-- Inputs: the library reads PDF files -->
     <text x="55" y="151" font-size="13" font-weight="600" fill="#475569" text-anchor="middle">Inputs</text>
-    <rect x="0" y="165" width="110" height="66" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4"/>
+    <rect x="0" y="165" width="110" height="66" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
     <text x="55" y="192" font-size="15" font-weight="600" fill="#334155" text-anchor="middle">PDF files</text>
-    <text x="55" y="213" font-size="12" fill="#475569" text-anchor="middle">(planned)</text>
-    <line x1="114" y1="198" x2="146" y2="198" stroke="#475569" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+    <text x="55" y="213" font-size="12" fill="#475569" text-anchor="middle">Read</text>
+    <line x1="114" y1="198" x2="146" y2="198" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
 
     <!-- Outputs -->
     <line x1="724" y1="198" x2="746" y2="198" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>

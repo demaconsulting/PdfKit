@@ -1,0 +1,102 @@
+---
+# StandardKeyDerivation Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the StandardKeyDerivation unit of the Security subsystem: password encoding,
+#   key derivation, and password checks of the PDF Standard security handler
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Security Subsystem Requirements
+        sections:
+          - title: StandardKeyDerivation Unit Requirements
+            requirements:
+              - id: PdfKitCore-StandardKeyDerivation-LegacyPasswordEncoding
+                title: >-
+                  The StandardKeyDerivation unit shall encode a revision 2 to 4 password in PDFDocEncoding, report a
+                  password with a character PDFDocEncoding cannot represent as not encodable, and pad or truncate
+                  the encoded password to 32 bytes with the standard padding string.
+                justification: |
+                  ISO 32000-2 §7.6.4.3.2 defines the password of revisions 2 to 4 as PDFDocEncoding bytes padded to
+                  32 bytes; encoding non-ASCII characters any other way would derive the wrong key.
+                tests:
+                  - StandardKeyDerivation_TryEncodeLegacyPassword_PdfDocEncodingCharacters_EncodesCodes
+                  - StandardKeyDerivation_TryEncodeLegacyPassword_UnrepresentableCharacter_ReturnsFalse
+                  - StandardKeyDerivation_TryEncodeLegacyPassword_Null_ReturnsEmpty
+                  - StandardKeyDerivation_PadPassword_ShortAndLongPasswords_Gives32Bytes
+
+              - id: PdfKitCore-StandardKeyDerivation-UnicodePasswordEncoding
+                title: >-
+                  The StandardKeyDerivation unit shall encode a revision 5 or 6 password by mapping non-ASCII spaces
+                  to spaces, removing characters mapped to nothing, normalizing to Unicode form NFKC, encoding as
+                  UTF-8, and truncating to 127 bytes.
+                justification: |
+                  ISO 32000-2 §7.6.4.3.3 requires SASLprep and UTF-8 for revisions 5 and 6, so that the same
+                  password typed on different systems produces the same bytes.
+                tests:
+                  - StandardKeyDerivation_EncodeUnicodePassword_SpacesAndInvisibleCharacters_MapsToSpaceOrNothing
+                  - StandardKeyDerivation_EncodeUnicodePassword_CompatibilityAndCombiningCharacters_NormalizesNfkc
+                  - StandardKeyDerivation_EncodeUnicodePassword_LongPassword_TruncatesTo127Bytes
+
+              - id: PdfKitCore-StandardKeyDerivation-LegacyFileKey
+                title: >-
+                  The StandardKeyDerivation unit shall derive the revision 2 to 4 file encryption key from a padded
+                  password, the owner value, the permissions, and the document identifier, including the marker for
+                  revision 4 documents that leave metadata unencrypted.
+                justification: |
+                  ISO 32000-2 Algorithm 2 defines the key every RC4 and AES-128 string and stream is decrypted with;
+                  a revision 4 document with unencrypted metadata uses a different key.
+                tests:
+                  - StandardKeyDerivation_ComputeFileKey_UserPassword_MatchesIndependentEncryptor
+                  - StandardKeyDerivation_ComputeFileKey_EncryptMetadataFalse_MatchesIndependentEncryptor
+                  - StandardKeyDerivation_ComputeFileKey_PypdfFixtures_AuthenticatesPasswords
+                  - StandardKeyDerivation_InvalidArguments_ThrowArgumentExceptions
+
+              - id: PdfKitCore-StandardKeyDerivation-LegacyUserPassword
+                title: >-
+                  The StandardKeyDerivation unit shall decide whether a revision 2 to 4 file key belongs to the user
+                  password by recomputing the user value, comparing 32 bytes for revision 2 and the first 16 bytes
+                  for revisions 3 and 4.
+                justification: |
+                  ISO 32000-2 Algorithms 4 to 6 are the only way to tell a right password from a wrong one; the last
+                  16 bytes of a revision 3 or 4 user value are arbitrary padding and must not be compared.
+                tests:
+                  - StandardKeyDerivation_IsUserPasswordKey_RightAndWrongKeys_AcceptsOnlyRightKey
+                  - StandardKeyDerivation_ComputeFileKey_PypdfFixtures_AuthenticatesPasswords
+
+              - id: PdfKitCore-StandardKeyDerivation-LegacyOwnerPassword
+                title: >-
+                  The StandardKeyDerivation unit shall compute the revision 2 to 4 owner value from the owner and user
+                  passwords, and recover the padded user password from the owner value with the owner password.
+                justification: |
+                  ISO 32000-2 Algorithms 3 and 7 let the owner password open a document by recovering the user
+                  password from the owner value.
+                tests:
+                  - StandardKeyDerivation_ComputeOwnerValue_Passwords_MatchesIndependentEncryptor
+                  - StandardKeyDerivation_RecoverUserPassword_OwnerAndWrongPasswords_RecoversOnlyWithOwner
+                  - StandardKeyDerivation_ComputeFileKey_PypdfFixtures_AuthenticatesPasswords
+
+              - id: PdfKitCore-StandardKeyDerivation-ObjectKey
+                title: >-
+                  The StandardKeyDerivation unit shall derive the revision 2 to 4 key of an individual object from
+                  the file key and the object number and generation, with the AES-128 variant.
+                justification: |
+                  ISO 32000-2 Algorithm 1 gives every indirect object its own RC4 or AES-128 key; strings and streams
+                  cannot be decrypted without it.
+                tests:
+                  - StandardKeyDerivation_ComputeObjectKey_Rc4_DecryptsIndependentCiphertext
+                  - StandardKeyDerivation_ComputeObjectKey_Aes_DecryptsIndependentCiphertext
+
+              - id: PdfKitCore-StandardKeyDerivation-UnicodeFileKey
+                title: >-
+                  The StandardKeyDerivation unit shall validate a revision 5 or 6 password against the user or owner
+                  value and, when it matches, unwrap the AES-256 file key from the matching encrypted key value.
+                justification: |
+                  ISO 32000-2 Algorithms 2.A and 2.B (revision 6) and their single SHA-256 predecessor (revision 5)
+                  authenticate AES-256 documents and recover their file key from either password.
+                tests:
+                  - StandardKeyDerivation_TryComputeFileKey_UnicodePasswords_MatchesIndependentEncryptor
+                  - StandardKeyDerivation_TryComputeFileKey_PypdfFixtures_AuthenticatesBothPasswords
+                  - StandardKeyDerivation_ComputeHash_Revision5_IsSha256
+                  - StandardKeyDerivation_InvalidArguments_ThrowArgumentExceptions

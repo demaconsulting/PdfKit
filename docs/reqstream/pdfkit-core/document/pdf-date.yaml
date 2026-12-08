@@ -1,0 +1,44 @@
+---
+# PdfDate Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfDate unit of the Document subsystem: parsing PDF date strings
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfDate Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfDate-Format
+                title: >-
+                  The PdfDate unit shall parse a date string such as D:20240131154500+01'00 (prefix, year, month, day,
+                  hour, minute, second, and offset) into a date and time with its offset from universal time.
+                justification: |
+                  ISO 32000-2 §7.9.4 defines this format for every date in a PDF file, including the document
+                  information dates and signature times.
+                tests:
+                  - PdfDate_TryParse_CompleteDate_ParsesAllFields
+
+              - id: PdfKitCore-PdfDate-Tolerance
+                title: >-
+                  The PdfDate unit shall accept partial dates, a missing D: prefix, surrounding white space, offsets
+                  with or without apostrophes, and Z with or without a zero offset, taking a date without an offset
+                  as universal time.
+                justification: |
+                  Writers differ: PDF 1.7 writers add a trailing apostrophe, many omit fields or the prefix, and the
+                  standard leaves a date without offset unrelated to universal time.
+                tests:
+                  - PdfDate_TryParse_OffsetForms_ParsesOffset
+                  - PdfDate_TryParse_PartialDate_DefaultsMissingFields
+
+              - id: PdfKitCore-PdfDate-InvalidDates
+                title: >-
+                  The PdfDate unit shall reject text that is not a date, fields that are out of range, and dates
+                  whose universal time cannot be represented, without throwing.
+                justification: |
+                  A faulty date must be reported as absent rather than guessed or allowed to fail the caller.
+                tests:
+                  - PdfDate_TryParse_InvalidText_ReturnsFalse
+                  - PdfDate_TryParse_ExtremeDates_DoesNotThrow

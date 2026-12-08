@@ -71,6 +71,8 @@ reviews:
       - "docs/verification/introduction.md"                                 # verification introduction
       - "docs/verification/pdfkit-core.md"                                  # system verification
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.cs"          # system integration tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fixtures/README.md"          # PDF fixture provenance
 
   # PdfKitCore-Design Review (one per system)
   - id: PdfKitCore-Design
@@ -104,18 +106,503 @@ reviews:
     paths:
       - "docs/reqstream/pdfkit-core/**/*.yaml"                              # all subsystem/unit requirements
 
-  # PdfKitCore-Demo Review (one per unit)
-  - id: PdfKitCore-Demo
-    title: Review that PdfKitCore Demo Implementation is Correct
+  # PdfKitCore-PdfException Review (one per unit)
+  - id: PdfKitCore-PdfException
+    title: Review that PdfKitCore PdfException Implementation is Correct
     context:
       - "docs/design/pdfkit-core.md"
       - "docs/reqstream/pdfkit-core.yaml"
     paths:
-      - "docs/reqstream/pdfkit-core/demo.yaml"                              # unit requirements
-      - "docs/design/pdfkit-core/demo.md"                                   # unit design
-      - "docs/verification/pdfkit-core/demo.md"                             # unit verification
-      - "src/DemaConsulting.PdfKit.Core/Demo.cs"                            # unit source
-      - "test/DemaConsulting.PdfKit.Core.Tests/DemoTests.cs"                # unit tests
+      - "docs/reqstream/pdfkit-core/pdf-exception.yaml"                     # unit requirements
+      - "docs/design/pdfkit-core/pdf-exception.md"                          # unit design
+      - "docs/verification/pdfkit-core/pdf-exception.md"                    # unit verification
+      - "src/DemaConsulting.PdfKit.Core/PdfException.cs"                    # unit source
+      - "src/DemaConsulting.PdfKit.Core/PdfFormatException.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Core/PdfPasswordException.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/PdfUnsupportedFeatureException.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfExceptionTests.cs"        # unit tests
+
+  # PdfKitCore-Objects Review (one per subsystem)
+  - id: PdfKitCore-Objects
+    title: Review that PdfKitCore Objects Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/objects.yaml"                           # subsystem requirements
+      - "docs/design/pdfkit-core/objects.md"                                # subsystem design
+      - "docs/verification/pdfkit-core/objects.md"                          # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Objects/ObjectsSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Objects-PdfObject Review (one per unit)
+  - id: PdfKitCore-Objects-PdfObject
+    title: Review that PdfKitCore Objects PdfObject Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/objects.md"
+      - "docs/reqstream/pdfkit-core/objects.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/objects/pdf-object.yaml"                # unit requirements
+      - "docs/design/pdfkit-core/objects/pdf-object.md"                     # unit design
+      - "docs/verification/pdfkit-core/objects/pdf-object.md"               # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfObject.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfNull.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfBoolean.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfNumber.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfInteger.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfReal.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfObjectId.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfReference.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Objects/IPdfObjectResolver.cs"      # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Objects/PdfObjectTests.cs"   # unit tests
+
+  # PdfKitCore-Objects-PdfName Review (one per unit)
+  - id: PdfKitCore-Objects-PdfName
+    title: Review that PdfKitCore Objects PdfName Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/objects.md"
+      - "docs/reqstream/pdfkit-core/objects.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/objects/pdf-name.yaml"                  # unit requirements
+      - "docs/design/pdfkit-core/objects/pdf-name.md"                       # unit design
+      - "docs/verification/pdfkit-core/objects/pdf-name.md"                 # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfName.cs"                 # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Objects/PdfNameTests.cs"     # unit tests
+
+  # PdfKitCore-Objects-PdfString Review (one per unit)
+  - id: PdfKitCore-Objects-PdfString
+    title: Review that PdfKitCore Objects PdfString Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/objects.md"
+      - "docs/reqstream/pdfkit-core/objects.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/objects/pdf-string.yaml"                # unit requirements
+      - "docs/design/pdfkit-core/objects/pdf-string.md"                     # unit design
+      - "docs/verification/pdfkit-core/objects/pdf-string.md"               # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfString.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfStringFormat.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfDocEncoding.cs"          # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Objects/PdfStringTests.cs"   # unit tests
+
+  # PdfKitCore-Objects-PdfArray Review (one per unit)
+  - id: PdfKitCore-Objects-PdfArray
+    title: Review that PdfKitCore Objects PdfArray Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/objects.md"
+      - "docs/reqstream/pdfkit-core/objects.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/objects/pdf-array.yaml"                 # unit requirements
+      - "docs/design/pdfkit-core/objects/pdf-array.md"                      # unit design
+      - "docs/verification/pdfkit-core/objects/pdf-array.md"                # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfArray.cs"                # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Objects/PdfArrayTests.cs"    # unit tests
+
+  # PdfKitCore-Objects-PdfDictionary Review (one per unit)
+  - id: PdfKitCore-Objects-PdfDictionary
+    title: Review that PdfKitCore Objects PdfDictionary Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/objects.md"
+      - "docs/reqstream/pdfkit-core/objects.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/objects/pdf-dictionary.yaml"            # unit requirements
+      - "docs/design/pdfkit-core/objects/pdf-dictionary.md"                 # unit design
+      - "docs/verification/pdfkit-core/objects/pdf-dictionary.md"           # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfDictionary.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Objects/PdfDictionaryTests.cs"  # unit tests
+
+  # PdfKitCore-Objects-PdfStream Review (one per unit)
+  - id: PdfKitCore-Objects-PdfStream
+    title: Review that PdfKitCore Objects PdfStream Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/objects.md"
+      - "docs/reqstream/pdfkit-core/objects.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/objects/pdf-stream.yaml"                # unit requirements
+      - "docs/design/pdfkit-core/objects/pdf-stream.md"                     # unit design
+      - "docs/verification/pdfkit-core/objects/pdf-stream.md"               # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfStream.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfStreamDecodeResult.cs"   # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Objects/PdfStreamTests.cs"   # unit tests
+  # PdfKitCore-Filters Review (one per subsystem)
+  - id: PdfKitCore-Filters
+    title: Review that PdfKitCore Filters Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters.yaml"                           # subsystem requirements
+      - "docs/design/pdfkit-core/filters.md"                                # subsystem design
+      - "docs/verification/pdfkit-core/filters.md"                          # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/FiltersSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Filters-FilterPipeline Review (one per unit)
+  - id: PdfKitCore-Filters-FilterPipeline
+    title: Review that PdfKitCore Filters FilterPipeline Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/filters.md"
+      - "docs/reqstream/pdfkit-core/filters.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters/filter-pipeline.yaml"           # unit requirements
+      - "docs/design/pdfkit-core/filters/filter-pipeline.md"                # unit design
+      - "docs/verification/pdfkit-core/filters/filter-pipeline.md"          # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Filters/FilterPipeline.cs"          # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/FilterPipelineTests.cs"  # unit tests
+
+  # PdfKitCore-Filters-FlateFilter Review (one per unit)
+  - id: PdfKitCore-Filters-FlateFilter
+    title: Review that PdfKitCore Filters FlateFilter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/filters.md"
+      - "docs/reqstream/pdfkit-core/filters.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters/flate-filter.yaml"              # unit requirements
+      - "docs/design/pdfkit-core/filters/flate-filter.md"                   # unit design
+      - "docs/verification/pdfkit-core/filters/flate-filter.md"             # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Filters/FlateFilter.cs"             # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/FlateFilterTests.cs"  # unit tests
+
+  # PdfKitCore-Filters-Predictor Review (one per unit)
+  - id: PdfKitCore-Filters-Predictor
+    title: Review that PdfKitCore Filters Predictor Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/filters.md"
+      - "docs/reqstream/pdfkit-core/filters.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters/predictor.yaml"                 # unit requirements
+      - "docs/design/pdfkit-core/filters/predictor.md"                      # unit design
+      - "docs/verification/pdfkit-core/filters/predictor.md"                # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Filters/Predictor.cs"               # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/PredictorTests.cs"   # unit tests
+
+  # PdfKitCore-Filters-LzwFilter Review (one per unit)
+  - id: PdfKitCore-Filters-LzwFilter
+    title: Review that PdfKitCore Filters LzwFilter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/filters.md"
+      - "docs/reqstream/pdfkit-core/filters.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters/lzw-filter.yaml"                # unit requirements
+      - "docs/design/pdfkit-core/filters/lzw-filter.md"                     # unit design
+      - "docs/verification/pdfkit-core/filters/lzw-filter.md"               # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Filters/LzwFilter.cs"               # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/LzwFilterTests.cs"   # unit tests
+
+  # PdfKitCore-Filters-AsciiHexFilter Review (one per unit)
+  - id: PdfKitCore-Filters-AsciiHexFilter
+    title: Review that PdfKitCore Filters AsciiHexFilter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/filters.md"
+      - "docs/reqstream/pdfkit-core/filters.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters/ascii-hex-filter.yaml"          # unit requirements
+      - "docs/design/pdfkit-core/filters/ascii-hex-filter.md"               # unit design
+      - "docs/verification/pdfkit-core/filters/ascii-hex-filter.md"         # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Filters/AsciiHexFilter.cs"          # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/AsciiHexFilterTests.cs"  # unit tests
+
+  # PdfKitCore-Filters-Ascii85Filter Review (one per unit)
+  - id: PdfKitCore-Filters-Ascii85Filter
+    title: Review that PdfKitCore Filters Ascii85Filter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/filters.md"
+      - "docs/reqstream/pdfkit-core/filters.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters/ascii85-filter.yaml"            # unit requirements
+      - "docs/design/pdfkit-core/filters/ascii85-filter.md"                 # unit design
+      - "docs/verification/pdfkit-core/filters/ascii85-filter.md"           # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Filters/Ascii85Filter.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/Ascii85FilterTests.cs"  # unit tests
+
+  # PdfKitCore-Filters-RunLengthFilter Review (one per unit)
+  - id: PdfKitCore-Filters-RunLengthFilter
+    title: Review that PdfKitCore Filters RunLengthFilter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/filters.md"
+      - "docs/reqstream/pdfkit-core/filters.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters/run-length-filter.yaml"         # unit requirements
+      - "docs/design/pdfkit-core/filters/run-length-filter.md"              # unit design
+      - "docs/verification/pdfkit-core/filters/run-length-filter.md"        # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Filters/RunLengthFilter.cs"         # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/RunLengthFilterTests.cs"  # unit tests
+
+  # PdfKitCore-Parsing Review (one per subsystem)
+  - id: PdfKitCore-Parsing
+    title: Review that PdfKitCore Parsing Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/parsing.yaml"                            # subsystem requirements
+      - "docs/design/pdfkit-core/parsing.md"                                 # subsystem design
+      - "docs/verification/pdfkit-core/parsing.md"                           # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Parsing/ParsingSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Parsing-Lexer Review (one per unit)
+  - id: PdfKitCore-Parsing-Lexer
+    title: Review that PdfKitCore Parsing Lexer Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/parsing.md"
+      - "docs/reqstream/pdfkit-core/parsing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/parsing/lexer.yaml"                      # unit requirements
+      - "docs/design/pdfkit-core/parsing/lexer.md"                           # unit design
+      - "docs/verification/pdfkit-core/parsing/lexer.md"                     # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Parsing/Lexer.cs"                    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Parsing/Token.cs"                    # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Parsing/LexerTests.cs"        # unit tests
+
+  # PdfKitCore-Parsing-ObjectParser Review (one per unit)
+  - id: PdfKitCore-Parsing-ObjectParser
+    title: Review that PdfKitCore Parsing ObjectParser Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/parsing.md"
+      - "docs/reqstream/pdfkit-core/parsing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/parsing/object-parser.yaml"              # unit requirements
+      - "docs/design/pdfkit-core/parsing/object-parser.md"                   # unit design
+      - "docs/verification/pdfkit-core/parsing/object-parser.md"             # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Parsing/ObjectParser.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Core/Parsing/IndirectObject.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Parsing/ObjectParserTests.cs"  # unit tests
+
+  # PdfKitCore-Parsing-CrossReferenceReader Review (one per unit)
+  - id: PdfKitCore-Parsing-CrossReferenceReader
+    title: Review that PdfKitCore Parsing CrossReferenceReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/parsing.md"
+      - "docs/reqstream/pdfkit-core/parsing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/parsing/cross-reference-reader.yaml"     # unit requirements
+      - "docs/design/pdfkit-core/parsing/cross-reference-reader.md"          # unit design
+      - "docs/verification/pdfkit-core/parsing/cross-reference-reader.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceReader.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceEntry.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceSection.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceTable.cs"      # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Parsing/CrossReferenceReaderTests.cs"  # unit tests
+
+  # PdfKitCore-Parsing-ObjectStreamReader Review (one per unit)
+  - id: PdfKitCore-Parsing-ObjectStreamReader
+    title: Review that PdfKitCore Parsing ObjectStreamReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/parsing.md"
+      - "docs/reqstream/pdfkit-core/parsing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/parsing/object-stream-reader.yaml"       # unit requirements
+      - "docs/design/pdfkit-core/parsing/object-stream-reader.md"            # unit design
+      - "docs/verification/pdfkit-core/parsing/object-stream-reader.md"      # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Parsing/ObjectStreamReader.cs"       # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Parsing/ObjectStreamReaderTests.cs"  # unit tests
+
+  # PdfKitCore-Parsing-CrossReferenceRepair Review (one per unit)
+  - id: PdfKitCore-Parsing-CrossReferenceRepair
+    title: Review that PdfKitCore Parsing CrossReferenceRepair Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/parsing.md"
+      - "docs/reqstream/pdfkit-core/parsing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/parsing/cross-reference-repair.yaml"     # unit requirements
+      - "docs/design/pdfkit-core/parsing/cross-reference-repair.md"          # unit design
+      - "docs/verification/pdfkit-core/parsing/cross-reference-repair.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceRepair.cs"     # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Parsing/CrossReferenceRepairTests.cs"  # unit tests
+
+  # PdfKitCore-Security Review (one per subsystem)
+  - id: PdfKitCore-Security
+    title: Review that PdfKitCore Security Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/security.yaml"                           # subsystem requirements
+      - "docs/design/pdfkit-core/security.md"                                # subsystem design
+      - "docs/verification/pdfkit-core/security.md"                          # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Security/SecuritySubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Security-StandardSecurityHandler Review (one per unit)
+  - id: PdfKitCore-Security-StandardSecurityHandler
+    title: Review that PdfKitCore Security StandardSecurityHandler Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/security.md"
+      - "docs/reqstream/pdfkit-core/security.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/security/standard-security-handler.yaml"  # unit requirements
+      - "docs/design/pdfkit-core/security/standard-security-handler.md"       # unit design
+      - "docs/verification/pdfkit-core/security/standard-security-handler.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Security/StandardSecurityHandler.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Security/StandardSecurityHandlerTests.cs"  # unit tests
+
+  # PdfKitCore-Security-StandardKeyDerivation Review (one per unit)
+  - id: PdfKitCore-Security-StandardKeyDerivation
+    title: Review that PdfKitCore Security StandardKeyDerivation Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/security.md"
+      - "docs/reqstream/pdfkit-core/security.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/security/standard-key-derivation.yaml"   # unit requirements
+      - "docs/design/pdfkit-core/security/standard-key-derivation.md"        # unit design
+      - "docs/verification/pdfkit-core/security/standard-key-derivation.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Security/StandardKeyDerivation.cs"   # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Security/StandardKeyDerivationTests.cs"  # unit tests
+
+  # PdfKitCore-Security-Rc4 Review (one per unit)
+  - id: PdfKitCore-Security-Rc4
+    title: Review that PdfKitCore Security Rc4 Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/security.md"
+      - "docs/reqstream/pdfkit-core/security.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/security/rc4.yaml"                       # unit requirements
+      - "docs/design/pdfkit-core/security/rc4.md"                            # unit design
+      - "docs/verification/pdfkit-core/security/rc4.md"                      # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Security/Rc4.cs"                     # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Security/Rc4Tests.cs"         # unit tests
+
+  # PdfKitCore-Document Review (one per subsystem)
+  - id: PdfKitCore-Document
+    title: Review that PdfKitCore Document Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document.yaml"                            # subsystem requirements
+      - "docs/design/pdfkit-core/document.md"                                 # subsystem design
+      - "docs/verification/pdfkit-core/document.md"                           # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/DocumentSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Document-PdfDocument Review (one per unit)
+  - id: PdfKitCore-Document-PdfDocument
+    title: Review that PdfKitCore Document PdfDocument Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-document.yaml"               # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-document.md"                    # unit design
+      - "docs/verification/pdfkit-core/document/pdf-document.md"              # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
+
+  # PdfKitCore-Document-ObjectStore Review (one per unit)
+  - id: PdfKitCore-Document-ObjectStore
+    title: Review that PdfKitCore Document ObjectStore Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/object-store.yaml"               # unit requirements
+      - "docs/design/pdfkit-core/document/object-store.md"                    # unit design
+      - "docs/verification/pdfkit-core/document/object-store.md"              # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/ObjectStore.cs"              # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/ObjectStoreTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PageTree Review (one per unit)
+  - id: PdfKitCore-Document-PageTree
+    title: Review that PdfKitCore Document PageTree Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/page-tree.yaml"                  # unit requirements
+      - "docs/design/pdfkit-core/document/page-tree.md"                       # unit design
+      - "docs/verification/pdfkit-core/document/page-tree.md"                 # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PageTree.cs"                 # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PageTreeTests.cs"     # unit tests
+
+  # PdfKitCore-Document-PdfPage Review (one per unit)
+  - id: PdfKitCore-Document-PdfPage
+    title: Review that PdfKitCore Document PdfPage Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-page.yaml"                   # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-page.md"                        # unit design
+      - "docs/verification/pdfkit-core/document/pdf-page.md"                  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs"                  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfRectangle.cs"             # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageTests.cs"      # unit tests
+
+  # PdfKitCore-Document-PdfDocumentInfo Review (one per unit)
+  - id: PdfKitCore-Document-PdfDocumentInfo
+    title: Review that PdfKitCore Document PdfDocumentInfo Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-document-info.yaml"          # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-document-info.md"               # unit design
+      - "docs/verification/pdfkit-core/document/pdf-document-info.md"         # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocumentInfo.cs"          # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentInfoTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfDate Review (one per unit)
+  - id: PdfKitCore-Document-PdfDate
+    title: Review that PdfKitCore Document PdfDate Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-date.yaml"                   # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-date.md"                        # unit design
+      - "docs/verification/pdfkit-core/document/pdf-date.md"                  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDate.cs"                  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDateTests.cs"      # unit tests
 
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture

@@ -1,0 +1,123 @@
+---
+# ObjectParser Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ObjectParser unit of the Parsing subsystem: building object-model values from
+#   tokens, parsing indirect objects and delimiting their stream data, within a nesting limit
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Parsing Subsystem Requirements
+        sections:
+          - title: ObjectParser Unit Requirements
+            requirements:
+              - id: PdfKitCore-ObjectParser-DirectObjects
+                title: >-
+                  The ObjectParser unit shall parse booleans, null, integers, reals, literal and hexadecimal strings,
+                  names, arrays, and dictionaries into the matching object-model types, keeping the string form and
+                  the dictionary key order.
+                justification: |
+                  These are the direct object types of ISO 32000-2 §7.3; keeping the string form and key order lets
+                  later steps rewrite objects faithfully.
+                tests:
+                  - ObjectParser_ParseObject_ScalarObjects_ReturnsObjectTypes
+                  - ObjectParser_ParseObject_StringForms_RecordsFormat
+                  - ObjectParser_ParseObject_NestedArraysAndDictionaries_ReturnsStructure
+
+              - id: PdfKitCore-ObjectParser-References
+                title: >-
+                  The ObjectParser unit shall parse n g R as a reference, and a reference whose numbers are out of
+                  range as null.
+                justification: |
+                  Objects refer to each other by reference (ISO 32000-2 §7.3.10); a reference that cannot name any
+                  object resolves to null, so reading it as null avoids failing on a harmless defect.
+                tests:
+                  - ObjectParser_ParseObject_Reference_ReturnsReference
+                  - ObjectParser_ParseObject_OutOfRangeReference_ReturnsNull
+
+              - id: PdfKitCore-ObjectParser-DictionaryDefects
+                title: >-
+                  The ObjectParser unit shall read a dictionary key without a value as null and keep the last value
+                  of a duplicated key.
+                justification: |
+                  Both defects occur in files from careless writers; mainstream readers read them this way.
+                tests:
+                  - ObjectParser_ParseObject_DictionaryKeyWithoutValue_ReadsNull
+                  - ObjectParser_ParseObject_DuplicateKey_KeepsLastValue
+
+              - id: PdfKitCore-ObjectParser-IndirectObjects
+                title: >-
+                  The ObjectParser unit shall parse an indirect object n g obj ... endobj with its identity, value,
+                  and extent, check the object number when one is expected, and tolerate a missing endobj or an
+                  empty body.
+                justification: |
+                  Indirect objects are the units of a PDF file (ISO 32000-2 §7.3.10); checking the number detects a
+                  wrong cross-reference offset, and missing endobj keywords are a common writer defect.
+                tests:
+                  - ObjectParser_ParseIndirectObject_Object_ReturnsIdValueAndExtent
+                  - ObjectParser_ParseIndirectObject_MissingEndobjAndEmptyBody_AreTolerated
+                  - ObjectParser_ParseIndirectObject_WrongNumber_ThrowsPdfFormatException
+                  - ObjectParser_ParseIndirectObject_InvalidHeader_ThrowsPdfFormatException
+
+              - id: PdfKitCore-ObjectParser-StreamLength
+                title: >-
+                  The ObjectParser unit shall delimit stream data by its direct or indirect length, after the
+                  end-of-line marker that follows the stream keyword.
+                justification: |
+                  Stream data may contain any bytes, including the endstream keyword itself, so its declared length
+                  (ISO 32000-2 §7.3.8) is the reliable delimiter.
+                tests:
+                  - ObjectParser_ParseIndirectObject_StreamWithDirectLength_ReturnsData
+                  - ObjectParser_ParseIndirectObject_StreamWithIndirectLength_ResolvesLength
+                  - ObjectParser_ParseIndirectObject_StreamEndOfLineForms_SkipsMarker
+
+              - id: PdfKitCore-ObjectParser-StreamRecovery
+                title: >-
+                  The ObjectParser unit shall delimit stream data by the first endstream keyword when the length is
+                  missing, wrong, or cannot be resolved, and shall report a stream without endstream as malformed.
+                justification: |
+                  Wrong stream lengths are among the most frequent defects in PDF files; mainstream readers recover
+                  by searching for the endstream keyword.
+                tests:
+                  - ObjectParser_ParseIndirectObject_WrongLength_FindsEndstream
+                  - ObjectParser_ParseIndirectObject_UnresolvableLength_FindsEndstream
+                  - ObjectParser_ParseIndirectObject_StreamWithoutEndstream_ThrowsPdfFormatException
+
+              - id: PdfKitCore-ObjectParser-NestingLimit
+                title: >-
+                  The ObjectParser unit shall accept arrays and dictionaries nested up to 64 levels and report deeper
+                  nesting, or nesting deeper than the stack space left on the calling thread allows, as malformed
+                  input.
+                justification: |
+                  Unbounded nesting in hostile input would exhaust the call stack, which cannot be caught; real
+                  documents never come near 64 levels. Checking the remaining stack space as well keeps the parser
+                  safe on threads with small stacks and when it is reached through other nested work.
+                tests:
+                  - ObjectParser_ParseObject_NestingAtLimit_Succeeds
+                  - ObjectParser_ParseObject_NestingBeyondLimit_ThrowsPdfFormatException
+                  - ObjectParser_ParseObject_StackNearlyExhausted_ThrowsPdfFormatException
+
+              - id: PdfKitCore-ObjectParser-ValueBudget
+                title: >-
+                  The ObjectParser unit shall charge every value it parses, weighted by its approximate memory, to a
+                  value budget that can be shared by several parsers, and shall report a value that would exceed the
+                  budget as malformed input that names the library's resource limit.
+                justification: |
+                  Decoded data is limited in bytes, but parsing turns each value of two or three bytes into an
+                  object of tens to hundreds of bytes; a small compressed object stream could otherwise expand into
+                  gigabytes of parsed objects and exhaust memory. A shared budget lets the object store limit all the
+                  objects of one document together. A large valid document can reach the budget as well as a hostile
+                  one, so the report names the limit rather than calling the data corrupt.
+                tests:
+                  - ObjectParser_ParseObject_ValuesBeyondBudget_ThrowsPdfFormatException
+
+              - id: PdfKitCore-ObjectParser-InvalidSyntax
+                title: >-
+                  The ObjectParser unit shall report unterminated arrays and dictionaries, non-name dictionary keys,
+                  unexpected keywords, and missing objects as malformed input.
+                justification: |
+                  These defects leave no sensible reading of the object; reporting them lets the caller fall back to
+                  repair or tell the user.
+                tests:
+                  - ObjectParser_ParseObject_InvalidSyntax_ThrowsPdfFormatException

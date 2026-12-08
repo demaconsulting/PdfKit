@@ -45,19 +45,39 @@ files:
 
 # Project-specific technical terms and tool names
 words:
+  - AESV
+  - asciihex
+  - CCITT
+  - CINFO
+  - ciphertext
+  - ciphertexts
   - DEMA
   - demaconsulting
   - distinguishability
+  - endobj
+  - FDICT
+  - Flate
+  - JBIG
   - lintmark
+  - mediabox
   - ncipollo
   - nestings
   - netstandard
+  - NLEN
+  - ogonek
+  - Paeth
+  - Parms
+  - pypdf
+  - runlength
   - SARIF
+  - SASLprep
   - Sensmetry
   - Setext
   - shopt
   - snupkg
   - sonarscanner
+  - startxref
+  - stringprep
   - Syside
   - thirdparty
   - unidirectionality

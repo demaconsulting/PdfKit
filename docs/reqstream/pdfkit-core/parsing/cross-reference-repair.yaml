@@ -1,0 +1,86 @@
+---
+# CrossReferenceRepair Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the CrossReferenceRepair unit of the Parsing subsystem: rebuilding the
+#   cross-reference data of a damaged file by scanning it for objects, trailers, and object streams
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Parsing Subsystem Requirements
+        sections:
+          - title: CrossReferenceRepair Unit Requirements
+            requirements:
+              - id: PdfKitCore-CrossReferenceRepair-ObjectScan
+                title: >-
+                  The CrossReferenceRepair unit shall locate every parseable indirect object by scanning the file,
+                  keeping the last definition of each object number.
+                justification: |
+                  When the cross-reference data is missing or wrong, the objects themselves are usually intact; a
+                  later definition corresponds to a newer incremental update.
+                tests:
+                  - CrossReferenceRepair_Scan_FileWithoutCrossReference_LocatesObjects
+                  - CrossReferenceRepair_Scan_IncrementalUpdate_LaterDefinitionWinsAndTrailersMerge
+                  - CrossReferenceRepair_Scan_StreamWithWrongLength_LocatesFollowingObjects
+                  - CrossReferenceRepair_Scan_StreamNoiseFixture_LocatesObjects
+
+              - id: PdfKitCore-CrossReferenceRepair-DecoyMarkers
+                title: >-
+                  The CrossReferenceRepair unit shall ignore object headers and trailer keywords that appear inside
+                  stream data, strings, or larger tokens.
+                justification: |
+                  Stream data and strings may contain bytes that look like an object header; taking them for real
+                  objects would replace genuine objects with garbage.
+                tests:
+                  - CrossReferenceRepair_Scan_MarkersInsideStreamsAndStrings_AreIgnored
+
+              - id: PdfKitCore-CrossReferenceRepair-Trailer
+                title: >-
+                  The CrossReferenceRepair unit shall build a trailer from the trailers and cross-reference stream
+                  dictionaries found, preferring the newest whose Root names a catalog, and otherwise pointing Root
+                  at the last catalog found.
+                justification: |
+                  The trailer's Root, Info, ID, and Encrypt entries are needed to open the document; damaged files
+                  often lose the trailer or point it at a missing object.
+                tests:
+                  - CrossReferenceRepair_Scan_IncrementalUpdate_LaterDefinitionWinsAndTrailersMerge
+                  - CrossReferenceRepair_Scan_NoUsableTrailer_UsesLastCatalog
+                  - CrossReferenceRepair_Scan_StreamTrailerAndObjectStream_AreRecorded
+
+              - id: PdfKitCore-CrossReferenceRepair-ObjectStreams
+                title: >-
+                  The CrossReferenceRepair unit shall add the objects of the object streams found, letting the later
+                  of a direct and a compressed version win, skipping streams that cannot be opened, and taking a
+                  compressed catalog as Root when the trailer has none.
+                justification: |
+                  In files with object streams most objects, often including the catalog, can only be found inside
+                  the streams.
+                tests:
+                  - CrossReferenceRepair_Scan_StreamTrailerAndObjectStream_AreRecorded
+                  - CrossReferenceRepair_AddObjectStreams_ObjectStream_AddsCompressedObjects
+                  - CrossReferenceRepair_AddObjectStreams_CompressedCatalog_SetsRoot
+                  - CrossReferenceRepair_AddObjectStreams_DirectAndCompressedVersions_LaterWins
+                  - CrossReferenceRepair_AddObjectStreams_UnreadableStream_IsSkipped
+
+              - id: PdfKitCore-CrossReferenceRepair-ObjectStreamMemory
+                title: >-
+                  The CrossReferenceRepair unit shall hold at most one decoded object stream at a time while adding
+                  the objects of object streams, opening the streams again one at a time when it must search them for
+                  a catalog.
+                justification: |
+                  A damaged hostile file may contain many object streams that each decode to the per-stream limit;
+                  keeping them all while the table is rebuilt would exhaust memory before the document is open.
+                tests:
+                  - CrossReferenceRepair_AddObjectStreams_CatalogSearch_ReopensStreamsOneAtATime
+
+              - id: PdfKitCore-CrossReferenceRepair-Robustness
+                title: >-
+                  The CrossReferenceRepair unit shall scan arbitrary bytes to the end without failing, reporting a
+                  file without any object as malformed input.
+                justification: |
+                  Repair is the last resort for damaged input, so damage within the file must be skipped rather than
+                  stop the scan; a file with no objects at all cannot be a PDF.
+                tests:
+                  - CrossReferenceRepair_Scan_RandomNoiseAroundObjects_LocatesObjects
+                  - CrossReferenceRepair_Scan_NoObjects_ThrowsPdfFormatException

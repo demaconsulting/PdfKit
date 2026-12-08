@@ -1,0 +1,404 @@
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Filters;
+
+/// <summary>
+///     Decodes stream data by applying the filters named in a stream dictionary, in order, with their
+///     parameters.
+/// </summary>
+/// <remarks>
+///     <para>
+///         A stream's <c>/Filter</c> entry is absent, one filter name, or an array of names applied in order
+///         (ISO 32000-2 §7.3.8.2). <c>/DecodeParms</c> supplies the parameters: absent, one dictionary, or an
+///         array aligned with the filters in which <c>null</c> means "no parameters". The pipeline turns these
+///         entries into calls on the individual filter units and applies the predictor that may follow
+///         <c>FlateDecode</c> and <c>LZWDecode</c>.
+///     </para>
+///     <para>
+///         The pipeline is tolerant of the variations real files contain: the abbreviated names of inline
+///         images (<c>AHx</c>, <c>A85</c>, <c>LZW</c>, <c>Fl</c>, <c>RL</c>, <c>DCT</c>, <c>CCF</c>) are accepted
+///         anywhere; a single parameter dictionary given for an array of filters applies to every filter (each
+///         filter reads only the entries it knows); a parameter array shorter than the filter array leaves the
+///         remaining filters without parameters, and extra entries or entries that are not dictionaries are
+///         ignored.
+///     </para>
+///     <para>
+///         The image compression filters (<c>DCTDecode</c>, <c>JPXDecode</c>, <c>CCITTFaxDecode</c>,
+///         <c>JBIG2Decode</c>) produce pixels and belong to an image decoder, so decoding stops at the first of
+///         them and the result reports the filters and parameters still to apply. The <c>Crypt</c> filter passes
+///         data through unchanged, because decryption has already happened when the object was loaded. Any
+///         other filter name is reported as an unsupported feature.
+///     </para>
+///     <para>
+///         Every decoding filter's output is limited to a maximum size (by default
+///         <see cref="DefaultMaxOutputBytes"/>), and the limit is enforced before the output is allocated or
+///         written, so that a decompression bomb is reported instead of exhausting memory. Data that no filter
+///         changes (no <c>/Filter</c>, or only <c>Crypt</c>) is returned as given without any allocation, so a
+///         caller that bounds the final size of a stream checks the length of the result. The class is
+///         stateless and thread-safe; it only reads the dictionary, which must not be modified concurrently.
+///     </para>
+/// </remarks>
+internal static class FilterPipeline
+{
+    /// <summary>
+    ///     The default limit on the output of each filter: 512 MiB, far larger than any legitimate stream and
+    ///     well below the largest array .NET can allocate.
+    /// </summary>
+    public const long DefaultMaxOutputBytes = 512L * 1024 * 1024;
+
+    /// <summary>
+    ///     The <c>/Predictor</c> parameter name.
+    /// </summary>
+    private static readonly PdfName PredictorKey = new("Predictor");
+
+    /// <summary>
+    ///     The <c>/Colors</c> parameter name.
+    /// </summary>
+    private static readonly PdfName ColorsKey = new("Colors");
+
+    /// <summary>
+    ///     The <c>/BitsPerComponent</c> parameter name.
+    /// </summary>
+    private static readonly PdfName BitsPerComponentKey = new("BitsPerComponent");
+
+    /// <summary>
+    ///     The <c>/Columns</c> parameter name.
+    /// </summary>
+    private static readonly PdfName ColumnsKey = new("Columns");
+
+    /// <summary>
+    ///     The <c>/EarlyChange</c> parameter name.
+    /// </summary>
+    private static readonly PdfName EarlyChangeKey = new("EarlyChange");
+
+    /// <summary>
+    ///     The known filters, keyed by every accepted spelling (full and abbreviated name).
+    /// </summary>
+    /// <remarks>Built once and only read afterwards, so concurrent lookups are safe.</remarks>
+    private static readonly Dictionary<PdfName, FilterInfo> KnownFilters = CreateKnownFilters();
+
+    /// <summary>
+    ///     The kinds of filter the pipeline distinguishes.
+    /// </summary>
+    private enum FilterKind
+    {
+        /// <summary><c>FlateDecode</c>, optionally followed by a predictor.</summary>
+        Flate,
+
+        /// <summary><c>LZWDecode</c>, optionally followed by a predictor.</summary>
+        Lzw,
+
+        /// <summary><c>ASCIIHexDecode</c>.</summary>
+        AsciiHex,
+
+        /// <summary><c>ASCII85Decode</c>.</summary>
+        Ascii85,
+
+        /// <summary><c>RunLengthDecode</c>.</summary>
+        RunLength,
+
+        /// <summary><c>Crypt</c>, which passes data through.</summary>
+        Crypt,
+
+        /// <summary>An image compression filter, before which decoding stops.</summary>
+        Image,
+    }
+
+    /// <summary>
+    ///     Decodes data through the filters named in a stream dictionary.
+    /// </summary>
+    /// <param name="dictionary">The stream dictionary holding <c>/Filter</c> and <c>/DecodeParms</c>; must not be null.</param>
+    /// <param name="data">The encoded (already decrypted) stream data.</param>
+    /// <param name="resolver">
+    ///     The resolver used to follow indirect references in <c>/Filter</c>, <c>/DecodeParms</c>, and the
+    ///     parameter values; may be null when the entries hold no references.
+    /// </param>
+    /// <param name="maxOutputBytes">
+    ///     The largest output any one decoding filter may produce; between zero and the maximum array length.
+    ///     Data no filter changes is returned as given and is not checked against this limit.
+    /// </param>
+    /// <returns>
+    ///     The decoded data. When no filter applies, the data is <paramref name="data"/> itself. When an image
+    ///     filter is reached, the data decoded so far and the filters and parameters still to apply.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="dictionary"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when <paramref name="maxOutputBytes"/> is negative or larger than the maximum array length.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when an entry the pipeline needs is an indirect reference and <paramref name="resolver"/> is null.
+    /// </exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when <c>/Filter</c> is not a name or an array of names, a decode parameter is not a number or
+    ///     has an invalid value, the data is malformed for its filter, or a filter's output would exceed
+    ///     <paramref name="maxOutputBytes"/>.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">
+    ///     Thrown when a filter that must be applied is not a filter PdfKit knows.
+    /// </exception>
+    public static PdfStreamDecodeResult Decode(
+        PdfDictionary dictionary,
+        ReadOnlyMemory<byte> data,
+        IPdfObjectResolver? resolver,
+        long maxOutputBytes = DefaultMaxOutputBytes)
+    {
+        ArgumentNullException.ThrowIfNull(dictionary);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxOutputBytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxOutputBytes, Array.MaxLength);
+
+        // Read the filter names and their aligned parameters
+        var filters = ReadFilters(dictionary, resolver);
+        var parms = ReadDecodeParms(dictionary, resolver, filters.Count);
+
+        // Apply the filters in order, stopping before the first image filter
+        var current = data;
+        for (var i = 0; i < filters.Count; i++)
+        {
+            var name = filters[i];
+            if (!KnownFilters.TryGetValue(name, out var filter))
+            {
+                throw new PdfUnsupportedFeatureException($"The stream filter /{name.Value} is not supported.");
+            }
+
+            if (filter.Kind == FilterKind.Image)
+            {
+                var remainingNames = filters.Skip(i).Select(CanonicalName).ToList();
+                return new PdfStreamDecodeResult(current, remainingNames, parms[i..]);
+            }
+
+            current = ApplyFilter(filter.Kind, current, parms[i], resolver, maxOutputBytes);
+        }
+
+        return new PdfStreamDecodeResult(current, [], []);
+    }
+
+    /// <summary>
+    ///     Applies one non-image filter (and its predictor, where one may follow).
+    /// </summary>
+    /// <param name="kind">The filter kind; not <see cref="FilterKind.Image"/>.</param>
+    /// <param name="data">The filter's input.</param>
+    /// <param name="parms">The filter's parameters (a dictionary or <see cref="PdfNull.Instance"/>).</param>
+    /// <param name="resolver">The resolver for indirect parameter values; may be null.</param>
+    /// <param name="maxOutputBytes">The output limit.</param>
+    /// <returns>The filter's output.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when a parameter is a reference and no resolver is given.</exception>
+    /// <exception cref="PdfFormatException">Thrown when a parameter or the data is malformed, or the output is too large.</exception>
+    private static ReadOnlyMemory<byte> ApplyFilter(
+        FilterKind kind,
+        ReadOnlyMemory<byte> data,
+        PdfObject parms,
+        IPdfObjectResolver? resolver,
+        long maxOutputBytes) =>
+        kind switch
+        {
+            FilterKind.Flate => ApplyPredictor(FlateFilter.Decode(data.Span, maxOutputBytes), parms, resolver),
+            FilterKind.Lzw => ApplyPredictor(
+                LzwFilter.Decode(data.Span, ReadInteger(parms, EarlyChangeKey, 1, resolver) != 0, maxOutputBytes),
+                parms,
+                resolver),
+            FilterKind.AsciiHex => AsciiHexFilter.Decode(data.Span, maxOutputBytes),
+            FilterKind.Ascii85 => Ascii85Filter.Decode(data.Span, maxOutputBytes),
+            FilterKind.RunLength => RunLengthFilter.Decode(data.Span, maxOutputBytes),
+            _ => data,
+        };
+
+    /// <summary>
+    ///     Reverses the predictor named in a filter's parameters, if any.
+    /// </summary>
+    /// <param name="data">The output of <c>FlateDecode</c> or <c>LZWDecode</c>.</param>
+    /// <param name="parms">The filter's parameters (a dictionary or <see cref="PdfNull.Instance"/>).</param>
+    /// <param name="resolver">The resolver for indirect parameter values; may be null.</param>
+    /// <returns>The data with the predictor reversed; <paramref name="data"/> itself when there is none.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when a parameter is a reference and no resolver is given.</exception>
+    /// <exception cref="PdfFormatException">Thrown when a predictor parameter is malformed.</exception>
+    private static byte[] ApplyPredictor(byte[] data, PdfObject parms, IPdfObjectResolver? resolver)
+    {
+        // The defaults are those of ISO 32000-2 Table 8
+        var predictor = ReadInteger(parms, PredictorKey, Predictor.None, resolver);
+        if (predictor == Predictor.None)
+        {
+            return data;
+        }
+
+        return Predictor.Decode(
+            data,
+            predictor,
+            ReadInteger(parms, ColorsKey, 1, resolver),
+            ReadInteger(parms, BitsPerComponentKey, 8, resolver),
+            ReadInteger(parms, ColumnsKey, 1, resolver));
+    }
+
+    /// <summary>
+    ///     Reads the <c>/Filter</c> entry as a list of names.
+    /// </summary>
+    /// <param name="dictionary">The stream dictionary.</param>
+    /// <param name="resolver">The resolver for indirect values; may be null.</param>
+    /// <returns>The filter names in order; empty when there is no filter.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the entry is a reference and no resolver is given.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the entry is not a name, an array of names, or null.</exception>
+    private static List<PdfName> ReadFilters(PdfDictionary dictionary, IPdfObjectResolver? resolver)
+    {
+        var value = Resolve(dictionary.Get(PdfName.Filter), resolver, "/Filter");
+        switch (value)
+        {
+            case PdfNull:
+                return [];
+
+            case PdfName name:
+                return [name];
+
+            case PdfArray array:
+                var names = new List<PdfName>(array.Count);
+                foreach (var item in array)
+                {
+                    names.Add(Resolve(item, resolver, "/Filter") as PdfName ??
+                              throw new PdfFormatException("The stream /Filter array contains an entry that is not a name."));
+                }
+
+                return names;
+
+            default:
+                throw new PdfFormatException("The stream /Filter entry is neither a name nor an array of names.");
+        }
+    }
+
+    /// <summary>
+    ///     Reads the <c>/DecodeParms</c> entry as one parameter entry per filter.
+    /// </summary>
+    /// <param name="dictionary">The stream dictionary.</param>
+    /// <param name="resolver">The resolver for indirect values; may be null.</param>
+    /// <param name="filterCount">The number of filters.</param>
+    /// <returns>
+    ///     One entry per filter: its parameter dictionary, or <see cref="PdfNull.Instance"/> when it has none.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">Thrown when an entry is a reference and no resolver is given.</exception>
+    private static PdfObject[] ReadDecodeParms(PdfDictionary dictionary, IPdfObjectResolver? resolver, int filterCount)
+    {
+        var parms = new PdfObject[filterCount];
+        Array.Fill<PdfObject>(parms, PdfNull.Instance);
+
+        switch (Resolve(dictionary.Get(PdfName.DecodeParms), resolver, "/DecodeParms"))
+        {
+            // One dictionary: the parameters of the single filter, or shared by every filter of an array
+            case PdfDictionary shared:
+                Array.Fill<PdfObject>(parms, shared);
+                break;
+
+            // An array aligned with the filters; missing, null, and non-dictionary entries mean no parameters
+            case PdfArray array:
+                for (var i = 0; i < Math.Min(filterCount, array.Count); i++)
+                {
+                    if (Resolve(array[i], resolver, "/DecodeParms") is PdfDictionary entry)
+                    {
+                        parms[i] = entry;
+                    }
+                }
+
+                break;
+
+            // Absent, null, or another type of value: no parameters
+            default:
+                break;
+        }
+
+        return parms;
+    }
+
+    /// <summary>
+    ///     Reads an integer decode parameter.
+    /// </summary>
+    /// <param name="parms">The filter's parameters (a dictionary or <see cref="PdfNull.Instance"/>).</param>
+    /// <param name="key">The parameter name.</param>
+    /// <param name="defaultValue">The value when the parameter is absent or null.</param>
+    /// <param name="resolver">The resolver for an indirect value; may be null.</param>
+    /// <returns>The parameter value, truncated to an integer when written as a real number.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the value is a reference and no resolver is given.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the value is not a number in the integer range.</exception>
+    private static int ReadInteger(PdfObject parms, PdfName key, int defaultValue, IPdfObjectResolver? resolver)
+    {
+        if (parms is not PdfDictionary dictionary)
+        {
+            return defaultValue;
+        }
+
+        var value = Resolve(dictionary.Get(key), resolver, $"/{key.Value}");
+        return value switch
+        {
+            PdfNull => defaultValue,
+            PdfNumber number when number.ToDouble() is >= int.MinValue and <= int.MaxValue =>
+                (int)number.ToDouble(),
+            _ => throw new PdfFormatException($"The decode parameter /{key.Value} is not an integer."),
+        };
+    }
+
+    /// <summary>
+    ///     Resolves a value that may be an indirect reference.
+    /// </summary>
+    /// <param name="value">The value; null means absent.</param>
+    /// <param name="resolver">The resolver; may be null.</param>
+    /// <param name="what">The entry being read, for the error message.</param>
+    /// <returns>The direct value; <see cref="PdfNull.Instance"/> for an absent value.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the value is a reference and no resolver is given.</exception>
+    private static PdfObject Resolve(PdfObject? value, IPdfObjectResolver? resolver, string what)
+    {
+        if (value is not PdfReference)
+        {
+            return value ?? PdfNull.Instance;
+        }
+
+        if (resolver is null)
+        {
+            throw new InvalidOperationException(
+                $"The stream {what} entry is an indirect reference; supply a resolver to decode the stream.");
+        }
+
+        return resolver.Resolve(value);
+    }
+
+    /// <summary>
+    ///     Gets the full name of a filter, so abbreviated names are reported in one spelling.
+    /// </summary>
+    /// <param name="name">The name as written in the file.</param>
+    /// <returns>The full name of a known filter; otherwise <paramref name="name"/> itself.</returns>
+    private static PdfName CanonicalName(PdfName name) =>
+        KnownFilters.TryGetValue(name, out var filter) ? filter.Name : name;
+
+    /// <summary>
+    ///     Builds the table of known filters.
+    /// </summary>
+    /// <returns>The table, keyed by full and abbreviated names.</returns>
+    private static Dictionary<PdfName, FilterInfo> CreateKnownFilters()
+    {
+        var table = new Dictionary<PdfName, FilterInfo>();
+
+        // Registers a filter under its full name and any abbreviations (ISO 32000-2 Table 92)
+        void Add(string fullName, FilterKind kind, params string[] abbreviations)
+        {
+            var info = new FilterInfo(new PdfName(fullName), kind);
+            table.Add(info.Name, info);
+            foreach (var abbreviation in abbreviations)
+            {
+                table.Add(new PdfName(abbreviation), info);
+            }
+        }
+
+        Add("FlateDecode", FilterKind.Flate, "Fl");
+        Add("LZWDecode", FilterKind.Lzw, "LZW");
+        Add("ASCIIHexDecode", FilterKind.AsciiHex, "AHx");
+        Add("ASCII85Decode", FilterKind.Ascii85, "A85");
+        Add("RunLengthDecode", FilterKind.RunLength, "RL");
+        Add("Crypt", FilterKind.Crypt);
+        Add("DCTDecode", FilterKind.Image, "DCT");
+        Add("JPXDecode", FilterKind.Image);
+        Add("CCITTFaxDecode", FilterKind.Image, "CCF");
+        Add("JBIG2Decode", FilterKind.Image);
+        return table;
+    }
+
+    /// <summary>
+    ///     A known filter: its full name and its kind.
+    /// </summary>
+    /// <param name="Name">The full filter name.</param>
+    /// <param name="Kind">The filter kind.</param>
+    private readonly record struct FilterInfo(PdfName Name, FilterKind Kind);
+}

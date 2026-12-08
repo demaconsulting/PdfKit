@@ -1,0 +1,46 @@
+---
+# PdfDocumentInfo Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfDocumentInfo unit of the Document subsystem: the document information
+#   dictionary with its decoded text entries and dates
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfDocumentInfo Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfDocumentInfo-TextEntries
+                title: >-
+                  The PdfDocumentInfo unit shall report the title, author, subject, keywords, creator, and producer as
+                  text decoded from any text string encoding, following references, and shall expose the dictionary
+                  itself.
+                justification: |
+                  These entries (ISO 32000-2 §14.3.3) identify and describe the document in search indexes and
+                  document management; they may be written in PDFDocEncoding, UTF-16, or UTF-8. Custom entries are
+                  reached through the dictionary.
+                tests:
+                  - PdfDocumentInfo_Constructor_TextEntries_DecodesEveryEntry
+                  - PdfDocumentInfo_Constructor_IndirectEntries_ResolvesReferences
+
+              - id: PdfKitCore-PdfDocumentInfo-Dates
+                title: The PdfDocumentInfo unit shall report the creation and modification dates as dates with offsets.
+                justification: |
+                  Applications sort, filter, and display documents by date; the PDF date strings must be parsed for
+                  them.
+                tests:
+                  - PdfDocumentInfo_Constructor_Dates_ParsesDates
+                  - PdfDocumentInfo_Constructor_IndirectEntries_ResolvesReferences
+
+              - id: PdfKitCore-PdfDocumentInfo-InvalidEntries
+                title: >-
+                  The PdfDocumentInfo unit shall report an entry that is missing, not a string, or not a valid date as
+                  absent rather than fail.
+                justification: |
+                  Document information is descriptive; a faulty entry must not prevent the rest of the document from
+                  being read.
+                tests:
+                  - PdfDocumentInfo_Constructor_MissingOrInvalidEntries_ReadAsNull
+                  - PdfDocumentInfo_Constructor_NullArgument_ThrowsArgumentNullException

@@ -1,0 +1,125 @@
+---
+# Lexer Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the Lexer unit of the Parsing subsystem: splitting PDF bytes into tokens according
+#   to the PDF lexical conventions, tolerating common defects and reporting the rest
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Parsing Subsystem Requirements
+        sections:
+          - title: Lexer Unit Requirements
+            requirements:
+              - id: PdfKitCore-Lexer-Whitespace
+                title: >-
+                  The Lexer unit shall skip PDF whitespace and comments and split tokens at the PDF delimiter
+                  characters.
+                justification: |
+                  ISO 32000-2 §7.2 defines six whitespace bytes, ten delimiters, and comments that run to the end
+                  of the line; tokens can be run together wherever a delimiter separates them.
+                tests:
+                  - Lexer_NextToken_WhitespaceAndComments_AreSkipped
+                  - Lexer_NextToken_Delimiters_ReturnsDelimiterTokens
+                  - Lexer_NextToken_Keywords_ReturnsKeywordText
+                  - Lexer_NextToken_EndOfData_ReturnsEndOfInput
+
+              - id: PdfKitCore-Lexer-Numbers
+                title: >-
+                  The Lexer unit shall read integers and real numbers, including reals without an integer or
+                  fraction part, keeping every integer from -2^63 to 2^63 - 1 an integer and reading integers
+                  outside that range as reals.
+                justification: |
+                  ISO 32000-2 §7.3.3 allows forms such as 4. and -.002; very large integers occur in damaged files
+                  and must not fail.
+                tests:
+                  - Lexer_NextToken_Integers_ReturnsIntegerValues
+                  - Lexer_NextToken_Reals_ReturnsRealValues
+                  - Lexer_NextToken_NumberFollowedByOtherBytes_EndsNumber
+                  - Lexer_NextToken_IntegerBeyond64Bits_ReturnsReal
+                  - Lexer_NextToken_MinimumInt64_ReturnsInteger
+                  - Lexer_NextToken_JustBeyondInt64Range_ReturnsReal
+
+              - id: PdfKitCore-Lexer-MalformedNumbers
+                title: >-
+                  The Lexer unit shall read a number with repeated signs as negative when any sign is a minus, and a
+                  number without digits as zero.
+                justification: |
+                  Writers emit forms such as --5 and lone signs; Adobe Reader and other mainstream readers accept
+                  them with these meanings.
+                tests:
+                  - Lexer_NextToken_MalformedNumbers_ReadsTolerantly
+
+              - id: PdfKitCore-Lexer-Names
+                title: >-
+                  The Lexer unit shall read names, decoding each #xx escape to one byte and keeping a number sign
+                  that is not followed by two hexadecimal digits.
+                justification: |
+                  ISO 32000-2 §7.3.5 encodes delimiters and other bytes in names as #xx; PDF 1.1 files use a bare
+                  number sign, which must survive.
+                tests:
+                  - Lexer_NextToken_NameWithHexEscapes_DecodesBytes
+                  - Lexer_NextToken_NameWithInvalidEscape_KeepsNumberSign
+                  - Lexer_NextToken_AdjacentAndEmptyNames_SplitAtDelimiters
+
+              - id: PdfKitCore-Lexer-LiteralStrings
+                title: >-
+                  The Lexer unit shall read literal strings with balanced parentheses, escape sequences, octal
+                  escapes, line continuations, and end-of-line normalization.
+                justification: |
+                  These are the rules of ISO 32000-2 §7.3.4.2; text, dates, and identifiers in documents are
+                  written as literal strings.
+                tests:
+                  - Lexer_NextToken_LiteralStringWithBalancedParentheses_KeepsParentheses
+                  - Lexer_NextToken_LiteralStringEscapes_DecodesEscapes
+                  - Lexer_NextToken_LiteralStringOctalEscapes_DecodesBytes
+                  - Lexer_NextToken_LiteralStringLineContinuation_JoinsLines
+                  - Lexer_NextToken_LiteralStringEndOfLine_NormalizesToLineFeed
+
+              - id: PdfKitCore-Lexer-HexStrings
+                title: >-
+                  The Lexer unit shall read hexadecimal strings, ignoring whitespace and completing an odd final
+                  digit with zero.
+                justification: |
+                  These are the rules of ISO 32000-2 §7.3.4.3; binary values such as file identifiers are written as
+                  hexadecimal strings.
+                tests:
+                  - Lexer_NextToken_HexStringWithWhitespace_DecodesBytes
+                  - Lexer_NextToken_HexStringOddDigits_AppendsZero
+
+              - id: PdfKitCore-Lexer-InvalidTokens
+                title: >-
+                  The Lexer unit shall report an unterminated string, a non-hexadecimal character in a hexadecimal
+                  string, a stray closing delimiter, and a number too large to represent as malformed input with
+                  the offset of the defect.
+                justification: |
+                  These defects leave no sensible reading; the offset lets the user locate the damage.
+                tests:
+                  - Lexer_NextToken_UnterminatedLiteralString_ThrowsPdfFormatException
+                  - Lexer_NextToken_HexStringInvalidCharacter_ThrowsPdfFormatException
+                  - Lexer_NextToken_UnterminatedHexString_ThrowsPdfFormatException
+                  - Lexer_NextToken_StrayClosingDelimiter_ThrowsPdfFormatException
+                  - Lexer_NextToken_RealTooLarge_ThrowsPdfFormatException
+
+              - id: PdfKitCore-Lexer-Lookahead
+                title: >-
+                  The Lexer unit shall allow reading a token without consuming it and restarting at any position
+                  in the data.
+                justification: |
+                  References (n g R) can only be told from numbers by looking ahead, and objects are read at the
+                  offsets given by the cross-reference data.
+                tests:
+                  - Lexer_PeekToken_NextToken_DoesNotAdvance
+                  - Lexer_Position_SetAndOutOfRange_RereadsOrThrows
+
+              - id: PdfKitCore-Lexer-KeywordSearch
+                title: >-
+                  The Lexer unit shall find a keyword in raw data only where it stands as a token of its own, both
+                  forward and backward.
+                justification: |
+                  startxref, endstream, obj, and trailer are located by searching raw bytes; a match inside a larger
+                  token (endobj, objects) or a name (/obj) must not be taken for the keyword.
+                tests:
+                  - Lexer_IndexOfKeyword_KeywordInsideLargerToken_SkipsMatch
+                  - Lexer_LastIndexOfKeyword_MultipleMatches_ReturnsLastStandalone

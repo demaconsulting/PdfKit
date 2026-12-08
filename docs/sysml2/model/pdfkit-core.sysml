@@ -1,12 +1,19 @@
 package PdfKitCore {
-    public import PdfKitCore_Demo::*;
+    public import PdfKitCore_PdfException::*;
+    public import PdfKitCore_ObjectsSubsystem::*;
+    public import PdfKitCore_FiltersSubsystem::*;
+    public import PdfKitCore_ParsingSubsystem::*;
+    public import PdfKitCore_SecuritySubsystem::*;
+    public import PdfKitCore_DocumentSubsystem::*;
     private import SoftwareItemMetadata::*;
 
     doc
     /*
      * PdfKitCore is the DemaConsulting.PdfKit.Core library, the foundational PdfKit library for reading,
-     * building, modifying, extracting content from, and digitally signing PDF files. Those capabilities are
-     * planned; today it contains only the Demo placeholder unit.
+     * building, modifying, extracting content from, and digitally signing PDF files. Today it reads PDF
+     * documents: the Document subsystem opens a file and exposes its pages, document information, revisions,
+     * and object model, built on the Objects, Parsing, Filters, and Security subsystems; the PdfException unit
+     * reports failures. Writing, content extraction, and signing are planned.
      */
 
     part def PdfKitCoreSystem {
@@ -19,6 +26,11 @@ package PdfKitCore {
             requirementFiles = ("docs/reqstream/pdfkit-core.yaml");
         }
 
-        part demo : Demo;
+        part pdfException : PdfException;
+        part document : DocumentSubsystem;
+        part objects : ObjectsSubsystem;
+        part parsing : ParsingSubsystem;
+        part filters : FiltersSubsystem;
+        part security : SecuritySubsystem;
     }
 }

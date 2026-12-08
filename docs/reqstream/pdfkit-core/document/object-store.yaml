@@ -1,0 +1,200 @@
+---
+# ObjectStore Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ObjectStore unit of the Document subsystem: the internal engine that reads or
+#   rebuilds the cross-reference data, sets up decryption, and loads, decrypts, and caches indirect objects
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: ObjectStore Unit Requirements
+            requirements:
+              - id: PdfKitCore-ObjectStore-CrossReference
+                title: >-
+                  The ObjectStore unit shall locate objects through the file's own cross-reference data and find the
+                  catalog named by the trailer.
+                justification: |
+                  The cross-reference data is the authoritative index of a well-formed file; using it makes opening
+                  fast and loading independent of the file size.
+                tests:
+                  - ObjectStore_Open_ClassicFile_FindsCatalogAndLoadsObjects
+
+              - id: PdfKitCore-ObjectStore-Caching
+                title: >-
+                  The ObjectStore unit shall load each object on first use and return the same instance on every
+                  later request.
+                justification: |
+                  Parsing on demand keeps opening fast, and returning the same instance lets changes made to an
+                  object persist, which modification (a later step) relies on.
+                tests:
+                  - ObjectStore_GetObject_RepeatedCalls_ReturnsCachedInstance
+
+              - id: PdfKitCore-ObjectStore-NullObjects
+                title: >-
+                  The ObjectStore unit shall resolve a free object number, a number not in the table, and a
+                  generation other than the table's to the null object.
+                justification: |
+                  ISO 32000-2 §7.3.10 defines a reference to an object that does not exist as a reference to the
+                  null object; real files often refer to deleted objects.
+                tests:
+                  - ObjectStore_GetObject_FreeMissingOrStaleGeneration_ReturnsNull
+
+              - id: PdfKitCore-ObjectStore-ObjectStreams
+                title: >-
+                  The ObjectStore unit shall load objects stored in object streams, including objects found only in
+                  a stream that the named stream extends.
+                justification: |
+                  PDF 1.5 and later files store most objects in object streams (ISO 32000-2 §7.5.7), and a damaged
+                  entry may name a stream that only extends the one holding the object.
+                tests:
+                  - ObjectStore_GetObject_CompressedObjects_LoadsFromObjectStream
+                  - ObjectStore_GetObject_ObjectInExtendedStream_FollowsExtends
+
+              - id: PdfKitCore-ObjectStore-LoadingGuard
+                title: >-
+                  The ObjectStore unit shall detect an object needed while it is itself being loaded, reading a
+                  stream whose length refers to itself by searching for the end of the stream, and reporting any
+                  other such loop as malformed input.
+                justification: |
+                  Hostile or damaged files can make an object depend on itself; recursing would exhaust the stack,
+                  which cannot be recovered from in .NET.
+                tests:
+                  - ObjectStore_GetObject_LengthReferringToStream_FindsEndOfStream
+                  - ObjectStore_GetObject_ObjectStreamContainingItself_ThrowsPdfFormatException
+
+              - id: PdfKitCore-ObjectStore-LoadDepth
+                title: >-
+                  The ObjectStore unit shall refuse to nest more than 32 object loads, and refuse any load when the
+                  stack space left on the calling thread runs low, reporting the refused load as malformed input, so
+                  that a stream whose length can only be reached beyond the limit is read by searching for the end of
+                  the stream and a hostile chain of objects never overflows the stack of a thread of any size.
+                justification: |
+                  A hostile file can chain thousands of distinct objects, each needed to load the previous one, for
+                  example streams whose /Length refers to the next stream or object streams whose /N refers to an
+                  object in the next object stream; following such a chain recursively overflows the stack, which
+                  terminates the process and cannot be caught in .NET. The stack used by each nested load depends on
+                  the path and on the thread's stack size, which callers choose (worker threads, host-created
+                  threads, and 512 KB secondary threads on some platforms), so a fixed depth alone cannot guarantee
+                  safety. Well-formed files nest a few loads at most.
+                tests:
+                  - ObjectStore_GetObject_IndirectLengthChainBeyondLimit_FallsBackWithoutStackOverflow
+                  - ObjectStore_GetObject_LengthChainWithWrongOffsetsOnSmallStack_ReadsEveryStream
+                  - ObjectStore_GetObject_CountChainOnSmallStack_ReportsOnlyPdfExceptions
+                  - ObjectStore_GetObject_ExtendsAndCountChainOnSmallStack_ReportsOnlyPdfExceptions
+                  - ObjectStore_GetObject_StackNearlyExhausted_RefusesWithoutRemembering
+
+              - id: PdfKitCore-ObjectStore-FailedLoads
+                title: >-
+                  The ObjectStore unit shall remember an object or object stream that failed to load because it is
+                  damaged and report a later request for it at once, with the first error as the cause, but shall
+                  not remember a load that failed only because a nested load was refused.
+                justification: |
+                  Parsing a damaged object or decoding a damaged object stream again for every request, for example
+                  for every object stored in a damaged object stream, would multiply the work a hostile file can
+                  cause without ever succeeding. A refusal (a cycle, the load depth, or the stack space) depends on
+                  how the object was reached, not on the object, so remembering it would make the result depend on
+                  the order of requests.
+                tests:
+                  - ObjectStore_GetObject_FailedLoads_FailAgainWithFirstError
+                  - ObjectStore_GetObject_ObjectInsideRefusedChain_LoadsWhenRequestedLessDeeply
+                  - ObjectStore_GetObject_StackNearlyExhausted_RefusesWithoutRemembering
+
+              - id: PdfKitCore-ObjectStore-ObjectStreamCache
+                title: >-
+                  The ObjectStore unit shall keep decoded object streams in its cache only while their total decoded
+                  size stays within 512 MiB, keeping the most recently used object stream and evicting the least
+                  recently used ones to make room for it, and shall load objects from object streams that do not fit
+                  without keeping them.
+                justification: |
+                  A decoded object stream may be as large as the 512 MiB filter limit; a hostile file with many such
+                  streams would otherwise exhaust memory over the life of the document. Keeping the most recently
+                  used stream means the objects of one stream, read in sequence, decode it once however large it is,
+                  instead of once per object. Well-formed files have object streams far smaller than the budget, so
+                  their objects are decoded once.
+                tests:
+                  - ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_LoadsWithoutCaching
+                  - ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_KeepsMostRecentlyUsedStream
+                  - ObjectStore_GetObject_ManyObjectStreamsWithSmallCache_LoadsEveryObject
+
+              - id: PdfKitCore-ObjectStore-ObjectStreamDecodeLimit
+                title: >-
+                  The ObjectStore unit shall limit the total decoded size of all object stream decodes for one
+                  document to 4 GiB, and shall report a load that needs a further object stream decode beyond that
+                  limit as malformed input that names the library's resource limit.
+                justification: |
+                  An object stream evicted from the cache is decoded again when it is needed later. A small hostile
+                  file whose objects alternate between two object streams too large to be cached together would
+                  otherwise make every load decode hundreds of megabytes, so reading its pages could take hours, a
+                  hang in effect. The limit bounds that work to about ten seconds, while well-formed documents decode
+                  each object stream once and hold far less than 4 GiB of object streams.
+                tests:
+                  - ObjectStore_GetObject_AlternatingObjectStreamsBeyondDecodeLimit_ThrowsPdfFormatException
+
+              - id: PdfKitCore-ObjectStore-ParsedValueLimit
+                title: >-
+                  The ObjectStore unit shall limit the values parsed for one document to 16 Mi units of about 50
+                  bytes each, counting the objects it keeps and the header entries of the object streams it caches,
+                  and shall report an object whose parsing would exceed the limit as malformed input that names the
+                  library's resource limit, while returning that object's units to the limit.
+                justification: |
+                  A small compressed object stream can expand into hundreds of megabytes of values, each of which
+                  becomes an object of tens to hundreds of bytes, and loaded objects stay cached for the life of the
+                  document; without a limit a file of a few hundred kilobytes could exhaust memory or let an
+                  out-of-memory exception escape. Measured, a unit holds about 46 to 52 bytes of live objects, so the
+                  limit keeps parsed objects to roughly 0.8 to 0.9 GiB (about 800 to 870 MiB), comparable to the
+                  512 MiB limits on decoded data. Well-formed documents hold far less: about 300,000 typical objects
+                  fit. Because a large valid document can reach the limit too, the report names the limit rather than
+                  calling the file corrupt.
+                tests:
+                  - ObjectStore_GetObject_ParsedValuesBeyondBudget_ThrowsPdfFormatException
+
+              - id: PdfKitCore-ObjectStore-TableRepair
+                title: >-
+                  The ObjectStore unit shall rebuild the cross-reference table by scanning the file, including the
+                  objects inside object streams, when the cross-reference data cannot be read or does not lead to a
+                  catalog dictionary, and shall report malformed input when no catalog is found either way.
+                justification: |
+                  Damaged and truncated files, and files from faulty writers, are common; readers are expected to
+                  recover them by scanning, as other PDF readers do.
+                tests:
+                  - ObjectStore_Open_MissingCrossReference_RebuildsTable
+                  - ObjectStore_Open_RootWithoutCatalog_RebuildsTable
+                  - ObjectStore_Open_RepairedFileWithObjectStream_FindsCompressedObjects
+                  - ObjectStore_Open_NoCatalog_ThrowsPdfFormatException
+
+              - id: PdfKitCore-ObjectStore-ObjectFallback
+                title: >-
+                  The ObjectStore unit shall load an object whose cross-reference entry points at the wrong offset
+                  from where a scan of the file finds it, record that the document was repaired, and report an object
+                  that cannot be parsed anywhere as malformed input.
+                justification: |
+                  Files edited by faulty tools often have a few wrong offsets while the rest of the table is correct;
+                  recovering the single object is cheaper and more faithful than rebuilding the whole table.
+                tests:
+                  - ObjectStore_GetObject_WrongOffset_FallsBackToScan
+                  - ObjectStore_GetObject_DamagedObject_ThrowsPdfFormatException
+
+              - id: PdfKitCore-ObjectStore-Decryption
+                title: >-
+                  The ObjectStore unit shall authenticate the password of an encrypted document when it is opened and
+                  decrypt each object loaded from the file body exactly once, leaving the encryption dictionary and
+                  the objects inside decrypted object streams unchanged.
+                justification: |
+                  Decrypting at load time lets the rest of the library work on plain objects; decrypting an object
+                  stream's contents a second time, or the encryption dictionary at all, would corrupt them.
+                tests:
+                  - ObjectStore_GetObject_EncryptedFile_DecryptsEachObjectOnce
+                  - ObjectStore_Open_WrongPassword_ThrowsPdfPasswordException
+
+              - id: PdfKitCore-ObjectStore-ErrorMapping
+                title: >-
+                  The ObjectStore unit shall report an unexpected failure of the parsing code on malformed data as
+                  malformed input rather than let a general .NET exception escape.
+                justification: |
+                  Callers should only need to handle the documented PDF exception types; an index or argument
+                  exception from deep inside the parser would look like a defect of the application.
+                tests:
+                  - ObjectStore_IsUnexpectedFailure_ExceptionKinds_ClassifiesFailures

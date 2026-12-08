@@ -9,7 +9,39 @@ input-files:
   - docs/design/title.txt
   - docs/design/introduction.md
   - docs/design/pdfkit-core.md
-  - docs/design/pdfkit-core/demo.md
+  - docs/design/pdfkit-core/pdf-exception.md
+  - docs/design/pdfkit-core/document.md
+  - docs/design/pdfkit-core/document/pdf-document.md
+  - docs/design/pdfkit-core/document/object-store.md
+  - docs/design/pdfkit-core/document/page-tree.md
+  - docs/design/pdfkit-core/document/pdf-page.md
+  - docs/design/pdfkit-core/document/pdf-document-info.md
+  - docs/design/pdfkit-core/document/pdf-date.md
+  - docs/design/pdfkit-core/objects.md
+  - docs/design/pdfkit-core/objects/pdf-object.md
+  - docs/design/pdfkit-core/objects/pdf-name.md
+  - docs/design/pdfkit-core/objects/pdf-string.md
+  - docs/design/pdfkit-core/objects/pdf-array.md
+  - docs/design/pdfkit-core/objects/pdf-dictionary.md
+  - docs/design/pdfkit-core/objects/pdf-stream.md
+  - docs/design/pdfkit-core/filters.md
+  - docs/design/pdfkit-core/filters/filter-pipeline.md
+  - docs/design/pdfkit-core/filters/flate-filter.md
+  - docs/design/pdfkit-core/filters/predictor.md
+  - docs/design/pdfkit-core/filters/lzw-filter.md
+  - docs/design/pdfkit-core/filters/ascii-hex-filter.md
+  - docs/design/pdfkit-core/filters/ascii85-filter.md
+  - docs/design/pdfkit-core/filters/run-length-filter.md
+  - docs/design/pdfkit-core/parsing.md
+  - docs/design/pdfkit-core/parsing/lexer.md
+  - docs/design/pdfkit-core/parsing/object-parser.md
+  - docs/design/pdfkit-core/parsing/cross-reference-reader.md
+  - docs/design/pdfkit-core/parsing/object-stream-reader.md
+  - docs/design/pdfkit-core/parsing/cross-reference-repair.md
+  - docs/design/pdfkit-core/security.md
+  - docs/design/pdfkit-core/security/standard-security-handler.md
+  - docs/design/pdfkit-core/security/standard-key-derivation.md
+  - docs/design/pdfkit-core/security/rc4.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md

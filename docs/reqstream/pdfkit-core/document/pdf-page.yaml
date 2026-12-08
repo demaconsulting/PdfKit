@@ -1,0 +1,83 @@
+---
+# PdfPage Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfPage unit of the Document subsystem: one page with its dictionary, effective
+#   geometry (PdfRectangle), resources, and content streams
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfPage Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfPage-Properties
+                title: >-
+                  The PdfPage unit shall expose a page's position, object identifier, dictionary, media box, crop
+                  box, rotation, and resources, which remain readable after the document is disposed.
+                justification: |
+                  These are the properties every consumer of a page needs, for example to lay out or render it; they
+                  are plain values captured when the page list is built.
+                tests:
+                  - PdfPage_Constructor_Values_AreExposed
+                  - PdfPage_GetContentData_ResolverDisposed_ThrowsObjectDisposedException
+
+              - id: PdfKitCore-PdfPage-Rectangle
+                title: >-
+                  The PdfPage unit shall represent a rectangle with its corners ordered so that its width and height
+                  are never negative, read rectangles only from arrays of four numbers, and reject coordinates that
+                  are not finite.
+                justification: |
+                  ISO 32000-2 §7.9.5 allows a rectangle to be written with any two opposite corners; consumers must
+                  not have to normalize it themselves.
+                tests:
+                  - PdfRectangle_Constructor_ReversedCorners_Normalizes
+                  - PdfRectangle_Constructor_NonFiniteCoordinate_ThrowsArgumentOutOfRangeException
+                  - PdfRectangle_TryRead_Values_AcceptsOnlyFourNumbers
+                  - PdfRectangle_Intersect_Rectangles_ReturnsOverlap
+
+              - id: PdfKitCore-PdfPage-ContentStreams
+                title: >-
+                  The PdfPage unit shall return a page's content streams in order whether /Contents is one stream or
+                  an array, direct or indirect, skipping entries that are not streams, and none for a blank page.
+                justification: |
+                  ISO 32000-2 §7.7.3.3 allows both forms; content extraction and rendering need the streams in
+                  order.
+                tests:
+                  - PdfPage_GetContentStreams_SingleStream_ReturnsStream
+                  - PdfPage_GetContentStreams_ArrayOfStreams_ReturnsStreamsInOrder
+                  - PdfPage_GetContentData_NoContents_ReturnsEmpty
+
+              - id: PdfKitCore-PdfPage-ContentData
+                title: >-
+                  The PdfPage unit shall decode each content stream and join them in order with a line feed between
+                  consecutive parts.
+                justification: |
+                  ISO 32000-2 §7.8.2 treats the parts as one stream divided at token boundaries; a separator keeps
+                  the last token of one part from merging with the first token of the next.
+                tests:
+                  - PdfPage_GetContentData_SeveralStreams_DecodesAndJoinsParts
+                  - PdfPage_GetContentData_NoContents_ReturnsEmpty
+
+              - id: PdfKitCore-PdfPage-ContentLimit
+                title: >-
+                  The PdfPage unit shall limit the joined content of a page to 512 MiB, separators included,
+                  decoding the content streams one at a time and reporting malformed input as soon as the limit
+                  would be exceeded.
+                justification: |
+                  A page may name the same decompression bomb many times in /Contents; decoding every part before
+                  checking the total would need many times the per-stream limit of memory. The limit matches the
+                  decoded size limit of one stream.
+                tests:
+                  - PdfPage_GetContentData_ContentBeyondLimit_ThrowsPdfFormatException
+
+              - id: PdfKitCore-PdfPage-Disposal
+                title: >-
+                  The PdfPage unit shall refuse content access with ObjectDisposedException once its document is
+                  disposed.
+                justification: |
+                  The content is loaded from the document's data, which disposal releases; a clear error surfaces
+                  use-after-dispose bugs.
+                tests:
+                  - PdfPage_GetContentData_ResolverDisposed_ThrowsObjectDisposedException

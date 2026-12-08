@@ -21,11 +21,46 @@ This document is intended for:
 ## Scope
 
 This document covers the detailed design of the two PdfKit systems and their constituent software
-items. The repository is at its scaffold stage: the PDF capabilities (reading, writing, modifying,
-content extraction, and signing) are planned and not yet designed.
+items. PdfKitCore reads PDF documents; writing and page manipulation, content building with fonts
+and images, text extraction, tagged PDF and layout, and signing are planned and not yet designed.
+PdfKitTool has its standard options, built-in help, and self-validation; its PDF commands are
+planned.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
-  - **Demo (Unit)** — temporary placeholder greeting class that demonstrates the library patterns
+  - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
+    features
+  - **Document (Subsystem)** — opening a document and presenting its pages, information, and objects
+    - **PdfDocument (Unit)** — public entry point: open, versions, catalog, objects, and revisions
+    - **ObjectStore (Unit)** — internal engine: cross-reference loading, decryption, caching, repair
+    - **PageTree (Unit)** — page tree walk with inherited attributes
+    - **PdfPage (Unit)** — one page: geometry, resources, and content
+    - **PdfDocumentInfo (Unit)** — document information dictionary as typed properties
+    - **PdfDate (Unit)** — PDF date string parsing
+  - **Objects (Subsystem)** — the public PDF object model
+    - **PdfObject (Unit)** — object hierarchy root, scalars, identifiers, references, and resolver
+    - **PdfName (Unit)** — name objects with byte-exact value semantics
+    - **PdfString (Unit)** — string objects and text string decoding
+    - **PdfArray (Unit)** — array objects
+    - **PdfDictionary (Unit)** — dictionary objects with typed, reference-following lookups
+    - **PdfStream (Unit)** — stream objects and on-demand decoding
+  - **Filters (Subsystem)** — stream decode filters
+    - **FilterPipeline (Unit)** — applies the filters of a stream in order
+    - **FlateFilter (Unit)** — tolerant `FlateDecode`
+    - **Predictor (Unit)** — PNG and TIFF predictors
+    - **LzwFilter (Unit)** — `LZWDecode`
+    - **AsciiHexFilter (Unit)** — `ASCIIHexDecode`
+    - **Ascii85Filter (Unit)** — `ASCII85Decode`
+    - **RunLengthFilter (Unit)** — `RunLengthDecode`
+  - **Parsing (Subsystem)** — PDF syntax and file structure
+    - **Lexer (Unit)** — tokenizer
+    - **ObjectParser (Unit)** — direct and indirect object parser
+    - **CrossReferenceReader (Unit)** — cross-reference tables, streams, hybrid files, and updates
+    - **ObjectStreamReader (Unit)** — objects stored in object streams
+    - **CrossReferenceRepair (Unit)** — rebuilds damaged cross-reference data by scanning
+  - **Security (Subsystem)** — decryption of encrypted documents
+    - **StandardSecurityHandler (Unit)** — password authentication and decryption
+    - **StandardKeyDerivation (Unit)** — key derivation and password algorithms
+    - **Rc4 (Unit)** — RC4 stream cipher
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -82,9 +117,11 @@ parts of the `Toolchain` in `docs/sysml2/model/tools.sysml`, drawn in *OTS Integ
 
 ![Software Structure](SoftwareStructureView.svg)
 
-PdfKitCore currently contains only the `Demo` placeholder unit directly under the system level;
-the planned PDF capabilities will add subsystems that organize related units behind well-defined
-interfaces. PdfKitTool is structured as the `Program` entry point plus the Cli, SelfTest, and
+PdfKitCore is structured as the `PdfException` unit plus the Document, Objects, Filters, Parsing,
+and Security subsystems. Applications use the Document subsystem and the object model; the
+Parsing, Filters, and Security subsystems are internal and are reached through them (see *System
+Design*). The planned capabilities will add further subsystems. PdfKitTool is structured as the
+`Program` entry point plus the Cli, SelfTest, and
 Utilities subsystems. The tool project references the PdfKitCore project so that the library ships
 inside the tool package, but no tool unit uses a PdfKitCore type yet, so the model shows no
 dependency between the systems.
@@ -94,7 +131,7 @@ how an application calls the library, how a user or CI pipeline runs the `pdfkit
 inputs, outputs, and dependencies they involve. Capabilities that are planned but not yet
 implemented are drawn dashed and labeled as planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library (today the Demo placeholder; PDF reading, writing, content, and signing planned), and a user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, Utilities with the HelpCards and TestResults libraries), which bundles the library, prints help, and writes TRX or JUnit validation results; PDF files in and out are planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption) and is built on the .NET Base Class Library; writing, text, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
 
 ## Folder Layout
 
@@ -104,7 +141,17 @@ and descriptions as follows:
 ```text
 src/
 ├── DemaConsulting.PdfKit.Core/   — PdfKitCore library
-│   └── Demo.cs                   — placeholder greeting class
+│   ├── PdfException.cs           — PdfException unit (also PdfFormatException.cs, PdfPasswordException.cs,
+│   │                               PdfUnsupportedFeatureException.cs)
+│   ├── Document/                 — Document subsystem (PdfDocument.cs, PdfRevision.cs, ObjectStore.cs,
+│   │                               PageTree.cs, PdfPage.cs, PdfRectangle.cs, PdfDocumentInfo.cs, PdfDate.cs)
+│   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs,
+│   │                               PdfString.cs, PdfArray.cs, PdfDictionary.cs, PdfStream.cs, ...)
+│   ├── Filters/                  — Filters subsystem (FilterPipeline.cs and one file per filter)
+│   ├── Parsing/                  — Parsing subsystem (Lexer.cs, ObjectParser.cs, CrossReferenceReader.cs,
+│   │                               ObjectStreamReader.cs, CrossReferenceRepair.cs, and their data types)
+│   └── Security/                 — Security subsystem (StandardSecurityHandler.cs, StandardKeyDerivation.cs,
+│                                   Rc4.cs)
 └── DemaConsulting.PdfKit.Tool/   — PdfKitTool dotnet tool (command pdfkit)
     ├── Program.cs                — entry point and execution orchestrator
     ├── Cli/                      — command-line interface subsystem (Context.cs, HelpCommand.cs)
@@ -113,8 +160,11 @@ src/
     └── Utilities/                — shared utilities subsystem (PathHelpers.cs)
 ```
 
-As the planned PDF capabilities are added, the library folder will expand to mirror the software
-architecture with subsystem-specific folders containing their respective units.
+Namespaces do not follow every folder. The consumer-facing types of the `Document/` folder and the
+exceptions are in the root namespace `DemaConsulting.PdfKit`, and the object model is in
+`DemaConsulting.PdfKit.Objects`. The Parsing, Filters, and Security subsystems are `internal`, in
+`DemaConsulting.PdfKit.Parsing`, `.Filters`, and `.Security`, so they can change without breaking
+consumers. As the planned capabilities are added, the library gains further subsystem folders.
 
 ## Document Conventions
 

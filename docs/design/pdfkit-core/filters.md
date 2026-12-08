@@ -1,0 +1,86 @@
+## Filters
+
+![Filters Structure](FiltersView.svg)
+
+### Overview
+
+The `Filters` subsystem decodes stream data. PDF streams are usually stored encoded by one or more filters named in
+the stream dictionary (ISO 32000-2 §7.4): compression (`FlateDecode`, `LZWDecode`, `RunLengthDecode`), ASCII
+encodings (`ASCIIHexDecode`, `ASCII85Decode`), the image compression filters, and `Crypt`. The subsystem turns the
+filter entries of a stream dictionary into decoded bytes.
+
+The subsystem lives in the internal `DemaConsulting.PdfKit.Filters` namespace and the `Filters/` source folder. It
+contains seven units:
+
+- **FilterPipeline** — interprets `/Filter` and `/DecodeParms`, applies the filters in order, stops before image
+  filters, and enforces the output limit. It is the subsystem's entry point.
+- **FlateFilter** — a tolerant zlib/deflate decoder.
+- **Predictor** — reverses the PNG and TIFF predictors that may follow `FlateDecode` and `LZWDecode`.
+- **LzwFilter** — a tolerant LZW decoder with both code-width timings.
+- **AsciiHexFilter** — the hexadecimal decoder.
+- **Ascii85Filter** — the ASCII base-85 decoder.
+- **RunLengthFilter** — the run-length (PackBits) decoder.
+
+The subsystem does not decode the image compression filters (`DCTDecode`, `JPXDecode`, `CCITTFaxDecode`,
+`JBIG2Decode`), whose output is pixels for an image library, and it does not decrypt: streams are decrypted when they
+are loaded, before their filters are applied.
+
+### Interfaces
+
+**FilterPipeline.Decode**: The subsystem's only entry point.
+
+- *Type*: In-process internal static method,
+  `Decode(PdfDictionary dictionary, ReadOnlyMemory<byte> data, IPdfObjectResolver? resolver, long maxOutputBytes)`.
+- *Role*: Provider, consumed by `PdfStream.Decode` (see *PdfStream*) and, in later steps, by the cross-reference and
+  object-stream readers.
+- *Contract*: Returns a `PdfStreamDecodeResult` holding the decoded data and, when an image filter was reached, the
+  remaining filters (by full name) and their parameters. Data with no filter to apply is returned as the same memory.
+- *Constraints*: Stateless and thread-safe while the dictionary is not modified concurrently. Throws
+  `PdfFormatException` for malformed entries, parameters, or data and for output beyond the limit (512 MiB by
+  default), `PdfUnsupportedFeatureException` for an unknown filter that must be applied, and
+  `InvalidOperationException` when an entry is an indirect reference and no resolver is given.
+
+**Object model** (consumed): `PdfDictionary`, `PdfArray`, `PdfName`, `PdfNumber`, `PdfNull`, `PdfReference`, and
+`IPdfObjectResolver` to read the filter entries, and `PdfStreamDecodeResult` (part of the *PdfStream* unit) to return
+the outcome.
+
+### Design
+
+`FilterPipeline` normalizes the two dictionary entries into two aligned lists: the filter names (from a name, an array
+of names, or nothing) and one parameter entry per filter (a dictionary or `PdfNull.Instance`). It then walks the list:
+
+1. An unknown name is reported as an unsupported feature.
+2. An image filter ends the walk; the remaining names (in full form) and parameters are returned with the data so far.
+3. `Crypt` passes the data through.
+4. Every other filter is applied by its unit. After `FlateFilter` and `LzwFilter`, the pipeline reads `/Predictor`,
+   `/Colors`, `/BitsPerComponent`, and `/Columns` and calls `Predictor`; for `LzwFilter` it also reads `/EarlyChange`.
+
+The individual filter units are pure functions from bytes to bytes. They know nothing of the object model: the
+pipeline reads every parameter and passes plain values, so each filter can be tested and reviewed in isolation.
+
+Damage handling is a deliberate, uniform policy so that the subsystem reads what mainstream readers read:
+
+- **Tolerated** — a wrong or missing Flate checksum, a missing zlib header, compressed data that ends early or becomes
+  invalid (the data decoded before that point is returned), missing end-of-data markers, and a truncated final
+  predictor row.
+- **Reported as malformed input** — data that cannot belong to its filter at all (a character outside the ASCII
+  alphabets), undefined or hostile predictor parameters, and filter entries of the wrong type.
+
+Every decoding filter (`FlateFilter`, `LzwFilter`, `AsciiHexFilter`, `Ascii85Filter`, `RunLengthFilter`) takes an
+output limit and checks it before writing beyond it, never allocating more than the limit. `AsciiHexFilter` cannot
+expand its input, but it still honors the limit so that a caller bounding the decoded size never sees a larger buffer
+allocated first. `Predictor` runs on the already bounded output of `FlateFilter` or `LzwFilter` and never produces more
+bytes than it receives. Data that no filter changes (no `/Filter`, or only `Crypt`) is returned as given without
+allocating, so a caller that bounds the final size of a stream checks the length of the result.
+
+The following diagram shows the flow of data through the pipeline for a typical image stream:
+
+```mermaid
+flowchart LR
+    A[Encoded data] --> B[ASCII85Decode]
+    B --> C[FlateDecode]
+    C --> D[Predictor]
+    D --> E{Image filter?}
+    E -- no --> F[Decoded data]
+    E -- DCTDecode --> G[Partial data + remaining filters]
+```

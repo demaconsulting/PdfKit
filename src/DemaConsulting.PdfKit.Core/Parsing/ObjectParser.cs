@@ -1,0 +1,633 @@
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Parsing;
+
+/// <summary>
+///     Builds object-model values from lexical tokens: direct objects, and indirect objects with their
+///     stream data.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The parser implements the object syntax of ISO 32000-2 §7.3: it turns the tokens of the
+///         <see cref="Lexer"/> into <see cref="PdfObject"/> instances, recognizes <c>n g R</c> references with a
+///         two-token lookahead, and parses <c>n g obj … endobj</c> indirect objects including stream data.
+///     </para>
+///     <para>
+///         Robustness rules: arrays and dictionaries may nest at most <see cref="MaxNestingDepth"/> levels, and
+///         no deeper than the stack space left on the calling thread allows, so hostile input cannot exhaust the
+///         call stack. Every value parsed is charged to a <see cref="ValueBudget"/>, shared by all parsers of one
+///         document or private to the parser, so a small compressed input cannot expand into an unbounded number
+///         of objects. A stream whose <c>/Length</c> is missing, wrong, or an unresolvable reference is delimited
+///         by searching for the <c>endstream</c> keyword instead. A missing
+///         <c>endobj</c>, a dictionary entry without a value, an empty object body, and references with
+///         out-of-range numbers (read as null) are tolerated. Duplicate dictionary keys keep the last value.
+///         Anything else that is not valid syntax is reported as <see cref="PdfFormatException"/> with an offset.
+///     </para>
+///     <para>
+///         The parser never decrypts: it returns values exactly as written, which leaves decryption to the
+///         object store. It holds the lexer's position and is therefore not thread-safe. Stream data is a slice
+///         of the lexer's memory, not a copy.
+///     </para>
+/// </remarks>
+internal sealed class ObjectParser
+{
+    /// <summary>
+    ///     The maximum depth of nested arrays and dictionaries.
+    /// </summary>
+    /// <remarks>
+    ///     Real documents rarely nest more than ten levels; 64 leaves ample room while keeping the work of the
+    ///     recursive descent small. The stack check at each level keeps it safe on threads with small stacks.
+    /// </remarks>
+    public const int MaxNestingDepth = 64;
+
+    /// <summary>
+    ///     The default limit on the values parsed, in budget units of about 50 bytes: 16,777,216 (16 Mi).
+    /// </summary>
+    /// <remarks>
+    ///     Each value is charged by its approximate memory (see <see cref="ValueBudget"/>): a number costs one
+    ///     unit, a name or string more. Measured, a unit holds about 46 to 52 bytes of live objects, so the limit
+    ///     keeps parsed objects to roughly 0.8 to 0.9 GiB, comparable to the 512 MiB limit on decoded stream
+    ///     data. Well-formed documents hold far less: about 300,000 typical objects (dictionaries such as pages
+    ///     and annotations) or a million objects of 16 numbers each fit, and content streams are stream data, not
+    ///     parsed values. Without this
+    ///     limit, a Flate-compressed object stream of a few hundred kilobytes can decode to hundreds of megabytes
+    ///     of <c>0 0 0 …</c> and expand into tens of gigabytes of parsed objects.
+    /// </remarks>
+    public const long MaxParsedValues = 16L * 1024 * 1024;
+
+    /// <summary>
+    ///     The keyword that ends stream data.
+    /// </summary>
+    private static readonly byte[] EndStreamKeyword = "endstream"u8.ToArray();
+
+    /// <summary>
+    ///     The resolver used for an indirect <c>/Length</c>, or <see langword="null"/>.
+    /// </summary>
+    private readonly IPdfObjectResolver? _resolver;
+
+    /// <summary>
+    ///     The budget every parsed value is charged to.
+    /// </summary>
+    private readonly ValueBudget _budget;
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="ObjectParser"/> class.
+    /// </summary>
+    /// <param name="lexer">The lexer to read tokens from; parsing starts at its current position.</param>
+    /// <param name="resolver">
+    ///     The resolver for a stream's indirect <c>/Length</c>, or <see langword="null"/> when references cannot
+    ///     be resolved yet (while the cross-reference data is being read); the stream data is then delimited by
+    ///     searching for <c>endstream</c>.
+    /// </param>
+    /// <param name="budget">
+    ///     The budget the parsed values are charged to, normally shared by all parsers of one document; or
+    ///     <see langword="null"/> for a private budget of <see cref="MaxParsedValues"/>, which bounds what this
+    ///     parser alone can build.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="lexer"/> is null.</exception>
+    public ObjectParser(Lexer lexer, IPdfObjectResolver? resolver = null, ValueBudget? budget = null)
+    {
+        ArgumentNullException.ThrowIfNull(lexer);
+        Lexer = lexer;
+        _resolver = resolver;
+        _budget = budget ?? new ValueBudget(MaxParsedValues);
+    }
+
+    /// <summary>
+    ///     Gets the lexer the parser reads from; its position is just past the last parsed value.
+    /// </summary>
+    public Lexer Lexer { get; }
+
+    /// <summary>
+    ///     Parses one direct object at the current position.
+    /// </summary>
+    /// <remarks>
+    ///     Used for trailer dictionaries and for the objects inside object streams. A dictionary is never
+    ///     upgraded to a stream here: streams exist only as indirect objects.
+    /// </remarks>
+    /// <returns>The parsed object.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the data at the position is not a valid object, ends early, nests too deeply for the limit
+    ///     or the remaining stack space, or holds more values than the budget has left.
+    /// </exception>
+    public PdfObject ParseObject() => ParseValue(Lexer.NextToken(), 0);
+
+    /// <summary>
+    ///     Parses an indirect object <c>n g obj … endobj</c> at the current position.
+    /// </summary>
+    /// <remarks>
+    ///     When the value is a dictionary followed by the <c>stream</c> keyword, the stream data is located: by
+    ///     <c>/Length</c> when it is a non-negative integer (directly, or through the resolver) that ends just
+    ///     before <c>endstream</c>, and otherwise by searching for the first <c>endstream</c> keyword and
+    ///     dropping the end-of-line marker before it. An empty body reads as null, and a missing <c>endobj</c>
+    ///     is tolerated (the position is then left after the value).
+    /// </remarks>
+    /// <param name="expectedNumber">
+    ///     The object number the caller expects, checked against the header before the body is parsed; or
+    ///     <see langword="null"/> to accept any number.
+    /// </param>
+    /// <returns>The parsed object with its identity and extent.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when there is no valid <c>n g obj</c> header, the header declares a different object number,
+    ///     the body is not a valid object (including nesting too deep or more values than the budget has left),
+    ///     or a stream has no <c>endstream</c> keyword.
+    /// </exception>
+    public IndirectObject ParseIndirectObject(int? expectedNumber = null)
+    {
+        // Parse and check the object header
+        Lexer.SkipWhitespaceAndComments();
+        var offset = Lexer.Position;
+        var id = ParseObjectHeader(offset, expectedNumber);
+
+        // Parse the body; an empty body (endobj straight after the header) is the null object
+        var token = Lexer.NextToken();
+        if (token.IsKeyword("endobj"))
+        {
+            return new IndirectObject(id, PdfNull.Instance, offset, Lexer.Position, false);
+        }
+
+        var value = ParseValue(token, 0);
+
+        // A dictionary directly followed by the stream keyword is a stream
+        var repaired = false;
+        if (value is PdfDictionary dictionary && Lexer.PeekToken().IsKeyword("stream"))
+        {
+            Lexer.NextToken();
+            value = ReadStream(dictionary, out repaired);
+        }
+
+        // Consume endobj when present; tolerate its absence
+        if (Lexer.PeekToken().IsKeyword("endobj"))
+        {
+            Lexer.NextToken();
+        }
+
+        return new IndirectObject(id, value, offset, Lexer.Position, repaired);
+    }
+
+    /// <summary>
+    ///     Determines whether a keyword stands at an exact position, followed by a token boundary.
+    /// </summary>
+    /// <param name="span">The data.</param>
+    /// <param name="position">The position to test.</param>
+    /// <param name="keyword">The keyword bytes.</param>
+    /// <returns><see langword="true"/> when the keyword is at the position as a token of its own.</returns>
+    private static bool IsKeywordAt(ReadOnlySpan<byte> span, int position, ReadOnlySpan<byte> keyword)
+    {
+        var after = position + keyword.Length;
+        return after <= span.Length &&
+               span[position..after].SequenceEqual(keyword) &&
+               (after == span.Length || !Lexer.IsRegular(span[after]));
+    }
+
+    /// <summary>
+    ///     Gets the offset just before the end-of-line marker that precedes a position.
+    /// </summary>
+    /// <param name="span">The data.</param>
+    /// <param name="start">The lowest offset the result may have.</param>
+    /// <param name="end">The position (where <c>endstream</c> begins).</param>
+    /// <returns><paramref name="end"/> less one CR LF, LF, or CR, but not below <paramref name="start"/>.</returns>
+    private static int TrimEndOfLine(ReadOnlySpan<byte> span, int start, int end)
+    {
+        if (end > start && span[end - 1] == (byte)'\n')
+        {
+            end--;
+        }
+
+        if (end > start && span[end - 1] == (byte)'\r')
+        {
+            end--;
+        }
+
+        return end;
+    }
+
+    /// <summary>
+    ///     Reads the <c>n g obj</c> header of an indirect object.
+    /// </summary>
+    /// <param name="offset">The offset of the header, for error reports.</param>
+    /// <param name="expectedNumber">The expected object number, or <see langword="null"/>.</param>
+    /// <returns>The object identity.</returns>
+    /// <exception cref="PdfFormatException">Thrown when the header is missing, invalid, or for another object.</exception>
+    private PdfObjectId ParseObjectHeader(int offset, int? expectedNumber)
+    {
+        // The header is a non-negative object number, a generation number up to 65535, and the obj keyword
+        var number = Lexer.NextToken();
+        var generation = Lexer.NextToken();
+        var keyword = Lexer.NextToken();
+        if (number.Kind != TokenKind.Integer || number.IntegerValue is < 0 or > int.MaxValue ||
+            generation.Kind != TokenKind.Integer || generation.IntegerValue is < 0 or > PdfObjectId.MaxGeneration ||
+            !keyword.IsKeyword("obj"))
+        {
+            throw new PdfFormatException("Expected an indirect object header 'n g obj'.", offset);
+        }
+
+        // Reject a header for a different object before spending time on its body
+        if (expectedNumber is { } expected && number.IntegerValue != expected)
+        {
+            throw new PdfFormatException(
+                $"The object header declares object {number.IntegerValue}, but object {expected} was expected.",
+                offset);
+        }
+
+        return new PdfObjectId((int)number.IntegerValue, (int)generation.IntegerValue);
+    }
+
+    /// <summary>
+    ///     Builds the object that starts with a given token, charging it to the value budget.
+    /// </summary>
+    /// <param name="token">The first token of the object.</param>
+    /// <param name="depth">The number of enclosing arrays and dictionaries.</param>
+    /// <returns>The object.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the token cannot start an object or the value budget is exhausted.
+    /// </exception>
+    private PdfObject ParseValue(Token token, int depth)
+    {
+        _budget.Charge(CostOf(token), token.Offset);
+        return token.Kind switch
+        {
+            TokenKind.Integer => ParseIntegerOrReference(token),
+            TokenKind.Real => new PdfReal(token.RealValue),
+            TokenKind.LiteralString => new PdfString(token.Bytes!, PdfStringFormat.Literal),
+            TokenKind.HexString => new PdfString(token.Bytes!, PdfStringFormat.Hexadecimal),
+            TokenKind.Name => PdfName.FromBytes(token.Bytes!),
+            TokenKind.ArrayStart => ParseArray(token.Offset, depth + 1),
+            TokenKind.DictionaryStart => ParseDictionary(token.Offset, depth + 1),
+            TokenKind.Keyword => ParseKeyword(token),
+            TokenKind.EndOfInput => throw new PdfFormatException("The data ended where an object was expected.", token.Offset),
+            _ => throw new PdfFormatException($"Unexpected {token} where an object was expected.", token.Offset),
+        };
+    }
+
+    /// <summary>
+    ///     Builds the object for a keyword token: <c>true</c>, <c>false</c>, or <c>null</c>.
+    /// </summary>
+    /// <param name="token">The keyword token.</param>
+    /// <returns>The boolean or null object.</returns>
+    /// <exception cref="PdfFormatException">Thrown for any other keyword.</exception>
+    private static PdfObject ParseKeyword(Token token) => token.Text switch
+    {
+        "true" => PdfBoolean.True,
+        "false" => PdfBoolean.False,
+        "null" => PdfNull.Instance,
+        _ => throw new PdfFormatException($"Unexpected keyword '{token.Text}' where an object was expected.", token.Offset),
+    };
+
+    /// <summary>
+    ///     Builds an integer, or a reference when the integer starts an <c>n g R</c> sequence.
+    /// </summary>
+    /// <remarks>
+    ///     The two following tokens are read ahead and the position is restored unless they complete a
+    ///     reference. A reference whose numbers are out of range (negative, or a generation above 65535) cannot
+    ///     name any object and is read as null, which is what resolving it would give. A malformed token in the
+    ///     lookahead simply means "not a reference"; it is reported later, if at all, when read normally.
+    /// </remarks>
+    /// <param name="first">The integer token.</param>
+    /// <returns>The integer, the reference, or null.</returns>
+    private PdfObject ParseIntegerOrReference(Token first)
+    {
+        var saved = Lexer.Position;
+        try
+        {
+            var second = Lexer.NextToken();
+            if (second.Kind == TokenKind.Integer && Lexer.NextToken().IsKeyword("R"))
+            {
+                return first.IntegerValue is >= 0 and <= int.MaxValue &&
+                       second.IntegerValue is >= 0 and <= PdfObjectId.MaxGeneration
+                    ? new PdfReference((int)first.IntegerValue, (int)second.IntegerValue)
+                    : PdfNull.Instance;
+            }
+        }
+        catch (PdfFormatException)
+        {
+            // Not a reference; the malformed token is left for the caller to read
+        }
+
+        Lexer.Position = saved;
+        return new PdfInteger(first.IntegerValue);
+    }
+
+    /// <summary>
+    ///     Parses the elements of an array after its <c>[</c>.
+    /// </summary>
+    /// <param name="offset">The offset of the <c>[</c>, for error reports.</param>
+    /// <param name="depth">The nesting depth of this array.</param>
+    /// <returns>The array.</returns>
+    /// <exception cref="PdfFormatException">Thrown when the array nests too deeply, ends early, or holds an invalid element.</exception>
+    private PdfArray ParseArray(int offset, int depth)
+    {
+        CheckDepth(offset, depth);
+        var array = new PdfArray();
+        while (true)
+        {
+            var token = Lexer.NextToken();
+            switch (token.Kind)
+            {
+                case TokenKind.ArrayEnd:
+                    return array;
+
+                case TokenKind.EndOfInput:
+                    throw new PdfFormatException("Unterminated array.", offset);
+
+                default:
+                    array.Add(ParseValue(token, depth));
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Parses the entries of a dictionary after its <c>&lt;&lt;</c>.
+    /// </summary>
+    /// <param name="offset">The offset of the <c>&lt;&lt;</c>, for error reports.</param>
+    /// <param name="depth">The nesting depth of this dictionary.</param>
+    /// <returns>The dictionary.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the dictionary nests too deeply, ends early, has a key that is not a name, or holds an
+    ///     invalid value.
+    /// </exception>
+    private PdfDictionary ParseDictionary(int offset, int depth)
+    {
+        CheckDepth(offset, depth);
+        var dictionary = new PdfDictionary();
+        while (true)
+        {
+            // Read the key, or the end of the dictionary
+            var key = Lexer.NextToken();
+            if (key.Kind == TokenKind.DictionaryEnd)
+            {
+                return dictionary;
+            }
+
+            if (key.Kind == TokenKind.EndOfInput)
+            {
+                throw new PdfFormatException("Unterminated dictionary.", offset);
+            }
+
+            if (key.Kind != TokenKind.Name)
+            {
+                throw new PdfFormatException($"Dictionary key must be a name, not {key}.", key.Offset);
+            }
+
+            // Read the value; a key directly followed by the end of the dictionary has the null value. The key
+            // is charged like a name value, plus one unit for its slot in the dictionary
+            var name = PdfName.FromBytes(key.Bytes!);
+            _budget.Charge(CostOf(key) + 1, key.Offset);
+            var value = Lexer.NextToken();
+            if (value.Kind == TokenKind.DictionaryEnd)
+            {
+                dictionary[name] = PdfNull.Instance;
+                return dictionary;
+            }
+
+            dictionary[name] = ParseValue(value, depth);
+        }
+    }
+
+    /// <summary>
+    ///     Gets the number of budget units a value costs, which approximates its memory in units of about
+    ///     50 bytes.
+    /// </summary>
+    /// <remarks>
+    ///     A number, reference, boolean, null, array, or dictionary costs one unit: its object and its slot in
+    ///     the enclosing container. A name costs three units plus one for every eight bytes, because it keeps its
+    ///     bytes and its decoded text besides the object. A string costs two units plus one for every 32 bytes,
+    ///     because it keeps a copy of its bytes.
+    /// </remarks>
+    /// <param name="token">The first token of the value.</param>
+    /// <returns>The cost in units; at least one.</returns>
+    private static long CostOf(Token token) => token.Kind switch
+    {
+        TokenKind.Name => 3 + (token.Bytes!.Length / 8),
+        TokenKind.LiteralString or TokenKind.HexString => 2 + (token.Bytes!.Length / 32),
+        _ => 1,
+    };
+
+    /// <summary>
+    ///     Rejects nesting beyond <see cref="MaxNestingDepth"/>, or beyond what the stack space left on the
+    ///     calling thread allows.
+    /// </summary>
+    /// <param name="offset">The offset of the container, for the error report.</param>
+    /// <param name="depth">The nesting depth of the container.</param>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the depth exceeds the limit, or (as a refusal) when the stack space is running out.
+    /// </exception>
+    private static void CheckDepth(int offset, int depth)
+    {
+        if (depth > MaxNestingDepth)
+        {
+            throw new PdfFormatException(
+                $"Arrays and dictionaries are nested more than {MaxNestingDepth} levels deep.",
+                offset);
+        }
+
+        PdfFormatException.EnsureSufficientStack();
+    }
+
+    /// <summary>
+    ///     Locates the data of a stream whose <c>stream</c> keyword has just been read and builds the stream.
+    /// </summary>
+    /// <param name="dictionary">The stream dictionary.</param>
+    /// <param name="repaired">Set to <see langword="true"/> when the data was delimited by searching for <c>endstream</c>.</param>
+    /// <returns>The stream; its data is a slice of the lexer's memory.</returns>
+    /// <exception cref="PdfFormatException">Thrown when no <c>endstream</c> keyword follows the data.</exception>
+    private PdfStream ReadStream(PdfDictionary dictionary, out bool repaired)
+    {
+        var span = Lexer.Data.Span;
+        var dataStart = SkipStreamEndOfLine(span, Lexer.Position);
+
+        // Use the declared length when it ends right before the endstream keyword
+        if (GetDeclaredLength(dictionary) is { } length && length <= span.Length - dataStart)
+        {
+            var dataEnd = dataStart + (int)length;
+            var keyword = dataEnd;
+            while (keyword < span.Length && Lexer.IsWhitespace(span[keyword]))
+            {
+                keyword++;
+            }
+
+            if (IsKeywordAt(span, keyword, EndStreamKeyword))
+            {
+                Lexer.Position = keyword + EndStreamKeyword.Length;
+                repaired = false;
+                return new PdfStream(dictionary, Lexer.Data[dataStart..dataEnd]);
+            }
+        }
+
+        // Otherwise the data ends at the end-of-line marker before the first endstream keyword
+        var found = Lexer.IndexOfKeyword(span, EndStreamKeyword, dataStart, requireLeadingBoundary: false);
+        if (found < 0)
+        {
+            throw new PdfFormatException("The stream has no 'endstream' keyword.", dataStart);
+        }
+
+        Lexer.Position = found + EndStreamKeyword.Length;
+        repaired = true;
+        return new PdfStream(dictionary, Lexer.Data[dataStart..TrimEndOfLine(span, dataStart, found)]);
+    }
+
+    /// <summary>
+    ///     Skips the end-of-line marker after the <c>stream</c> keyword.
+    /// </summary>
+    /// <remarks>
+    ///     The standard requires CR LF or LF (ISO 32000-2 §7.3.8.1). A lone CR, and spaces or tabs before the
+    ///     marker, are tolerated. Nothing is skipped when no marker follows, because the data may begin with any
+    ///     byte.
+    /// </remarks>
+    /// <param name="span">The data.</param>
+    /// <param name="position">The position just after the <c>stream</c> keyword.</param>
+    /// <returns>The offset of the first data byte.</returns>
+    private static int SkipStreamEndOfLine(ReadOnlySpan<byte> span, int position)
+    {
+        // Skip spaces and tabs only when an end-of-line marker follows them
+        var marker = position;
+        while (marker < span.Length && span[marker] is (byte)' ' or (byte)'\t')
+        {
+            marker++;
+        }
+
+        if (marker >= span.Length || span[marker] is not ((byte)'\r' or (byte)'\n'))
+        {
+            return position;
+        }
+
+        // Skip CR LF, LF, or a lone CR
+        if (span[marker] == (byte)'\r')
+        {
+            marker++;
+        }
+
+        if (marker < span.Length && span[marker] == (byte)'\n')
+        {
+            marker++;
+        }
+
+        return marker;
+    }
+
+    /// <summary>
+    ///     Gets the declared stream length when it is usable.
+    /// </summary>
+    /// <param name="dictionary">The stream dictionary.</param>
+    /// <returns>
+    ///     The non-negative <c>/Length</c> value, read directly or through the resolver; <see langword="null"/>
+    ///     when it is missing, not an integer, negative, or a reference that cannot be resolved.
+    /// </returns>
+    private long? GetDeclaredLength(PdfDictionary dictionary)
+    {
+        var value = dictionary.Get(PdfName.Length);
+        if (value is PdfReference && _resolver is not null)
+        {
+            try
+            {
+                value = _resolver.Resolve(value);
+            }
+            catch (PdfFormatException)
+            {
+                // An unresolvable length (missing, cyclic, damaged, or refused object) falls back to the keyword
+                // search, which runs after this handler has finished
+                return null;
+            }
+        }
+
+        return value is PdfInteger { Value: >= 0 } integer ? integer.Value : null;
+    }
+
+    /// <summary>
+    ///     A limit on the values parsed, in units of about 50 bytes of memory, shared by the parsers that build
+    ///     one set of objects.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Decoded stream data is limited in bytes, but parsing turns each value of a few bytes (such as
+    ///         <c>0 </c> or <c>/a </c>) into an object of tens to hundreds of bytes, and parsed objects are cached
+    ///         for the life of a document. The budget counts parsed values by their approximate memory instead: a
+    ///         number, reference, boolean, null, array, or dictionary costs one unit; a name three units plus one
+    ///         for every eight bytes; a string two units plus one for every 32 bytes; and a dictionary key one unit
+    ///         more than the name, for its slot. The parser stops with <see cref="PdfFormatException"/> when a
+    ///         value would exceed the budget. The object store shares one budget among all its parsers, charges
+    ///         the header entries of the object streams it caches (two units each), and refunds the values of a
+    ///         load that fails, so the budget tracks the values the document holds plus those being parsed.
+    ///     </para>
+    ///     <para>
+    ///         An instance is not thread-safe; it belongs to one document or one parser.
+    ///     </para>
+    /// </remarks>
+    public sealed class ValueBudget
+    {
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="ValueBudget"/> class with nothing charged.
+        /// </summary>
+        /// <param name="limit">The largest number of units that may be charged; not negative.</param>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="limit"/> is negative.</exception>
+        public ValueBudget(long limit)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(limit);
+            Limit = limit;
+        }
+
+        /// <summary>
+        ///     Gets the largest number of units that may be charged.
+        /// </summary>
+        public long Limit { get; }
+
+        /// <summary>
+        ///     Gets the number of units charged and not refunded.
+        /// </summary>
+        public long Used { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of units that may still be charged.
+        /// </summary>
+        public long Remaining => Limit - Used;
+
+        /// <summary>
+        ///     Charges the units of values parsed from the data.
+        /// </summary>
+        /// <param name="count">The number of units; not negative.</param>
+        /// <param name="offset">
+        ///     The byte offset of the value that exceeds the budget, for the error report; or <see langword="null"/>
+        ///     when the units have no single position.
+        /// </param>
+        /// <exception cref="PdfFormatException">Thrown when the charge would exceed the limit; nothing is charged then.</exception>
+        public void Charge(long count, long? offset)
+        {
+            if (TryCharge(count))
+            {
+                return;
+            }
+
+            // The limit is a resource limit of the library, not a rule of the file format, so say so: a large
+            // valid document reaches it as well as a hostile one
+            var message =
+                $"Reading the document needs more parsed objects than the library's resource limit of {Limit} " +
+                "units for one document allows; the document is too large for this release, or hostile.";
+            throw offset is { } position && position >= 0
+                ? new PdfFormatException(message, position)
+                : new PdfFormatException(message);
+        }
+
+        /// <summary>
+        ///     Charges units when the budget allows them.
+        /// </summary>
+        /// <param name="count">The number of units; not negative.</param>
+        /// <returns><see langword="true"/> when the units were charged; <see langword="false"/> when they do not fit.</returns>
+        public bool TryCharge(long count)
+        {
+            if (count > Remaining)
+            {
+                return false;
+            }
+
+            Used += count;
+            return true;
+        }
+
+        /// <summary>
+        ///     Returns units charged earlier, when the objects they built are discarded.
+        /// </summary>
+        /// <param name="count">The number of units; not negative and not more than <see cref="Used"/>.</param>
+        public void Refund(long count) => Used -= Math.Min(count, Used);
+    }
+}

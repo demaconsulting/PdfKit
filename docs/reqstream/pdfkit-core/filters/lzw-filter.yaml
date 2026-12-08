@@ -1,0 +1,58 @@
+---
+# LzwFilter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the LzwFilter unit of the Filters subsystem: decoding LZW-compressed data
+#   tolerantly and within an output limit
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Filters Subsystem Requirements
+        sections:
+          - title: LzwFilter Unit Requirements
+            requirements:
+              - id: PdfKitCore-LzwFilter-Decode
+                title: >-
+                  The LzwFilter unit shall decode LZW-compressed data with codes of 9 to 12 bits, including clear
+                  codes anywhere in the data.
+                justification: |
+                  LZWDecode (ISO 32000-2 §7.4.4) is used by older PDF producers for content and images.
+                tests:
+                  - LzwFilter_Decode_StandardExample_ReturnsExpectedText
+                  - LzwFilter_Decode_EncodedData_ReturnsOriginal
+                  - LzwFilter_Decode_NoInitialClearCode_ReturnsData
+                  - LzwFilter_Decode_ClearCodeMidStream_ResetsTable
+
+              - id: PdfKitCore-LzwFilter-EarlyChange
+                title: >-
+                  The LzwFilter unit shall widen its codes either one code early (the default) or late, as selected
+                  by the caller.
+                justification: |
+                  The EarlyChange parameter of ISO 32000-2 Table 8 selects the code-width timing the encoder used;
+                  decoding with the other timing produces wrong data.
+                tests:
+                  - LzwFilter_Decode_EarlyChangeZero_ReturnsOriginal
+                  - LzwFilter_Decode_EarlyChangeMismatch_DoesNotReturnOriginal
+
+              - id: PdfKitCore-LzwFilter-DamagedData
+                title: >-
+                  The LzwFilter unit shall return the data decoded before the point where compressed data ends
+                  without its end-of-data code or contains an invalid code.
+                justification: |
+                  Truncated and corrupted streams are common in damaged files; the content decoded before the damage
+                  is usually still useful.
+                tests:
+                  - LzwFilter_Decode_MissingEndCode_ReturnsDecodedData
+                  - LzwFilter_Decode_InvalidCode_ReturnsDataBeforeIt
+
+              - id: PdfKitCore-LzwFilter-OutputLimit
+                title: >-
+                  The LzwFilter unit shall refuse to produce more than a caller-specified number of bytes, reporting
+                  larger output as malformed input.
+                justification: |
+                  LZW table entries chain into long sequences, so a small hostile stream could otherwise exhaust
+                  memory.
+                tests:
+                  - LzwFilter_Decode_OutputAtLimit_ReturnsData
+                  - LzwFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException

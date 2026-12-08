@@ -1,0 +1,128 @@
+---
+# Security Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfKitCore Security subsystem: authenticating a password against the
+#   PDF Standard security handler and decrypting the strings and streams of encrypted documents
+# - Subsystem requirements describe the decryption behavior as a whole and list the unit requirements that
+#   decompose them
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Security Subsystem Requirements
+        requirements:
+          - id: PdfKitCore-Security-StandardHandler
+            title: >-
+              The Security subsystem shall decrypt the strings and streams of documents encrypted with the
+              Standard security handler, revisions 2 to 6: RC4 with 40-bit to 128-bit keys, AES-128, and AES-256.
+            justification: |
+              Encryption with the Standard security handler (ISO 32000-2 §7.6.4) is common: many documents are
+              encrypted only to restrict permissions, with an empty user password. Nothing inside them can be
+              read until their strings and streams are decrypted, and all revisions remain in circulation.
+            children:
+              - PdfKitCore-Rc4-Transform
+              - PdfKitCore-Rc4-KeyLength
+              - PdfKitCore-StandardKeyDerivation-LegacyFileKey
+              - PdfKitCore-StandardKeyDerivation-ObjectKey
+              - PdfKitCore-StandardKeyDerivation-UnicodeFileKey
+              - PdfKitCore-StandardSecurityHandler-Versions
+              - PdfKitCore-StandardSecurityHandler-Decryption
+              - PdfKitCore-StandardSecurityHandler-TrailerEntries
+              - PdfKitCore-StandardSecurityHandler-Permissions
+            tests:
+              - SecuritySubsystem_PypdfFixtures_UserPassword_DecryptsContentAndInfo
+              - SecuritySubsystem_AllRevisions_UserAndOwnerPasswords_DecryptStringsAndStreams
+
+          - id: PdfKitCore-Security-Passwords
+            title: >-
+              The Security subsystem shall open an encrypted document with either its user password or its owner
+              password, treating a missing password as the empty password, and shall report which of the two
+              opened it.
+            justification: |
+              Users may hold either password; the owner password must also open the document (ISO 32000-2
+              Algorithms 7 and 12). Most encrypted documents have an empty user password and must open without
+              one. Knowing that the owner password was used lets an application decide on permissions.
+            children:
+              - PdfKitCore-StandardKeyDerivation-LegacyPasswordEncoding
+              - PdfKitCore-StandardKeyDerivation-UnicodePasswordEncoding
+              - PdfKitCore-StandardKeyDerivation-LegacyUserPassword
+              - PdfKitCore-StandardKeyDerivation-LegacyOwnerPassword
+              - PdfKitCore-StandardKeyDerivation-UnicodeFileKey
+              - PdfKitCore-StandardSecurityHandler-Authentication
+            tests:
+              - SecuritySubsystem_PypdfFixtures_UserPassword_DecryptsContentAndInfo
+              - SecuritySubsystem_PypdfFixtures_OwnerPassword_AuthenticatesAsOwner
+              - SecuritySubsystem_AllRevisions_UserAndOwnerPasswords_DecryptStringsAndStreams
+
+          - id: PdfKitCore-Security-WrongPassword
+            title: >-
+              The Security subsystem shall report a password that is neither the user nor the owner password, and
+              a missing password where one is required, as a password exception that does not reveal the
+              password.
+            justification: |
+              An application must be able to tell a password problem from a damaged file so that it can ask the
+              user for a password and try again; echoing the password into messages and logs would leak it.
+            children:
+              - PdfKitCore-StandardSecurityHandler-WrongPassword
+            tests:
+              - SecuritySubsystem_PypdfFixtures_WrongPassword_ThrowsPdfPasswordException
+
+          - id: PdfKitCore-Security-CryptFilters
+            title: >-
+              The Security subsystem shall decrypt each string and stream with the crypt filter that applies to
+              it: the string, stream, and embedded file filters selected by the encryption dictionary, a filter
+              named by an individual stream, and the identity filter.
+            justification: |
+              Revision 4 to 6 documents describe their encryption with named crypt filters (ISO 32000-2
+              §7.6.6), and may leave strings, streams, or embedded files in the clear or encrypt them with
+              different ciphers; decrypting with the wrong filter corrupts the data.
+            children:
+              - PdfKitCore-StandardSecurityHandler-CryptFilters
+              - PdfKitCore-StandardSecurityHandler-StreamCryptFilter
+            tests:
+              - SecuritySubsystem_AllRevisions_UserAndOwnerPasswords_DecryptStringsAndStreams
+              - SecuritySubsystem_UnencryptedObjects_LeftInClear
+
+          - id: PdfKitCore-Security-UnencryptedObjects
+            title: >-
+              The Security subsystem shall leave in the clear the parts of an encrypted document that the standard
+              does not encrypt: the encryption dictionary, cross-reference streams, the contents of signature
+              dictionaries, and metadata streams when metadata is not encrypted.
+            justification: |
+              ISO 32000-2 §7.6.2 and §7.6.4 exempt these objects; decrypting them would corrupt the values needed
+              to authenticate, to locate objects, to verify signatures, and to index documents.
+            children:
+              - PdfKitCore-StandardKeyDerivation-LegacyFileKey
+              - PdfKitCore-StandardSecurityHandler-EncryptMetadata
+              - PdfKitCore-StandardSecurityHandler-ExemptObjects
+            tests:
+              - SecuritySubsystem_UnencryptedObjects_LeftInClear
+
+          - id: PdfKitCore-Security-UnsupportedEncryption
+            title: >-
+              The Security subsystem shall report a security handler other than the Standard handler, and an
+              unknown algorithm version, revision, or crypt filter method, as an unsupported feature.
+            justification: |
+              The public-key handlers need the recipient's certificate and private key, and unknown algorithms
+              cannot be decrypted; reporting them distinctly tells the application that the file is valid but
+              beyond PdfKit, rather than damaged.
+            children:
+              - PdfKitCore-StandardSecurityHandler-Unsupported
+            tests:
+              - SecuritySubsystem_UnsupportedHandler_PublicKeyFixture_ThrowsPdfUnsupportedFeatureException
+
+          - id: PdfKitCore-Security-MalformedEncryption
+            title: >-
+              The Security subsystem shall report a malformed encryption dictionary as malformed input, and shall
+              decrypt damaged AES data as far as it goes.
+            justification: |
+              A missing or truncated password value cannot be authenticated and must be reported as a damaged
+              file; damaged ciphertext, like damaged compressed data, should still yield what can be recovered,
+              in line with the tolerance of the stream filters.
+            children:
+              - PdfKitCore-StandardSecurityHandler-MalformedDictionary
+              - PdfKitCore-StandardSecurityHandler-DamagedData
+              - PdfKitCore-StandardSecurityHandler-NestingLimit
+            tests:
+              - SecuritySubsystem_MalformedEncryption_ThrowsPdfFormatException

@@ -43,8 +43,8 @@ body:
       placeholder: |
         ```csharp
         // Example usage
-        var demo = new Demo("Greetings");
-        var result = demo.DemoMethod("User");
+        using var document = PdfDocument.Open("input.pdf");
+        var pageCount = document.PageCount;
         ```
       render: csharp
 

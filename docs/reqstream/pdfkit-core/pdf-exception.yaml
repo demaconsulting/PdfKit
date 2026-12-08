@@ -1,0 +1,84 @@
+---
+# PdfException Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfException unit of PdfKitCore: the family of exception types that
+#   report PDF-specific failures (PdfException, PdfFormatException, PdfPasswordException, and
+#   PdfUnsupportedFeatureException)
+# - The unit sits directly under the system; its requirements are children of the system-level
+#   malformed-input, password, and unsupported-encryption requirements
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: PdfException Unit Requirements
+        requirements:
+          - id: PdfKitCore-PdfException-CommonBase
+            title: >-
+              The PdfException unit shall provide one common exception type from which every PDF-specific
+              exception of the library derives.
+            justification: |
+              Consumers must be able to handle every PDF failure (malformed input, wrong password, unsupported
+              feature) with a single catch clause, while programming errors such as null arguments keep their
+              standard .NET exception types.
+            tests:
+              - PdfException_DerivedTypes_CaughtAsBase_AllAreCaught
+              - PdfException_DefaultConstructors_Called_ProvideMessages
+
+          - id: PdfKitCore-PdfException-Cause
+            title: The PdfException unit shall preserve the message and the underlying cause of every failure it
+              reports.
+            justification: |
+              Diagnosing a failure in a large or corrupt file needs the original description and the exception
+              that triggered it, for example an I/O error while reading a stream.
+            tests:
+              - PdfException_Constructor_MessageAndInner_PreservesBoth
+              - PdfException_PasswordAndUnsupported_MessageAndInner_PreservesBoth
+
+          - id: PdfKitCore-PdfException-FormatOffset
+            title: >-
+              The PdfException unit shall report malformed input with a distinct exception type that carries the
+              byte offset of the defect when the defect has a position in the file.
+            justification: |
+              A byte offset lets a user locate a defect with a hex viewer and lets tools report where a file is
+              damaged; defects without a single position, such as a reference cycle, report no offset.
+            tests:
+              - PdfException_FormatException_OffsetGiven_ReportsOffset
+              - PdfException_FormatException_NoOffset_OffsetIsNull
+              - PdfException_FormatException_NegativeOffset_ThrowsArgumentOutOfRangeException
+
+          - id: PdfKitCore-PdfException-PasswordFailure
+            title: >-
+              The PdfException unit shall report a wrong or missing password with a distinct exception type that
+              is not a malformed-input exception.
+            justification: |
+              An application must be able to prompt for a password and retry when, and only when, the failure is
+              caused by the password rather than by a damaged file.
+            tests:
+              - PdfException_PasswordAndUnsupported_MessageAndInner_PreservesBoth
+              - PdfException_DerivedTypes_CaughtAsBase_AllAreCaught
+
+          - id: PdfKitCore-PdfException-UnsupportedFeature
+            title: >-
+              The PdfException unit shall report the use of an unsupported PDF feature with a distinct exception
+              type that is not a malformed-input exception.
+            justification: |
+              An application must be able to tell a file that needs a capability the library lacks (for example a
+              security handler other than the Standard handler) apart from a damaged file, for example to fall
+              back to another tool.
+            tests:
+              - PdfException_PasswordAndUnsupported_MessageAndInner_PreservesBoth
+              - PdfException_DerivedTypes_CaughtAsBase_AllAreCaught
+
+          - id: PdfKitCore-PdfException-Refusal
+            title: >-
+              The PdfException unit shall report that the stack space left on the calling thread is too small to go
+              deeper into nested input as a malformed-input exception that is marked as a refusal, and shall let the
+              library mark its other refusals the same way, distinct from damage in the file.
+            justification: |
+              A stack overflow terminates the process and cannot be caught in .NET, so every recursive walk of the
+              library must stop while stack space remains, on threads of any size. Such a stop, like a cycle or a
+              nesting limit reached through other objects, depends on how the input was reached rather than on the
+              input itself; marking it lets the library avoid remembering it as a permanent property of an object.
+            tests:
+              - PdfException_FormatException_StackCheckAndRefusal_MarksRefusals

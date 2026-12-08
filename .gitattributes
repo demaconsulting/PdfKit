@@ -5,3 +5,6 @@
 # Windows batch files require CRLF line endings to function correctly.
 *.bat text eol=crlf
 *.cmd text eol=crlf
+
+# PDF files hold exact byte offsets (cross-reference tables), so they must never be normalized.
+*.pdf binary

@@ -1,0 +1,87 @@
+## Document
+
+### Verification Approach
+
+The `Document` subsystem is verified with integration tests in `Document/DocumentSubsystemTests.cs`. Each test drives
+the subsystem through its entry point, `PdfDocument.Open`, and asserts on what the document, its pages, and its
+information report. The object store, page tree, pages, information, and date units are real, and so are the
+Parsing, Filters, Security, and Objects subsystems below them; nothing is mocked.
+
+The input files come from three sources: the hand-authored fixtures imported from CanvasNet (cross-reference kinds,
+damaged files, page trees, filtered content), the seven pypdf-encrypted fixtures, which were produced by a separate
+implementation (see `Fixtures/README.md`), and files built by the independent `PdfTestFileBuilder` for incremental
+updates, versions, and document information.
+
+### Test Environment
+
+The test that opens a file by path writes a temporary file under the system temporary folder and deletes it
+afterwards; otherwise N/A - standard test environment.
+
+### Acceptance Criteria
+
+- All subsystem tests pass with zero failures on every target framework.
+- A file opens identically from a stream, a path, an array, and memory, and the stream stays open.
+- Classic, cross-reference stream, hybrid, and object-stream files show their page with its geometry, without repair.
+- Header and catalog versions, the trailer, the catalog, and objects are reported; missing objects are null.
+- Page geometry, content (each standard filter, arrays, blank pages), and document information are reported.
+- Every pypdf fixture opens with its user password and decrypts its content and producer.
+- Damaged fixtures open as repaired; an incremental update shows its newest page and every revision.
+- A cyclic page tree ends without hanging; a page whose content starts a chain of 5000 streams with indirect lengths
+  is read without exhausting the stack; a disposed document refuses its content.
+
+### Test Scenarios
+
+**DocumentSubsystem_Open_AllSources_ReadSameDocument**: the three-page fixture opens from a stream, a temporary file,
+an array, and memory with the same pages, and the stream stays open. This scenario is tested by
+`DocumentSubsystem_Open_AllSources_ReadSameDocument`.
+
+**DocumentSubsystem_ObjectAccess_CatalogAndReferences_ResolvesObjects**: the trailer leads to the catalog, the catalog
+to the cached page tree, and a missing number to the null object. This scenario is tested by
+`DocumentSubsystem_ObjectAccess_CatalogAndReferences_ResolvesObjects`.
+
+**DocumentSubsystem_Version_HeaderAndCatalog_ReportsEffectiveVersion**: a 1.3 header with a 2.0 catalog version
+reports both, with 2.0 as the effective version. This scenario is tested by
+`DocumentSubsystem_Version_HeaderAndCatalog_ReportsEffectiveVersion`.
+
+**DocumentSubsystem_ReadPages_CrossReferenceKinds_FindsPage**: the classic, cross-reference stream, hybrid, and
+object-stream fixtures each show one page with the expected media box and one revision, without repair. This scenario
+is tested by `DocumentSubsystem_ReadPages_CrossReferenceKinds_FindsPage`.
+
+**DocumentSubsystem_PageGeometry_MixedPages_ReportsEffectiveGeometry**: the three-page fixture reports own and
+inherited media boxes, rotations 0, 90, and 180, and crop boxes equal to the media boxes. This scenario is tested by
+`DocumentSubsystem_PageGeometry_MixedPages_ReportsEffectiveGeometry`.
+
+**DocumentSubsystem_PageContent_FilteredStreams_DecodesContent**: the ASCII85, ASCIIHex, LZW, and RunLength fixtures
+decode to the same content. This scenario is tested by `DocumentSubsystem_PageContent_FilteredStreams_DecodesContent`.
+
+**DocumentSubsystem_PageContent_ArrayAndBlankPage_JoinsOrIsEmpty** (boundary): two content streams are joined with a
+line feed, and a page without contents is empty. This scenario is tested by
+`DocumentSubsystem_PageContent_ArrayAndBlankPage_JoinsOrIsEmpty`.
+
+**DocumentSubsystem_DocumentInfo_InfoDictionary_ReportsTextAndDates**: a UTF-16 title, a literal author, an indirect
+producer, and both dates are reported. This scenario is tested by
+`DocumentSubsystem_DocumentInfo_InfoDictionary_ReportsTextAndDates`.
+
+**DocumentSubsystem_Decryption_PypdfFixtures_DecryptsContentAndInfo**: each of the seven pypdf fixtures (revisions 2
+to 6, including an empty and a non-ASCII password) opens with its user password and decrypts its content and
+producer. This scenario is tested by `DocumentSubsystem_Decryption_PypdfFixtures_DecryptsContentAndInfo`.
+
+**DocumentSubsystem_Repair_DamagedFixtures_FindsPages** (error path): the fixtures without cross-reference data, with
+stream noise, and with a compressed page and no cross-reference data open as repaired with their page. This scenario
+is tested by `DocumentSubsystem_Repair_DamagedFixtures_FindsPages`.
+
+**DocumentSubsystem_IncrementalUpdate_ReplacedPage_ReadsNewestVersion**: an update that replaces a page shows the new
+rotation and content, and both revisions end where the builder ended them. This scenario is tested by
+`DocumentSubsystem_IncrementalUpdate_ReplacedPage_ReadsNewestVersion`.
+
+**DocumentSubsystem_MalformedInput_CyclicPageTree_EndsWalk** (error path): the cyclic page tree fixture yields no
+pages within the timeout. This scenario is tested by `DocumentSubsystem_MalformedInput_CyclicPageTree_EndsWalk`.
+
+**DocumentSubsystem_MalformedInput_IndirectLengthChain_ReadsContent** (error path): a page whose content stream starts a
+chain of 5000 streams, each with its `/Length` referring to the next, returns the content of the first stream within
+the timeout instead of overflowing the stack. This scenario is tested by
+`DocumentSubsystem_MalformedInput_IndirectLengthChain_ReadsContent`.
+
+**DocumentSubsystem_Disposal_DocumentAndPages_RefuseContentAccess** (error path): after disposal the page geometry is
+still readable, while page content and object access throw `ObjectDisposedException`. This scenario is tested by
+`DocumentSubsystem_Disposal_DocumentAndPages_RefuseContentAccess`.

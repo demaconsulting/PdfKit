@@ -18,20 +18,36 @@ digitally signing PDF files without relying on heavy layout engines or restricti
 engine for CanvasNet, DocDown, ReviewCenter, and MarkPrint. A companion `pdfkit` dotnet tool provides command-line PDF
 manipulation.
 
-> **Status**: PdfKit is an early scaffold. The packages build, ship, and self-validate, but the PDF capabilities are
-> planned and not available yet. The library currently contains only a placeholder `Demo` API.
+> **Status**: The library reads PDF documents: pages, document information, and every object, including encrypted
+> and damaged files. Writing, page manipulation, content building, text extraction, and signing are planned. The
+> `pdfkit` tool has its standard options, built-in help, and self-validation, but no PDF commands yet.
 
 The diagram below shows how an application calls the library and how a user or CI pipeline runs the `pdfkit` tool;
 dashed parts are planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library (today the Demo placeholder; PDF reading, writing, content, and signing planned), and a user or CI pipeline runs the pdfkit tool, which prints help and writes TRX or JUnit validation results; PDF files in and out are planned][architecture]
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption) and is built on the .NET Base Class Library; writing, text, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
 
 ## Features
 
 Available today:
 
+- 📖 **PDF Reading**: Open a PDF file from a path, a stream, or memory, and read its version, pages, and document
+  information
+- 📐 **Pages**: The effective media box, crop box, rotation, and resources of each page (inherited attributes
+  applied), and its decoded content
+- 🏷️ **Document Information**: Title, author, subject, keywords, creator, producer, and the creation and
+  modification dates parsed to `DateTimeOffset`
+- 🧱 **Object Model**: Low-level access to every object (dictionaries, arrays, strings, names, numbers, streams, and
+  references), with typed lookups that follow references
+- 🔗 **File Structure**: Classic cross-reference tables, cross-reference streams, hybrid-reference files, object
+  streams, and incremental updates, with each revision's offsets and trailer
+- 🩹 **Repair**: Files with missing or damaged cross-reference data are rebuilt by scanning, and resource limits stop
+  hostile files from hanging the reader or exhausting memory
+- 🗜️ **Decode Filters**: `FlateDecode` (with PNG and TIFF predictors), `LZWDecode`, `ASCIIHexDecode`,
+  `ASCII85Decode`, and `RunLengthDecode`; JPEG and other image data is handed back undecoded with its filter
+- 🔐 **Decryption**: The Standard security handler, revisions 2 to 6 (RC4 40-bit to 128-bit, AES-128, and AES-256),
+  with the user or the owner password
 - 📦 **Two Packages**: `DemaConsulting.PdfKit.Core` (library) and `DemaConsulting.PdfKit.Tool` (`pdfkit` command)
-- 👋 **Placeholder API**: The `Demo` class returns a greeting until the PDF API replaces it
 - 🧭 **Standard Options**: `pdfkit` handles `--version`, `--help`, `--silent`, `--log`, and `--depth`
 - 💡 **Built-in Help**: `pdfkit help` serves help topics with runnable examples, searchable and as JSON
 - ✅ **Self-Validation**: `pdfkit --validate` proves the installed tool works and saves TRX or JUnit results
@@ -44,9 +60,12 @@ Available today:
 
 Planned (not available yet):
 
-- 📖 **Reading**: Parse PDF files and their objects, pages, and metadata
-- ✍️ **Writing**: Build new PDF files and modify existing ones
-- 🔤 **Content and Text**: Extract text and content, with font support
+- ✍️ **Writing and Page Manipulation**: Save new and modified documents, including incremental updates, and
+  manipulate their pages
+- 🎨 **Content Building**: Draw page content with fonts and images
+- 🔠 **TrueType Fonts**: Embed TrueType fonts
+- 🔤 **Text Extraction**: Extract the text of a page
+- ♿ **Tagged PDF and Layout**: Tagged, accessible documents and page layout
 - 🔏 **Signing**: Digitally sign PDF files
 - 🛠️ **Tool Commands**: Command-line PDF manipulation with `pdfkit`
 
@@ -66,18 +85,36 @@ dotnet tool install -g DemaConsulting.PdfKit.Tool
 
 ## Getting Started
 
+Open a PDF file and read its version, title, and pages. The file is read into memory, so it is not locked while the
+document is open; dispose of the document when done:
+
 ```csharp
 using DemaConsulting.PdfKit;
 
-// Greet with the default "Hello" prefix (placeholder API)
-var demo = new Demo();
-Console.WriteLine(demo.DemoMethod("World")); // Hello, World!
+using var document = PdfDocument.Open("report.pdf");
+Console.WriteLine($"PDF {document.Version}, {document.PageCount} pages");
+Console.WriteLine($"Title: {document.Info.Title ?? "(none)"}");
 
-// Greet with a custom prefix
-var custom = new Demo("Hi");
-Console.WriteLine(custom.DemoMethod("Alice")); // Hi, Alice!
-Console.WriteLine(custom.Prefix);              // Hi
+foreach (var page in document.Pages)
+{
+    var box = page.MediaBox;
+    Console.WriteLine($"Page {page.Index + 1}: {box.Width} x {box.Height} points, rotated {page.Rotation}");
+}
 ```
+
+For a two-page US Letter document with the second page in landscape orientation, the output is:
+
+```text
+PDF 1.7, 2 pages
+Title: Quarterly Report
+Page 1: 612 x 792 points, rotated 0
+Page 2: 612 x 792 points, rotated 90
+```
+
+`PdfDocument.Open` also accepts a `Stream`, a `byte[]`, or `ReadOnlyMemory<byte>`, and a password for an encrypted
+document. The [User Guide][link-guide-usage] shows how to read page content, streams, and low-level objects.
+
+Run the tool:
 
 ```bash
 # Display the version or the usage

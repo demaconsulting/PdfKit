@@ -1,0 +1,70 @@
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Parsing;
+
+/// <summary>
+///     The merged cross-reference data of a file: where every object is, the trailer, and the revisions.
+/// </summary>
+/// <remarks>
+///     Produced by <see cref="CrossReferenceReader.Read"/> from the file's sections, or by
+///     <see cref="CrossReferenceRepair"/> by scanning the file when the sections are missing or broken. The
+///     object store looks objects up here. Instances are immutable once created and safe to share between
+///     threads, except that the trailer dictionary is the mutable object parsed from the file.
+/// </remarks>
+internal sealed class CrossReferenceTable
+{
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="CrossReferenceTable"/> class.
+    /// </summary>
+    /// <param name="entries">The merged entries keyed by object number.</param>
+    /// <param name="trailer">The trailer dictionary.</param>
+    /// <param name="sections">The sections, oldest first; empty for a repaired table.</param>
+    /// <param name="isRepaired">Whether the table was rebuilt by scanning the file.</param>
+    /// <param name="objectStreamIds">The object streams found by a repair scan; empty otherwise.</param>
+    /// <exception cref="ArgumentNullException">Thrown when any reference argument is null.</exception>
+    public CrossReferenceTable(
+        IReadOnlyDictionary<int, CrossReferenceEntry> entries,
+        PdfDictionary trailer,
+        IReadOnlyList<CrossReferenceSection> sections,
+        bool isRepaired,
+        IReadOnlyList<PdfObjectId> objectStreamIds)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(trailer);
+        ArgumentNullException.ThrowIfNull(sections);
+        ArgumentNullException.ThrowIfNull(objectStreamIds);
+        Entries = entries;
+        Trailer = trailer;
+        Sections = sections;
+        IsRepaired = isRepaired;
+        ObjectStreamIds = objectStreamIds;
+    }
+
+    /// <summary>
+    ///     Gets the entries keyed by object number, where the newest revision's entry wins.
+    /// </summary>
+    public IReadOnlyDictionary<int, CrossReferenceEntry> Entries { get; }
+
+    /// <summary>
+    ///     Gets the trailer dictionary of the newest revision (for a repaired table, the merged trailer found by
+    ///     the scan).
+    /// </summary>
+    public PdfDictionary Trailer { get; }
+
+    /// <summary>
+    ///     Gets the cross-reference sections in file order, oldest revision first; empty for a repaired table.
+    /// </summary>
+    public IReadOnlyList<CrossReferenceSection> Sections { get; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the table was rebuilt by scanning the file rather than read from its
+    ///     cross-reference sections.
+    /// </summary>
+    public bool IsRepaired { get; }
+
+    /// <summary>
+    ///     Gets the object streams (<c>/Type /ObjStm</c>) found by a repair scan, in file order; empty for a
+    ///     table read from cross-reference sections.
+    /// </summary>
+    public IReadOnlyList<PdfObjectId> ObjectStreamIds { get; }
+}

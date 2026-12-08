@@ -7,8 +7,9 @@ repository.
 
 OTS items fall into two categories:
 
-- **Runtime OTS items** are linked into a shipped package. PdfKitCore has none: the `Demo` unit is
-  implemented exclusively against the .NET Base Class Library, and its package references
+- **Runtime OTS items** are linked into a shipped package. PdfKitCore has none: it is implemented
+  exclusively against the .NET Base Class Library (including `System.Security.Cryptography` for
+  MD5, SHA-2, and AES), and its package references
   (analyzers, SourceLink, and SBOM generation) are all private build-time assets that do not flow to
   consumers. PdfKitTool ships the runtime OTS items listed below; its other package references
   (analyzers, SourceLink, SBOM generation, and Polyfill) are private build-time assets.

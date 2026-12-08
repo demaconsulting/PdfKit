@@ -9,7 +9,39 @@ root-tags: [system, quality]
 includes:
   - docs/reqstream/quality.yaml
   - docs/reqstream/pdfkit-core.yaml
-  - docs/reqstream/pdfkit-core/demo.yaml
+  - docs/reqstream/pdfkit-core/pdf-exception.yaml
+  - docs/reqstream/pdfkit-core/objects.yaml
+  - docs/reqstream/pdfkit-core/objects/pdf-object.yaml
+  - docs/reqstream/pdfkit-core/objects/pdf-name.yaml
+  - docs/reqstream/pdfkit-core/objects/pdf-string.yaml
+  - docs/reqstream/pdfkit-core/objects/pdf-array.yaml
+  - docs/reqstream/pdfkit-core/objects/pdf-dictionary.yaml
+  - docs/reqstream/pdfkit-core/objects/pdf-stream.yaml
+  - docs/reqstream/pdfkit-core/filters.yaml
+  - docs/reqstream/pdfkit-core/filters/filter-pipeline.yaml
+  - docs/reqstream/pdfkit-core/filters/flate-filter.yaml
+  - docs/reqstream/pdfkit-core/filters/predictor.yaml
+  - docs/reqstream/pdfkit-core/filters/lzw-filter.yaml
+  - docs/reqstream/pdfkit-core/filters/ascii-hex-filter.yaml
+  - docs/reqstream/pdfkit-core/filters/ascii85-filter.yaml
+  - docs/reqstream/pdfkit-core/filters/run-length-filter.yaml
+  - docs/reqstream/pdfkit-core/parsing.yaml
+  - docs/reqstream/pdfkit-core/parsing/lexer.yaml
+  - docs/reqstream/pdfkit-core/parsing/object-parser.yaml
+  - docs/reqstream/pdfkit-core/parsing/cross-reference-reader.yaml
+  - docs/reqstream/pdfkit-core/parsing/object-stream-reader.yaml
+  - docs/reqstream/pdfkit-core/parsing/cross-reference-repair.yaml
+  - docs/reqstream/pdfkit-core/security.yaml
+  - docs/reqstream/pdfkit-core/security/standard-security-handler.yaml
+  - docs/reqstream/pdfkit-core/security/standard-key-derivation.yaml
+  - docs/reqstream/pdfkit-core/security/rc4.yaml
+  - docs/reqstream/pdfkit-core/document.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-document.yaml
+  - docs/reqstream/pdfkit-core/document/object-store.yaml
+  - docs/reqstream/pdfkit-core/document/page-tree.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-page.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-document-info.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-date.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml

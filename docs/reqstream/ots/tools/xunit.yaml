@@ -19,15 +19,15 @@ sections:
               identifies and executes each test method.
             tags: [ots]
             tests:
-              - Demo_DemoMethod_DefaultPrefix_ReturnsGreeting
-              - Demo_DemoMethod_CustomPrefix_ReturnsGreeting
-              - Demo_DemoMethod_NullInput_ThrowsArgumentNullException
-              - Demo_DemoMethod_EmptyInput_ThrowsArgumentException
-              - Demo_Constructor_NullPrefix_ThrowsArgumentNullException
-              - Demo_Constructor_EmptyPrefix_ThrowsArgumentException
-              - Demo_DefaultPrefix_Read_IsHello
-              - Demo_Prefix_WithCustomConstruction_ReturnsCustomPrefix
-              - Demo_DefaultConstructor_WithNoArgs_SetsDefaultPrefix
+              - PdfKitCore_Open_ByteArray_ReportsPageCount
+              - PdfName_Equals_SameBytesDifferentInstances_ReturnsTrue
+              - PdfString_ToText_Utf16BeBom_DecodesUtf16
+              - Lexer_NextToken_LiteralStringEscapes_DecodesEscapes
+              - CrossReferenceReader_Read_ClassicTable_LocatesObjects
+              - FlateFilter_Decode_ZlibData_ReturnsOriginal
+              - Rc4_Transform_Rfc6229Key40Bits_MatchesKeyStream
+              - PdfDate_TryParse_CompleteDate_ParsesAllFields
+              - PageTree_Build_NestedTree_ListsPagesInDocumentOrder
               - Context_Create_NoArguments_ReturnsDefaultContext
               - TestResults_TrxSerializer_PassedAndFailedResults_WritesValidTrx
           - id: PdfKit-OTS-xUnit-Report
@@ -39,14 +39,14 @@ sections:
               correctly.
             tags: [ots]
             tests:
-              - Demo_DemoMethod_DefaultPrefix_ReturnsGreeting
-              - Demo_DemoMethod_CustomPrefix_ReturnsGreeting
-              - Demo_DemoMethod_NullInput_ThrowsArgumentNullException
-              - Demo_DemoMethod_EmptyInput_ThrowsArgumentException
-              - Demo_Constructor_NullPrefix_ThrowsArgumentNullException
-              - Demo_Constructor_EmptyPrefix_ThrowsArgumentException
-              - Demo_DefaultPrefix_Read_IsHello
-              - Demo_Prefix_WithCustomConstruction_ReturnsCustomPrefix
-              - Demo_DefaultConstructor_WithNoArgs_SetsDefaultPrefix
+              - PdfKitCore_Open_ByteArray_ReportsPageCount
+              - PdfName_Equals_SameBytesDifferentInstances_ReturnsTrue
+              - PdfString_ToText_Utf16BeBom_DecodesUtf16
+              - Lexer_NextToken_LiteralStringEscapes_DecodesEscapes
+              - CrossReferenceReader_Read_ClassicTable_LocatesObjects
+              - FlateFilter_Decode_ZlibData_ReturnsOriginal
+              - Rc4_Transform_Rfc6229Key40Bits_MatchesKeyStream
+              - PdfDate_TryParse_CompleteDate_ParsesAllFields
+              - PageTree_Build_NestedTree_ListsPagesInDocumentOrder
               - Context_Create_NoArguments_ReturnsDefaultContext
               - TestResults_TrxSerializer_PassedAndFailedResults_WritesValidTrx

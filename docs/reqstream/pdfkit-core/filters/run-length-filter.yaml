@@ -1,0 +1,48 @@
+---
+# RunLengthFilter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the RunLengthFilter unit of the Filters subsystem: decoding run-length encoded
+#   data tolerantly and within an output limit
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Filters Subsystem Requirements
+        sections:
+          - title: RunLengthFilter Unit Requirements
+            requirements:
+              - id: PdfKitCore-RunLengthFilter-Decode
+                title: >-
+                  The RunLengthFilter unit shall decode literal runs of 1 to 128 bytes and repeat runs of 2 to 128
+                  copies, stopping at the end-of-data length byte.
+                justification: |
+                  These are the decoding rules of RunLengthDecode in ISO 32000-2 §7.4.5.
+                tests:
+                  - RunLengthFilter_Decode_LiteralRun_CopiesBytes
+                  - RunLengthFilter_Decode_RepeatRun_RepeatsByte
+                  - RunLengthFilter_Decode_LongestRuns_DecodeFully
+                  - RunLengthFilter_Decode_EndMarker_StopsDecoding
+
+              - id: PdfKitCore-RunLengthFilter-DamagedData
+                title: >-
+                  The RunLengthFilter unit shall decode all runs when the end-of-data byte is missing, and return the
+                  bytes present when the final run is cut short.
+                justification: |
+                  Producers and truncated files often omit the end-of-data byte or end part-way through a run; the
+                  bytes present are still valid.
+                tests:
+                  - RunLengthFilter_Decode_MissingEndMarker_DecodesAllRuns
+                  - RunLengthFilter_Decode_TruncatedLiteralRun_ReturnsAvailableBytes
+                  - RunLengthFilter_Decode_TruncatedRepeatRun_ReturnsPrecedingData
+
+              - id: PdfKitCore-RunLengthFilter-OutputLimit
+                title: >-
+                  The RunLengthFilter unit shall refuse to produce more than a caller-specified number of bytes,
+                  reporting larger output as malformed input.
+                justification: |
+                  A repeat run turns two bytes into up to 128, so the output must be bounded like every other
+                  expanding filter.
+                tests:
+                  - RunLengthFilter_Decode_OutputAtLimit_ReturnsData
+                  - RunLengthFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException

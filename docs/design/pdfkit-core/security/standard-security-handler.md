@@ -1,0 +1,96 @@
+### StandardSecurityHandler
+
+![Security Structure](SecurityView.svg)
+
+#### Purpose
+
+The `StandardSecurityHandler` unit is the Security subsystem's entry point. Its responsibility is to turn an
+encryption dictionary and a password into an authenticated handler, and then to decrypt the strings and stream data of
+each indirect object with the crypt filter that applies to it, leaving the values the standard exempts in the clear.
+Ported from the CanvasNet reader (same owner, MIT) and extended with named crypt filters, `/EFF`, per-stream `/Crypt`
+filters, `/Identity`, the signature `/Contents` exemption, tolerant AES decryption, and the PdfKit exception types.
+
+Source file: `src/DemaConsulting.PdfKit.Core/Security/StandardSecurityHandler.cs` (with the `CryptFilterMethod`
+enumeration).
+
+#### Data Model
+
+- `CryptFilterMethod` — `None`, `Rc4`, `AesV2`, `AesV3`.
+- The handler instance, immutable after creation: `Version`, `Revision`, `Permissions` (signed 32-bit),
+  `EncryptMetadata`, `IsOwnerAuthenticated`, `EncryptDictionaryId`, the methods `StringMethod`, `StreamMethod`, and
+  `EmbeddedFileMethod`, the private file key, the crypt filters by name, and the optional resolver.
+- `EncryptionSettings` — a private record holding the validated dictionary values while authenticating.
+- `MaxNestingDepth` = 128, twice the parser's limit, bounds the decryption walk; each level also makes the stack
+  check `PdfFormatException.EnsureSufficientStack`, because decryption runs inside nested object loads.
+
+#### Key Methods
+
+**FromTrailer(trailer, password, resolver)**: returns null without `/Encrypt` (or with `/Encrypt null`); otherwise
+resolves the entry (keeping its object identifier when it is a reference), requires a dictionary, reads the first
+`/ID` string (empty when missing or unusable), and calls `Create`.
+
+**Create(encryptDictionary, documentId, password, resolver, encryptDictionaryId)**:
+
+1. *Read*: `/Filter` must be `/Standard`. `/V` (default 0) and `/R` must be one of V 1, 2, or 4 with R 2 to 4, or V 5
+   with R 5 or 6. `/O` and `/U` must be at least 32 bytes (`/U` 16 bytes for R 3 and 4) or 48 bytes for R 5 and 6, and
+   `/OE` and `/UE` 32 bytes; `/P` is an integer, read modulo 2^32 so the unsigned form works. `/EncryptMetadata false`
+   is honored for V 4 and 5.
+2. *Crypt filters* (V 4 and 5): each `/CF` entry's `/CFM` maps to a method — `/None` to `None`, `/V2` and `/AESV2`
+   (V 4 only) to `Rc4` and `AesV2`, `/AESV3` (V 5 only) to `AesV3`; `/Identity` is predefined. `/StrF` and `/StmF`
+   default to `/Identity`, `/EFF` to the `/StmF` method. V 1 and 2 use `Rc4` for everything.
+3. *Key length*: 5 bytes for V 1 and for R 2; `/Length` bits (default 40) for V 2; for V 4, 16 bytes when an AES-128
+   filter is selected, otherwise the `/Length` of the stream or string filter definition (bytes when below 40,
+   otherwise bits), the dictionary `/Length`, or 128 bits; 32 bytes for V 5. Lengths must be multiples of 8 from 40 to
+   128 bits.
+4. *Authenticate*: owner password first, then user password, as described in the subsystem design.
+
+**DecryptObject(id, value)**: returns the value unchanged for the encryption dictionary's identifier; otherwise walks
+it. Strings become new `PdfString` instances with the same format (unless strings use `None`); arrays and dictionaries
+are updated in place, skipping the direct `/Contents` of a signature dictionary; a stream with `/Type /XRef` is
+returned as is; any other stream has its dictionary walked and, when its method is not `None`, is replaced by a new
+`PdfStream` with the decrypted data. A signature dictionary is one with `/Type /Sig` or `/DocTimeStamp`, or one with a
+direct `/Contents` string and a `/ByteRange` array, which may be direct or indirect. Referenced objects are never
+decrypted by this walk (each is decrypted when it is loaded); only `/Type`, a signature's `/ByteRange`, and a stream's
+crypt filter entries are resolved through the resolver to classify the value. The direct `/Contents` string is tested
+before `/ByteRange` is resolved, so ordinary dictionaries with an indirect `/Contents`, such as pages, load nothing
+extra. Limitation: a signature's `/Contents` stored as a separate indirect string object is decrypted when that object
+is loaded, because the object alone does not show that it is a signature value and it may be loaded before the
+signature dictionary. Signature values are direct in practice, because the `/ByteRange` gap must cover the value inside
+the signature dictionary.
+
+**DecryptStreamData(id, dictionary, data)** selects the method: `None` for `/Type /XRef`; for a first filter `/Crypt`,
+the filter named by its decode parameters' `/Name` (default `/Identity`; for V 1 and 2 any other name uses RC4); `None`
+for `/Type /Metadata` when metadata is not encrypted; the `/EFF` method for `/Type /EmbeddedFile`; otherwise the
+`/StmF` method. **DecryptString(id, data)** uses the `/StrF` method.
+
+**Decrypt** applies a method: RC4 with the Algorithm 1 key, AES-128 with the Algorithm 1 key with `sAlT`, AES-256 with
+the file key. AES data is the 16-byte initialization vector followed by CBC blocks; only whole blocks are decrypted and
+valid PKCS #7 padding (1 to 16 bytes each holding the count) is removed.
+
+#### Error Handling
+
+- `PdfPasswordException` — the password is neither the owner nor the user password, or (R 2 to 4) cannot be encoded in
+  PDFDocEncoding. The message differs for a missing password and never contains the password.
+- `PdfUnsupportedFeatureException` — `/Filter` other than `/Standard` (the message names it), an unsupported `/V` and
+  `/R` pair, or a crypt filter method that is unknown or does not belong to the version.
+- `PdfFormatException` — `/Encrypt` not a dictionary, `/Filter`, `/R`, `/O`, `/U`, `/OE`, `/UE`, or `/P` missing or of
+  the wrong type, a password value too short, an invalid key length, `/StmF`, `/StrF`, `/EFF`, or a stream's `/Crypt`
+  naming an undefined filter, and nesting beyond `MaxNestingDepth` or (as a refusal) beyond what the stack space left
+  on the calling thread allows.
+- `InvalidOperationException` — an entry the handler needs is an indirect reference and no resolver was given (a
+  caller error, consistent with `FilterPipeline`).
+- Tolerated without an exception: a missing `/ID` (empty identifier), AES data shorter than the initialization vector
+  (empty result), a final partial AES block (ignored), and invalid padding (kept). `/Perms` is not validated.
+
+#### Dependencies
+
+- **StandardKeyDerivation** — password encoding, file keys, password checks, and object keys.
+- **Rc4** — RC4 decryption.
+- **PdfDictionary**, **PdfArray**, **PdfName**, **PdfString**, **PdfStream**, **PdfObject** — reading the dictionary and
+  rebuilding decrypted values; `IPdfObjectResolver` follows references.
+- **PdfException** — `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`.
+
+#### Callers
+
+- **ObjectStore** (Document subsystem) — creates the handler from the trailer when a document is opened and
+  calls `DecryptObject` for every indirect object loaded from the file body.

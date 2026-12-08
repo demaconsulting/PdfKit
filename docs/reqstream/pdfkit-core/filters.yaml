@@ -1,0 +1,150 @@
+---
+# Filters Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfKitCore Filters subsystem: decoding stream data through the standard
+#   PDF stream filters and their parameters
+# - Subsystem requirements describe the decoding behavior as a whole and list the unit requirements that
+#   decompose them
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Filters Subsystem Requirements
+        requirements:
+          - id: PdfKitCore-Filters-StandardFilters
+            title: >-
+              The Filters subsystem shall decode stream data encoded with the FlateDecode, LZWDecode,
+              ASCIIHexDecode, ASCII85Decode, and RunLengthDecode filters, named in full or abbreviated.
+            justification: |
+              Page contents, fonts, metadata, cross-reference streams, and object streams are stored encoded with
+              these filters (ISO 32000-2 §7.4); nothing inside them can be read until they are decoded.
+            children:
+              - PdfKitCore-FilterPipeline-NoFilter
+              - PdfKitCore-FilterPipeline-FilterNames
+              - PdfKitCore-FlateFilter-Decode
+              - PdfKitCore-FlateFilter-RawDeflate
+              - PdfKitCore-LzwFilter-Decode
+              - PdfKitCore-LzwFilter-EarlyChange
+              - PdfKitCore-AsciiHexFilter-Decode
+              - PdfKitCore-Ascii85Filter-Decode
+              - PdfKitCore-RunLengthFilter-Decode
+            tests:
+              - FiltersSubsystem_StandardFilters_EachFilter_DecodesOriginalData
+
+          - id: PdfKitCore-Filters-FilterChains
+            title: >-
+              The Filters subsystem shall apply a sequence of filters in order, each with its own decode
+              parameters.
+            justification: |
+              A stream may be encoded by several filters in turn, for example ASCII base-85 over Flate, each with
+              its own parameters; the data is only correct when every filter is undone in order with the right
+              parameters.
+            children:
+              - PdfKitCore-FilterPipeline-FilterChain
+              - PdfKitCore-FilterPipeline-DecodeParms
+              - PdfKitCore-FilterPipeline-IndirectEntries
+            tests:
+              - FiltersSubsystem_FilterChain_Ascii85ThenFlateWithPngPredictor_DecodesOriginalData
+
+          - id: PdfKitCore-Filters-Predictors
+            title: >-
+              The Filters subsystem shall reverse the PNG and TIFF predictors that may follow the FlateDecode and
+              LZWDecode filters.
+            justification: |
+              Cross-reference streams and many images are predicted before compression to compress better; the
+              decoded data is meaningless until the prediction is reversed.
+            children:
+              - PdfKitCore-FilterPipeline-Predictors
+              - PdfKitCore-Predictor-NoPrediction
+              - PdfKitCore-Predictor-Png
+              - PdfKitCore-Predictor-Tiff
+            tests:
+              - FiltersSubsystem_Predictors_PngAndTiff_DecodeOriginalData
+
+          - id: PdfKitCore-Filters-DamagedData
+            title: >-
+              The Filters subsystem shall decode damaged stream data as far as it goes: a wrong or missing
+              checksum, compressed data that ends early or becomes invalid, a missing end-of-data marker, and a
+              truncated final row shall yield the data decoded before the damage.
+            justification: |
+              Files produced by faulty software or damaged in transfer often carry such defects; mainstream PDF
+              readers still show their content, and users expect PdfKit to read what can be read.
+            children:
+              - PdfKitCore-FlateFilter-Checksum
+              - PdfKitCore-FlateFilter-DamagedData
+              - PdfKitCore-LzwFilter-DamagedData
+              - PdfKitCore-AsciiHexFilter-MissingEndMarker
+              - PdfKitCore-Ascii85Filter-LooseEnd
+              - PdfKitCore-RunLengthFilter-DamagedData
+              - PdfKitCore-Predictor-PartialRow
+            tests:
+              - FiltersSubsystem_DamagedData_ChecksumTruncationAndMissingMarkers_DecodeAvailableData
+
+          - id: PdfKitCore-Filters-OutputLimit
+            title: >-
+              The Filters subsystem shall refuse to decode stream data whose decoded size exceeds a fixed limit,
+              reporting it as malformed input instead of exhausting memory.
+            justification: |
+              A few kilobytes of compressed data can expand to gigabytes (a decompression bomb); a library that
+              reads untrusted files must fail cleanly instead of exhausting the memory of the host application.
+            children:
+              - PdfKitCore-FilterPipeline-OutputLimit
+              - PdfKitCore-FlateFilter-OutputLimit
+              - PdfKitCore-LzwFilter-OutputLimit
+              - PdfKitCore-AsciiHexFilter-OutputLimit
+              - PdfKitCore-Ascii85Filter-OutputLimit
+              - PdfKitCore-RunLengthFilter-OutputLimit
+            tests:
+              - FiltersSubsystem_OutputLimit_DecompressionBomb_ThrowsPdfFormatException
+
+          - id: PdfKitCore-Filters-ImageFilters
+            title: >-
+              The Filters subsystem shall stop decoding before an image compression filter (DCTDecode, JPXDecode,
+              CCITTFaxDecode, or JBIG2Decode) and provide the data decoded so far together with the remaining
+              filters and their decode parameters.
+            justification: |
+              Image compression filters produce pixels that only an image decoder can interpret; giving the caller
+              the image data exactly as that decoder expects it, with its parameters, lets images be extracted or
+              rendered by a separate image library.
+            children:
+              - PdfKitCore-FilterPipeline-ImageFilters
+            tests:
+              - FiltersSubsystem_ImageFilters_FlateThenDct_StopsWithRemainingFilter
+
+          - id: PdfKitCore-Filters-CryptFilter
+            title: The Filters subsystem shall pass stream data through the Crypt filter unchanged.
+            justification: |
+              The Crypt filter names how a stream is encrypted; PdfKit decrypts streams when it loads them, so by
+              the time the filters are applied the Crypt filter has nothing left to do and must not block decoding.
+            children:
+              - PdfKitCore-FilterPipeline-CryptFilter
+            tests:
+              - FiltersSubsystem_CryptFilter_IdentityCrypt_PassesThrough
+
+          - id: PdfKitCore-Filters-UnsupportedFilter
+            title: >-
+              The Filters subsystem shall report a stream filter it does not know as an unsupported feature.
+            justification: |
+              A caller must be able to tell a file that needs a capability PdfKit lacks apart from a broken file,
+              for example to fall back to another tool.
+            children:
+              - PdfKitCore-FilterPipeline-UnknownFilter
+            tests:
+              - FiltersSubsystem_UnsupportedFilter_UnknownName_ThrowsPdfUnsupportedFeatureException
+
+          - id: PdfKitCore-Filters-InvalidData
+            title: >-
+              The Filters subsystem shall report malformed filter entries, invalid decode parameters, and encoded
+              text that is not valid for its filter as malformed input.
+            justification: |
+              Such defects mean the data cannot be decoded at all; reporting them as malformed input, rather than
+              returning garbage or failing with an unrelated error, lets the caller handle them like any other
+              damaged file.
+            children:
+              - PdfKitCore-FilterPipeline-MalformedEntries
+              - PdfKitCore-AsciiHexFilter-InvalidCharacter
+              - PdfKitCore-Ascii85Filter-InvalidData
+              - PdfKitCore-Predictor-InvalidParameters
+            tests:
+              - FiltersSubsystem_InvalidData_MalformedAsciiAndParameters_ThrowsPdfFormatException

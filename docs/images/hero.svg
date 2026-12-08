@@ -119,8 +119,8 @@
   <rect x="58" y="200" width="132" height="6" rx="3" fill="url(#brand)"/>
   <text class="tag" x="56" y="266">PDF library and tool</text>
   <text class="tag" x="56" y="314" style="fill: #a5b4fc">for .NET.</text>
-  <text class="body" x="58" y="368">Today: the scaffold, a placeholder API,</text>
-  <text class="body" x="58" y="402">and the pdfkit CLI. Reading, writing,</text>
+  <text class="body" x="58" y="368">Today: PDF reading (pages, objects,</text>
+  <text class="body" x="58" y="402">decryption) and the pdfkit CLI. Writing,</text>
   <text class="body" x="58" y="436">extraction, and signing are planned.</text>
   <!-- Two-line command box -->
   <rect x="56" y="468" width="480" height="90" rx="12" fill="#0a1022" fill-opacity="0.8" stroke="#a78bfa" stroke-opacity="0.45" stroke-width="1.5"/>
@@ -152,11 +152,11 @@
     <rect class="card" x="1241" y="40" width="319" height="160" rx="16"/>
     <rect x="1344.5" y="40" width="112" height="3" rx="1.5" fill="#f472b6"/>
     <rect class="panel" x="1249" y="48" width="303" height="112" rx="10"/>
-    <!-- Input three: PDF files to read (planned) -->
+    <!-- Input three: PDF files the library reads -->
     <rect class="page" x="1290" y="60" width="64" height="88" rx="4"/>
     <text class="mini ink" x="1322" y="112" text-anchor="middle">PDF</text>
-    <rect x="1380" y="85" width="140" height="38" rx="19" fill="#fbbf24" fill-opacity="0.12" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="6 4"/>
-    <text class="soon" x="1450" y="111">planned</text>
+    <rect x="1380" y="85" width="140" height="38" rx="8" fill="#f472b6" fill-opacity="0.16" stroke="#f472b6" stroke-width="1.5"/>
+    <text class="miniMono" x="1450" y="111" fill="#fbcfe8" text-anchor="middle">Open()</text>
     <text class="label" x="1400.5" y="190">PDF files</text>
   </g>
 
@@ -165,7 +165,7 @@
   <g class="flow">
     <path d="M739,206 C739,236 990,226 990,253" stroke="#fbbf24" marker-end="url(#headAmber)"/>
     <path d="M1069.5,206 C1069.5,236 1070,226 1070,253" stroke="#22d3ee" stroke-dasharray="8 8" marker-end="url(#headCyan)"/>
-    <path d="M1400.5,206 C1400.5,236 1150,226 1150,253" stroke="#f472b6" stroke-dasharray="8 8" marker-end="url(#headPink)"/>
+    <path d="M1400.5,206 C1400.5,236 1150,226 1150,253" stroke="#f472b6" marker-end="url(#headPink)"/>
   </g>
   <g stroke="#0a1022" stroke-width="2">
     <circle cx="739" cy="206" r="5" fill="#fbbf24"/>
