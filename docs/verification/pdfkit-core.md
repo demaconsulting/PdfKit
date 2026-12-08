@@ -5,15 +5,14 @@ This document describes the system-level verification strategy for PdfKitCore, t
 
 ## Verification Approach
 
-The PdfKitCore system is verified through system-level tests that exercise the library as a whole from the
-perspective of a consumer. Each test uses only the public API: it opens a complete PDF file with `PdfDocument.Open`,
-or creates one with `PdfDocument.Create`, edits and saves it where the scenario requires, and asserts on what the
-document, its pages, its information, and its objects report, or on the exception thrown. Saved output is verified by
-opening it again with the library's own reader: the reading scenarios below establish that reader against
-independent fixtures, so a value that reads back equal was written correctly. The tests make no assumptions about
-internal implementation details, and no mocking or stubbing is used: the entire integrated system (Document, Objects,
-Parsing, Filters, Security, and Writing subsystems and the PdfException unit) is exercised as a real caller would use
-it.
+The PdfKitCore system is verified through system-level tests that exercise the library as a whole from the perspective
+of a consumer. Each test uses only the public API: it opens a complete PDF file with `PdfDocument.Open`, or creates one
+with `PdfDocument.Create`, edits and saves it where the scenario requires, and asserts on what the document, its pages,
+its information, and its objects report, or on the exception thrown. Saved output is verified by opening it again with
+the library's own reader: the reading scenarios below establish that reader against independent fixtures, so a value
+that reads back equal was written correctly. The tests make no assumptions about internal implementation details, and no
+mocking or stubbing is used: the entire integrated system (Document, Objects, Parsing, Filters, Security, Writing, and
+Fonts subsystems and the PdfException unit) is exercised as a real caller would use it.
 
 System tests reside in `PdfKitCoreTests.cs` within the `DemaConsulting.PdfKit.Core.Tests` project. Their input files
 are:
@@ -371,3 +370,33 @@ Opens the same encrypted file (crypt filters named directly and through indirect
 objects) with the user password and writes a decrypted full copy (`RemoveEncryption`). Asserts that the bytes contain
 neither `/Crypt`, `/StdCF`, nor `/Encrypt`, that the copy reopens unencrypted, and that its page content equals the
 source's content.
+
+### Standard Fonts: All 14 with Names and Metrics
+
+**Test**: `PdfKitCore_StandardFonts_All14_ProvideNamesAndMetrics`
+
+Gets every standard font by name and asserts the 14 PostScript names in order, an ascent above the descent for each
+font, and Adobe's values for Helvetica's cap height (718), Times-Roman's x-height (450), Courier-BoldOblique's fixed
+pitch, and Helvetica-Oblique's negative italic angle.
+
+### Text Encoding: Text and Symbolic Fonts
+
+**Test**: `PdfKitCore_TextEncoding_TextAndSymbolicFonts_EncodeSubstituteOrReject`
+
+Encodes “Naïve” – €1 in Times-Italic, Ω and α in Symbol, and a scissors dingbat in ZapfDingbats, and asserts their
+WinAnsi and built-in codes; asserts that a CJK character becomes a question mark in Helvetica by default and is
+rejected with `ArgumentException` when rejection is selected.
+
+### Text Measurement: Helvetica and Times-Roman
+
+**Test**: `PdfKitCore_TextMeasurement_HelveticaAndTimes_MatchAdobeMetrics`
+
+Measures "AVATAR" in Helvetica at 10 points as 40.01 points, and 36.11 points with kerning (the A-V, V-A, A-T, and T-A
+pairs of the AFM file), and asserts a Times-Roman line height of 9 points at 10 points.
+
+### Third-Party Notices: Font Data
+
+**Test**: `PdfKitCore_ThirdPartyNotices_FontData_NoticesEmbeddedInLibrary`
+
+Reads the embedded resources of the library assembly and asserts that Adobe's AFM notice and the Adobe Glyph List's
+copyright and BSD license text are present.

@@ -21,9 +21,9 @@ This document is intended for:
 ## Scope
 
 This document covers the verification design for the two PdfKit systems and their constituent
-software items. PdfKitCore reads, creates, edits, merges, and saves PDF documents, and these capabilities are verified
-here; the planned capabilities (content building, text extraction, tagged PDF and layout, and signing) and the planned
-PDF commands of PdfKitTool are not yet verified.
+software items. PdfKitCore reads, creates, edits, merges, and saves PDF documents, and provides the 14 standard fonts
+for encoding and measuring text, and these capabilities are verified here; the planned capabilities (content building,
+text extraction, tagged PDF and layout, and signing) and the planned PDF commands of PdfKitTool are not yet verified.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
@@ -74,6 +74,12 @@ PDF commands of PdfKitTool are not yet verified.
     - **IncrementalWriter (Unit)** — incremental update appended to the original file
     - **PdfSaveOptions (Unit)** — public save options
     - **PdfSaveResult (Unit)** — public report of what a save wrote
+  - **Fonts (Subsystem)** — the standard 14 fonts, text encoding, and text measurement
+    - **PdfFont (Unit)** — public font abstraction: encoding, measurement, line height, and per-document resources
+    - **PdfStandardFont (Unit)** — the 14 standard fonts with Adobe metrics, kerning, and font dictionaries
+    - **AfmParser (Unit)** — Adobe Font Metrics file reader
+    - **StandardEncodings (Unit)** — WinAnsiEncoding, the Symbol and ZapfDingbats encodings, and the embedded font
+      data
 
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator

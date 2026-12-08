@@ -76,4 +76,17 @@
     <None Include="..\..\Icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
 
+  <!-- Third-party font data (see Fonts/thirdparty/README.md), imported unmodified:
+       - Embedded by file name so the Fonts subsystem finds each file without depending on the folder layout.
+       - Adobe's MustRead.html notice is embedded with the AFM files, because its terms forbid distributing the
+         AFM files without it, and packed with the Adobe Glyph List files (BSD-3-Clause notices in their headers)
+         and the provenance README so the notices are visible in the package. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Fonts\thirdparty\adobe-core14-afm\*.afm;Fonts\thirdparty\adobe-core14-afm\MustRead.html;Fonts\thirdparty\adobe-glyph-list\*.txt" LogicalName="DemaConsulting.PdfKit.Fonts.Data.%(Filename)%(Extension)" />
+    <None Remove="Fonts\thirdparty\adobe-core14-afm\MustRead.html;Fonts\thirdparty\adobe-glyph-list\*.txt;Fonts\thirdparty\README.md" />
+    <None Include="Fonts\thirdparty\adobe-core14-afm\MustRead.html" Pack="true" PackagePath="licenses\thirdparty\adobe-core14-afm\" />
+    <None Include="Fonts\thirdparty\adobe-glyph-list\*.txt" Pack="true" PackagePath="licenses\thirdparty\adobe-glyph-list\" />
+    <None Include="Fonts\thirdparty\README.md" Pack="true" PackagePath="licenses\thirdparty\" />
+  </ItemGroup>
+
 </Project>

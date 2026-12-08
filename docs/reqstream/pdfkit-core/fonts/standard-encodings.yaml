@@ -1,0 +1,73 @@
+---
+# StandardEncodings Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the StandardEncodings unit of the Fonts subsystem: WinAnsiEncoding, the built-in
+#   encodings of Symbol and ZapfDingbats, the glyph lists, and the embedded font data files
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        sections:
+          - title: StandardEncodings Unit Requirements
+            requirements:
+              - id: PdfKitCore-StandardEncodings-WinAnsi
+                title: >-
+                  The StandardEncodings unit shall provide WinAnsiEncoding as ISO 32000-2 Annex D defines it: the glyph
+                  name and Unicode character of each of its 218 codes, the space and hyphen glyphs also at 0xA0 and
+                  0xAD, and no character for the undefined codes.
+                justification: |
+                  WinAnsiEncoding is the encoding the library names for the standard text fonts; codes written must
+                  show exactly the characters the reader draws for them.
+                tests:
+                  - StandardEncodings_WinAnsi_DefinedCodes_MatchWindows1252
+                  - StandardEncodings_WinAnsi_GlyphNames_FollowAnnexD
+                  - StandardEncodings_WinAnsi_UndefinedCodes_AreNotMapped
+
+              - id: PdfKitCore-StandardEncodings-BuiltIn
+                title: >-
+                  The StandardEncodings unit shall build the built-in encodings of Symbol and ZapfDingbats from the
+                  glyph name of each code, mapping each glyph to its Unicode character through the Adobe Glyph List or
+                  the ITC Zapf Dingbats Glyph List, the lowest code winning when two codes show the same character.
+                justification: |
+                  The built-in encodings are defined by the fonts' own metrics, and the glyph lists are Adobe's mapping
+                  from glyph names to Unicode.
+                tests:
+                  - StandardEncodings_CreateZapfDingbats_DingbatsAndSpace_MapToCodes
+                  - StandardEncodings_CreateBuiltIn_DuplicateCharacterAndUnencodedAlias_LowestCodeWins
+
+              - id: PdfKitCore-StandardEncodings-SymbolGreek
+                title: >-
+                  The StandardEncodings unit shall encode the Greek capital delta, capital omega, and small mu (U+0394,
+                  U+03A9, U+03BC) to Symbol's Delta, Omega, and mu glyphs, besides the increment, ohm, and micro signs
+                  the Adobe Glyph List assigns to them.
+                justification: |
+                  Greek text uses the Greek letters, which the Adobe Glyph List maps to other glyph names; without the
+                  aliases three Greek letters could not be shown with Symbol.
+                tests:
+                  - StandardEncodings_CreateSymbol_GlyphListAndGreekAliases_MapToCodes
+
+              - id: PdfKitCore-StandardEncodings-GlyphLists
+                title: >-
+                  The StandardEncodings unit shall read glyph lists in the Adobe Glyph List format, skipping comments,
+                  blank lines, and multi-character entries, and report malformed lines as malformed input.
+                justification: |
+                  A single-byte code shows a single character, so multi-character entries cannot be used; malformed
+                  lines mean the embedded data is corrupt.
+                tests:
+                  - StandardEncodings_ParseGlyphList_CommentsSequencesAndDuplicates_KeepsSingleCharacters
+                  - StandardEncodings_ParseGlyphList_MalformedLine_ThrowsPdfFormatException
+                  - StandardEncodings_GlyphLists_EmbeddedData_HoldKnownEntries
+
+              - id: PdfKitCore-StandardEncodings-FontData
+                title: >-
+                  The StandardEncodings unit shall read the embedded font metrics files, glyph lists, and Adobe notice
+                  by file name, and report a file that is not embedded.
+                justification: |
+                  The font data ships inside the library, together with the notice its license requires; a missing
+                  file means a broken build and must be reported clearly.
+                tests:
+                  - FontDataResources_ReadText_AdobeNotice_ReturnsLicenseParagraph
+                  - FontDataResources_ReadText_EveryAfmFile_IsEmbedded
+                  - FontDataResources_ReadText_UnknownFile_ThrowsInvalidOperationException

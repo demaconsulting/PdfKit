@@ -20,11 +20,11 @@ This document is intended for:
 
 ## Scope
 
-This document covers the detailed design of the two PdfKit systems and their constituent software
-items. PdfKitCore reads, creates, edits, merges, and saves PDF documents, including incremental updates; content
-building with fonts and images, text extraction, tagged PDF and layout, and signing are planned and not yet designed.
-PdfKitTool has its standard options, built-in help, and self-validation; its PDF commands are
-planned.
+This document covers the detailed design of the two PdfKit systems and their constituent software items. PdfKitCore
+reads, creates, edits, merges, and saves PDF documents, including incremental updates, and provides the 14 standard
+fonts for encoding and measuring text; content building with images, text extraction, tagged PDF and layout, and signing
+are planned and not yet designed. PdfKitTool has its standard options, built-in help, and self-validation; its PDF
+commands are planned.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
@@ -75,6 +75,12 @@ planned.
     - **IncrementalWriter (Unit)** — incremental update appended to the original file
     - **PdfSaveOptions (Unit)** — public save options
     - **PdfSaveResult (Unit)** — public report of what a save wrote
+  - **Fonts (Subsystem)** — the standard 14 fonts, text encoding, and text measurement
+    - **PdfFont (Unit)** — public font abstraction: encoding, measurement, line height, and per-document resources
+    - **PdfStandardFont (Unit)** — the 14 standard fonts with Adobe metrics, kerning, and font dictionaries
+    - **AfmParser (Unit)** — Adobe Font Metrics file reader
+    - **StandardEncodings (Unit)** — WinAnsiEncoding, the Symbol and ZapfDingbats encodings, and the embedded font
+      data
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -131,10 +137,11 @@ parts of the `Toolchain` in `docs/sysml2/model/tools.sysml`, drawn in *OTS Integ
 
 ![Software Structure](SoftwareStructureView.svg)
 
-PdfKitCore is structured as the `PdfException` unit plus the Document, Objects, Filters, Parsing, Security, and Writing
-subsystems. Applications use the Document subsystem and the object model; the Parsing, Filters, and Security subsystems
-are internal, and so is the Writing subsystem apart from its save options and result types; they are reached through the
-Document subsystem (see *System Design*). The planned capabilities will add further subsystems. PdfKitTool is structured
+PdfKitCore is structured as the `PdfException` unit plus the Document, Objects, Filters, Parsing, Security, Writing, and
+Fonts subsystems. Applications use the Document subsystem, the object model, and the fonts; the Parsing, Filters, and
+Security subsystems are internal, and so is the Writing subsystem apart from its save options and result types; they
+are reached through the Document subsystem (see *System Design*). The planned capabilities will add further
+subsystems. PdfKitTool is structured
 as the `Program` entry point plus the Cli, SelfTest, and Utilities subsystems. The tool project references the
 PdfKitCore project so that the library ships inside the tool package, but no tool unit uses a PdfKitCore type yet, so
 the model shows no dependency between the systems.
@@ -167,10 +174,15 @@ src/
 │   │                               ObjectStreamReader.cs, CrossReferenceRepair.cs, and their data types)
 │   ├── Security/                 — Security subsystem (StandardSecurityHandler.cs, StandardKeyDerivation.cs,
 │   │                               Rc4.cs)
-│   └── Writing/                  — Writing subsystem (ObjectSerializer.cs, PdfOutput.cs, CrossReferenceWriter.cs,
-│                                   ObjectStreamWriter.cs, TrailerBuilder.cs, DocumentWriter.cs, FullSaveInput.cs,
-│                                   IncrementalWriter.cs, IncrementalSaveInput.cs, PdfSaveOptions.cs,
-│                                   PdfSaveResult.cs, PdfByteRange.cs)
+│   ├── Writing/                  — Writing subsystem (ObjectSerializer.cs, PdfOutput.cs, CrossReferenceWriter.cs,
+│   │                               ObjectStreamWriter.cs, TrailerBuilder.cs, DocumentWriter.cs, FullSaveInput.cs,
+│   │                               IncrementalWriter.cs, IncrementalSaveInput.cs, PdfSaveOptions.cs,
+│   │                               PdfSaveResult.cs, PdfByteRange.cs)
+│   └── Fonts/                    — Fonts subsystem (PdfFont.cs, PdfFontMetrics.cs, PdfGlyph.cs, PdfFontResource.cs,
+│       │                           PdfUnmappableCharacterHandling.cs, PdfStandardFont.cs, PdfStandardFontName.cs,
+│       │                           AfmParser.cs, AfmFontMetrics.cs, StandardEncodings.cs, FontDataResources.cs)
+│       └── thirdparty/           — unmodified third-party font data: Adobe Core14 AFM files with Adobe's notice,
+│                                   and the Adobe glyph lists (embedded in the assembly; see its README)
 └── DemaConsulting.PdfKit.Tool/   — PdfKitTool dotnet tool (command pdfkit)
     ├── Program.cs                — entry point and execution orchestrator
     ├── Cli/                      — command-line interface subsystem (Context.cs, HelpCommand.cs)
@@ -180,10 +192,10 @@ src/
 ```
 
 Namespaces do not follow every folder. The consumer-facing types of the `Document/` folder, the save
-options and result types of the `Writing/` folder, and the exceptions are in the root namespace
-`DemaConsulting.PdfKit`, and the object model is in `DemaConsulting.PdfKit.Objects`. The Parsing,
-Filters, and Security subsystems and the other Writing units are `internal`, in
-`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, and `.Writing`, so they can change without
+options and result types of the `Writing/` folder, the font types of the `Fonts/` folder, and the exceptions are in
+the root namespace `DemaConsulting.PdfKit`, and the object model is in `DemaConsulting.PdfKit.Objects`. The Parsing,
+Filters, and Security subsystems and the other Writing and Fonts units are `internal`, in
+`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, and `.Fonts`, so they can change without
 breaking consumers. As the planned capabilities are added, the library gains further subsystem folders.
 
 ## Document Conventions
@@ -222,3 +234,6 @@ Review-sets: defined in `.reviewmark.yaml`
 - PdfKit User Guide — the compiled User Guide document for this repository.
 - PdfKit Repository (<https://github.com/demaconsulting/PdfKit>) — the PdfKit source repository
   hosted on GitHub.
+- ISO 32000-2:2020 — Document management — Portable document format — Part 2: PDF 2.0.
+- Adobe Technical Note 5004 — Adobe Font Metrics File Format Specification.
+- Adobe Glyph List and ITC Zapf Dingbats Glyph List (<https://github.com/adobe-type-tools/agl-aglfn>).

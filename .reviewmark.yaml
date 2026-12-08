@@ -788,6 +788,86 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Writing/PdfByteRange.cs"                # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Writing/PdfSaveResultTests.cs"   # unit tests
 
+  # PdfKitCore-Fonts Review (one per subsystem)
+  - id: PdfKitCore-Fonts
+    title: Review that PdfKitCore Fonts Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts.yaml"                             # subsystem requirements
+      - "docs/design/pdfkit-core/fonts.md"                                  # subsystem design
+      - "docs/verification/pdfkit-core/fonts.md"                            # subsystem verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/thirdparty/README.md"         # third-party font data provenance
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/FontsSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Fonts-PdfFont Review (one per unit)
+  - id: PdfKitCore-Fonts-PdfFont
+    title: Review that PdfKitCore Fonts PdfFont Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/pdf-font.yaml"                    # unit requirements
+      - "docs/design/pdfkit-core/fonts/pdf-font.md"                         # unit design
+      - "docs/verification/pdfkit-core/fonts/pdf-font.md"                   # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFont.cs"                   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontMetrics.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfUnmappableCharacterHandling.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfGlyph.cs"                  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontResource.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfFontTests.cs"       # unit tests
+
+  # PdfKitCore-Fonts-PdfStandardFont Review (one per unit)
+  - id: PdfKitCore-Fonts-PdfStandardFont
+    title: Review that PdfKitCore Fonts PdfStandardFont Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/pdf-standard-font.yaml"           # unit requirements
+      - "docs/design/pdfkit-core/fonts/pdf-standard-font.md"                # unit design
+      - "docs/verification/pdfkit-core/fonts/pdf-standard-font.md"          # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfStandardFont.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfStandardFontName.cs"       # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfStandardFontTests.cs"  # unit tests
+
+  # PdfKitCore-Fonts-AfmParser Review (one per unit)
+  - id: PdfKitCore-Fonts-AfmParser
+    title: Review that PdfKitCore Fonts AfmParser Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/afm-parser.yaml"                  # unit requirements
+      - "docs/design/pdfkit-core/fonts/afm-parser.md"                       # unit design
+      - "docs/verification/pdfkit-core/fonts/afm-parser.md"                 # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/AfmParser.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/AfmFontMetrics.cs"            # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/AfmParserTests.cs"     # unit tests
+
+  # PdfKitCore-Fonts-StandardEncodings Review (one per unit)
+  - id: PdfKitCore-Fonts-StandardEncodings
+    title: Review that PdfKitCore Fonts StandardEncodings Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/standard-encodings.yaml"          # unit requirements
+      - "docs/design/pdfkit-core/fonts/standard-encodings.md"               # unit design
+      - "docs/verification/pdfkit-core/fonts/standard-encodings.md"         # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/StandardEncodings.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/FontDataResources.cs"         # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/StandardEncodingsTests.cs"  # unit tests
+
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture
     title: Review that PdfKitTool Architecture Satisfies Requirements

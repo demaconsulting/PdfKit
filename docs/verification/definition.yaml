@@ -51,6 +51,11 @@ input-files:
   - docs/verification/pdfkit-core/writing/incremental-writer.md
   - docs/verification/pdfkit-core/writing/pdf-save-options.md
   - docs/verification/pdfkit-core/writing/pdf-save-result.md
+  - docs/verification/pdfkit-core/fonts.md
+  - docs/verification/pdfkit-core/fonts/pdf-font.md
+  - docs/verification/pdfkit-core/fonts/pdf-standard-font.md
+  - docs/verification/pdfkit-core/fonts/afm-parser.md
+  - docs/verification/pdfkit-core/fonts/standard-encodings.md
   - docs/verification/pdfkit-tool.md
   - docs/verification/pdfkit-tool/program.md
   - docs/verification/pdfkit-tool/cli.md

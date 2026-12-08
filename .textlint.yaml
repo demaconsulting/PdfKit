@@ -59,6 +59,7 @@ words:
   - endobj
   - FDICT
   - Flate
+  - glyphlist
   - JBIG
   - lintmark
   - mediabox
@@ -83,8 +84,10 @@ words:
   - Syside
   - thirdparty
   - unidirectionality
+  - Unmappable
   - venv
   - yamlfix
+  - zapfdingbats
 
 # Exclude common build artifacts, dependencies, and vendored third-party code
 ignorePaths:
@@ -99,3 +102,12 @@ ignorePaths:
   - "**/.agent-logs/**"
   - "**/bin/**"
   - "**/obj/**"
+
+# Per-file settings
+overrides:
+  # The font encoding tables and their tests spell out Adobe glyph names, which are identifiers, not words
+  - filename:
+      - src/DemaConsulting.PdfKit.Core/Fonts/StandardEncodings.cs
+      - test/DemaConsulting.PdfKit.Core.Tests/Fonts/StandardEncodingsTests.cs
+    ignoreRegExpList:
+      - /"[A-Za-z0-9 -]+"/

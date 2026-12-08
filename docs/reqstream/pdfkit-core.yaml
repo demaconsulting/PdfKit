@@ -605,3 +605,58 @@ sections:
         tests:
           - PdfKitCore_NoCryptFilters_PagesImportedFromEncryptedSource_SavedWithoutCryptFilters
           - PdfKitCore_NoCryptFilters_DecryptedCopyWithIndirectFilters_SavedWithoutCryptFilters
+
+      - id: PdfKitCore-StandardFonts
+        title: >-
+          The library shall provide the 14 standard PDF fonts, which PDF readers supply without the font being
+          embedded, by name and with the font metrics Adobe publishes for them.
+        tags: [system]
+        justification: |
+          The standard fonts let applications put text on pages without shipping or embedding font files; layout code
+          needs the published metrics to place that text exactly where readers will draw it.
+        children:
+          - PdfKitCore-Fonts-StandardFonts
+          - PdfKitCore-Fonts-Metrics
+          - PdfKitCore-Fonts-FontDictionary
+        tests:
+          - PdfKitCore_StandardFonts_All14_ProvideNamesAndMetrics
+
+      - id: PdfKitCore-TextEncoding
+        title: >-
+          The library shall encode text for a standard font, with WinAnsiEncoding for the text fonts and the built-in
+          encodings of Symbol and ZapfDingbats, and shall substitute or reject the characters a font cannot show, as
+          the caller chooses.
+        tags: [system]
+        justification: |
+          A content stream shows text as font codes, not as Unicode, so text must be converted into the codes the
+          font's encoding defines. Applications render text from users and data sources that may hold characters a
+          standard font lacks; some prefer a visible placeholder, others must not lose text silently.
+        children:
+          - PdfKitCore-Fonts-Encoding
+          - PdfKitCore-Fonts-UnmappableCharacters
+        tests:
+          - PdfKitCore_TextEncoding_TextAndSymbolicFonts_EncodeSubstituteOrReject
+
+      - id: PdfKitCore-TextMeasurement
+        title: >-
+          The library shall measure the width of text in a font at a font size, with or without kerning, and the
+          line height of a font at a font size.
+        tags: [system]
+        justification: |
+          Wrapping, aligning, and centering text, and laying out tables and reports, all need the width of a text and
+          the height of a line before the text is drawn; kerning makes the measured width match kerned output.
+        children:
+          - PdfKitCore-Fonts-Measurement
+        tests:
+          - PdfKitCore_TextMeasurement_HelveticaAndTimes_MatchAdobeMetrics
+
+      - id: PdfKitCore-ThirdPartyNotices
+        title: The library shall carry the license notices of the third-party data it embeds.
+        tags: [system]
+        justification: |
+          The Adobe font metrics may only be distributed together with Adobe's notice, and the Adobe Glyph List only
+          with its copyright and license; shipping the data without them would breach those licenses.
+        children:
+          - PdfKitCore-Fonts-DataNotices
+        tests:
+          - PdfKitCore_ThirdPartyNotices_FontData_NoticesEmbeddedInLibrary

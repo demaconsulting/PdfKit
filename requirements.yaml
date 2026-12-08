@@ -54,6 +54,11 @@ includes:
   - docs/reqstream/pdfkit-core/writing/incremental-writer.yaml
   - docs/reqstream/pdfkit-core/writing/pdf-save-options.yaml
   - docs/reqstream/pdfkit-core/writing/pdf-save-result.yaml
+  - docs/reqstream/pdfkit-core/fonts.yaml
+  - docs/reqstream/pdfkit-core/fonts/pdf-font.yaml
+  - docs/reqstream/pdfkit-core/fonts/pdf-standard-font.yaml
+  - docs/reqstream/pdfkit-core/fonts/afm-parser.yaml
+  - docs/reqstream/pdfkit-core/fonts/standard-encodings.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml

@@ -1,0 +1,99 @@
+---
+# PdfStandardFont Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfStandardFont unit of the Fonts subsystem: the 14 standard fonts with their
+#   Adobe metrics, encodings, kerning, substitute glyphs, and font dictionaries
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        sections:
+          - title: PdfStandardFont Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfStandardFont-Fonts
+                title: >-
+                  The PdfStandardFont unit shall provide one instance of each of the 14 standard fonts, through a named
+                  property and by font name, reporting its name and PostScript name, and shall reject an undefined font
+                  name with ArgumentOutOfRangeException.
+                justification: |
+                  A single instance per font lets documents share one font dictionary per font; selection by name
+                  supports fonts chosen from settings.
+                tests:
+                  - PdfStandardFont_Get_EveryFont_ReturnsSingleInstanceWithNames
+                  - PdfStandardFont_Properties_EveryFont_MatchesGet
+                  - PdfStandardFont_Get_UndefinedName_ThrowsArgumentOutOfRangeException
+
+              - id: PdfKitCore-PdfStandardFont-Metrics
+                title: >-
+                  The PdfStandardFont unit shall report the metrics stated in the font's Adobe Core14 font metrics
+                  file, using the top and bottom of the font bounding box as ascent and descent, the ascent as cap
+                  height, and 0 as x-height where the file states none.
+                justification: |
+                  The Symbol and ZapfDingbats metrics state no ascender, descender, cap height, or x-height, but line
+                  layout needs an ascent and a descent for every font.
+                tests:
+                  - PdfStandardFont_Metrics_Helvetica_MatchAfmValues
+                  - PdfStandardFont_Metrics_TimesAndCourier_MatchAfmValues
+                  - PdfStandardFont_Metrics_SymbolicFonts_DerivedFromBoundingBox
+
+              - id: PdfKitCore-PdfStandardFont-Widths
+                title: >-
+                  The PdfStandardFont unit shall give each code the width, from the font metrics, of the glyph the
+                  font's encoding names for that code.
+                justification: |
+                  The font metrics number the glyphs in Adobe's standard encoding, which differs from WinAnsiEncoding
+                  (for example code 39 is the right quote there and the apostrophe in WinAnsiEncoding); only the glyph
+                  name links a code to its width.
+                tests:
+                  - PdfStandardFont_MeasureWidth_HelveticaAsciiRange_MatchesReviewCenterTables
+                  - PdfStandardFont_MeasureWidth_GlyphNameLookup_UsesWinAnsiGlyphs
+
+              - id: PdfKitCore-PdfStandardFont-Kerning
+                title: >-
+                  The PdfStandardFont unit shall kern each pair of codes whose glyphs form a kerning pair in the font
+                  metrics, at every code that shows those glyphs.
+                justification: |
+                  Kerning pairs are stated by glyph name; a glyph at two codes, such as the space and the non-breaking
+                  space, must be kerned the same at both.
+                tests:
+                  - PdfStandardFont_MeasureWidth_KerningPairs_FollowAfm
+                  - PdfStandardFont_MeasureWidth_GlyphAtTwoCodes_KernedAtBoth
+
+              - id: PdfKitCore-PdfStandardFont-Encoding
+                title: >-
+                  The PdfStandardFont unit shall encode text with WinAnsiEncoding for the 12 text fonts, covering every
+                  character of the Windows-1252 character set, and with the built-in encodings for Symbol and
+                  ZapfDingbats.
+                justification: |
+                  The standard text fonts hold every WinAnsi glyph; Symbol and ZapfDingbats have no Latin glyphs and
+                  are only usable through their built-in encodings.
+                tests:
+                  - PdfStandardFont_CanEncode_TextFonts_CoverWindows1252
+                  - PdfStandardFont_Encode_WinAnsiCharacters_ReturnsCodes
+                  - PdfStandardFont_Encode_SymbolGreek_ReturnsBuiltInCodes
+                  - PdfStandardFont_Encode_ZapfDingbats_MapsDingbatsAndSubstitutesSpace
+
+              - id: PdfKitCore-PdfStandardFont-Substitute
+                title: >-
+                  The PdfStandardFont unit shall use the question mark as the substitute for characters it cannot
+                  encode, and the space for ZapfDingbats, which has no question mark.
+                justification: |
+                  A question mark visibly marks lost characters in text; ZapfDingbats can only fall back to a blank.
+                tests:
+                  - PdfStandardFont_Encode_UnmappableCharacters_SubstituteQuestionMarkOrThrow
+                  - PdfStandardFont_Encode_ZapfDingbats_MapsDingbatsAndSubstitutesSpace
+
+              - id: PdfKitCore-PdfStandardFont-FontDictionary
+                title: >-
+                  The PdfStandardFont unit shall add, through the document's callback, a font dictionary of type Font
+                  and subtype Type1 with the PostScript name as BaseFont and, for the text fonts only, WinAnsiEncoding
+                  as Encoding, and return a resource holding the reference the document assigned.
+                justification: |
+                  ISO 32000-2 §9.6.2 defines the Type1 font dictionary; Symbol and ZapfDingbats must keep their
+                  built-in encodings, so they name no encoding.
+                tests:
+                  - PdfStandardFont_CreateResource_TextFont_AddsWinAnsiType1Dictionary
+                  - PdfStandardFont_CreateResource_SymbolicFonts_OmitEncoding
+                  - PdfStandardFont_CreateResource_NullCallback_ThrowsArgumentNullException

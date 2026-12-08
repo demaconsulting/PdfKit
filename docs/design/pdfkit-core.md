@@ -9,7 +9,8 @@ This document provides the system-level design for PdfKitCore, the `DemaConsulti
 PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and
 digitally signing PDF files. Today it reads PDF documents at the structure level, creates and edits documents through
 the object model, edits, reorders, and merges pages, and saves documents in full or as incremental updates; content
-extraction and signing are planned. The system consists of six subsystems and one unit:
+extraction and signing are planned. It also provides the 14 standard fonts with their Adobe metrics for encoding and
+measuring text. The system consists of seven subsystems and one unit:
 
 - **Document Subsystem**: Opens or creates a document and presents its version, trailer, catalog, objects, revisions,
   pages, and document information; its internal object store loads, decrypts, and caches objects and repairs damaged
@@ -25,6 +26,9 @@ extraction and signing are planned. The system consists of six subsystems and on
   streams
 - **Writing Subsystem**: Writes the object model as PDF syntax and performs the two save operations: a full save with
   dense renumbering and an incremental update appended to the original bytes
+- **Fonts Subsystem**: Provides the 14 standard fonts with Adobe's metrics, encodes text with WinAnsiEncoding and the
+  built-in Symbol and ZapfDingbats encodings, measures text with or without kerning, and creates the font dictionaries
+  documents refer to
 - **PdfException Unit**: The exception types that report malformed input, wrong passwords, and unsupported features
 
 The subsystems collaborate in layers. Applications call the `Document` subsystem. Its `ObjectStore` drives the
@@ -32,7 +36,9 @@ The subsystems collaborate in layers. Applications call the `Document` subsystem
 encoded by the `Filters` subsystem through `PdfStream`. To save, the `Document` subsystem assembles the save input
 (the objects through itself as resolver, the trailer and version, or the original bytes and the changed objects) and
 calls the `Writing` subsystem, which depends only on `Objects`, `Filters`, and the cross-reference entry type of
-`Parsing`, never on `Document`. Every subsystem produces and consumes `Objects` types and reports failures with
+`Parsing`, never on `Document`. The `Fonts` subsystem stands beside them: applications use its fonts directly to
+encode and measure text, and it depends only on `Objects` (and the `PdfRectangle` type of `Document`) to build font
+dictionaries and report metrics. Every subsystem produces and consumes `Objects` types and reports failures with
 `PdfException` types.
 
 ```mermaid
@@ -49,14 +55,17 @@ flowchart TD
     Parsing --> Objects
     Security --> Objects
     Objects --> Filters
+    App --> Fonts
+    Fonts --> Objects
 ```
 
 Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`, `PdfDocumentInfo`, `PdfDate`,
 `PdfRevision`, the save types `PdfSaveOptions`, `PdfSaveMode`, `PdfCrossReferenceFormat`, `PdfSaveResult`, and
-`PdfByteRange`, and the exceptions) are in the root namespace `DemaConsulting.PdfKit`; the object model is in
-`DemaConsulting.PdfKit.Objects`; the Parsing, Filters, Security, and Writing internals are in
-`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, and `.Writing`, so they can change without breaking
-consumers.
+`PdfByteRange`, the font types `PdfFont`, `PdfStandardFont`, `PdfStandardFontName`, `PdfFontMetrics`, and
+`PdfUnmappableCharacterHandling`, and the exceptions) are in the root namespace `DemaConsulting.PdfKit`; the object
+model is in `DemaConsulting.PdfKit.Objects`; the Parsing, Filters, Security, Writing, and Fonts internals are in
+`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, and `.Fonts`, so they can change without
+breaking consumers.
 
 ## External Interfaces
 
@@ -79,6 +88,9 @@ The system exposes the following public API to external consumers:
   parsing and formatting, rectangles, and revisions
 - **Object model**: `PdfObject` and its derived types, `PdfObjectId`, `IPdfObjectResolver`, `PdfStream.Decode`,
   `PdfStream.Create`, `PdfString.FromText`, and `PdfStreamDecodeResult`
+- **Fonts**: `PdfFont` (`BaseFontName`, `Metrics`, `CanEncode`, `Encode`, `MeasureWidth`, `GetLineHeight`),
+  `PdfStandardFont` (the 14 font properties, `Get`, and `Name`), `PdfStandardFontName`, `PdfFontMetrics`, and
+  `PdfUnmappableCharacterHandling`
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |
@@ -89,6 +101,7 @@ The system exposes the following public API to external consumers:
 | `PdfDocument` members | Outbound | Object model, pages, information, revisions | Not thread-safe; disposable |
 | `PdfDocument.Save`, `ToArray` | Outbound | PDF file bytes; `PdfSaveResult` | Writable stream; left open |
 | `PdfPage.GetContentData()` | Outbound | Decoded content bytes | Document not disposed |
+| `PdfFont.Encode`, `MeasureWidth` | Outbound | Font codes; widths in points | Thread-safe; font data loaded once |
 | Exceptions | Outbound | `PdfException` hierarchy | Documented per member |
 
 ## Dependencies
@@ -100,6 +113,11 @@ decoder are implemented in the library because the BCL either lacks them or does
 data. Writing uses the BCL's `ZLibStream` to compress and `SHA256` to derive file identifiers. The OTS tools that
 build, test, and document the library never ship; they are the parts of the `Toolchain`
 described in *OTS Integration Design* (`docs/design/ots.md`).
+
+The library embeds third-party data, not code: Adobe's Core14 AFM files with Adobe's notice, and the Adobe Glyph List
+and ITC Zapf Dingbats Glyph List (BSD-3-Clause), imported unmodified under `Fonts/thirdparty/` with a provenance
+README. The notice, the glyph lists, and the README are also packed into the package under `licenses/thirdparty/` (see
+*Fonts*).
 
 ## Risk Control Measures
 
@@ -152,6 +170,14 @@ segregated items.
 2. **Edit**: the page tree is changed in place; moved and imported pages receive their inherited attributes as their
    own entries; imported pages are deep-copied with shared objects copied once per source document
 3. **Output**: the page tree with updated counts and a rebuilt page list
+
+**Font path:**
+
+1. **Input**: a standard font and a text, with a font size for measurement
+2. **Load**: on the font's first use, its embedded AFM file is parsed and its encoding, widths, and kerning tables are
+   built
+3. **Output**: the font codes of the text, its width or the line height in points, or the font dictionary added to a
+   document
 
 **Full save path:**
 

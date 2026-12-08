@@ -49,6 +49,10 @@ package PdfKitDesignViews {
         expose WritingSubsystem;
     }
 
+    view FontsView {
+        expose FontsSubsystem;
+    }
+
     view CliView {
         expose CliSubsystem;
     }

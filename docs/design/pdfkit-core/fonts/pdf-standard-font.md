@@ -1,0 +1,71 @@
+### PdfStandardFont
+
+![Fonts Structure](FontsView.svg)
+
+#### Purpose
+
+The `PdfStandardFont` unit provides the 14 standard fonts. Its single responsibility is to turn each font's embedded
+Adobe metrics and encoding into the character mapping, widths, kerning, substitute glyph, and font dictionary that
+`PdfFont` needs.
+
+Source files: `src/DemaConsulting.PdfKit.Core/Fonts/PdfStandardFont.cs` and `PdfStandardFontName.cs`.
+
+#### Data Model
+
+- **PdfStandardFontName** (public enum): `Helvetica`, `HelveticaBold`, `HelveticaOblique`, `HelveticaBoldOblique`,
+  `TimesRoman`, `TimesBold`, `TimesItalic`, `TimesBoldItalic`, `Courier`, `CourierBold`, `CourierOblique`,
+  `CourierBoldOblique`, `Symbol`, and `ZapfDingbats`, in this order.
+- **PdfStandardFont** (public sealed class): `Name`, `BaseFontName` (the PostScript name, such as `Times-BoldItalic`),
+  and a `Lazy<FontData>` loaded in `ExecutionAndPublication` mode. A static array holds the single instance of each
+  font, indexed by name; the static properties and `Get` return from it.
+- **FontData** (private, immutable): `Metrics`, `Encoding` (`StandardEncoding`), `Widths` (`double[256]`), `HasGlyph`
+  (`bool[256]`), `Kerning` (`Dictionary<int, double>` keyed by `left << 8 | right`), and `Substitute` (`PdfGlyph`).
+
+#### Key Methods
+
+**FontData.Load(PdfStandardFont font)**: builds the font's tables on first use.
+
+- *Algorithm*:
+  1. Read `{BaseFontName}.afm` through `FontDataResources` and parse it with `AfmParser`.
+  2. Select the encoding: `StandardEncodings.CreateSymbol` or `CreateZapfDingbats` from the AFM codes and glyph names
+     for the two symbolic fonts, `StandardEncodings.WinAnsi` for the others.
+  3. For each code 0 to 255, take the glyph name from the encoding and its width from the AFM character metrics by
+     name; record which codes have a glyph and the codes of each glyph name.
+  4. Convert each AFM kerning pair into adjustments for every combination of the codes of its two glyph names.
+  5. Choose the substitute: the code of `?`, else of the space.
+  6. Build `PdfFontMetrics`: the AFM values, with `Ascender ?? FontBBox.Top`, `Descender ?? FontBBox.Bottom`,
+     `CapHeight ?? ascent`, and `XHeight ?? 0`.
+- *Postconditions*: The tables are immutable and shared by all threads.
+
+**TryMapCodePoint(int codePoint, out PdfGlyph glyph)**: succeeds when the encoding has a code for the character and the
+font has a glyph at that code; the glyph is `(code, 1, Widths[code])`.
+
+**GetKerning(PdfGlyph left, PdfGlyph right)**: the table value for the code pair, or 0.
+
+**CreateResource(Func<PdfObject, PdfReference> addObject)**: adds
+`<</Type /Font /Subtype /Type1 /BaseFont /{BaseFontName} /Encoding /WinAnsiEncoding>>` (without `/Encoding` for
+Symbol and ZapfDingbats) through the callback and returns `new PdfFontResource(reference)`. It does not load the
+font's data. No `/Widths` array is written, which ISO 32000-2 allows for the standard 14 fonts.
+
+**Get(PdfStandardFontName name)**: returns the instance of a defined name.
+
+#### Error Handling
+
+`Get` throws `ArgumentOutOfRangeException` for an undefined name, and `CreateResource` throws `ArgumentNullException`
+for a null callback. Loading throws `PdfFormatException` when the embedded data is corrupt (a parse error, or neither a
+question mark nor a space glyph) and `InvalidOperationException` when a file is not embedded; both mean a broken
+build and cannot occur with the shipped data. `Lazy<T>` caches such an exception, so every later use reports it again.
+
+#### Dependencies
+
+- **PdfFont** — the base class, `PdfFontMetrics`, `PdfGlyph`, and `PdfFontResource`.
+- **AfmParser** — parses the AFM files.
+- **StandardEncodings** — WinAnsiEncoding, the built-in encodings, and `FontDataResources`.
+- **PdfObject**, **PdfName**, **PdfDictionary** (Objects subsystem) — the font dictionary.
+- **PdfPage** (Document subsystem) — `PdfRectangle` for the bounding box.
+- **PdfException** — `PdfFormatException` for corrupt data.
+
+#### Callers
+
+- **Applications** — select fonts and encode and measure text.
+- **The content building code** — through the `PdfFont` extension points.

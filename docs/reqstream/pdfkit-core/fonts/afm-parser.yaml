@@ -1,0 +1,57 @@
+---
+# AfmParser Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the AfmParser unit of the Fonts subsystem: reading the font-wide values, character
+#   metrics, and kerning pairs of Adobe Font Metrics files
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        sections:
+          - title: AfmParser Unit Requirements
+            requirements:
+              - id: PdfKitCore-AfmParser-GlobalValues
+                title: >-
+                  The AfmParser unit shall read the font name, font bounding box, italic angle, fixed pitch flag,
+                  underline position and thickness, cap height, x-height, ascender, and descender of an AFM file,
+                  reporting the heights the file does not state as absent.
+                justification: |
+                  These values are the font-wide metrics of a font (Adobe Technical Note 5004); the Symbol and
+                  ZapfDingbats files omit the heights, so their absence must be visible to the caller.
+                tests:
+                  - AfmParser_Parse_GlobalValues_ReadsEveryValue
+                  - AfmParser_Parse_MissingOptionalValues_LeavesDefaults
+
+              - id: PdfKitCore-AfmParser-CharacterMetrics
+                title: >-
+                  The AfmParser unit shall read the code, width, and glyph name of every character in the character
+                  metrics section, including unencoded glyphs and codes given in hexadecimal, with LF or CR LF line
+                  endings.
+                justification: |
+                  Glyph widths are found by glyph name, and glyphs such as the euro sign are unencoded in the AFM files
+                  but encoded in WinAnsiEncoding.
+                tests:
+                  - AfmParser_Parse_CharacterMetrics_ReadsCodeWidthAndName
+                  - AfmParser_Parse_CrLfLineEndings_ParsesSameValues
+
+              - id: PdfKitCore-AfmParser-KernPairs
+                title: The AfmParser unit shall read the horizontal kerning pairs (KPX) of an AFM file.
+                justification: |
+                  Kerning pairs make measured and drawn text match the typographic intent of the font.
+                tests:
+                  - AfmParser_Parse_KernPairs_ReadsHorizontalPairs
+
+              - id: PdfKitCore-AfmParser-MalformedData
+                title: >-
+                  The AfmParser unit shall report an AFM file that lacks its start or end line, its font name, its
+                  bounding box, or its character metrics, or that holds an invalid value, as malformed input naming
+                  the line.
+                justification: |
+                  The parser reads the library's own embedded data; any deviation means the data is corrupt and must
+                  fail loudly instead of producing wrong widths.
+                tests:
+                  - AfmParser_Parse_MalformedMetrics_ThrowsPdfFormatException
+                  - AfmParser_Parse_NoCharacterMetrics_ThrowsPdfFormatException
+                  - AfmParser_Parse_NullText_ThrowsArgumentNullException

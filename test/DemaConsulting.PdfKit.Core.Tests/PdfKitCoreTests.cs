@@ -1195,6 +1195,110 @@ public class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that the 14 standard fonts are available by name with the metrics of Adobe's font metrics files.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_StandardFonts_All14_ProvideNamesAndMetrics()
+    {
+        // Arrange: the PostScript names of the 14 standard fonts in enumeration order
+        string[] expected =
+        [
+            "Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique",
+            "Times-Roman", "Times-Bold", "Times-Italic", "Times-BoldItalic",
+            "Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique",
+            "Symbol", "ZapfDingbats",
+        ];
+
+        // Act: get every font by name
+        var fonts = Enum.GetValues<PdfStandardFontName>().Select(PdfStandardFont.Get).ToList();
+
+        // Assert: each font's name, and spot checks of Adobe's metrics
+        Assert.Equal(expected, fonts.Select(font => font.BaseFontName));
+        Assert.All(fonts, font => Assert.True(font.Metrics.Ascent > font.Metrics.Descent));
+        Assert.Equal(718, PdfStandardFont.Helvetica.Metrics.CapHeight);
+        Assert.Equal(450, PdfStandardFont.TimesRoman.Metrics.XHeight);
+        Assert.True(PdfStandardFont.CourierBoldOblique.Metrics.IsFixedPitch);
+        Assert.True(PdfStandardFont.HelveticaOblique.Metrics.ItalicAngle < 0);
+    }
+
+    /// <summary>
+    ///     Proves that text is encoded for the text fonts and the symbolic fonts, and that characters a font cannot
+    ///     show are substituted or rejected as the caller chooses.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_TextEncoding_TextAndSymbolicFonts_EncodeSubstituteOrReject()
+    {
+        // Act: encode Latin text with WinAnsi characters, Greek for Symbol, a dingbat, and a character the font cannot encode
+        var latin = PdfStandardFont.TimesItalic.Encode("\u201CNa\u00EFve\u201D \u2013 \u20AC1");
+        var greek = PdfStandardFont.Symbol.Encode("\u03A9\u03B1");
+        var dingbat = PdfStandardFont.ZapfDingbats.Encode("\u2702");
+        var substituted = PdfStandardFont.Helvetica.Encode("\u4E2D");
+
+        // Assert: the WinAnsi and built-in codes, the substitute, and a rejection
+        Assert.Equal([0x93, 0x4E, 0x61, 0xEF, 0x76, 0x65, 0x94, 0x20, 0x96, 0x20, 0x80, 0x31], latin);
+        Assert.Equal([0x57, 0x61], greek);
+        Assert.Equal([0x22], dingbat);
+        Assert.Equal([0x3F], substituted);
+        Assert.Throws<ArgumentException>(
+            () => PdfStandardFont.Helvetica.Encode("\u4E2D", PdfUnmappableCharacterHandling.Throw));
+    }
+
+    /// <summary>
+    ///     Proves that text is measured at a font size with and without kerning, and that line heights follow the
+    ///     font metrics.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_TextMeasurement_HelveticaAndTimes_MatchAdobeMetrics()
+    {
+        // Arrange: a word with kerned pairs
+        const string text = "AVATAR";
+
+        // Act: measure it in Helvetica and Times-Roman at 10 points
+        var helvetica = PdfStandardFont.Helvetica.MeasureWidth(text, 10);
+        var helveticaKerned = PdfStandardFont.Helvetica.MeasureWidth(text, 10, kerning: true);
+        var lineHeight = PdfStandardFont.TimesRoman.GetLineHeight(10);
+
+        // Assert: 3 × 667 + 667 + 611 + 722 = 4,001 units, less the A-V, V-A, A-T, and T-A pairs (−70, −80, −120,
+        // −120), and Times-Roman's (683 + 217) / 1000 × 10
+        Assert.Equal(40.01, helvetica, 10);
+        Assert.Equal(36.11, helveticaKerned, 10);
+        Assert.Equal(9.0, lineHeight, 10);
+    }
+
+    /// <summary>
+    ///     Proves that the library carries the license notices of the third-party font data it embeds.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ThirdPartyNotices_FontData_NoticesEmbeddedInLibrary()
+    {
+        // Arrange: the library assembly
+        var assembly = typeof(PdfStandardFont).Assembly;
+
+        // Act: read the embedded notice and glyph list
+        var notice = ReadResource(assembly, "DemaConsulting.PdfKit.Fonts.Data.MustRead.html");
+        var glyphList = ReadResource(assembly, "DemaConsulting.PdfKit.Fonts.Data.glyphlist.txt");
+
+        // Assert: Adobe's AFM notice and the BSD license of the glyph list are retained
+        Assert.Contains("the AFM files are not distributed without this file", notice, StringComparison.Ordinal);
+        Assert.Contains("Copyright 2002-2019 Adobe", glyphList, StringComparison.Ordinal);
+        Assert.Contains("Redistribution and use in source and binary forms", glyphList, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Reads an embedded resource of an assembly as text.
+    /// </summary>
+    /// <param name="assembly">The assembly.</param>
+    /// <param name="name">The logical name of the resource.</param>
+    /// <returns>The resource text.</returns>
+    private static string ReadResource(System.Reflection.Assembly assembly, string name)
+    {
+        using var stream = assembly.GetManifestResourceStream(name);
+        Assert.NotNull(stream);
+        using var reader = new StreamReader(stream, Encoding.Latin1);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>
     ///     Builds a version 4 AES-128 encrypted single-page file (user password <c>user</c>) whose content streams
     ///     name crypt filters: <c>[/Crypt /FlateDecode]</c> with <c>[&lt;&lt;/Name /StdCF&gt;&gt; null]</c>, and
     ///     <c>/Crypt</c> with <c>&lt;&lt;/Name /Identity&gt;&gt;</c> over data in the clear, each once directly and

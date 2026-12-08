@@ -1,0 +1,122 @@
+---
+# Fonts Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfKitCore Fonts subsystem: the standard 14 fonts with their Adobe font metrics,
+#   text encoding, text measurement, and the font dictionaries that documents refer to
+# - Subsystem requirements describe the font behavior as a whole and list the unit requirements that decompose them
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        requirements:
+          - id: PdfKitCore-Fonts-StandardFonts
+            title: >-
+              The Fonts subsystem shall provide each of the 14 standard fonts as one font, selectable by name, that
+              reports its PostScript name.
+            justification: |
+              ISO 32000-2 §9.6.2.2 names 14 fonts that readers supply without embedding; a document names them by
+              their PostScript names, and callers select them from code or from settings.
+            children:
+              - PdfKitCore-PdfStandardFont-Fonts
+            tests:
+              - FontsSubsystem_StandardFonts_All14_LoadNamesAndMetrics
+
+          - id: PdfKitCore-Fonts-Metrics
+            title: >-
+              The Fonts subsystem shall report each standard font's font-wide metrics, glyph widths, and kerning pairs
+              as stated in Adobe's Core14 font metrics files.
+            justification: |
+              Readers draw the standard fonts with Adobe's metrics; text is only placed where it will appear when
+              layout uses the same values.
+            children:
+              - PdfKitCore-PdfStandardFont-Metrics
+              - PdfKitCore-PdfStandardFont-Widths
+              - PdfKitCore-PdfStandardFont-Kerning
+              - PdfKitCore-AfmParser-GlobalValues
+              - PdfKitCore-AfmParser-CharacterMetrics
+              - PdfKitCore-AfmParser-KernPairs
+              - PdfKitCore-AfmParser-MalformedData
+              - PdfKitCore-StandardEncodings-FontData
+            tests:
+              - FontsSubsystem_Metrics_Helvetica_MatchAdobeMetrics
+              - FontsSubsystem_StandardFonts_All14_LoadNamesAndMetrics
+
+          - id: PdfKitCore-Fonts-Encoding
+            title: >-
+              The Fonts subsystem shall encode text, character by character, into font codes: with WinAnsiEncoding for
+              the 12 text fonts, and with the built-in encodings of Symbol and ZapfDingbats for the Unicode characters
+              their glyphs show.
+            justification: |
+              A content stream shows text as codes of the font's encoding (ISO 32000-2 §9.6.5); WinAnsiEncoding is the
+              standard encoding that covers Western European text, and Symbol and ZapfDingbats only have their
+              built-in encodings.
+            children:
+              - PdfKitCore-PdfFont-Encode
+              - PdfKitCore-PdfStandardFont-Encoding
+              - PdfKitCore-StandardEncodings-WinAnsi
+              - PdfKitCore-StandardEncodings-BuiltIn
+              - PdfKitCore-StandardEncodings-SymbolGreek
+              - PdfKitCore-StandardEncodings-GlyphLists
+            tests:
+              - FontsSubsystem_Encoding_TextAndSymbolicFonts_UseTheirEncodings
+
+          - id: PdfKitCore-Fonts-UnmappableCharacters
+            title: >-
+              The Fonts subsystem shall report whether a text can be encoded with a font, and shall replace each
+              character a font cannot encode with the font's question mark (the space for ZapfDingbats) or reject the
+              text naming the character and its position, as the caller chooses.
+            justification: |
+              Text from users and data sources may hold characters a standard font lacks; callers need to detect this,
+              and to choose between a visible placeholder and an error that tells them exactly what failed.
+            children:
+              - PdfKitCore-PdfFont-CanEncode
+              - PdfKitCore-PdfFont-Unmappable
+              - PdfKitCore-PdfFont-InvalidArguments
+              - PdfKitCore-PdfStandardFont-Substitute
+            tests:
+              - FontsSubsystem_UnmappableCharacters_SubstituteOrReject
+
+          - id: PdfKitCore-Fonts-Measurement
+            title: >-
+              The Fonts subsystem shall measure the advance width of a text at a font size from the glyph widths,
+              adding the kerning adjustment of each kerned pair of neighboring glyphs when requested, and the line
+              height of a font at a font size from its ascent and descent.
+            justification: |
+              Layout code wraps, aligns, and spaces text by its measured width and line height; kerned text is drawn
+              narrower, so its measurement must include the same adjustments.
+            children:
+              - PdfKitCore-PdfFont-MeasureWidth
+              - PdfKitCore-PdfFont-LineHeight
+              - PdfKitCore-PdfStandardFont-Widths
+              - PdfKitCore-PdfStandardFont-Kerning
+            tests:
+              - FontsSubsystem_Measurement_KerningAndLineHeight_ScaleWithFontSize
+
+          - id: PdfKitCore-Fonts-FontDictionary
+            title: >-
+              The Fonts subsystem shall add to a document, on request, the font dictionary of a standard font, a Type1
+              font dictionary naming the font and, for the text fonts, WinAnsiEncoding, and provide the reference to
+              it.
+            justification: |
+              Page content refers to a font through a font dictionary in the document's resources (ISO 32000-2 §9.6.2);
+              without an encoding entry a reader would use the font's standard encoding, which does not match the
+              WinAnsi codes written for the text fonts.
+            children:
+              - PdfKitCore-PdfFont-FontResource
+              - PdfKitCore-PdfStandardFont-FontDictionary
+            tests:
+              - FontsSubsystem_FontDictionary_EachFont_AddsType1Dictionary
+
+          - id: PdfKitCore-Fonts-DataNotices
+            title: >-
+              The Fonts subsystem shall embed Adobe's notice together with the font metrics files, and the glyph lists
+              with their license headers.
+            justification: |
+              Adobe's terms forbid distributing the font metrics files without the notice, and the glyph lists may only
+              be redistributed with their copyright and license text.
+            children:
+              - PdfKitCore-StandardEncodings-FontData
+            tests:
+              - FontsSubsystem_Notices_AdobeNoticeEmbeddedWithMetrics
