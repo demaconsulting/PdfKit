@@ -122,10 +122,11 @@ sections:
 
               - id: PdfKitCore-FilterPipeline-OutputLimit
                 title: >-
-                  The FilterPipeline unit shall limit the output of every filter to a maximum size, reporting larger
-                  output as malformed input.
+                  The FilterPipeline unit shall limit the output of every decoding filter to a maximum size,
+                  reporting larger output as malformed input.
                 justification: |
                   Every filter that can expand its data must be bounded so that a decompression bomb cannot exhaust
                   memory.
                 tests:
                   - FilterPipeline_Decode_OutputBeyondLimit_ThrowsPdfFormatException
+                  - FilterPipeline_Decode_AsciiHexBeyondLimit_ThrowsPdfFormatException

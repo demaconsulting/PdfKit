@@ -576,8 +576,9 @@ internal sealed class Lexer
     /// <remarks>
     ///     A run of signs is accepted and the number is negative when any of them is <c>-</c> (so <c>--5</c> is
     ///     -5, as Adobe Reader reads it). The number continues over digits and at most one decimal point. Without
-    ///     a decimal point the token is an integer; an integer that does not fit 64 bits becomes a real. A token
-    ///     with no digits at all (for example a lone <c>-</c>) reads as the integer 0.
+    ///     a decimal point the token is an integer; an integer outside the signed 64-bit range (-2^63 to
+    ///     2^63 - 1, so <see cref="long.MinValue"/> itself stays an integer) becomes a real. A token with no
+    ///     digits at all (for example a lone <c>-</c>) reads as the integer 0.
     /// </remarks>
     /// <param name="span">The data.</param>
     /// <returns>The integer or real token.</returns>
@@ -594,26 +595,28 @@ internal sealed class Lexer
             i++;
         }
 
-        // Consume digits and at most one decimal point, accumulating the integer value while it fits
+        // Consume digits and at most one decimal point, accumulating the magnitude while it fits; the sign is
+        // known already, so the limit is 2^63 for a negative number (long.MinValue) and 2^63 - 1 otherwise
         var digitsStart = i;
         var sawDigit = false;
         var sawPoint = false;
         var overflow = false;
-        long integer = 0;
+        var limit = negative ? (ulong)long.MaxValue + 1 : (ulong)long.MaxValue;
+        ulong magnitude = 0;
         for (; i < span.Length; i++)
         {
             var value = span[i];
             if (value is >= (byte)'0' and <= (byte)'9')
             {
                 sawDigit = true;
-                var digit = value - '0';
-                if (integer > (long.MaxValue - digit) / 10)
+                var digit = (ulong)(value - '0');
+                if (magnitude > (limit - digit) / 10)
                 {
                     overflow = true;
                 }
                 else
                 {
-                    integer = (integer * 10) + digit;
+                    magnitude = (magnitude * 10) + digit;
                 }
             }
             else if (value == (byte)'.' && !sawPoint)
@@ -636,7 +639,8 @@ internal sealed class Lexer
 
         if (!sawPoint && !overflow)
         {
-            return Token.Integer(negative ? -integer : integer, start);
+            // Two's complement negation maps the magnitude 2^63 to long.MinValue without overflow
+            return Token.Integer(negative ? unchecked((long)(0UL - magnitude)) : (long)magnitude, start);
         }
 
         var text = Encoding.ASCII.GetString(span[digitsStart..i]);

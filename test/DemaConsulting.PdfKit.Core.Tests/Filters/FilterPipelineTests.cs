@@ -417,6 +417,21 @@ public class FilterPipelineTests
     }
 
     /// <summary>
+    ///     Proves that the limit also bounds <c>ASCIIHexDecode</c>, whose output is smaller than its input but
+    ///     may still exceed the caller's limit.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_AsciiHexBeyondLimit_ThrowsPdfFormatException()
+    {
+        // Arrange: 22 hexadecimal digits, which decode to eleven bytes
+        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfName("ASCIIHexDecode") } };
+        var encoded = "0102030405060708090A0B"u8.ToArray();
+
+        // Act / Assert: a limit of ten bytes is reported as malformed input
+        Assert.Throws<PdfFormatException>(() => FilterPipeline.Decode(dictionary, encoded, null, 10));
+    }
+
+    /// <summary>
     ///     Creates PNG predictor parameters for 8-bit samples.
     /// </summary>
     /// <param name="colors">The number of components per sample.</param>

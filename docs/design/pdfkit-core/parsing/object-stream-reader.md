@@ -34,8 +34,9 @@ decrypted, because objects inside an object stream are not encrypted individuall
 2. Read `/N` and `/First` as non-negative integers, directly or through the resolver. With a budget, reject a `/N`
    whose header entries (two units each) do not fit in what the budget has left, before any data is decoded. The
    header entries stay in memory for the life of the reader; the caller decides whether to charge them.
-3. Decode the data with `FilterPipeline` under the output limit (512 MiB by default). The result must be complete
-   and at least `/First` bytes long.
+3. Decode the data with `FilterPipeline` under the output limit (512 MiB by default). The pipeline returns unfiltered
+   data as given, so the decoded length is checked against the limit here too, before the reader keeps the data. The
+   result must be complete and at least `/First` bytes long.
 4. Read `/N` integer pairs from the header, which is the data before `/First`.
 
 **ReadObject(index)** and **ReadObject(index, expectedNumber)**: parse the object at `/First` plus the entry's
@@ -54,7 +55,8 @@ up by number instead.
 
 - a wrong `/Type`;
 - a missing, negative, or non-integer `/N` or `/First`, or a `/N` whose header entries exceed the budget;
-- data that cannot be decoded completely or is shorter than `/First`;
+- data that cannot be decoded completely, is larger than the output limit (filtered or not), or is shorter than
+  `/First`;
 - a header with fewer than `/N` valid pairs;
 - an index out of range, or an entry offset outside the data;
 - a malformed object, or one whose values exceed the budget;

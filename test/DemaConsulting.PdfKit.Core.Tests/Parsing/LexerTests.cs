@@ -139,6 +139,45 @@ public class LexerTests
     }
 
     /// <summary>
+    ///     Proves that the most negative 64-bit integer, whose magnitude does not fit a positive 64-bit integer,
+    ///     is still read as an integer.
+    /// </summary>
+    [Fact]
+    public void Lexer_NextToken_MinimumInt64_ReturnsInteger()
+    {
+        // Arrange: a lexer over -2^63
+        var lexer = CreateLexer("-9223372036854775808");
+
+        // Act: read the token
+        var token = lexer.NextToken();
+
+        // Assert: an integer holding long.MinValue
+        Assert.Equal(TokenKind.Integer, token.Kind);
+        Assert.Equal(long.MinValue, token.IntegerValue);
+    }
+
+    /// <summary>
+    ///     Proves that integers just outside the signed 64-bit range become reals.
+    /// </summary>
+    /// <param name="text">The number text.</param>
+    /// <param name="expected">The expected value.</param>
+    [Theory]
+    [InlineData("9223372036854775808", 9.223372036854775808e18)]
+    [InlineData("-9223372036854775809", -9.223372036854775809e18)]
+    public void Lexer_NextToken_JustBeyondInt64Range_ReturnsReal(string text, double expected)
+    {
+        // Arrange: a lexer over the number
+        var lexer = CreateLexer(text);
+
+        // Act: read the token
+        var token = lexer.NextToken();
+
+        // Assert: a real with the value
+        Assert.Equal(TokenKind.Real, token.Kind);
+        Assert.Equal(expected, token.RealValue);
+    }
+
+    /// <summary>
     ///     Proves that malformed numbers are read the way mainstream readers read them.
     /// </summary>
     /// <param name="text">The number text.</param>

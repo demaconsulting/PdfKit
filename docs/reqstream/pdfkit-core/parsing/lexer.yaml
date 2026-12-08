@@ -28,7 +28,8 @@ sections:
               - id: PdfKitCore-Lexer-Numbers
                 title: >-
                   The Lexer unit shall read integers and real numbers, including reals without an integer or
-                  fraction part, and integers too large for 64 bits as reals.
+                  fraction part, keeping every integer from -2^63 to 2^63 - 1 an integer and reading integers
+                  outside that range as reals.
                 justification: |
                   ISO 32000-2 §7.3.3 allows forms such as 4. and -.002; very large integers occur in damaged files
                   and must not fail.
@@ -37,6 +38,8 @@ sections:
                   - Lexer_NextToken_Reals_ReturnsRealValues
                   - Lexer_NextToken_NumberFollowedByOtherBytes_EndsNumber
                   - Lexer_NextToken_IntegerBeyond64Bits_ReturnsReal
+                  - Lexer_NextToken_MinimumInt64_ReturnsInteger
+                  - Lexer_NextToken_JustBeyondInt64Range_ReturnsReal
 
               - id: PdfKitCore-Lexer-MalformedNumbers
                 title: >-

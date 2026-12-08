@@ -101,12 +101,14 @@ sections:
               - id: PdfKitCore-StandardSecurityHandler-ExemptObjects
                 title: >-
                   The StandardSecurityHandler unit shall leave the encryption dictionary, cross-reference streams
-                  with their dictionaries, and the contents string of signature dictionaries in the clear.
+                  with their dictionaries, and the contents string of signature dictionaries in the clear,
+                  recognizing a signature dictionary by its type or by a byte range that is direct or indirect.
                 justification: |
                   ISO 32000-2 §7.6.2 exempts these values; they are needed in the clear to authenticate, to locate
                   objects, and to verify signatures.
                 tests:
                   - StandardSecurityHandler_DecryptObject_ExemptObjects_LeftInClear
+                  - StandardSecurityHandler_DecryptObject_SignatureWithIndirectByteRange_LeavesContentsInClear
 
               - id: PdfKitCore-StandardSecurityHandler-TrailerEntries
                 title: >-

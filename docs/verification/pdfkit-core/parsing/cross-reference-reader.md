@@ -102,3 +102,8 @@ are reported (six cases). This scenario is tested by
 - a wrong `/Type`;
 - unknown, image, and indirect filters;
 - a declared size beyond the entry limit.
+
+**CrossReferenceReader_Read_IndexStartNearInt64Max_ThrowsPdfFormatException** (boundary): an `/Index` range starting
+at the largest 64-bit integer with two entries, whose last object number would wrap around in a naive range check, is
+reported as an invalid `/Index`. This scenario is tested by
+`CrossReferenceReader_Read_IndexStartNearInt64Max_ThrowsPdfFormatException`.

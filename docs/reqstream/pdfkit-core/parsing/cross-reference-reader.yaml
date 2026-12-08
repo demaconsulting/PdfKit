@@ -98,3 +98,4 @@ sections:
                   - CrossReferenceReader_Read_BadStartXref_ThrowsPdfFormatException
                   - CrossReferenceReader_Read_MalformedClassicTable_ThrowsPdfFormatException
                   - CrossReferenceReader_Read_MalformedStream_ThrowsPdfFormatException
+                  - CrossReferenceReader_Read_IndexStartNearInt64Max_ThrowsPdfFormatException

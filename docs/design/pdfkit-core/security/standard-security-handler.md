@@ -46,9 +46,17 @@ resolves the entry (keeping its object identifier when it is a reference), requi
 
 **DecryptObject(id, value)**: returns the value unchanged for the encryption dictionary's identifier; otherwise walks
 it. Strings become new `PdfString` instances with the same format (unless strings use `None`); arrays and dictionaries
-are updated in place, skipping `/Contents` of a signature dictionary; a stream with `/Type /XRef` is returned as is;
-any other stream has its dictionary walked and, when its method is not `None`, is replaced by a new `PdfStream` with the
-decrypted data. References are never followed.
+are updated in place, skipping the direct `/Contents` of a signature dictionary; a stream with `/Type /XRef` is
+returned as is; any other stream has its dictionary walked and, when its method is not `None`, is replaced by a new
+`PdfStream` with the decrypted data. A signature dictionary is one with `/Type /Sig` or `/DocTimeStamp`, or one with a
+direct `/Contents` string and a `/ByteRange` array, which may be direct or indirect. Referenced objects are never
+decrypted by this walk (each is decrypted when it is loaded); only `/Type`, a signature's `/ByteRange`, and a stream's
+crypt filter entries are resolved through the resolver to classify the value. The direct `/Contents` string is tested
+before `/ByteRange` is resolved, so ordinary dictionaries with an indirect `/Contents`, such as pages, load nothing
+extra. Limitation: a signature's `/Contents` stored as a separate indirect string object is decrypted when that object
+is loaded, because the object alone does not show that it is a signature value and it may be loaded before the
+signature dictionary. Signature values are direct in practice, because the `/ByteRange` gap must cover the value inside
+the signature dictionary.
 
 **DecryptStreamData(id, dictionary, data)** selects the method: `None` for `/Type /XRef`; for a first filter `/Crypt`,
 the filter named by its decode parameters' `/Name` (default `/Identity`; for V 1 and 2 any other name uses RC4); `None`

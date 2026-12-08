@@ -15,6 +15,8 @@ N/A - standard test environment.
 - Digit pairs of either case decode to bytes; white space is ignored; an odd final digit is completed with zero.
 - The end-of-data marker ends decoding, and its absence is tolerated.
 - An invalid character is reported as `PdfFormatException` with its offset.
+- Output of exactly the limit is accepted; one byte more, from a digit pair or an odd final digit, is refused, and a
+  negative limit is an argument error.
 
 #### Test Scenarios
 
@@ -38,3 +40,14 @@ is tested by `AsciiHexFilter_Decode_DataAfterEndMarker_Ignored`.
 
 **AsciiHexFilter_Decode_InvalidCharacter_ThrowsPdfFormatException** (error path): `G` at offset 2 is reported with
 that offset. This scenario is tested by `AsciiHexFilter_Decode_InvalidCharacter_ThrowsPdfFormatException`.
+
+**AsciiHexFilter_Decode_OutputAtLimit_ReturnsData** (boundary): twenty digits with a limit of ten bytes decode to all
+ten bytes. This scenario is tested by `AsciiHexFilter_Decode_OutputAtLimit_ReturnsData`.
+
+**AsciiHexFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException** (boundary): twenty-two digits, and twenty-one
+digits ending in an odd final digit, each decode to eleven bytes and are refused with a limit of ten. This scenario is
+tested by `AsciiHexFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException`.
+
+**AsciiHexFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException** (error path): a limit of -1 is refused as
+`ArgumentOutOfRangeException`. This scenario is tested by
+`AsciiHexFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException`.

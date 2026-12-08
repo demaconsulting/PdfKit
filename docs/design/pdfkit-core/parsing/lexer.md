@@ -37,7 +37,9 @@ to the end of the line).
   the line. An unescaped CR or CR LF becomes LF. The backslash of any other escape is dropped.
 - *Hexadecimal strings*: whitespace is ignored and an odd final digit is followed by 0.
 - *Numbers*: a run of signs is negative when any sign is `-`. The run continues over digits and one point. Without a
-  point the token is an integer; an integer beyond 64 bits becomes a real; no digits at all reads as 0.
+  point the token is an integer; every integer from -2^63 to 2^63 - 1 stays an integer (the magnitude is accumulated
+  against a limit that depends on the sign, so `long.MinValue` is an integer) and one outside that range becomes a
+  real; no digits at all reads as 0.
 - *Postconditions*: the position is just after the token.
 
 **PeekToken()**: reads the next token and restores the position.

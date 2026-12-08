@@ -41,10 +41,13 @@ DefaultMaxOutputBytes)**: decodes the data.
      the remaining names (converted to full names) and parameters; otherwise apply the filter (step 4).
   4. `Crypt` returns the data unchanged. `FlateDecode` and `LZWDecode` decode and then reverse the predictor when
      `/Predictor` is not 1, using the defaults of ISO 32000-2 Table 8 (`/Colors` 1, `/BitsPerComponent` 8, `/Columns`
-     1, `/EarlyChange` 1). The ASCII and run-length filters decode directly.
+     1, `/EarlyChange` 1). The ASCII and run-length filters decode directly. Every decoding filter, including
+     `ASCIIHexDecode`, receives `maxOutputBytes` and enforces it before allocating or writing beyond it.
 - *Preconditions*: `dictionary` is not null; `maxOutputBytes` is between 0 and the maximum array length.
-- *Postconditions*: The dictionary and data are not modified. With no filter to apply, the result's data is the input
-  memory itself. `IsComplete` is `true` exactly when no image filter was reached.
+- *Postconditions*: The dictionary and data are not modified. With no filter to apply (or only `Crypt`), the result's
+  data is the input memory itself, returned as given without allocation and not checked against `maxOutputBytes`; a
+  caller that bounds the final size checks the result's length. `IsComplete` is `true` exactly when no image filter
+  was reached.
 
 **ReadInteger(parms, key, defaultValue, resolver)**: returns the default for missing parameters or a `null` value,
 otherwise a number truncated to an integer; any other value, or a number outside the `int` range, is malformed.

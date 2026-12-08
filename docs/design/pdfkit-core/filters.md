@@ -66,9 +66,12 @@ Damage handling is a deliberate, uniform policy so that the subsystem reads what
 - **Reported as malformed input** — data that cannot belong to its filter at all (a character outside the ASCII
   alphabets), undefined or hostile predictor parameters, and filter entries of the wrong type.
 
-Every filter that can expand its input (`FlateFilter`, `LzwFilter`, `Ascii85Filter`, `RunLengthFilter`) takes an
-output limit and checks it before writing beyond it, growing its buffer in proportion to the bytes really produced.
-`AsciiHexFilter` and `Predictor` never produce more bytes than they receive, so they need no limit.
+Every decoding filter (`FlateFilter`, `LzwFilter`, `AsciiHexFilter`, `Ascii85Filter`, `RunLengthFilter`) takes an
+output limit and checks it before writing beyond it, never allocating more than the limit. `AsciiHexFilter` cannot
+expand its input, but it still honors the limit so that a caller bounding the decoded size never sees a larger buffer
+allocated first. `Predictor` runs on the already bounded output of `FlateFilter` or `LzwFilter` and never produces more
+bytes than it receives. Data that no filter changes (no `/Filter`, or only `Crypt`) is returned as given without
+allocating, so a caller that bounds the final size of a stream checks the length of the result.
 
 The following diagram shows the flow of data through the pipeline for a typical image stream:
 

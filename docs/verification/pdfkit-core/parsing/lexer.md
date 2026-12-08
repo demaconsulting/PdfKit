@@ -15,7 +15,8 @@ N/A - standard test environment.
 
 - All unit tests pass with zero failures on every target framework.
 - Whitespace and comments are skipped, and every delimiter and keyword is recognized.
-- Integers, reals, and the malformed number forms read with their documented values.
+- Integers, reals, and the malformed number forms read with their documented values; every integer of the signed
+  64-bit range, including `long.MinValue`, stays an integer.
 - Names decode `#xx` escapes and keep invalid ones.
 - Literal strings handle nesting, escapes, octal escapes, continuations, and end-of-line normalization.
 - Hexadecimal strings ignore whitespace and complete an odd digit.
@@ -50,6 +51,14 @@ splits into a number and a keyword. This scenario is tested by `Lexer_NextToken_
 
 **Lexer_NextToken_IntegerBeyond64Bits_ReturnsReal** (boundary): an integer beyond 64 bits reads as a real. This
 scenario is tested by `Lexer_NextToken_IntegerBeyond64Bits_ReturnsReal`.
+
+**Lexer_NextToken_MinimumInt64_ReturnsInteger** (boundary): `-9223372036854775808`, whose magnitude does not fit a
+positive 64-bit integer, reads as the integer `long.MinValue`. This scenario is tested by
+`Lexer_NextToken_MinimumInt64_ReturnsInteger`.
+
+**Lexer_NextToken_JustBeyondInt64Range_ReturnsReal** (boundary): `9223372036854775808` and `-9223372036854775809`, one
+beyond each end of the 64-bit range, read as reals (two cases). This scenario is tested by
+`Lexer_NextToken_JustBeyondInt64Range_ReturnsReal`.
 
 **Lexer_NextToken_RealTooLarge_ThrowsPdfFormatException** (error path): a 400-digit real is reported at its offset.
 This scenario is tested by `Lexer_NextToken_RealTooLarge_ThrowsPdfFormatException`.

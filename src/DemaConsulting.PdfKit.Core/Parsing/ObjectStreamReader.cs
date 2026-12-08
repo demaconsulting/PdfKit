@@ -69,7 +69,10 @@ internal sealed class ObjectStreamReader
     ///     The resolver for indirect <c>/N</c>, <c>/First</c>, and filter entries; must be supplied when any of
     ///     them is a reference.
     /// </param>
-    /// <param name="maxDecodedBytes">The largest decoded size accepted; the default is the pipeline default.</param>
+    /// <param name="maxDecodedBytes">
+    ///     The largest decoded size accepted, whether the data passes through filters or is stored unfiltered;
+    ///     the default is the pipeline default.
+    /// </param>
     /// <param name="budget">
     ///     The value budget of the document, which limits the header entries (two values each) and is charged by
     ///     every object parsed from the stream; or <see langword="null"/> for no header limit beyond the data and
@@ -78,8 +81,9 @@ internal sealed class ObjectStreamReader
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
     /// <exception cref="PdfFormatException">
     ///     Thrown when the stream has another <c>/Type</c>, <c>/N</c> or <c>/First</c> is missing or invalid,
-    ///     <c>/N</c> declares more header entries than the budget has room for, the data cannot be decoded or is
-    ///     shorter than <c>/First</c>, or the header holds fewer than <c>/N</c> valid pairs.
+    ///     <c>/N</c> declares more header entries than the budget has room for, the data cannot be decoded, is
+    ///     larger than <paramref name="maxDecodedBytes"/>, or is shorter than <c>/First</c>, or the header holds
+    ///     fewer than <c>/N</c> valid pairs.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the stream uses an unknown filter.</exception>
     public ObjectStreamReader(
@@ -115,6 +119,14 @@ internal sealed class ObjectStreamReader
 
         // Decode the data; image filters cannot apply to an object stream
         var decoded = FilterPipeline.Decode(dictionary, stream.EncodedData, resolver, maxDecodedBytes);
+
+        // The pipeline returns unfiltered data as given, so the limit is checked here as well; the reader keeps
+        // the data for its whole life, so it must never hold more than the caller allowed
+        if (decoded.Data.Length > maxDecodedBytes)
+        {
+            throw new PdfFormatException($"Object stream {id} decodes to more than {maxDecodedBytes} bytes.");
+        }
+
         if (!decoded.IsComplete || _first > decoded.Data.Length)
         {
             throw new PdfFormatException($"Object stream {id} cannot be decoded or is shorter than its /First offset.");

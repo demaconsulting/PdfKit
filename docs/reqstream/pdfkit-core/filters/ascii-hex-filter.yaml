@@ -41,3 +41,16 @@ sections:
                   Such a character means the data is not hexadecimal at all; its position helps locate the defect.
                 tests:
                   - AsciiHexFilter_Decode_InvalidCharacter_ThrowsPdfFormatException
+
+              - id: PdfKitCore-AsciiHexFilter-OutputLimit
+                title: >-
+                  The AsciiHexFilter unit shall refuse to produce more than a caller-specified number of bytes,
+                  reporting larger output as malformed input before allocating or writing beyond the limit.
+                justification: |
+                  Although the output is at most half the input, callers such as the page content reader bound
+                  the decoded size and must not see a larger buffer allocated before their own check; every
+                  decoding filter therefore honors the same output limit.
+                tests:
+                  - AsciiHexFilter_Decode_OutputAtLimit_ReturnsData
+                  - AsciiHexFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException
+                  - AsciiHexFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException

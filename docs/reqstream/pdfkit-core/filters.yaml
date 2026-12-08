@@ -92,6 +92,7 @@ sections:
               - PdfKitCore-FilterPipeline-OutputLimit
               - PdfKitCore-FlateFilter-OutputLimit
               - PdfKitCore-LzwFilter-OutputLimit
+              - PdfKitCore-AsciiHexFilter-OutputLimit
               - PdfKitCore-Ascii85Filter-OutputLimit
               - PdfKitCore-RunLengthFilter-OutputLimit
             tests:

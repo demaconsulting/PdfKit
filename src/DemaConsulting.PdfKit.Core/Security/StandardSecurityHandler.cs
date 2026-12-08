@@ -329,15 +329,23 @@ internal sealed class StandardSecurityHandler
     ///         Every string is replaced by a new <see cref="PdfString"/> holding the decrypted bytes (with the
     ///         same format), and every stream by a new <see cref="PdfStream"/> with the same dictionary and the
     ///         decrypted data. Arrays and dictionaries, including stream dictionaries, are modified in place, so
-    ///         the value must be freshly parsed and not yet shared. References are not followed: each referenced
-    ///         object is decrypted when it is loaded.
+    ///         the value must be freshly parsed and not yet shared. Referenced objects are not decrypted here:
+    ///         each is decrypted when it is loaded. Only <c>/Type</c>, the crypt filter entries of a stream, and
+    ///         a signature's <c>/ByteRange</c> are resolved through the resolver, to classify the value.
     ///     </para>
     ///     <para>
     ///         Values left unchanged, as ISO 32000-2 §7.6.2 requires: the encryption dictionary (recognized by
     ///         <see cref="EncryptDictionaryId"/>), a cross-reference stream (<c>/Type /XRef</c>) with its
-    ///         dictionary, the <c>/Contents</c> string of a signature dictionary (<c>/Type /Sig</c> or
-    ///         <c>/DocTimeStamp</c>, or a dictionary with a <c>/ByteRange</c> array), and stream data whose crypt
-    ///         filter is the identity (see <see cref="DecryptStreamData"/>).
+    ///         dictionary, the direct <c>/Contents</c> string of a signature dictionary (<c>/Type /Sig</c> or
+    ///         <c>/DocTimeStamp</c>, or a dictionary with a direct <c>/Contents</c> string and a direct or
+    ///         indirect <c>/ByteRange</c> array), and stream data whose crypt filter is the identity (see
+    ///         <see cref="DecryptStreamData"/>).
+    ///     </para>
+    ///     <para>
+    ///         A signature's <c>/Contents</c> stored as a separate indirect string object is decrypted when that
+    ///         object is loaded, because the object alone does not show that it is a signature value and it may
+    ///         be loaded before the signature dictionary that refers to it. Signature values are direct in
+    ///         practice, because the <c>/ByteRange</c> gap must cover the value inside the signature dictionary.
     ///     </para>
     /// </remarks>
     /// <param name="id">The identifier of the indirect object, which selects the per-object key.</param>
@@ -348,7 +356,8 @@ internal sealed class StandardSecurityHandler
     /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="value"/> is null.</exception>
     /// <exception cref="InvalidOperationException">
-    ///     Thrown when a stream's crypt filter entries are indirect references and no resolver was given.
+    ///     Thrown when a <c>/Type</c>, a signature's <c>/ByteRange</c>, or a stream's crypt filter entries are
+    ///     indirect references and no resolver was given.
     /// </exception>
     /// <exception cref="PdfFormatException">
     ///     Thrown when the nesting exceeds <see cref="MaxNestingDepth"/> or the stack space left on the calling
@@ -757,15 +766,29 @@ internal sealed class StandardSecurityHandler
     ///     Tests whether a dictionary is a signature dictionary, whose <c>/Contents</c> is never encrypted.
     /// </summary>
     /// <remarks>
-    ///     <c>/Type</c> is optional in signature dictionaries, so a direct <c>/Contents</c> string together with
-    ///     a <c>/ByteRange</c> array also identifies one.
+    ///     <para>
+    ///         <c>/Type</c> is optional in signature dictionaries, so a direct <c>/Contents</c> string together
+    ///         with a <c>/ByteRange</c> array also identifies one. <c>/ByteRange</c> may be an indirect reference,
+    ///         so it is resolved through the resolver.
+    ///     </para>
+    ///     <para>
+    ///         The direct <c>/Contents</c> string is tested first: only that entry is ever left in the clear (an
+    ///         indirect <c>/Contents</c> is a reference, which decryption leaves alone either way), and testing it
+    ///         first keeps ordinary dictionaries with an indirect <c>/Contents</c>, such as every page, from
+    ///         loading another object.
+    ///     </para>
     /// </remarks>
     /// <param name="dictionary">The dictionary.</param>
     /// <returns>True for a signature or document time-stamp dictionary.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when <c>/Type</c> or the needed <c>/ByteRange</c> is an indirect reference and no resolver was
+    ///     given.
+    /// </exception>
     private bool IsSignatureDictionary(PdfDictionary dictionary) =>
         IsType(dictionary, SigName) ||
         IsType(dictionary, DocTimeStampName) ||
-        (dictionary.Get(PdfName.Contents) is PdfString && dictionary.Get(ByteRangeKey) is PdfArray);
+        (dictionary.Get(PdfName.Contents) is PdfString &&
+         Resolve(dictionary.Get(ByteRangeKey), _resolver) is PdfArray);
 
     /// <summary>
     ///     Follows an indirect reference through a resolver.

@@ -196,6 +196,19 @@ public class ObjectStreamReaderTests
     }
 
     /// <summary>
+    ///     Proves that unfiltered data beyond the limit is refused too, although no filter decodes it.
+    /// </summary>
+    [Fact]
+    public void ObjectStreamReader_Constructor_UnfilteredBeyondLimit_ThrowsPdfFormatException()
+    {
+        // Arrange: an uncompressed stream of about 10,000 bytes
+        var stream = CreateStream("5 0 ", "(" + new string('a', 10_000) + ")");
+
+        // Act / Assert: a 1,000-byte limit refuses it
+        Assert.Throws<PdfFormatException>(() => new ObjectStreamReader(new PdfObjectId(4, 0), stream, maxDecodedBytes: 1_000));
+    }
+
+    /// <summary>
     ///     Proves that a stream declaring more header entries than the value budget has room for is refused, and
     ///     that the objects read from a stream are charged to the budget.
     /// </summary>

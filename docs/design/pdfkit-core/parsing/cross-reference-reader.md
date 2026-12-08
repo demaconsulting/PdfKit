@@ -65,8 +65,9 @@ the `endstream` search.
 - The stream must have `/Type /XRef` or no `/Type`.
 - The data is decoded through `FilterPipeline`, with a resolver that refuses references, and must be complete.
 - `/W` must hold three widths from 0 to 8 with a positive sum.
-- The ranges come from `/Index` pairs, or from 0 to `/Size`. Their total must not exceed `MaxEntriesPerSection`, and
-  the data must hold them all.
+- The ranges come from `/Index` pairs, or from 0 to `/Size`. Every object number of a range must lie between 0 and
+  `int.MaxValue`, checked by comparison without adding the start and count so that huge values cannot wrap around.
+  Their total must not exceed `MaxEntriesPerSection`, and the data must hold them all.
 - Rows are big-endian fields; a missing type field means type 1. Type 0 is free and type 1 is in use (offset 0 is
   free). Type 2 is compressed, and any other type is free, as the standard requires.
 

@@ -19,7 +19,8 @@ N/A - standard test environment.
 - Indirect entries are resolved through a resolver and refused without one.
 - Predictors and the LZW code-width setting are honored.
 - Decoding stops before every image filter, reporting full names and parameters.
-- `Crypt` passes data through; unknown filters, malformed entries, and output beyond the limit are reported.
+- `Crypt` passes data through; unknown filters, malformed entries, and output beyond the limit of any decoding
+  filter, including `ASCIIHexDecode`, are reported.
 
 #### Test Scenarios
 
@@ -88,3 +89,7 @@ malformed. This scenario is tested by `FilterPipeline_Decode_ParameterNotInteger
 
 **FilterPipeline_Decode_OutputBeyondLimit_ThrowsPdfFormatException** (boundary): 1,000 decoded bytes with a limit of
 999 are refused. This scenario is tested by `FilterPipeline_Decode_OutputBeyondLimit_ThrowsPdfFormatException`.
+
+**FilterPipeline_Decode_AsciiHexBeyondLimit_ThrowsPdfFormatException** (boundary): `ASCIIHexDecode` data of 22 digits
+(eleven bytes) with a limit of ten is refused, so the limit binds a filter that cannot expand its input. This scenario
+is tested by `FilterPipeline_Decode_AsciiHexBeyondLimit_ThrowsPdfFormatException`.

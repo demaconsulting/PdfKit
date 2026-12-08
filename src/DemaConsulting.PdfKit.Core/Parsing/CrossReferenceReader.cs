@@ -563,7 +563,10 @@ internal static class CrossReferenceReader
         {
             var start = ((PdfInteger)array[i]).Value;
             var count = ((PdfInteger)array[i + 1]).Value;
-            if (start + count - 1 > int.MaxValue)
+            // The last object number, start + count - 1, must not exceed int.MaxValue; compare without adding
+            // so that a huge start or count cannot wrap around and pass the check (both are non-negative, and
+            // int.MaxValue - start + 1 cannot overflow once start is within range)
+            if (start > int.MaxValue || count > int.MaxValue - start + 1)
             {
                 throw new PdfFormatException("The cross-reference stream /Index entry is invalid.", offset);
             }

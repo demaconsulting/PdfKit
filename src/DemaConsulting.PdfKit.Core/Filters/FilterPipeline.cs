@@ -30,9 +30,12 @@ namespace DemaConsulting.PdfKit.Filters;
 ///         other filter name is reported as an unsupported feature.
 ///     </para>
 ///     <para>
-///         Every filter's output is limited to a maximum size (by default <see cref="DefaultMaxOutputBytes"/>)
-///         so that a decompression bomb is reported instead of exhausting memory. The class is stateless and
-///         thread-safe; it only reads the dictionary, which must not be modified concurrently.
+///         Every decoding filter's output is limited to a maximum size (by default
+///         <see cref="DefaultMaxOutputBytes"/>), and the limit is enforced before the output is allocated or
+///         written, so that a decompression bomb is reported instead of exhausting memory. Data that no filter
+///         changes (no <c>/Filter</c>, or only <c>Crypt</c>) is returned as given without any allocation, so a
+///         caller that bounds the final size of a stream checks the length of the result. The class is
+///         stateless and thread-safe; it only reads the dictionary, which must not be modified concurrently.
 ///     </para>
 /// </remarks>
 internal static class FilterPipeline
@@ -111,7 +114,8 @@ internal static class FilterPipeline
     ///     parameter values; may be null when the entries hold no references.
     /// </param>
     /// <param name="maxOutputBytes">
-    ///     The largest output any one filter may produce; between zero and the maximum array length.
+    ///     The largest output any one decoding filter may produce; between zero and the maximum array length.
+    ///     Data no filter changes is returned as given and is not checked against this limit.
     /// </param>
     /// <returns>
     ///     The decoded data. When no filter applies, the data is <paramref name="data"/> itself. When an image
@@ -192,7 +196,7 @@ internal static class FilterPipeline
                 LzwFilter.Decode(data.Span, ReadInteger(parms, EarlyChangeKey, 1, resolver) != 0, maxOutputBytes),
                 parms,
                 resolver),
-            FilterKind.AsciiHex => AsciiHexFilter.Decode(data.Span),
+            FilterKind.AsciiHex => AsciiHexFilter.Decode(data.Span, maxOutputBytes),
             FilterKind.Ascii85 => Ascii85Filter.Decode(data.Span, maxOutputBytes),
             FilterKind.RunLength => RunLengthFilter.Decode(data.Span, maxOutputBytes),
             _ => data,

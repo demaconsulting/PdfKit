@@ -392,6 +392,38 @@ public class StandardSecurityHandlerTests
     }
 
     /// <summary>
+    ///     Proves that a signature dictionary without <c>/Type</c> whose <c>/ByteRange</c> is an indirect
+    ///     reference is still recognized, so its <c>/Contents</c> is left in the clear.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_DecryptObject_SignatureWithIndirectByteRange_LeavesContentsInClear()
+    {
+        // Arrange: a resolver holding the byte range as object 40, and a signature dictionary referring to it
+        var encryptor = PdfTestEncryptor.CreateRc4(3, 128, "user", "owner");
+        var resolver = new TestObjectResolver();
+        var byteRange = resolver.Add(
+            40,
+            new PdfArray([new PdfInteger(0), new PdfInteger(10), new PdfInteger(20), new PdfInteger(30)]));
+        var handler = StandardSecurityHandler.Create(
+            encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user", resolver);
+        var signatureContents = new PdfString(PlainText, PdfStringFormat.Hexadecimal);
+        var signature = new PdfDictionary
+        {
+            { "Contents", signatureContents },
+            { "ByteRange", byteRange },
+            { "Name", Encrypted(encryptor, 22) },
+        };
+
+        // Act: decrypt the signature dictionary
+        var result = (PdfDictionary)handler.DecryptObject(new PdfObjectId(22, 0), signature);
+
+        // Assert: the signature value is untouched, the reference is kept, and the signer name is decrypted
+        Assert.Same(signatureContents, result["Contents"]);
+        Assert.Same(byteRange, result["ByteRange"]);
+        Assert.Equal(PlainText, ((PdfString)result["Name"]).Bytes.ToArray());
+    }
+
+    /// <summary>
     ///     Proves that damaged AES data is decrypted as far as it goes: too short for an initialization vector,
     ///     a partial final block, and invalid padding.
     /// </summary>

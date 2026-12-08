@@ -22,7 +22,8 @@ N/A - standard test environment.
 - Strings and streams decrypt with RC4, AES-128, and AES-256, at any nesting, keeping string formats.
 - `/StrF`, `/StmF`, `/EFF`, `/Identity`, per-stream `/Crypt` filters, and `/EncryptMetadata false` select the right
   cipher; an undefined filter is `PdfFormatException`.
-- The encryption dictionary, cross-reference streams, and signature `/Contents` stay in the clear.
+- The encryption dictionary, cross-reference streams, and signature `/Contents` stay in the clear, including in a
+  signature dictionary without `/Type` whose `/ByteRange` is indirect.
 - Damaged AES data decrypts as far as it goes; nesting beyond the limit, or beyond what a nearly exhausted stack
   allows, is `PdfFormatException`.
 - Trailers without `/Encrypt` give no handler; indirect dictionaries are followed and identified; a missing `/ID` is
@@ -87,6 +88,11 @@ filter decrypts; a bare `/Crypt` and `/Name /Identity` leave the data alone. Thi
 **StandardSecurityHandler_DecryptObject_ExemptObjects_LeftInClear**: the encryption dictionary (by identifier), a
 cross-reference stream with its `/ID`, and a signature's `/Contents` stay unchanged while the signature's other string
 decrypts. This scenario is tested by `StandardSecurityHandler_DecryptObject_ExemptObjects_LeftInClear`.
+
+**StandardSecurityHandler_DecryptObject_SignatureWithIndirectByteRange_LeavesContentsInClear** (boundary): a signature
+dictionary without `/Type` whose `/ByteRange` is a reference to an array is still recognized: its `/Contents` stays
+unchanged, the reference is kept, and the signer name decrypts. This scenario is tested by
+`StandardSecurityHandler_DecryptObject_SignatureWithIndirectByteRange_LeavesContentsInClear`.
 
 **StandardSecurityHandler_DecryptString_DamagedAesData_DecryptsAvailableBlocks** (error path): AES data shorter than the
 initialization vector yields nothing; data with a partial last block and data without its padding block yield the whole

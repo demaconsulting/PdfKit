@@ -494,6 +494,25 @@ public class CrossReferenceReaderTests
     }
 
     /// <summary>
+    ///     Proves that an <c>/Index</c> range whose start is near the 64-bit limit is refused, rather than
+    ///     wrapping around in the range check and producing negative object numbers.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceReader_Read_IndexStartNearInt64Max_ThrowsPdfFormatException()
+    {
+        // Arrange: a range starting at long.MaxValue with two entries, whose last number wraps past 2^63
+        var data = BuildManualStreamFile(
+            "/Type /XRef /Size 1 /W [1 1 1] /Index [9223372036854775807 2]",
+            new byte[6]);
+
+        // Act: read the file
+        var exception = Assert.Throws<PdfFormatException>(() => CrossReferenceReader.Read(data));
+
+        // Assert: the /Index entry is reported as invalid
+        Assert.Contains("/Index", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Builds a well-formed two-object file with a classic table.
     /// </summary>
     /// <param name="options">The options for the table.</param>

@@ -60,11 +60,13 @@ sections:
               - id: PdfKitCore-ObjectStreamReader-OutputLimit
                 title: >-
                   The ObjectStreamReader unit shall refuse an object stream that decodes to more than a
-                  caller-specified number of bytes.
+                  caller-specified number of bytes, whether its data is filtered or stored unfiltered.
                 justification: |
-                  A small compressed object stream could otherwise expand to exhaust memory.
+                  A small compressed object stream could otherwise expand to exhaust memory, and the decoded data
+                  is held for the life of the reader, so unfiltered data must respect the same bound.
                 tests:
                   - ObjectStreamReader_Constructor_DecodedBeyondLimit_ThrowsPdfFormatException
+                  - ObjectStreamReader_Constructor_UnfilteredBeyondLimit_ThrowsPdfFormatException
 
               - id: PdfKitCore-ObjectStreamReader-ValueBudget
                 title: >-
