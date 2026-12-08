@@ -5,12 +5,13 @@
 #### Purpose
 
 The `PdfPage` unit represents one page of a document: its dictionary, its effective geometry, its resources, and its
-content, and lets applications set the geometry and replace or append content. It also contains `PdfRectangle`, the
+content, and lets applications set the geometry, replace or append content, and build content with a content builder.
+It also contains `PdfRectangle`, the
 normalized rectangle used for the media box and crop box, and `PdfPageSize`, the common paper sizes. The content
 concatenation logic was extracted from the CanvasNet content-stream reader (same owner, MIT).
 
-Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs`, `Document/PdfRectangle.cs`, and
-`Document/PdfPageSize.cs`.
+Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs`, `Document/PdfRectangle.cs`,
+`Document/PdfPageSize.cs`, and `Document/PageContentTarget.cs`.
 
 #### Data Model
 
@@ -20,7 +21,16 @@ document), the immutable properties `Index`, `ObjectId` (null for a page written
 also keeps the crop box declared for the page before it was limited to the media box (null when none), the internal
 `Ancestors` (the `PageTreeNode` path from the root to the parent, recorded by `PageTree`), and the internal `Tracker`,
 the owning document's `ChangeTracker`, set by `PdfDocument` when it builds the page list (null for a page outside a
-document). Invariant: `CropBox` is the declared crop box limited to `MediaBox`, or `MediaBox`.
+document), and the internal `ResourceCache`, the owning document's `DocumentResourceCache`, set with the tracker.
+`Resources` has a private setter: it starts as the effective (possibly inherited or detached) dictionary and becomes
+the page's own dictionary once `EnsureOwnResources` has run. Invariant: `CropBox` is the declared crop box limited to
+`MediaBox`, or `MediaBox`.
+
+`PageContentTarget` is an internal sealed class implementing `IContentTarget` (Content subsystem) for one builder: it
+holds the page, the placement, the cache, and the `ResourceRegistry` over the page's own resources, created on first
+use. A static `ConditionalWeakTable<PdfStream, object>` (`IsolatedEnds`) remembers, by object identity and without
+keeping them alive, the content parts it appended that end their page in the default graphics state; the table is
+thread-safe and needs no cleanup.
 
 `PdfPageSize` is a static class with the read-only `PdfRectangle` properties `Letter` (612 × 792), `Legal`
 (612 × 1008), `A3` (841.89 × 1190.55), `A4` (595.28 × 841.89), and `A5` (419.53 × 595.28), all at the origin.
@@ -62,10 +72,57 @@ box (the media box when they do not overlap), as `PageTree` does when reading.
 **SetContent(bytes)**: requires the tracker (`InvalidOperationException` otherwise), adds `PdfStream.Create(bytes)`
 as a new object (unfiltered; a save compresses it), and sets `/Contents` to its reference.
 
-**AppendContent(bytes)**: adds the new stream like `SetContent`, then: an existing array (direct, or the resolved
-target of a reference) gains the reference in place; a referenced stream becomes `[old new]`; a direct stream, which
-cannot be saved inside an array, is first added as an object of its own; no content (or a non-stream) becomes the new
-reference. Readers join the parts with white space, so the new bytes follow the old ones.
+**AppendContent(bytes)**: `AddContentPart(bytes, atStart: false)`. Readers join the parts with white space, so the new
+bytes follow the old ones.
+
+**PrependContent(bytes)** (internal): `AddContentPart(bytes, atStart: true)`, used to open the `q` that isolates
+existing content.
+
+**AddContentPart(bytes, atStart)** (internal): the single implementation of both. It requires the tracker, adds
+`PdfStream.Create(bytes)` as a new object, and places its reference by the form of `/Contents`:
+
+- A direct array belongs to this page alone and gains the reference in place (at index 0 or at the end).
+- An array that is an object of its own (the resolved target of a reference) may be shared by several pages, and
+  changing it would change all of them, so it is copied shallowly into a new direct array that gains the reference
+  and becomes the page's `/Contents`; the shared array and the other pages are left unchanged.
+- A referenced stream becomes `[new old]` or `[old new]`; a direct stream, which cannot be saved inside an array, is
+  first added as an object of its own.
+- No content (or a non-stream) becomes the new reference.
+
+It returns the new `PdfStream`, the instance the tracker holds, so `PageContentTarget` can recognize the part later.
+
+**BeginContent(placement)**: refuses an undefined placement (`ArgumentOutOfRangeException`) and a page without a
+tracker or cache (`InvalidOperationException`), then returns a `PdfContentBuilder` over a new `PageContentTarget`.
+
+**EnsureOwnResources()** (internal): any indirect dictionary may be shared by other pages, and finding out whether it
+is would mean visiting every page, so the page always makes its resources private before the first registration. A
+direct `/Resources` entry of the page is used in place; any other dictionary (an indirect entry, an inherited
+dictionary, or the detached empty dictionary) is copied shallowly into a new direct dictionary set as the page's
+`/Resources`. Each category subdictionary (such as `/Font`) that is indirect, or that came with a copied dictionary, is
+replaced by a shallow direct copy. Only the page dictionary changes, so an incremental save writes no shared object,
+and later calls find direct dictionaries and use them in place. `Resources` then returns the dictionary.
+
+**PageContentTarget.GetResources()**: `new ResourceRegistry(page.EnsureOwnResources(), cache.Resolver)` on first use.
+
+**PageContentTarget.WriteContent(content)**: `Replace` calls `SetContent`. `Append` works as follows:
+
+1. On a page without content streams, it calls `AppendContent(content)`, unchanged.
+2. When the page's last content stream is in `IsolatedEnds`, everything before it already ends in the default
+   graphics state, so it only adds the part `q\n` + content + `Q\n`.
+3. Otherwise it calls `PrependContent(q\n)` and adds the part `Q\nq\n` + content + `Q\n`, so the existing content
+   (assumed balanced) runs inside `q`/`Q` and the new content starts from the default graphics state.
+
+In both of the last two cases the part is added with `AddContentPart` and recorded in `IsolatedEnds`. A line feed is
+inserted before the closing `Q` when the content does not end with one (builder content always does).
+
+The design bounds the `q` nesting that appends add. Wrapping the existing content on every append would nest one level
+deeper each time, and PDF 1.7 Annex C lists 28 levels as a reader limit, so a page stamped repeatedly could become
+unreadable. Isolating every appended part as well lets later appends leave the content before them alone: any number
+of appends in one session adds one level. A raw `AppendContent` or `SetContent` in between makes the last part
+unknown, so the next append wraps again, which is always correct. The parts are recognized by object identity rather
+than by their bytes, because bytes cannot prove that the content before them is balanced and isolated. A document
+opened again from a file therefore wraps its content once more on its first append, so each editing session adds at
+most one level.
 
 **PdfRectangle(left, bottom, right, top)**: orders each pair of coordinates; throws `ArgumentOutOfRangeException` for
 a coordinate that is not finite.
@@ -85,8 +142,9 @@ possibly indirect.
   content limit (512 MiB); `PdfUnsupportedFeatureException` for an unknown or image filter.
 - `ArgumentNullException` for null constructor arguments and `ArgumentOutOfRangeException` for non-finite
   coordinates and rotations that are not multiples of 90.
-- `InvalidOperationException` from the content methods of a page without a tracker; `ObjectDisposedException` from
-  them after the document is disposed (the tracker is closed).
+- `InvalidOperationException` from the content methods (including `BeginContent`) of a page without a tracker;
+  `ObjectDisposedException` from them after the document is disposed (the tracker is closed), and from a builder's
+  registration or `Finish`; `ArgumentOutOfRangeException` from `BeginContent` for an undefined placement.
 
 A page from before a structural edit of its document is out of date (its index and inherited values describe the old
 tree); the document's page list is rebuilt after every such edit. The dictionaries the page returns are the
@@ -96,12 +154,16 @@ document's own mutable objects. Not thread-safe.
 
 - **PdfStream** — decoding, `MaxDecodedBytes` (the value of the content limit), and `Create` for new content.
 - **ChangeTracker** — adds the new content streams to the document.
+- **PdfContentBuilder**, **ResourceRegistry** (with `DocumentResourceCache`), and the `IContentTarget` contract
+  (Content subsystem) — the builder `BeginContent` returns and the registry of the page's resources.
 - **PdfDictionary**, **PdfArray**, **PdfName**, and **PdfObject** — `/Contents`, rectangle arrays, and `/Rotate`.
 - **PdfException** — `PdfFormatException`.
 
 #### Callers
 
 - **PageTree** — creates the pages and reads rectangles.
-- **PdfDocument** — returns the pages, sets their tracker, and creates rectangles for new pages; applications use
-  them.
+- **PdfDocument** — returns the pages, sets their tracker and resource cache, and creates rectangles for new pages;
+  applications use them.
+- **PdfContentBuilder** (Content subsystem) — through `PageContentTarget`, registers resources and stores content.
+- **PdfFont** and **PdfFormXObject** (Fonts and Content subsystems) — use `PdfRectangle` for bounding boxes.
 - **PageEditor** and **ObjectImporter** — read the pages' dictionaries and ancestors, and write rectangles.

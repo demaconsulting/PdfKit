@@ -1,0 +1,170 @@
+---
+# PdfContentBuilder Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfContentBuilder unit of the Content subsystem: the checked, fluent builder of
+#   content streams with its colors, text items, graphics enumerations, placements, and content target contract
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Content Subsystem Requirements
+        sections:
+          - title: PdfContentBuilder Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfContentBuilder-GraphicsState
+                title: >-
+                  The PdfContentBuilder unit shall write q, Q, cm (also for translation, scaling, and rotation), w, J,
+                  j, M, and d with their operands.
+                justification: |
+                  Each method must produce exactly the operator ISO 32000-2 §8.4.4 defines, so content is predictable.
+                tests:
+                  - PdfContentBuilder_GraphicsState_AllOperators_WrittenInOrder
+
+              - id: PdfKitCore-PdfContentBuilder-Colors
+                title: >-
+                  The PdfContentBuilder unit shall set gray, RGB, and CMYK fill and stroke colors with g, rg, k, G, RG,
+                  and K, from colors whose components are checked to lie between 0 and 1 when they are created.
+                justification: |
+                  The device color operators are chosen by color space (ISO 32000-2 §8.6.8); a component outside 0 to 1
+                  must be caught where the color is made, not when a reader shows it.
+                tests:
+                  - PdfContentBuilder_Colors_EachSpace_WritesFillAndStrokeOperators
+                  - PdfColor_Factories_ValuesAndValidation
+
+              - id: PdfKitCore-PdfContentBuilder-Paths
+                title: >-
+                  The PdfContentBuilder unit shall write the path construction operators m, l, c, v, y, h, and re, the
+                  painting operators S, s, f, f*, B, B*, b, b*, and n, and the clipping operators W and W*.
+                justification: |
+                  These are the path operators of ISO 32000-2 §8.5; each fill rule needs its own operator.
+                tests:
+                  - PdfContentBuilder_Paths_ConstructionPaintingAndClipping_WritesOperators
+
+              - id: PdfKitCore-PdfContentBuilder-Shapes
+                title: >-
+                  The PdfContentBuilder unit shall append ellipses and circles as four cubic Bézier curves with control
+                  points at 0.5522847498 of the radius, and rounded rectangles as four edges joined by such quarter
+                  arcs with the radius limited to half the smaller side, leaving out edges of zero length, or a plain
+                  rectangle for a zero radius.
+                justification: |
+                  PDF has no circle or rounded rectangle operator; the standard Bézier approximation keeps the error
+                  within 0.03 % of the radius.
+                tests:
+                  - PdfContentBuilder_Ellipse_CircleAndEllipse_WritesFourBezierCurves
+                  - PdfContentBuilder_RoundedRectangle_RadiusCases_WritesArcsOrRectangle
+
+              - id: PdfKitCore-PdfContentBuilder-TextObjects
+                title: >-
+                  The PdfContentBuilder unit shall write BT, ET, Tf, Tc, Tw, Tz, TL, Tr, Ts, Td, TD, Tm, and T* with
+                  their operands.
+                justification: |
+                  These are the text object, text state, and text positioning operators of ISO 32000-2 §9.3 and §9.4.
+                tests:
+                  - PdfContentBuilder_Text_AllOperators_WrittenWithEncodedText
+
+              - id: PdfKitCore-PdfContentBuilder-ShowText
+                title: >-
+                  The PdfContentBuilder unit shall show text with Tj, ', ", and TJ arrays of texts and position
+                  adjustments, encoding each text with the font in effect, substituting or rejecting characters the
+                  font cannot encode as the caller chooses, and recording the glyphs shown with the font's resource
+                  only once every text and adjustment of the operation is valid.
+                justification: |
+                  Text operators take font codes (ISO 32000-2 §9.4.3); the encoding must be the one of the font that
+                  shows the text, and embedding fonts need to know which glyphs are used; glyphs of a refused operation
+                  are never drawn and must not be embedded.
+                tests:
+                  - PdfContentBuilder_Text_AllOperators_WrittenWithEncodedText
+                  - PdfContentBuilder_ShowText_Items_WritesTextArray
+                  - PdfContentBuilder_ShowText_ItemsWithInvalidLaterItem_RecordsNoGlyphs
+                  - PdfContentBuilder_ShowText_UnmappableAndSymbolic_SubstitutesOrThrows
+                  - PdfTextItem_Conversions_ReportTextOrAdjustment
+
+              - id: PdfKitCore-PdfContentBuilder-Kerning
+                title: >-
+                  The PdfContentBuilder unit shall, when kerning is requested, write text as a TJ array with the negated
+                  kerning value of the font between each kerned pair, and as Tj when no pair is kerned.
+                justification: |
+                  A positive TJ adjustment moves the next glyph left, so the font's negative kerning values are negated;
+                  the kerned output then has the width the font measures with kerning.
+                tests:
+                  - PdfContentBuilder_ShowText_Kerning_WritesAdjustmentsFromFont
+
+              - id: PdfKitCore-PdfContentBuilder-FontState
+                title: >-
+                  The PdfContentBuilder unit shall keep the font set with Tf as part of the graphics state, restored by
+                  Q to the font in effect at the matching q, and refuse to show text when no font is in effect.
+                justification: |
+                  The font is part of the text state, which q and Q save and restore (ISO 32000-2 §8.4.1); text shown
+                  without a font cannot be encoded.
+                tests:
+                  - PdfContentBuilder_SetFont_RestoredByRestoreState_TracksFontInEffect
+
+              - id: PdfKitCore-PdfContentBuilder-XObjects
+                title: >-
+                  The PdfContentBuilder unit shall draw images and forms with Do, in the current coordinate system or
+                  wrapped in q, cm, and Q for a placement, register images as /ImN and forms as /FmN, and refuse a form
+                  that is not finished or belongs to another document.
+                justification: |
+                  A placement must not change the graphics state that follows; a form that does not exist yet, or lives
+                  in another document, cannot be referred to.
+                tests:
+                  - PdfContentBuilder_DrawImage_UnitSquareAndPlaced_WritesDo
+                  - PdfContentBuilder_DrawForm_InPlaceAndPlaced_WritesDo
+                  - PdfContentBuilder_DrawForm_UnfinishedOrForeign_Throws
+
+              - id: PdfKitCore-PdfContentBuilder-GraphicsStateResource
+                title: >-
+                  The PdfContentBuilder unit shall apply a graphics state parameter set with gs, registered as /GSN,
+                  with equal sets sharing one name.
+                justification: |
+                  Opacity and blend modes are set through named /ExtGState resources (ISO 32000-2 §8.4.5).
+                tests:
+                  - PdfContentBuilder_SetGraphicsState_EqualStates_ShareOneResource
+
+              - id: PdfKitCore-PdfContentBuilder-MarkedContent
+                title: >-
+                  The PdfContentBuilder unit shall write BMC, BDC with an inline property list or an MCID, and EMC,
+                  refuse property lists holding references or streams, and require a sequence begun in a text object to
+                  end in it and one begun outside to end outside.
+                justification: |
+                  An inline property list cannot hold indirect objects, and marked content must nest properly with text
+                  objects (ISO 32000-2 §14.6).
+                tests:
+                  - PdfContentBuilder_MarkedContent_AllForms_WritesBmcBdcEmc
+                  - PdfContentBuilder_Validation_MarkedContentAcrossTextObject_ThrowsInvalidOperationException
+
+              - id: PdfKitCore-PdfContentBuilder-StateValidation
+                title: >-
+                  The PdfContentBuilder unit shall refuse with InvalidOperationException, before writing anything, an
+                  operator outside the graphics objects of ISO 32000-2 §8.2 Figure 9 that allow it, Q without q, nested
+                  BT, and EMC without an open sequence.
+                justification: |
+                  Readers handle out-of-place operators differently; refusing them at the call keeps content valid.
+                tests:
+                  - PdfContentBuilder_Validation_OperatorsOutOfPlace_ThrowInvalidOperationException
+
+              - id: PdfKitCore-PdfContentBuilder-OperandValidation
+                title: >-
+                  The PdfContentBuilder unit shall refuse, before writing anything, numbers that are not finite, a
+                  negative line width, a miter limit below 1, negative or all-zero dash lengths, negative radii and
+                  marked-content identifiers, undefined enumeration values, a non-finite text adjustment, null text
+                  items, and null arguments.
+                justification: |
+                  Such operands cannot be written as valid PDF or are forbidden by ISO 32000-2 §8.4.3.
+                tests:
+                  - PdfContentBuilder_Validation_InvalidOperands_ThrowArgumentExceptions
+
+              - id: PdfKitCore-PdfContentBuilder-Finish
+                title: >-
+                  The PdfContentBuilder unit shall store its content in its target once, when finished, refusing to
+                  finish with an open path, a pending clip, an open text object, an unbalanced q, or open marked
+                  content, and refusing every call after finishing; it shall report its state depth and whether it is
+                  in a text object.
+                justification: |
+                  Incomplete content would leave the graphics state of the page undefined; storing it once keeps pages
+                  consistent with what the caller built.
+                tests:
+                  - PdfContentBuilder_Finish_IncompleteContent_ThrowsAndStoresNothing
+                  - PdfContentBuilder_Finish_Twice_ThrowsAndLaterCallsRefused
+                  - PdfContentBuilder_Properties_StateDepthAndTextObject_Reported

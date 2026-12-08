@@ -12,7 +12,7 @@
     <Version>0.0.0</Version>
     <Authors>DEMA Consulting</Authors>
     <Company>DEMA Consulting</Company>
-    <Description>PDF reading, writing, and signing library for .NET (reads, creates, edits, merges, and saves PDF documents today; content building, text extraction, and signing are planned)</Description>
+    <Description>PDF reading, writing, and signing library for .NET (reads, creates, edits, merges, and saves PDF documents, and draws page content with shapes, the 14 standard fonts, images, form XObjects, and transparency today; TrueType font embedding, text extraction, tagged PDF, and signing are planned)</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/demaconsulting/PdfKit</PackageProjectUrl>
     <RepositoryUrl>https://github.com/demaconsulting/PdfKit</RepositoryUrl>
@@ -75,5 +75,60 @@
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <None Include="..\..\Icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
+
+  <!-- Third-party font data (see Fonts/thirdparty/README.md), imported unmodified:
+       - The repository files stay byte-for-byte as imported. The build compresses a gzip copy of each file into the
+         intermediate folder (CompressPdfKitFontData below) and embeds the copy, so the library carries the data in
+         about a fifth of its size; FontDataResources decompresses it back to the identical bytes on first use.
+       - Embedded by file name (with .gz appended) so the Fonts subsystem finds each file without depending on the
+         folder layout.
+       - Adobe's MustRead.html notice is embedded with the AFM files, because its terms forbid distributing the
+         AFM files without it, and packed uncompressed with the Adobe Glyph List files (BSD-3-Clause notices in
+         their headers) and the provenance README so the notices are visible in the package. -->
+  <ItemGroup>
+    <PdfKitFontData Include="Fonts\thirdparty\adobe-core14-afm\*.afm;Fonts\thirdparty\adobe-core14-afm\MustRead.html;Fonts\thirdparty\adobe-glyph-list\*.txt" />
+    <EmbeddedResource Include="@(PdfKitFontData->'$(IntermediateOutputPath)font-data\%(Filename)%(Extension).gz')" LogicalName="DemaConsulting.PdfKit.Fonts.Data.%(Filename)%(Extension)" WithCulture="false" Type="Non-Resx" />
+    <None Remove="Fonts\thirdparty\adobe-core14-afm\MustRead.html;Fonts\thirdparty\adobe-glyph-list\*.txt;Fonts\thirdparty\README.md" />
+    <None Include="Fonts\thirdparty\adobe-core14-afm\MustRead.html" Pack="true" PackagePath="licenses\thirdparty\adobe-core14-afm\" />
+    <None Include="Fonts\thirdparty\adobe-glyph-list\*.txt" Pack="true" PackagePath="licenses\thirdparty\adobe-glyph-list\" />
+    <None Include="Fonts\thirdparty\README.md" Pack="true" PackagePath="licenses\thirdparty\" />
+  </ItemGroup>
+
+  <!-- Compresses each font data file with gzip, written as an inline task so the build needs no extra tool and runs
+       the same with dotnet build on every platform and with Visual Studio's MSBuild. GZipStream output is
+       deterministic for the same input. -->
+  <UsingTask TaskName="PdfKitGZipFiles" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <SourceFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <DestinationFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.IO.Compression" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        for (var index = 0; index < SourceFiles.Length; index++)
+        {
+            var destination = Path.GetFullPath(DestinationFiles[index].ItemSpec);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination));
+            using (var input = File.OpenRead(SourceFiles[index].ItemSpec))
+            using (var output = File.Create(destination))
+            using (var gzip = new GZipStream(output, CompressionLevel.Optimal))
+            {
+                input.CopyTo(gzip);
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <!-- Compresses only the files that changed (Inputs/Outputs map one to one) before the compiler embeds them, and
+       records the copies so that dotnet clean removes them. Each target framework writes its own intermediate
+       folder, so parallel inner builds never share a file. -->
+  <Target Name="CompressPdfKitFontData" BeforeTargets="PrepareResources;CoreCompile" Inputs="@(PdfKitFontData)" Outputs="@(PdfKitFontData->'$(IntermediateOutputPath)font-data\%(Filename)%(Extension).gz')">
+    <PdfKitGZipFiles SourceFiles="@(PdfKitFontData)" DestinationFiles="@(PdfKitFontData->'$(IntermediateOutputPath)font-data\%(Filename)%(Extension).gz')" />
+    <ItemGroup>
+      <FileWrites Include="@(PdfKitFontData->'$(IntermediateOutputPath)font-data\%(Filename)%(Extension).gz')" />
+    </ItemGroup>
+  </Target>
 
 </Project>

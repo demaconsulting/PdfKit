@@ -54,6 +54,23 @@ includes:
   - docs/reqstream/pdfkit-core/writing/incremental-writer.yaml
   - docs/reqstream/pdfkit-core/writing/pdf-save-options.yaml
   - docs/reqstream/pdfkit-core/writing/pdf-save-result.yaml
+  - docs/reqstream/pdfkit-core/fonts.yaml
+  - docs/reqstream/pdfkit-core/fonts/pdf-font.yaml
+  - docs/reqstream/pdfkit-core/fonts/pdf-standard-font.yaml
+  - docs/reqstream/pdfkit-core/fonts/afm-parser.yaml
+  - docs/reqstream/pdfkit-core/fonts/standard-encodings.yaml
+  - docs/reqstream/pdfkit-core/images.yaml
+  - docs/reqstream/pdfkit-core/images/pdf-image.yaml
+  - docs/reqstream/pdfkit-core/images/jpeg-reader.yaml
+  - docs/reqstream/pdfkit-core/images/png-reader.yaml
+  - docs/reqstream/pdfkit-core/images/raw-image-encoder.yaml
+  - docs/reqstream/pdfkit-core/content.yaml
+  - docs/reqstream/pdfkit-core/content/pdf-content-builder.yaml
+  - docs/reqstream/pdfkit-core/content/pdf-matrix.yaml
+  - docs/reqstream/pdfkit-core/content/content-writer.yaml
+  - docs/reqstream/pdfkit-core/content/resource-registry.yaml
+  - docs/reqstream/pdfkit-core/content/pdf-ext-gstate.yaml
+  - docs/reqstream/pdfkit-core/content/pdf-form-xobject.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml

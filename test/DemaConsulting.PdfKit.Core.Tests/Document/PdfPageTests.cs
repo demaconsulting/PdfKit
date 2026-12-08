@@ -398,6 +398,338 @@ public class PdfPageTests
     }
 
     /// <summary>
+    ///     Proves that content appended with a builder to a page with content wraps the existing content in q and
+    ///     Q, and that a blank page simply gets the content.
+    /// </summary>
+    [Fact]
+    public void PdfPage_BeginContent_Append_WrapsExistingContentInSaveRestore()
+    {
+        // Arrange: a page with content and a blank page
+        var resolver = new TrackingTestResolver();
+        var page = CreateBuildablePage(resolver, resolver.Add(4, Stream("1 0 0 1 9 9 cm")));
+        var blank = CreateBuildablePage(resolver, null);
+
+        // Act: append a rectangle to both
+        page.BeginContent().Rectangle(0, 0, 1, 1).Fill().Finish();
+        blank.BeginContent(PdfContentPlacement.Append).Rectangle(0, 0, 1, 1).Fill().Finish();
+
+        // Assert: the existing content in q … Q, then the new content in its own q … Q; the blank page has only the
+        // new content
+        Assert.Equal("q\n\n1 0 0 1 9 9 cm\nQ\nq\n0 0 1 1 re\nf\nQ\n", Encoding.ASCII.GetString(page.GetContentData()));
+        Assert.Equal("0 0 1 1 re\nf\n", Encoding.ASCII.GetString(blank.GetContentData()));
+    }
+
+    /// <summary>
+    ///     Proves that many appends to a page wrap its existing content once, so the q nesting never exceeds one
+    ///     level, and that a blank page's first content is wrapped by the second append.
+    /// </summary>
+    [Fact]
+    public void PdfPage_BeginContent_ManyAppends_NestOneLevel()
+    {
+        // Arrange: a page whose content changes the graphics state, and a blank page
+        var resolver = new TrackingTestResolver();
+        var page = CreateBuildablePage(resolver, resolver.Add(4, Stream("5 w")));
+        var blank = CreateBuildablePage(resolver, null);
+
+        // Act: append 30 rectangles to the page, and two to the blank page
+        for (var index = 0; index < 30; index++)
+        {
+            page.BeginContent().Rectangle(index, 0, 1, 1).Fill().Finish();
+        }
+
+        blank.BeginContent().Rectangle(0, 0, 1, 1).Fill().Finish();
+        blank.BeginContent().Rectangle(2, 0, 1, 1).Fill().Finish();
+
+        // Assert: the existing content wrapped once, every appended part isolated, and one level of nesting
+        var content = Encoding.ASCII.GetString(page.GetContentData());
+        Assert.StartsWith("q\n\n5 w\nQ\nq\n0 0 1 1 re\nf\nQ\n\nq\n1 0 1 1 re\nf\nQ\n", content, StringComparison.Ordinal);
+        Assert.Equal((1, 0), QNesting(content));
+        Assert.Equal(
+            "q\n\n0 0 1 1 re\nf\n\nQ\nq\n2 0 1 1 re\nf\nQ\n",
+            Encoding.ASCII.GetString(blank.GetContentData()));
+    }
+
+    /// <summary>
+    ///     Proves that content appended as raw bytes after built content ends the isolation, so the next built
+    ///     content wraps the existing content again.
+    /// </summary>
+    [Fact]
+    public void PdfPage_BeginContent_AppendAfterRawContent_WrapsAgain()
+    {
+        // Arrange: a page whose content changes the graphics state
+        var resolver = new TrackingTestResolver();
+        var page = CreateBuildablePage(resolver, resolver.Add(4, Stream("5 w")));
+
+        // Act: build twice, append raw bytes that change the state, then build again
+        page.BeginContent().Rectangle(0, 0, 1, 1).Fill().Finish();
+        page.BeginContent().MoveTo(0, 0).LineTo(5, 5).Stroke().Finish();
+        page.AppendContent("1 0 0 rg"u8);
+        page.BeginContent().Rectangle(0, 0, 2, 2).Fill().Finish();
+
+        // Assert: the second build only isolates itself; the third wraps everything before it once more
+        Assert.Equal(
+            "q\n\nq\n\n5 w\nQ\nq\n0 0 1 1 re\nf\nQ\n\nq\n0 0 m\n5 5 l\nS\nQ\n\n1 0 0 rg\nQ\nq\n0 0 2 2 re\nf\nQ\n",
+            Encoding.ASCII.GetString(page.GetContentData()));
+    }
+
+    /// <summary>
+    ///     Proves that content built with the replace placement replaces the page's content.
+    /// </summary>
+    [Fact]
+    public void PdfPage_BeginContent_Replace_ReplacesExistingContent()
+    {
+        // Arrange: a page with content
+        var resolver = new TrackingTestResolver();
+        var page = CreateBuildablePage(resolver, resolver.Add(4, Stream("old")));
+
+        // Act: replace it
+        page.BeginContent(PdfContentPlacement.Replace).MoveTo(0, 0).LineTo(5, 5).Stroke().Finish();
+
+        // Assert: only the new content
+        Assert.Equal("0 0 m\n5 5 l\nS\n", Encoding.ASCII.GetString(page.GetContentData()));
+    }
+
+    /// <summary>
+    ///     Proves that a builder is refused for a page outside a document and for an undefined placement.
+    /// </summary>
+    [Fact]
+    public void PdfPage_BeginContent_NoDocumentOrUndefinedPlacement_Throws()
+    {
+        // Arrange: a page without a tracker, and a page of a document
+        var detached = CreatePage(new TestObjectResolver(), null);
+        var page = CreateBuildablePage(new TrackingTestResolver(), null);
+
+        // Act / Assert: no document, and an undefined placement
+        Assert.Throws<InvalidOperationException>(() => detached.BeginContent());
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.BeginContent((PdfContentPlacement)5));
+    }
+
+    /// <summary>
+    ///     Proves that registering a resource on a page that inherits its resources copies them into the page's own
+    ///     dictionary, leaving the inherited dictionary unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfPage_BeginContent_InheritedResources_CopiedIntoPage()
+    {
+        // Arrange: a page that inherits resources holding /F1 and a procedure set
+        var resolver = new TrackingTestResolver();
+        var inheritedFonts = new PdfDictionary { ["F1"] = resolver.Add(7, new PdfDictionary()) };
+        var inherited = new PdfDictionary
+        {
+            ["Font"] = resolver.Add(8, inheritedFonts),
+            ["ProcSet"] = new PdfArray([new PdfName("PDF")]),
+        };
+        var page = CreateBuildablePage(resolver, null, inherited);
+
+        // Act: use a font on the page
+        page.BeginContent().SetFont(PdfStandardFont.Helvetica, 10).Finish();
+
+        // Assert: the page's own direct dictionary holds /F1 and /F2; the inherited fonts are unchanged
+        var own = Assert.IsType<PdfDictionary>(page.Dictionary[PdfName.Resources]);
+        Assert.Same(own, page.Resources);
+        var ownFonts = Assert.IsType<PdfDictionary>(own["Font"]);
+        Assert.Equal(["F1", "F2"], ownFonts.Keys.Select(key => key.Value));
+        Assert.Single(inheritedFonts);
+        Assert.Same(inherited["ProcSet"], own["ProcSet"]);
+    }
+
+    /// <summary>
+    ///     Proves that a page without resources gets its empty dictionary attached on first registration, and that a
+    ///     page's own indirect dictionary is copied into a direct dictionary of the page, leaving it unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfPage_BeginContent_DetachedAndIndirectResources_BecomeDirect()
+    {
+        // Arrange: a page without resources, and a page whose own /Resources is an indirect dictionary
+        var resolver = new TrackingTestResolver();
+        var detached = CreateBuildablePage(resolver, null);
+        var shared = new PdfDictionary();
+        var indirect = CreateBuildablePage(resolver, null, shared);
+        indirect.Dictionary[PdfName.Resources] = resolver.Add(9, shared);
+
+        // Act: use a graphics state on both
+        var state = new PdfExtGState { FillAlpha = 0.5 };
+        detached.BeginContent().SetGraphicsState(state).Finish();
+        indirect.BeginContent().SetGraphicsState(state).Finish();
+
+        // Assert: the detached dictionary is now the page's entry; the indirect one is replaced by a direct copy
+        Assert.Same(detached.Resources, detached.Dictionary[PdfName.Resources]);
+        Assert.True(detached.Resources.ContainsKey("ExtGState"));
+        Assert.Same(indirect.Resources, indirect.Dictionary[PdfName.Resources]);
+        Assert.True(indirect.Resources.ContainsKey("ExtGState"));
+        Assert.Empty(shared);
+    }
+
+    /// <summary>
+    ///     Proves that registering resources on one of two pages that share an indirect <c>/Resources</c> dictionary,
+    ///     or a page whose direct dictionary names a shared indirect <c>/Font</c> dictionary, leaves the shared
+    ///     dictionaries and the other page unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfPage_BeginContent_SharedIndirectResources_OtherPageUnchanged()
+    {
+        // Arrange: two pages sharing an indirect /Resources whose /Font is indirect too, and a third page with a
+        // direct /Resources naming the same indirect /Font
+        var resolver = new TrackingTestResolver();
+        var sharedFonts = new PdfDictionary { ["F1"] = resolver.Add(7, new PdfDictionary()) };
+        var sharedFontsReference = resolver.Add(8, sharedFonts);
+        var sharedResources = new PdfDictionary { ["Font"] = sharedFontsReference };
+        var sharedResourcesReference = resolver.Add(9, sharedResources);
+        var first = CreateBuildablePage(resolver, null, sharedResources);
+        first.Dictionary[PdfName.Resources] = sharedResourcesReference;
+        var second = CreateBuildablePage(resolver, null, sharedResources);
+        second.Dictionary[PdfName.Resources] = sharedResourcesReference;
+        var directResources = new PdfDictionary { ["Font"] = sharedFontsReference };
+        var third = CreateBuildablePage(resolver, null, directResources);
+        third.Dictionary[PdfName.Resources] = directResources;
+
+        // Act: use a font and a graphics state on the first page, and a font on the third
+        first.BeginContent()
+            .SetGraphicsState(new PdfExtGState { FillAlpha = 0.5 })
+            .SetFont(PdfStandardFont.Helvetica, 10)
+            .Finish();
+        third.BeginContent().SetFont(PdfStandardFont.Courier, 10).Finish();
+
+        // Assert: the first page has a direct copy with /F1, /F2, and the state; the third keeps its direct
+        // dictionary with a direct /Font copy; the shared dictionaries and the second page are unchanged
+        var firstFonts = Assert.IsType<PdfDictionary>(first.Resources["Font"]);
+        Assert.Equal(["F1", "F2"], firstFonts.Keys.Select(key => key.Value));
+        Assert.True(first.Resources.ContainsKey("ExtGState"));
+        Assert.Same(directResources, third.Dictionary[PdfName.Resources]);
+        Assert.Equal(["F1", "F2"], Assert.IsType<PdfDictionary>(directResources["Font"]).Keys.Select(key => key.Value));
+        Assert.Equal(["Font"], sharedResources.Keys.Select(key => key.Value));
+        Assert.Same(sharedFontsReference, sharedResources["Font"]);
+        Assert.Equal(["F1"], sharedFonts.Keys.Select(key => key.Value));
+        Assert.Same(sharedResourcesReference, second.Dictionary[PdfName.Resources]);
+    }
+
+    /// <summary>
+    ///     Proves that prepended content precedes the existing content for every form of <c>/Contents</c>.
+    /// </summary>
+    /// <param name="form">The form of the existing content.</param>
+    [Theory]
+    [InlineData("none")]
+    [InlineData("reference")]
+    [InlineData("direct-stream")]
+    [InlineData("direct-array")]
+    [InlineData("indirect-array")]
+    public void PdfPage_PrependContent_ContentForms_JoinsBeforeExisting(string form)
+    {
+        // Arrange: a page whose content has the given form
+        var resolver = new TrackingTestResolver();
+        PdfObject? contents = form switch
+        {
+            "reference" => resolver.Add(4, Stream("A")),
+            "direct-stream" => Stream("A"),
+            "direct-array" => new PdfArray([resolver.Add(4, Stream("A"))]),
+            "indirect-array" => resolver.Add(5, new PdfArray([resolver.Add(4, Stream("A"))])),
+            _ => null,
+        };
+        var page = CreateTrackedPage(resolver, contents);
+
+        // Act: prepend content
+        page.PrependContent("B"u8);
+
+        // Assert: the joined content, and every part an indirect stream
+        var expected = form == "none" ? "B" : "B\nA";
+        Assert.Equal(expected, Encoding.ASCII.GetString(page.GetContentData()));
+        Assert.All(ContentEntries(resolver, page), part => Assert.IsType<PdfReference>(part));
+    }
+
+    /// <summary>
+    ///     Proves that appending to a page whose indirect <c>/Contents</c> array is shared with another page gives
+    ///     the page its own copy, leaving the shared array and the other page unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfPage_AppendContent_SharedContentsArray_OtherPageUnchanged()
+    {
+        // Arrange: two pages whose /Contents name the same indirect array
+        var resolver = new TrackingTestResolver();
+        var shared = new PdfArray([resolver.Add(4, Stream("A"))]);
+        var contents = resolver.Add(5, shared);
+        var page = CreateTrackedPage(resolver, contents);
+        var other = CreateTrackedPage(resolver, contents);
+
+        // Act: append to the first page
+        page.AppendContent("B"u8);
+
+        // Assert: the first page has a new direct array; the shared array and the other page are unchanged
+        Assert.Equal("A\nB", Encoding.ASCII.GetString(page.GetContentData()));
+        Assert.NotSame(shared, Assert.IsType<PdfArray>(page.Dictionary[PdfName.Contents]));
+        Assert.Single(shared);
+        Assert.Same(contents, other.Dictionary[PdfName.Contents]);
+        Assert.Equal("A", Encoding.ASCII.GetString(other.GetContentData()));
+    }
+
+    /// <summary>
+    ///     Proves that prepending to, and building content on, a page whose indirect <c>/Contents</c> array is shared
+    ///     with another page leaves the shared array and the other page unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfPage_PrependContent_SharedContentsArray_OtherPageUnchanged()
+    {
+        // Arrange: two buildable pages whose /Contents name the same indirect array
+        var resolver = new TrackingTestResolver();
+        var shared = new PdfArray([resolver.Add(4, Stream("A"))]);
+        var contents = resolver.Add(5, shared);
+        var page = CreateTrackedPage(resolver, contents);
+        var built = CreateBuildablePage(resolver, contents);
+        var other = CreateTrackedPage(resolver, contents);
+
+        // Act: prepend to the first page, and append built content (which prepends q) to the second
+        page.PrependContent("B"u8);
+        built.BeginContent().Rectangle(0, 0, 1, 1).Fill().Finish();
+
+        // Assert: each page has its own content; the shared array and the third page are unchanged
+        Assert.Equal("B\nA", Encoding.ASCII.GetString(page.GetContentData()));
+        Assert.Equal("q\n\nA\nQ\nq\n0 0 1 1 re\nf\nQ\n", Encoding.ASCII.GetString(built.GetContentData()));
+        Assert.Single(shared);
+        Assert.Equal("A", Encoding.ASCII.GetString(other.GetContentData()));
+    }
+
+    /// <summary>
+    ///     Measures the q nesting of content: the deepest level reached and the level at the end.
+    /// </summary>
+    /// <param name="content">The content-stream text.</param>
+    /// <returns>The deepest level and the final level.</returns>
+    private static (int Deepest, int Final) QNesting(string content)
+    {
+        var level = 0;
+        var deepest = 0;
+        foreach (var token in content.Split(['\n', ' '], StringSplitOptions.RemoveEmptyEntries))
+        {
+            level += token switch { "q" => 1, "Q" => -1, _ => 0 };
+            deepest = Math.Max(deepest, level);
+        }
+
+        return (deepest, level);
+    }
+
+    /// <summary>
+    ///     Creates a page with the given content and inherited resources that belongs to a tracking resolver and a
+    ///     resource cache, so that content can be built on it.
+    /// </summary>
+    /// <param name="resolver">The resolver that supplies and receives the page's objects.</param>
+    /// <param name="contents">The <c>/Contents</c> value, or <see langword="null"/> for none.</param>
+    /// <param name="resources">The effective (inherited) resources, or <see langword="null"/> for a new empty dictionary.</param>
+    /// <returns>The page.</returns>
+    private static PdfPage CreateBuildablePage(TrackingTestResolver resolver, PdfObject? contents, PdfDictionary? resources = null)
+    {
+        var dictionary = new PdfDictionary { [PdfName.Type] = PdfName.Page };
+        if (contents is not null)
+        {
+            dictionary[PdfName.Contents] = contents;
+        }
+
+        var box = new PdfRectangle(0, 0, 612, 792);
+        return new PdfPage(resolver, 0, null, dictionary, box, box, 0, resources ?? new PdfDictionary())
+        {
+            Tracker = resolver.Tracker,
+            ResourceCache = new DemaConsulting.PdfKit.Content.DocumentResourceCache(resolver.Tracker.Add, resolver),
+        };
+    }
+
+    /// <summary>
     ///     Creates a page with the given <c>/Contents</c> entry that belongs to a tracking resolver.
     /// </summary>
     /// <param name="resolver">The resolver that supplies and receives the page's objects.</param>

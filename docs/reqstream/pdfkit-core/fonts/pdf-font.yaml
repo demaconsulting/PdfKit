@@ -1,0 +1,89 @@
+---
+# PdfFont Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfFont unit of the Fonts subsystem: the font abstraction that encodes and
+#   measures text for every font kind, and the per-document font resource
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        sections:
+          - title: PdfFont Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfFont-Encode
+                title: >-
+                  The PdfFont unit shall encode a text by Unicode scalar value, treating a surrogate pair as one
+                  character, into the codes of the font's glyphs, each written with its code length, most significant
+                  byte first.
+                justification: |
+                  Fonts that cover characters beyond the Basic Multilingual Plane, and composite fonts with two-byte
+                  codes, must encode through the same interface as the standard fonts (ISO 32000-2 §9.4.3).
+                tests:
+                  - PdfFont_Encode_MappedText_ReturnsCodes
+                  - PdfFont_Encode_SurrogatePair_WritesTwoByteCodeBigEndian
+
+              - id: PdfKitCore-PdfFont-Unmappable
+                title: >-
+                  The PdfFont unit shall replace each character the font cannot encode, including an unpaired
+                  surrogate, with the font's substitute glyph, or, when rejection is selected, throw ArgumentException
+                  naming the character and its index.
+                justification: |
+                  Callers choose between a visible placeholder and an error; the error must identify the character so
+                  that the caller can fix or report the text.
+                tests:
+                  - PdfFont_Encode_UnmappableWithSubstitute_UsesSubstituteGlyph
+                  - PdfFont_Encode_UnmappableWithThrow_ThrowsNamingCharacterAndIndex
+
+              - id: PdfKitCore-PdfFont-CanEncode
+                title: >-
+                  The PdfFont unit shall report whether every character of a text can be encoded, the empty text
+                  included.
+                justification: |
+                  Callers check text before drawing it, for example to fall back to another font.
+                tests:
+                  - PdfFont_CanEncode_MappedAndUnmappedText_ReportsWhetherAllMap
+
+              - id: PdfKitCore-PdfFont-MeasureWidth
+                title: >-
+                  The PdfFont unit shall measure a text as the sum of its glyph widths, plus the kerning adjustment of
+                  each pair of neighboring glyphs when kerning is requested, scaled by the font size, measuring each
+                  character the font cannot encode as the substitute glyph.
+                justification: |
+                  The measured width must equal the advance of the text as it is drawn by default, with or without
+                  kerning.
+                tests:
+                  - PdfFont_MeasureWidth_WithoutKerning_SumsGlyphWidths
+                  - PdfFont_MeasureWidth_WithKerning_AddsPairAdjustments
+                  - PdfFont_MeasureWidth_UnmappableCharacter_MeasuresSubstitute
+
+              - id: PdfKitCore-PdfFont-LineHeight
+                title: >-
+                  The PdfFont unit shall compute the line height at a font size as the font's ascent minus its descent,
+                  scaled by the font size.
+                justification: |
+                  The distance from ascent to descent is the conventional single-spaced line distance.
+                tests:
+                  - PdfFont_GetLineHeight_FontSize_ScalesAscentMinusDescent
+
+              - id: PdfKitCore-PdfFont-InvalidArguments
+                title: >-
+                  The PdfFont unit shall reject a null text with ArgumentNullException, and a non-finite font size or
+                  an undefined handling value with ArgumentOutOfRangeException.
+                justification: |
+                  Invalid arguments are programming errors that must be reported where they occur instead of producing
+                  meaningless codes or widths.
+                tests:
+                  - PdfFont_Encode_InvalidArguments_Throw
+                  - PdfFont_MeasureWidth_InvalidArguments_Throw
+
+              - id: PdfKitCore-PdfFont-FontResource
+                title: >-
+                  The PdfFont unit shall provide a font resource that holds the reference to a font's dictionary in a
+                  document and accepts the record of the glyphs that content shows.
+                justification: |
+                  One font serves many documents, but each document refers to its own font dictionary; fonts that embed
+                  a font program need the glyphs used to write a subset.
+                tests:
+                  - PdfFontResource_Constructor_Reference_KeptAndRequired

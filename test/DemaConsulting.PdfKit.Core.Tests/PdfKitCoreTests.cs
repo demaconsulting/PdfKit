@@ -1195,6 +1195,684 @@ public class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that the 14 standard fonts are available by name with the metrics of Adobe's font metrics files.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_StandardFonts_All14_ProvideNamesAndMetrics()
+    {
+        // Arrange: the PostScript names of the 14 standard fonts in enumeration order
+        string[] expected =
+        [
+            "Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique",
+            "Times-Roman", "Times-Bold", "Times-Italic", "Times-BoldItalic",
+            "Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique",
+            "Symbol", "ZapfDingbats",
+        ];
+
+        // Act: get every font by name
+        var fonts = Enum.GetValues<PdfStandardFontName>().Select(PdfStandardFont.Get).ToList();
+
+        // Assert: each font's name, and spot checks of Adobe's metrics
+        Assert.Equal(expected, fonts.Select(font => font.BaseFontName));
+        Assert.All(fonts, font => Assert.True(font.Metrics.Ascent > font.Metrics.Descent));
+        Assert.Equal(718, PdfStandardFont.Helvetica.Metrics.CapHeight);
+        Assert.Equal(450, PdfStandardFont.TimesRoman.Metrics.XHeight);
+        Assert.True(PdfStandardFont.CourierBoldOblique.Metrics.IsFixedPitch);
+        Assert.True(PdfStandardFont.HelveticaOblique.Metrics.ItalicAngle < 0);
+    }
+
+    /// <summary>
+    ///     Proves that text is encoded for the text fonts and the symbolic fonts, and that characters a font cannot
+    ///     show are substituted or rejected as the caller chooses.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_TextEncoding_TextAndSymbolicFonts_EncodeSubstituteOrReject()
+    {
+        // Act: encode Latin text with WinAnsi characters, Greek for Symbol, a dingbat, and a character the font cannot encode
+        var latin = PdfStandardFont.TimesItalic.Encode("\u201CNa\u00EFve\u201D \u2013 \u20AC1");
+        var greek = PdfStandardFont.Symbol.Encode("\u03A9\u03B1");
+        var dingbat = PdfStandardFont.ZapfDingbats.Encode("\u2702");
+        var substituted = PdfStandardFont.Helvetica.Encode("\u4E2D");
+
+        // Assert: the WinAnsi and built-in codes, the substitute, and a rejection
+        Assert.Equal([0x93, 0x4E, 0x61, 0xEF, 0x76, 0x65, 0x94, 0x20, 0x96, 0x20, 0x80, 0x31], latin);
+        Assert.Equal([0x57, 0x61], greek);
+        Assert.Equal([0x22], dingbat);
+        Assert.Equal([0x3F], substituted);
+        Assert.Throws<ArgumentException>(
+            () => PdfStandardFont.Helvetica.Encode("\u4E2D", PdfUnmappableCharacterHandling.Throw));
+    }
+
+    /// <summary>
+    ///     Proves that text is measured at a font size with and without kerning, and that line heights follow the
+    ///     font metrics.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_TextMeasurement_HelveticaAndTimes_MatchAdobeMetrics()
+    {
+        // Arrange: a word with kerned pairs
+        const string text = "AVATAR";
+
+        // Act: measure it in Helvetica and Times-Roman at 10 points
+        var helvetica = PdfStandardFont.Helvetica.MeasureWidth(text, 10);
+        var helveticaKerned = PdfStandardFont.Helvetica.MeasureWidth(text, 10, kerning: true);
+        var lineHeight = PdfStandardFont.TimesRoman.GetLineHeight(10);
+
+        // Assert: 3 × 667 + 667 + 611 + 722 = 4,001 units, less the A-V, V-A, A-T, and T-A pairs (−70, −80, −120,
+        // −120), and Times-Roman's (683 + 217) / 1000 × 10
+        Assert.Equal(40.01, helvetica, 10);
+        Assert.Equal(36.11, helveticaKerned, 10);
+        Assert.Equal(9.0, lineHeight, 10);
+    }
+
+    /// <summary>
+    ///     Proves that the library carries the license notices of the third-party font data it embeds.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ThirdPartyNotices_FontData_NoticesEmbeddedInLibrary()
+    {
+        // Arrange: the library assembly
+        var assembly = typeof(PdfStandardFont).Assembly;
+
+        // Act: read the embedded notice and glyph list
+        var notice = Encoding.Latin1.GetString(ReadResource(assembly, "DemaConsulting.PdfKit.Fonts.Data.MustRead.html.gz"));
+        var glyphList = Encoding.Latin1.GetString(ReadResource(assembly, "DemaConsulting.PdfKit.Fonts.Data.glyphlist.txt.gz"));
+
+        // Assert: Adobe's AFM notice and the BSD license of the glyph list are retained
+        Assert.Contains("the AFM files are not distributed without this file", notice, StringComparison.Ordinal);
+        Assert.Contains("Copyright 2002-2019 Adobe", glyphList, StringComparison.Ordinal);
+        Assert.Contains("Redistribution and use in source and binary forms", glyphList, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that the library stores the standard font data compressed to at most a third of its size, and that
+    ///     the stored data decompresses to the unmodified third-party files.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_CompactFontData_EmbeddedData_CompressedAndUnmodified()
+    {
+        // Arrange: the library assembly and its font data resources
+        var assembly = typeof(PdfStandardFont).Assembly;
+        var names = assembly.GetManifestResourceNames()
+            .Where(name => name.StartsWith("DemaConsulting.PdfKit.Fonts.Data.", StringComparison.Ordinal))
+            .ToList();
+
+        // Act: measure the stored and the decompressed size of every file, and hash two of them
+        var stored = names.Sum(name => ResourceLength(assembly, name));
+        var original = names.Sum(name => (long)ReadResource(assembly, name).Length);
+        var helvetica = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            ReadResource(assembly, "DemaConsulting.PdfKit.Fonts.Data.Helvetica.afm.gz")));
+        var notice = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            ReadResource(assembly, "DemaConsulting.PdfKit.Fonts.Data.MustRead.html.gz")));
+
+        // Assert: 14 AFM files, the notice, and two glyph lists; at most a third of the size; and the checksums
+        // recorded in the provenance README when the files were imported
+        Assert.Equal(17, names.Count);
+        Assert.True(stored * 3 <= original, $"The font data is stored in {stored} of {original} bytes.");
+        Assert.Equal("DB772F2830FB6D000907791D8D26A12524D96943A9A739E520EE855C6B25C96F", helvetica);
+        Assert.Equal("B226BFC00E1B8B8A80C7B3CFBBC322D13B4B0401F94CDEAFDD93B2210AD802EB", notice);
+    }
+
+    /// <summary>
+    ///     Proves that gray, RGB, and CMYK JPEGs, baseline and progressive, become images with their size, depth,
+    ///     and color space.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_JpegImages_GrayRgbCmyk_ReportSizeAndColorSpace()
+    {
+        // Arrange: a baseline gray JPEG, a progressive RGB JPEG, and an Adobe CMYK JPEG
+        var gray = TestJpegBuilder.Create(800, 600, 1);
+        var rgb = TestJpegBuilder.Create(1024, 768, 3, 0xC2);
+        var cmyk = TestJpegBuilder.Create(300, 200, 4, adobeTransform: 2);
+
+        // Act: create the images, one from a stream
+        var grayImage = PdfImage.FromJpeg(gray);
+        using var rgbStream = new MemoryStream(rgb);
+        var rgbImage = PdfImage.FromJpeg(rgbStream);
+        var cmykImage = PdfImage.FromJpeg(cmyk);
+
+        // Assert: the size, 8-bit depth, and color space of each
+        Assert.Equal((800, 600, 8, PdfImageColorSpace.DeviceGray), Describe(grayImage));
+        Assert.Equal((1024, 768, 8, PdfImageColorSpace.DeviceRgb), Describe(rgbImage));
+        Assert.Equal((300, 200, 8, PdfImageColorSpace.DeviceCmyk), Describe(cmykImage));
+        Assert.False(grayImage.HasAlpha || rgbImage.HasAlpha || cmykImage.HasAlpha);
+    }
+
+    /// <summary>
+    ///     Proves that gray, RGB, and palette PNGs are embedded with their image data unchanged, saved, and decoded
+    ///     again to the samples written, through the library's own Flate and PNG predictor reading path, with their
+    ///     key color and transparent palette entry as color key masks.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_PngImages_GrayRgbPalette_EmbeddedUnchangedAndDecodable()
+    {
+        // Arrange: a 1-bit gray PNG with a key color, a 16-bit RGB PNG, and a 4-bit palette PNG whose entry 0 is
+        // transparent
+        var graySamples = TestPngWriter.CreatePattern(9, 7, 1, 1);
+        var rgbSamples = TestPngWriter.CreatePattern(9, 7, 3, 16);
+        var paletteSamples = TestPngWriter.CreateSamples(9, 7, 1, 4, (x, y, _) => (x + y) % 3);
+        var files = new[]
+        {
+            TestPngWriter.Write(9, 7, 0, 1, graySamples, transparency: [0, 1]),
+            TestPngWriter.Write(9, 7, 2, 16, rgbSamples, imageDataChunks: 3),
+            TestPngWriter.Write(
+                9, 7, 3, 4, paletteSamples, palette: [0, 0, 0, 128, 128, 128, 255, 255, 255], transparency: [0]),
+        };
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.Letter);
+
+        // Act: create the images, draw them, then save and reopen
+        var images = files.Select(PdfImage.FromPng).ToArray();
+        page.BeginContent()
+            .DrawImage(images[0], 72, 500, 90, 70)
+            .DrawImage(images[1], 200, 500, 90, 70)
+            .DrawImage(images[2], 328, 500, 90, 70)
+            .Finish();
+        using var saved = PdfDocument.Open(document.ToArray());
+        var resources = saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["XObject"])!;
+        var streams = new[] { "Im1", "Im2", "Im3" }.Select(name => saved.Resolve<PdfStream>(resources[name])!).ToArray();
+
+        // Assert: the reported depth, color space, and masks
+        Assert.Equal((9, 7, 1, PdfImageColorSpace.DeviceGray), Describe(images[0]));
+        Assert.True(images[0].HasColorKeyMask);
+        Assert.Equal((9, 7, 16, PdfImageColorSpace.DeviceRgb), Describe(images[1]));
+        Assert.False(images[1].HasAlpha || images[1].HasColorKeyMask);
+        Assert.Equal((9, 7, 4, PdfImageColorSpace.Indexed), Describe(images[2]));
+        Assert.True(images[2].HasColorKeyMask);
+        Assert.False(images[2].HasAlpha);
+
+        // Assert: each saved stream holds the PNG image data unchanged with the PNG predictor parameters
+        var colors = new[] { 1, 3, 1 };
+        var depths = new[] { 1, 16, 4 };
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(new PdfName("FlateDecode"), streams[i].Dictionary["Filter"]);
+            Assert.Equal(TestPngWriter.ReadImageData(files[i]), streams[i].EncodedData.ToArray());
+            var parameters = saved.Resolve<PdfDictionary>(streams[i].Dictionary["DecodeParms"])!;
+            Assert.Equal(15, Assert.IsType<PdfInteger>(parameters["Predictor"]).Value);
+            Assert.Equal(colors[i], Assert.IsType<PdfInteger>(parameters["Colors"]).Value);
+            Assert.Equal(depths[i], Assert.IsType<PdfInteger>(parameters["BitsPerComponent"]).Value);
+            Assert.Equal(9, Assert.IsType<PdfInteger>(parameters["Columns"]).Value);
+        }
+
+        // Assert: the masks are on the gray key and on the palette index
+        Assert.Equal(new long[] { 1, 1 }, saved.Resolve<PdfArray>(streams[0].Dictionary["Mask"])!.Select(item => ((PdfInteger)item).Value));
+        Assert.Equal(new long[] { 0, 0 }, saved.Resolve<PdfArray>(streams[2].Dictionary["Mask"])!.Select(item => ((PdfInteger)item).Value));
+
+        // Assert: decoding the saved streams again gives the samples written
+        Assert.Equal(graySamples, streams[0].GetDecodedData(saved));
+        Assert.Equal(rgbSamples, streams[1].GetDecodedData(saved));
+        Assert.Equal(paletteSamples, streams[2].GetDecodedData(saved));
+    }
+
+    /// <summary>
+    ///     Proves that PNGs whose pixels would have to be decoded (alpha channels, interlacing, and partially
+    ///     transparent palette entries) are rejected as unsupported with guidance, and that the documented fallback,
+    ///     the decoded pixels passed with a separate alpha buffer, keeps their transparency.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_PngImagesNeedingDecoding_AlphaInterlaceOrPaletteAlpha_ThrowUnsupported()
+    {
+        // Arrange: an RGBA PNG with known samples, a gray-and-alpha PNG, an interlaced gray PNG, and a palette PNG
+        // with a half-transparent entry
+        var rgbaSamples = TestPngWriter.CreateSamples(4, 2, 4, 8, (x, _, c) => c == 3 ? x * 85 : 200 - (c * 50));
+        var files = new[]
+        {
+            TestPngWriter.Write(4, 2, 6, 8, rgbaSamples),
+            TestPngWriter.Write(4, 2, 4, 8, TestPngWriter.CreatePattern(4, 2, 2, 8)),
+            TestPngWriter.Write(4, 2, 0, 8, TestPngWriter.CreatePattern(4, 2, 1, 8), interlaced: true),
+            TestPngWriter.Write(4, 2, 3, 8, new byte[8], palette: [0, 0, 0, 9, 9, 9], transparency: [128]),
+        };
+
+        // Act: create each PNG image, then the fallback image from the decoded RGBA samples
+        var errors = files.Select(png => Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromPng(png))).ToArray();
+        var rgb = Enumerable.Range(0, 8).SelectMany(p => rgbaSamples.Skip(p * 4).Take(3)).ToArray();
+        var alpha = Enumerable.Range(0, 8).Select(p => rgbaSamples[(p * 4) + 3]).ToArray();
+        var fallback = PdfImage.FromPixels(rgb, 4, 2, PdfPixelFormat.Rgb24, alpha);
+
+        // Assert: every rejection names the remedy, and the fallback image keeps the alpha as a soft mask
+        Assert.All(errors, error => Assert.Contains("FromPixels", error.Message, StringComparison.Ordinal));
+        Assert.Equal((4, 2, 8, PdfImageColorSpace.DeviceRgb), Describe(fallback));
+        Assert.True(fallback.HasAlpha);
+    }
+    /// <summary>
+    ///     Proves that raw gray, RGB, and RGBA pixel buffers, and gray or RGB buffers with a separate alpha buffer,
+    ///     become 8-bit images, with alpha only where a pixel is not opaque.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_PixelImages_GrayRgbRgba_ReportColorSpaceAndAlpha()
+    {
+        // Arrange: 2 × 2 buffers; one RGBA buffer fully opaque and one with a transparent pixel
+        byte[] opaque = [1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255];
+        byte[] translucent = [.. opaque[..^1], 0];
+
+        // Act: create the images, two with a separate alpha buffer
+        var gray = PdfImage.FromPixels([0, 85, 170, 255], 2, 2, PdfPixelFormat.Gray8);
+        var rgb = PdfImage.FromPixels(new byte[12], 2, 2, PdfPixelFormat.Rgb24);
+        var opaqueImage = PdfImage.FromPixels(opaque, 2, 2, PdfPixelFormat.Rgba32);
+        var translucentImage = PdfImage.FromPixels(translucent, 2, 2, PdfPixelFormat.Rgba32);
+        var grayWithAlpha = PdfImage.FromPixels([0, 85, 170, 255], 2, 2, PdfPixelFormat.Gray8, [255, 128, 0, 255]);
+        var rgbWithOpaqueAlpha = PdfImage.FromPixels(new byte[12], 2, 2, PdfPixelFormat.Rgb24, [255, 255, 255, 255]);
+
+        // Assert: color spaces at 8 bits, and alpha for the translucent buffers only
+        Assert.Equal((2, 2, 8, PdfImageColorSpace.DeviceGray), Describe(gray));
+        Assert.Equal((2, 2, 8, PdfImageColorSpace.DeviceRgb), Describe(rgb));
+        Assert.Equal((2, 2, 8, PdfImageColorSpace.DeviceRgb), Describe(opaqueImage));
+        Assert.False(opaqueImage.HasAlpha);
+        Assert.True(translucentImage.HasAlpha);
+        Assert.Equal((2, 2, 8, PdfImageColorSpace.DeviceGray), Describe(grayWithAlpha));
+        Assert.True(grayWithAlpha.HasAlpha);
+        Assert.False(rgbWithOpaqueAlpha.HasAlpha);
+    }
+
+    /// <summary>
+    ///     Proves that corrupt image data is rejected as malformed, unsupported image variants as unsupported, and
+    ///     invalid pixel buffers as invalid arguments, when the image is created.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_InvalidImages_CorruptOrUnsupported_ThrowDocumentedExceptions()
+    {
+        // Arrange: a PNG with a damaged CRC, a JPEG cut off before its scan, and a lossless JPEG
+        var png = TestPngWriter.Write(4, 4, 2, 8, TestPngWriter.CreatePattern(4, 4, 3, 8));
+        png[^5] ^= 0x10;
+        var jpeg = TestJpegBuilder.Create(8, 8, 3)[..40];
+        var lossless = TestJpegBuilder.Create(8, 8, 3, 0xC3);
+
+        // Act / Assert: the documented exception for each
+        var pngError = Assert.Throws<PdfFormatException>(() => PdfImage.FromPng(png));
+        Assert.NotNull(pngError.Offset);
+        Assert.Throws<PdfFormatException>(() => PdfImage.FromJpeg(jpeg));
+        Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromJpeg(lossless));
+        Assert.Throws<ArgumentException>(() => PdfImage.FromPixels(new byte[5], 2, 2, PdfPixelFormat.Gray8));
+    }
+
+    /// <summary>
+    ///     Proves that shapes, colors, line styles, transformations, and clipping drawn with the content builder on
+    ///     a new page are saved and read back as the expected content stream.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_DrawGraphics_ShapesAndColors_SavedAndReopened()
+    {
+        // Arrange: a created document with one page
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.Letter);
+
+        // Act: draw a clipped, rotated, dashed rounded rectangle and a filled CMYK ellipse, then save and reopen
+        page.BeginContent()
+            .SaveState()
+            .Rectangle(0, 0, 300, 300).Clip().EndPath()
+            .Translate(100, 100).Rotate(90)
+            .SetLineWidth(2).SetLineCap(PdfLineCap.Round).SetLineJoin(PdfLineJoin.Round).SetMiterLimit(2)
+            .SetDashPattern([4, 2], 1).SetStrokeColor(PdfColor.FromRgb(0, 0.5, 1))
+            .RoundedRectangle(0, 0, 80, 40, 8).Stroke()
+            .RestoreState()
+            .SetFillColor(PdfColor.FromCmyk(0, 1, 1, 0)).Ellipse(400, 400, 50, 25).Fill()
+            .SetFillColor(PdfColor.FromGray(0.5)).MoveTo(10, 10).LineTo(60, 10).CurveTo(60, 40, 10, 40, 10, 10).ClosePath().FillAndStroke()
+            .Finish();
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the decoded content starts with the clip and transformation and holds every drawing operator
+        var content = Encoding.ASCII.GetString(saved.Pages[0].GetContentData());
+        Assert.StartsWith(
+            "q\n0 0 300 300 re\nW\nn\n1 0 0 1 100 100 cm\n0 1 -1 0 0 0 cm\n2 w\n1 J\n1 j\n2 M\n[4 2] 1 d\n0 0.5 1 RG\n8 0 m\n",
+            content,
+            StringComparison.Ordinal);
+        Assert.Contains("h\nS\nQ\n0 1 1 0 k\n450 400 m\n", content, StringComparison.Ordinal);
+        Assert.EndsWith("0.5 g\n10 10 m\n60 10 l\n60 40 10 40 10 10 c\nh\nB\n", content, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that content appended to a page of an existing file is isolated from the existing content, that a
+    ///     second append wraps only itself, and that both survive an incremental save.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_DrawGraphics_AppendToExistingPage_IsolatedAndSavedIncrementally()
+    {
+        // Arrange: a fixture page with LZW-encoded content
+        using var document = PdfDocument.Open(FixtureLoader.Load("content-stream-lzw.pdf"));
+        var original = Encoding.ASCII.GetString(document.Pages[0].GetContentData());
+
+        // Act: append two stamps and save incrementally
+        document.Pages[0].BeginContent().SetFillColor(PdfColor.FromRgb(1, 0, 0)).Rectangle(5, 5, 10, 10).Fill().Finish();
+        document.Pages[0].BeginContent().SetFillColor(PdfColor.FromRgb(0, 0, 1)).Rectangle(20, 5, 10, 10).Fill().Finish();
+        using var saved = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: the original content in q … Q once, then each stamp in its own q … Q
+        Assert.Equal(
+            "q\n\n" + original + "\nQ\nq\n1 0 0 rg\n5 5 10 10 re\nf\nQ\n\nq\n0 0 1 rg\n20 5 10 10 re\nf\nQ\n",
+            Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
+    }
+
+    /// <summary>
+    ///     Proves that text in standard fonts, including kerned text, Symbol, and ZapfDingbats, is saved with font
+    ///     dictionaries that name the font and its encoding, and with the encoded text in the content stream.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_DrawText_StandardFontsKerned_SavedWithFontDictionaries()
+    {
+        // Arrange: a created document with one page
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.A4);
+
+        // Act: show text in four fonts, kerned in Helvetica, then save and reopen
+        page.BeginContent()
+            .BeginText()
+            .SetFont(PdfStandardFont.Helvetica, 24).SetTextLeading(30).MoveText(72, 760).ShowText("AVATAR \u20AC", kerning: true)
+            .SetFont(PdfStandardFont.TimesBoldItalic, 12).NextLineShowText("Caf\u00E9")
+            .SetFont(PdfStandardFont.Symbol, 12).NextLine().ShowText("\u03B1\u2264\u03C9")
+            .SetFont(PdfStandardFont.ZapfDingbats, 12).NextLine().ShowText("\u2713\u2702")
+            .EndText()
+            .Finish();
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the encoded, kerned text in the content stream
+        var content = Encoding.Latin1.GetString(saved.Pages[0].GetContentData());
+        Assert.Contains("/F1 24 Tf\n30 TL\n72 760 Td\n[(A) 70 (V) 80 (A) 120 (T) 120 (AR \u0080)] TJ\n", content, StringComparison.Ordinal);
+        Assert.Contains("/F2 12 Tf\n(Caf\u00E9) '\n", content, StringComparison.Ordinal);
+        Assert.Contains("/F3 12 Tf\nT*\n(a\u00A3w) Tj\n", content, StringComparison.Ordinal);
+        Assert.Contains("/F4 12 Tf\nT*\n(3\u0022) Tj\n", content, StringComparison.Ordinal);
+
+        // Assert: the font dictionaries: Type1 standard fonts, WinAnsiEncoding for the text fonts only
+        var fonts = saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["Font"])!;
+        var expected = new (string Name, string BaseFont, bool WinAnsi)[]
+        {
+            ("F1", "Helvetica", true), ("F2", "Times-BoldItalic", true), ("F3", "Symbol", false), ("F4", "ZapfDingbats", false),
+        };
+        foreach (var (name, baseFont, winAnsi) in expected)
+        {
+            var font = saved.Resolve<PdfDictionary>(fonts[name])!;
+            Assert.Equal(new PdfName("Font"), font["Type"]);
+            Assert.Equal(new PdfName("Type1"), font["Subtype"]);
+            Assert.Equal(new PdfName(baseFont), font["BaseFont"]);
+            Assert.Equal(winAnsi, font.ContainsKey("Encoding"));
+            if (winAnsi)
+            {
+                Assert.Equal(new PdfName("WinAnsiEncoding"), font["Encoding"]);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Proves that JPEG, PNG, and pixel images drawn on a page are saved as image XObjects with their masks: the
+    ///     JPEG data unchanged with DCTDecode, the PNG image data unchanged with its transparent palette entry as a
+    ///     color key mask, and pixel samples and alpha that decode to the input.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_DrawImages_JpegPngAndPixels_SavedAsImageXObjects()
+    {
+        // Arrange: a JPEG, a palette PNG with a transparent entry, and an RGBA pixel buffer with varying alpha
+        var jpegData = TestJpegBuilder.Create(64, 48, 3);
+        var paletteSamples = TestPngWriter.CreateSamples(4, 2, 1, 2, (x, _, _) => x);
+        var pngData = TestPngWriter.Write(
+            4, 2, 3, 2, paletteSamples, palette: [0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255], transparency: [0]);
+        byte[] rgba = [200, 0, 0, 0, 0, 200, 0, 85, 0, 0, 200, 170, 9, 9, 9, 255];
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.Letter);
+
+        // Act: draw the three images, then save and reopen
+        page.BeginContent()
+            .DrawImage(PdfImage.FromJpeg(jpegData), 72, 500, 128, 96)
+            .DrawImage(PdfImage.FromPng(pngData), 250, 500, 100, 50)
+            .DrawImage(PdfImage.FromPixels(rgba, 2, 2, PdfPixelFormat.Rgba32), 400, 500, 50, 50)
+            .Finish();
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the placement operators
+        Assert.Equal(
+            "q\n128 0 0 96 72 500 cm\n/Im1 Do\nQ\nq\n100 0 0 50 250 500 cm\n/Im2 Do\nQ\nq\n50 0 0 50 400 500 cm\n/Im3 Do\nQ\n",
+            Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
+
+        // Assert: the JPEG XObject holds the original bytes with DCTDecode
+        var images = saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["XObject"])!;
+        var jpeg = saved.Resolve<PdfStream>(images["Im1"])!;
+        Assert.Equal(new PdfName("Image"), jpeg.Dictionary["Subtype"]);
+        Assert.Equal(new PdfName("DCTDecode"), jpeg.Dictionary["Filter"]);
+        Assert.Equal(jpegData, jpeg.EncodedData.ToArray());
+
+        // Assert: the PNG XObject is indexed with a color key mask on index 0, and decodes to the palette indices
+        var png = saved.Resolve<PdfStream>(images["Im2"])!;
+        Assert.Equal(new PdfName("Indexed"), saved.Resolve<PdfArray>(png.Dictionary["ColorSpace"])![0]);
+        Assert.Equal(TestPngWriter.ReadImageData(pngData), png.EncodedData.ToArray());
+        Assert.Equal(0, Assert.IsType<PdfInteger>(saved.Resolve<PdfArray>(png.Dictionary["Mask"])![0]).Value);
+        Assert.Equal(paletteSamples, png.GetDecodedData(saved));
+
+        // Assert: the pixel XObject decodes to the RGB samples, with a gray soft mask holding the alpha
+        var pixels = saved.Resolve<PdfStream>(images["Im3"])!;
+        Assert.Equal(new PdfName("DeviceRGB"), pixels.Dictionary["ColorSpace"]);
+        Assert.Equal(new byte[] { 200, 0, 0, 0, 200, 0, 0, 0, 200, 9, 9, 9 }, pixels.GetDecodedData(saved));
+        var mask = saved.Resolve<PdfStream>(pixels.Dictionary["SMask"])!;
+        Assert.Equal(new PdfName("DeviceGray"), mask.Dictionary["ColorSpace"]);
+        Assert.Equal(new byte[] { 0, 85, 170, 255 }, mask.GetDecodedData(saved));
+    }
+    /// <summary>
+    ///     Proves that a font, image, and graphics state used on several pages are saved once each, that each page
+    ///     names its resources uniquely, and that names already used by an existing file are not overwritten.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ContentResources_SharedAcrossPagesAndExistingNames_SavedOnce()
+    {
+        // Arrange: a file whose page uses /F1 and /Im1 for its own resources, plus two new pages
+        using var document = PdfDocument.Open(new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 4 0 R >> /XObject << /Im1 5 0 R >> >> >>")
+            .Object(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
+            .Stream(5, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", [0])
+            .ClassicXref("/Root 1 0 R")
+            .Build());
+        document.AddPage(PdfPageSize.A5);
+        document.AddPage(PdfPageSize.A5);
+        var image = PdfImage.FromPixels([1, 2, 3, 4], 2, 2, PdfPixelFormat.Gray8);
+        var state = new PdfExtGState { FillAlpha = 0.5 };
+
+        // Act: draw the same resources on all three pages, then save and reopen
+        foreach (var page in document.Pages)
+        {
+            page.BeginContent()
+                .SetGraphicsState(state).DrawImage(image)
+                .BeginText().SetFont(PdfStandardFont.Helvetica, 10).ShowText("x").EndText()
+                .Finish();
+        }
+
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the existing page got the next free names and keeps its own resources
+        var existingFonts = saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["Font"])!;
+        var existingImages = saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["XObject"])!;
+        Assert.Equal(["F1", "F2"], existingFonts.Keys.Select(key => key.Value));
+        Assert.Equal(["Im1", "Im2"], existingImages.Keys.Select(key => key.Value));
+        Assert.Equal(new PdfName("Courier"), saved.Resolve<PdfDictionary>(existingFonts["F1"])!["BaseFont"]);
+
+        // Assert: the new pages use /F1, /Im1, and /GS1 for the same objects as the existing page's new names
+        foreach (var page in saved.Pages.Skip(1))
+        {
+            Assert.Equal(existingFonts["F2"], saved.Resolve<PdfDictionary>(page.Resources["Font"])!["F1"]);
+            Assert.Equal(existingImages["Im2"], saved.Resolve<PdfDictionary>(page.Resources["XObject"])!["Im1"]);
+            Assert.Equal(
+                saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["ExtGState"])!["GS1"],
+                saved.Resolve<PdfDictionary>(page.Resources["ExtGState"])!["GS1"]);
+        }
+    }
+
+    /// <summary>
+    ///     Proves that opacity, blend modes, and a transparency group are saved as graphics state parameter
+    ///     dictionaries and a form group.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_Transparency_OpacityBlendModeAndGroup_Saved()
+    {
+        // Arrange: a document, a page, and an isolated group form
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.A5);
+        var form = document.CreateFormXObject(
+            new PdfRectangle(0, 0, 100, 100),
+            group: new PdfTransparencyGroup { ColorSpace = PdfColorSpace.DeviceRgb, Isolated = true });
+        form.BeginContent().SetFillColor(PdfColor.FromRgb(0, 1, 0)).Circle(50, 50, 50).Fill().Finish();
+
+        // Act: draw with a translucent multiply state, then the group form, and save
+        page.BeginContent()
+            .SaveState()
+            .SetGraphicsState(new PdfExtGState { FillAlpha = 0.25, StrokeAlpha = 0.75, BlendMode = PdfBlendMode.Multiply })
+            .DrawForm(form, 10, 10)
+            .RestoreState()
+            .Finish();
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the content, the parameter dictionary, and the form's group
+        Assert.Equal(
+            "q\n/GS1 gs\nq\n1 0 0 1 10 10 cm\n/Fm1 Do\nQ\nQ\n",
+            Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
+        var state = saved.Resolve<PdfDictionary>(saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["ExtGState"])!["GS1"])!;
+        Assert.Equal(new PdfName("ExtGState"), state["Type"]);
+        Assert.Equal(0.25, saved.Resolve<PdfNumber>(state["ca"])!.ToDouble());
+        Assert.Equal(0.75, saved.Resolve<PdfNumber>(state["CA"])!.ToDouble());
+        Assert.Equal(new PdfName("Multiply"), state["BM"]);
+        var formStream = saved.Resolve<PdfStream>(saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["XObject"])!["Fm1"])!;
+        var group = saved.Resolve<PdfDictionary>(formStream.Dictionary["Group"])!;
+        Assert.Equal(new PdfName("Transparency"), group["S"]);
+        Assert.Equal(new PdfName("DeviceRGB"), group["CS"]);
+        Assert.Equal(PdfBoolean.True, group["I"]);
+    }
+
+    /// <summary>
+    ///     Proves that marked-content sequences with tags, property lists, and marked-content identifiers are saved
+    ///     in the content stream.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_MarkedContent_TagsPropertiesAndMcid_Saved()
+    {
+        // Arrange: a document with one page
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.A5);
+
+        // Act: mark an artifact with properties and a paragraph with an MCID, then save
+        page.BeginContent()
+            .BeginMarkedContent(new PdfName("Artifact"), new PdfDictionary { ["Type"] = new PdfName("Layout") })
+            .Rectangle(0, 0, 10, 10).Stroke()
+            .EndMarkedContent()
+            .BeginText().SetFont(PdfStandardFont.Courier, 10)
+            .BeginMarkedContent(new PdfName("P"), 7).ShowText("tagged").EndMarkedContent()
+            .BeginMarkedContent(new PdfName("Span")).ShowText("!").EndMarkedContent()
+            .EndText()
+            .Finish();
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the sequences in the decoded content
+        Assert.Equal(
+            "/Artifact <</Type /Layout>> BDC\n0 0 10 10 re\nS\nEMC\nBT\n/F1 10 Tf\n/P <</MCID 7>> BDC\n(tagged) Tj\nEMC\n" +
+            "/Span BMC\n(!) Tj\nEMC\nET\n",
+            Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
+    }
+
+    /// <summary>
+    ///     Proves that a form XObject drawn on two pages is saved once with its bounding box, matrix, resources, and
+    ///     content, and painted by both pages.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_FormXObjects_FormOnTwoPages_SavedOnceWithResources()
+    {
+        // Arrange: a document with two pages and a scaled form that uses a font and an image
+        using var document = PdfDocument.Create();
+        document.AddPage(PdfPageSize.A4);
+        document.AddPage(PdfPageSize.A4);
+        var form = document.CreateFormXObject(new PdfRectangle(0, 0, 200, 50), PdfMatrix.Scaling(0.5, 0.5));
+        form.BeginContent()
+            .DrawImage(PdfImage.FromPixels([255, 0, 0], 1, 1, PdfPixelFormat.Rgb24), 0, 0, 50, 50)
+            .BeginText().SetFont(PdfStandardFont.HelveticaBold, 18).MoveText(60, 18).ShowText("Logo").EndText()
+            .Finish();
+
+        // Act: paint the form on both pages, then save and reopen
+        foreach (var page in document.Pages)
+        {
+            page.BeginContent().DrawForm(form, 400, 780).Finish();
+        }
+
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: both pages paint the same form object
+        var first = saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["XObject"])!["Fm1"];
+        Assert.Equal(first, saved.Resolve<PdfDictionary>(saved.Pages[1].Resources["XObject"])!["Fm1"]);
+        Assert.Equal("q\n1 0 0 1 400 780 cm\n/Fm1 Do\nQ\n", Encoding.ASCII.GetString(saved.Pages[1].GetContentData()));
+
+        // Assert: the form's dictionary, resources, and content
+        var stream = saved.Resolve<PdfStream>(first)!;
+        Assert.Equal(new PdfName("Form"), stream.Dictionary["Subtype"]);
+        Assert.Equal([0.0, 0, 200, 50], saved.Resolve<PdfArray>(stream.Dictionary["BBox"])!.Select(item => ((PdfNumber)item).ToDouble()));
+        Assert.Equal([0.5, 0, 0, 0.5, 0, 0], saved.Resolve<PdfArray>(stream.Dictionary["Matrix"])!.Select(item => ((PdfNumber)item).ToDouble()));
+        var resources = saved.Resolve<PdfDictionary>(stream.Dictionary["Resources"])!;
+        Assert.True(resources.ContainsKey("Font"));
+        Assert.True(resources.ContainsKey("XObject"));
+        Assert.Equal(
+            "q\n50 0 0 50 0 0 cm\n/Im1 Do\nQ\nBT\n/F1 18 Tf\n60 18 Td\n(Logo) Tj\nET\n",
+            Encoding.ASCII.GetString(stream.GetDecodedData(saved)));
+    }
+
+    /// <summary>
+    ///     Proves that misuse of the content builder is refused with the documented exceptions and that incomplete
+    ///     content leaves the page unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ContentValidation_MisuseRefused_PageUnchanged()
+    {
+        // Arrange: a document with a page and a builder in a text object
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.A5);
+        var builder = page.BeginContent().BeginText();
+
+        // Act / Assert: operators out of place, text without a font, invalid operands, and an incomplete finish
+        Assert.Throws<InvalidOperationException>(() => builder.MoveTo(0, 0));
+        Assert.Throws<InvalidOperationException>(() => builder.ShowText("x"));
+        Assert.Throws<InvalidOperationException>(() => builder.SaveState());
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.SetCharacterSpacing(double.NaN));
+        Assert.Throws<ArgumentNullException>(() => builder.SetFont(null!, 10));
+        Assert.Throws<InvalidOperationException>(builder.Finish);
+        Assert.Throws<InvalidOperationException>(() => page.BeginContent().RestoreState());
+
+        // Assert: the page still has no content, also after saving
+        Assert.Empty(page.GetContentStreams());
+        using var saved = PdfDocument.Open(document.ToArray());
+        Assert.Empty(saved.Pages[0].GetContentStreams());
+    }
+
+    /// <summary>
+    ///     Summarizes the size, depth, and color space of an image for comparison.
+    /// </summary>
+    /// <param name="image">The image.</param>
+    /// <returns>The width, height, bits per component, and color space.</returns>
+    private static (int Width, int Height, int BitsPerComponent, PdfImageColorSpace ColorSpace) Describe(
+        PdfImage image) =>
+        (image.Width, image.Height, image.BitsPerComponent, image.ColorSpace);
+
+    /// <summary>
+    ///     Reads a gzip-compressed embedded resource of an assembly and decompresses it.
+    /// </summary>
+    /// <param name="assembly">The assembly.</param>
+    /// <param name="name">The logical name of the resource.</param>
+    /// <returns>The decompressed bytes.</returns>
+    private static byte[] ReadResource(System.Reflection.Assembly assembly, string name)
+    {
+        using var stream = assembly.GetManifestResourceStream(name);
+        Assert.NotNull(stream);
+        using var gzip = new System.IO.Compression.GZipStream(stream, System.IO.Compression.CompressionMode.Decompress);
+        using var content = new MemoryStream();
+        gzip.CopyTo(content);
+        return content.ToArray();
+    }
+
+    /// <summary>
+    ///     Gets the length of an embedded resource of an assembly as stored.
+    /// </summary>
+    /// <param name="assembly">The assembly.</param>
+    /// <param name="name">The logical name of the resource.</param>
+    /// <returns>The stored length in bytes.</returns>
+    private static long ResourceLength(System.Reflection.Assembly assembly, string name)
+    {
+        using var stream = assembly.GetManifestResourceStream(name);
+        Assert.NotNull(stream);
+        return stream.Length;
+    }
+
+    /// <summary>
     ///     Builds a version 4 AES-128 encrypted single-page file (user password <c>user</c>) whose content streams
     ///     name crypt filters: <c>[/Crypt /FlateDecode]</c> with <c>[&lt;&lt;/Name /StdCF&gt;&gt; null]</c>, and
     ///     <c>/Crypt</c> with <c>&lt;&lt;/Name /Identity&gt;&gt;</c> over data in the clear, each once directly and

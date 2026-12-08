@@ -411,3 +411,36 @@ sections:
             tests:
               - DocumentSubsystem_ImportPages_SharedFont_CopiedOnce
               - DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters
+
+          - id: PdfKitCore-Document-BuildPageContent
+            title: >-
+              The Document subsystem shall provide a content builder for a page of a document that appends content after
+              the existing content, isolated from it by q and Q with at most one added level of q nesting however often
+              it appends in a session, or replaces it, and that gives the page a resource dictionary of its own before
+              registering a resource, without changing the resources or the content of other pages.
+            justification: |
+              Pages of existing files carry content of unknown graphics state, often inherit their resources from the
+              page tree, and may share a content array; new content must start from a known state, must not nest
+              deeper than readers allow when a page is stamped repeatedly, and must not change other pages.
+            children:
+              - PdfKitCore-PdfPage-BeginContent
+              - PdfKitCore-PdfPage-OwnResources
+              - PdfKitCore-PdfPage-PrependContent
+              - PdfKitCore-PdfDocument-ResourceReuse
+            tests:
+              - DocumentSubsystem_BuildPageContent_AppendAndReplace_SavedIncrementally
+              - DocumentSubsystem_BuildPageContent_SharedContentsRepeatedAppends_IsolatedPerPage
+              - DocumentSubsystem_BuildPageContent_SharedIndirectResources_OtherPageUnchanged
+
+          - id: PdfKitCore-Document-CreateForms
+            title: >-
+              The Document subsystem shall create form XObjects that belong to a document, are added to it when their
+              content is finished, and can be painted by its pages, sharing their fonts and images with the pages.
+            justification: |
+              A form XObject is an object of one document; the document is the natural factory, and its resources are
+              shared like those of its pages.
+            children:
+              - PdfKitCore-PdfDocument-CreateFormXObject
+              - PdfKitCore-PdfDocument-ResourceReuse
+            tests:
+              - DocumentSubsystem_CreateForms_FormPaintedOnTwoPages_SavedOnce

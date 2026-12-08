@@ -54,6 +54,23 @@ input-files:
   - docs/design/pdfkit-core/writing/incremental-writer.md
   - docs/design/pdfkit-core/writing/pdf-save-options.md
   - docs/design/pdfkit-core/writing/pdf-save-result.md
+  - docs/design/pdfkit-core/fonts.md
+  - docs/design/pdfkit-core/fonts/pdf-font.md
+  - docs/design/pdfkit-core/fonts/pdf-standard-font.md
+  - docs/design/pdfkit-core/fonts/afm-parser.md
+  - docs/design/pdfkit-core/fonts/standard-encodings.md
+  - docs/design/pdfkit-core/images.md
+  - docs/design/pdfkit-core/images/pdf-image.md
+  - docs/design/pdfkit-core/images/jpeg-reader.md
+  - docs/design/pdfkit-core/images/png-reader.md
+  - docs/design/pdfkit-core/images/raw-image-encoder.md
+  - docs/design/pdfkit-core/content.md
+  - docs/design/pdfkit-core/content/pdf-content-builder.md
+  - docs/design/pdfkit-core/content/pdf-matrix.md
+  - docs/design/pdfkit-core/content/content-writer.md
+  - docs/design/pdfkit-core/content/resource-registry.md
+  - docs/design/pdfkit-core/content/pdf-ext-gstate.md
+  - docs/design/pdfkit-core/content/pdf-form-xobject.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md

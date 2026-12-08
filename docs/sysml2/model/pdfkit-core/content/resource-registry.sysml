@@ -1,0 +1,34 @@
+package PdfKitCore_ResourceRegistry {
+    private import SoftwareItemMetadata::*;
+    private import PdfKitCore_PdfExtGState::*;
+    private import PdfKitCore_PdfFont::*;
+    private import PdfKitCore_PdfImage::*;
+    private import PdfKitCore_PdfObject::*;
+    private import PdfKitCore_PdfName::*;
+    private import PdfKitCore_PdfDictionary::*;
+
+    part def ResourceRegistry {
+        doc /* Names resource references uniquely per category in the resource dictionary of a page or form, reusing existing names and never overwriting them, and keeps the per-document cache that adds each font, image, and graphics state to a document once. */
+
+        metadata info : SoftwareInfo {
+            sourceFiles = (
+                "src/DemaConsulting.PdfKit.Core/Content/ResourceRegistry.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/DocumentResourceCache.cs"
+            );
+            testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Content/ResourceRegistryTests.cs");
+            designFiles = ("docs/design/pdfkit-core/content/resource-registry.md");
+            verificationFiles = ("docs/verification/pdfkit-core/content/resource-registry.md");
+            requirementFiles = ("docs/reqstream/pdfkit-core/content/resource-registry.yaml");
+        }
+    }
+
+    // Adds fonts, images, and graphics state dictionaries to a document through their per-document hooks
+    dependency ResourceRegistry to PdfFont;
+    dependency ResourceRegistry to PdfImage;
+    dependency ResourceRegistry to PdfExtGState;
+
+    // Reads and edits the resource category dictionaries, following indirect ones
+    dependency ResourceRegistry to PdfObject;
+    dependency ResourceRegistry to PdfName;
+    dependency ResourceRegistry to PdfDictionary;
+}

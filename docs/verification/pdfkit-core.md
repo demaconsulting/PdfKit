@@ -5,15 +5,14 @@ This document describes the system-level verification strategy for PdfKitCore, t
 
 ## Verification Approach
 
-The PdfKitCore system is verified through system-level tests that exercise the library as a whole from the
-perspective of a consumer. Each test uses only the public API: it opens a complete PDF file with `PdfDocument.Open`,
-or creates one with `PdfDocument.Create`, edits and saves it where the scenario requires, and asserts on what the
-document, its pages, its information, and its objects report, or on the exception thrown. Saved output is verified by
-opening it again with the library's own reader: the reading scenarios below establish that reader against
-independent fixtures, so a value that reads back equal was written correctly. The tests make no assumptions about
-internal implementation details, and no mocking or stubbing is used: the entire integrated system (Document, Objects,
-Parsing, Filters, Security, and Writing subsystems and the PdfException unit) is exercised as a real caller would use
-it.
+The PdfKitCore system is verified through system-level tests that exercise the library as a whole from the perspective
+of a consumer. Each test uses only the public API: it opens a complete PDF file with `PdfDocument.Open`, or creates one
+with `PdfDocument.Create`, edits and saves it where the scenario requires, and asserts on what the document, its pages,
+its information, and its objects report, or on the exception thrown. Saved output is verified by opening it again with
+the library's own reader: the reading scenarios below establish that reader against independent fixtures, so a value
+that reads back equal was written correctly. The tests make no assumptions about internal implementation details, and no
+mocking or stubbing is used: the entire integrated system (Document, Objects, Parsing, Filters, Security, Writing,
+Fonts, Images, and Content subsystems and the PdfException unit) is exercised as a real caller would use it.
 
 System tests reside in `PdfKitCoreTests.cs` within the `DemaConsulting.PdfKit.Core.Tests` project. Their input files
 are:
@@ -24,6 +23,13 @@ are:
   Standard security handler revisions 2 to 6; they are cross-implementation evidence for decryption.
 - **Built files**: files written by the independent `PdfTestFileBuilder` test helper for incremental updates,
   versions, object model content, resources, document information, and image streams.
+- **Generated images**: JPEG marker streams from the `TestJpegBuilder` test helper and PNG files from the
+  independent `TestPngWriter` test helper, which has its own CRC-32, Adam7 pass extraction, and row filters, and
+  extracts with its own chunk walk the PNG image data expected to be embedded. Embedded PNG image data is decoded
+  again through the library's reading filters (Flate and the PNG predictors) and compared with the samples written.
+- **Built content**: documents created and drawn with the content builder, saved, and reopened; their decoded content
+  streams are compared with the exact operator text, and their resources and font, image, and form dictionaries are
+  read back through the object model.
 
 Robustness is verified by opening every truncation of three fixtures and requiring that only PDF exceptions occur,
 and by timeouts on the tests whose input could make a careless reader loop.
@@ -371,3 +377,156 @@ Opens the same encrypted file (crypt filters named directly and through indirect
 objects) with the user password and writes a decrypted full copy (`RemoveEncryption`). Asserts that the bytes contain
 neither `/Crypt`, `/StdCF`, nor `/Encrypt`, that the copy reopens unencrypted, and that its page content equals the
 source's content.
+
+### Standard Fonts: All 14 with Names and Metrics
+
+**Test**: `PdfKitCore_StandardFonts_All14_ProvideNamesAndMetrics`
+
+Gets every standard font by name and asserts the 14 PostScript names in order, an ascent above the descent for each
+font, and Adobe's values for Helvetica's cap height (718), Times-Roman's x-height (450), Courier-BoldOblique's fixed
+pitch, and Helvetica-Oblique's negative italic angle.
+
+### Text Encoding: Text and Symbolic Fonts
+
+**Test**: `PdfKitCore_TextEncoding_TextAndSymbolicFonts_EncodeSubstituteOrReject`
+
+Encodes “Naïve” – €1 in Times-Italic, Ω and α in Symbol, and a scissors dingbat in ZapfDingbats, and asserts their
+WinAnsi and built-in codes; asserts that a CJK character becomes a question mark in Helvetica by default and is
+rejected with `ArgumentException` when rejection is selected.
+
+### Text Measurement: Helvetica and Times-Roman
+
+**Test**: `PdfKitCore_TextMeasurement_HelveticaAndTimes_MatchAdobeMetrics`
+
+Measures "AVATAR" in Helvetica at 10 points as 40.01 points, and 36.11 points with kerning (the A-V, V-A, A-T, and T-A
+pairs of the AFM file), and asserts a Times-Roman line height of 9 points at 10 points.
+
+### Third-Party Notices: Font Data
+
+**Test**: `PdfKitCore_ThirdPartyNotices_FontData_NoticesEmbeddedInLibrary`
+
+Reads and decompresses the embedded resources of the library assembly and asserts that Adobe's AFM notice and the
+Adobe Glyph List's copyright and BSD license text are present.
+
+### Compact Font Data: Compressed and Unmodified
+
+**Test**: `PdfKitCore_CompactFontData_EmbeddedData_CompressedAndUnmodified`
+
+Finds the 17 font data resources of the library assembly, asserts that their stored size is at most a third of their
+decompressed size, and asserts that the decompressed `Helvetica.afm` and `MustRead.html` have the SHA-256 checksums
+recorded in the provenance README when the files were imported.
+
+### JPEG Images: Gray, RGB, and CMYK
+
+**Test**: `PdfKitCore_JpegImages_GrayRgbCmyk_ReportSizeAndColorSpace`
+
+Creates images from a baseline gray JPEG, a progressive RGB JPEG read from a stream, and an Adobe CMYK JPEG, and
+asserts their sizes, 8 bits per component, the DeviceGray, DeviceRGB, and DeviceCMYK color spaces, and no alpha.
+
+### PNG Images: Gray, RGB, and Palette Embedded Unchanged
+
+**Test**: `PdfKitCore_PngImages_GrayRgbPalette_EmbeddedUnchangedAndDecodable`
+
+Creates images from a 1-bit gray PNG with a key color, a 16-bit RGB PNG with its data in three chunks, and a 4-bit
+palette PNG whose entry 0 is transparent, draws them, saves, and reopens. Asserts each bit depth and color space
+(Indexed for the palette PNG) and the color key masks; that each saved image stream holds the PNG image data unchanged
+with `/FlateDecode` and `/DecodeParms` (`/Predictor 15`, the samples per pixel, the bit depth, and the width); that the
+masks are `[1 1]` on the gray key and `[0 0]` on the palette index; and that decoding each saved stream through the
+library's own Flate and PNG predictor reading path gives the samples written.
+
+### PNG Images Needing Decoding: Alpha, Interlace, or Palette Alpha
+
+**Test**: `PdfKitCore_PngImagesNeedingDecoding_AlphaInterlaceOrPaletteAlpha_ThrowUnsupported`
+
+Asserts that an RGBA PNG, a gray-and-alpha PNG, an interlaced gray PNG, and a palette PNG with a half-transparent
+entry each throw `PdfUnsupportedFeatureException` whose message names `FromPixels`, and that the documented fallback,
+the RGBA PNG's known samples passed as an RGB buffer with a separate alpha buffer, gives an 8-bit RGB image with
+alpha.
+
+### Pixel Images: Gray, RGB, and RGBA
+
+**Test**: `PdfKitCore_PixelImages_GrayRgbRgba_ReportColorSpaceAndAlpha`
+
+Creates images from 2 × 2 Gray8, Rgb24, opaque Rgba32, and translucent Rgba32 buffers, and from a Gray8 buffer with
+a translucent separate alpha buffer and an Rgb24 buffer with an opaque one, and asserts 8 bits per component,
+DeviceGray or DeviceRGB, and alpha for the translucent buffers only.
+
+### Invalid Images: Corrupt or Unsupported Data
+
+**Test**: `PdfKitCore_InvalidImages_CorruptOrUnsupported_ThrowDocumentedExceptions`
+
+Asserts that a PNG with a damaged CRC throws `PdfFormatException` with an offset, a JPEG cut off before its scan
+throws `PdfFormatException`, a lossless JPEG throws `PdfUnsupportedFeatureException`, and a pixel buffer of the
+wrong length throws `ArgumentException`.
+
+### Draw Graphics: Shapes and Colors
+
+**Test**: `PdfKitCore_DrawGraphics_ShapesAndColors_SavedAndReopened`
+
+Draws on a new page a clip, a translated and rotated coordinate system, every line parameter, an RGB-stroked rounded
+rectangle, a CMYK ellipse, and a gray path of a line and a curve, then saves and reopens the document. Asserts that the
+decoded content starts with the exact clip, transformation, and line operators and contains the closing of the rounded
+rectangle, the ellipse's first point, and the filled and stroked path.
+
+### Draw Graphics: Appended to an Existing Page
+
+**Test**: `PdfKitCore_DrawGraphics_AppendToExistingPage_IsolatedAndSavedIncrementally`
+
+Appends a red and then a blue rectangle to the page of a fixture whose content is LZW-encoded and saves
+incrementally. Asserts that the content reads `q`, the original content, `Q`, and each rectangle's operators in its own
+`q` … `Q`, so the second append did not wrap the content again.
+
+### Draw Text: Standard Fonts with Kerning
+
+**Test**: `PdfKitCore_DrawText_StandardFontsKerned_SavedWithFontDictionaries`
+
+Shows kerned Helvetica text with a euro sign, Times-BoldItalic text with an accented letter, Symbol Greek letters and
+a less-or-equal sign, and ZapfDingbats symbols, then saves and reopens. Asserts the TJ array with Adobe's kerning values
+(70, 80, 120, 120), the WinAnsi, Symbol, and ZapfDingbats codes in the content, and font dictionaries of subtype Type1
+with the PostScript names and `/Encoding /WinAnsiEncoding` for the text fonts only.
+
+### Draw Images: JPEG, PNG, and Pixels
+
+**Test**: `PdfKitCore_DrawImages_JpegPngAndPixels_SavedAsImageXObjects`
+
+Places a JPEG, a 2-bit palette PNG whose entry 0 is transparent, and a translucent RGBA pixel buffer in rectangles
+and saves. Asserts the `q cm Do Q` placements, the JPEG XObject's original bytes with `/DCTDecode`, the PNG XObject's
+Indexed color space, unchanged image data, color key mask on index 0, and palette indices when decoded, and the pixel
+XObject's RGB samples and DeviceGray soft mask holding the alpha.
+
+### Content Resources: Shared Across Pages and Existing Names
+
+**Test**: `PdfKitCore_ContentResources_SharedAcrossPagesAndExistingNames_SavedOnce`
+
+Draws the same font, image, and graphics state on a page of an opened file that already uses `/F1` and `/Im1`, and on
+two new pages, then saves. Asserts that the existing page gained `/F2` and `/Im2` and kept its own resources, and that
+the new pages name the same font, image, and graphics state objects as `/F1`, `/Im1`, and `/GS1`.
+
+### Transparency: Opacity, Blend Mode, and Group
+
+**Test**: `PdfKitCore_Transparency_OpacityBlendModeAndGroup_Saved`
+
+Draws an isolated RGB transparency group form under a graphics state with fill opacity 0.25, stroke opacity 0.75, and
+the Multiply blend mode, then saves. Asserts the content and the saved `/ExtGState` and `/Group` dictionaries.
+
+### Marked Content: Tags, Properties, and MCIDs
+
+**Test**: `PdfKitCore_MarkedContent_TagsPropertiesAndMcid_Saved`
+
+Marks a rectangle as an artifact with a property list, and text with an MCID and with a tag, then saves. Asserts the
+exact `BDC`, `BMC`, and `EMC` sequences in the decoded content.
+
+### Form XObjects: One Form on Two Pages
+
+**Test**: `PdfKitCore_FormXObjects_FormOnTwoPages_SavedOnceWithResources`
+
+Draws a scaled form with an image and text and paints it on two pages, then saves. Asserts that both pages name the
+same form object, its `/BBox`, `/Matrix`, own font and image resources, and content.
+
+### Content Validation: Misuse Refused
+
+**Test**: `PdfKitCore_ContentValidation_MisuseRefused_PageUnchanged`
+
+Asserts that a path operator in a text object, text without a font, `q` in a text object, a non-finite spacing, a null
+font, finishing inside a text object, and `Q` without `q` throw the documented exceptions, and that the page has no
+content before and after saving.

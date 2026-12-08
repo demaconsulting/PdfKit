@@ -24,7 +24,8 @@ exceptions so that they are never mistaken for a problem with the file.
 two-argument constructors accept the underlying cause.
 
 **PdfFormatException.Offset**: `long?` — the zero-based byte offset of the defect in the PDF data, or `null` when the
-defect has no single position (for example a reference cycle). Invariant: when present, it is not negative.
+defect has no single position (for example a reference cycle). For malformed JPEG or PNG data passed to `PdfImage`, it
+is the position in that image data. Invariant: when present, it is not negative.
 
 **PdfFormatException.IsRefusal** (internal): `bool` — whether the exception reports a refusal rather than damage in
 the file: an object needed while it is itself being loaded, loads nested beyond the library's limit, or too little
@@ -77,6 +78,9 @@ N/A - the unit depends only on the .NET base class library (`System.Exception`, 
 
 - **Consumers** catch these types around calls into the library.
 - **PdfObject** (Objects subsystem) throws `PdfFormatException` when it detects a reference cycle.
+- **JpegReader** and **PngReader** (Images subsystem) throw `PdfFormatException` with the position in the image data
+  for malformed images, and `PdfUnsupportedFeatureException` for image variants the library does not support,
+  including PNG images that would need their pixels decoded (an alpha channel, interlacing, or palette alpha).
 - **ObjectParser**, **ObjectStore**, **PageTree**, and **StandardSecurityHandler** call `EnsureSufficientStack` at
   each level of their recursive walks, and the ObjectStore creates and recognizes refusals.
 - Every other unit that detects a PDF-specific failure throws one of these types; PdfException is therefore a hub

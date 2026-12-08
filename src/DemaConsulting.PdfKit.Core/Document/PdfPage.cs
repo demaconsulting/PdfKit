@@ -1,3 +1,4 @@
+using DemaConsulting.PdfKit.Content;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit;
@@ -23,9 +24,10 @@ namespace DemaConsulting.PdfKit;
 ///         <strong>Editing.</strong> Setting <see cref="MediaBox"/>, <see cref="CropBox"/>, or <see cref="Rotation"/>
 ///         writes the page's own entry, which overrides any inherited value, and updates the effective values of
 ///         this instance. <see cref="SetContent"/> and <see cref="AppendContent"/> add new content streams to the
-///         document. A page from a structural edit of the document (inserting, removing, moving, or importing
-///         pages) is out of date: its <see cref="Index"/> and inherited values describe the old page tree, so read
-///         <see cref="PdfDocument.Pages"/> again after such an edit.
+///         document, and <see cref="BeginContent"/> builds content with a checked <see cref="PdfContentBuilder"/>
+///         that registers its resources in the page. A page from a structural edit of the document (inserting,
+///         removing, moving, or importing pages) is out of date: its <see cref="Index"/> and inherited values
+///         describe the old page tree, so read <see cref="PdfDocument.Pages"/> again after such an edit.
 ///     </para>
 /// </remarks>
 public sealed class PdfPage
@@ -192,9 +194,13 @@ public sealed class PdfPage
     ///     Gets the effective resource dictionary (fonts, images, and other named resources of the content).
     /// </summary>
     /// <remarks>
-    ///     A page without resources in its ancestry gets a new empty dictionary.
+    ///     A page without resources in its ancestry gets a new empty dictionary, which is not part of the document
+    ///     until content built with <see cref="BeginContent"/> registers a resource. Registering a resource first
+    ///     gives the page a direct dictionary of its own: an inherited or indirect dictionary, which other pages may
+    ///     share, is copied (with its category subdictionaries) into the page's own <c>/Resources</c>, so other
+    ///     pages are not changed, and this property then returns the page's own dictionary.
     /// </remarks>
-    public PdfDictionary Resources { get; }
+    public PdfDictionary Resources { get; private set; }
 
     /// <summary>
     ///     Gets the <c>/Pages</c> nodes from the root of the page tree to the page's parent, as found when the page
@@ -207,6 +213,13 @@ public sealed class PdfPage
     ///     <see langword="null"/> for a page that does not belong to a document.
     /// </summary>
     internal ChangeTracker? Tracker { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the resource cache of the owning document, through which content builders share fonts,
+    ///     images, and graphics states across pages; <see langword="null"/> for a page that does not belong to a
+    ///     document.
+    /// </summary>
+    internal DocumentResourceCache? ResourceCache { get; set; }
 
     /// <summary>
     ///     Gets the page's content streams in order.
@@ -356,35 +369,126 @@ public sealed class PdfPage
     /// <remarks>
     ///     The bytes are stored unfiltered in a new stream object that is added to the end of <c>/Contents</c>: a
     ///     page without content gets the stream as its content, a single stream becomes an array of the old and
-    ///     the new stream, and an array (direct or indirect) gains the new stream. Readers join the parts with white
-    ///     space between them. The bytes run in the graphics state the existing content leaves behind; to be
-    ///     independent of it, the caller wraps the existing content in <c>q</c> and <c>Q</c> (for example with a new
-    ///     first part) and starts the appended content from a known state.
+    ///     the new stream, and a direct array gains the new stream. An array that is an object of its own may be
+    ///     shared by other pages, so it is left unchanged: the page gets a new direct array with its parts and the
+    ///     new stream. Readers join the parts with white space between them. The bytes run in the graphics state the
+    ///     existing content leaves behind; to be independent of it, the caller wraps the existing content in
+    ///     <c>q</c> and <c>Q</c> (for example with a new first part) and starts the appended content from a known
+    ///     state.
     /// </remarks>
     /// <param name="content">The content-stream bytes.</param>
     /// <exception cref="InvalidOperationException">Thrown when the page does not belong to a document.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when the existing content cannot be loaded.</exception>
-    public void AppendContent(ReadOnlySpan<byte> content)
+    public void AppendContent(ReadOnlySpan<byte> content) => AddContentPart(content, atStart: false);
+
+    /// <summary>
+    ///     Begins building content for the page with a checked, fluent content builder.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The builder writes drawing operators and registers the fonts, images, forms, and graphics states it
+    ///         uses: each is added to the document once (shared by every page) and named in the page's own
+    ///         resources. Nothing is stored until <see cref="PdfContentBuilder.Finish"/>, which then replaces the
+    ///         content or adds the new content after it, as <paramref name="placement"/> selects. Appended content
+    ///         is isolated from the existing content: when the page has content, it is wrapped in <c>q</c> and
+    ///         <c>Q</c> so the new content starts from the default graphics state (assuming the existing content is
+    ///         balanced, as valid content is), and the new content is wrapped as well. A later append to the same
+    ///         page then wraps only its own content, so any number of appends in one session adds a single level of
+    ///         <c>q</c> nesting.
+    ///     </para>
+    ///     <para>
+    ///         The first registered resource gives the page its own resource dictionary (see
+    ///         <see cref="Resources"/>). Several builders may be used on the same page one after the other; a
+    ///         resource keeps its name across them.
+    ///     </para>
+    /// </remarks>
+    /// <param name="placement">Where the new content goes; appended after the existing content by default.</param>
+    /// <returns>A new builder for the page.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="placement"/> is not defined.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the page does not belong to a document.</exception>
+    public PdfContentBuilder BeginContent(PdfContentPlacement placement = PdfContentPlacement.Append)
+    {
+        if (!Enum.IsDefined(placement))
+        {
+            throw new ArgumentOutOfRangeException(nameof(placement), placement, "The placement is not defined.");
+        }
+
+        RequireTracker();
+        var cache = ResourceCache
+            ?? throw new InvalidOperationException("The page does not belong to a document that can add objects.");
+        return new PdfContentBuilder(new PageContentTarget(this, placement, cache));
+    }
+
+    /// <summary>
+    ///     Inserts content-stream bytes before the page's existing content.
+    /// </summary>
+    /// <remarks>
+    ///     The counterpart of <see cref="AppendContent"/> for the first part, used to open the <c>q</c> that isolates
+    ///     the existing content from appended content. The forms of <c>/Contents</c> are handled the same way,
+    ///     including the copy of an array that is an object of its own.
+    /// </remarks>
+    /// <param name="content">The content-stream bytes.</param>
+    /// <exception cref="InvalidOperationException">Thrown when the page does not belong to a document.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the existing content cannot be loaded.</exception>
+    internal void PrependContent(ReadOnlySpan<byte> content) => AddContentPart(content, atStart: true);
+
+    /// <summary>
+    ///     Adds content-stream bytes as a new part before or after the page's existing content, and returns the new
+    ///     stream.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The single implementation behind <see cref="AppendContent"/> and <see cref="PrependContent"/>. The
+    ///         bytes are stored unfiltered in a new stream object added through the tracker. A direct
+    ///         <c>/Contents</c> array belongs to this page alone and gains the part in place. An array that is an
+    ///         object of its own may be shared by several pages, and changing it would change all of them, so it is
+    ///         copied (shallowly) into a new direct array of this page, which gains the part; the shared array is left
+    ///         unchanged. A single stream becomes a two-part array (a direct stream is first added as an object of
+    ///         its own, because a stream cannot be saved inside an array), and no content (or content that is not a
+    ///         stream) becomes the new part.
+    ///     </para>
+    ///     <para>
+    ///         The returned stream is the object the tracker holds, so callers can recognize the part later by
+    ///         identity.
+    ///     </para>
+    /// </remarks>
+    /// <param name="content">The content-stream bytes.</param>
+    /// <param name="atStart">Whether the part goes before the existing content rather than after it.</param>
+    /// <returns>The new stream object.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the page does not belong to a document.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the existing content cannot be loaded.</exception>
+    internal PdfStream AddContentPart(ReadOnlySpan<byte> content, bool atStart)
     {
         var tracker = RequireTracker();
-        var added = tracker.Add(PdfStream.Create(content));
+        var stream = PdfStream.Create(content);
+        var added = tracker.Add(stream);
         var existing = Dictionary.Get(PdfName.Contents);
         switch (existing is null ? null : _resolver.Resolve(existing))
         {
-            // An array, written directly or as its own object, gains the new part in place
-            case PdfArray array:
-                array.Add(added);
+            // A direct array belongs to this page alone and gains the new part in place
+            case PdfArray array when existing is PdfArray:
+                InsertPart(array, added, atStart);
+                break;
+
+            // An array of its own may be shared by other pages, so this page gets a copy that gains the new part
+            case PdfArray shared:
+                var copy = new PdfArray(shared);
+                InsertPart(copy, added, atStart);
+                Dictionary[PdfName.Contents] = copy;
                 break;
 
             // A direct stream cannot be saved as a part of an array, so it becomes an object of its own
-            case PdfStream stream when existing is not PdfReference:
-                Dictionary[PdfName.Contents] = new PdfArray([tracker.Add(stream), added]);
+            case PdfStream direct when existing is not PdfReference:
+                var own = tracker.Add(direct);
+                Dictionary[PdfName.Contents] = atStart ? new PdfArray([added, own]) : new PdfArray([own, added]);
                 break;
 
-            // A referenced stream is kept by reference as the first part
+            // A referenced stream is kept by reference
             case PdfStream:
-                Dictionary[PdfName.Contents] = new PdfArray([existing, added]);
+                Dictionary[PdfName.Contents] = atStart ? new PdfArray([added, existing]) : new PdfArray([existing, added]);
                 break;
 
             // No content (or content that is not a stream) is replaced by the new part
@@ -392,6 +496,55 @@ public sealed class PdfPage
                 Dictionary[PdfName.Contents] = added;
                 break;
         }
+
+        return stream;
+    }
+
+    /// <summary>
+    ///     Makes sure the page has a resource dictionary of its own and returns it.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Content building registers resources in the page's resource dictionary, which must not change other
+    ///         pages. Any object of its own (indirect) may be shared by other pages, and finding out whether it is
+    ///         would mean visiting every page, so the page always makes its resources private before the first
+    ///         registration: a direct <c>/Resources</c> entry of the page is used in place, and any other dictionary
+    ///         (an indirect entry of the page, an inherited dictionary, or the detached empty dictionary of a page
+    ///         without resources) is copied shallowly into a new direct dictionary set as the page's
+    ///         <c>/Resources</c>. Each category subdictionary (such as <c>/Font</c>) that is indirect, or that came
+    ///         with a copied dictionary, is copied shallowly into a new direct dictionary in the same way, so
+    ///         registration only ever edits direct objects of the page.
+    ///     </para>
+    ///     <para>
+    ///         Only the page dictionary changes, so an incremental save writes the page and no shared object. Once
+    ///         private, the dictionary and its subdictionaries are direct and are used in place by later calls.
+    ///         <see cref="Resources"/> reports the returned dictionary afterwards.
+    ///     </para>
+    /// </remarks>
+    /// <returns>The page's own resource dictionary.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    internal PdfDictionary EnsureOwnResources()
+    {
+        // A direct dictionary of the page is used in place; any other dictionary is copied into the page's entry
+        var entry = Dictionary.Get(PdfName.Resources);
+        var copied = entry is not PdfDictionary;
+        if (entry is not PdfDictionary own)
+        {
+            own = CopyDictionary(_resolver.Resolve(entry) as PdfDictionary ?? Resources);
+            Dictionary[PdfName.Resources] = own;
+        }
+
+        // Make each category subdictionary that may be shared a direct copy of the page
+        foreach (var (key, value) in own.ToList())
+        {
+            if ((copied || value is PdfReference) && _resolver.Resolve(value) is PdfDictionary category)
+            {
+                own[key] = CopyDictionary(category);
+            }
+        }
+
+        Resources = own;
+        return own;
     }
 
     /// <summary>
@@ -407,6 +560,40 @@ public sealed class PdfPage
     /// <returns>The exception.</returns>
     private static PdfFormatException ContentTooLarge(long maxBytes) =>
         new($"The page content is larger than the limit of {maxBytes} bytes.");
+
+    /// <summary>
+    ///     Inserts a content part at the start or the end of a <c>/Contents</c> array.
+    /// </summary>
+    /// <param name="array">The array, owned by the page.</param>
+    /// <param name="part">The reference to the new part.</param>
+    /// <param name="atStart">Whether the part goes first rather than last.</param>
+    private static void InsertPart(PdfArray array, PdfReference part, bool atStart)
+    {
+        if (atStart)
+        {
+            array.Insert(0, part);
+        }
+        else
+        {
+            array.Add(part);
+        }
+    }
+
+    /// <summary>
+    ///     Creates a shallow copy of a dictionary: a new dictionary with the same entries in the same order.
+    /// </summary>
+    /// <param name="source">The dictionary to copy.</param>
+    /// <returns>The copy.</returns>
+    private static PdfDictionary CopyDictionary(PdfDictionary source)
+    {
+        var copy = new PdfDictionary();
+        foreach (var (key, value) in source)
+        {
+            copy[key] = value;
+        }
+
+        return copy;
+    }
 
     /// <summary>
     ///     Returns the change tracker of the owning document, for the content methods.

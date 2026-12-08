@@ -1,0 +1,70 @@
+---
+# JpegReader Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the JpegReader unit of the Images subsystem: reading the frame header and the Adobe
+#   marker of JPEG data, and rejecting malformed or unsupported JPEG data
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Images Subsystem Requirements
+        sections:
+          - title: JpegReader Unit Requirements
+            requirements:
+              - id: PdfKitCore-JpegReader-FrameHeader
+                title: >-
+                  The JpegReader unit shall read the width, height, component count, and precision from a baseline
+                  (SOF0), extended sequential (SOF1), or progressive (SOF2) frame header, and report whether the frame
+                  is progressive.
+                justification: |
+                  These are the values an image dictionary states for JPEG data (ITU-T T.81 §B.2.2).
+                tests:
+                  - JpegReader_Read_BaselineRgb_ReadsFrameValues
+                  - JpegReader_Read_Gray_ReadsOneComponent
+                  - JpegReader_Read_ExtendedAndProgressiveFrames_Accepted
+
+              - id: PdfKitCore-JpegReader-AdobeMarker
+                title: >-
+                  The JpegReader unit shall report the color transform byte of an APP14 marker identified as Adobe's,
+                  wherever it appears before the first scan, and report no transform for other APP14 segments.
+                justification: |
+                  The Adobe marker identifies CMYK JPEGs whose values are stored inverted; other applications may use
+                  APP14 for their own data.
+                tests:
+                  - JpegReader_Read_AdobeCmyk_ReportsTransform
+                  - JpegReader_Read_AdobeMarkerAfterFrame_Reported
+                  - JpegReader_Read_OtherApp14_NotAdobe
+
+              - id: PdfKitCore-JpegReader-Markers
+                title: >-
+                  The JpegReader unit shall walk the marker segments from the start-of-image marker to the first
+                  start-of-scan marker, skipping fill bytes and the standalone TEM and restart markers.
+                justification: |
+                  JPEG writers may pad markers with fill bytes and place standalone markers between segments (ITU-T
+                  T.81 §B.1.1); valid files with them must be read.
+                tests:
+                  - JpegReader_Read_FillBytesAndStandaloneMarkers_Skipped
+
+              - id: PdfKitCore-JpegReader-Unsupported
+                title: >-
+                  The JpegReader unit shall report lossless, hierarchical, and arithmetic-coded frames, 12-bit
+                  precision, component counts other than 1, 3, and 4, and a height deferred to a DNL marker with
+                  PdfUnsupportedFeatureException.
+                justification: |
+                  Readers widely lack these JPEG variants or PDF cannot describe them; embedding them would produce
+                  images that do not show.
+                tests:
+                  - JpegReader_Read_UnsupportedCodingProcess_ThrowsPdfUnsupportedFeatureException
+                  - JpegReader_Read_UnsupportedFrameValues_ThrowsPdfUnsupportedFeatureException
+
+              - id: PdfKitCore-JpegReader-Malformed
+                title: >-
+                  The JpegReader unit shall report JPEG data without a start-of-image marker, with a missing,
+                  repeated, or invalid frame header, an invalid or truncated marker segment, a misplaced image boundary
+                  marker, or no start-of-scan marker with PdfFormatException giving the position in the data.
+                justification: |
+                  Damaged JPEG data would make the page fail in readers; reporting the position helps locate the
+                  damage.
+                tests:
+                  - JpegReader_Read_MalformedData_ThrowsPdfFormatException

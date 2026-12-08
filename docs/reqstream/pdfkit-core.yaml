@@ -605,3 +605,277 @@ sections:
         tests:
           - PdfKitCore_NoCryptFilters_PagesImportedFromEncryptedSource_SavedWithoutCryptFilters
           - PdfKitCore_NoCryptFilters_DecryptedCopyWithIndirectFilters_SavedWithoutCryptFilters
+
+      - id: PdfKitCore-StandardFonts
+        title: >-
+          The library shall provide the 14 standard PDF fonts, which PDF readers supply without the font being
+          embedded, by name and with the font metrics Adobe publishes for them.
+        tags: [system]
+        justification: |
+          The standard fonts let applications put text on pages without shipping or embedding font files; layout code
+          needs the published metrics to place that text exactly where readers will draw it.
+        children:
+          - PdfKitCore-Fonts-StandardFonts
+          - PdfKitCore-Fonts-Metrics
+          - PdfKitCore-Fonts-FontDictionary
+        tests:
+          - PdfKitCore_StandardFonts_All14_ProvideNamesAndMetrics
+          - PdfKitCore_DrawText_StandardFontsKerned_SavedWithFontDictionaries
+
+      - id: PdfKitCore-TextEncoding
+        title: >-
+          The library shall encode text for a standard font, with WinAnsiEncoding for the text fonts and the built-in
+          encodings of Symbol and ZapfDingbats, and shall substitute or reject the characters a font cannot show, as
+          the caller chooses.
+        tags: [system]
+        justification: |
+          A content stream shows text as font codes, not as Unicode, so text must be converted into the codes the
+          font's encoding defines. Applications render text from users and data sources that may hold characters a
+          standard font lacks; some prefer a visible placeholder, others must not lose text silently.
+        children:
+          - PdfKitCore-Fonts-Encoding
+          - PdfKitCore-Fonts-UnmappableCharacters
+        tests:
+          - PdfKitCore_TextEncoding_TextAndSymbolicFonts_EncodeSubstituteOrReject
+
+      - id: PdfKitCore-TextMeasurement
+        title: >-
+          The library shall measure the width of text in a font at a font size, with or without kerning, and the
+          line height of a font at a font size.
+        tags: [system]
+        justification: |
+          Wrapping, aligning, and centering text, and laying out tables and reports, all need the width of a text and
+          the height of a line before the text is drawn; kerning makes the measured width match kerned output.
+        children:
+          - PdfKitCore-Fonts-Measurement
+        tests:
+          - PdfKitCore_TextMeasurement_HelveticaAndTimes_MatchAdobeMetrics
+
+      - id: PdfKitCore-ThirdPartyNotices
+        title: The library shall carry the license notices of the third-party data it embeds.
+        tags: [system]
+        justification: |
+          The Adobe font metrics may only be distributed together with Adobe's notice, and the Adobe Glyph List only
+          with its copyright and license; shipping the data without them would breach those licenses.
+        children:
+          - PdfKitCore-Fonts-DataNotices
+        tests:
+          - PdfKitCore_ThirdPartyNotices_FontData_NoticesEmbeddedInLibrary
+
+      - id: PdfKitCore-CompactFontData
+        title: >-
+          The library shall store the standard font data it embeds in at most a third of the data's size, and use
+          that data byte for byte identical to the third-party files it was imported from.
+        tags: [system]
+        justification: |
+          The font metrics and glyph lists add about 700 KB of text to every target framework of the library, so
+          storing them verbatim would triple the size of the assembly. Adobe's terms require modifications to the AFM
+          files to be noted in them, so the data the library uses must stay Adobe's data as distributed; compression
+          is a storage encoding that restores the identical bytes.
+        children:
+          - PdfKitCore-Fonts-CompactData
+        tests:
+          - PdfKitCore_CompactFontData_EmbeddedData_CompressedAndUnmodified
+
+      - id: PdfKitCore-JpegImages
+        title: >-
+          The library shall create images from JPEG data, gray, RGB, or CMYK with baseline, extended sequential, or
+          progressive coding, that embed the JPEG data unchanged and report their size and color space.
+        tags: [system]
+        justification: |
+          Photographs and scanned pages are usually JPEG files; embedding them unchanged keeps their quality and size,
+          because PDF readers decode JPEG data themselves (ISO 32000-2 §7.4.8). CMYK JPEGs from print workflows must
+          show the same colors as in the applications that wrote them.
+        children:
+          - PdfKitCore-Images-Jpeg
+          - PdfKitCore-Images-ImageXObject
+        tests:
+          - PdfKitCore_JpegImages_GrayRgbCmyk_ReportSizeAndColorSpace
+
+      - id: PdfKitCore-PngImages
+        title: >-
+          The library shall create images from gray, RGB, and palette PNG data at every bit depth those color types
+          allow, when not interlaced, embedding the compressed PNG image data unchanged so that readers decode it,
+          keeping palette images indexed, and turning a transparent key color or a range of fully transparent palette
+          entries into a color key mask.
+        tags: [system]
+        justification: |
+          Screenshots, diagrams, and logos are often PNG files. PDF's FlateDecode filter with the PNG predictors
+          (ISO 32000-2 §7.4.4.4) decodes PNG image data directly, so these PNGs can be embedded without loss and
+          without the library decoding any pixel; PdfKit embeds images, it does not decode pixels. Transparent areas
+          that a color key mask can express must stay transparent on the page.
+        children:
+          - PdfKitCore-Images-Png
+          - PdfKitCore-Images-Transparency
+          - PdfKitCore-Images-ImageXObject
+        tests:
+          - PdfKitCore_PngImages_GrayRgbPalette_EmbeddedUnchangedAndDecodable
+
+      - id: PdfKitCore-PngImagesNeedingDecoding
+        title: >-
+          The library shall reject PNG data that cannot be embedded without decoding its pixels (an alpha channel,
+          Adam7 interlacing, partially transparent palette entries, or fully transparent palette entries that are not
+          one range of indices) with PdfUnsupportedFeatureException whose message tells the caller to decode the image
+          with an imaging library and create it from the raw pixels.
+        tags: [system]
+        justification: |
+          PdfKit contains no pixel codecs: decoding pixels belongs to imaging libraries such as CanvasNet, which
+          depends on PdfKit, and duplicating a codec here is not allowed. A PNG that needs its pixels decoded must
+          therefore fail clearly, with the remedy in the message, rather than be shown wrongly; the caller decodes it
+          and passes the pixels and alpha to the raw pixel image factory.
+        children:
+          - PdfKitCore-Images-PixelDecodingRequired
+          - PdfKitCore-Images-Pixels
+        tests:
+          - PdfKitCore_PngImagesNeedingDecoding_AlphaInterlaceOrPaletteAlpha_ThrowUnsupported
+
+      - id: PdfKitCore-PixelImages
+        title: >-
+          The library shall create images from raw 8-bit gray, RGB, and RGBA pixel buffers, and from gray or RGB
+          buffers with a separate alpha buffer, with the alpha as transparency.
+        tags: [system]
+        justification: |
+          Applications that render pictures themselves, such as charts and diagrams, and imaging libraries that decode
+          image files, hold pictures as pixel buffers, often with the alpha interleaved or kept apart, and need to
+          place them on pages without encoding them in an image file format first. This is the path for every picture
+          whose pixels PdfKit does not decode itself.
+        children:
+          - PdfKitCore-Images-Pixels
+          - PdfKitCore-Images-Transparency
+          - PdfKitCore-Images-ImageXObject
+        tests:
+          - PdfKitCore_PixelImages_GrayRgbRgba_ReportColorSpaceAndAlpha
+
+      - id: PdfKitCore-InvalidImages
+        title: >-
+          The library shall reject corrupt image data with PdfFormatException, image variants it does not support
+          with PdfUnsupportedFeatureException, and invalid pixel or alpha buffers with an argument exception, when the
+          image is created.
+        tags: [system]
+        justification: |
+          Image files come from users and other systems and may be damaged or hostile; reporting the problem when the
+          image is created, with a distinct exception per cause, lets the application handle it before a document is
+          built or saved, and never produces a file that readers cannot show.
+        children:
+          - PdfKitCore-Images-InvalidInput
+        tests:
+          - PdfKitCore_InvalidImages_CorruptOrUnsupported_ThrowDocumentedExceptions
+
+      - id: PdfKitCore-DrawGraphics
+        title: >-
+          The library shall draw on new pages and pages of existing documents with a checked content builder: saving
+          and restoring the graphics state, transformations, line styles, gray, RGB, and CMYK colors, lines, curves,
+          rectangles, rounded rectangles, ellipses, and circles, filling, stroking, and clipping, appending the new
+          content isolated from the existing content or replacing it.
+        tags: [system]
+        justification: |
+          Reports, stamps, charts, and rendered drawings are made of vector graphics; applications need them without
+          writing content-stream operators by hand, and content added to an existing page must not be distorted by
+          the graphics state the existing content leaves behind.
+        children:
+          - PdfKitCore-Content-GraphicsState
+          - PdfKitCore-Content-Paths
+          - PdfKitCore-Content-Syntax
+          - PdfKitCore-Document-BuildPageContent
+        tests:
+          - PdfKitCore_DrawGraphics_ShapesAndColors_SavedAndReopened
+          - PdfKitCore_DrawGraphics_AppendToExistingPage_IsolatedAndSavedIncrementally
+
+      - id: PdfKitCore-DrawText
+        title: >-
+          The library shall draw text in the standard fonts with the text state and positioning operators, encoded
+          in the font it is shown with and kerned on request, and shall save the font dictionaries the text needs.
+        tags: [system]
+        justification: |
+          Text is the main content of most documents; it must be shown with the glyphs of its characters, spaced as
+          the font's metrics measure it, and readable by every PDF reader.
+        children:
+          - PdfKitCore-Content-Text
+          - PdfKitCore-Content-Resources
+          - PdfKitCore-Fonts-FontDictionary
+          - PdfKitCore-Fonts-Encoding
+        tests:
+          - PdfKitCore_DrawText_StandardFontsKerned_SavedWithFontDictionaries
+
+      - id: PdfKitCore-DrawImages
+        title: >-
+          The library shall draw JPEG, PNG, and pixel images on pages, in the current coordinate system or placed in a
+          rectangle, saved as image XObjects with their masks.
+        tags: [system]
+        justification: |
+          Logos, photographs, screenshots, and rendered pictures must be placed on pages at a chosen position and
+          size, with their transparency intact.
+        children:
+          - PdfKitCore-Content-XObjects
+          - PdfKitCore-Images-ImageXObject
+        tests:
+          - PdfKitCore_DrawImages_JpegPngAndPixels_SavedAsImageXObjects
+
+      - id: PdfKitCore-ContentValidation
+        title: >-
+          The library shall refuse misuse of the content builder (operators out of place, text without a font,
+          unbalanced graphics state, improperly nested marked content, invalid operands, and incomplete content) with
+          documented exceptions, leaving the page unchanged.
+        tags: [system]
+        justification: |
+          Invalid content is shown differently, or not at all, by different readers; an error at the call that caused
+          it is easy to fix, while a broken page found by a user is not.
+        children:
+          - PdfKitCore-Content-Validation
+        tests:
+          - PdfKitCore_ContentValidation_MisuseRefused_PageUnchanged
+
+      - id: PdfKitCore-ContentResources
+        title: >-
+          The library shall name the fonts, images, forms, and graphics states that content uses uniquely in the
+          resources of each page or form, without overwriting names that already exist, and shall save each font,
+          image, and graphics state once per document however many pages use it.
+        tags: [system]
+        justification: |
+          Content refers to resources by name; duplicated fonts and images make documents large, and an overwritten
+          name would change the existing content of a page.
+        children:
+          - PdfKitCore-Content-Resources
+          - PdfKitCore-Document-BuildPageContent
+        tests:
+          - PdfKitCore_ContentResources_SharedAcrossPagesAndExistingNames_SavedOnce
+
+      - id: PdfKitCore-Transparency
+        title: >-
+          The library shall draw with fill and stroke opacity and blend modes, and create form XObjects that are
+          transparency groups.
+        tags: [system]
+        justification: |
+          Watermarks, highlights, shadows, and translucent drawings from canvas libraries need transparency, and a
+          drawing made of overlapping parts must be able to fade as one unit.
+        children:
+          - PdfKitCore-Content-Transparency
+        tests:
+          - PdfKitCore_Transparency_OpacityBlendModeAndGroup_Saved
+
+      - id: PdfKitCore-MarkedContent
+        title: >-
+          The library shall mark content with marked-content sequences that carry a tag, a property list, or a
+          marked-content identifier.
+        tags: [system]
+        justification: |
+          Tagged and accessible documents label artifacts and connect content to their structure through marked
+          content.
+        children:
+          - PdfKitCore-Content-MarkedContent
+        tests:
+          - PdfKitCore_MarkedContent_TagsPropertiesAndMcid_Saved
+
+      - id: PdfKitCore-FormXObjects
+        title: >-
+          The library shall create form XObjects of a document with a bounding box, a matrix, and their own resources,
+          drawn with the content builder, and paint them on any number of pages of that document while saving them
+          once.
+        tags: [system]
+        justification: |
+          Letterheads, logos, stamps, and other repeated content should be stored once and painted wherever needed.
+        children:
+          - PdfKitCore-Content-Forms
+          - PdfKitCore-Document-CreateForms
+        tests:
+          - PdfKitCore_FormXObjects_FormOnTwoPages_SavedOnceWithResources

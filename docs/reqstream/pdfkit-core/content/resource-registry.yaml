@@ -1,0 +1,60 @@
+---
+# ResourceRegistry Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ResourceRegistry unit of the Content subsystem: naming resources in the resource
+#   dictionary of a page or form, and the per-document cache of resource objects
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Content Subsystem Requirements
+        sections:
+          - title: ResourceRegistry Unit Requirements
+            requirements:
+              - id: PdfKitCore-ResourceRegistry-Names
+                title: >-
+                  The ResourceRegistry unit shall name a new resource {prefix}{n} with the smallest n from 1 that its
+                  category does not hold, so that existing names are never overwritten.
+                justification: |
+                  Files from other producers already use names such as /F1; overwriting one would change what the
+                  existing content shows.
+                tests:
+                  - ResourceRegistry_GetName_NewAndRepeatedReferences_NumbersAndReuses
+                  - ResourceRegistry_GetName_ExistingNames_AvoidsCollisionsAndReusesNames
+
+              - id: PdfKitCore-ResourceRegistry-Reuse
+                title: >-
+                  The ResourceRegistry unit shall return the existing name of a resource reference that its category
+                  already holds, also when the name was registered by an earlier registry over the same dictionary.
+                justification: |
+                  A page uses one name per resource, also when content is added to it more than once.
+                tests:
+                  - ResourceRegistry_GetName_NewAndRepeatedReferences_NumbersAndReuses
+                  - ResourceRegistry_GetName_SecondRegistrySameDictionary_ReusesNames
+
+              - id: PdfKitCore-ResourceRegistry-Categories
+                title: >-
+                  The ResourceRegistry unit shall edit an indirect category dictionary in place, create a missing one
+                  as a direct dictionary, replace a category value that is not a dictionary, and refuse null or empty
+                  arguments.
+                justification: |
+                  Producers write resource categories directly or indirectly; damaged values must not stop content from
+                  being added.
+                tests:
+                  - ResourceRegistry_GetName_ExistingNames_AvoidsCollisionsAndReusesNames
+                  - ResourceRegistry_GetName_DamagedCategory_Replaced
+                  - ResourceRegistry_InvalidArguments_Throw
+
+              - id: PdfKitCore-ResourceRegistry-DocumentCache
+                title: >-
+                  The ResourceRegistry unit shall add each font and image instance and each distinct graphics state
+                  value to a document once and return the same object for later uses, propagating a failure to add an
+                  object without caching it.
+                justification: |
+                  Sharing one object per resource keeps documents small; a disposed document must report the problem
+                  rather than leave a broken cache.
+                tests:
+                  - DocumentResourceCache_Get_RepeatedResources_AddedOnce
+                  - DocumentResourceCache_Get_DistinctImagesAndNulls_SeparateObjectsOrThrow
+                  - DocumentResourceCache_GetFont_AddFails_PropagatesAndRetries

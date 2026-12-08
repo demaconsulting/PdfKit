@@ -6,10 +6,12 @@ This document provides the system-level design for PdfKitCore, the `DemaConsulti
 
 ## Architecture
 
-PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and
-digitally signing PDF files. Today it reads PDF documents at the structure level, creates and edits documents through
-the object model, edits, reorders, and merges pages, and saves documents in full or as incremental updates; content
-extraction and signing are planned. The system consists of six subsystems and one unit:
+PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and digitally
+signing PDF files. Today it reads PDF documents at the structure level, creates and edits documents through the object
+model, edits, reorders, and merges pages, and saves documents in full or as incremental updates; TrueType font
+embedding, text extraction, tagged PDF and layout, and signing are planned. It also provides the 14 standard fonts with
+their Adobe metrics for encoding and measuring text, creates images from JPEG, PNG, and pixel data, and builds the
+content of pages and form XObjects with a checked content builder. The system consists of nine subsystems and one unit:
 
 - **Document Subsystem**: Opens or creates a document and presents its version, trailer, catalog, objects, revisions,
   pages, and document information; its internal object store loads, decrypts, and caches objects and repairs damaged
@@ -25,14 +27,34 @@ extraction and signing are planned. The system consists of six subsystems and on
   streams
 - **Writing Subsystem**: Writes the object model as PDF syntax and performs the two save operations: a full save with
   dense renumbering and an incremental update appended to the original bytes
+- **Fonts Subsystem**: Provides the 14 standard fonts with Adobe's metrics, encodes text with WinAnsiEncoding and the
+  built-in Symbol and ZapfDingbats encodings, measures text with or without kerning, and creates the font dictionaries
+  documents refer to
+- **Images Subsystem**: Creates images from JPEG data (embedded unchanged), gray, RGB, and palette PNG data that is
+  not interlaced (its compressed image data embedded unchanged), and raw pixel buffers with optional separate alpha,
+  maps their transparency to color key masks and soft masks, and adds the image XObjects documents refer to. It embeds
+  images and decodes no pixels: pictures that need decoding are decoded by an imaging library such as CanvasNet and
+  passed as raw pixels
+- **Content Subsystem**: Builds the content streams of pages and form XObjects with checked graphics state, color,
+  path, text, image, form, transparency, and marked-content operators, names their resources uniquely per page or form,
+  and adds each font, image, and graphics state to a document once
 - **PdfException Unit**: The exception types that report malformed input, wrong passwords, and unsupported features
 
-The subsystems collaborate in layers. Applications call the `Document` subsystem. Its `ObjectStore` drives the
-`Parsing` subsystem to locate and parse objects and the `Security` subsystem to decrypt them; streams are decoded and
-encoded by the `Filters` subsystem through `PdfStream`. To save, the `Document` subsystem assembles the save input
-(the objects through itself as resolver, the trailer and version, or the original bytes and the changed objects) and
-calls the `Writing` subsystem, which depends only on `Objects`, `Filters`, and the cross-reference entry type of
-`Parsing`, never on `Document`. Every subsystem produces and consumes `Objects` types and reports failures with
+The subsystems collaborate in layers. Applications call the `Document` subsystem. Its `ObjectStore` drives the `Parsing`
+subsystem to locate and parse objects and the `Security` subsystem to decrypt them; streams are decoded and encoded by
+the `Filters` subsystem through `PdfStream`. To save, the `Document` subsystem assembles the save input (the objects
+through itself as resolver, the trailer and version, or the original bytes and the changed objects) and calls the
+`Writing` subsystem, which depends only on `Objects`, `Filters`, and the cross-reference entry type of `Parsing`, never
+on `Document`. The `Fonts` subsystem stands beside them: applications use its fonts directly to encode and measure text,
+and it depends only on `Objects` (and the `PdfRectangle` type of `Document`) to build font dictionaries and report
+metrics. The `Images` subsystem stands beside them too: applications create images directly, and it depends on `Objects`
+to build image XObjects and on `Filters` only to compress pixel samples; PNG image data is embedded as it is, and
+readers reverse its row filters themselves. The
+`Content` subsystem sits between the `Document` subsystem and these two: `PdfPage.BeginContent` and
+`PdfDocument.CreateFormXObject` hand applications content builders, which encode text with the `Fonts` subsystem, add
+fonts and images through their per-document hooks, and write operands with the serializer of the `Writing` subsystem;
+the `Content` subsystem never depends on `Document`, which it reaches only through an internal content target interface
+(and the `PdfRectangle` type). Every subsystem produces and consumes `Objects` types and reports failures with
 `PdfException` types.
 
 ```mermaid
@@ -49,14 +71,29 @@ flowchart TD
     Parsing --> Objects
     Security --> Objects
     Objects --> Filters
+    App --> Fonts
+    Fonts --> Objects
+    App --> Images
+    Images --> Objects
+    Images --> Filters
+    Document --> Content
+    App --> Content
+    Content --> Fonts
+    Content --> Images
+    Content --> Writing
+    Content --> Objects
 ```
 
 Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`, `PdfDocumentInfo`, `PdfDate`,
 `PdfRevision`, the save types `PdfSaveOptions`, `PdfSaveMode`, `PdfCrossReferenceFormat`, `PdfSaveResult`, and
-`PdfByteRange`, and the exceptions) are in the root namespace `DemaConsulting.PdfKit`; the object model is in
-`DemaConsulting.PdfKit.Objects`; the Parsing, Filters, Security, and Writing internals are in
-`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, and `.Writing`, so they can change without breaking
-consumers.
+`PdfByteRange`, the font types `PdfFont`, `PdfStandardFont`, `PdfStandardFontName`, `PdfFontMetrics`, and
+`PdfUnmappableCharacterHandling`, the image types `PdfImage`, `PdfPixelFormat`, and `PdfImageColorSpace`, the content
+types `PdfContentBuilder`, `PdfMatrix`, `PdfColor`, `PdfColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`,
+`PdfTextRenderingMode`, `PdfTextItem`, `PdfContentPlacement`, `PdfExtGState`, `PdfBlendMode`, `PdfFormXObject`, and
+`PdfTransparencyGroup`, and the exceptions) are in the root namespace `DemaConsulting.PdfKit`; the object model is in
+`DemaConsulting.PdfKit.Objects`; the Parsing, Filters, Security, Writing, Fonts, Images, and Content internals are in
+`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, and `.Content`, so they can
+change without breaking consumers.
 
 ## External Interfaces
 
@@ -67,18 +104,30 @@ The system exposes the following public API to external consumers:
 - **PdfDocument.Create**: Creates an empty document
 - **PdfDocument**: `HeaderVersion`, `Version` (settable), `Trailer`, `Catalog`, `Info`, `Pages`, `PageCount`,
   `Revisions`, `IsEncrypted`, `IsRepaired`, `GetObject`, `Resolve`, `Resolve<T>`, `AddObject`, `SetObject`,
-  `AddPage`, `InsertPage`, `RemovePage`, `MovePage`, `ImportPages` (two overloads), `AppendDocument`, `Save(Stream)`,
+  `AddPage`, `InsertPage`, `RemovePage`, `MovePage`, `ImportPages` (two overloads), `AppendDocument`,
+  `CreateFormXObject`, `Save(Stream)`,
   `Save(string)`, `ToArray`, and `Dispose`
 - **Saving**: `PdfSaveOptions` (`Mode`, `CrossReferenceFormat`, `UseObjectStreams`, `CompressStreams`,
   `RemoveEncryption`, `TrackedObjects`) and `PdfSaveResult` (`Length`, `StartOffset`, `CrossReferenceOffset`,
   `HasNewRevision`, `ObjectOffsets`, `ObjectIds`, `GetPositions`)
 - **PdfPage**: `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three settable),
-  `Resources`, `GetContentStreams()`, `GetContentData()`, `SetContent`, and `AppendContent`
+  `Resources`, `GetContentStreams()`, `GetContentData()`, `SetContent`, `AppendContent`, and `BeginContent`
 - **PdfPageSize**: the `Letter`, `Legal`, `A3`, `A4`, and `A5` media boxes
 - **PdfDocumentInfo**, **PdfDate**, **PdfRectangle**, and **PdfRevision**: document information (settable), date
   parsing and formatting, rectangles, and revisions
 - **Object model**: `PdfObject` and its derived types, `PdfObjectId`, `IPdfObjectResolver`, `PdfStream.Decode`,
   `PdfStream.Create`, `PdfString.FromText`, and `PdfStreamDecodeResult`
+- **Fonts**: `PdfFont` (`BaseFontName`, `Metrics`, `CanEncode`, `Encode`, `MeasureWidth`, `GetLineHeight`),
+  `PdfStandardFont` (the 14 font properties, `Get`, and `Name`), `PdfStandardFontName`, `PdfFontMetrics`, and
+  `PdfUnmappableCharacterHandling`
+- **Images**: `PdfImage` (`FromJpeg`, `FromPng`, `FromPixels` with or without a separate alpha buffer, `Width`,
+  `Height`, `BitsPerComponent`, `ColorSpace`, `HasAlpha`, `HasColorKeyMask`), `PdfPixelFormat`, and
+  `PdfImageColorSpace`
+- **Content**: `PdfContentBuilder` (graphics state, color, path, shape, text, image, form, graphics state, and marked
+  content methods, `Finish`, `IsFinished`, `StateDepth`, `InTextObject`, `UnmappableCharacters`), `PdfMatrix`,
+  `PdfColor`, `PdfTextItem`, `PdfExtGState`, `PdfFormXObject` (`BoundingBox`, `Matrix`, `Group`, `IsFinished`,
+  `Reference`, `BeginContent`), `PdfTransparencyGroup`, and the enumerations `PdfColorSpace`, `PdfLineCap`,
+  `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`, `PdfContentPlacement`, and `PdfBlendMode`
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |
@@ -89,6 +138,11 @@ The system exposes the following public API to external consumers:
 | `PdfDocument` members | Outbound | Object model, pages, information, revisions | Not thread-safe; disposable |
 | `PdfDocument.Save`, `ToArray` | Outbound | PDF file bytes; `PdfSaveResult` | Writable stream; left open |
 | `PdfPage.GetContentData()` | Outbound | Decoded content bytes | Document not disposed |
+| `PdfFont.Encode`, `MeasureWidth` | Outbound | Font codes; widths in points | Thread-safe; font data loaded once |
+| `PdfImage.FromJpeg`, `FromPng` | Inbound | JPEG or PNG bytes from an array, span, or stream | Checked on creation |
+| `PdfImage.FromPixels` | Inbound | Gray, RGB, or RGBA pixels; optional alpha buffer | Lengths must match size |
+| `PdfContentBuilder` methods | Inbound | Drawing calls with fonts, images, forms | Checked per call; not thread-safe |
+| `PdfContentBuilder.Finish` | Outbound | Content stream and resources of the page or form | Once; content complete |
 | Exceptions | Outbound | `PdfException` hierarchy | Documented per member |
 
 ## Dependencies
@@ -101,13 +155,20 @@ data. Writing uses the BCL's `ZLibStream` to compress and `SHA256` to derive fil
 build, test, and document the library never ship; they are the parts of the `Toolchain`
 described in *OTS Integration Design* (`docs/design/ots.md`).
 
+The library embeds third-party data, not code: Adobe's Core14 AFM files with Adobe's notice, and the Adobe Glyph List
+and ITC Zapf Dingbats Glyph List (BSD-3-Clause), imported unmodified under `Fonts/thirdparty/` with a provenance
+README. The build embeds gzip-compressed copies (about 153 KB instead of 706 KB per target framework) that decompress to
+the identical bytes. The notice, the glyph lists, and the README are also packed into the package under
+`licenses/thirdparty/` (see *Font Data Storage* in *Fonts*).
+
 ## Risk Control Measures
 
 N/A - PdfKitCore is a general-purpose library with no safety-critical behavior requiring segregation for risk control
 (IEC 62304 §5.3.3). Its security-relevant behavior is defensive reading of untrusted input: resource limits (nesting
 depth 64, page tree depth 64, object load depth 32, a stack check at every level of every recursive walk, decoded
 output 512 MiB per filter, joined page content 512 MiB, cached object streams 512 MiB, object stream decoding 4 GiB
-per document, parsed values 16 Mi units per document, 8,388,608 entries per cross-reference section), visited sets for
+per document, parsed values 16 Mi units per document, 8,388,608 entries per cross-reference section, the image data a
+PNG header implies 512 MiB per image), visited sets for
 every chain, a loading guard against self-referencing objects, and the rule that only documented exception types
 escape. On output, the library never silently loses protection or data: encrypted documents are saved only as an
 explicitly requested decrypted copy, an incremental update writes the original bytes unchanged, and objects that
@@ -152,6 +213,34 @@ segregated items.
 2. **Edit**: the page tree is changed in place; moved and imported pages receive their inherited attributes as their
    own entries; imported pages are deep-copied with shared objects copied once per source document
 3. **Output**: the page tree with updated counts and a rebuilt page list
+
+**Font path:**
+
+1. **Input**: a standard font and a text, with a font size for measurement
+2. **Load**: on the font's first use, its embedded AFM file is parsed and its encoding, widths, and kerning tables are
+   built
+3. **Output**: the font codes of the text, its width or the line height in points, or the font dictionary added to a
+   document
+
+**Image path:**
+
+1. **Input**: JPEG data, PNG data, or a pixel buffer
+2. **Check**: JPEG markers are read up to the first scan; PNG chunks and the zlib header of the image data are
+   checked, and the image data is joined without being inflated; pixel buffers are checked, alpha is separated, and
+   samples and alpha are compressed. No pixel is decoded
+3. **Output**: an immutable `PdfImage`, which adds its image XObject (and soft mask) to a document on request
+
+**Content building path:**
+
+1. **Input**: drawing calls on a `PdfContentBuilder` from `PdfPage.BeginContent` or `PdfFormXObject.BeginContent`
+2. **Check and write**: each call is checked against the graphics object the content is in and against its operands,
+   then written as content-stream syntax; text is encoded with the font in effect
+3. **Resources**: the first use of a font, image, or graphics state adds its object to the document through the
+   document's resource cache (once per document); every use names it in the page's or form's resources (once per
+   page or form, never overwriting an existing name); a page that inherits its resources first gets a copy of its own
+4. **Output**: on `Finish`, the page's content is replaced, or appended in its own `q` and `Q` with the existing
+   content wrapped in `q` and `Q` (once, however often a session appends), or the form XObject stream is added to the
+   document
 
 **Full save path:**
 

@@ -1,0 +1,231 @@
+using DemaConsulting.PdfKit.Content;
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Content;
+
+/// <summary>
+///     Subsystem tests for the Content subsystem.
+/// </summary>
+/// <remarks>
+///     Each test drives the subsystem through its interface, content builders over content targets and form
+///     XObjects, with the real units (PdfContentBuilder, ContentWriter, ResourceRegistry, DocumentResourceCache,
+///     PdfExtGState, PdfFormXObject, and PdfMatrix); nothing is mocked. <see cref="RecordingContentTarget"/> stands in
+///     for the pages of one document (several targets share one resource cache), and the Fonts and Images
+///     subsystems are documented dependencies used as they are.
+/// </remarks>
+public class ContentSubsystemTests
+{
+    /// <summary>
+    ///     Proves that graphics state, colors, transformations, and shapes are written as content operators.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_GraphicsOperators_StateColorsAndShapes_Written()
+    {
+        // Arrange: a target
+        var target = new RecordingContentTarget();
+
+        // Act: draw a transformed, dashed, colored rectangle and a filled circle
+        new PdfContentBuilder(target)
+            .SaveState()
+            .Transform(PdfMatrix.Translation(10, 10).Multiply(PdfMatrix.Scaling(2, 2)))
+            .SetLineWidth(0.5).SetDashPattern([2, 1], 0).SetStrokeColor(PdfColor.FromRgb(0, 0, 1))
+            .Rectangle(0, 0, 50, 25).Stroke()
+            .RestoreState()
+            .SetFillColor(PdfColor.FromCmyk(0, 0, 0, 1)).Circle(100, 100, 1).Fill(PdfFillRule.EvenOdd)
+            .Finish();
+
+        // Assert: the matrix product and every operator in order
+        Assert.StartsWith(
+            "q\n2 0 0 2 20 20 cm\n0.5 w\n[2 1] 0 d\n0 0 1 RG\n0 0 50 25 re\nS\nQ\n0 0 0 1 k\n101 100 m\n",
+            target.Text,
+            StringComparison.Ordinal);
+        Assert.EndsWith("h\nf*\n", target.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that text in several standard fonts is encoded with each font, kerned on request, and the fonts
+    ///     registered under unique names.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_TextOperators_StandardFontsKerned_EncodedAndRegistered()
+    {
+        // Arrange: a target
+        var target = new RecordingContentTarget();
+
+        // Act: show text in Times, Symbol, and ZapfDingbats, kerned in Times
+        new PdfContentBuilder(target)
+            .BeginText()
+            .SetFont(PdfStandardFont.TimesRoman, 11).MoveText(72, 720).ShowText("AV", kerning: true)
+            .SetFont(PdfStandardFont.Symbol, 11).ShowText("\u03C0")
+            .SetFont(PdfStandardFont.ZapfDingbats, 11).ShowText("\u2713")
+            .EndText()
+            .Finish();
+
+        // Assert: Times kerns A V by -135; π is Symbol code 0x70 (p); ✓ is ZapfDingbats code 0x33 (3)
+        Assert.Equal(
+            "BT\n/F1 11 Tf\n72 720 Td\n[(A) 135 (V)] TJ\n/F2 11 Tf\n(p) Tj\n/F3 11 Tf\n(3) Tj\nET\n",
+            target.Text);
+        Assert.Equal(3, target.Category("Font").Count);
+    }
+
+    /// <summary>
+    ///     Proves that the same font, image, and graphics state used by two targets of one document are added once
+    ///     and named in each target.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_Resources_SharedAcrossTargets_OneObjectPerResource()
+    {
+        // Arrange: two targets sharing one document cache, a font, an image, and a graphics state
+        var first = new RecordingContentTarget();
+        var second = new RecordingContentTarget(first.ResourceCache);
+        var image = PdfImage.FromPixels([0, 0, 0, 255, 255, 255], 2, 1, PdfPixelFormat.Rgb24);
+        var state = new PdfExtGState { FillAlpha = 0.5 };
+
+        // Act: use all three on both targets
+        foreach (var target in new[] { first, second })
+        {
+            new PdfContentBuilder(target)
+                .SetGraphicsState(state).DrawImage(image, 0, 0, 10, 5)
+                .BeginText().SetFont(PdfStandardFont.Courier, 10).ShowText("x").EndText()
+                .Finish();
+        }
+
+        // Assert: three objects in the document; both targets name the same references
+        Assert.Equal(3, first.Objects.Objects.Count);
+        Assert.Empty(second.Objects.Objects);
+        Assert.Equal(first.Category("Font")["F1"], second.Category("Font")["F1"]);
+        Assert.Equal(first.Category("XObject")["Im1"], second.Category("XObject")["Im1"]);
+        Assert.Equal(first.Category("ExtGState")["GS1"], second.Category("ExtGState")["GS1"]);
+    }
+
+    /// <summary>
+    ///     Proves that a target whose resources already use a name gets the next free name.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_Resources_ExistingNames_NotOverwritten()
+    {
+        // Arrange: a target whose resources already hold /F1 and /Im1
+        var target = new RecordingContentTarget();
+        target.Resources["Font"] = new PdfDictionary { ["F1"] = new PdfReference(900, 0) };
+        target.Resources["XObject"] = new PdfDictionary { ["Im1"] = new PdfReference(901, 0) };
+
+        // Act: use a new font and image
+        new PdfContentBuilder(target)
+            .DrawImage(PdfImage.FromPixels([7], 1, 1, PdfPixelFormat.Gray8))
+            .SetFont(PdfStandardFont.Helvetica, 9)
+            .Finish();
+
+        // Assert: /Im2 and /F2, the existing entries unchanged
+        Assert.Equal("/Im2 Do\n/F2 9 Tf\n", target.Text);
+        Assert.Equal(new PdfReference(900, 0), target.Category("Font")["F1"]);
+        Assert.Equal(new PdfReference(901, 0), target.Category("XObject")["Im1"]);
+    }
+
+    /// <summary>
+    ///     Proves that a form XObject with a transparency group is built with the same builder and drawn on two
+    ///     targets of its document.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_Forms_GroupedFormDrawnOnTwoTargets_SharedFormObject()
+    {
+        // Arrange: two targets of one document and a form with a group, an opacity, and text
+        var first = new RecordingContentTarget();
+        var second = new RecordingContentTarget(first.ResourceCache);
+        var form = new PdfFormXObject(
+            first.ResourceCache,
+            new PdfRectangle(0, 0, 100, 50),
+            PdfMatrix.Identity,
+            new PdfTransparencyGroup { Isolated = true });
+        form.BeginContent()
+            .SetGraphicsState(new PdfExtGState { FillAlpha = 0.4 })
+            .SetFillColor(PdfColor.FromRgb(1, 0, 0)).Rectangle(0, 0, 100, 50).Fill()
+            .BeginText().SetFont(PdfStandardFont.HelveticaBold, 20).MoveText(5, 15).ShowText("DRAFT").EndText()
+            .Finish();
+
+        // Act: draw the form on both targets
+        new PdfContentBuilder(first).DrawForm(form, 10, 10).Finish();
+        new PdfContentBuilder(second).DrawForm(form).Finish();
+
+        // Assert: one form stream, with its own resources and group, named /Fm1 on both targets
+        var stream = first.Objects.GetStream(form.Reference!);
+        var resources = Assert.IsType<PdfDictionary>(stream.Dictionary["Resources"]);
+        Assert.True(resources.ContainsKey("Font"));
+        Assert.True(resources.ContainsKey("ExtGState"));
+        Assert.True(stream.Dictionary.ContainsKey("Group"));
+        Assert.Equal(form.Reference, first.Category("XObject")["Fm1"]);
+        Assert.Equal(form.Reference, second.Category("XObject")["Fm1"]);
+    }
+
+    /// <summary>
+    ///     Proves that transparency is applied through graphics state parameter dictionaries with opacity and blend
+    ///     mode.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_Transparency_OpacityAndBlendMode_WrittenAsExtGState()
+    {
+        // Arrange: a target
+        var target = new RecordingContentTarget();
+
+        // Act: apply a state with fill and stroke opacity and a blend mode, and draw
+        new PdfContentBuilder(target)
+            .SetGraphicsState(new PdfExtGState { FillAlpha = 0.3, StrokeAlpha = 0.6, BlendMode = PdfBlendMode.Screen })
+            .Rectangle(0, 0, 1, 1).FillAndStroke()
+            .Finish();
+
+        // Assert: gs before the shape, and the parameter dictionary
+        Assert.Equal("/GS1 gs\n0 0 1 1 re\nB\n", target.Text);
+        var state = Assert.IsType<PdfDictionary>(target.Objects.Objects[0]);
+        Assert.Equal(0.3, ((PdfReal)state["ca"]).Value);
+        Assert.Equal(0.6, ((PdfReal)state["CA"]).Value);
+        Assert.Equal(new PdfName("Screen"), state["BM"]);
+    }
+
+    /// <summary>
+    ///     Proves that marked-content sequences are written around content, nested, with property lists and MCIDs.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_MarkedContent_NestedSequences_Written()
+    {
+        // Arrange: a target
+        var target = new RecordingContentTarget();
+
+        // Act: an artifact around a line, and a paragraph with an MCID inside a text object
+        new PdfContentBuilder(target)
+            .BeginMarkedContent(new PdfName("Artifact"))
+            .MoveTo(0, 0).LineTo(100, 0).Stroke()
+            .EndMarkedContent()
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 10)
+            .BeginMarkedContent(new PdfName("P"), 0).ShowText("Hello").EndMarkedContent()
+            .EndText()
+            .Finish();
+
+        // Assert: the sequences in order
+        Assert.Equal(
+            "/Artifact BMC\n0 0 m\n100 0 l\nS\nEMC\nBT\n/F1 10 Tf\n/P <</MCID 0>> BDC\n(Hello) Tj\nEMC\nET\n",
+            target.Text);
+    }
+
+    /// <summary>
+    ///     Proves that misuse is refused with the documented exceptions and incomplete content is not stored.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_Validation_MisuseAndIncompleteContent_Refused()
+    {
+        // Arrange: a builder with an open text object
+        var target = new RecordingContentTarget();
+        var builder = new PdfContentBuilder(target).BeginText();
+
+        // Act / Assert: wrong state, missing font, invalid operand, and incomplete content
+        Assert.Throws<InvalidOperationException>(() => builder.Rectangle(0, 0, 1, 1));
+        Assert.Throws<InvalidOperationException>(() => builder.ShowText("no font"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.MoveText(double.NaN, 0));
+        Assert.Throws<InvalidOperationException>(builder.Finish);
+        Assert.Empty(target.Writes);
+
+        // Act / Assert: completing the content allows one finish, then the builder is closed
+        builder.EndText().Finish();
+        Assert.Throws<InvalidOperationException>(() => builder.SaveState());
+        Assert.Equal("BT\nET\n", target.Text);
+    }
+}

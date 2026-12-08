@@ -23,6 +23,9 @@ afterwards; otherwise N/A - standard test environment.
 ### Acceptance Criteria
 
 - All subsystem tests pass with zero failures on every target framework.
+- Content built on a page is appended isolated in `q` and `Q` or replaces the old content, gives a page that inherits
+  its resources its own resources without changing the inherited ones, and a form created by the document is saved once
+  for every page that paints it.
 - A file opens identically from a stream, a path, an array, and memory, and the stream stays open.
 - Classic, cross-reference stream, hybrid, and object-stream files show their page with its geometry, without repair.
 - Header and catalog versions, the trailer, the catalog, and objects are reported; missing objects are null.
@@ -41,6 +44,8 @@ afterwards; otherwise N/A - standard test environment.
   counts and no empty nodes; page geometry and content edits are saved; pages imported in separate calls share one
   copy of their common font, links to pages that were not imported are removed, and only the needed objects are
   written; pages imported from an encrypted document name no crypt filter, in memory or after an incremental save.
+- Content built repeatedly on a page wraps its existing content once and isolates each appended part, without changing
+  another page that shares its content array, after a full and an incremental save.
 
 ### Test Scenarios
 
@@ -173,3 +178,25 @@ unencrypted classic fixture; the four copied content streams name no crypt filte
 the incremental save keeps the original bytes, contains neither `/Crypt`, `/StdCF`, nor `/Encrypt`, reopens
 unencrypted with two revisions, and the imported page's content decodes to the source's content. This scenario is
 tested by `DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters`.
+
+**DocumentSubsystem_BuildPageContent_AppendAndReplace_SavedIncrementally**: two pages of a built file inherit `/F1` from
+their parent; text in a new font appended to the first page reads `q`, the old content, `Q`, and the new text with `/F2`
+in its own `q` … `Q`, the first page has its own `/Font` with `/F1` and `/F2` while the second still inherits only
+`/F1`, and the second page's replaced content is only the new rectangle, after an incremental save. This scenario is
+tested by `DocumentSubsystem_BuildPageContent_AppendAndReplace_SavedIncrementally`.
+
+**DocumentSubsystem_BuildPageContent_SharedContentsRepeatedAppends_IsolatedPerPage**: two pages of an opened file name
+the same indirect `/Contents` array; three rectangles built on the first page read `q`, the old content, `Q`, and each
+rectangle in its own `q` … `Q`, while the second page still reads only the old content, after both a full and an
+incremental save. This scenario is tested by
+`DocumentSubsystem_BuildPageContent_SharedContentsRepeatedAppends_IsolatedPerPage`.
+
+**DocumentSubsystem_BuildPageContent_SharedIndirectResources_OtherPageUnchanged**: two pages of an opened file name the
+same indirect `/Resources` dictionary, whose `/Font` is indirect too; a graphics state and Helvetica text built on the
+first page give it its own resources with `/F1`, `/F2`, and `/ExtGState` after an incremental save, while the second
+page still names the shared dictionary holding only `/F1`, and the update rewrites neither shared dictionary. This
+scenario is tested by `DocumentSubsystem_BuildPageContent_SharedIndirectResources_OtherPageUnchanged`.
+
+**DocumentSubsystem_CreateForms_FormPaintedOnTwoPages_SavedOnce**: a form with Times-Italic text, created by the
+document and painted on two pages, is saved as one form object that both pages name `/Fm1`, with its text content.
+This scenario is tested by `DocumentSubsystem_CreateForms_FormPaintedOnTwoPages_SavedOnce`.

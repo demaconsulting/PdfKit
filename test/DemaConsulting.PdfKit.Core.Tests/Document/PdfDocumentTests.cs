@@ -992,6 +992,101 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that a created form XObject reports its values, belongs to the document, and is added to it when
+    ///     its content is finished.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_CreateFormXObject_Values_AddedWhenFinished()
+    {
+        // Arrange: a document
+        using var document = PdfDocument.Create();
+        var group = new PdfTransparencyGroup { Knockout = true };
+
+        // Act: create forms with and without the optional values, and finish one
+        var form = document.CreateFormXObject(new PdfRectangle(0, 0, 40, 30), PdfMatrix.Scaling(0.5, 0.5), group);
+        var plain = document.CreateFormXObject(new PdfRectangle(0, 0, 1, 1));
+        form.BeginContent().Rectangle(0, 0, 40, 30).Fill().Finish();
+
+        // Assert: the values, the defaults, and the form stream in the document
+        Assert.Equal(new PdfRectangle(0, 0, 40, 30), form.BoundingBox);
+        Assert.Equal(PdfMatrix.Scaling(0.5, 0.5), form.Matrix);
+        Assert.Same(group, form.Group);
+        Assert.Equal(PdfMatrix.Identity, plain.Matrix);
+        Assert.Null(plain.Group);
+        var stream = Assert.IsType<PdfStream>(document.GetObject(form.Reference!.Id));
+        Assert.Equal(new PdfName("Form"), stream.Dictionary["Subtype"]);
+        Assert.Null(plain.Reference);
+    }
+
+    /// <summary>
+    ///     Proves that a form XObject cannot be created after the document is disposed.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_CreateFormXObject_Disposed_ThrowsObjectDisposedException()
+    {
+        // Arrange: a disposed document
+        var document = PdfDocument.Create();
+        document.Dispose();
+
+        // Act / Assert: refused
+        Assert.Throws<ObjectDisposedException>(() => document.CreateFormXObject(new PdfRectangle(0, 0, 1, 1)));
+    }
+
+    /// <summary>
+    ///     Proves that the same font, image, and graphics state used on two pages, also after the page list is
+    ///     rebuilt by a structural edit, are one object each in the document.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_ResourceReuse_SameResourcesOnPages_OneObjectEach()
+    {
+        // Arrange: a document with one page, and the resources to share
+        using var document = PdfDocument.Create();
+        var image = PdfImage.FromPixels([10, 20, 30], 1, 1, PdfPixelFormat.Rgb24);
+        var state = new PdfExtGState { StrokeAlpha = 0.5 };
+        var first = document.AddPage(PdfPageSize.A4);
+        Draw(first);
+
+        // Act: add a second page (which rebuilds the page list) and draw the same resources on it
+        var second = document.AddPage(PdfPageSize.A4);
+        Draw(second);
+
+        // Assert: both pages refer to the same objects
+        foreach (var category in new[] { "Font", "XObject", "ExtGState" })
+        {
+            var firstEntries = Assert.IsType<PdfDictionary>(first.Resources[category]);
+            var secondEntries = Assert.IsType<PdfDictionary>(second.Resources[category]);
+            Assert.Equal(firstEntries.Values, secondEntries.Values);
+        }
+
+        // Draws the shared resources on a page
+        void Draw(PdfPage page) => page.BeginContent()
+            .SetGraphicsState(state)
+            .DrawImage(image, 0, 0, 10, 10)
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).ShowText("x").EndText()
+            .Finish();
+    }
+
+    /// <summary>
+    ///     Proves that registering a new resource or finishing content after the document is disposed throws
+    ///     <see cref="ObjectDisposedException"/>.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_ResourceReuse_DisposedDocument_ThrowsObjectDisposedException()
+    {
+        // Arrange: builders of a page, then the document disposed
+        var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.A5);
+        var registering = page.BeginContent();
+        var finishing = page.BeginContent().Rectangle(0, 0, 1, 1).Fill();
+        document.Dispose();
+
+        // Act / Assert: a new font cannot be added and the content cannot be stored
+        Assert.Throws<ObjectDisposedException>(() => registering.SetFont(PdfStandardFont.Courier, 10));
+        Assert.Throws<ObjectDisposedException>(finishing.Finish);
+        Assert.False(finishing.IsFinished);
+    }
+
+    /// <summary>
     ///     Builds a well-formed single-page file.
     /// </summary>
     /// <returns>The file bytes.</returns>

@@ -20,10 +20,11 @@ This document is intended for:
 
 ## Scope
 
-This document covers the verification design for the two PdfKit systems and their constituent
-software items. PdfKitCore reads, creates, edits, merges, and saves PDF documents, and these capabilities are verified
-here; the planned capabilities (content building, text extraction, tagged PDF and layout, and signing) and the planned
-PDF commands of PdfKitTool are not yet verified.
+This document covers the verification design for the two PdfKit systems and their constituent software items. PdfKitCore
+reads, creates, edits, merges, and saves PDF documents, provides the 14 standard fonts for encoding and measuring text,
+creates images from JPEG, PNG, and pixel data, and builds page and form XObject content, and these capabilities are
+verified here; the planned capabilities (TrueType font embedding, text extraction, tagged PDF and layout, and signing)
+and the planned PDF commands of PdfKitTool are not yet verified.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
@@ -35,7 +36,7 @@ PDF commands of PdfKitTool are not yet verified.
     - **ObjectStore (Unit)** — internal engine: cross-reference loading, decryption, caching, repair
     - **ChangeTracker (Unit)** — added and replaced objects, number allocation, and detection of edited objects
     - **PageTree (Unit)** — page tree walk with inherited attributes and ancestry
-    - **PdfPage (Unit)** — one page: settable geometry, resources, and content; standard page sizes
+    - **PdfPage (Unit)** — one page: settable geometry, resources, content, and content building; standard page sizes
     - **PageEditor (Unit)** — page insertion, removal, and moves with count maintenance
     - **ObjectImporter (Unit)** — deep copy of pages and their objects from another document
     - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
@@ -74,6 +75,25 @@ PDF commands of PdfKitTool are not yet verified.
     - **IncrementalWriter (Unit)** — incremental update appended to the original file
     - **PdfSaveOptions (Unit)** — public save options
     - **PdfSaveResult (Unit)** — public report of what a save wrote
+  - **Fonts (Subsystem)** — the standard 14 fonts, text encoding, and text measurement
+    - **PdfFont (Unit)** — public font abstraction: encoding, measurement, line height, and per-document resources
+    - **PdfStandardFont (Unit)** — the 14 standard fonts with Adobe metrics, kerning, and font dictionaries
+    - **AfmParser (Unit)** — Adobe Font Metrics file reader
+    - **StandardEncodings (Unit)** — WinAnsiEncoding, the Symbol and ZapfDingbats encodings, and the embedded font
+      data
+  - **Images (Subsystem)** — images from JPEG, PNG, and pixel data, with their masks and image XObjects
+    - **PdfImage (Unit)** — public image: factories, properties, and the image XObject added to a document
+    - **JpegReader (Unit)** — JPEG frame header and Adobe marker reader for unchanged embedding
+    - **PngReader (Unit)** — PNG chunk reader that passes gray, RGB, and palette image data through undecoded
+    - **RawImageEncoder (Unit)** — pixel and alpha buffer checks, alpha separation, and sample compression
+  - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, and transparency
+    - **PdfContentBuilder (Unit)** — public checked, fluent builder of content-stream operators, with colors and text
+      items
+    - **PdfMatrix (Unit)** — public transformation matrix
+    - **ContentWriter (Unit)** — deterministic content-stream syntax for operands and operators
+    - **ResourceRegistry (Unit)** — unique resource names per page or form, and per-document resource objects
+    - **PdfExtGState (Unit)** — public opacity and blend mode parameter sets
+    - **PdfFormXObject (Unit)** — public form XObjects with optional transparency groups
 
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
