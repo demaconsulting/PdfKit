@@ -45,7 +45,8 @@ sections:
                 title: >-
                   The PdfContentBuilder unit shall append ellipses and circles as four cubic Bézier curves with control
                   points at 0.5522847498 of the radius, and rounded rectangles as four edges joined by such quarter
-                  arcs with the radius limited to half the smaller side, or a plain rectangle for a zero radius.
+                  arcs with the radius limited to half the smaller side, leaving out edges of zero length, or a plain
+                  rectangle for a zero radius.
                 justification: |
                   PDF has no circle or rounded rectangle operator; the standard Bézier approximation keeps the error
                   within 0.03 % of the radius.
@@ -66,13 +67,16 @@ sections:
                 title: >-
                   The PdfContentBuilder unit shall show text with Tj, ', ", and TJ arrays of texts and position
                   adjustments, encoding each text with the font in effect, substituting or rejecting characters the
-                  font cannot encode as the caller chooses, and recording the glyphs shown with the font's resource.
+                  font cannot encode as the caller chooses, and recording the glyphs shown with the font's resource
+                  only once every text and adjustment of the operation is valid.
                 justification: |
                   Text operators take font codes (ISO 32000-2 §9.4.3); the encoding must be the one of the font that
-                  shows the text, and embedding fonts need to know which glyphs are used.
+                  shows the text, and embedding fonts need to know which glyphs are used; glyphs of a refused operation
+                  are never drawn and must not be embedded.
                 tests:
                   - PdfContentBuilder_Text_AllOperators_WrittenWithEncodedText
                   - PdfContentBuilder_ShowText_Items_WritesTextArray
+                  - PdfContentBuilder_ShowText_ItemsWithInvalidLaterItem_RecordsNoGlyphs
                   - PdfContentBuilder_ShowText_UnmappableAndSymbolic_SubstitutesOrThrows
                   - PdfTextItem_Conversions_ReportTextOrAdjustment
 

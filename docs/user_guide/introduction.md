@@ -491,11 +491,12 @@ page.BeginContent()
 document.Save("shapes.pdf");
 ```
 
-`BeginContent()` appends the new content after the existing content. When the page already has content, that content
-is wrapped in `q` and `Q`, so the new content starts from the default graphics state whatever the existing content
-changed. `BeginContent(PdfContentPlacement.Replace)` replaces the content instead. Several builders can be used on the
-same page one after the other, and a resource keeps its name across them. A builder that is never finished stores
-nothing.
+`BeginContent()` appends the new content after the existing content. When the page already has content, that content is
+wrapped in `q` and `Q`, so the new content starts from the default graphics state whatever the existing content changed;
+the new content is wrapped as well. Stamping the same page many times therefore wraps its original content only once,
+which keeps the `q` nesting within the limit some readers enforce. `BeginContent(PdfContentPlacement.Replace)` replaces
+the content instead. Several builders can be used on the same page one after the other, and a resource keeps its name
+across them. A builder that is never finished stores nothing.
 
 ### Shapes and Paths
 

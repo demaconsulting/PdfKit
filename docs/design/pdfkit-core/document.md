@@ -191,16 +191,17 @@ Pages are edited as follows:
    filters given as indirect references (whose objects are then not copied), so pages imported from an encrypted
    document name no crypt filter the target does not define. The copies are then inserted
    with `PageEditor`.
-6. **Content building.** `PdfDocument` creates one `DocumentResourceCache` on first use, with its `AddObject` as
-   the callback, and gives it to every page of each page list (with the tracker) and to every form it creates, so a
-   font, image, or graphics state is one object per document across pages, page list rebuilds, and forms.
+6. **Content building.** `PdfDocument` creates one `DocumentResourceCache` on first use, with its `AddObject` as the
+   callback, and gives it to every page of each page list (with the tracker) and to every form it creates, so a font,
+   image, or graphics state is one object per document across pages, page list rebuilds, and forms.
    `PdfPage.BeginContent` returns a `PdfContentBuilder` over a `PageContentTarget`. Before the first resource is
    registered, the target calls `PdfPage.EnsureOwnResources`: the page's own `/Resources` (direct or indirect) is used
    in place, while inherited (or absent) resources are copied, with their category dictionaries, into a new direct
-   dictionary of the page, so other pages that inherit them are not changed. On `Finish` the target replaces the
-   content (`SetContent`) or appends it; appending to a page with content first prepends a `q` stream
-   (`PrependContent`) and then appends `Q` followed by the new content, so the new content starts from the default
-   graphics state. `CreateFormXObject` returns a `PdfFormXObject` bound to the cache.
+   dictionary of the page, so other pages that inherit them are not changed. On `Finish` the target replaces the content
+   (`SetContent`) or appends it; appending to a page with content first prepends a `q` stream (`PrependContent`) and
+   then appends `Q` followed by the new content, so the new content starts from the default graphics state. The new
+   content is itself wrapped in `q` and `Q`, so a later append in the same session adds only its own wrapped part and
+   the nesting stays at one level (see *PdfPage*). `CreateFormXObject` returns a `PdfFormXObject` bound to the cache.
 
 Robustness limits: the page tree is walked to a depth of 64 below the root and each node is visited once; reference
 chains, `/Prev` chains, and `/Extends` chains are followed with visited sets; object loads nest at most 32 deep, every

@@ -31,6 +31,10 @@ N/A - standard test environment.
 - Content builders append content wrapped after `q`/`Q` isolation or replace it, give the page its own resources (a copy
   of inherited ones) before registering, and are refused outside a document; prepending works for every form of
   `/Contents`.
+- Repeated appends wrap the existing content once and isolate each appended part, so the `q` nesting stays at one
+  level; raw content appended in between makes the next append wrap again.
+- Appending or prepending to a page whose indirect `/Contents` array is shared leaves the array and the other pages
+  unchanged.
 
 #### Test Scenarios
 
@@ -99,8 +103,17 @@ page without a tracker. This scenario is tested by `PdfPage_SetContent_NoDocumen
 scenario is tested by `PdfPageSize_StandardSizes_HaveDocumentedDimensions`.
 
 **PdfPage_BeginContent_Append_WrapsExistingContentInSaveRestore**: a rectangle appended with a builder to a page with
-content reads `q`, the existing content, `Q`, and the rectangle; on a blank page it reads only the rectangle. This
-scenario is tested by `PdfPage_BeginContent_Append_WrapsExistingContentInSaveRestore`.
+content reads `q`, the existing content, `Q`, and the rectangle in its own `q` … `Q`; on a blank page it reads only the
+rectangle. This scenario is tested by `PdfPage_BeginContent_Append_WrapsExistingContentInSaveRestore`.
+
+**PdfPage_BeginContent_ManyAppends_NestOneLevel** (boundary): 30 rectangles appended to a page whose content sets the
+line width wrap that content once, isolate every rectangle in its own `q` … `Q`, and reach a deepest `q` level of 1
+that returns to 0; on a blank page the first content is wrapped by the second append. This scenario is tested by
+`PdfPage_BeginContent_ManyAppends_NestOneLevel`.
+
+**PdfPage_BeginContent_AppendAfterRawContent_WrapsAgain**: after two built appends and a raw `AppendContent` that sets a
+color, the third built append wraps all the content before it once more, giving the exact expected text. This scenario
+is tested by `PdfPage_BeginContent_AppendAfterRawContent_WrapsAgain`.
 
 **PdfPage_BeginContent_Replace_ReplacesExistingContent**: a line built with the replace placement is the page's only
 content. This scenario is tested by `PdfPage_BeginContent_Replace_ReplacesExistingContent`.
@@ -121,3 +134,13 @@ dictionary gains `/ExtGState`. This scenario is tested by `PdfPage_BeginContent_
 **PdfPage_PrependContent_ContentForms_JoinsBeforeExisting**: for no content, a referenced stream, a direct stream, a
 direct array, and an indirect array, the prepended bytes precede the existing content and every part is a reference.
 This scenario is tested by `PdfPage_PrependContent_ContentForms_JoinsBeforeExisting`.
+
+**PdfPage_AppendContent_SharedContentsArray_OtherPageUnchanged**: appending to one of two pages whose `/Contents` name
+the same indirect array gives that page a new direct array with both parts, while the shared array keeps one part and
+the other page keeps its reference and content. This scenario is tested by
+`PdfPage_AppendContent_SharedContentsArray_OtherPageUnchanged`.
+
+**PdfPage_PrependContent_SharedContentsArray_OtherPageUnchanged**: prepending to one page and building content on a
+second page that share an indirect `/Contents` array with a third page gives each its own content, while the shared
+array keeps one part and the third page's content is unchanged. This scenario is tested by
+`PdfPage_PrependContent_SharedContentsArray_OtherPageUnchanged`.

@@ -115,12 +115,15 @@ sections:
               - id: PdfKitCore-PdfPage-AppendContent
                 title: >-
                   The PdfPage unit shall append given bytes as a new stream object after the page's content, whether
-                  the page has no content, one stream (direct or indirect), or an array (direct or indirect).
+                  the page has no content, one stream (direct or indirect), or an array (direct or indirect), without
+                  changing the content of other pages that share an indirect array.
                 justification: |
                   Stamping and watermarking add content after the existing content, which writers store in all of
-                  these forms (ISO 32000-2 §7.7.3.3).
+                  these forms (ISO 32000-2 §7.7.3.3); an indirect array may be shared by several pages, and stamping
+                  one page must not stamp the others.
                 tests:
                   - PdfPage_AppendContent_ContentForms_JoinsAfterExisting
+                  - PdfPage_AppendContent_SharedContentsArray_OtherPageUnchanged
                   - PdfPage_SetContent_NoDocument_ThrowsInvalidOperationException
 
               - id: PdfKitCore-PdfPage-StandardSizes
@@ -134,13 +137,17 @@ sections:
               - id: PdfKitCore-PdfPage-BeginContent
                 title: >-
                   The PdfPage unit shall provide a content builder that, when finished, replaces the page's content or
-                  appends to it, wrapping existing content in q and Q first, and shall refuse a page outside a document
-                  and an undefined placement.
+                  appends to it, wrapping existing content in q and Q first and the appended content in q and Q too,
+                  so that further appends in the same session add no further level of q nesting, and shall refuse a
+                  page outside a document and an undefined placement.
                 justification: |
                   Appended content must start from the default graphics state whatever the existing content leaves
-                  behind; a page outside a document has nowhere to add objects.
+                  behind; readers may limit q nesting to 28 levels (PDF 1.7 Annex C), so repeated stamping must not
+                  nest deeper each time; a page outside a document has nowhere to add objects.
                 tests:
                   - PdfPage_BeginContent_Append_WrapsExistingContentInSaveRestore
+                  - PdfPage_BeginContent_ManyAppends_NestOneLevel
+                  - PdfPage_BeginContent_AppendAfterRawContent_WrapsAgain
                   - PdfPage_BeginContent_Replace_ReplacesExistingContent
                   - PdfPage_BeginContent_NoDocumentOrUndefinedPlacement_Throws
 
@@ -159,8 +166,11 @@ sections:
               - id: PdfKitCore-PdfPage-PrependContent
                 title: >-
                   The PdfPage unit shall insert content bytes as a new stream object before the page's content, whether
-                  the page has no content, one stream (direct or indirect), or an array (direct or indirect).
+                  the page has no content, one stream (direct or indirect), or an array (direct or indirect), without
+                  changing the content of other pages that share an indirect array.
                 justification: |
-                  Isolating existing content needs a q before it, in every form writers store content in.
+                  Isolating existing content needs a q before it, in every form writers store content in; a q added to
+                  a shared array would unbalance the other pages that use it.
                 tests:
                   - PdfPage_PrependContent_ContentForms_JoinsBeforeExisting
+                  - PdfPage_PrependContent_SharedContentsArray_OtherPageUnchanged

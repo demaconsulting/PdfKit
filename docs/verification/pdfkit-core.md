@@ -457,8 +457,9 @@ rectangle, the ellipse's first point, and the filled and stroked path.
 
 **Test**: `PdfKitCore_DrawGraphics_AppendToExistingPage_IsolatedAndSavedIncrementally`
 
-Appends a red rectangle to the page of a fixture whose content is LZW-encoded and saves incrementally. Asserts that the
-content reads `q`, the original content, `Q`, and the new operators.
+Appends a red and then a blue rectangle to the page of a fixture whose content is LZW-encoded and saves
+incrementally. Asserts that the content reads `q`, the original content, `Q`, and each rectangle's operators in its own
+`q` … `Q`, so the second append did not wrap the content again.
 
 ### Draw Text: Standard Fonts with Kerning
 

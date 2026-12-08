@@ -18,9 +18,10 @@ N/A - standard test environment.
 - All unit tests pass with zero failures on every target framework.
 - Every operator is written with its operands: graphics state, colors, paths, painting, clipping, text, `Do`, `gs`,
   and marked content.
-- Shapes have the documented Bézier control points; rounded rectangles normalize, limit the radius, and fall back to
-  `re`.
-- Text is encoded with the font in effect, kerned with the font's values, substituted or rejected as configured.
+- Shapes have the documented Bézier control points; rounded rectangles normalize, limit the radius, leave out
+  zero-length edges, and fall back to `re`.
+- Text is encoded with the font in effect, kerned with the font's values, substituted or rejected as configured;
+  glyphs are recorded as used only when every item of the operation is valid.
 - The font in effect follows `q` and `Q`; showing text needs a font.
 - Images and forms are registered once per name; unfinished and foreign forms are refused.
 - Operators out of place, invalid operands, and incomplete content are refused without writing; the content is stored
@@ -49,7 +50,8 @@ and 10 are four curves with control points κ·r from the axes. This scenario is
 `PdfContentBuilder_Ellipse_CircleAndEllipse_WritesFourBezierCurves`.
 
 **PdfContentBuilder_RoundedRectangle_RadiusCases_WritesArcsOrRectangle** (boundary): a rectangle given from its
-top-right corner is normalized, a radius larger than half the smaller side is limited to it, and radius 0 writes `re`.
+top-right corner is normalized, a radius larger than half the smaller side is limited to it with the vertical edges of
+the resulting pill left out, a square with a large radius is four arcs without any line, and radius 0 writes `re`.
 This scenario is tested by `PdfContentBuilder_RoundedRectangle_RadiusCases_WritesArcsOrRectangle`.
 
 **PdfContentBuilder_Text_AllOperators_WrittenWithEncodedText**: `BT`, `Tf`, `Tc`, `Tw`, `Tz`, `TL`, `Tr`, `Ts`, `Td`,
@@ -62,6 +64,12 @@ TJ`; "Hi" with kerning and "AV" without are `Tj`. This scenario is tested by
 
 **PdfContentBuilder_ShowText_Items_WritesTextArray**: texts and adjustments from conversions and factories are written
 as one `TJ` array. This scenario is tested by `PdfContentBuilder_ShowText_Items_WritesTextArray`.
+
+**PdfContentBuilder_ShowText_ItemsWithInvalidLaterItem_RecordsNoGlyphs** (error path): with a test font whose resource
+records every use, `TJ` items whose last item is a null text, an unmappable character (with rejection selected), or a
+non-finite adjustment are refused without recording any glyph, and a valid call then records each of its texts once
+and is the only content written. This scenario is tested by
+`PdfContentBuilder_ShowText_ItemsWithInvalidLaterItem_RecordsNoGlyphs`.
 
 **PdfTextItem_Conversions_ReportTextOrAdjustment**: a string and a number convert to a text and an adjustment item; the
 default value is a zero adjustment. This scenario is tested by `PdfTextItem_Conversions_ReportTextOrAdjustment`.

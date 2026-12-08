@@ -147,8 +147,9 @@ public sealed partial class PdfContentBuilder
     ///     Appends a rectangle with rounded corners as a closed subpath of lines and Bézier curves.
     /// </summary>
     /// <remarks>
-    ///     The radius is limited to half the smaller side, so a large radius gives a pill or circle shape. A radius of
-    ///     zero writes a plain rectangle (<c>re</c>). The subpath runs counterclockwise from the bottom edge.
+    ///     The radius is limited to half the smaller side, so a large radius gives a pill or circle shape; the
+    ///     straight edges that such a radius shrinks to nothing are left out. A radius of zero writes a plain
+    ///     rectangle (<c>re</c>). The subpath runs counterclockwise from the bottom edge.
     /// </remarks>
     /// <param name="x">The x coordinate of a corner; must be finite.</param>
     /// <param name="y">The y coordinate of the same corner; must be finite.</param>
@@ -179,16 +180,36 @@ public sealed partial class PdfContentBuilder
             return WritePath("re", left, bottom, right - left, top - bottom);
         }
 
-        // Straight edges joined by quarter-circle Bézier arcs, counterclockwise from the bottom edge
+        // Straight edges joined by quarter-circle Bézier arcs, counterclockwise from the bottom edge; an edge
+        // the limited radius shrinks to nothing (a pill or circle shape) is left out rather than written as a line
+        // of zero length. The radius is at most half a side, so 2r equals the side exactly when it was limited.
         var k = r * Kappa;
+        var horizontalEdges = right - left > 2 * r;
+        var verticalEdges = top - bottom > 2 * r;
         WritePath("m", left + r, bottom);
-        WritePath("l", right - r, bottom);
+        if (horizontalEdges)
+        {
+            WritePath("l", right - r, bottom);
+        }
+
         WritePath("c", right - r + k, bottom, right, bottom + r - k, right, bottom + r);
-        WritePath("l", right, top - r);
+        if (verticalEdges)
+        {
+            WritePath("l", right, top - r);
+        }
+
         WritePath("c", right, top - r + k, right - r + k, top, right - r, top);
-        WritePath("l", left + r, top);
+        if (horizontalEdges)
+        {
+            WritePath("l", left + r, top);
+        }
+
         WritePath("c", left + r - k, top, left, top - r + k, left, top - r);
-        WritePath("l", left, bottom + r);
+        if (verticalEdges)
+        {
+            WritePath("l", left, bottom + r);
+        }
+
         WritePath("c", left, bottom + r - k, left + r - k, bottom, left + r, bottom);
         return WritePath("h");
     }

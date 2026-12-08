@@ -270,7 +270,8 @@ public sealed partial class PdfContentBuilder
     /// <remarks>
     ///     Each text is encoded with the current font. An adjustment is in thousandths of the text space unit and is
     ///     subtracted from the position: a positive value moves the next glyph to the left. Every item is checked and
-    ///     encoded before anything is written.
+    ///     mapped to glyphs before the glyphs are recorded as used by the font and anything is written, so a bad
+    ///     item leaves both the content and the record of used glyphs unchanged.
     /// </remarks>
     /// <param name="items">The texts and adjustments, for example <c>"A", 70, "V"</c>; must not be null.</param>
     /// <returns>This builder.</returns>
@@ -288,20 +289,26 @@ public sealed partial class PdfContentBuilder
         ArgumentNullException.ThrowIfNull(items);
         var font = RequireFont("TJ");
 
-        // Check and encode every item first, so a bad item leaves the content unchanged
-        var encoded = new byte[items.Length][];
+        // Check every item and map its text first, so a bad item changes nothing
+        var mapped = new PdfGlyph[]?[items.Length];
         for (var index = 0; index < items.Length; index++)
         {
-            encoded[index] = EncodeItem(font, items[index]);
+            mapped[index] = MapItem(font, items[index]);
+        }
+
+        // Only now record the glyphs as used, since a font that embeds a subset includes exactly these glyphs
+        foreach (var glyphs in mapped.OfType<PdfGlyph[]>())
+        {
+            font.Resource.RecordUse(glyphs);
         }
 
         // [(text) adjustment …] TJ
         _writer.BeginArray();
         for (var index = 0; index < items.Length; index++)
         {
-            if (items[index].IsText)
+            if (mapped[index] is { } glyphs)
             {
-                _writer.String(encoded[index]);
+                _writer.String(PdfFont.GetCodeBytes(glyphs));
             }
             else
             {
@@ -381,14 +388,14 @@ public sealed partial class PdfContentBuilder
     }
 
     /// <summary>
-    ///     Checks one <c>TJ</c> item and encodes it when it is a text.
+    ///     Checks one <c>TJ</c> item and maps it to glyphs when it is a text, without recording the glyphs as used.
     /// </summary>
     /// <param name="font">The font in effect.</param>
     /// <param name="item">The item.</param>
-    /// <returns>The font codes of a text item; empty for an adjustment.</returns>
+    /// <returns>The glyphs of a text item; <see langword="null"/> for an adjustment.</returns>
     /// <exception cref="ArgumentException">Thrown when a text item has a null text or a character cannot be encoded.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an adjustment is not finite.</exception>
-    private byte[] EncodeItem(FontState font, PdfTextItem item)
+    private PdfGlyph[]? MapItem(FontState font, PdfTextItem item)
     {
         if (!item.IsText)
         {
@@ -397,12 +404,12 @@ public sealed partial class PdfContentBuilder
                 throw new ArgumentOutOfRangeException(nameof(item), item.Adjustment, "A text adjustment must be a finite number.");
             }
 
-            return [];
+            return null;
         }
 
         return item.Text is null
             ? throw new ArgumentException("A text item must not hold a null text.", nameof(item))
-            : EncodeText(font, item.Text);
+            : font.Font.MapText(item.Text, _unmappableCharacters);
     }
 
     /// <summary>

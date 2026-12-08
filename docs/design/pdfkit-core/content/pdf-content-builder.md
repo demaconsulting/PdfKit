@@ -55,7 +55,9 @@ page level; `Clip` needs a path and leaves a pending clip that only painting may
 
 **Shapes** (`RoundedRectangle`, `Ellipse`, `Circle`): write the shape as `m`, `l`, and `c` operators ending in `h`,
 with Bézier control points at κ = 0.5522847498 of the radius. The rounded rectangle normalizes its corners, limits the
-radius to half the smaller side, and writes `re` for a zero radius.
+radius to half the smaller side, and writes `re` for a zero radius. A straight edge is written only when the side is
+longer than twice the radius, so a limited radius (a pill or circle shape) writes no zero-length `l` operators; because
+the limited radius is exactly half a side, the comparison is exact.
 
 **Text** (`BeginText`, `EndText`, `SetFont`, `SetCharacterSpacing`, `SetWordSpacing`, `SetHorizontalScaling`,
 `SetTextLeading`, `SetTextRenderingMode`, `SetTextRise`, `MoveText`, `MoveTextAndSetLeading`, `SetTextMatrix`,
@@ -67,8 +69,10 @@ font state.
 **NextLineShowText(wordSpacing, characterSpacing, text)**: require a text object and a font, map the text with
 `PdfFont.MapText`, record the glyphs with `PdfFontResource.RecordUse`, and write the codes from `PdfFont.GetCodeBytes`
 with `Tj`, `TJ`, `'`, or `"`. With kerning, the glyph indexes where `GetKerning` is non-zero split the text into runs
-written as `TJ` with the negated kerning values; without such a pair `Tj` is written. The item overload encodes every
-item before writing.
+written as `TJ` with the negated kerning values; without such a pair `Tj` is written. The item overload checks every
+item and maps every text first, then records the glyphs of each text with `RecordUse`, and only then writes the array,
+so a refused item leaves both the content and the record of used glyphs unchanged (a font that embeds a subset must
+not include glyphs that are never drawn).
 
 **DrawImage(image[, x, y, width, height])** and **DrawForm(form[, x, y])**: at page level, register the image (cache,
 prefix `Im`) or the form (same cache instance as the target, else `ArgumentException`; finished, else

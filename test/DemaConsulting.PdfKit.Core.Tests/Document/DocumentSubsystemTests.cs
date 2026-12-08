@@ -758,12 +758,50 @@ public class DocumentSubsystemTests
 
         // Assert: the old content isolated before the new; /F1 kept and /F2 added on the first page only
         Assert.Equal(
-            "q\n\nBT /F1 9 Tf (old) Tj ET\nQ\nBT\n/F2 12 Tf\n(new) Tj\nET\n",
+            "q\n\nBT /F1 9 Tf (old) Tj ET\nQ\nq\nBT\n/F2 12 Tf\n(new) Tj\nET\nQ\n",
             Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
         Assert.Equal("1 1 2 2 re\nf\n", Encoding.ASCII.GetString(saved.Pages[1].GetContentData()));
         var firstFonts = saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["Font"])!;
         Assert.Equal(["F1", "F2"], firstFonts.Keys.Select(key => key.Value));
         Assert.Single(saved.Resolve<PdfDictionary>(saved.Pages[1].Resources["Font"])!);
+    }
+
+    /// <summary>
+    ///     Proves that content built repeatedly on a page of an opened file whose pages share one indirect content
+    ///     array wraps the page's existing content once, leaves the other page's content unchanged, and survives a
+    ///     full and an incremental save.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_BuildPageContent_SharedContentsRepeatedAppends_IsolatedPerPage()
+    {
+        // Arrange: two pages whose /Contents name the same indirect array
+        using var document = PdfDocument.Open(new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>")
+            .Object(5, "[6 0 R]")
+            .Stream(6, string.Empty, "5 w 0 0 m 9 9 l S"u8.ToArray())
+            .ClassicXref("/Root 1 0 R")
+            .Build());
+
+        // Act: build three times on the first page, and save both ways
+        for (var index = 0; index < 3; index++)
+        {
+            document.Pages[0].BeginContent().Rectangle(index, 0, 1, 1).Fill().Finish();
+        }
+
+        using var full = PdfDocument.Open(document.ToArray());
+        using var updated = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: the first page wraps the old content once and isolates each part; the second page is unchanged
+        Assert.All(new[] { full, updated }, saved =>
+        {
+            Assert.Equal(
+                "q\n\n5 w 0 0 m 9 9 l S\nQ\nq\n0 0 1 1 re\nf\nQ\n\nq\n1 0 1 1 re\nf\nQ\n\nq\n2 0 1 1 re\nf\nQ\n",
+                Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
+            Assert.Equal("5 w 0 0 m 9 9 l S", Encoding.ASCII.GetString(saved.Pages[1].GetContentData()));
+        });
     }
 
     /// <summary>

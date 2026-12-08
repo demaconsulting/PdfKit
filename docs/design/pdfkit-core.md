@@ -234,8 +234,9 @@ segregated items.
 3. **Resources**: the first use of a font, image, or graphics state adds its object to the document through the
    document's resource cache (once per document); every use names it in the page's or form's resources (once per
    page or form, never overwriting an existing name); a page that inherits its resources first gets a copy of its own
-4. **Output**: on `Finish`, the page's content is replaced, or appended with the existing content wrapped in `q` and
-   `Q`, or the form XObject stream is added to the document
+4. **Output**: on `Finish`, the page's content is replaced, or appended in its own `q` and `Q` with the existing
+   content wrapped in `q` and `Q` (once, however often a session appends), or the form XObject stream is added to the
+   document
 
 **Full save path:**
 

@@ -15,13 +15,16 @@ sections:
               - id: PdfKitCore-ContentWriter-Numbers
                 title: >-
                   The ContentWriter unit shall write numbers in plain decimal form without an exponent, in the
-                  invariant culture, rounded to ten decimal places, with whole values (including negative zero) as
-                  integers, and refuse numbers that are not finite.
+                  invariant culture, rounded to ten decimal places, with whole values (including negative zero) from
+                  -2,147,483,648 to 2,147,483,647 as integers and other whole values as reals, and refuse numbers that
+                  are not finite.
                 justification: |
                   PDF numbers have no exponent syntax (ISO 32000-2 §7.3.3), and a culture with a decimal comma must not
-                  change the output.
+                  change the output. Readers may limit integers to 32 bits (PDF 1.7 Annex C), while reals have no such
+                  limit.
                 tests:
                   - ContentWriter_FormatNumber_Values_PlainInvariantDecimal
+                  - ContentWriter_FormatNumber_WholeValuesBeyondIntegerRange_WrittenAsReals
                   - ContentWriter_FormatNumber_NonFinite_ThrowsArgumentOutOfRangeException
                   - ContentWriter_FormatNumber_GermanCulture_UsesDecimalPoint
 

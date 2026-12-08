@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.Text;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Writing;
@@ -13,7 +14,8 @@ namespace DemaConsulting.PdfKit.Content;
 ///         The writer is the single place where content operands become bytes, so that every builder produces the
 ///         same deterministic syntax: one operator per line, tokens separated by single spaces, array brackets
 ///         without inner padding (<c>[(A) 70 (V)] TJ</c>). Numbers use the serializer's plain decimal form with a
-///         trailing <c>.0</c> removed (<c>72</c>, <c>0.5</c>, <c>-3</c>), names, strings, and dictionaries are
+///         trailing <c>.0</c> removed when the value fits a 32-bit integer (<c>72</c>, <c>0.5</c>, <c>-3</c>,
+///         <c>3000000000.0</c>), names, strings, and dictionaries are
 ///         serialized by <see cref="ObjectSerializer"/>, so names get <c>#XX</c> escapes and literal strings escape
 ///         <c>\</c>, <c>(</c>, <c>)</c>, carriage return, and line feed exactly as in object syntax.
 ///     </para>
@@ -41,20 +43,31 @@ internal sealed class ContentWriter
     public int Length => _buffer.WrittenCount;
 
     /// <summary>
-    ///     Formats a number for a content stream: the serializer's plain decimal form without a trailing <c>.0</c>.
+    ///     Formats a number for a content stream: the serializer's plain decimal form, without a trailing <c>.0</c>
+    ///     when the value fits an integer.
     /// </summary>
     /// <remarks>
     ///     Content streams accept integers and reals alike as operands, so whole values are written as integers,
-    ///     which keeps the stream short and readable. The value is rounded to ten decimal places, has no exponent,
-    ///     and uses the invariant culture; negative zero is written as <c>0</c>. Pure and thread-safe.
+    ///     which keeps the stream short and readable. A whole value outside the 32-bit integer range
+    ///     (-2,147,483,648 to 2,147,483,647, the integer limit of PDF 1.7 Annex C, which readers may enforce) keeps
+    ///     its <c>.0</c> and is written as a real, which has no such limit. The value is rounded to ten decimal
+    ///     places, has no exponent, and uses the invariant culture; negative zero is written as <c>0</c>. Pure and
+    ///     thread-safe.
     /// </remarks>
     /// <param name="value">The value; must be finite.</param>
-    /// <returns>The text of the value, for example <c>72</c>, <c>0.5</c>, or <c>-0.3333333333</c>.</returns>
+    /// <returns>
+    ///     The text of the value, for example <c>72</c>, <c>0.5</c>, <c>-0.3333333333</c>, or <c>3000000000.0</c>.
+    /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="value"/> is not finite.</exception>
     public static string FormatNumber(double value)
     {
+        // Drop the .0 of a whole value only when the result is an integer token that readers accept; the
+        // formatted (rounded) text decides, so the check matches exactly what is written
         var text = ObjectSerializer.FormatReal(value);
-        return text.EndsWith(".0", StringComparison.Ordinal) ? text[..^2] : text;
+        return text.EndsWith(".0", StringComparison.Ordinal) &&
+               int.TryParse(text.AsSpan(0, text.Length - 2), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)
+            ? text[..^2]
+            : text;
     }
 
     /// <summary>

@@ -27,7 +27,7 @@ public class ContentWriterTests
     [InlineData(1.0 / 3.0, "0.3333333333")]
     [InlineData(1E-7, "0.0000001")]
     [InlineData(1E-11, "0")]
-    [InlineData(1E+20, "100000000000000000000")]
+    [InlineData(1E+20, "100000000000000000000.0")]
     [InlineData(612.5, "612.5")]
     public void ContentWriter_FormatNumber_Values_PlainInvariantDecimal(double value, string expected)
     {
@@ -36,6 +36,29 @@ public class ContentWriterTests
 
         // Assert: the expected text
         Assert.Equal(expected, text);
+    }
+
+    /// <summary>
+    ///     Proves that whole values are written as integers only within the 32-bit integer range that readers accept
+    ///     for integers, and as reals beyond it.
+    /// </summary>
+    [Fact]
+    public void ContentWriter_FormatNumber_WholeValuesBeyondIntegerRange_WrittenAsReals()
+    {
+        // Act: format the limits of the range and the whole values just beyond them
+        var largest = ContentWriter.FormatNumber(int.MaxValue);
+        var smallest = ContentWriter.FormatNumber(int.MinValue);
+        var aboveLargest = ContentWriter.FormatNumber(2147483648.0);
+        var belowSmallest = ContentWriter.FormatNumber(-2147483649.0);
+        var writer = new ContentWriter();
+        writer.Numbers(3E+9, 7);
+
+        // Assert: integer tokens inside the range, reals with a decimal point outside it
+        Assert.Equal("2147483647", largest);
+        Assert.Equal("-2147483648", smallest);
+        Assert.Equal("2147483648.0", aboveLargest);
+        Assert.Equal("-2147483649.0", belowSmallest);
+        Assert.Equal("3000000000.0 7", Encoding.ASCII.GetString(writer.ToArray()));
     }
 
     /// <summary>

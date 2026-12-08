@@ -19,8 +19,11 @@ the number of bytes written.
 #### Key Methods
 
 **FormatNumber(value)** (static): `ObjectSerializer.FormatReal(value)` (invariant, plain decimal, rounded to ten
-decimal places, `0.0` for zero of either sign) with a trailing `.0` removed, so whole values are integers (`72`,
-`-3`, `0`) and fractions keep their digits (`0.5`, `0.3333333333`).
+decimal places, `0.0` for zero of either sign) with a trailing `.0` removed when the remaining text parses as an `int`,
+so whole values from -2,147,483,648 to 2,147,483,647 are integers (`72`, `-3`, `0`) and fractions keep their digits
+(`0.5`, `0.3333333333`). Whole values outside that range keep the `.0` and are written as reals (`3000000000.0`),
+because PDF 1.7 Annex C lists 32-bit integers as a reader limit while reals have no such limit. The check uses the
+formatted (rounded) text, so it always matches what is written.
 
 **GetColorSpaceName(space)** (static): `/DeviceGray`, `/DeviceRGB`, or `/DeviceCMYK`.
 

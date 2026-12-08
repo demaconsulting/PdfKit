@@ -1,4 +1,5 @@
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Fonts;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Core.Tests.Content;
@@ -136,19 +137,24 @@ public class PdfContentBuilderTests
         var target = new RecordingContentTarget();
         var builder = new PdfContentBuilder(target);
 
-        // Act: radius 10 on a 100 × 40 rectangle given from its top-right corner, a too-large radius, and radius 0
+        // Act: radius 10 on a 100 × 40 rectangle given from its top-right corner, a too-large radius on a 20 × 10
+        // rectangle and on a 10 × 10 square, and radius 0
         builder.RoundedRectangle(100, 40, -100, -40, 10).Fill()
             .RoundedRectangle(0, 0, 20, 10, 50).Fill()
+            .RoundedRectangle(0, 0, 10, 10, 50).Fill()
             .RoundedRectangle(0, 0, 20, 10, 0).Fill()
             .Finish();
 
-        // Assert: normalized corners, arcs with control points κ·r from the corners, the radius limited to 5
+        // Assert: normalized corners, arcs with control points κ·r from the corners, the radius limited to 5 with
+        // the vertical edges of the pill and every edge of the circle left out (no zero-length lines)
         Assert.Equal(
             "10 0 m\n90 0 l\n95.522847498 0 100 4.477152502 100 10 c\n100 30 l\n" +
             "100 35.522847498 95.522847498 40 90 40 c\n10 40 l\n4.477152502 40 0 35.522847498 0 30 c\n0 10 l\n" +
             "0 4.477152502 4.477152502 0 10 0 c\nh\nf\n" +
-            "5 0 m\n15 0 l\n17.761423749 0 20 2.238576251 20 5 c\n20 5 l\n20 7.761423749 17.761423749 10 15 10 c\n" +
-            "5 10 l\n2.238576251 10 0 7.761423749 0 5 c\n0 5 l\n0 2.238576251 2.238576251 0 5 0 c\nh\nf\n" +
+            "5 0 m\n15 0 l\n17.761423749 0 20 2.238576251 20 5 c\n20 7.761423749 17.761423749 10 15 10 c\n" +
+            "5 10 l\n2.238576251 10 0 7.761423749 0 5 c\n0 2.238576251 2.238576251 0 5 0 c\nh\nf\n" +
+            "5 0 m\n7.761423749 0 10 2.238576251 10 5 c\n10 7.761423749 7.761423749 10 5 10 c\n" +
+            "2.238576251 10 0 7.761423749 0 5 c\n0 2.238576251 2.238576251 0 5 0 c\nh\nf\n" +
             "0 0 20 10 re\nf\n",
             target.Text);
     }
@@ -224,6 +230,33 @@ public class PdfContentBuilderTests
 
         // Assert: the array in order
         Assert.Equal("BT\n/F1 9 Tf\n[(W) -250 (o) 33.5 (rd)] TJ\nET\n", target.Text);
+    }
+
+    /// <summary>
+    ///     Proves that TJ items are all checked before any glyph is recorded as used by the font, so refused items
+    ///     record nothing and accepted items record their glyphs once.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilder_ShowText_ItemsWithInvalidLaterItem_RecordsNoGlyphs()
+    {
+        // Arrange: a builder that rejects unmappable characters, in a text object with a font that records its use
+        var target = new RecordingContentTarget();
+        var font = new RecordingFont();
+        var builder = new PdfContentBuilder(target) { UnmappableCharacters = PdfUnmappableCharacterHandling.Throw };
+        var text = builder.BeginText().SetFont(font, 10);
+
+        // Act: items whose last item is a null text, has an unmappable character, or is not finite; then valid items
+        Assert.Throws<ArgumentException>(() => text.ShowText("A", PdfTextItem.FromString(null!)));
+        Assert.Throws<ArgumentException>(() => text.ShowText("A", -50, "AxB"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => text.ShowText("B", double.NaN));
+        var recordedByRefusedCalls = font.Resource!.Uses.Count;
+        text.ShowText("A", -50, "BA").EndText().Finish();
+
+        // Assert: nothing recorded by the refused calls, each text of the accepted call recorded, and only the
+        // accepted call written
+        Assert.Equal(0, recordedByRefusedCalls);
+        Assert.Equal(["A", "BA"], font.Resource.Uses);
+        Assert.Equal("BT\n/F1 10 Tf\n[(A) -50 (BA)] TJ\nET\n", target.Text);
     }
 
     /// <summary>
@@ -630,5 +663,78 @@ public class PdfContentBuilderTests
         // Assert: one name, the placed drawing isolated in q … Q
         Assert.Equal("/Fm1 Do\nq\n1 0 0 1 30 40 cm\n/Fm1 Do\nQ\n", target.Text);
         Assert.Equal(form.Reference, target.Category("XObject")["Fm1"]);
+    }
+
+    /// <summary>
+    ///     A font of two glyphs, A and B, whose resource records the glyphs that content shows, as a font that embeds
+    ///     a subset would.
+    /// </summary>
+    private sealed class RecordingFont : PdfFont
+    {
+        /// <summary>
+        ///     Gets the resource created for the test's document, or <see langword="null"/> before the font is used.
+        /// </summary>
+        public RecordingFontResource? Resource { get; private set; }
+
+        /// <inheritdoc/>
+        public override string BaseFontName => "Recording-Font";
+
+        /// <inheritdoc/>
+        public override PdfFontMetrics Metrics { get; } = new()
+        {
+            Ascent = 800,
+            Descent = -200,
+            CapHeight = 700,
+            XHeight = 500,
+            BoundingBox = new PdfRectangle(0, -200, 1000, 800),
+            ItalicAngle = 0,
+            IsFixedPitch = false,
+            UnderlinePosition = -100,
+            UnderlineThickness = 50,
+        };
+
+        /// <inheritdoc/>
+        internal override PdfGlyph SubstituteGlyph => new(0x41, 1, 500);
+
+        /// <inheritdoc/>
+        internal override bool TryMapCodePoint(int codePoint, out PdfGlyph glyph)
+        {
+            glyph = codePoint is 'A' or 'B' ? new PdfGlyph((uint)codePoint, 1, 500) : default;
+            return glyph.CodeLength > 0;
+        }
+
+        /// <inheritdoc/>
+        internal override double GetKerning(PdfGlyph left, PdfGlyph right) => 0;
+
+        /// <inheritdoc/>
+        internal override PdfFontResource CreateResource(Func<PdfObject, PdfReference> addObject)
+        {
+            Resource = new RecordingFontResource(addObject(new PdfDictionary()));
+            return Resource;
+        }
+    }
+
+    /// <summary>
+    ///     A font resource that keeps every recorded use as the text of its codes.
+    /// </summary>
+    /// <param name="reference">The reference to the font dictionary.</param>
+    private sealed class RecordingFontResource(PdfReference reference) : PdfFontResource(reference)
+    {
+        /// <summary>
+        ///     Gets the recorded uses, in order, each as the characters of its single-byte codes.
+        /// </summary>
+        public List<string> Uses { get; } = [];
+
+        /// <inheritdoc/>
+        public override void RecordUse(ReadOnlySpan<PdfGlyph> glyphs)
+        {
+            var text = new System.Text.StringBuilder();
+            foreach (var glyph in glyphs)
+            {
+                text.Append((char)glyph.Code);
+            }
+
+            Uses.Add(text.ToString());
+        }
     }
 }

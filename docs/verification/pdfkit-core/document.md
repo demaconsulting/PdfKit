@@ -44,6 +44,8 @@ afterwards; otherwise N/A - standard test environment.
   counts and no empty nodes; page geometry and content edits are saved; pages imported in separate calls share one
   copy of their common font, links to pages that were not imported are removed, and only the needed objects are
   written; pages imported from an encrypted document name no crypt filter, in memory or after an incremental save.
+- Content built repeatedly on a page wraps its existing content once and isolates each appended part, without changing
+  another page that shares its content array, after a full and an incremental save.
 
 ### Test Scenarios
 
@@ -177,11 +179,17 @@ the incremental save keeps the original bytes, contains neither `/Crypt`, `/StdC
 unencrypted with two revisions, and the imported page's content decodes to the source's content. This scenario is
 tested by `DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters`.
 
-**DocumentSubsystem_BuildPageContent_AppendAndReplace_SavedIncrementally**: two pages of a built file inherit `/F1`
-from their parent; text in a new font appended to the first page reads `q`, the old content, `Q`, and the new text
-with `/F2`, the first page has its own `/Font` with `/F1` and `/F2` while the second still inherits only `/F1`, and the
-second page's replaced content is only the new rectangle, after an incremental save. This scenario is tested by
-`DocumentSubsystem_BuildPageContent_AppendAndReplace_SavedIncrementally`.
+**DocumentSubsystem_BuildPageContent_AppendAndReplace_SavedIncrementally**: two pages of a built file inherit `/F1` from
+their parent; text in a new font appended to the first page reads `q`, the old content, `Q`, and the new text with `/F2`
+in its own `q` … `Q`, the first page has its own `/Font` with `/F1` and `/F2` while the second still inherits only
+`/F1`, and the second page's replaced content is only the new rectangle, after an incremental save. This scenario is
+tested by `DocumentSubsystem_BuildPageContent_AppendAndReplace_SavedIncrementally`.
+
+**DocumentSubsystem_BuildPageContent_SharedContentsRepeatedAppends_IsolatedPerPage**: two pages of an opened file name
+the same indirect `/Contents` array; three rectangles built on the first page read `q`, the old content, `Q`, and each
+rectangle in its own `q` … `Q`, while the second page still reads only the old content, after both a full and an
+incremental save. This scenario is tested by
+`DocumentSubsystem_BuildPageContent_SharedContentsRepeatedAppends_IsolatedPerPage`.
 
 **DocumentSubsystem_CreateForms_FormPaintedOnTwoPages_SavedOnce**: a form with Times-Italic text, created by the
 document and painted on two pages, is saved as one form object that both pages name `/Fm1`, with its text content.

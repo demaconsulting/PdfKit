@@ -1452,8 +1452,8 @@ public class PdfKitCoreTests
     }
 
     /// <summary>
-    ///     Proves that content appended to a page of an existing file is isolated from the existing content and
-    ///     survives an incremental save.
+    ///     Proves that content appended to a page of an existing file is isolated from the existing content, that a
+    ///     second append wraps only itself, and that both survive an incremental save.
     /// </summary>
     [Fact]
     public void PdfKitCore_DrawGraphics_AppendToExistingPage_IsolatedAndSavedIncrementally()
@@ -1462,13 +1462,14 @@ public class PdfKitCoreTests
         using var document = PdfDocument.Open(FixtureLoader.Load("content-stream-lzw.pdf"));
         var original = Encoding.ASCII.GetString(document.Pages[0].GetContentData());
 
-        // Act: append a stamp and save incrementally
+        // Act: append two stamps and save incrementally
         document.Pages[0].BeginContent().SetFillColor(PdfColor.FromRgb(1, 0, 0)).Rectangle(5, 5, 10, 10).Fill().Finish();
+        document.Pages[0].BeginContent().SetFillColor(PdfColor.FromRgb(0, 0, 1)).Rectangle(20, 5, 10, 10).Fill().Finish();
         using var saved = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
 
-        // Assert: q, the original content, Q, then the stamp
+        // Assert: the original content in q … Q once, then each stamp in its own q … Q
         Assert.Equal(
-            "q\n\n" + original + "\nQ\n1 0 0 rg\n5 5 10 10 re\nf\n",
+            "q\n\n" + original + "\nQ\nq\n1 0 0 rg\n5 5 10 10 re\nf\nQ\n\nq\n0 0 1 rg\n20 5 10 10 re\nf\nQ\n",
             Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
     }
 

@@ -28,7 +28,9 @@ the page's own dictionary once `EnsureOwnResources` has run. Invariant: `CropBox
 
 `PageContentTarget` is an internal sealed class implementing `IContentTarget` (Content subsystem) for one builder: it
 holds the page, the placement, the cache, and the `ResourceRegistry` over the page's own resources, created on first
-use.
+use. A static `ConditionalWeakTable<PdfStream, object>` (`IsolatedEnds`) remembers, by object identity and without
+keeping them alive, the content parts it appended that end their page in the default graphics state; the table is
+thread-safe and needs no cleanup.
 
 `PdfPageSize` is a static class with the read-only `PdfRectangle` properties `Letter` (612 × 792), `Legal`
 (612 × 1008), `A3` (841.89 × 1190.55), `A4` (595.28 × 841.89), and `A5` (419.53 × 595.28), all at the origin.
@@ -70,14 +72,24 @@ box (the media box when they do not overlap), as `PageTree` does when reading.
 **SetContent(bytes)**: requires the tracker (`InvalidOperationException` otherwise), adds `PdfStream.Create(bytes)`
 as a new object (unfiltered; a save compresses it), and sets `/Contents` to its reference.
 
-**AppendContent(bytes)**: adds the new stream like `SetContent`, then: an existing array (direct, or the resolved
-target of a reference) gains the reference in place; a referenced stream becomes `[old new]`; a direct stream, which
-cannot be saved inside an array, is first added as an object of its own; no content (or a non-stream) becomes the new
-reference. Readers join the parts with white space, so the new bytes follow the old ones.
+**AppendContent(bytes)**: `AddContentPart(bytes, atStart: false)`. Readers join the parts with white space, so the new
+bytes follow the old ones.
 
-**PrependContent(bytes)** (internal): the counterpart of `AppendContent` for the first part: an array gains the new
-reference at index 0, a referenced stream becomes `[new old]`, a direct stream is first added as an object, and no
-content becomes the new reference.
+**PrependContent(bytes)** (internal): `AddContentPart(bytes, atStart: true)`, used to open the `q` that isolates
+existing content.
+
+**AddContentPart(bytes, atStart)** (internal): the single implementation of both. It requires the tracker, adds
+`PdfStream.Create(bytes)` as a new object, and places its reference by the form of `/Contents`:
+
+- A direct array belongs to this page alone and gains the reference in place (at index 0 or at the end).
+- An array that is an object of its own (the resolved target of a reference) may be shared by several pages, and
+  changing it would change all of them, so it is copied shallowly into a new direct array that gains the reference
+  and becomes the page's `/Contents`; the shared array and the other pages are left unchanged.
+- A referenced stream becomes `[new old]` or `[old new]`; a direct stream, which cannot be saved inside an array, is
+  first added as an object of its own.
+- No content (or a non-stream) becomes the new reference.
+
+It returns the new `PdfStream`, the instance the tracker holds, so `PageContentTarget` can recognize the part later.
 
 **BeginContent(placement)**: refuses an undefined placement (`ArgumentOutOfRangeException`) and a page without a
 tracker or cache (`InvalidOperationException`), then returns a `PdfContentBuilder` over a new `PageContentTarget`.
@@ -89,9 +101,25 @@ and set as the page's `/Resources`. `Resources` then returns the dictionary.
 
 **PageContentTarget.GetResources()**: `new ResourceRegistry(page.EnsureOwnResources(), cache.Resolver)` on first use.
 
-**PageContentTarget.WriteContent(content)**: `Replace` calls `SetContent`; `Append` calls `AppendContent` on a page
-without content streams, and otherwise `PrependContent(`q\n`)` followed by `AppendContent(`Q\n` + content)`, so the
-existing content (assumed balanced) runs inside `q`/`Q` and the new content starts from the default graphics state.
+**PageContentTarget.WriteContent(content)**: `Replace` calls `SetContent`. `Append` works as follows:
+
+1. On a page without content streams, it calls `AppendContent(content)`, unchanged.
+2. When the page's last content stream is in `IsolatedEnds`, everything before it already ends in the default
+   graphics state, so it only adds the part `q\n` + content + `Q\n`.
+3. Otherwise it calls `PrependContent(q\n)` and adds the part `Q\nq\n` + content + `Q\n`, so the existing content
+   (assumed balanced) runs inside `q`/`Q` and the new content starts from the default graphics state.
+
+In both of the last two cases the part is added with `AddContentPart` and recorded in `IsolatedEnds`. A line feed is
+inserted before the closing `Q` when the content does not end with one (builder content always does).
+
+The design bounds the `q` nesting that appends add. Wrapping the existing content on every append would nest one level
+deeper each time, and PDF 1.7 Annex C lists 28 levels as a reader limit, so a page stamped repeatedly could become
+unreadable. Isolating every appended part as well lets later appends leave the content before them alone: any number
+of appends in one session adds one level. A raw `AppendContent` or `SetContent` in between makes the last part
+unknown, so the next append wraps again, which is always correct. The parts are recognized by object identity rather
+than by their bytes, because bytes cannot prove that the content before them is balanced and isolated. A document
+opened again from a file therefore wraps its content once more on its first append, so each editing session adds at
+most one level.
 
 **PdfRectangle(left, bottom, right, top)**: orders each pair of coordinates; throws `ArgumentOutOfRangeException` for
 a coordinate that is not finite.

@@ -13,15 +13,21 @@ standard test environment.
 #### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
-- Numbers are plain invariant decimal, whole values as integers, rounded to ten places; non-finite numbers are refused.
+- Numbers are plain invariant decimal, whole values within the 32-bit range as integers and beyond it as reals,
+  rounded to ten places; non-finite numbers are refused.
 - Operands are separated by single spaces, operators end the line, arrays have no inner padding, and names, strings,
   and dictionaries use object syntax with its escapes.
 
 #### Test Scenarios
 
 **ContentWriter_FormatNumber_Values_PlainInvariantDecimal**: 72, 0.5, −3, −0, 1/3, 1E−7, 1E−11, 1E+20, and 612.5 are
-written as `72`, `0.5`, `-3`, `0`, `0.3333333333`, `0.0000001`, `0`, `100000000000000000000`, and `612.5`. This scenario
-is tested by `ContentWriter_FormatNumber_Values_PlainInvariantDecimal`.
+written as `72`, `0.5`, `-3`, `0`, `0.3333333333`, `0.0000001`, `0`, `100000000000000000000.0`, and `612.5`. This
+scenario is tested by `ContentWriter_FormatNumber_Values_PlainInvariantDecimal`.
+
+**ContentWriter_FormatNumber_WholeValuesBeyondIntegerRange_WrittenAsReals** (boundary): 2,147,483,647 and
+-2,147,483,648 are integers, 2,147,483,648 and -2,147,483,649 are `2147483648.0` and `-2147483649.0`, and the writer
+writes 3E+9 and 7 as `3000000000.0 7`. This scenario is tested by
+`ContentWriter_FormatNumber_WholeValuesBeyondIntegerRange_WrittenAsReals`.
 
 **ContentWriter_FormatNumber_NonFinite_ThrowsArgumentOutOfRangeException** (error path): NaN and infinity are refused.
 This scenario is tested by `ContentWriter_FormatNumber_NonFinite_ThrowsArgumentOutOfRangeException`.

@@ -415,11 +415,13 @@ sections:
           - id: PdfKitCore-Document-BuildPageContent
             title: >-
               The Document subsystem shall provide a content builder for a page of a document that appends content after
-              the existing content, isolated from it by q and Q, or replaces it, and that gives the page a resource
-              dictionary of its own before registering a resource, without changing resources other pages inherit.
+              the existing content, isolated from it by q and Q with at most one added level of q nesting however often
+              it appends in a session, or replaces it, and that gives the page a resource dictionary of its own before
+              registering a resource, without changing the resources or the content of other pages.
             justification: |
-              Pages of existing files carry content of unknown graphics state and often inherit their resources from
-              the page tree; new content must start from a known state and must not change other pages.
+              Pages of existing files carry content of unknown graphics state, often inherit their resources from the
+              page tree, and may share a content array; new content must start from a known state, must not nest
+              deeper than readers allow when a page is stamped repeatedly, and must not change other pages.
             children:
               - PdfKitCore-PdfPage-BeginContent
               - PdfKitCore-PdfPage-OwnResources
@@ -427,6 +429,7 @@ sections:
               - PdfKitCore-PdfDocument-ResourceReuse
             tests:
               - DocumentSubsystem_BuildPageContent_AppendAndReplace_SavedIncrementally
+              - DocumentSubsystem_BuildPageContent_SharedContentsRepeatedAppends_IsolatedPerPage
 
           - id: PdfKitCore-Document-CreateForms
             title: >-
