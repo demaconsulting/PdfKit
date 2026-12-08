@@ -91,8 +91,7 @@ kerned, not kerned without a `kern` table, and the adjustment halves at 2000 uni
 descendant 2, ToUnicode 5, a tagged name), the CIDFontType2 (identity map, Adobe-Identity-0, `/W` `[0 [500 600] 4
 [600]]`), the descriptor (flags 4, bounding box, ascent 800, descent −200, cap height 700, x-height 500, stem 96,
 `/FontFile2`), a valid 6-glyph subset with `/Length1` and no `cmap`, and a ToUnicode map of A and Ä with no text for
-`.notdef`. This scenario is
-tested by `PdfEmbeddedFont_Complete_TrueType_WritesCompositeFontAndSubset`.
+`.notdef`. This scenario is tested by `PdfEmbeddedFont_Complete_TrueType_WritesCompositeFontAndSubset`.
 
 **PdfEmbeddedFont_Complete_WidthRuns_CompactWidthArray** (boundary): glyphs 0 to 3 of equal width are written as the
 range `0 3 500`, followed by the lists `4 [600]` and `6 [900 550 250]`. This scenario is tested by

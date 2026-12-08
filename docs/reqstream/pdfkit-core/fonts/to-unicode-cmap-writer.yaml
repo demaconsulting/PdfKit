@@ -43,7 +43,8 @@ sections:
                   than 256 UTF-16 code units with an argument error.
                 justification: |
                   Codes of a two-byte codespace cannot exceed 65535, and a CMap destination string is limited to 512
-                  bytes; an empty destination would map a glyph to nothing.
+                  bytes; a glyph that deliberately shows no text is passed separately as an empty code, so an empty
+                  text is a caller error.
                 tests:
                   - ToUnicodeCMapWriter_Write_InvalidEntries_Throw
 
