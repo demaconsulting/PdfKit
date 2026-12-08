@@ -1013,6 +1013,17 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Fonts/GlyphNames.cs"                # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/SimpleFontEncodingTests.cs"  # unit tests
 
+  # PdfKitCore-Fonts-CffFontReader Review (one per unit)
+  - id: PdfKitCore-Fonts-CffFontReader
+    title: Review that PdfKitCore Fonts CffFontReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "src/DemaConsulting.PdfKit.Core/Fonts/CffStandardStrings.cs"        # unit data
+
   # PdfKitCore-Images Review (one per subsystem)
   - id: PdfKitCore-Images
     title: Review that PdfKitCore Images Satisfies Subsystem Requirements

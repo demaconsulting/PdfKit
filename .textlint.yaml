@@ -184,6 +184,13 @@ overrides:
     ignoreRegExpList:
       - /"[A-Za-z0-9 -]+"/
       - /<c>[A-Za-z0-9_.]+<\/c>/
+  # The CFF standard strings are glyph names and font-naming words, which are identifiers, not words; some contain a
+  # period (.notdef, 001.000)
+  - filename:
+      - src/DemaConsulting.PdfKit.Core/Fonts/CffStandardStrings.cs
+    ignoreRegExpList:
+      - /"[A-Za-z0-9 .-]+"/
+      - /<c>[A-Za-z0-9_.]+<\/c>/
   # The font design and verification documents name Adobe glyph names in code spans, which are identifiers, not words
   - filename:
       - docs/design/pdfkit-core/fonts/*.md
