@@ -21,11 +21,46 @@ This document is intended for:
 ## Scope
 
 This document covers the verification design for the two PdfKit systems and their constituent
-software items. The repository is at its scaffold stage: the PDF capabilities are planned and not
-yet verified.
+software items. PdfKitCore reads PDF documents, and its reading capabilities are verified here;
+the planned capabilities (writing, content building, text extraction, tagged PDF and layout, and
+signing) and the planned PDF commands of PdfKitTool are not yet verified.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
-  - **Demo (Unit)** — temporary placeholder greeting class that demonstrates the library patterns
+  - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
+    features
+  - **Document (Subsystem)** — opening a document and presenting its pages, information, and objects
+    - **PdfDocument (Unit)** — public entry point: open, versions, catalog, objects, and revisions
+    - **ObjectStore (Unit)** — internal engine: cross-reference loading, decryption, caching, repair
+    - **PageTree (Unit)** — page tree walk with inherited attributes
+    - **PdfPage (Unit)** — one page: geometry, resources, and content
+    - **PdfDocumentInfo (Unit)** — document information dictionary as typed properties
+    - **PdfDate (Unit)** — PDF date string parsing
+  - **Objects (Subsystem)** — the public PDF object model
+    - **PdfObject (Unit)** — object hierarchy root, scalars, identifiers, references, and resolver
+    - **PdfName (Unit)** — name objects with byte-exact value semantics
+    - **PdfString (Unit)** — string objects and text string decoding
+    - **PdfArray (Unit)** — array objects
+    - **PdfDictionary (Unit)** — dictionary objects with typed, reference-following lookups
+    - **PdfStream (Unit)** — stream objects and on-demand decoding
+  - **Filters (Subsystem)** — stream decode filters
+    - **FilterPipeline (Unit)** — applies the filters of a stream in order
+    - **FlateFilter (Unit)** — tolerant `FlateDecode`
+    - **Predictor (Unit)** — PNG and TIFF predictors
+    - **LzwFilter (Unit)** — `LZWDecode`
+    - **AsciiHexFilter (Unit)** — `ASCIIHexDecode`
+    - **Ascii85Filter (Unit)** — `ASCII85Decode`
+    - **RunLengthFilter (Unit)** — `RunLengthDecode`
+  - **Parsing (Subsystem)** — PDF syntax and file structure
+    - **Lexer (Unit)** — tokenizer
+    - **ObjectParser (Unit)** — direct and indirect object parser
+    - **CrossReferenceReader (Unit)** — cross-reference tables, streams, hybrid files, and updates
+    - **ObjectStreamReader (Unit)** — objects stored in object streams
+    - **CrossReferenceRepair (Unit)** — rebuilds damaged cross-reference data by scanning
+  - **Security (Subsystem)** — decryption of encrypted documents
+    - **StandardSecurityHandler (Unit)** — password authentication and decryption
+    - **StandardKeyDerivation (Unit)** — key derivation and password algorithms
+    - **Rc4 (Unit)** — RC4 stream cipher
+
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
