@@ -19,7 +19,8 @@ engine for CanvasNet, DocDown, ReviewCenter, and MarkPrint. A companion `pdfkit`
 manipulation.
 
 > **Status**: The library reads, creates, edits, merges, and saves PDF documents: pages, document information, and
-> every object, including encrypted and damaged files, with full saves and incremental updates. Content building with
+> every object. It reads encrypted and damaged files, and saves complete files and incremental updates; encrypted
+> files are saved only as decrypted complete copies, and damaged files only as complete files. Content building with
 > fonts and images, text extraction, tagged PDF, and signing are planned. The `pdfkit` tool has its standard options,
 > built-in help, and self-validation, but no PDF commands yet.
 
