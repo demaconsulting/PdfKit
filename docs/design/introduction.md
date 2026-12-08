@@ -21,8 +21,8 @@ This document is intended for:
 ## Scope
 
 This document covers the detailed design of the two PdfKit systems and their constituent software
-items. PdfKitCore reads PDF documents; writing and page manipulation, content building with fonts
-and images, text extraction, tagged PDF and layout, and signing are planned and not yet designed.
+items. PdfKitCore reads, creates, edits, merges, and saves PDF documents, including incremental updates; content
+building with fonts and images, text extraction, tagged PDF and layout, and signing are planned and not yet designed.
 PdfKitTool has its standard options, built-in help, and self-validation; its PDF commands are
 planned.
 
@@ -44,17 +44,17 @@ planned.
   - **Objects (Subsystem)** — the public PDF object model
     - **PdfObject (Unit)** — object hierarchy root, scalars, identifiers, references, and resolver
     - **PdfName (Unit)** — name objects with byte-exact value semantics
-    - **PdfString (Unit)** — string objects and text string decoding
+    - **PdfString (Unit)** — string objects and text string decoding and encoding
     - **PdfArray (Unit)** — array objects
     - **PdfDictionary (Unit)** — dictionary objects with typed, reference-following lookups
-    - **PdfStream (Unit)** — stream objects and on-demand decoding
-  - **Filters (Subsystem)** — stream decode filters
+    - **PdfStream (Unit)** — stream objects, creation from decoded data, and on-demand decoding
+  - **Filters (Subsystem)** — stream decode filters, and the encoders used for writing
     - **FilterPipeline (Unit)** — applies the filters of a stream in order
-    - **FlateFilter (Unit)** — tolerant `FlateDecode`
+    - **FlateFilter (Unit)** — tolerant `FlateDecode` decoding and encoding
     - **Predictor (Unit)** — PNG and TIFF predictors
     - **LzwFilter (Unit)** — `LZWDecode`
-    - **AsciiHexFilter (Unit)** — `ASCIIHexDecode`
-    - **Ascii85Filter (Unit)** — `ASCII85Decode`
+    - **AsciiHexFilter (Unit)** — `ASCIIHexDecode` decoding and encoding
+    - **Ascii85Filter (Unit)** — `ASCII85Decode` decoding and encoding
     - **RunLengthFilter (Unit)** — `RunLengthDecode`
   - **Parsing (Subsystem)** — PDF syntax and file structure
     - **Lexer (Unit)** — tokenizer
@@ -144,7 +144,7 @@ how an application calls the library, how a user or CI pipeline runs the `pdfkit
 inputs, outputs, and dependencies they involve. Capabilities that are planned but not yet
 implemented are drawn dashed and labeled as planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption) and is built on the .NET Base Class Library; writing, text, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), and is built on the .NET Base Class Library; content building, text, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
 
 ## Folder Layout
 

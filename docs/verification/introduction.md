@@ -21,9 +21,9 @@ This document is intended for:
 ## Scope
 
 This document covers the verification design for the two PdfKit systems and their constituent
-software items. PdfKitCore reads PDF documents, and its reading capabilities are verified here;
-the planned capabilities (writing, content building, text extraction, tagged PDF and layout, and
-signing) and the planned PDF commands of PdfKitTool are not yet verified.
+software items. PdfKitCore reads, creates, edits, merges, and saves PDF documents, and these capabilities are verified
+here; the planned capabilities (content building, text extraction, tagged PDF and layout, and signing) and the planned
+PDF commands of PdfKitTool are not yet verified.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
@@ -43,17 +43,17 @@ signing) and the planned PDF commands of PdfKitTool are not yet verified.
   - **Objects (Subsystem)** — the public PDF object model
     - **PdfObject (Unit)** — object hierarchy root, scalars, identifiers, references, and resolver
     - **PdfName (Unit)** — name objects with byte-exact value semantics
-    - **PdfString (Unit)** — string objects and text string decoding
+    - **PdfString (Unit)** — string objects and text string decoding and encoding
     - **PdfArray (Unit)** — array objects
     - **PdfDictionary (Unit)** — dictionary objects with typed, reference-following lookups
-    - **PdfStream (Unit)** — stream objects and on-demand decoding
-  - **Filters (Subsystem)** — stream decode filters
+    - **PdfStream (Unit)** — stream objects, creation from decoded data, and on-demand decoding
+  - **Filters (Subsystem)** — stream decode filters, and the encoders used for writing
     - **FilterPipeline (Unit)** — applies the filters of a stream in order
-    - **FlateFilter (Unit)** — tolerant `FlateDecode`
+    - **FlateFilter (Unit)** — tolerant `FlateDecode` decoding and encoding
     - **Predictor (Unit)** — PNG and TIFF predictors
     - **LzwFilter (Unit)** — `LZWDecode`
-    - **AsciiHexFilter (Unit)** — `ASCIIHexDecode`
-    - **Ascii85Filter (Unit)** — `ASCII85Decode`
+    - **AsciiHexFilter (Unit)** — `ASCIIHexDecode` decoding and encoding
+    - **Ascii85Filter (Unit)** — `ASCII85Decode` decoding and encoding
     - **RunLengthFilter (Unit)** — `RunLengthDecode`
   - **Parsing (Subsystem)** — PDF syntax and file structure
     - **Lexer (Unit)** — tokenizer
