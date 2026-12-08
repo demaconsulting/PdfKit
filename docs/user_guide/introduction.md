@@ -563,7 +563,8 @@ The copy follows these rules:
   (outlines), interactive form fields, and article threads are not copied, and the page entries that refer to them
   are dropped.
 - **The source is not changed.** It is only read, and it may be disposed after the import. An encrypted source is
-  allowed; the copies are not encrypted.
+  allowed; the copies are not encrypted, and their streams name no crypt filter, so the saved document is valid for
+  every PDF reader.
 
 A source index outside the source's pages throws `ArgumentOutOfRangeException` before anything is copied, and a page
 may be listed more than once. Importing from the document itself throws `ArgumentException`: use `MovePage` instead.
@@ -593,7 +594,7 @@ new. `PdfSaveOptions` selects the form of the output:
   changed.
 - `RemoveEncryption`: writes a decrypted copy of an encrypted document; `false` by default, and saving an encrypted
   document is then refused. The copy has no encryption at all: streams that named a crypt filter are written without
-  it.
+  it. No saved file, full or incremental, ever names a crypt filter.
 - `TrackedObjects`: values whose written positions the result reports (see *Incremental Updates*); empty by default.
 
 ```csharp

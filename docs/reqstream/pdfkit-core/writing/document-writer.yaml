@@ -93,12 +93,14 @@ sections:
 
               - id: PdfKitCore-DocumentWriter-DecryptedStreams
                 title: >-
-                  The DocumentWriter unit shall write the streams of a decrypted copy without crypt filters.
+                  The DocumentWriter unit shall write every stream of a full save without crypt filters, including
+                  the streams of a decrypted copy and of an unencrypted document.
                 justification: |
-                  A decrypted copy has no encryption dictionary, so a stream that still named a crypt filter such as
-                  /StdCF would refer to encryption the file does not have, and readers may reject it.
+                  A full save has no encryption dictionary, so a stream that still named a crypt filter such as /StdCF,
+                  whether from a decrypted copy or from a page imported from an encrypted document, would refer to
+                  encryption the file does not have, and readers may reject it.
                 tests:
-                  - DocumentWriter_Write_DecryptedCopy_RemovesCryptFilters
+                  - DocumentWriter_Write_CryptFilteredStreams_RemovesCryptFilters
 
               - id: PdfKitCore-DocumentWriter-Deterministic
                 title: >-

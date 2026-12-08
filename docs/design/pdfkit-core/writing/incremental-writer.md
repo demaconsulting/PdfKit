@@ -36,7 +36,9 @@ The unit is a static class; a call keeps its state in local variables.
   2. Write the original bytes. Without changes, stop: the result reports no new revision.
   3. Start the digest; write a line feed when the original does not end with CR or LF.
   4. Write the changes in ascending number order with their own identities (references are not remapped), each
-     entry recording the header offset minus `OffsetBase`.
+     entry recording the header offset minus `OffsetBase`. The serializer writes every new and changed stream without
+     crypt filters, such as those of a page imported from an encrypted document, because the updated file has no
+     `/Encrypt` that could define them.
   5. Compute the section: for a cross-reference stream, its number is the larger of `PreviousSize` and one past the
      highest changed number, and `/Size` is one past it; for a classic table `/Size` is the larger of the two.
   6. Build the trailer with `TrailerBuilder.BuildIncremental` from the in-memory trailer, the size, `/Prev` =

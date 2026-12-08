@@ -8,14 +8,15 @@ The `Filters` subsystem decodes stream data. PDF streams are usually stored enco
 the stream dictionary (ISO 32000-2 §7.4): compression (`FlateDecode`, `LZWDecode`, `RunLengthDecode`), ASCII
 encodings (`ASCIIHexDecode`, `ASCII85Decode`), the image compression filters, and `Crypt`. The subsystem turns the
 filter entries of a stream dictionary into decoded bytes, and, for writing, encodes data for the `FlateDecode`,
-`ASCIIHexDecode`, and `ASCII85Decode` filters.
+`ASCIIHexDecode`, and `ASCII85Decode` filters and removes `Crypt` filters from the filter entries of streams that
+leave PdfKit.
 
 The subsystem lives in the internal `DemaConsulting.PdfKit.Filters` namespace and the `Filters/` source folder. It
 contains seven units:
 
 - **FilterPipeline** — interprets `/Filter` and `/DecodeParms`, applies the filters in order, stops before image
-  filters, and enforces the output limit; it also encodes data for a list of filters. It is the subsystem's entry
-  point.
+  filters, and enforces the output limit; it also encodes data for a list of filters and removes crypt filters with
+  their aligned parameters. It is the subsystem's entry point.
 - **FlateFilter** — a tolerant zlib/deflate decoder and a zlib encoder.
 - **Predictor** — reverses the PNG and TIFF predictors that may follow `FlateDecode` and `LZWDecode`.
 - **LzwFilter** — a tolerant LZW decoder with both code-width timings.
@@ -53,6 +54,18 @@ are loaded, before their filters are applied.
   abbreviated form; any other filter throws `PdfUnsupportedFeatureException`, and a null list or name throws
   `ArgumentNullException`.
 
+**FilterPipeline.TryRemoveCryptFilters**: The subsystem's crypt-filter removal for output.
+
+- *Type*: In-process internal static method, `TryRemoveCryptFilters(PdfObject? filter, PdfObject? parameters, out
+  PdfObject? newFilter, out PdfObject? newParameters)`.
+- *Role*: Provider, consumed by the *Writing* subsystem (`ObjectSerializer`, for every written stream) and the
+  *Document* subsystem (`ObjectImporter`, for every copied stream).
+- *Contract*: Returns `true` with the `/Filter` and `/DecodeParms` values that remain once every `/Crypt` filter and
+  the decode parameters at its position are removed (`null` for an entry to omit); returns `false`, with the inputs,
+  when there is no crypt filter. The remaining filters and parameters stay aligned, so they still decode the data.
+- *Constraints*: Pure, stateless, and thread-safe; the values passed in are never changed. Indirect `/Filter` and
+  `/DecodeParms` values are not followed and are returned as they are.
+
 **Object model** (consumed): `PdfDictionary`, `PdfArray`, `PdfName`, `PdfNumber`, `PdfNull`, `PdfReference`, and
 `IPdfObjectResolver` to read the filter entries, and `PdfStreamDecodeResult` (part of the *PdfStream* unit) to return
 the outcome.
@@ -67,6 +80,11 @@ of names, or nothing) and one parameter entry per filter (a dictionary or `PdfNu
 3. `Crypt` passes the data through.
 4. Every other filter is applied by its unit. After `FlateFilter` and `LzwFilter`, the pipeline reads `/Predictor`,
    `/Colors`, `/BitsPerComponent`, and `/Columns` and calls `Predictor`; for `LzwFilter` it also reads `/EarlyChange`.
+
+Crypt filters only make sense in an encrypted file. PdfKit decrypts every stream when it loads it and never writes
+encryption, so a stream that leaves PdfKit, written to a file or copied into another document, must not name one.
+`FilterPipeline.TryRemoveCryptFilters` is the single rule the *Writing* and *Document* subsystems apply for that; it
+lives here because this unit already defines how `/Filter` and `/DecodeParms` pair up.
 
 Encoding is the mirror image for the three filters a writer needs. `FilterPipeline.Encode` validates every name first
 (so an unsupported filter is reported before any work), then applies the unit encoders from the last name to the

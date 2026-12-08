@@ -6,8 +6,8 @@
 
 The `ObjectImporter` unit copies pages, and every object they use, from one document into another, renumbering them
 into the target, so that documents can be merged and pages assembled from several sources. It copies what the pages
-need and nothing of the source's page tree, structure tree, article threads, or form, and copies objects shared by
-imported pages once. New in PdfKit.
+need and nothing of the source's page tree, structure tree, article threads, form, or crypt filters, and copies
+objects shared by imported pages once. New in PdfKit.
 
 Source file: `src/DemaConsulting.PdfKit.Core/Document/ObjectImporter.cs`.
 
@@ -41,6 +41,15 @@ references and dictionaries, without `/Parent`), in order:
 with the source and never written), references are mapped, and other values are shared because they are immutable.
 A value nested deeper than `ObjectParser.MaxNestingDepth` is refused.
 
+**RemoveCryptFilters(dictionary)** (private, static): applied to every copied stream dictionary. It calls
+`FilterPipeline.TryRemoveCryptFilters` on the copy's `/Filter` and `/DecodeParms` and, when a crypt filter was
+removed, sets each entry to the result or removes it when the result is `null`. The stream data is not changed: the
+source holds it already decrypted, and the target has no `/Encrypt` that could define the crypt filter the source
+named (for example `/StdCF`), so the copy must not name it. This applies whether or not the source is encrypted,
+because a crypt filter is meaningless in any document PdfKit can write. A `/Filter` or `/DecodeParms` given as an
+indirect reference is kept as it is (a documented limitation of `TryRemoveCryptFilters`); such entries are very rare.
+A copy left with no filter (a lone `/Crypt`) becomes eligible for compression on a save with `CompressStreams`.
+
 **MapReference(reference, fresh)**: an imported page maps to its copy; any other page or node of the source page tree,
 a missing object, and an object that is a `/Page` or `/Pages` dictionary map to the null object; an object already in
 the local mapping, or (when not fresh) in the shared mapping, maps to its copy; otherwise a target number is reserved
@@ -61,6 +70,8 @@ thread-safe.
 - **PdfPage** and **PageTree** — the source pages, their dictionaries, identities, and ancestry (`PageTreeNode`).
 - **PdfDictionary**, **PdfArray**, **PdfStream**, **PdfReference**, **PdfName**, and **PdfObject** — the copied values.
 - **ObjectParser** — the `MaxNestingDepth` bound.
+- **FilterPipeline** — `TryRemoveCryptFilters`, the rule that removes crypt filters with their aligned decode
+  parameters (see *Filters*).
 
 #### Callers
 

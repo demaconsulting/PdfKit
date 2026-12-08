@@ -757,6 +757,43 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that pages imported from an encrypted document hold no crypt filter in the target, before and
+    ///     after an incremental update of an unencrypted document, and that their content still decodes.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters()
+    {
+        // Arrange: an encrypted source whose content streams name crypt filters, and an unencrypted target
+        using var source = PdfDocument.Open(BuildEncryptedSourceWithCryptFilters(), "user");
+        var original = FixtureLoader.Load("classic-xref-single-page.pdf");
+        using var target = PdfDocument.Open(original);
+        var expected = source.Pages[0].GetContentData();
+
+        // Act: import the page, inspect its content streams in memory, and save incrementally
+        target.ImportPages(source, [0]);
+        var copied = target.Resolve<PdfArray>(target.Pages[1].Dictionary[PdfName.Contents])!
+            .Select(value => target.Resolve<PdfStream>(value)!)
+            .ToList();
+        var bytes = target.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var saved = PdfDocument.Open(bytes);
+
+        // Assert: the copies in memory name no crypt filter and have no decode parameters
+        Assert.Equal(2, copied.Count);
+        Assert.All(copied, stream => Assert.DoesNotContain("Crypt", FilterNames(stream)));
+        Assert.All(copied, stream => Assert.False(stream.Dictionary.ContainsKey(PdfName.DecodeParms)));
+
+        // Assert: the update names no crypt filter or encryption, adds one revision, and the content decodes
+        var text = Encoding.Latin1.GetString(bytes);
+        Assert.DoesNotContain("/Crypt", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("/Encrypt", text, StringComparison.Ordinal);
+        Assert.Equal(original, bytes[..original.Length]);
+        Assert.Equal(2, saved.Revisions.Count);
+        Assert.False(saved.IsEncrypted);
+        Assert.Equal(expected, saved.Pages[1].GetContentData());
+        Assert.Contains("0 0 10 10 re f", Encoding.ASCII.GetString(expected), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Builds a file whose page tree has two levels with inherited attributes.
     /// </summary>
     /// <returns>The file bytes.</returns>
@@ -791,6 +828,39 @@ public class DocumentSubsystemTests
             .Object(9, "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest [5 0 R /Fit] >>")
             .ClassicXref("/Root 1 0 R")
             .Build();
+
+    /// <summary>
+    ///     Builds a version 4 AES-128 encrypted single-page file (user password <c>user</c>) whose content streams
+    ///     name crypt filters: <c>[/Crypt /FlateDecode]</c> with <c>[&lt;&lt;/Name /StdCF&gt;&gt; null]</c>, and
+    ///     <c>/Crypt</c> with <c>&lt;&lt;/Name /Identity&gt;&gt;</c> over data in the clear.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    private static byte[] BuildEncryptedSourceWithCryptFilters()
+    {
+        var encryptor = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner");
+        var encrypted = encryptor.EncryptStream(4, 0, TestEncoders.ZlibCompress("q 1 0 0 rg 0 0 10 10 re f Q"u8.ToArray()), filterName: "StdCF");
+        return new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents [4 0 R 5 0 R] >>")
+            .Stream(4, "/Filter [/Crypt /FlateDecode] /DecodeParms [<< /Name /StdCF >> null]", encrypted)
+            .Stream(5, "/Filter /Crypt /DecodeParms << /Name /Identity >>", "q 0 0 1 rg 20 20 10 10 re f Q"u8.ToArray())
+            .Object(6, encryptor.EncryptDictionaryText)
+            .ClassicXref("/Root 1 0 R /Encrypt 6 0 R " + PdfTestEncryptor.TrailerId)
+            .Build();
+    }
+
+    /// <summary>
+    ///     Lists the filter names of a stream, whether its <c>/Filter</c> is one name or an array.
+    /// </summary>
+    /// <param name="stream">The stream.</param>
+    /// <returns>The filter names; empty when there is no filter.</returns>
+    private static List<string> FilterNames(PdfStream stream) => stream.Dictionary.Get(PdfName.Filter) switch
+    {
+        PdfName name => [name.Value],
+        PdfArray array => [.. array.OfType<PdfName>().Select(name => name.Value)],
+        _ => [],
+    };
 
     /// <summary>
     ///     Reads the base font of a page's font F1.

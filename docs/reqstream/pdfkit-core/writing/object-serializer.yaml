@@ -108,14 +108,15 @@ sections:
 
               - id: PdfKitCore-ObjectSerializer-RemoveCryptFilters
                 title: >-
-                  The ObjectSerializer unit shall, when requested, write streams without their /Crypt filters and the
-                  decode parameters that belong to them, keeping the remaining filters and parameters aligned, without
+                  The ObjectSerializer unit shall write every stream without its /Crypt filters and the decode
+                  parameters that belong to them, keeping the remaining filters and parameters aligned, without
                   changing the stream's dictionary in memory.
                 justification: |
-                  A decrypted copy holds its stream data in the clear and has no encryption dictionary, so crypt filters
-                  must not be written; the decode parameters are matched to filters by position (ISO 32000-2 §7.4.10).
+                  PdfKit never writes encryption and holds stream data in the clear, so no written file has an
+                  encryption dictionary that could define a crypt filter, and crypt filters must not be written; the
+                  decode parameters are matched to filters by position (ISO 32000-2 §7.4.10).
                 tests:
-                  - ObjectSerializer_WriteIndirectObject_RemoveCryptFilters_DropsCryptFiltersAndAlignedParameters
+                  - ObjectSerializer_WriteIndirectObject_CryptFilteredStream_WritesWithoutCryptFilters
 
               - id: PdfKitCore-ObjectSerializer-Unwritable
                 title: >-

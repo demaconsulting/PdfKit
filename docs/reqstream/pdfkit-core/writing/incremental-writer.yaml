@@ -89,3 +89,14 @@ sections:
                   are caller defects that would produce a wrong file.
                 tests:
                   - IncrementalWriter_Write_InvalidInput_RefusedBeforeWriting
+
+              - id: PdfKitCore-IncrementalWriter-NoCryptFilters
+                title: >-
+                  The IncrementalWriter unit shall append the new and changed streams without their crypt filters and
+                  the decode parameters that belong to them.
+                justification: |
+                  An update is written only to an unencrypted file, which has no encryption dictionary that could
+                  define a crypt filter; a stream that named one, such as the content of a page imported from an
+                  encrypted document, would make the updated file invalid for other readers.
+                tests:
+                  - IncrementalWriter_Write_CryptFilteredStream_WritesWithoutCryptFilters

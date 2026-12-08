@@ -586,3 +586,20 @@ sections:
           - PdfKitCore-Document-ImportPages
         tests:
           - PdfKitCore_ImportPages_MergeDocuments_SharedResourcesCopiedOnce
+
+      - id: PdfKitCore-NoCryptFilters
+        title: >-
+          The library shall write no crypt filter in any saved file, including full saves, incremental updates, and
+          pages imported from an encrypted document, and shall keep the remaining filters and their decode parameters
+          aligned.
+        tags: [system]
+        justification: |
+          PdfKit does not write encryption, so a saved file has no encryption dictionary that could define a crypt
+          filter. A stream that still names one, for example a page imported from an encrypted document, makes the
+          file invalid (ISO 32000-2 §7.4.10), and other readers reject it.
+        children:
+          - PdfKitCore-Writing-NoCryptFilters
+          - PdfKitCore-Document-ImportPages
+          - PdfKitCore-Filters-RemoveCryptFilters
+        tests:
+          - PdfKitCore_NoCryptFilters_PagesImportedFromEncryptedSource_SavedWithoutCryptFilters

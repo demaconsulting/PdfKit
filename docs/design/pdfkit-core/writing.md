@@ -75,9 +75,10 @@ The subsystem does not encrypt: writing encryption is out of scope.
   its newest section, its offset base, the newest trailer as held in memory, the previous size, and the changed
   objects. Both return a `PdfSaveResult`. The output stream must be writable, need not be seekable, and is left open.
 - *Constraints*: Options are validated before any byte is written (`ArgumentException`). Encrypted documents are
-  refused with `PdfUnsupportedFeatureException` (a full save allows a decrypted copy on request, whose streams are
-  written without `/Crypt` filters). A missing catalog or
-  an unreadable reachable object is reported as `PdfFormatException`; objects that cannot be written as
+  refused with `PdfUnsupportedFeatureException` (a full save allows a decrypted copy on request). No save writes a
+  `/Crypt` filter: every stream of a full save or an incremental update, including the streams of a decrypted copy
+  and of pages imported from an encrypted document, is written without crypt filters. A missing catalog or an
+  unreadable reachable object is reported as `PdfFormatException`; objects that cannot be written as
   `InvalidOperationException`.
 
 **PdfSaveOptions**, **PdfSaveResult**, **PdfByteRange**: The public types.
@@ -90,9 +91,10 @@ The subsystem does not encrypt: writing encryption is out of scope.
   `PdfByteRange` values.
 - *Constraints*: Immutable once created and thread-safe.
 
-**Consumed interfaces**: the object model (*Objects*), `FilterPipeline` and `FlateFilter` for compression
-(*Filters*), and from *Parsing* the `CrossReferenceEntry` value type and the `ObjectParser.MaxNestingDepth` limit, so
-that the writer never produces nesting the reader refuses.
+**Consumed interfaces**: the object model (*Objects*), `FilterPipeline` and `FlateFilter` for compression and
+`FilterPipeline.TryRemoveCryptFilters` for removing crypt filters (*Filters*), and from *Parsing* the
+`CrossReferenceEntry` value type and the `ObjectParser.MaxNestingDepth` limit, so that the writer never produces
+nesting the reader refuses.
 
 ### Design
 
@@ -123,8 +125,10 @@ An update without changes writes nothing after the original.
 The serializer is the single place that knows PDF syntax, so objects written directly, packed into object streams
 (through `ToBytes`), or carried in a cross-reference stream dictionary all look the same. Its output is deterministic:
 reals never use an exponent, names and strings are escaped by fixed rules, and dictionaries keep their insertion
-order. It never changes the objects it writes: a stream's `/Length`, and the `/Filter` of a stream compressed on
-output, exist only in the written bytes.
+order. It never changes the objects it writes: a stream's `/Length`, the `/Filter` of a stream compressed on output,
+and the removal of crypt filters exist only in the written bytes. Crypt filters are removed from every stream of every
+save, because PdfKit never writes encryption and holds stream data decrypted, so a written crypt filter would name one
+that the file does not define.
 
 References are written through an optional remap. A full save renumbers objects densely and passes the map of old to
 new identities; a reference whose target is not in the map — a free, missing, or unreachable object — is written as

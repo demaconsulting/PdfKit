@@ -177,6 +177,22 @@ sections:
               - WritingSubsystem_Encryption_EncryptedDocument_RefusedUnlessDecryptedCopy
               - WritingSubsystem_Encryption_DecryptedCopy_WritesStreamsWithoutCryptFilters
 
+          - id: PdfKitCore-Writing-NoCryptFilters
+            title: >-
+              The Writing subsystem shall write every stream of a full save and of an incremental update without its
+              crypt filters and the decode parameters that belong to them, keeping the remaining filters and decode
+              parameters aligned.
+            justification: |
+              Writing encryption is not supported, so no written file has an encryption dictionary that could define
+              a crypt filter; a stream that named one, such as the content of a page imported from an encrypted
+              document, would make the file invalid for other readers.
+            children:
+              - PdfKitCore-ObjectSerializer-RemoveCryptFilters
+              - PdfKitCore-DocumentWriter-DecryptedStreams
+              - PdfKitCore-IncrementalWriter-NoCryptFilters
+            tests:
+              - WritingSubsystem_NoCryptFilters_FullAndIncrementalSaves_WriteStreamsWithoutCryptFilters
+
           - id: PdfKitCore-Writing-Options
             title: >-
               The Writing subsystem shall save with documented default options and refuse invalid combinations of

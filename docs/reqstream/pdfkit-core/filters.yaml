@@ -163,3 +163,17 @@ sections:
               - PdfKitCore-Ascii85Filter-Encode
             tests:
               - FiltersSubsystem_Encode_EncodableFiltersAndChains_DecodeToOriginalData
+
+          - id: PdfKitCore-Filters-RemoveCryptFilters
+            title: >-
+              The Filters subsystem shall remove the Crypt filters from a stream's filters and decode parameters for
+              output, keeping the remaining filters and their decode parameters aligned so that they still decode the
+              stream data.
+            justification: |
+              PdfKit never writes encryption and holds stream data decrypted, so a stream that leaves PdfKit must not
+              name a crypt filter; the decode parameters are matched to filters by position (ISO 32000-2 §7.4.10), so
+              removing a filter without its parameters would decode the data wrongly.
+            children:
+              - PdfKitCore-FilterPipeline-RemoveCryptFilters
+            tests:
+              - FiltersSubsystem_RemoveCryptFilters_CryptBeforeFlate_RemainingFiltersDecode

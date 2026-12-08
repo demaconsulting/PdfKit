@@ -99,11 +99,12 @@ instances, and the positions reported by saves are already shaped for them.
 - *Constraints*: Page content methods throw `ObjectDisposedException` once the document is disposed.
 
 **Parsing, Filters, and Security subsystems** (consumed): `CrossReferenceReader.Read`, `FindHeaderOffset`,
-`CrossReferenceRepair.Scan` and `AddObjectStreams`, `Lexer`, `ObjectParser.ParseIndirectObject`,
-`ObjectStreamReader`, `StandardSecurityHandler.FromTrailer` and `DecryptObject`, and, through `PdfStream`, the filter
-pipeline. **Writing subsystem** (consumed): `DocumentWriter.Write` with `FullSaveInput`, `IncrementalWriter.Write`
-with `IncrementalSaveInput`, `PdfSaveOptions`, and `PdfSaveResult`. **Objects subsystem** (consumed): the object
-model, `IPdfObjectResolver`, the containers' modification flags, `PdfString.FromText`, and `PdfStream.Create`.
+`CrossReferenceRepair.Scan` and `AddObjectStreams`, `Lexer`, `ObjectParser.ParseIndirectObject`, `ObjectStreamReader`,
+`StandardSecurityHandler.FromTrailer` and `DecryptObject`, through `PdfStream`, the filter pipeline, and
+`FilterPipeline.TryRemoveCryptFilters` for the streams `ObjectImporter` copies. **Writing subsystem** (consumed):
+`DocumentWriter.Write` with `FullSaveInput`, `IncrementalWriter.Write` with `IncrementalSaveInput`, `PdfSaveOptions`,
+and `PdfSaveResult`. **Objects subsystem** (consumed): the object model, `IPdfObjectResolver`, the containers'
+modification flags, `PdfString.FromText`, and `PdfStream.Create`.
 
 ### Design
 
@@ -181,8 +182,10 @@ Pages are edited as follows:
    each copy before copying it (which ends cycles) and keeping the mapping per source document in the target, so
    shared fonts and images are copied once across imports. References to source pages that are not imported, and to
    the source's page tree, become null; `/Parent`, structure parents, and beads are not copied; link annotations to
-   pages that were not imported are removed; inherited attributes are made the page's own. The copies are then
-   inserted with `PageEditor`.
+   pages that were not imported are removed; inherited attributes are made the page's own. Copied streams keep their
+   (already decrypted) data but lose their `/Crypt` filters and the decode parameters that belong to them, so pages
+   imported from an encrypted document name no crypt filter the target does not define. The copies are then inserted
+   with `PageEditor`.
 
 Robustness limits: the page tree is walked to a depth of 64 below the root and each node is visited once; reference
 chains, `/Prev` chains, and `/Extends` chains are followed with visited sets; object loads nest at most 32 deep, every

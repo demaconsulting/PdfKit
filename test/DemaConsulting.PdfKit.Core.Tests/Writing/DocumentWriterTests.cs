@@ -231,13 +231,17 @@ public class DocumentWriterTests
     }
 
     /// <summary>
-    ///     Proves that a decrypted copy is written without the crypt filters of its streams, while the decrypted
-    ///     data still decodes.
+    ///     Proves that a full save writes streams without their crypt filters, for a decrypted copy of an encrypted
+    ///     document and for an unencrypted document holding such streams (pages imported from an encrypted
+    ///     document), while the data still decodes.
     /// </summary>
-    [Fact]
-    public void DocumentWriter_Write_DecryptedCopy_RemovesCryptFilters()
+    /// <param name="encrypted">Whether the input is encrypted, and so saved as a decrypted copy.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DocumentWriter_Write_CryptFilteredStreams_RemovesCryptFilters(bool encrypted)
     {
-        // Arrange: an encrypted document with a Flate stream whose first filter is a named crypt filter
+        // Arrange: a document, encrypted or not, with a Flate stream whose first filter is a named crypt filter
         var document = MinimalDocument();
         var content = "0 0 m 10 10 l S"u8.ToArray();
         var cryptParameters = new PdfDictionary { { "Name", new PdfName("StdCF") } };
@@ -249,10 +253,10 @@ public class DocumentWriterTests
             },
             TestEncoders.ZlibCompress(content));
         document.Catalog["Content"] = document.Resolver.Add(4, stream);
-        var input = document.Input() with { IsEncrypted = true };
+        var input = document.Input() with { IsEncrypted = encrypted };
 
-        // Act: write a decrypted copy and read the stream back
-        var parsed = new ParsedPdf(Save(input, new PdfSaveOptions { RemoveEncryption = true }));
+        // Act: save it (a decrypted copy when encrypted) and read the stream back
+        var parsed = new ParsedPdf(Save(input, new PdfSaveOptions { RemoveEncryption = encrypted }));
         var written = Assert.IsType<PdfStream>(parsed.Resolve(parsed.Catalog["Content"]));
 
         // Assert: only Flate remains, the parameters are gone, and the data decodes

@@ -22,8 +22,9 @@ namespace DemaConsulting.PdfKit.Writing;
 ///         header preceded by other bytes, the same base is subtracted from every offset the update records, so
 ///         readers apply one correction to the whole file. An update without changes writes nothing after the
 ///         original. Object streams are never used in an update, and encrypted documents are refused because
-///         writing encryption is not supported. The class is stateless; one call must not run concurrently with
-///         changes to the objects being written.
+///         writing encryption is not supported. For the same reason the new and changed streams are written
+///         without <c>/Crypt</c> filters, such as those of pages imported from an encrypted document. The class is
+///         stateless; one call must not run concurrently with changes to the objects being written.
 ///     </para>
 /// </remarks>
 internal static class IncrementalWriter

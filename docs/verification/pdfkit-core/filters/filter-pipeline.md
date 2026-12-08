@@ -23,6 +23,9 @@ N/A - standard test environment.
   filter, including `ASCIIHexDecode`, are reported.
 - Encoding applies the encodable filters (full or abbreviated names) so that decoding in `/Filter` order restores the
   data, and refuses every other filter and null input.
+- Removing crypt filters drops every `/Crypt` with the decode parameters at its position in every shape of entry,
+  omits entries that become empty or hold only nulls, keeps indirect entries, reports whether anything was removed,
+  and never changes the values passed in.
 
 #### Test Scenarios
 
@@ -79,6 +82,18 @@ filter is reported, not rejected. This scenario is tested by
 
 **FilterPipeline_Decode_CryptFilter_PassesThrough**: an Identity crypt filter before Flate passes the data through.
 This scenario is tested by `FilterPipeline_Decode_CryptFilter_PassesThrough`.
+
+**FilterPipeline_TryRemoveCryptFilters_FilterShapes_RemovesCryptFiltersAndAlignedParameters** (boundary): a lone
+`/Crypt` is dropped with its parameters; `[/Crypt /FlateDecode]` with `[<<crypt>> <<Predictor 12>>]` becomes
+`[/FlateDecode]` with the Flate parameters; parameters left holding only null, and a single parameter dictionary of a
+leading crypt filter, are dropped; `[/Crypt]` alone is dropped; every call reports a removal and the inputs are
+unchanged. This scenario is tested by
+`FilterPipeline_TryRemoveCryptFilters_FilterShapes_RemovesCryptFiltersAndAlignedParameters`.
+
+**FilterPipeline_TryRemoveCryptFilters_NoCryptFilter_ReturnsFalseWithInputs** (boundary): no filter, a Flate filter
+with parameters, a filter array without `/Crypt`, and indirect `/Filter` and `/DecodeParms` entries report no removal
+and return the inputs themselves. This scenario is tested by
+`FilterPipeline_TryRemoveCryptFilters_NoCryptFilter_ReturnsFalseWithInputs`.
 
 **FilterPipeline_Decode_UnknownFilter_ThrowsPdfUnsupportedFeatureException** (error path): an undefined filter is
 unsupported. This scenario is tested by `FilterPipeline_Decode_UnknownFilter_ThrowsPdfUnsupportedFeatureException`.

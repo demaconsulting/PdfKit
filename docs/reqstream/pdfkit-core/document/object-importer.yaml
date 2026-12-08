@@ -90,3 +90,14 @@ sections:
                   size, rotation, and resources.
                 tests:
                   - ObjectImporter_Import_Pages_DeepCopiesWithInheritedAttributes
+
+              - id: PdfKitCore-ObjectImporter-RemoveCryptFilters
+                title: >-
+                  The ObjectImporter unit shall copy streams without their /Crypt filters and the decode parameters
+                  that belong to them, keeping the remaining filters and parameters aligned and the encoded data
+                  unchanged, without changing the source streams.
+                justification: |
+                  The source holds its stream data decrypted, and the target has no encryption dictionary that could
+                  define the crypt filter the source named, so a copied crypt filter would make the target invalid.
+                tests:
+                  - ObjectImporter_Import_CryptFilteredStreams_CopiesWithoutCryptFilters

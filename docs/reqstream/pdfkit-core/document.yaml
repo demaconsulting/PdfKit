@@ -392,10 +392,10 @@ sections:
             title: >-
               The Document subsystem shall copy pages of another document, with every object they use, into a
               document, copying objects shared by pages imported from the same source once, and copying nothing of the
-              source's page tree, structure tree, or links to pages that were not imported.
+              source's page tree, structure tree, links to pages that were not imported, or crypt filters.
             justification: |
               Merged documents must be complete, compact, and valid: shared fonts once, no hidden copy of the source
-              document, and no links that lead nowhere.
+              document, no links that lead nowhere, and no crypt filter that only the source's encryption defines.
             children:
               - PdfKitCore-PdfDocument-ImportPages
               - PdfKitCore-ObjectImporter-DeepCopy
@@ -406,5 +406,7 @@ sections:
               - PdfKitCore-ObjectImporter-BrokenLinks
               - PdfKitCore-ObjectImporter-StreamData
               - PdfKitCore-ObjectImporter-Inheritance
+              - PdfKitCore-ObjectImporter-RemoveCryptFilters
             tests:
               - DocumentSubsystem_ImportPages_SharedFont_CopiedOnce
+              - DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters

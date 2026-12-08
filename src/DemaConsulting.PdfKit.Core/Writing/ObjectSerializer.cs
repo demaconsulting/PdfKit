@@ -23,15 +23,10 @@ namespace DemaConsulting.PdfKit.Writing;
 /// <param name="TrackedObjects">
 ///     The objects whose written positions are recorded, compared by reference identity; empty for none.
 /// </param>
-/// <param name="RemoveCryptFilters">
-///     Whether streams are written without their <c>/Crypt</c> filters and the decode parameters that belong to
-///     them, for a decrypted copy, whose data is in the clear and which has no <c>/Encrypt</c>.
-/// </param>
 internal sealed record SerializerSettings(
     bool CompressStreams,
     IReadOnlyDictionary<PdfObjectId, PdfObjectId>? Remap,
-    IReadOnlyCollection<PdfObject> TrackedObjects,
-    bool RemoveCryptFilters = false)
+    IReadOnlyCollection<PdfObject> TrackedObjects)
 {
     /// <summary>
     ///     Gets settings that write streams as they are, references unchanged, and track nothing.
@@ -53,11 +48,13 @@ internal sealed record SerializerSettings(
 ///     </para>
 ///     <para>
 ///         The serializer never changes the objects it writes. A stream's <c>/Length</c>, the <c>/Filter</c> of a
-///         stream compressed on output, and the removal of crypt filters from a decrypted copy exist only in the
-///         written bytes. Cyclic direct objects, nesting deeper than the parser accepts, and names containing a
-///         NUL byte cannot be written and are reported as <see cref="InvalidOperationException"/> rather than
-///         producing a file that cannot be read back. Instances are not thread-safe; one instance serves one save
-///         operation.
+///         stream compressed on output, and the removal of crypt filters exist only in the written bytes. Crypt
+///         filters (and the decode parameters that belong to them) are never written, because PdfKit never writes
+///         encryption and stream data is always held decrypted, so a written crypt filter would name one that the
+///         file does not define. Cyclic direct objects, nesting deeper than the parser accepts, and names
+///         containing a NUL byte cannot be written and are reported as <see cref="InvalidOperationException"/>
+///         rather than producing a file that cannot be read back. Instances are not thread-safe; one instance
+///         serves one save operation.
 ///     </para>
 /// </remarks>
 internal sealed class ObjectSerializer
@@ -80,11 +77,6 @@ internal sealed class ObjectSerializer
     ///     The <c>/Type</c> value of XMP metadata streams, which are never compressed on output.
     /// </summary>
     private static readonly PdfName MetadataType = PdfName.Metadata;
-
-    /// <summary>
-    ///     The <c>/Crypt</c> stream filter, which a decrypted copy does not write.
-    /// </summary>
-    private static readonly PdfName CryptFilter = new("Crypt");
 
     /// <summary>
     ///     The containers currently being written, used to detect a container that contains itself.
@@ -485,19 +477,21 @@ internal sealed class ObjectSerializer
 
     /// <summary>
     ///     Writes a stream: its dictionary with a direct <c>/Length</c> (with <c>/Filter</c> when compressed on
-    ///     output, and without crypt filters when writing a decrypted copy), then the data between
-    ///     <c>stream</c> and <c>endstream</c>.
+    ///     output, and always without crypt filters), then the data between <c>stream</c> and <c>endstream</c>.
     /// </summary>
     /// <param name="stream">The stream.</param>
     /// <exception cref="InvalidOperationException">Thrown when the dictionary cannot be written.</exception>
     private void WriteStream(PdfStream stream)
     {
-        // A decrypted copy drops the crypt filters, which name encryption the written file no longer has
+        // Crypt filters are never written: the data is in the clear and the written file has no /Encrypt
         var overrides = new List<KeyValuePair<PdfName, PdfObject?>>(3);
         var hasFilter = stream.Dictionary.ContainsKey(PdfName.Filter);
         var hasParameters = stream.Dictionary.ContainsKey(PdfName.DecodeParms);
-        if (Settings.RemoveCryptFilters &&
-            TryRemoveCryptFilters(stream.Dictionary.Get(PdfName.Filter), stream.Dictionary.Get(PdfName.DecodeParms), out var filter, out var parameters))
+        if (FilterPipeline.TryRemoveCryptFilters(
+                stream.Dictionary.Get(PdfName.Filter),
+                stream.Dictionary.Get(PdfName.DecodeParms),
+                out var filter,
+                out var parameters))
         {
             overrides.Add(new(PdfName.Filter, filter));
             overrides.Add(new(PdfName.DecodeParms, parameters));
@@ -526,80 +520,6 @@ internal sealed class ObjectSerializer
         Output.WriteAscii("\nendstream");
         Track(stream, start);
     }
-
-    /// <summary>
-    ///     Computes a stream's <c>/Filter</c> and <c>/DecodeParms</c> without its <c>/Crypt</c> filters.
-    /// </summary>
-    /// <remarks>
-    ///     The decode parameters stay aligned with the filters: an array loses the elements at the positions of the
-    ///     removed filters, and a single dictionary, which belongs to the first filter, is dropped when that filter
-    ///     is <c>/Crypt</c>. A filter list or parameter list that becomes empty, or holds only nulls, is omitted.
-    ///     Entries given as indirect references are not followed and are kept as they are. Pure; the values passed
-    ///     in are not changed.
-    /// </remarks>
-    /// <param name="filter">The stored <c>/Filter</c> value, or <see langword="null"/>.</param>
-    /// <param name="parameters">The stored <c>/DecodeParms</c> value, or <see langword="null"/>.</param>
-    /// <param name="newFilter">Receives the filter to write, or <see langword="null"/> to omit it.</param>
-    /// <param name="newParameters">Receives the decode parameters to write, or <see langword="null"/> to omit them.</param>
-    /// <returns><see langword="true"/> when a crypt filter was removed; otherwise the outputs are the inputs.</returns>
-    private static bool TryRemoveCryptFilters(
-        PdfObject? filter,
-        PdfObject? parameters,
-        out PdfObject? newFilter,
-        out PdfObject? newParameters)
-    {
-        newFilter = filter;
-        newParameters = parameters;
-        switch (filter)
-        {
-            case PdfName name when name == CryptFilter:
-                // The only filter, together with its parameters
-                newFilter = null;
-                newParameters = null;
-                return true;
-
-            case PdfArray filters when filters.Any(IsCryptFilter):
-                // Keep the other filters and the parameters at their positions
-                var parameterList = parameters as PdfArray;
-                var keptFilters = new PdfArray();
-                var keptParameters = new PdfArray();
-                for (var i = 0; i < filters.Count; i++)
-                {
-                    if (IsCryptFilter(filters[i]))
-                    {
-                        continue;
-                    }
-
-                    keptFilters.Add(filters[i]);
-                    if (parameterList is not null && i < parameterList.Count)
-                    {
-                        keptParameters.Add(parameterList[i]);
-                    }
-                }
-
-                newFilter = keptFilters.Count > 0 ? keptFilters : null;
-                if (parameterList is not null)
-                {
-                    newParameters = keptParameters.Any(value => value is not PdfNull) ? keptParameters : null;
-                }
-                else if (parameters is PdfDictionary && IsCryptFilter(filters[0]))
-                {
-                    newParameters = null;
-                }
-
-                return true;
-
-            default:
-                return false;
-        }
-    }
-
-    /// <summary>
-    ///     Determines whether a filter entry is the <c>/Crypt</c> filter.
-    /// </summary>
-    /// <param name="value">A filter name or other value.</param>
-    /// <returns><see langword="true"/> for the name <c>/Crypt</c>.</returns>
-    private static bool IsCryptFilter(PdfObject value) => value is PdfName name && name == CryptFilter;
 
     /// <summary>
     ///     Determines whether a stream is compressed on output.

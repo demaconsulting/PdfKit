@@ -26,6 +26,7 @@ N/A - standard test environment.
 - A decompression bomb is reported as `PdfFormatException`.
 - Decoding stops before an image filter, returning the partial data, the filter's full name, and its parameters.
 - The Identity crypt filter passes data through.
+- Removing the crypt filters leaves filters and aligned parameters that still decode the data.
 - An unknown filter is reported as `PdfUnsupportedFeatureException`; malformed text and parameters as
   `PdfFormatException`.
 - Data encoded for each encodable filter, and for chains of them, decodes through a matching stream dictionary to the
@@ -60,6 +61,12 @@ a one-megabyte limit are refused. This scenario is tested by
 
 **FiltersSubsystem_CryptFilter_IdentityCrypt_PassesThrough**: an Identity crypt filter before Flate leaves only the
 compression to undo. This scenario is tested by `FiltersSubsystem_CryptFilter_IdentityCrypt_PassesThrough`.
+
+**FiltersSubsystem_RemoveCryptFilters_CryptBeforeFlate_RemainingFiltersDecode**: the crypt filters are removed from
+`[/Crypt /FlateDecode]` with `[<</Name /StdCF>> <</Predictor 12 ...>>]`, and a stream dictionary rebuilt from the
+result decodes PNG-predicted, Flate-compressed data to the original content, which only works when the predictor
+parameters stay with Flate. This scenario is tested by
+`FiltersSubsystem_RemoveCryptFilters_CryptBeforeFlate_RemainingFiltersDecode`.
 
 **FiltersSubsystem_UnsupportedFilter_UnknownName_ThrowsPdfUnsupportedFeatureException** (error path): an undefined
 filter name is reported as unsupported. This scenario is tested by

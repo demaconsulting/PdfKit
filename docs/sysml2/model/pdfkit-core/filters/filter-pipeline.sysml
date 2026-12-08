@@ -13,7 +13,7 @@ package PdfKitCore_FilterPipeline {
     private import PdfKitCore_RunLengthFilter::*;
 
     part def FilterPipeline {
-        doc /* Interprets a stream's filter and decode-parameter entries and applies the filters in order, stopping before image filters and bounding every filter's output; also encodes data for a list of encodable filters. */
+        doc /* Interprets a stream's filter and decode-parameter entries and applies the filters in order, stopping before image filters and bounding every filter's output; also encodes data for a list of encodable filters and removes crypt filters, with their aligned decode parameters, from streams that leave PdfKit. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Filters/FilterPipeline.cs");

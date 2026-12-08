@@ -145,3 +145,18 @@ sections:
                   - FilterPipeline_Encode_NoFilters_ReturnsCopyOfData
                   - FilterPipeline_Encode_UnsupportedFilter_ThrowsPdfUnsupportedFeatureException
                   - FilterPipeline_Encode_NullFilters_ThrowsArgumentNullException
+
+              - id: PdfKitCore-FilterPipeline-RemoveCryptFilters
+                title: >-
+                  The FilterPipeline unit shall remove every /Crypt filter from a /Filter value together with the
+                  /DecodeParms element at the same position, drop a single parameter dictionary that belongs to a
+                  leading /Crypt filter, omit a filter or parameter list that becomes empty or holds only nulls, keep
+                  indirect entries as they are, report whether anything was removed, and leave the values passed in
+                  unchanged.
+                justification: |
+                  Writers and the page importer need one consistent rule for dropping crypt filters; the decode
+                  parameters are matched to filters by position (ISO 32000-2 §7.4.10), and the stored values may
+                  still be in use by the document.
+                tests:
+                  - FilterPipeline_TryRemoveCryptFilters_FilterShapes_RemovesCryptFiltersAndAlignedParameters
+                  - FilterPipeline_TryRemoveCryptFilters_NoCryptFilter_ReturnsFalseWithInputs

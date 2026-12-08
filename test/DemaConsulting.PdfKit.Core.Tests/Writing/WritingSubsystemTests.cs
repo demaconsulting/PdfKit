@@ -458,6 +458,68 @@ public class WritingSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that neither a full save nor an incremental update of an unencrypted document writes a crypt
+    ///     filter, as for pages imported from an encrypted document, and that the streams still decode.
+    /// </summary>
+    [Fact]
+    public void WritingSubsystem_NoCryptFilters_FullAndIncrementalSaves_WriteStreamsWithoutCryptFilters()
+    {
+        // Arrange: crypt-filtered streams, alone with parameters and before Flate with aligned parameters
+        var content = "BT /F1 12 Tf (Hello) Tj ET"u8.ToArray();
+        PdfStream Alone() => new(
+            new PdfDictionary { { PdfName.Filter, new PdfName("Crypt") }, { PdfName.DecodeParms, new PdfDictionary { { "Name", new PdfName("StdCF") } } } },
+            content);
+        PdfStream Chained() => new(
+            new PdfDictionary
+            {
+                { PdfName.Filter, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode } },
+                { PdfName.DecodeParms, new PdfArray { new PdfDictionary { { "Name", new PdfName("StdCF") } }, PdfNull.Instance } },
+            },
+            TestEncoders.ZlibCompress(content));
+
+        // Arrange: an unencrypted full save state holding both streams
+        var resolver = new TestObjectResolver();
+        var single = resolver.Add(3, Alone());
+        var chained = resolver.Add(4, Chained());
+        resolver.Add(1, new PdfDictionary { { PdfName.Type, PdfName.Catalog }, { "Streams", new PdfArray { single, chained } } });
+        var full = new FullSaveInput(resolver, new PdfDictionary { { PdfName.Root, new PdfReference(1, 0) } }, new Version(1, 7), false);
+
+        // Arrange: an incremental update of the classic fixture whose catalog gains both streams as new objects
+        var original = FixtureLoader.Load("classic-xref-single-page.pdf");
+        var catalog = new PdfDictionary
+        {
+            { PdfName.Type, PdfName.Catalog },
+            { PdfName.Pages, new PdfReference(2, 0) },
+            { "Streams", new PdfArray { new PdfReference(4, 0), new PdfReference(5, 0) } },
+        };
+        var incremental = new IncrementalSaveInput(
+            original,
+            186,
+            false,
+            0,
+            new PdfDictionary { { PdfName.Size, new PdfInteger(4) }, { PdfName.Root, new PdfReference(1, 0) } },
+            4,
+            [new(new PdfObjectId(1, 0), catalog), new(new PdfObjectId(4, 0), Alone()), new(new PdfObjectId(5, 0), Chained())]);
+
+        // Act: write the full save and the incremental update
+        using var fullMemory = new MemoryStream();
+        DocumentWriter.Write(fullMemory, full, new PdfSaveOptions());
+        using var incrementalMemory = new MemoryStream();
+        IncrementalWriter.Write(incrementalMemory, incremental, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+
+        // Assert: neither file names a crypt filter, and every stream decodes to the content without parameters
+        foreach (var bytes in new[] { fullMemory.ToArray(), incrementalMemory.ToArray() })
+        {
+            Assert.DoesNotContain("/Crypt", Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
+            var parsed = new ParsedPdf(bytes);
+            var streams = parsed.Catalog.Get<PdfArray>("Streams")!.Select(value => Assert.IsType<PdfStream>(parsed.Resolve(value))).ToList();
+            Assert.Equal(2, streams.Count);
+            Assert.All(streams, stream => Assert.False(stream.Dictionary.ContainsKey(PdfName.DecodeParms)));
+            Assert.All(streams, stream => Assert.Equal(content, stream.GetDecodedData()));
+        }
+    }
+
+    /// <summary>
     ///     Proves that a full save keeps document information held directly in the trailer, as an object the new
     ///     trailer names.
     /// </summary>

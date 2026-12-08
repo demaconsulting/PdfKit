@@ -42,6 +42,12 @@ namespace DemaConsulting.PdfKit.Filters;
 ///         and <c>ASCII85Decode</c>, full or abbreviated names, without parameters. Because a reader applies the
 ///         <c>/Filter</c> list first to last, the encoders run last to first.
 ///     </para>
+///     <para>
+///         For output, the pipeline also removes the <c>Crypt</c> filters from a <c>/Filter</c> and
+///         <c>/DecodeParms</c> pair, keeping the remaining filters and their parameters aligned. PdfKit never writes
+///         encryption and holds stream data already decrypted, so a written <c>Crypt</c> filter would name a crypt
+///         filter that the written file does not define.
+///     </para>
 /// </remarks>
 internal static class FilterPipeline
 {
@@ -75,6 +81,11 @@ internal static class FilterPipeline
     ///     The <c>/EarlyChange</c> parameter name.
     /// </summary>
     private static readonly PdfName EarlyChangeKey = new("EarlyChange");
+
+    /// <summary>
+    ///     The <c>/Crypt</c> stream filter, which is never written because PdfKit never writes encryption.
+    /// </summary>
+    private static readonly PdfName CryptFilter = new("Crypt");
 
     /// <summary>
     ///     The known filters, keyed by every accepted spelling (full and abbreviated name).
@@ -230,6 +241,82 @@ internal static class FilterPipeline
 
         return current;
     }
+
+    /// <summary>
+    ///     Computes a stream's <c>/Filter</c> and <c>/DecodeParms</c> without its <c>/Crypt</c> filters.
+    /// </summary>
+    /// <remarks>
+    ///     Used wherever a stream leaves PdfKit (written to a file, or copied into another document), because the
+    ///     data is already decrypted and the target has no <c>/Encrypt</c> that could define the crypt filter.
+    ///     The decode parameters stay aligned with the filters: an array loses the elements at the positions of the
+    ///     removed filters, and a single dictionary, which belongs to the first filter, is dropped when that filter
+    ///     is <c>/Crypt</c>. A filter list or parameter list that becomes empty, or holds only nulls, is omitted.
+    ///     Entries given as indirect references are not followed and are kept as they are. Pure and thread-safe;
+    ///     the values passed in are not changed.
+    /// </remarks>
+    /// <param name="filter">The stored <c>/Filter</c> value, or <see langword="null"/>.</param>
+    /// <param name="parameters">The stored <c>/DecodeParms</c> value, or <see langword="null"/>.</param>
+    /// <param name="newFilter">Receives the filter to write, or <see langword="null"/> to omit it.</param>
+    /// <param name="newParameters">Receives the decode parameters to write, or <see langword="null"/> to omit them.</param>
+    /// <returns><see langword="true"/> when a crypt filter was removed; otherwise the outputs are the inputs.</returns>
+    public static bool TryRemoveCryptFilters(
+        PdfObject? filter,
+        PdfObject? parameters,
+        out PdfObject? newFilter,
+        out PdfObject? newParameters)
+    {
+        newFilter = filter;
+        newParameters = parameters;
+        switch (filter)
+        {
+            case PdfName name when name == CryptFilter:
+                // The only filter, together with its parameters
+                newFilter = null;
+                newParameters = null;
+                return true;
+
+            case PdfArray filters when filters.Any(IsCryptFilter):
+                // Keep the other filters and the parameters at their positions
+                var parameterList = parameters as PdfArray;
+                var keptFilters = new PdfArray();
+                var keptParameters = new PdfArray();
+                for (var i = 0; i < filters.Count; i++)
+                {
+                    if (IsCryptFilter(filters[i]))
+                    {
+                        continue;
+                    }
+
+                    keptFilters.Add(filters[i]);
+                    if (parameterList is not null && i < parameterList.Count)
+                    {
+                        keptParameters.Add(parameterList[i]);
+                    }
+                }
+
+                newFilter = keptFilters.Count > 0 ? keptFilters : null;
+                if (parameterList is not null)
+                {
+                    newParameters = keptParameters.Any(value => value is not PdfNull) ? keptParameters : null;
+                }
+                else if (parameters is PdfDictionary && IsCryptFilter(filters[0]))
+                {
+                    newParameters = null;
+                }
+
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    ///     Determines whether a filter entry is the <c>/Crypt</c> filter.
+    /// </summary>
+    /// <param name="value">A filter name or other value.</param>
+    /// <returns><see langword="true"/> for the name <c>/Crypt</c>.</returns>
+    private static bool IsCryptFilter(PdfObject value) => value is PdfName name && name == CryptFilter;
 
     /// <summary>
     ///     Applies one non-image filter (and its predictor, where one may follow).

@@ -222,6 +222,35 @@ public class FiltersSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that removing the crypt filters leaves a filter list and aligned parameters that still decode
+    ///     the stream data to the original content.
+    /// </summary>
+    [Fact]
+    public void FiltersSubsystem_RemoveCryptFilters_CryptBeforeFlate_RemainingFiltersDecode()
+    {
+        // Arrange: a named crypt filter before Flate with a PNG predictor, whose parameters must stay with Flate
+        var flateParameters = new PdfDictionary
+        {
+            { "Predictor", new PdfInteger(12) },
+            { "Columns", new PdfInteger(Content.Length) },
+        };
+        var filter = new PdfArray([new PdfName("Crypt"), new PdfName("FlateDecode")]);
+        var parameters = new PdfArray([new PdfDictionary { { "Name", new PdfName("StdCF") } }, flateParameters]);
+        var data = TestEncoders.ZlibCompress(TestEncoders.PngPredict(Content, Content.Length, 1, 2));
+
+        // Act: remove the crypt filters, rebuild the stream dictionary, and decode the data through it
+        var removed = FilterPipeline.TryRemoveCryptFilters(filter, parameters, out var newFilter, out var newParameters);
+        var dictionary = new PdfDictionary { { PdfName.Filter, newFilter! }, { PdfName.DecodeParms, newParameters! } };
+        var result = FilterPipeline.Decode(dictionary, data, null);
+
+        // Assert: the crypt filter is gone and the remaining filter decodes the content with its predictor
+        Assert.True(removed);
+        Assert.DoesNotContain(new PdfName("Crypt"), Assert.IsType<PdfArray>(newFilter));
+        Assert.True(result.IsComplete);
+        Assert.Equal(Content, result.Data.ToArray());
+    }
+
+    /// <summary>
     ///     Proves that an unknown filter is reported as an unsupported feature.
     /// </summary>
     [Fact]

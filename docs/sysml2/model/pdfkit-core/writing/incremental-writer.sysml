@@ -14,7 +14,7 @@ package PdfKitCore_IncrementalWriter {
     private import PdfKitCore_PdfException::*;
 
     part def IncrementalWriter {
-        doc /* Performs an incremental update: writes the original file bytes unchanged, then the new and changed objects and a cross-reference section of the same kind as the original's newest section, with offsets in the original's convention. */
+        doc /* Performs an incremental update: writes the original file bytes unchanged, then the new and changed objects and a cross-reference section of the same kind as the original's newest section, with offsets in the original's convention and no crypt filters in the appended streams. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

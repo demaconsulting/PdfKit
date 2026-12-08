@@ -26,6 +26,8 @@ N/A - standard test environment.
 - Cycles are copied once; too deeply nested values are refused.
 - Separate imports with one mapping share copies of common objects but copy annotations again.
 - Streams keep their encoded data and filter, without the length.
+- Streams lose their crypt filters and the decode parameters that belong to them, keep their data and other filters,
+  and still decode; the source streams are unchanged.
 
 #### Test Scenarios
 
@@ -49,6 +51,12 @@ This scenario is tested by `ObjectImporter_Import_SeparateCallsWithSharedMapping
 **ObjectImporter_Import_ContentStream_KeepsEncodedDataWithoutLength**: the copied content stream shares the encoded
 data, keeps its filter, has no `/Length`, and decodes to the original text. This scenario is tested by
 `ObjectImporter_Import_ContentStream_KeepsEncodedDataWithoutLength`.
+
+**ObjectImporter_Import_CryptFilteredStreams_CopiesWithoutCryptFilters**: a page whose contents are a stream filtered
+by a lone `/Crypt` with `<</Name /StdCF>>` and a stream filtered by `[/Crypt /FlateDecode]` with `[<<>> null]` is
+imported; the first copy has no `/Filter` or `/DecodeParms`, the second has `[/FlateDecode]` and no `/DecodeParms`,
+both share the source's encoded data and decode to the content, and the source streams still name their crypt
+filters. This scenario is tested by `ObjectImporter_Import_CryptFilteredStreams_CopiesWithoutCryptFilters`.
 
 **ObjectImporter_Import_TooDeepValue_ThrowsInvalidOperationException** (error path): a page holding arrays nested 70
 deep is refused. This scenario is tested by `ObjectImporter_Import_TooDeepValue_ThrowsInvalidOperationException`.

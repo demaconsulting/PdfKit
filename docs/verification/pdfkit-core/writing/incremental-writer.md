@@ -20,6 +20,7 @@ N/A - standard test environment. Files are written to memory streams.
   convention.
 - An update without changes is the original file; invalid inputs are refused before anything is written.
 - Reported offsets and tracked positions are positions in the complete file.
+- New and changed streams are appended without crypt filters and still decode.
 
 #### Test Scenarios
 
@@ -56,6 +57,12 @@ give one subsection each, keep the identities, and set `/Size` to 1,000,001. Thi
 **IncrementalWriter_Write_TrackedPlaceholder_PatchedFileReadsBack**: a tracked zero-filled placeholder in a new object
 is reported after the start offset, patched with bytes of equal length, and reads back with the patched value. This
 scenario is tested by `IncrementalWriter_Write_TrackedPlaceholder_PatchedFileReadsBack`.
+
+**IncrementalWriter_Write_CryptFilteredStream_WritesWithoutCryptFilters**: the classic fixture's page gains a new
+content stream filtered by `[/Crypt /FlateDecode]` with `[<</Name /StdCF>> null]`, as a page imported from an
+encrypted document has; the appended bytes contain no `/Crypt`, the stream reads back with `[/FlateDecode]` and no
+decode parameters and decodes to its content, and the original bytes are kept. This scenario is tested by
+`IncrementalWriter_Write_CryptFilteredStream_WritesWithoutCryptFilters`.
 
 **IncrementalWriter_Write_InvalidInput_RefusedBeforeWriting** (error path): a trailer with `/Encrypt` gives
 `PdfUnsupportedFeatureException`; an object changed twice, an offset base beyond the previous section, and a

@@ -7,7 +7,8 @@
 The `FilterPipeline` unit applies the filters of a stream. Its single responsibility is to interpret the `/Filter` and
 `/DecodeParms` entries of a stream dictionary and apply the named filters in order with their parameters, stopping
 before image filters and bounding every filter's output. For writing, it also encodes data so that the named filters
-decode it again.
+decode it again, and removes the `Crypt` filters from a stream's filter entries, because PdfKit never writes
+encryption.
 
 Source file: `src/DemaConsulting.PdfKit.Core/Filters/FilterPipeline.cs`.
 
@@ -25,6 +26,8 @@ once and only read afterwards, so concurrent lookups are safe.
 
 **Parameter names**: private `PdfName` constants for `/Predictor`, `/Colors`, `/BitsPerComponent`, `/Columns`, and
 `/EarlyChange`.
+
+**CryptFilter**: private `PdfName` constant `/Crypt`, the filter that `TryRemoveCryptFilters` removes.
 
 #### Key Methods
 
@@ -62,6 +65,25 @@ DefaultMaxOutputBytes)**: decodes the data.
 - *Postconditions*: Returns a new array; decoding it with `Decode` through a dictionary whose `/Filter` lists the same
   names yields `data`. With no filters, the result is a copy of `data`. No predictor is applied.
 
+**TryRemoveCryptFilters(PdfObject? filter, PdfObject? parameters, out PdfObject? newFilter, out PdfObject?
+newParameters)** (static, pure): computes the `/Filter` and `/DecodeParms` of a stream without its crypt filters.
+
+- *Algorithm*:
+  1. A `/Filter` that is the name `/Crypt` is dropped together with its `/DecodeParms`.
+  2. A filter array that holds `/Crypt` loses every `/Crypt` element, and a parameter array loses the elements at the
+     same positions (ISO 32000-2 §7.4.10 matches them by position). A single parameter dictionary belongs to the first
+     filter and is dropped when that filter is `/Crypt`; otherwise it is kept.
+  3. A filter array that becomes empty, and a parameter array that becomes empty or holds only nulls, are omitted
+     (`null` output).
+  4. Any other value, including a `/Filter` or `/DecodeParms` given as an indirect reference, is not followed and is
+     returned as it is; this is a documented limitation, because no resolver is passed in and such entries are rare.
+- *Postconditions*: Returns `true` when a crypt filter was removed; otherwise `false`, with the outputs equal to the
+  inputs. The values passed in are never changed; the outputs are new arrays or elements of the inputs.
+- *Why here*: the pipeline is the unit that interprets `/Filter` and `/DecodeParms` pairs and owns the `Crypt`
+  filter kind, so the writers and the page importer share one rule. Stream data is always held decrypted (the reader
+  decrypts on load and keeps `/Crypt` in the dictionary), and PdfKit never writes encryption, so a crypt filter
+  leaving PdfKit would name a filter that the written file does not define.
+
 **ReadInteger(parms, key, defaultValue, resolver)**: returns the default for missing parameters or a `null` value,
 otherwise a number truncated to an integer; any other value, or a number outside the `int` range, is malformed.
 
@@ -93,4 +115,8 @@ with no resolver is a caller error.
 #### Callers
 
 - **PdfStream** — `Decode` and `GetDecodedData` delegate to this unit, and `Create` encodes through it.
+- **ObjectSerializer** — removes the crypt filters of every stream it writes with `TryRemoveCryptFilters` (see
+  *Writing*).
+- **ObjectImporter** — removes the crypt filters of every stream it copies with `TryRemoveCryptFilters` (see
+  *Document*).
 - Later steps: the cross-reference stream and object stream readers decode their stream data through this unit.

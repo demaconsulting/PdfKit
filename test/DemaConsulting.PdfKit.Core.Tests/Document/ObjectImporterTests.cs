@@ -148,6 +148,61 @@ public class ObjectImporterTests
     }
 
     /// <summary>
+    ///     Proves that copied streams lose their crypt filters and the parameters that belong to them, keeping the
+    ///     encoded data and the other filters, while the source streams are not changed.
+    /// </summary>
+    [Fact]
+    public void ObjectImporter_Import_CryptFilteredStreams_CopiesWithoutCryptFilters()
+    {
+        // Arrange: a page whose contents are a lone crypt-filtered stream and one with a crypt filter before Flate
+        var resolver = new TestObjectResolver();
+        var content = "BT ET"u8.ToArray();
+        var aloneParameters = new PdfDictionary { ["Name"] = new PdfName("StdCF") };
+        var alone = new PdfStream(
+            new PdfDictionary { [PdfName.Filter] = new PdfName("Crypt"), [PdfName.DecodeParms] = aloneParameters },
+            content);
+        var chained = new PdfStream(
+            new PdfDictionary
+            {
+                [PdfName.Filter] = new PdfArray([new PdfName("Crypt"), PdfName.FlateDecode]),
+                [PdfName.DecodeParms] = new PdfArray([new PdfDictionary(), PdfNull.Instance]),
+            },
+            TestEncoders.ZlibCompress(content));
+        var page = resolver.Add(10, new PdfDictionary
+        {
+            [PdfName.Type] = PdfName.Page,
+            [PdfName.Contents] = new PdfArray([resolver.Add(40, alone), resolver.Add(41, chained)]),
+        });
+        var catalog = new PdfDictionary { [PdfName.Pages] = resolver.Add(1, new PdfDictionary { [PdfName.Type] = PdfName.Pages, [PdfName.Kids] = new PdfArray([page]) }) };
+        var pages = PageTree.Build(catalog, resolver);
+        var target = new TrackingTestResolver();
+
+        // Act: import the page
+        var copies = ObjectImporter.Import(resolver, pages, pages, target, target.Tracker, []);
+
+        // Assert: the lone crypt filter is gone with its parameters, and the data is shared and decodes
+        var contents = Assert.IsType<PdfArray>(copies[0].Page[PdfName.Contents]);
+        var copiedAlone = Assert.IsType<PdfStream>(target.Resolve(contents[0]));
+        Assert.False(copiedAlone.Dictionary.ContainsKey(PdfName.Filter));
+        Assert.False(copiedAlone.Dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.True(copiedAlone.EncodedData.Equals(alone.EncodedData));
+        Assert.Equal(content, copiedAlone.GetDecodedData(target));
+
+        // Assert: before Flate, only Flate remains and the parameters left with only nulls are gone
+        var copiedChained = Assert.IsType<PdfStream>(target.Resolve(contents[1]));
+        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(copiedChained.Dictionary[PdfName.Filter]));
+        Assert.False(copiedChained.Dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.True(copiedChained.EncodedData.Equals(chained.EncodedData));
+        Assert.Equal(content, copiedChained.GetDecodedData(target));
+
+        // Assert: the source streams still name their crypt filters
+        Assert.Equal(new PdfName("Crypt"), alone.Dictionary[PdfName.Filter]);
+        Assert.Same(aloneParameters, alone.Dictionary[PdfName.DecodeParms]);
+        Assert.Equal(2, Assert.IsType<PdfArray>(chained.Dictionary[PdfName.Filter]).Count);
+        Assert.Equal(2, Assert.IsType<PdfArray>(chained.Dictionary[PdfName.DecodeParms]).Count);
+    }
+
+    /// <summary>
     ///     Proves that a direct value nested deeper than the parser allows is refused.
     /// </summary>
     [Fact]

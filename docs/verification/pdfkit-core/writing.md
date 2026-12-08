@@ -33,6 +33,7 @@ N/A - standard test environment. Files are written to memory streams.
 - An incremental update keeps the original bytes and adds a revision that reads back with the changes.
 - Encrypted documents and invalid options are refused before anything is written; a decrypted copy names no crypt
   filter.
+- No full save or incremental update of an unencrypted document names a crypt filter, and the streams still decode.
 
 ### Test Scenarios
 
@@ -88,6 +89,13 @@ decrypted full copy has no `/Encrypt`. This scenario is tested by
 streams name a crypt filter alone (with its parameters) and before Flate has no `/Crypt` filter and no decode
 parameters, and both streams decode to their content. This scenario is tested by
 `WritingSubsystem_Encryption_DecryptedCopy_WritesStreamsWithoutCryptFilters`.
+
+**WritingSubsystem_NoCryptFilters_FullAndIncrementalSaves_WriteStreamsWithoutCryptFilters**: an unencrypted document
+state whose streams name a crypt filter alone (with its parameters) and before Flate (with aligned parameters), as
+pages imported from an encrypted document do, is saved in full, and the same two streams are added to the classic
+fixture in an incremental update; neither file contains `/Crypt`, and every stream reads back without decode
+parameters and decodes to its content. This scenario is tested by
+`WritingSubsystem_NoCryptFilters_FullAndIncrementalSaves_WriteStreamsWithoutCryptFilters`.
 
 **WritingSubsystem_Options_InvalidCombination_RefusedBeforeWriting** (error path): object streams with a classic
 table are refused with `ArgumentException` and nothing is written. This scenario is tested by

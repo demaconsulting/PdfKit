@@ -1123,6 +1123,70 @@ public class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that pages imported from an encrypted document are saved without crypt filters, in a full save
+    ///     with a classic table, in a full save with a cross-reference stream and object streams, and in an
+    ///     incremental update of an unencrypted document, so the file reopens unencrypted with the same content.
+    /// </summary>
+    /// <param name="mode">The save: <c>Table</c>, <c>ObjectStreams</c>, or <c>Incremental</c>.</param>
+    [Theory]
+    [InlineData("Table")]
+    [InlineData("ObjectStreams")]
+    [InlineData("Incremental")]
+    public void PdfKitCore_NoCryptFilters_PagesImportedFromEncryptedSource_SavedWithoutCryptFilters(string mode)
+    {
+        // Arrange: an encrypted source whose content streams name crypt filters, and the target for the save
+        using var source = PdfDocument.Open(EncryptedSourceWithCryptFilters(), "user");
+        var expected = source.Pages[0].GetContentData();
+        var incremental = mode == "Incremental";
+        using var target = incremental
+            ? PdfDocument.Open(FixtureLoader.Load("classic-xref-single-page.pdf"))
+            : PdfDocument.Create();
+        var options = mode switch
+        {
+            "Table" => new PdfSaveOptions(),
+            "ObjectStreams" => new PdfSaveOptions { CrossReferenceFormat = PdfCrossReferenceFormat.Stream, UseObjectStreams = true },
+            _ => new PdfSaveOptions { Mode = PdfSaveMode.Incremental },
+        };
+
+        // Act: import the page and save
+        target.ImportPages(source, [0]);
+        var bytes = target.ToArray(options);
+        using var saved = PdfDocument.Open(bytes);
+        var page = saved.Pages[incremental ? 1 : 0];
+
+        // Assert: the file names no crypt filter, reopens unencrypted, and the page content decodes as before
+        var text = Encoding.Latin1.GetString(bytes);
+        Assert.DoesNotContain("/Crypt", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("/StdCF", text, StringComparison.Ordinal);
+        Assert.False(saved.IsEncrypted);
+        Assert.Equal(expected, page.GetContentData());
+        Assert.Equal(
+            "q 1 0 0 rg 0 0 10 10 re f Q\nq 0 0 1 rg 20 20 10 10 re f Q",
+            Encoding.ASCII.GetString(page.GetContentData()));
+    }
+
+    /// <summary>
+    ///     Builds a version 4 AES-128 encrypted single-page file (user password <c>user</c>) whose content streams
+    ///     name crypt filters: <c>[/Crypt /FlateDecode]</c> with <c>[&lt;&lt;/Name /StdCF&gt;&gt; null]</c>, and
+    ///     <c>/Crypt</c> with <c>&lt;&lt;/Name /Identity&gt;&gt;</c> over data in the clear.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    private static byte[] EncryptedSourceWithCryptFilters()
+    {
+        var encryptor = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner");
+        var encrypted = encryptor.EncryptStream(4, 0, TestEncoders.ZlibCompress("q 1 0 0 rg 0 0 10 10 re f Q"u8.ToArray()), filterName: "StdCF");
+        return new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents [4 0 R 5 0 R] >>")
+            .Stream(4, "/Filter [/Crypt /FlateDecode] /DecodeParms [<< /Name /StdCF >> null]", encrypted)
+            .Stream(5, "/Filter /Crypt /DecodeParms << /Name /Identity >>", "q 0 0 1 rg 20 20 10 10 re f Q"u8.ToArray())
+            .Object(6, encryptor.EncryptDictionaryText)
+            .ClassicXref("/Root 1 0 R /Encrypt 6 0 R " + PdfTestEncryptor.TrailerId)
+            .Build();
+    }
+
+    /// <summary>
     ///     Reads the two parts of a document's file identifier as hexadecimal text.
     /// </summary>
     /// <param name="document">The document.</param>

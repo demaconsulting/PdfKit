@@ -220,6 +220,41 @@ public class IncrementalWriterTests
     }
 
     /// <summary>
+    ///     Proves that a new or changed stream that names a crypt filter, such as the content of a page imported
+    ///     from an encrypted document, is appended without the crypt filter and its parameters, and still decodes.
+    /// </summary>
+    [Fact]
+    public void IncrementalWriter_Write_CryptFilteredStream_WritesWithoutCryptFilters()
+    {
+        // Arrange: the classic fixture whose page gains a content stream filtered by a named crypt filter and Flate
+        var original = FixtureLoader.Load("classic-xref-single-page.pdf");
+        var source = new ParsedPdf(original);
+        var page = (PdfDictionary)source.GetObject(new PdfObjectId(3, 0));
+        page[PdfName.Contents] = new PdfReference(4, 0);
+        var content = "0 0 m 10 10 l S"u8.ToArray();
+        var stream = new PdfStream(
+            new PdfDictionary
+            {
+                { PdfName.Filter, new PdfArray { new PdfName("Crypt"), PdfName.FlateDecode } },
+                { PdfName.DecodeParms, new PdfArray { new PdfDictionary { { "Name", new PdfName("StdCF") } }, PdfNull.Instance } },
+            },
+            TestEncoders.ZlibCompress(content));
+        var input = Input(source, (3, page), (4, stream));
+
+        // Act: write the update and read the stream back
+        var (bytes, _) = Update(input);
+        var updated = new ParsedPdf(bytes);
+        var written = Assert.IsType<PdfStream>(updated.GetObject(new PdfObjectId(4, 0)));
+
+        // Assert: the appended bytes name no crypt filter, only Flate remains, and the data decodes
+        Assert.DoesNotContain("/Crypt", Encoding.Latin1.GetString(bytes[original.Length..]), StringComparison.Ordinal);
+        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(written.Dictionary[PdfName.Filter]));
+        Assert.False(written.Dictionary.ContainsKey(PdfName.DecodeParms));
+        Assert.Equal(content, written.GetDecodedData());
+        Assert.Equal(original, bytes[..original.Length]);
+    }
+
+    /// <summary>
     ///     Proves that an update of an encrypted file, duplicate changes, and invalid offsets are refused before
     ///     anything is written.
     /// </summary>

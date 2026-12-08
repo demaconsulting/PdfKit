@@ -40,7 +40,7 @@ afterwards; otherwise N/A - standard test environment.
 - Pages inserted, moved out of their subtree, and removed keep their effective attributes after saving, with correct
   counts and no empty nodes; page geometry and content edits are saved; pages imported in separate calls share one
   copy of their common font, links to pages that were not imported are removed, and only the needed objects are
-  written.
+  written; pages imported from an encrypted document name no crypt filter, in memory or after an incremental save.
 
 ### Test Scenarios
 
@@ -164,3 +164,11 @@ set on a new page are read back from a full and an incremental save. This scenar
 separate calls; both refer to one font, the saved file holds exactly one font dictionary and seven objects (catalog,
 root, two pages, font, two content streams), and the link to the third source page is removed. This scenario is
 tested by `DocumentSubsystem_ImportPages_SharedFont_CopiedOnce`.
+
+**DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters**: the page of an AES-128 (version 4)
+encrypted file built with `PdfTestFileBuilder` and `PdfTestEncryptor`, whose content streams name
+`[/Crypt /FlateDecode]` with `[<</Name /StdCF>> null]` and `/Crypt` with `<</Name /Identity>>`, is imported into the
+unencrypted classic fixture; the copied content streams name no crypt filter and have no decode parameters, and the
+incremental save keeps the original bytes, contains neither `/Crypt` nor `/Encrypt`, reopens unencrypted with two
+revisions, and the imported page's content decodes to the source's content. This scenario is tested by
+`DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters`.

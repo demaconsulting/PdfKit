@@ -25,10 +25,10 @@ namespace DemaConsulting.PdfKit.Writing;
 ///     </para>
 ///     <para>
 ///         Encrypted documents are refused unless the caller asks for a decrypted copy, so that protection is
-///         never removed by accident; writing encryption is not supported. A decrypted copy has no
-///         <c>/Encrypt</c>, so its streams are written without their <c>/Crypt</c> filters. The document's
-///         objects are never changed. The class is stateless; one call must not run concurrently with changes to
-///         the document.
+///         never removed by accident; writing encryption is not supported. The written file has no
+///         <c>/Encrypt</c>, so no stream is written with a <c>/Crypt</c> filter, whether it comes from a
+///         decrypted copy or was imported from an encrypted document. The document's objects are never changed.
+///         The class is stateless; one call must not run concurrently with changes to the document.
 ///     </para>
 /// </remarks>
 internal static class DocumentWriter
@@ -71,11 +71,11 @@ internal static class DocumentWriter
                 "decrypted copy.");
         }
 
-        // Decide what is written and under which identities before writing anything; a decrypted copy has no
-        // /Encrypt, so its streams must not name crypt filters either
+        // Decide what is written and under which identities before writing anything; the serializer writes
+        // no crypt filters, because the written file has no /Encrypt
         var tracked = new HashSet<PdfObject>(options.TrackedObjects, ReferenceEqualityComparer.Instance);
         var plan = Plan(input, tracked);
-        var settings = new SerializerSettings(options.CompressStreams, plan.Remap, options.TrackedObjects, input.IsEncrypted);
+        var settings = new SerializerSettings(options.CompressStreams, plan.Remap, options.TrackedObjects);
         var useStream = options.CrossReferenceFormat == PdfCrossReferenceFormat.Stream;
 
         using var pdf = new PdfOutput(output);

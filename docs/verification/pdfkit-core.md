@@ -350,3 +350,14 @@ Replaces the LZW fixture's content, appends to it, saves incrementally, and asse
 Appends the three-page fixture to a created document, imports the two pages of a source that share a font in
 separate calls at the front and the end, saves, and asserts five pages in order with their geometry and content and
 one shared font.
+
+### No Crypt Filters: Pages Imported from an Encrypted Document
+
+**Test**: `PdfKitCore_NoCryptFilters_PagesImportedFromEncryptedSource_SavedWithoutCryptFilters`
+
+Builds an AES-128 (version 4) encrypted single-page file whose content streams name crypt filters,
+`[/Crypt /FlateDecode]` with `[<</Name /StdCF>> null]` and `/Crypt` with `<</Name /Identity>>`, opens it with the
+user password, and imports its page into a created document saved in full with a classic table, a created document
+saved in full with a cross-reference stream and object streams, and the unencrypted classic fixture saved
+incrementally. For each save, asserts that the bytes contain neither `/Crypt` nor `/StdCF`, that the file reopens
+unencrypted, and that the imported page's content decodes to the source's content.

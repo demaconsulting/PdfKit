@@ -7,10 +7,11 @@ package PdfKitCore_ObjectSerializer {
     private import PdfKitCore_PdfDictionary::*;
     private import PdfKitCore_PdfStream::*;
     private import PdfKitCore_FlateFilter::*;
+    private import PdfKitCore_FilterPipeline::*;
     private import PdfKitCore_ObjectParser::*;
 
     part def ObjectSerializer {
-        doc /* Writes every PDF object type, indirect objects, and streams in PDF syntax to a positioned output that can hash what it writes, renumbering references, compressing streams on output, leaving crypt filters out of decrypted copies, and recording the positions of tracked values. */
+        doc /* Writes every PDF object type, indirect objects, and streams in PDF syntax to a positioned output that can hash what it writes, renumbering references, compressing streams on output, never writing crypt filters (PdfKit never writes encryption), and recording the positions of tracked values. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -34,6 +35,9 @@ package PdfKitCore_ObjectSerializer {
 
     // Compresses unfiltered streams on output
     dependency ObjectSerializer to FlateFilter;
+
+    // Removes the crypt filters of every written stream, keeping the decode parameters aligned
+    dependency ObjectSerializer to FilterPipeline;
 
     // Never nests deeper than the parser accepts
     dependency ObjectSerializer to ObjectParser;

@@ -357,6 +357,98 @@ public class FilterPipelineTests
     }
 
     /// <summary>
+    ///     Proves that crypt filters are removed from every shape of <c>/Filter</c> and <c>/DecodeParms</c>, with
+    ///     the remaining parameters kept aligned with the remaining filters and the inputs left unchanged.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_TryRemoveCryptFilters_FilterShapes_RemovesCryptFiltersAndAlignedParameters()
+    {
+        // Arrange: crypt parameters, Flate parameters, and the filter arrays used below
+        var crypt = new PdfName("Crypt");
+        var cryptParameters = new PdfDictionary { { PdfName.Type, new PdfName("CryptFilterDecodeParms") }, { "Name", new PdfName("StdCF") } };
+        var flateParameters = new PdfDictionary { { "Predictor", new PdfInteger(12) }, { "Columns", new PdfInteger(4) } };
+        var cryptThenFlate = new PdfArray { crypt, PdfName.FlateDecode };
+        var alignedParameters = new PdfArray { cryptParameters, flateParameters };
+
+        // Act: a lone crypt filter with its parameters
+        var alone = FilterPipeline.TryRemoveCryptFilters(crypt, cryptParameters, out var aloneFilter, out var aloneParameters);
+
+        // Act: a crypt filter before Flate, with aligned parameters for both
+        var aligned = FilterPipeline.TryRemoveCryptFilters(cryptThenFlate, alignedParameters, out var alignedFilter, out var alignedParms);
+
+        // Act: a crypt filter before Flate, whose parameters leave only nulls
+        var nulls = FilterPipeline.TryRemoveCryptFilters(
+            cryptThenFlate, new PdfArray { cryptParameters, PdfNull.Instance }, out var nullsFilter, out var nullsParameters);
+
+        // Act: a crypt filter before Flate, with a single parameter dictionary belonging to the crypt filter
+        var single = FilterPipeline.TryRemoveCryptFilters(cryptThenFlate, cryptParameters, out var singleFilter, out var singleParameters);
+
+        // Act: an array holding only the crypt filter, without parameters
+        var onlyCrypt = FilterPipeline.TryRemoveCryptFilters(new PdfArray { crypt }, null, out var onlyFilter, out var onlyParameters);
+
+        // Assert: every shape reports a removal
+        Assert.True(alone && aligned && nulls && single && onlyCrypt);
+
+        // Assert: a lone crypt filter goes with its parameters
+        Assert.Null(aloneFilter);
+        Assert.Null(aloneParameters);
+
+        // Assert: in an array, the parameters stay aligned with the remaining filters
+        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(alignedFilter));
+        Assert.Same(flateParameters, Assert.Single(Assert.IsType<PdfArray>(alignedParms)));
+
+        // Assert: parameters left with only nulls, and a single dictionary of the crypt filter, are dropped
+        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(nullsFilter));
+        Assert.Null(nullsParameters);
+        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(singleFilter));
+        Assert.Null(singleParameters);
+
+        // Assert: a filter array that becomes empty is omitted
+        Assert.Null(onlyFilter);
+        Assert.Null(onlyParameters);
+
+        // Assert: the inputs are unchanged
+        Assert.Equal([crypt, PdfName.FlateDecode], cryptThenFlate);
+        Assert.Equal(2, alignedParameters.Count);
+    }
+
+    /// <summary>
+    ///     Proves that values without a crypt filter, including indirect references, are returned as they are.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_TryRemoveCryptFilters_NoCryptFilter_ReturnsFalseWithInputs()
+    {
+        // Arrange: no filter, a Flate filter with parameters, a filter array without crypt, and indirect entries
+        var flateParameters = new PdfDictionary { { "Predictor", new PdfInteger(12) } };
+        var filterArray = new PdfArray { PdfName.ASCIIHexDecode, PdfName.FlateDecode };
+        var indirectFilter = new PdfReference(new PdfObjectId(5, 0));
+        var indirectParameters = new PdfReference(new PdfObjectId(6, 0));
+        (PdfObject? Filter, PdfObject? Parameters)[] cases =
+        [
+            (null, null),
+            (PdfName.FlateDecode, flateParameters),
+            (filterArray, null),
+            (indirectFilter, indirectParameters),
+        ];
+
+        // Act: try to remove crypt filters from each
+        var results = cases
+            .Select(item => (
+                Removed: FilterPipeline.TryRemoveCryptFilters(item.Filter, item.Parameters, out var filter, out var parameters),
+                Filter: filter,
+                Parameters: parameters))
+            .ToList();
+
+        // Assert: nothing is removed and the outputs are the inputs themselves
+        for (var i = 0; i < cases.Length; i++)
+        {
+            Assert.False(results[i].Removed);
+            Assert.Same(cases[i].Filter, results[i].Filter);
+            Assert.Same(cases[i].Parameters, results[i].Parameters);
+        }
+    }
+
+    /// <summary>
     ///     Proves that a filter PdfKit does not know is reported as an unsupported feature.
     /// </summary>
     [Fact]

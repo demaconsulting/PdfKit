@@ -1,3 +1,4 @@
+using DemaConsulting.PdfKit.Filters;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Parsing;
 
@@ -43,6 +44,12 @@ namespace DemaConsulting.PdfKit;
 ///         <item><description>
 ///             Streams keep their encoded data, which shares the source's memory, so the source may be disposed
 ///             afterwards; their <c>/Length</c> is dropped because a save writes it.
+///         </description></item>
+///         <item><description>
+///             Streams lose their <c>/Crypt</c> filters and the decode parameters that belong to them, keeping the
+///             other filters and parameters aligned: the data is held decrypted, and the target cannot define a
+///             crypt filter because PdfKit never writes encryption. A <c>/Filter</c> or <c>/DecodeParms</c> given
+///             as an indirect reference is kept as it is.
 ///         </description></item>
 ///     </list>
 ///     <para>
@@ -279,7 +286,9 @@ internal sealed class ObjectImporter
                 return new PdfArray(array.Select(item => Copy(item, depth + 1)));
 
             case PdfStream stream:
-                return new PdfStream(CopyDictionary(stream.Dictionary, depth, [PdfName.Length]), stream.EncodedData);
+                var streamDictionary = CopyDictionary(stream.Dictionary, depth, [PdfName.Length]);
+                RemoveCryptFilters(streamDictionary);
+                return new PdfStream(streamDictionary, stream.EncodedData);
 
             case PdfDictionary dictionary:
                 return CopyDictionary(dictionary, depth, []);
@@ -308,6 +317,49 @@ internal sealed class ObjectImporter
         }
 
         return copy;
+    }
+
+    /// <summary>
+    ///     Removes the <c>/Crypt</c> filters, and the decode parameters that belong to them, from a copied stream
+    ///     dictionary.
+    /// </summary>
+    /// <remarks>
+    ///     The source holds the stream data already decrypted, and the target has no <c>/Encrypt</c> that could
+    ///     define the crypt filter the source named, so the copy must not name it either. The data itself is not
+    ///     changed. An entry that becomes empty is removed.
+    /// </remarks>
+    /// <param name="dictionary">The copied stream dictionary, changed in place.</param>
+    private static void RemoveCryptFilters(PdfDictionary dictionary)
+    {
+        if (!FilterPipeline.TryRemoveCryptFilters(
+                dictionary.Get(PdfName.Filter),
+                dictionary.Get(PdfName.DecodeParms),
+                out var filter,
+                out var parameters))
+        {
+            return;
+        }
+
+        SetOrRemove(dictionary, PdfName.Filter, filter);
+        SetOrRemove(dictionary, PdfName.DecodeParms, parameters);
+    }
+
+    /// <summary>
+    ///     Sets a dictionary entry, or removes it when the value is <see langword="null"/>.
+    /// </summary>
+    /// <param name="dictionary">The dictionary, changed in place.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="value">The value, or <see langword="null"/> to remove the entry.</param>
+    private static void SetOrRemove(PdfDictionary dictionary, PdfName key, PdfObject? value)
+    {
+        if (value is null)
+        {
+            dictionary.Remove(key);
+        }
+        else
+        {
+            dictionary[key] = value;
+        }
     }
 
     /// <summary>

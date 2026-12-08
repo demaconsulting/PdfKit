@@ -21,7 +21,8 @@ N/A - standard test environment. Files are written to memory streams.
 - Both section formats read back, with the reported offsets; object streams hold every packable object, at most 100
   per stream.
 - An information dictionary held directly in the trailer is written as an object the new trailer refers to.
-- Encrypted inputs are refused without output unless a decrypted copy is requested; the copy names no crypt filter.
+- Encrypted inputs are refused without output unless a decrypted copy is requested; no full save, decrypted copy or
+  not, names a crypt filter.
 - Equal inputs give identical bytes; invalid inputs are reported.
 
 #### Test Scenarios
@@ -60,10 +61,11 @@ stream, a trailer holding the information directly, with a title and an author s
 new trailer's `/Info` refers to object 2, which holds the title and refers to the author; the trailer in memory is
 unchanged. This scenario is tested by `DocumentWriter_Write_DirectInfo_WritesInformationObject`.
 
-**DocumentWriter_Write_DecryptedCopy_RemovesCryptFilters**: a decrypted copy of a stream filtered by
-`[/Crypt /FlateDecode]` with parameters `[<</Name /StdCF>> null]` is written with `[/FlateDecode]` and no decode
-parameters, and decodes to its content. This scenario is tested by
-`DocumentWriter_Write_DecryptedCopy_RemovesCryptFilters`.
+**DocumentWriter_Write_CryptFilteredStreams_RemovesCryptFilters**: a stream filtered by `[/Crypt /FlateDecode]` with
+parameters `[<</Name /StdCF>> null]` is written with `[/FlateDecode]` and no decode parameters, and decodes to its
+content, both in a decrypted copy of an encrypted input and in a full save of an unencrypted input (as after
+importing pages from an encrypted document). This scenario is tested by
+`DocumentWriter_Write_CryptFilteredStreams_RemovesCryptFilters`.
 
 **DocumentWriter_Write_SameInputTwice_ProducesIdenticalBytes**: saving the same document twice with a table, and with
 a cross-reference stream and object streams, gives identical bytes. This scenario is tested by

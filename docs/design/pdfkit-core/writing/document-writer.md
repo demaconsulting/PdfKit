@@ -36,8 +36,10 @@ The unit is a static class; a call keeps its state in local variables.
 
 - *Algorithm*:
   1. Validate the options; refuse an encrypted input unless `RemoveEncryption` is set. Nothing is written yet.
-  2. Plan the save (see `Plan`), and create the serializer with the plan's remap, the compression choice, the
-     tracked values, and — for an encrypted input, whose copy is decrypted — the removal of crypt filters.
+  2. Plan the save (see `Plan`), and create the serializer with the plan's remap, the compression choice, and the
+     tracked values. The settings do not depend on encryption: the serializer writes every stream without crypt
+     filters, whether it belongs to a decrypted copy or was imported from an encrypted document, because the written
+     file never has an `/Encrypt`.
   3. Start the digest and write the header `%PDF-x.y` (the version, raised to 1.5 for a cross-reference stream) and
      the binary comment line `%âãÏÓ`.
   4. Write each planned object with its new identity, unless object streams are on and it is packable; collect an

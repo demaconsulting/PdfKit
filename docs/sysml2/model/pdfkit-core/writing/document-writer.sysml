@@ -15,7 +15,7 @@ package PdfKitCore_DocumentWriter {
     private import PdfKitCore_PdfException::*;
 
     part def DocumentWriter {
-        doc /* Performs a full save: writes the objects reachable from the catalog and the document information (held as an object or directly in the trailer) as a complete new file, renumbered densely, with a classic table or a cross-reference stream and optional object streams, refusing encrypted documents unless a decrypted copy is requested. */
+        doc /* Performs a full save: writes the objects reachable from the catalog and the document information (held as an object or directly in the trailer) as a complete new file, renumbered densely, with a classic table or a cross-reference stream and optional object streams, refusing encrypted documents unless a decrypted copy is requested and writing no crypt filters. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

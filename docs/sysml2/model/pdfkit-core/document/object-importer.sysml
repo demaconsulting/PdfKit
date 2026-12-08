@@ -10,9 +10,10 @@ package PdfKitCore_ObjectImporter {
     private import PdfKitCore_PageTree::*;
     private import PdfKitCore_PdfPage::*;
     private import PdfKitCore_PageEditor::*;
+    private import PdfKitCore_FilterPipeline::*;
 
     part def ObjectImporter {
-        doc /* Copies pages and every object they reach from another document into a document, numbering each copy before copying it so cycles end, copying objects shared by imports from the same source once, and leaving out the source's page tree, parents, structure parents, beads, and links to pages that were not imported. */
+        doc /* Copies pages and every object they reach from another document into a document, numbering each copy before copying it so cycles end, copying objects shared by imports from the same source once, and leaving out the source's page tree, parents, structure parents, beads, links to pages that were not imported, and the crypt filters of copied streams. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Document/ObjectImporter.cs");
@@ -42,4 +43,7 @@ package PdfKitCore_ObjectImporter {
 
     // Bounds the copying of direct values by the parser's nesting limit
     dependency ObjectImporter to ObjectParser;
+
+    // Removes the crypt filters of every copied stream, keeping the decode parameters aligned
+    dependency ObjectImporter to FilterPipeline;
 }
