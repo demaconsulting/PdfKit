@@ -5,6 +5,7 @@ package PdfKitCore {
     public import PdfKitCore_ParsingSubsystem::*;
     public import PdfKitCore_SecuritySubsystem::*;
     public import PdfKitCore_DocumentSubsystem::*;
+    public import PdfKitCore_WritingSubsystem::*;
     private import SoftwareItemMetadata::*;
 
     doc
@@ -12,8 +13,9 @@ package PdfKitCore {
      * PdfKitCore is the DemaConsulting.PdfKit.Core library, the foundational PdfKit library for reading,
      * building, modifying, extracting content from, and digitally signing PDF files. Today it reads PDF
      * documents: the Document subsystem opens a file and exposes its pages, document information, revisions,
-     * and object model, built on the Objects, Parsing, Filters, and Security subsystems; the PdfException unit
-     * reports failures. Writing, content extraction, and signing are planned.
+     * and object model, built on the Objects, Parsing, Filters, and Security subsystems; the Writing subsystem
+     * writes the object model as PDF file structures; the PdfException unit reports failures. Content extraction
+     * and signing are planned.
      */
 
     part def PdfKitCoreSystem {
@@ -32,5 +34,6 @@ package PdfKitCore {
         part parsing : ParsingSubsystem;
         part filters : FiltersSubsystem;
         part security : SecuritySubsystem;
+        part writing : WritingSubsystem;
     }
 }

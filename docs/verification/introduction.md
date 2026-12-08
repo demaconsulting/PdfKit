@@ -60,6 +60,11 @@ signing) and the planned PDF commands of PdfKitTool are not yet verified.
     - **StandardSecurityHandler (Unit)** — password authentication and decryption
     - **StandardKeyDerivation (Unit)** — key derivation and password algorithms
     - **Rc4 (Unit)** — RC4 stream cipher
+  - **Writing (Subsystem)** — serializing objects and writing PDF files
+    - **ObjectSerializer (Unit)** — PDF syntax for every object type, and the positioned, hashed output
+    - **CrossReferenceWriter (Unit)** — classic tables, cross-reference streams, and the end of a revision
+    - **ObjectStreamWriter (Unit)** — packing objects into object streams
+    - **TrailerBuilder (Unit)** — trailers and file identifiers
 
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator

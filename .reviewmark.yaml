@@ -604,6 +604,79 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDate.cs"                  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDateTests.cs"      # unit tests
 
+  # PdfKitCore-Writing Review (one per subsystem)
+  - id: PdfKitCore-Writing
+    title: Review that PdfKitCore Writing Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing.yaml"                           # subsystem requirements
+      - "docs/design/pdfkit-core/writing.md"                                # subsystem design
+      - "docs/verification/pdfkit-core/writing.md"                          # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/WritingSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Writing-ObjectSerializer Review (one per unit)
+  - id: PdfKitCore-Writing-ObjectSerializer
+    title: Review that PdfKitCore Writing ObjectSerializer Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/object-serializer.yaml"             # unit requirements
+      - "docs/design/pdfkit-core/writing/object-serializer.md"                  # unit design
+      - "docs/verification/pdfkit-core/writing/object-serializer.md"            # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/ObjectSerializer.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Writing/PdfOutput.cs"                   # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/ObjectSerializerTests.cs"  # unit tests
+
+  # PdfKitCore-Writing-CrossReferenceWriter Review (one per unit)
+  - id: PdfKitCore-Writing-CrossReferenceWriter
+    title: Review that PdfKitCore Writing CrossReferenceWriter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/cross-reference-writer.yaml"        # unit requirements
+      - "docs/design/pdfkit-core/writing/cross-reference-writer.md"             # unit design
+      - "docs/verification/pdfkit-core/writing/cross-reference-writer.md"       # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/CrossReferenceWriter.cs"        # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/CrossReferenceWriterTests.cs"  # unit tests
+
+  # PdfKitCore-Writing-ObjectStreamWriter Review (one per unit)
+  - id: PdfKitCore-Writing-ObjectStreamWriter
+    title: Review that PdfKitCore Writing ObjectStreamWriter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/object-stream-writer.yaml"          # unit requirements
+      - "docs/design/pdfkit-core/writing/object-stream-writer.md"               # unit design
+      - "docs/verification/pdfkit-core/writing/object-stream-writer.md"         # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/ObjectStreamWriter.cs"          # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/ObjectStreamWriterTests.cs"  # unit tests
+
+  # PdfKitCore-Writing-TrailerBuilder Review (one per unit)
+  - id: PdfKitCore-Writing-TrailerBuilder
+    title: Review that PdfKitCore Writing TrailerBuilder Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/writing.md"
+      - "docs/reqstream/pdfkit-core/writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/writing/trailer-builder.yaml"               # unit requirements
+      - "docs/design/pdfkit-core/writing/trailer-builder.md"                    # unit design
+      - "docs/verification/pdfkit-core/writing/trailer-builder.md"              # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Writing/TrailerBuilder.cs"              # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Writing/TrailerBuilderTests.cs"  # unit tests
+
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture
     title: Review that PdfKitTool Architecture Satisfies Requirements

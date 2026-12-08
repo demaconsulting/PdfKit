@@ -61,6 +61,11 @@ planned.
     - **StandardSecurityHandler (Unit)** — password authentication and decryption
     - **StandardKeyDerivation (Unit)** — key derivation and password algorithms
     - **Rc4 (Unit)** — RC4 stream cipher
+  - **Writing (Subsystem)** — serializing objects and writing PDF files
+    - **ObjectSerializer (Unit)** — PDF syntax for every object type, and the positioned, hashed output
+    - **CrossReferenceWriter (Unit)** — classic tables, cross-reference streams, and the end of a revision
+    - **ObjectStreamWriter (Unit)** — packing objects into object streams
+    - **TrailerBuilder (Unit)** — trailers and file identifiers
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -118,9 +123,9 @@ parts of the `Toolchain` in `docs/sysml2/model/tools.sysml`, drawn in *OTS Integ
 ![Software Structure](SoftwareStructureView.svg)
 
 PdfKitCore is structured as the `PdfException` unit plus the Document, Objects, Filters, Parsing,
-and Security subsystems. Applications use the Document subsystem and the object model; the
-Parsing, Filters, and Security subsystems are internal and are reached through them (see *System
-Design*). The planned capabilities will add further subsystems. PdfKitTool is structured as the
+Security, and Writing subsystems. Applications use the Document subsystem and the object model; the
+Parsing, Filters, Security, and Writing subsystems are internal and are reached through them (see
+*System Design*). The planned capabilities will add further subsystems. PdfKitTool is structured as the
 `Program` entry point plus the Cli, SelfTest, and
 Utilities subsystems. The tool project references the PdfKitCore project so that the library ships
 inside the tool package, but no tool unit uses a PdfKitCore type yet, so the model shows no
@@ -150,8 +155,10 @@ src/
 │   ├── Filters/                  — Filters subsystem (FilterPipeline.cs and one file per filter)
 │   ├── Parsing/                  — Parsing subsystem (Lexer.cs, ObjectParser.cs, CrossReferenceReader.cs,
 │   │                               ObjectStreamReader.cs, CrossReferenceRepair.cs, and their data types)
-│   └── Security/                 — Security subsystem (StandardSecurityHandler.cs, StandardKeyDerivation.cs,
-│                                   Rc4.cs)
+│   ├── Security/                 — Security subsystem (StandardSecurityHandler.cs, StandardKeyDerivation.cs,
+│   │                               Rc4.cs)
+│   └── Writing/                  — Writing subsystem (ObjectSerializer.cs, PdfOutput.cs, CrossReferenceWriter.cs,
+│                                   ObjectStreamWriter.cs, TrailerBuilder.cs)
 └── DemaConsulting.PdfKit.Tool/   — PdfKitTool dotnet tool (command pdfkit)
     ├── Program.cs                — entry point and execution orchestrator
     ├── Cli/                      — command-line interface subsystem (Context.cs, HelpCommand.cs)
@@ -162,9 +169,9 @@ src/
 
 Namespaces do not follow every folder. The consumer-facing types of the `Document/` folder and the
 exceptions are in the root namespace `DemaConsulting.PdfKit`, and the object model is in
-`DemaConsulting.PdfKit.Objects`. The Parsing, Filters, and Security subsystems are `internal`, in
-`DemaConsulting.PdfKit.Parsing`, `.Filters`, and `.Security`, so they can change without breaking
-consumers. As the planned capabilities are added, the library gains further subsystem folders.
+`DemaConsulting.PdfKit.Objects`. The Parsing, Filters, Security, and Writing subsystems are `internal`, in
+`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, and `.Writing`, so they can change without
+breaking consumers. As the planned capabilities are added, the library gains further subsystem folders.
 
 ## Document Conventions
 

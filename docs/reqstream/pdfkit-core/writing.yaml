@@ -1,0 +1,99 @@
+---
+# Writing Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfKitCore Writing subsystem: turning the object model into PDF files,
+#   either as complete new files or as incremental updates appended to an existing file
+# - Subsystem requirements describe the writing behavior as a whole and list the unit requirements that
+#   decompose them
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Writing Subsystem Requirements
+        requirements:
+          - id: PdfKitCore-Writing-SerializeObjects
+            title: >-
+              The Writing subsystem shall write every PDF object type in PDF syntax such that reading the written
+              file gives equal values, and shall refuse objects that cannot be written that way.
+            justification: |
+              A saved document is only useful when every value reads back as it was: names and strings with
+              delimiters or binary bytes, reals of any magnitude, nested containers, references, and streams.
+              Writing an object that no reader can parse would silently damage the document.
+            children:
+              - PdfKitCore-ObjectSerializer-Scalars
+              - PdfKitCore-ObjectSerializer-Reals
+              - PdfKitCore-ObjectSerializer-Names
+              - PdfKitCore-ObjectSerializer-LiteralStrings
+              - PdfKitCore-ObjectSerializer-HexStrings
+              - PdfKitCore-ObjectSerializer-Containers
+              - PdfKitCore-ObjectSerializer-References
+              - PdfKitCore-ObjectSerializer-Streams
+              - PdfKitCore-ObjectSerializer-Unwritable
+            tests:
+              - WritingSubsystem_SerializeObjects_EveryObjectType_ReadsBackEqual
+
+          - id: PdfKitCore-Writing-CrossReferenceStreams
+            title: >-
+              The Writing subsystem shall write cross-reference streams that locate objects stored directly and
+              objects stored in object streams.
+            justification: |
+              Cross-reference streams (PDF 1.5) are compact and are the only way to locate objects stored in object
+              streams, so a compact file needs them.
+            children:
+              - PdfKitCore-CrossReferenceWriter-Stream
+              - PdfKitCore-CrossReferenceWriter-Widths
+            tests:
+              - WritingSubsystem_CrossReferenceStreams_ObjectStreamFile_ReadsBack
+
+          - id: PdfKitCore-Writing-ObjectStreams
+            title: >-
+              The Writing subsystem shall pack objects into object streams of limited size that readers can load
+              objects from.
+            justification: |
+              Object streams make files that consist mostly of small dictionaries much smaller; limiting their size
+              keeps loading one object cheap.
+            children:
+              - PdfKitCore-ObjectStreamWriter-Pack
+              - PdfKitCore-ObjectStreamWriter-Capacity
+            tests:
+              - WritingSubsystem_CrossReferenceStreams_ObjectStreamFile_ReadsBack
+
+          - id: PdfKitCore-Writing-StreamCompression
+            title: >-
+              The Writing subsystem shall, when requested, write unfiltered streams, object streams, and
+              cross-reference streams Flate-compressed, without changing the objects in memory.
+            justification: |
+              Compression makes saved files much smaller; doing it only on output keeps the in-memory document
+              exactly as the caller built it.
+            children:
+              - PdfKitCore-ObjectSerializer-StreamCompression
+              - PdfKitCore-ObjectStreamWriter-Compression
+            tests:
+              - WritingSubsystem_StreamCompression_UnfilteredStream_ReadsBackCompressed
+
+          - id: PdfKitCore-Writing-FileIdentifier
+            title: >-
+              The Writing subsystem shall write a file identifier whose permanent part is kept from the source when
+              it has one and whose changing part is derived from the written content.
+            justification: |
+              ISO 32000-2 §14.4 identifies a document across versions by the permanent part and each version by
+              the changing part; deriving it from the content makes equal output byte-identical.
+            children:
+              - PdfKitCore-ObjectSerializer-Digest
+              - PdfKitCore-TrailerBuilder-Identifier
+              - PdfKitCore-TrailerBuilder-KeepPermanentIdentifier
+            tests:
+              - WritingSubsystem_FileIdentifier_ContentDigest_ChangesWithContent
+
+          - id: PdfKitCore-Writing-Positions
+            title: >-
+              The Writing subsystem shall report the byte positions where selected values were written, such that
+              replacing those bytes with a value of equal length keeps the file readable.
+            justification: |
+              Digital signatures reserve placeholders for the signed byte range and the signature value, then patch
+              them once the file is complete; the signing code needs to know exactly where the placeholders are.
+            children:
+              - PdfKitCore-ObjectSerializer-Positions
+            tests:
+              - WritingSubsystem_Positions_PatchedPlaceholders_ReadBackPatchedValues

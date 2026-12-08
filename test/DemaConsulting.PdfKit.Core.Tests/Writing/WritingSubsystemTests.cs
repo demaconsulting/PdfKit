@@ -1,0 +1,289 @@
+using System.Text;
+using DemaConsulting.PdfKit.Objects;
+using DemaConsulting.PdfKit.Parsing;
+using DemaConsulting.PdfKit.Writing;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Writing;
+
+/// <summary>
+///     Subsystem tests for the Writing subsystem.
+/// </summary>
+/// <remarks>
+///     Each test assembles complete PDF files from the subsystem's units and reads them back with the Parsing
+///     subsystem (<see cref="CrossReferenceReader"/>, <see cref="ObjectParser"/>, and
+///     <see cref="ObjectStreamReader"/>), which serves as an independent read-back oracle. Nothing is mocked.
+/// </remarks>
+public class WritingSubsystemTests
+{
+    /// <summary>
+    ///     String bytes that need every literal-string escape, plus raw NUL and high bytes.
+    /// </summary>
+    private static readonly byte[] LiteralBytes = [.. "(a)\\\r\n"u8, 0x00, 0xFF];
+
+    /// <summary>
+    ///     Proves that an object holding every object type is written so that reading it back gives equal values.
+    /// </summary>
+    [Fact]
+    public void WritingSubsystem_SerializeObjects_EveryObjectType_ReadsBackEqual()
+    {
+        // Arrange: a dictionary holding one value of each type, including awkward names, strings, and reals
+        var value = new PdfDictionary
+        {
+            { "Null", PdfNull.Instance },
+            { "Bool", PdfBoolean.True },
+            { "Int", new PdfInteger(-42) },
+            { "Real", new PdfReal(0.0000001) },
+            { "Big", new PdfReal(1e20) },
+            { "Name", new PdfName("A B#/(x)Ü") },
+            { "Literal", new PdfString(LiteralBytes) },
+            { "Hex", new PdfString(new byte[] { 0, 1, 254, 255 }, PdfStringFormat.Hexadecimal) },
+            { "Array", new PdfArray { new PdfInteger(1), new PdfArray(), new PdfDictionary() } },
+            { "Ref", new PdfReference(2, 0) },
+        };
+
+        // Act: write a file holding the value as object 1 and a stream as object 2, then read both back
+        var file = BuildFile(
+            (serializer, entries) =>
+            {
+                entries.Add((1, CrossReferenceEntry.InUse(serializer.WriteIndirectObject(new PdfObjectId(1, 0), value), 0)));
+                entries.Add((2, CrossReferenceEntry.InUse(serializer.WriteIndirectObject(new PdfObjectId(2, 0), new PdfStream([], "data"u8.ToArray())), 0)));
+            });
+        var objects = ReadAll(file);
+
+        // Assert: the dictionary reads back equal, and the stream data and length are exact
+        AssertEquivalent(value, objects[1]);
+        var stream = Assert.IsType<PdfStream>(objects[2]);
+        Assert.Equal("data"u8.ToArray(), stream.EncodedData.ToArray());
+        Assert.Equal(4L, ((PdfInteger)stream.Dictionary[PdfName.Length]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that objects packed into an object stream and located by a cross-reference stream read back.
+    /// </summary>
+    [Fact]
+    public void WritingSubsystem_CrossReferenceStreams_ObjectStreamFile_ReadsBack()
+    {
+        // Arrange: a catalog and a page tree to pack, and a content stream to write directly
+        var catalog = new PdfDictionary { { PdfName.Type, PdfName.Catalog }, { PdfName.Pages, new PdfReference(2, 0) } };
+        var pages = new PdfDictionary { { PdfName.Type, PdfName.Pages }, { PdfName.Kids, new PdfArray() }, { PdfName.Count, new PdfInteger(0) } };
+
+        // Act: write the object stream (object 3) and a cross-reference stream (object 4)
+        var file = BuildFile(
+            (serializer, entries) =>
+            {
+                var packed = ObjectStreamWriter.Build(
+                    [(1, ObjectSerializer.ToBytes(catalog, serializer.Settings)), (2, ObjectSerializer.ToBytes(pages, serializer.Settings))],
+                    compress: true);
+                entries.Add((3, CrossReferenceEntry.InUse(serializer.WriteIndirectObject(new PdfObjectId(3, 0), packed), 0)));
+                entries.Add((1, CrossReferenceEntry.Compressed(3, 0)));
+                entries.Add((2, CrossReferenceEntry.Compressed(3, 1)));
+            },
+            streamNumber: 4);
+        var table = CrossReferenceReader.Read(file.Bytes);
+        var stream = Assert.IsType<PdfStream>(Parse(file.Bytes, table.Entries[3]));
+        var reader = new ObjectStreamReader(new PdfObjectId(3, 0), stream);
+
+        // Assert: a stream section, compressed entries, and both objects read back through the object stream
+        Assert.True(Assert.Single(table.Sections).IsStream);
+        Assert.Equal(CrossReferenceEntry.Compressed(3, 1), table.Entries[2]);
+        AssertEquivalent(catalog, reader.ReadObject(0, 1));
+        AssertEquivalent(pages, reader.ReadObject(1, 2));
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+    }
+
+    /// <summary>
+    ///     Proves that compression on output stores unfiltered streams Flate-compressed, decoding to the original.
+    /// </summary>
+    [Fact]
+    public void WritingSubsystem_StreamCompression_UnfilteredStream_ReadsBackCompressed()
+    {
+        // Arrange: repetitive page content in an unfiltered stream
+        var content = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("BT (Writing) Tj ET\n", 100)));
+        var stream = new PdfStream([], content);
+
+        // Act: write it with compression on, then read it back
+        var file = BuildFile(
+            (serializer, entries) => entries.Add((1, CrossReferenceEntry.InUse(serializer.WriteIndirectObject(new PdfObjectId(1, 0), stream), 0))),
+            settings: new SerializerSettings(true, null, []));
+        var written = Assert.IsType<PdfStream>(ReadAll(file)[1]);
+
+        // Assert: compressed in the file, original when decoded, and the in-memory stream unchanged
+        Assert.Equal(PdfName.FlateDecode, written.Dictionary[PdfName.Filter]);
+        Assert.True(written.EncodedData.Length < content.Length);
+        Assert.Equal(content, written.GetDecodedData());
+        Assert.Empty(stream.Dictionary);
+    }
+
+    /// <summary>
+    ///     Proves that the file identifier keeps a source's permanent part and derives the changing part from
+    ///     the written content.
+    /// </summary>
+    [Fact]
+    public void WritingSubsystem_FileIdentifier_ContentDigest_ChangesWithContent()
+    {
+        // Arrange: two different contents and a source identifier
+        var permanent = Enumerable.Repeat((byte)0x5A, 16).ToArray();
+        PdfArray sourceId = [new PdfString(permanent), new PdfString(permanent)];
+
+        // Act: write files with the first content twice, the second content once, and the source identifier once
+        var first = BuildFile((s, e) => e.Add((1, CrossReferenceEntry.InUse(s.WriteIndirectObject(new(1, 0), new PdfInteger(1)), 0))));
+        var again = BuildFile((s, e) => e.Add((1, CrossReferenceEntry.InUse(s.WriteIndirectObject(new(1, 0), new PdfInteger(1)), 0))));
+        var other = BuildFile((s, e) => e.Add((1, CrossReferenceEntry.InUse(s.WriteIndirectObject(new(1, 0), new PdfInteger(2)), 0))));
+        var kept = BuildFile((s, e) => e.Add((1, CrossReferenceEntry.InUse(s.WriteIndirectObject(new(1, 0), new PdfInteger(1)), 0))), existingId: sourceId);
+
+        // Assert: deterministic for equal content, different for other content, and the permanent part kept
+        Assert.Equal(Id(first, 1), Id(again, 1));
+        Assert.NotEqual(Id(first, 1), Id(other, 1));
+        Assert.Equal(Id(first, 0), Id(first, 1));
+        Assert.Equal(permanent, Id(kept, 0));
+        Assert.Equal(Id(first, 1), Id(kept, 1));
+    }
+
+    /// <summary>
+    ///     Proves that the reported positions of tracked placeholders can be patched with bytes of equal length
+    ///     and the file still reads back, with the patched values.
+    /// </summary>
+    [Fact]
+    public void WritingSubsystem_Positions_PatchedPlaceholders_ReadBackPatchedValues()
+    {
+        // Arrange: a signature-like dictionary with a zero-filled contents string and a fixed-width byte range
+        var contents = new PdfString(new byte[4], PdfStringFormat.Hexadecimal);
+        var range = new PdfArray { new PdfInteger(0), new PdfInteger(1000000000) };
+        var signature = new PdfDictionary { { PdfName.Type, new PdfName("Sig") }, { "Contents", contents }, { "ByteRange", range } };
+        var settings = new SerializerSettings(false, null, [contents, range]);
+
+        // Act: write the file, then patch both placeholders in place with values of the same length
+        var file = BuildFile(
+            (serializer, entries) => entries.Add((1, CrossReferenceEntry.InUse(serializer.WriteIndirectObject(new PdfObjectId(1, 0), signature), 0))),
+            settings: settings);
+        var bytes = file.Bytes;
+        var contentsRange = Assert.Single(file.Serializer.Positions[contents]);
+        var rangeRange = Assert.Single(file.Serializer.Positions[range]);
+        Encoding.ASCII.GetBytes("<CAFEBABE>").CopyTo(bytes, contentsRange.Offset);
+        Encoding.ASCII.GetBytes("[1 1234567890]").CopyTo(bytes, rangeRange.Offset);
+        var patched = Assert.IsType<PdfDictionary>(ReadAll(file)[1]);
+
+        // Assert: the ranges held the placeholders, and the patched file reads back with the new values
+        Assert.Equal(10, contentsRange.Length);
+        Assert.Equal(14, rangeRange.Length);
+        Assert.Equal(new byte[] { 0xCA, 0xFE, 0xBA, 0xBE }, patched.Get<PdfString>("Contents")!.Bytes.ToArray());
+        Assert.Equal(1234567890L, patched.Get<PdfArray>("ByteRange")!.Get<PdfInteger>(1)!.Value);
+    }
+
+    /// <summary>
+    ///     Gets one part of the file identifier of a written file.
+    /// </summary>
+    /// <param name="file">The written file.</param>
+    /// <param name="index">0 for the permanent part, 1 for the changing part.</param>
+    /// <returns>The bytes of the part.</returns>
+    private static byte[] Id(WrittenFile file, int index) =>
+        ((PdfString)((PdfArray)CrossReferenceReader.Read(file.Bytes).Trailer[PdfName.ID])[index]).Bytes.ToArray();
+
+    /// <summary>
+    ///     Writes a complete single-revision file: header, body, cross-reference section, trailer, and end.
+    /// </summary>
+    /// <param name="writeBody">Writes the body objects and adds their entries.</param>
+    /// <param name="settings">The serializer settings; plain when null.</param>
+    /// <param name="existingId">The source file identifier, or null.</param>
+    /// <param name="streamNumber">The number of a cross-reference stream, or null for a classic table.</param>
+    /// <returns>The bytes and the serializer used.</returns>
+    private static WrittenFile BuildFile(
+        Action<ObjectSerializer, List<(int Number, CrossReferenceEntry Entry)>> writeBody,
+        SerializerSettings? settings = null,
+        PdfArray? existingId = null,
+        int? streamNumber = null)
+    {
+        using var memory = new MemoryStream();
+        ObjectSerializer serializer;
+        using (var output = new PdfOutput(memory))
+        {
+            // Header and body, hashed for the file identifier
+            serializer = new ObjectSerializer(output, settings ?? SerializerSettings.Plain);
+            output.StartHash();
+            output.WriteAscii("%PDF-1.7\n");
+            var entries = new List<(int Number, CrossReferenceEntry Entry)>();
+            writeBody(serializer, entries);
+            var size = Math.Max(entries.Max(item => item.Number), streamNumber ?? 0) + 1;
+            var trailer = TrailerBuilder.BuildFull(new PdfReference(1, 0), null, size, existingId, output.GetHash());
+
+            // The cross-reference section of the requested kind, and the end of the revision
+            var offset = streamNumber is { } number
+                ? CrossReferenceWriter.WriteStream(serializer, number, entries, trailer, 0, compress: true, includeFreeListHead: true)
+                : CrossReferenceWriter.WriteTable(serializer, entries, trailer, includeFreeListHead: true);
+            CrossReferenceWriter.WriteEnd(output, offset);
+            output.Flush();
+        }
+
+        return new WrittenFile(memory.ToArray(), serializer);
+    }
+
+    /// <summary>
+    ///     Reads every in-use object of a written file with the Parsing subsystem.
+    /// </summary>
+    /// <param name="file">The written file.</param>
+    /// <returns>The objects by number.</returns>
+    private static Dictionary<int, PdfObject> ReadAll(WrittenFile file)
+    {
+        var table = CrossReferenceReader.Read(file.Bytes);
+        return table.Entries
+            .Where(entry => entry.Value.Type == CrossReferenceEntryType.InUse)
+            .ToDictionary(entry => entry.Key, entry => Parse(file.Bytes, entry.Value));
+    }
+
+    /// <summary>
+    ///     Parses the indirect object at an entry's offset.
+    /// </summary>
+    /// <param name="bytes">The file bytes.</param>
+    /// <param name="entry">The in-use entry.</param>
+    /// <returns>The object's value.</returns>
+    private static PdfObject Parse(byte[] bytes, CrossReferenceEntry entry) =>
+        new ObjectParser(new Lexer(bytes, (int)entry.Offset)).ParseIndirectObject().Value;
+
+    /// <summary>
+    ///     Asserts that two objects have the same type and value, recursively.
+    /// </summary>
+    /// <param name="expected">The expected object.</param>
+    /// <param name="actual">The actual object.</param>
+    private static void AssertEquivalent(PdfObject expected, PdfObject actual)
+    {
+        Assert.Equal(expected.GetType(), actual.GetType());
+        switch (expected)
+        {
+            case PdfArray array:
+                var actualArray = (PdfArray)actual;
+                Assert.Equal(array.Count, actualArray.Count);
+                for (var i = 0; i < array.Count; i++)
+                {
+                    AssertEquivalent(array[i], actualArray[i]);
+                }
+
+                break;
+            case PdfDictionary dictionary:
+                var actualDictionary = (PdfDictionary)actual;
+                Assert.Equal(dictionary.Keys, actualDictionary.Keys);
+                foreach (var (key, value) in dictionary)
+                {
+                    AssertEquivalent(value, actualDictionary[key]);
+                }
+
+                break;
+            case PdfString text:
+                Assert.Equal(text.Bytes.ToArray(), ((PdfString)actual).Bytes.ToArray());
+                Assert.Equal(text.Format, ((PdfString)actual).Format);
+                break;
+            case PdfReal real:
+                Assert.Equal(real.Value, ((PdfReal)actual).Value);
+                break;
+            default:
+                Assert.Equal(expected.ToString(), actual.ToString());
+                break;
+        }
+    }
+
+    /// <summary>
+    ///     A written test file and the serializer that wrote it.
+    /// </summary>
+    /// <param name="Bytes">The file bytes.</param>
+    /// <param name="Serializer">The serializer, for its recorded positions.</param>
+    private sealed record WrittenFile(byte[] Bytes, ObjectSerializer Serializer);
+}

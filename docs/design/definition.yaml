@@ -42,6 +42,11 @@ input-files:
   - docs/design/pdfkit-core/security/standard-security-handler.md
   - docs/design/pdfkit-core/security/standard-key-derivation.md
   - docs/design/pdfkit-core/security/rc4.md
+  - docs/design/pdfkit-core/writing.md
+  - docs/design/pdfkit-core/writing/object-serializer.md
+  - docs/design/pdfkit-core/writing/cross-reference-writer.md
+  - docs/design/pdfkit-core/writing/object-stream-writer.md
+  - docs/design/pdfkit-core/writing/trailer-builder.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md
