@@ -660,3 +660,63 @@ sections:
           - PdfKitCore-Fonts-DataNotices
         tests:
           - PdfKitCore_ThirdPartyNotices_FontData_NoticesEmbeddedInLibrary
+
+      - id: PdfKitCore-JpegImages
+        title: >-
+          The library shall create images from JPEG data, gray, RGB, or CMYK with baseline, extended sequential, or
+          progressive coding, that embed the JPEG data unchanged and report their size and color space.
+        tags: [system]
+        justification: |
+          Photographs and scanned pages are usually JPEG files; embedding them unchanged keeps their quality and size,
+          because PDF readers decode JPEG data themselves (ISO 32000-2 §7.4.8). CMYK JPEGs from print workflows must
+          show the same colors as in the applications that wrote them.
+        children:
+          - PdfKitCore-Images-Jpeg
+          - PdfKitCore-Images-ImageXObject
+        tests:
+          - PdfKitCore_JpegImages_GrayRgbCmyk_ReportSizeAndColorSpace
+
+      - id: PdfKitCore-PngImages
+        title: >-
+          The library shall create images from PNG data of every color type, bit depth, and interlace method,
+          keeping palette images indexed and turning PNG transparency into image masks.
+        tags: [system]
+        justification: |
+          Screenshots, diagrams, and logos are usually PNG files, often with transparency; all valid PNG files must
+          be accepted, and transparent areas must stay transparent on the page.
+        children:
+          - PdfKitCore-Images-Png
+          - PdfKitCore-Images-Transparency
+          - PdfKitCore-Images-ImageXObject
+        tests:
+          - PdfKitCore_PngImages_EveryColorTypeAndInterlace_ReportDepthColorSpaceAndMasks
+
+      - id: PdfKitCore-PixelImages
+        title: >-
+          The library shall create images from raw 8-bit gray, RGB, and RGBA pixel buffers, with the alpha of an
+          RGBA buffer as transparency.
+        tags: [system]
+        justification: |
+          Applications that render pictures themselves, such as charts and diagrams, hold them as pixel buffers and
+          need to place them on pages without encoding them in an image file format first.
+        children:
+          - PdfKitCore-Images-Pixels
+          - PdfKitCore-Images-Transparency
+          - PdfKitCore-Images-ImageXObject
+        tests:
+          - PdfKitCore_PixelImages_GrayRgbRgba_ReportColorSpaceAndAlpha
+
+      - id: PdfKitCore-InvalidImages
+        title: >-
+          The library shall reject corrupt image data with PdfFormatException, image variants it does not support
+          with PdfUnsupportedFeatureException, and invalid pixel buffers with an argument exception, when the image
+          is created.
+        tags: [system]
+        justification: |
+          Image files come from users and other systems and may be damaged or hostile; reporting the problem when the
+          image is created, with a distinct exception per cause, lets the application handle it before a document is
+          built or saved, and never produces a file that readers cannot show.
+        children:
+          - PdfKitCore-Images-InvalidInput
+        tests:
+          - PdfKitCore_InvalidImages_CorruptOrUnsupported_ThrowDocumentedExceptions

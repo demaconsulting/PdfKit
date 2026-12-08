@@ -10,7 +10,9 @@ namespace DemaConsulting.PdfKit;
 ///     markers). This exception reports the defects that remain: for example a structure that cannot be
 ///     parsed, a reference cycle, or nesting deeper than the documented limits. When the failure can be
 ///     tied to a position in the file, <see cref="Offset"/> gives the byte offset so the problem can be
-///     located with a hex viewer. Instances are immutable once thrown and are safe to share between threads.
+///     located with a hex viewer. The exception also reports malformed JPEG or PNG data passed to
+///     <see cref="PdfImage"/>; its <see cref="Offset"/> is then the position in that image data. Instances
+///     are immutable once thrown and are safe to share between threads.
 /// </remarks>
 public class PdfFormatException : PdfException
 {
@@ -79,8 +81,8 @@ public class PdfFormatException : PdfException
     }
 
     /// <summary>
-    ///     Gets the zero-based byte offset of the defect in the PDF data, or <see langword="null"/> when the
-    ///     defect is not tied to a single position.
+    ///     Gets the zero-based byte offset of the defect in the PDF data (or, for malformed image data, in the image
+    ///     data), or <see langword="null"/> when the defect is not tied to a single position.
     /// </summary>
     public long? Offset { get; }
 

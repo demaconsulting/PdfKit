@@ -20,10 +20,11 @@ This document is intended for:
 
 ## Scope
 
-This document covers the verification design for the two PdfKit systems and their constituent
-software items. PdfKitCore reads, creates, edits, merges, and saves PDF documents, and provides the 14 standard fonts
-for encoding and measuring text, and these capabilities are verified here; the planned capabilities (content building,
-text extraction, tagged PDF and layout, and signing) and the planned PDF commands of PdfKitTool are not yet verified.
+This document covers the verification design for the two PdfKit systems and their constituent software items. PdfKitCore
+reads, creates, edits, merges, and saves PDF documents, provides the 14 standard fonts for encoding and measuring text,
+and creates images from JPEG, PNG, and pixel data, and these capabilities are verified here; the planned capabilities
+(content building, text extraction, tagged PDF and layout, and signing) and the planned PDF commands of PdfKitTool are
+not yet verified.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
@@ -80,6 +81,11 @@ text extraction, tagged PDF and layout, and signing) and the planned PDF command
     - **AfmParser (Unit)** — Adobe Font Metrics file reader
     - **StandardEncodings (Unit)** — WinAnsiEncoding, the Symbol and ZapfDingbats encodings, and the embedded font
       data
+  - **Images (Subsystem)** — images from JPEG, PNG, and pixel data, with their masks and image XObjects
+    - **PdfImage (Unit)** — public image: factories, properties, and the image XObject added to a document
+    - **JpegReader (Unit)** — JPEG frame header and Adobe marker reader for unchanged embedding
+    - **PngDecoder (Unit)** — PNG decoder for every color type, bit depth, and interlace method
+    - **RawImageEncoder (Unit)** — pixel buffer checks, alpha separation, and sample compression
 
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator

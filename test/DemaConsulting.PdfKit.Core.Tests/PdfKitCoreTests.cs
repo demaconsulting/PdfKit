@@ -1285,6 +1285,118 @@ public class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that gray, RGB, and CMYK JPEGs, baseline and progressive, become images with their size, depth,
+    ///     and color space.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_JpegImages_GrayRgbCmyk_ReportSizeAndColorSpace()
+    {
+        // Arrange: a baseline gray JPEG, a progressive RGB JPEG, and an Adobe CMYK JPEG
+        var gray = TestJpegBuilder.Create(800, 600, 1);
+        var rgb = TestJpegBuilder.Create(1024, 768, 3, 0xC2);
+        var cmyk = TestJpegBuilder.Create(300, 200, 4, adobeTransform: 2);
+
+        // Act: create the images, one from a stream
+        var grayImage = PdfImage.FromJpeg(gray);
+        using var rgbStream = new MemoryStream(rgb);
+        var rgbImage = PdfImage.FromJpeg(rgbStream);
+        var cmykImage = PdfImage.FromJpeg(cmyk);
+
+        // Assert: the size, 8-bit depth, and color space of each
+        Assert.Equal((800, 600, 8, PdfImageColorSpace.DeviceGray), Describe(grayImage));
+        Assert.Equal((1024, 768, 8, PdfImageColorSpace.DeviceRgb), Describe(rgbImage));
+        Assert.Equal((300, 200, 8, PdfImageColorSpace.DeviceCmyk), Describe(cmykImage));
+        Assert.False(grayImage.HasAlpha || rgbImage.HasAlpha || cmykImage.HasAlpha);
+    }
+
+    /// <summary>
+    ///     Proves that PNGs of every color type, interlaced and not, become images with their depth, color space,
+    ///     and transparency.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_PngImages_EveryColorTypeAndInterlace_ReportDepthColorSpaceAndMasks()
+    {
+        // Arrange: one PNG per color type, alternating the interlace method
+        var gray = TestPngWriter.Write(9, 7, 0, 1, TestPngWriter.CreatePattern(9, 7, 1, 1), transparency: [0, 1]);
+        var rgb = TestPngWriter.Write(9, 7, 2, 16, TestPngWriter.CreatePattern(9, 7, 3, 16), interlaced: true);
+        var palette = TestPngWriter.Write(
+            9, 7, 3, 4, TestPngWriter.CreateSamples(9, 7, 1, 4, (x, y, _) => (x + y) % 3),
+            palette: [0, 0, 0, 128, 128, 128, 255, 255, 255], transparency: [0]);
+        var grayAlpha = TestPngWriter.Write(9, 7, 4, 8, TestPngWriter.CreatePattern(9, 7, 2, 8), interlaced: true);
+        var rgbAlpha = TestPngWriter.Write(9, 7, 6, 16, TestPngWriter.CreatePattern(9, 7, 4, 16));
+
+        // Act: create the images
+        var images = new[] { gray, rgb, palette, grayAlpha, rgbAlpha }.Select(PdfImage.FromPng).ToArray();
+
+        // Assert: depth, color space, and masks of each
+        Assert.Equal((9, 7, 1, PdfImageColorSpace.DeviceGray), Describe(images[0]));
+        Assert.True(images[0].HasColorKeyMask);
+        Assert.Equal((9, 7, 16, PdfImageColorSpace.DeviceRgb), Describe(images[1]));
+        Assert.False(images[1].HasAlpha || images[1].HasColorKeyMask);
+        Assert.Equal((9, 7, 4, PdfImageColorSpace.Indexed), Describe(images[2]));
+        Assert.True(images[2].HasAlpha);
+        Assert.Equal((9, 7, 8, PdfImageColorSpace.DeviceGray), Describe(images[3]));
+        Assert.True(images[3].HasAlpha);
+        Assert.Equal((9, 7, 16, PdfImageColorSpace.DeviceRgb), Describe(images[4]));
+        Assert.True(images[4].HasAlpha);
+    }
+
+    /// <summary>
+    ///     Proves that raw gray, RGB, and RGBA pixel buffers become 8-bit images, with alpha only where a pixel is
+    ///     not opaque.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_PixelImages_GrayRgbRgba_ReportColorSpaceAndAlpha()
+    {
+        // Arrange: 2 × 2 buffers; one RGBA buffer fully opaque and one with a transparent pixel
+        byte[] opaque = [1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255];
+        byte[] translucent = [.. opaque[..^1], 0];
+
+        // Act: create the images
+        var gray = PdfImage.FromPixels([0, 85, 170, 255], 2, 2, PdfPixelFormat.Gray8);
+        var rgb = PdfImage.FromPixels(new byte[12], 2, 2, PdfPixelFormat.Rgb24);
+        var opaqueImage = PdfImage.FromPixels(opaque, 2, 2, PdfPixelFormat.Rgba32);
+        var translucentImage = PdfImage.FromPixels(translucent, 2, 2, PdfPixelFormat.Rgba32);
+
+        // Assert: color spaces at 8 bits, and alpha for the translucent buffer only
+        Assert.Equal((2, 2, 8, PdfImageColorSpace.DeviceGray), Describe(gray));
+        Assert.Equal((2, 2, 8, PdfImageColorSpace.DeviceRgb), Describe(rgb));
+        Assert.Equal((2, 2, 8, PdfImageColorSpace.DeviceRgb), Describe(opaqueImage));
+        Assert.False(opaqueImage.HasAlpha);
+        Assert.True(translucentImage.HasAlpha);
+    }
+
+    /// <summary>
+    ///     Proves that corrupt image data is rejected as malformed, unsupported image variants as unsupported, and
+    ///     invalid pixel buffers as invalid arguments, when the image is created.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_InvalidImages_CorruptOrUnsupported_ThrowDocumentedExceptions()
+    {
+        // Arrange: a PNG with a damaged CRC, a JPEG cut off before its scan, and a lossless JPEG
+        var png = TestPngWriter.Write(4, 4, 2, 8, TestPngWriter.CreatePattern(4, 4, 3, 8));
+        png[^5] ^= 0x10;
+        var jpeg = TestJpegBuilder.Create(8, 8, 3)[..40];
+        var lossless = TestJpegBuilder.Create(8, 8, 3, 0xC3);
+
+        // Act / Assert: the documented exception for each
+        var pngError = Assert.Throws<PdfFormatException>(() => PdfImage.FromPng(png));
+        Assert.NotNull(pngError.Offset);
+        Assert.Throws<PdfFormatException>(() => PdfImage.FromJpeg(jpeg));
+        Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromJpeg(lossless));
+        Assert.Throws<ArgumentException>(() => PdfImage.FromPixels(new byte[5], 2, 2, PdfPixelFormat.Gray8));
+    }
+
+    /// <summary>
+    ///     Summarizes the size, depth, and color space of an image for comparison.
+    /// </summary>
+    /// <param name="image">The image.</param>
+    /// <returns>The width, height, bits per component, and color space.</returns>
+    private static (int Width, int Height, int BitsPerComponent, PdfImageColorSpace ColorSpace) Describe(
+        PdfImage image) =>
+        (image.Width, image.Height, image.BitsPerComponent, image.ColorSpace);
+
+    /// <summary>
     ///     Reads an embedded resource of an assembly as text.
     /// </summary>
     /// <param name="assembly">The assembly.</param>

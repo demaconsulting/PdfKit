@@ -868,6 +868,81 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Fonts/FontDataResources.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/StandardEncodingsTests.cs"  # unit tests
 
+  # PdfKitCore-Images Review (one per subsystem)
+  - id: PdfKitCore-Images
+    title: Review that PdfKitCore Images Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/images.yaml"                            # subsystem requirements
+      - "docs/design/pdfkit-core/images.md"                                 # subsystem design
+      - "docs/verification/pdfkit-core/images.md"                           # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Images/ImagesSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Images-PdfImage Review (one per unit)
+  - id: PdfKitCore-Images-PdfImage
+    title: Review that PdfKitCore Images PdfImage Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/images.md"
+      - "docs/reqstream/pdfkit-core/images.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/images/pdf-image.yaml"                  # unit requirements
+      - "docs/design/pdfkit-core/images/pdf-image.md"                       # unit design
+      - "docs/verification/pdfkit-core/images/pdf-image.md"                 # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Images/PdfImage.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Core/Images/PdfPixelFormat.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Images/PdfImageColorSpace.cs"       # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Images/PdfImageTests.cs"     # unit tests
+
+  # PdfKitCore-Images-JpegReader Review (one per unit)
+  - id: PdfKitCore-Images-JpegReader
+    title: Review that PdfKitCore Images JpegReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/images.md"
+      - "docs/reqstream/pdfkit-core/images.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/images/jpeg-reader.yaml"                # unit requirements
+      - "docs/design/pdfkit-core/images/jpeg-reader.md"                     # unit design
+      - "docs/verification/pdfkit-core/images/jpeg-reader.md"               # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Images/JpegReader.cs"               # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Images/JpegReaderTests.cs"   # unit tests
+
+  # PdfKitCore-Images-PngDecoder Review (one per unit)
+  - id: PdfKitCore-Images-PngDecoder
+    title: Review that PdfKitCore Images PngDecoder Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/images.md"
+      - "docs/reqstream/pdfkit-core/images.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/images/png-decoder.yaml"                # unit requirements
+      - "docs/design/pdfkit-core/images/png-decoder.md"                     # unit design
+      - "docs/verification/pdfkit-core/images/png-decoder.md"               # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Images/PngDecoder.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Images/PngDecoder.Interlace.cs"     # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Images/PngDecoderTests.cs"   # unit tests
+
+  # PdfKitCore-Images-RawImageEncoder Review (one per unit)
+  - id: PdfKitCore-Images-RawImageEncoder
+    title: Review that PdfKitCore Images RawImageEncoder Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/images.md"
+      - "docs/reqstream/pdfkit-core/images.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/images/raw-image-encoder.yaml"          # unit requirements
+      - "docs/design/pdfkit-core/images/raw-image-encoder.md"               # unit design
+      - "docs/verification/pdfkit-core/images/raw-image-encoder.md"         # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Images/RawImageEncoder.cs"          # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Images/RawImageEncoderTests.cs"  # unit tests
+
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture
     title: Review that PdfKitTool Architecture Satisfies Requirements

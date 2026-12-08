@@ -59,6 +59,11 @@ includes:
   - docs/reqstream/pdfkit-core/fonts/pdf-standard-font.yaml
   - docs/reqstream/pdfkit-core/fonts/afm-parser.yaml
   - docs/reqstream/pdfkit-core/fonts/standard-encodings.yaml
+  - docs/reqstream/pdfkit-core/images.yaml
+  - docs/reqstream/pdfkit-core/images/pdf-image.yaml
+  - docs/reqstream/pdfkit-core/images/jpeg-reader.yaml
+  - docs/reqstream/pdfkit-core/images/png-decoder.yaml
+  - docs/reqstream/pdfkit-core/images/raw-image-encoder.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml

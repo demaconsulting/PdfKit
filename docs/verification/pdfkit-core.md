@@ -11,8 +11,8 @@ with `PdfDocument.Create`, edits and saves it where the scenario requires, and a
 its information, and its objects report, or on the exception thrown. Saved output is verified by opening it again with
 the library's own reader: the reading scenarios below establish that reader against independent fixtures, so a value
 that reads back equal was written correctly. The tests make no assumptions about internal implementation details, and no
-mocking or stubbing is used: the entire integrated system (Document, Objects, Parsing, Filters, Security, Writing, and
-Fonts subsystems and the PdfException unit) is exercised as a real caller would use it.
+mocking or stubbing is used: the entire integrated system (Document, Objects, Parsing, Filters, Security, Writing,
+Fonts, and Images subsystems and the PdfException unit) is exercised as a real caller would use it.
 
 System tests reside in `PdfKitCoreTests.cs` within the `DemaConsulting.PdfKit.Core.Tests` project. Their input files
 are:
@@ -23,6 +23,8 @@ are:
   Standard security handler revisions 2 to 6; they are cross-implementation evidence for decryption.
 - **Built files**: files written by the independent `PdfTestFileBuilder` test helper for incremental updates,
   versions, object model content, resources, document information, and image streams.
+- **Generated images**: JPEG marker streams from the `TestJpegBuilder` test helper and PNG files from the
+  independent `TestPngWriter` test helper, which has its own CRC-32, Adam7 pass extraction, and row filters.
 
 Robustness is verified by opening every truncation of three fixtures and requiring that only PDF exceptions occur,
 and by timeouts on the tests whose input could make a careless reader loop.
@@ -400,3 +402,33 @@ pairs of the AFM file), and asserts a Times-Roman line height of 9 points at 10 
 
 Reads the embedded resources of the library assembly and asserts that Adobe's AFM notice and the Adobe Glyph List's
 copyright and BSD license text are present.
+
+### JPEG Images: Gray, RGB, and CMYK
+
+**Test**: `PdfKitCore_JpegImages_GrayRgbCmyk_ReportSizeAndColorSpace`
+
+Creates images from a baseline gray JPEG, a progressive RGB JPEG read from a stream, and an Adobe CMYK JPEG, and
+asserts their sizes, 8 bits per component, the DeviceGray, DeviceRGB, and DeviceCMYK color spaces, and no alpha.
+
+### PNG Images: Every Color Type and Interlace
+
+**Test**: `PdfKitCore_PngImages_EveryColorTypeAndInterlace_ReportDepthColorSpaceAndMasks`
+
+Creates images from a 1-bit gray PNG with a key color, an interlaced 16-bit RGB PNG, a 4-bit palette PNG with palette
+transparency, an interlaced 8-bit gray-and-alpha PNG, and a 16-bit RGBA PNG, and asserts each bit depth and color
+space (Indexed for the palette PNG), the color key mask of the gray PNG, and the alpha of the last three.
+
+### Pixel Images: Gray, RGB, and RGBA
+
+**Test**: `PdfKitCore_PixelImages_GrayRgbRgba_ReportColorSpaceAndAlpha`
+
+Creates images from 2 × 2 Gray8, Rgb24, opaque Rgba32, and translucent Rgba32 buffers, and asserts 8 bits per
+component, DeviceGray or DeviceRGB, and alpha for the translucent buffer only.
+
+### Invalid Images: Corrupt or Unsupported Data
+
+**Test**: `PdfKitCore_InvalidImages_CorruptOrUnsupported_ThrowDocumentedExceptions`
+
+Asserts that a PNG with a damaged CRC throws `PdfFormatException` with an offset, a JPEG cut off before its scan
+throws `PdfFormatException`, a lossless JPEG throws `PdfUnsupportedFeatureException`, and a pixel buffer of the
+wrong length throws `ArgumentException`.

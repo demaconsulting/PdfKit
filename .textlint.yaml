@@ -57,10 +57,15 @@ words:
   - demaconsulting
   - distinguishability
   - endobj
+  - EXIF
   - FDICT
   - Flate
   - glyphlist
+  - IDAT
+  - IEND
+  - IHDR
   - JBIG
+  - JFIF
   - lintmark
   - mediabox
   - ncipollo
@@ -70,6 +75,7 @@ words:
   - ogonek
   - Paeth
   - Parms
+  - PLTE
   - pypdf
   - runlength
   - SARIF
@@ -87,6 +93,7 @@ words:
   - Unmappable
   - venv
   - yamlfix
+  - YCCK
   - zapfdingbats
 
 # Exclude common build artifacts, dependencies, and vendored third-party code
