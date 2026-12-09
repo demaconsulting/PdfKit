@@ -6,22 +6,29 @@ package PdfKitLayout {
     public import PdfKitLayout_FigureDetector::*;
     public import PdfKitLayout_ReadingOrderDetector::*;
     public import PdfKitLayout_HeaderFooterDetector::*;
+    public import PdfKitLayout_StructureLayout::*;
+    public import PdfKitLayout_PdfLayoutAnalyzer::*;
     private import SoftwareItemMetadata::*;
 
     doc
     /*
      * PdfKitLayout is the DemaConsulting.PdfKit.Layout library, the layout analysis library of PdfKit built only
      * on the public API of PdfKitCore. It groups the letters PdfKitCore extracts from a page into words, lines,
-     * and blocks, detects columns and repeating headers, footers, and page numbers, and orders the blocks for
-     * reading, using the tagged structure of a document where PdfKitCore reports it usable and the page geometry
-     * elsewhere. The analysis is bounded and deterministic.
+     * and blocks, detects columns and repeating headers, footers, and page numbers, keeps the images that are content
+     * as figures, and orders blocks and figures together for reading, using the tagged structure of a document where
+     * PdfKitCore reports it usable for a page and the page geometry elsewhere. The analysis is bounded and
+     * deterministic.
      */
 
     part def PdfKitLayoutSystem {
         doc /* The PdfKitLayout library system as a whole. */
 
         metadata info : SoftwareInfo {
-            testFiles = ("test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.cs");
+            testFiles = (
+                "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.cs",
+                "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.Figures.cs",
+                "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.Structure.cs"
+            );
             designFiles = ("docs/design/pdfkit-layout.md");
             verificationFiles = ("docs/verification/pdfkit-layout.md");
             requirementFiles = ("docs/reqstream/pdfkit-layout.yaml");
@@ -34,5 +41,7 @@ package PdfKitLayout {
         part figureDetector : FigureDetector;
         part readingOrderDetector : ReadingOrderDetector;
         part headerFooterDetector : HeaderFooterDetector;
+        part structureLayout : StructureLayout;
+        part analyzer : PdfLayoutAnalyzer;
     }
 }

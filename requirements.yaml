@@ -113,6 +113,9 @@ includes:
   - docs/reqstream/pdfkit-layout/figure-detector.yaml
   - docs/reqstream/pdfkit-layout/reading-order-detector.yaml
   - docs/reqstream/pdfkit-layout/header-footer-detector.yaml
+  - docs/reqstream/pdfkit-layout/structure-layout.yaml
+  - docs/reqstream/pdfkit-layout/pdf-layout-analyzer.yaml
+  - docs/reqstream/pdfkit-layout/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml
   - docs/reqstream/pdfkit-tool/cli.yaml

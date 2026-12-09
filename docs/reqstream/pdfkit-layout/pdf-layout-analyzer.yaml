@@ -1,0 +1,104 @@
+---
+# PdfLayoutAnalyzer Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfLayoutAnalyzer unit of the PdfKitLayout system: the public facade that chooses the
+#   tagged-structure path or the geometry path per page, extracts what the geometry path needs, finds headers and
+#   footers across pages, and reports the result with its options and limits
+
+sections:
+  - title: PdfKitLayout Requirements
+    sections:
+      - title: PdfLayoutAnalyzer Unit Requirements
+        requirements:
+          - id: PdfKitLayout-PdfLayoutAnalyzer-PathSelection
+            title: >-
+              The PdfLayoutAnalyzer unit shall lay out a page from the tagged structure when the mode is automatic, the
+              structure tree is usable, and the page's own structure verdict is usable (with the caller's coverage
+              threshold), by geometry otherwise and always in geometry mode, and state the path of each page.
+            justification: |
+              The structure is more reliable than geometric inference where it is good, and worse than nothing where it
+              is poor; the choice must be per page and visible to the consumer.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_PathSelection_PerPageVerdict
+              - PdfLayoutAnalyzer_Analyze_PageIndexes_SubsetInRequestedOrder
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-Extraction
+            title: >-
+              The PdfLayoutAnalyzer unit shall extract the letters of each geometric page with the caller's text
+              extraction options and its drawn images, and ignore images when they are not included.
+            justification: |
+              Consumers control extraction (for example leaving invisible text out) and may want text only.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_Extraction_TextOptionsAndImages
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-PageSelection
+            title: >-
+              The PdfLayoutAnalyzer unit shall analyze all pages in page order, or the requested pages in the requested
+              order, on both paths, and analyze one page on its own on request.
+            justification: |
+              Converters render page ranges and single pages.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_PageIndexes_SubsetInRequestedOrder
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-HeadersFooters
+            title: >-
+              The PdfLayoutAnalyzer unit shall find the headers and footers repeating across the analyzed geometric
+              pages, keep them out of the reading order, and find none by repetition when a page is analyzed on its
+              own.
+            justification: |
+              Repetition can only be seen across pages; a single page has nothing to compare with.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_HeadersFooters_AcrossGeometricPages
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-Figures
+            title: >-
+              The PdfLayoutAnalyzer unit shall order the figures of each geometric page together with its body blocks
+              in one reading order and report whether that order is approximate.
+            justification: |
+              Images are first-class regions of the reading flow, and an approximate order must be visible.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_Extraction_TextOptionsAndImages
+              - PdfLayoutAnalyzer_Analyze_Limits_TruncatedAndApproximate
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-Limits
+            title: >-
+              The PdfLayoutAnalyzer unit shall analyze at most the configured number of letters of a page, in content
+              order, and report a page as truncated when that limit or a text extraction limit cut it short.
+            justification: |
+              Bounded work on untrusted documents, with the loss made visible.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_Limits_TruncatedAndApproximate
+              - PdfLayoutAnalyzer_AnalyzeLetters_CallerLetters_GeometryWithArtifacts
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-Result
+            title: >-
+              The PdfLayoutAnalyzer unit shall report for each page its index, path, display size, items in reading
+              order with its blocks and figures, decorations, columns, structure coverage, body font size, and limit
+              flags, and for the document its pages, tagging, use of the structure, body font size, and truncation,
+              with page and document text joined from the blocks.
+            justification: |
+              These are the facts consumers convert to text or markdown and use to decide how to present a page.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_Result_PropertiesAndText
+              - PdfLayoutAnalyzer_Analyze_PathSelection_PerPageVerdict
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-CallerLetters
+            title: >-
+              The PdfLayoutAnalyzer unit shall analyze letters and optional images a caller extracted from a page by
+              the geometry path, honoring artifacts and the letter limit.
+            justification: |
+              Callers that run their own extraction must not have to extract the page twice.
+            tests:
+              - PdfLayoutAnalyzer_AnalyzeLetters_CallerLetters_GeometryWithArtifacts
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-Options
+            title: >-
+              The PdfLayoutAnalyzer unit shall take documented default options and reject null arguments, invalid
+              option values, and invalid or repeated page indexes, naming the argument or option.
+            justification: |
+              Sensible defaults let consumers start without tuning, and unusable values must fail clearly.
+            tests:
+              - PdfLayoutAnalyzer_Options_Defaults_Documented
+              - PdfLayoutAnalyzer_Analyze_InvalidArguments_Throws
+              - PdfLayoutAnalyzer_Analyze_DisposedDocument_ThrowsObjectDisposed

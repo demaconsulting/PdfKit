@@ -49,6 +49,12 @@ public sealed class PdfLayoutFigure : PdfLayoutItem
     public string? Text { get; internal init; }
 
     /// <summary>
+    ///     Gets the letters tagged inside a structured figure (the letters of <see cref="Text"/>), so every letter of a
+    ///     page is found in exactly one block, figure, or decoration; empty for a figure found from a drawn image.
+    /// </summary>
+    public IReadOnlyList<PdfLetter> Letters { get; internal init; } = [];
+
+    /// <summary>
     ///     Describes the figure, for diagnostics.
     /// </summary>
     /// <returns>For example <c>Figure 72,100 200x150</c>.</returns>

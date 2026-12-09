@@ -1802,6 +1802,40 @@ reviews:
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutDecorationKind.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfHeaderFooterOptions.cs"        # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/HeaderFooterDetectorTests.cs"  # unit tests
+
+  # PdfKitLayout-StructureLayout Review (one per unit)
+  - id: PdfKitLayout-StructureLayout
+    title: Review that PdfKitLayout StructureLayout Implementation is Correct
+    context:
+      - "docs/design/pdfkit-layout.md"
+      - "docs/reqstream/pdfkit-layout.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-layout/structure-layout.yaml"                # unit requirements
+      - "docs/design/pdfkit-layout/structure-layout.md"                     # unit design
+      - "docs/verification/pdfkit-layout/structure-layout.md"               # unit verification
+      - "src/DemaConsulting.PdfKit.Layout/StructureLayout.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Layout/StructurePage.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Layout/LayoutSettings.cs"                # unit source
+      - "test/DemaConsulting.PdfKit.Layout.Tests/StructureLayoutTests.cs"   # unit tests
+
+  # PdfKitLayout-PdfLayoutAnalyzer Review (one per unit)
+  - id: PdfKitLayout-PdfLayoutAnalyzer
+    title: Review that PdfKitLayout PdfLayoutAnalyzer Implementation is Correct
+    context:
+      - "docs/design/pdfkit-layout.md"
+      - "docs/reqstream/pdfkit-layout.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-layout/pdf-layout-analyzer.yaml"             # unit requirements
+      - "docs/design/pdfkit-layout/pdf-layout-analyzer.md"                  # unit design
+      - "docs/verification/pdfkit-layout/pdf-layout-analyzer.md"            # unit verification
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutOptions.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutMode.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutSource.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutDocument.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutPage.cs"                 # unit source
+      - "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutAnalyzerTests.cs"  # unit tests
+
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture
     title: Review that PdfKitTool Architecture Satisfies Requirements

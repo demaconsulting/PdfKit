@@ -38,6 +38,7 @@ sections:
           - PdfKitLayout-WordGrouper-Unmapped
           - PdfKitLayout-WordGrouper-Properties
           - PdfKitLayout-WordGrouper-Options
+          - PdfKitLayout-PdfLayoutAnalyzer-Extraction
         tests:
           - PdfKitLayout_Analyze_SingleColumnPage_WordsLinesAndBlocks
           - PdfKitLayout_Analyze_KernedAndTrackedText_WordsSplitAtGaps
@@ -132,12 +133,15 @@ sections:
           - PdfKitLayout-FigureDetector-Decorations
           - PdfKitLayout-FigureDetector-Backgrounds
           - PdfKitLayout-FigureDetector-Artifacts
+          - PdfKitLayout-StructureLayout-Artifacts
           - PdfKitLayout-FigureDetector-OffPage
           - PdfKitLayout-FigureDetector-ContentOrder
           - PdfKitLayout-FigureDetector-Options
+          - PdfKitLayout-PdfLayoutAnalyzer-Figures
         tests:
           - PdfKitLayout_Analyze_ImageBetweenParagraphs_FigureInReadingOrder
           - PdfKitLayout_Analyze_ImagesInColumns_FiguresOrderedByPosition
+          - PdfKitLayout_Analyze_FullWidthFigureAcrossColumns_SeparatesColumnBands
           - PdfKitLayout_Analyze_DecorativeAndBackgroundImages_NotFigures
 
       - id: PdfKitLayout-BlockText
@@ -172,6 +176,7 @@ sections:
           - PdfKitLayout-HeaderFooterDetector-Kinds
           - PdfKitLayout-HeaderFooterDetector-SinglePage
           - PdfKitLayout-HeaderFooterDetector-Options
+          - PdfKitLayout-PdfLayoutAnalyzer-HeadersFooters
         tests:
           - PdfKitLayout_Analyze_RepeatingHeadersFootersPageNumbers_ReportedAsDecorations
 
@@ -205,11 +210,14 @@ sections:
           - PdfKitLayout-LayoutGeometry-Artifacts
           - PdfKitLayout-HeaderFooterDetector-Artifacts
           - PdfKitLayout-FigureDetector-Artifacts
+          - PdfKitLayout-StructureLayout-Artifacts
         tests:
           - PdfKitLayout_Analyze_ArtifactFooter_ReportedAsDecoration
 
       - id: PdfKitLayout-Complete
-        title: The library shall account for every analyzed letter exactly once, in one block or one decoration.
+        title: >-
+          The library shall account for every analyzed letter exactly once, in one block, one figure, or one
+          decoration.
         tags: [system]
         justification: |
           A converter must not lose or duplicate text; every letter extracted from the page must appear in exactly
@@ -217,6 +225,7 @@ sections:
         children:
           - PdfKitLayout-WordGrouper-Complete
           - PdfKitLayout-BlockSegmenter-Complete
+          - PdfKitLayout-StructureLayout-Complete
         tests:
           - PdfKitLayout_Analyze_AnyPage_EveryLetterAccountedOnce
 
@@ -232,9 +241,12 @@ sections:
           - PdfKitLayout-LayoutGeometry-NeighborSearch
           - PdfKitLayout-WordGrouper-Complete
           - PdfKitLayout-BlockSegmenter-Complete
+          - PdfKitLayout-StructureLayout-Complete
           - PdfKitLayout-BlockSegmenter-ColumnLimit
           - PdfKitLayout-ReadingOrderDetector-Limit
           - PdfKitLayout-HeaderFooterDetector-Bounded
+          - PdfKitLayout-StructureLayout-Limit
+          - PdfKitLayout-PdfLayoutAnalyzer-Limits
         tests:
           - PdfKitLayout_Analyze_HostilePages_BoundedAndFlagged
           - PdfKitLayout_Analyze_TableGrid_CompletesDeterministically
@@ -252,5 +264,80 @@ sections:
           - PdfKitLayout-BlockSegmenter-Deterministic
           - PdfKitLayout-ReadingOrderDetector-Deterministic
           - PdfKitLayout-HeaderFooterDetector-Deterministic
+          - PdfKitLayout-StructureLayout-Deterministic
         tests:
           - PdfKitLayout_Analyze_Twice_IdenticalResults
+
+      - id: PdfKitLayout-TaggedStructure
+        title: >-
+          The library shall lay out a page from the tagged structure of its document when the structure is usable for
+          that page, mapping logical elements to blocks and figures in logical order that carry the elements' structure
+          types, heading levels, and figure descriptions, and state that the page was laid out from the structure.
+        tags: [system]
+        justification: |
+          Tagged producers state the reading order and the role of each piece of content, which is more reliable than
+          geometric inference; consumers need the structure types to produce headings, lists, and tables.
+        children:
+          - PdfKitLayout-StructureLayout-Blocks
+          - PdfKitLayout-StructureLayout-Containers
+          - PdfKitLayout-StructureLayout-Figures
+          - PdfKitLayout-StructureLayout-Types
+          - PdfKitLayout-StructureLayout-Order
+          - PdfKitLayout-StructureLayout-PageContent
+          - PdfKitLayout-StructureLayout-Unreferenced
+          - PdfKitLayout-StructureLayout-Arguments
+          - PdfKitLayout-PdfLayoutAnalyzer-PathSelection
+          - PdfKitLayout-PdfLayoutAnalyzer-Result
+        tests:
+          - PdfKitLayout_Analyze_TaggedDocument_UsesStructureWithTypes
+
+      - id: PdfKitLayout-Fallback
+        title: >-
+          The library shall lay out by geometry each page whose document is untagged, whose structure is suspect or
+          does not cover enough of the page's text, and every page when the caller asks for geometry, and state that
+          the page was laid out by geometry.
+        tags: [system]
+        justification: |
+          Most documents are untagged or poorly tagged; consumers must get a good layout for every page and know which
+          path produced it.
+        children:
+          - PdfKitLayout-PdfLayoutAnalyzer-PathSelection
+          - PdfKitLayout-PdfLayoutAnalyzer-Result
+        tests:
+          - PdfKitLayout_Analyze_UntaggedAndPoorlyTaggedPages_FallBackToGeometry
+
+      - id: PdfKitLayout-Pages
+        title: >-
+          The library shall analyze all pages of a document in page order, a requested set of pages in the requested
+          order, or a single page.
+        tags: [system]
+        justification: |
+          Converters render whole documents, page ranges, and single pages.
+        children:
+          - PdfKitLayout-PdfLayoutAnalyzer-PageSelection
+        tests:
+          - PdfKitLayout_Analyze_PageSelection_RequestedPagesInOrder
+
+      - id: PdfKitLayout-CallerLetters
+        title: >-
+          The library shall analyze letters and images a caller has already extracted from a page exactly as it
+          analyzes the page by geometry.
+        tags: [system]
+        justification: |
+          Callers that run their own extraction (with their own options or devices) must not extract the page twice.
+        children:
+          - PdfKitLayout-PdfLayoutAnalyzer-CallerLetters
+        tests:
+          - PdfKitLayout_AnalyzeLetters_ExtractedLetters_SameAsAnalyze
+
+      - id: PdfKitLayout-Options
+        title: >-
+          The library shall work with documented default options and reject unusable option values and arguments,
+          naming the option or argument.
+        tags: [system]
+        justification: |
+          Consumers start without tuning; a wrong value must fail clearly rather than give a silently poor layout.
+        children:
+          - PdfKitLayout-PdfLayoutAnalyzer-Options
+        tests:
+          - PdfKitLayout_Analyze_InvalidOptions_RejectedNamingTheOption

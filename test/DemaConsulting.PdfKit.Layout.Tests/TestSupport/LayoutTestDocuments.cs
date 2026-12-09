@@ -1,3 +1,5 @@
+using DemaConsulting.PdfKit.Objects;
+
 namespace DemaConsulting.PdfKit.Layout.Tests.TestSupport;
 
 /// <summary>
@@ -309,5 +311,59 @@ internal static class LayoutTestDocuments
         }
 
         return content.EndText();
+    }
+
+    /// <summary>
+    ///     Builds a tagged document: creates the pages, lets a callback draw them and add their structure, writes the
+    ///     catalog entries of a tagged document, and opens the saved bytes.
+    /// </summary>
+    /// <param name="pageCount">The number of pages.</param>
+    /// <param name="build">Draws the pages (each with <see cref="PdfPage.BeginContent"/>) and adds the structure elements.</param>
+    /// <param name="suspects">Whether the mark information says the tags are suspect.</param>
+    /// <returns>The reopened document; the caller disposes it.</returns>
+    public static PdfDocument BuildTagged(int pageCount, Action<IReadOnlyList<PdfPage>, TestStructureBuilder> build, bool suspects = false)
+    {
+        // Create the pages, draw them with their structure, and save the document
+        byte[] bytes;
+        using (var built = PdfDocument.Create())
+        {
+            var pages = Enumerable.Range(0, pageCount).Select(_ => built.AddPage(PdfPageSize.Letter)).ToList();
+            var structure = new TestStructureBuilder(built);
+            build(pages, structure);
+            structure.Finish(suspects);
+            bytes = built.ToArray();
+        }
+
+        // Open the saved bytes, as a reader of the file would
+        return PdfDocument.Open(bytes);
+    }
+
+    /// <summary>
+    ///     Draws content inside a marked-content sequence with a tag and a marked-content identifier.
+    /// </summary>
+    /// <param name="content">The content builder.</param>
+    /// <param name="tag">The tag, such as <c>P</c> or <c>Figure</c>.</param>
+    /// <param name="mcid">The marked-content identifier.</param>
+    /// <param name="draw">Draws the tagged content.</param>
+    /// <returns>The content builder.</returns>
+    public static PdfContentBuilder Tagged(this PdfContentBuilder content, string tag, int mcid, Func<PdfContentBuilder, PdfContentBuilder> draw) =>
+        draw(content.BeginMarkedContent(new PdfName(tag), mcid)).EndMarkedContent();
+
+    /// <summary>
+    ///     Draws content inside an <c>/Artifact</c> marked-content sequence of type <c>/Pagination</c>.
+    /// </summary>
+    /// <param name="content">The content builder.</param>
+    /// <param name="subtype">The artifact subtype (such as <c>Header</c> or <c>Footer</c>), or null for none.</param>
+    /// <param name="draw">Draws the artifact content.</param>
+    /// <returns>The content builder.</returns>
+    public static PdfContentBuilder Artifact(this PdfContentBuilder content, string? subtype, Func<PdfContentBuilder, PdfContentBuilder> draw)
+    {
+        var properties = new PdfDictionary { ["Type"] = new PdfName("Pagination") };
+        if (subtype is not null)
+        {
+            properties["Subtype"] = new PdfName(subtype);
+        }
+
+        return draw(content.BeginMarkedContent(new PdfName("Artifact"), properties)).EndMarkedContent();
     }
 }

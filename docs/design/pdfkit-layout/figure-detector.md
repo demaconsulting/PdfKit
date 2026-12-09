@@ -33,7 +33,8 @@ while a chart with a few labels stays a figure. Sizes are ratios of the body siz
 `TextBackground`.
 
 `PdfLayoutFigure` (public sealed class, `PdfLayoutItem` of kind `Figure`): `Image` (`PdfPageImage?`),
-`AlternateDescription` and `Text` (`internal init`, set by the structure path for tagged figures). Its
+`AlternateDescription`, `Text`, and `Letters` (`internal init`, set by the structure path for tagged figures;
+`Letters` is empty for a figure found from a drawn image). Its
 `DisplayBounds` are the image bounds clipped to the page.
 
 `ContainedRatio` (0.9) is the part of a block's area that must lie inside an image for the block to count as text on

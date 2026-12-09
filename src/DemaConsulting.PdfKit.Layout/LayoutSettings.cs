@@ -1,0 +1,53 @@
+namespace DemaConsulting.PdfKit.Layout;
+
+/// <summary>
+///     The settings of the analysis of one page, resolved from the public layout options and validated once: the
+///     options of each analysis step, whether images and artifacts are honored, and the letter limit.
+/// </summary>
+/// <remarks>
+///     The analyzer builds one instance per analysis and hands it to the structure path and the geometry path, so both
+///     paths group text and find figures with the same values. An immutable record, safe to share between threads.
+/// </remarks>
+internal sealed record LayoutSettings
+{
+    /// <summary>
+    ///     Gets the word grouping options.
+    /// </summary>
+    public PdfWordOptions Words { get; init; } = PdfWordOptions.Default;
+
+    /// <summary>
+    ///     Gets the line grouping options.
+    /// </summary>
+    public PdfLineOptions Lines { get; init; } = PdfLineOptions.Default;
+
+    /// <summary>
+    ///     Gets the block segmentation and column options.
+    /// </summary>
+    public PdfBlockOptions Blocks { get; init; } = PdfBlockOptions.Default;
+
+    /// <summary>
+    ///     Gets the figure detection options.
+    /// </summary>
+    public PdfFigureOptions Figures { get; init; } = PdfFigureOptions.Default;
+
+    /// <summary>
+    ///     Gets the reading order options.
+    /// </summary>
+    public PdfReadingOrderOptions ReadingOrder { get; init; } = PdfReadingOrderOptions.Default;
+
+    /// <summary>
+    ///     Gets a value indicating whether images become figures; when false, images are ignored.
+    /// </summary>
+    public bool IncludeImages { get; init; } = true;
+
+    /// <summary>
+    ///     Gets a value indicating whether content marked as <c>/Artifact</c> is kept out of the body and reported as
+    ///     decorations; when false, it is analyzed like any other content.
+    /// </summary>
+    public bool HonorArtifacts { get; init; } = true;
+
+    /// <summary>
+    ///     Gets the largest number of letters of one page that are analyzed, in content order; at least 1.
+    /// </summary>
+    public int MaxLetters { get; init; } = 250_000;
+}

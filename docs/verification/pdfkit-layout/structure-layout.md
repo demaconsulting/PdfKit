@@ -1,0 +1,80 @@
+## StructureLayout
+
+### Verification Approach
+
+`StructureLayout` is verified with unit tests in `StructureLayoutTests.cs`. Tagged pages are built with the PdfKitCore
+content builder (marked content with MCIDs, artifacts, and drawn images) and an adapted structure builder that adds the
+structure elements through the PdfKitCore object model; they are saved, reopened, and read with
+`PdfLogicalStructure.Read` with artifacts included, the unit's documented PdfKitCore dependency. Grouping, figure
+detection, and ordering come from the real geometric units of PdfKitLayout, also documented dependencies. Nothing is
+mocked.
+
+### Test Environment
+
+N/A - standard test environment; the tagged pages are built in memory.
+
+### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- Paragraph-like elements give one block in logical line order; containers give blocks per run of their own text; a
+  cell holding paragraphs gives the paragraphs.
+- Figures carry their image, alternate description, text, and letters; images under other elements become figures;
+  images are left out when not included.
+- Items carry standard types (role-mapped), heading levels, and elements, follow the logical order, and hold only the
+  content of their page.
+- Missed content is appended in geometric order; artifacts become decorations or missed content; the letter limit
+  keeps the first letters in content order and flags the page.
+- Results are deterministic, and invalid arguments are rejected.
+
+### Test Scenarios
+
+**StructureLayout_Layout_ParagraphWithInlineSpan_OneBlockInLogicalOrder**: a `P` whose text is drawn below the text of
+its `Span` child gives one `P` block reading "Logical start" then "comes after". This scenario is tested by
+`StructureLayout_Layout_ParagraphWithInlineSpan_OneBlockInLogicalOrder`.
+
+**StructureLayout_Layout_CellWithParagraphs_ParagraphBlocks**: a `TD` holding two `P` elements gives two `P` blocks.
+This scenario is tested by `StructureLayout_Layout_CellWithParagraphs_ParagraphBlocks`.
+
+**StructureLayout_Layout_ContainerText_RunsWithContainerType**: a `Div` with text, a child `P`, and more text gives
+`Div`, `P`, `Div` blocks. This scenario is tested by `StructureLayout_Layout_ContainerText_RunsWithContainerType`.
+
+**StructureLayout_Layout_FiguresAndImages_FiguresWithDescriptions**: a `Figure` with an image, a label, and an
+alternate description gives a figure with all three, its four letters, and the image bounds; an icon inside a `P`
+gives a `P` figure after the block with the same element; without images the figure keeps only its label. This
+scenario is tested by `StructureLayout_Layout_FiguresAndImages_FiguresWithDescriptions`.
+
+**StructureLayout_Layout_Types_StandardTypeHeadingLevelAndElement**: a custom type role-mapped to `H2` gives `H2`,
+heading level 2, and the element of type `Heading`; an unknown type keeps its own type and is a container. This
+scenario is tested by `StructureLayout_Layout_Types_StandardTypeHeadingLevelAndElement`.
+
+**StructureLayout_Layout_ContentDrawnBackwards_LogicalOrder**: three paragraphs listed A, B, C and drawn C, B, A are
+read A, B, C with content indexes 2, 1, 0. This scenario is tested by
+`StructureLayout_Layout_ContentDrawnBackwards_LogicalOrder`.
+
+**StructureLayout_Layout_UnreferencedContent_AppendedInGeometricOrder**: untagged text in two columns (drawn right
+first) and an untagged image under the left column follow the tagged paragraph as left column, image, right column,
+without structure types. This scenario is tested by
+`StructureLayout_Layout_UnreferencedContent_AppendedInGeometricOrder`.
+
+**StructureLayout_Layout_Artifacts_DecorationsOrMissedContent**: a header artifact is a header decoration when
+artifacts are honored and a block after the body otherwise. This scenario is tested by
+`StructureLayout_Layout_Artifacts_DecorationsOrMissedContent`.
+
+**StructureLayout_Layout_ElementAcrossPages_ContentOfEachPage**: a `P` continued from page one to page two gives its
+first part on page one and its second part (before the page's heading) on page two, with the same element. This
+scenario is tested by `StructureLayout_Layout_ElementAcrossPages_ContentOfEachPage`.
+
+**StructureLayout_Layout_LetterLimit_FirstLettersKeptAndFlagged**: with a limit of 12 letters, the first 12 letters in
+content order are kept ("ba" of the paragraph listed first and the whole other paragraph) and the page is truncated.
+This scenario is tested by `StructureLayout_Layout_LetterLimit_FirstLettersKeptAndFlagged`.
+
+**StructureLayout_InContentOrder_ShuffledLetters_ContentOrder**: shuffled letters with a duplicate are put back into
+extraction order, each once; location paths compare element by element, a prefix first. This scenario is tested by
+`StructureLayout_InContentOrder_ShuffledLetters_ContentOrder`.
+
+**StructureLayout_Layout_SamePageTwice_IdenticalItems**: laying out the tagged article twice gives identical items and
+decorations. This scenario is tested by `StructureLayout_Layout_SamePageTwice_IdenticalItems`.
+
+**StructureLayout_Layout_InvalidArguments_Throws**: null roots, root entries, settings, page, or logical page throw
+`ArgumentNullException`; the logical page of another page throws `ArgumentException`; an empty page gives no items.
+This scenario is tested by `StructureLayout_Layout_InvalidArguments_Throws`.
