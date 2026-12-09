@@ -2,6 +2,10 @@ package PdfKitLayout {
     public import PdfKitLayout_LayoutGeometry::*;
     public import PdfKitLayout_WordGrouper::*;
     public import PdfKitLayout_LineGrouper::*;
+    public import PdfKitLayout_BlockSegmenter::*;
+    public import PdfKitLayout_FigureDetector::*;
+    public import PdfKitLayout_ReadingOrderDetector::*;
+    public import PdfKitLayout_HeaderFooterDetector::*;
     private import SoftwareItemMetadata::*;
 
     doc
@@ -26,5 +30,9 @@ package PdfKitLayout {
         part layoutGeometry : LayoutGeometry;
         part wordGrouper : WordGrouper;
         part lineGrouper : LineGrouper;
+        part blockSegmenter : BlockSegmenter;
+        part figureDetector : FigureDetector;
+        part readingOrderDetector : ReadingOrderDetector;
+        part headerFooterDetector : HeaderFooterDetector;
     }
 }

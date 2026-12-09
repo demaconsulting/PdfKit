@@ -1,0 +1,86 @@
+---
+# FigureDetector Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the FigureDetector unit of the PdfKitLayout system: turning the images drawn on a page
+#   into figure regions of the reading order, leaving out decorations, backgrounds, and artifacts, with content-order
+#   keys comparable with those of text
+
+sections:
+  - title: PdfKitLayout Requirements
+    sections:
+      - title: FigureDetector Unit Requirements
+        requirements:
+          - id: PdfKitLayout-FigureDetector-Figures
+            title: >-
+              The FigureDetector unit shall turn each drawn image that is content into a figure with its image and its
+              display bounds clipped to the page.
+            justification: |
+              Figures are first-class regions of the reading order; consumers need the image data and its place.
+            tests:
+              - FigureDetector_Detect_ImageBetweenParagraphs_FigureWithImage
+              - FigureDetector_Detect_OffPageImages_ClippedOrExcluded
+
+          - id: PdfKitLayout-FigureDetector-Decorations
+            title: >-
+              The FigureDetector unit shall leave out images whose width or height is below a ratio of the page's body
+              font size (bullets, icons, and rules).
+            justification: |
+              Decorative images are not content and would clutter the reading order.
+            tests:
+              - FigureDetector_Detect_TinyImages_Excluded
+              - FigureDetector_Classify_Regions_ExclusionReasons
+              - FigureDetector_Classify_CustomOptions_LimitsFollowOptions
+
+          - id: PdfKitLayout-FigureDetector-Backgrounds
+            title: >-
+              The FigureDetector unit shall leave out images covering more than a ratio of the page area and images
+              more than a ratio of whose area is covered by text blocks lying on them, while keeping an image with a
+              few labels on it.
+            justification: |
+              Page and text backgrounds are not figures; keeping them would place a region under the text in the
+              reading order.
+            tests:
+              - FigureDetector_Detect_PageBackground_Excluded
+              - FigureDetector_Detect_TextBackgroundAndLabeledChart_BackgroundExcludedChartKept
+              - FigureDetector_Classify_Regions_ExclusionReasons
+
+          - id: PdfKitLayout-FigureDetector-Artifacts
+            title: >-
+              The FigureDetector unit shall leave out images drawn inside artifact marked content when artifacts are
+              honored, and keep them otherwise.
+            justification: |
+              Tagged producers mark logos and page furniture as artifacts so that readers leave them out.
+            tests:
+              - FigureDetector_Detect_ArtifactImage_ExcludedWhenHonored
+              - FigureDetector_Classify_Regions_ExclusionReasons
+
+          - id: PdfKitLayout-FigureDetector-OffPage
+            title: >-
+              The FigureDetector unit shall leave out images that are not drawn or lie entirely outside the page.
+            justification: |
+              Such images cannot be seen and have no place in the reading order.
+            tests:
+              - FigureDetector_Detect_OffPageImages_ClippedOrExcluded
+              - FigureDetector_Classify_Regions_ExclusionReasons
+
+          - id: PdfKitLayout-FigureDetector-ContentOrder
+            title: >-
+              The FigureDetector unit shall give each figure a content-order key comparable with the keys of text
+              blocks, placing it after the letters drawn before its image and before the letters drawn after it, and
+              ranking the figures in content order.
+            justification: |
+              The reading order breaks ties by content order, so text and images must share one content order.
+            tests:
+              - FigureDetector_Detect_ContentKeys_InterleaveWithText
+              - FigureDetector_ContentKeys_NoLettersOrLocations_RankedInOrder
+
+          - id: PdfKitLayout-FigureDetector-Options
+            title: >-
+              The FigureDetector unit shall take its size limit as a ratio of the body font size and its area limits
+              as ratios from its options and reject values outside their documented ranges, naming the option.
+            justification: |
+              Size-relative limits work at every scale, and unusable options must fail clearly.
+            tests:
+              - FigureDetector_Classify_CustomOptions_LimitsFollowOptions
+              - FigureDetector_Detect_InvalidArguments_Throws

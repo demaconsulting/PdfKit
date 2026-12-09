@@ -79,6 +79,205 @@ internal static class LayoutTestDocuments
         LineGrouper.Group(Words(draw), options ?? PdfLineOptions.Default);
 
     /// <summary>
+    ///     Builds a one-page document from a drawing callback and segments its letters into blocks.
+    /// </summary>
+    /// <param name="draw">Draws the page content with the content builder.</param>
+    /// <param name="options">The block options, or null for the defaults.</param>
+    /// <returns>The blocks.</returns>
+    public static IReadOnlyList<PdfLayoutBlock> Blocks(Action<PdfContentBuilder> draw, PdfBlockOptions? options = null)
+    {
+        using var document = Build(draw);
+        return PageBlocks(document, 0, options);
+    }
+
+    /// <summary>
+    ///     Builds a multi-page document, drawing each page with a callback that receives the page index.
+    /// </summary>
+    /// <param name="pageCount">The number of pages.</param>
+    /// <param name="draw">Draws one page with the content builder.</param>
+    /// <returns>The reopened document; the caller disposes it.</returns>
+    public static PdfDocument BuildPages(int pageCount, Action<PdfContentBuilder, int> draw)
+    {
+        // Create the pages, draw them, and save the document
+        byte[] bytes;
+        using (var built = PdfDocument.Create())
+        {
+            for (var index = 0; index < pageCount; index++)
+            {
+                var content = built.AddPage(PdfPageSize.Letter).BeginContent();
+                draw(content, index);
+                content.Finish();
+            }
+
+            bytes = built.ToArray();
+        }
+
+        // Open the saved bytes, as a reader of the file would
+        return PdfDocument.Open(bytes);
+    }
+
+    /// <summary>
+    ///     Segments the letters of one page of a document into blocks, leaving out letters marked as artifacts.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="pageIndex">The index of the page.</param>
+    /// <param name="options">The block options, or null for the defaults.</param>
+    /// <returns>The blocks of the page.</returns>
+    public static IReadOnlyList<PdfLayoutBlock> PageBlocks(PdfDocument document, int pageIndex, PdfBlockOptions? options = null) =>
+        BlocksOf(PageGlyphs(document, pageIndex).Where(glyph => !glyph.IsArtifact).ToList(), options);
+
+    /// <summary>
+    ///     Extracts the letters of one page of a document and projects them into layout glyphs.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="pageIndex">The index of the page.</param>
+    /// <returns>The glyphs in content order, artifacts included.</returns>
+    public static IReadOnlyList<LayoutGlyph> PageGlyphs(PdfDocument document, int pageIndex)
+    {
+        var page = document.Pages[pageIndex];
+        return LayoutGlyph.Project(page, PdfTextExtractor.Extract(page).Letters, PdfWordOptions.Default.DirectionTolerance);
+    }
+
+    /// <summary>
+    ///     Groups glyphs into words, lines, and blocks with the default word and line options.
+    /// </summary>
+    /// <param name="glyphs">The glyphs.</param>
+    /// <param name="options">The block options, or null for the defaults.</param>
+    /// <returns>The blocks.</returns>
+    public static IReadOnlyList<PdfLayoutBlock> BlocksOf(IReadOnlyList<LayoutGlyph> glyphs, PdfBlockOptions? options = null) =>
+        BlockSegmenter.Segment(
+            LineGrouper.Group(WordGrouper.Group(glyphs, PdfWordOptions.Default), PdfLineOptions.Default),
+            options ?? PdfBlockOptions.Default);
+
+    /// <summary>
+    ///     Analyzes the first page of a document the way the layout pipeline does: blocks, columns, figures from the
+    ///     drawn images, and the reading order of blocks and figures together.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="figureOptions">The figure options, or null for the defaults.</param>
+    /// <returns>The analyzed page.</returns>
+    public static TestPageLayout Analyze(PdfDocument document, PdfFigureOptions? figureOptions = null)
+    {
+        // Group the text and find the columns
+        var page = document.Pages[0];
+        var glyphs = PageGlyphs(document, 0);
+        var blocks = BlocksOf(glyphs.Where(glyph => !glyph.IsArtifact).ToList());
+        var columns = BlockSegmenter.DetectColumns(blocks, PdfBlockOptions.Default);
+
+        // Find the figures and order blocks and figures together
+        var figures = FigureDetector.Detect(
+            PdfImageExtractor.Extract(page), glyphs, blocks, page.DisplayWidth, page.DisplayHeight, true, figureOptions ?? PdfFigureOptions.Default);
+        var (items, isApproximate) = ReadingOrderDetector.Order([.. blocks, .. figures], PdfReadingOrderOptions.Default);
+        return new TestPageLayout(blocks, columns, figures, items, isApproximate);
+    }
+
+    /// <summary>
+    ///     Builds a one-page document from a drawing callback and analyzes it (see <see cref="Analyze(PdfDocument, PdfFigureOptions?)"/>).
+    /// </summary>
+    /// <param name="draw">Draws the page content with the content builder.</param>
+    /// <param name="figureOptions">The figure options, or null for the defaults.</param>
+    /// <returns>The analyzed page.</returns>
+    public static TestPageLayout Analyze(Action<PdfContentBuilder> draw, PdfFigureOptions? figureOptions = null)
+    {
+        using var document = Build(draw);
+        return Analyze(document, figureOptions);
+    }
+
+    /// <summary>
+    ///     Draws a paragraph wrapped to a width, one line below the other.
+    /// </summary>
+    /// <param name="content">The content builder.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="size">The font size.</param>
+    /// <param name="x">The left edge of the text.</param>
+    /// <param name="y">The baseline of the first line, in page space (y up).</param>
+    /// <param name="width">The width the lines are wrapped to.</param>
+    /// <param name="leading">The distance between baselines.</param>
+    /// <param name="text">The text of the paragraph.</param>
+    /// <returns>The content builder.</returns>
+    public static PdfContentBuilder Paragraph(
+        this PdfContentBuilder content,
+        PdfFont font,
+        double size,
+        double x,
+        double y,
+        double width,
+        double leading,
+        string text) =>
+        content.TextLines(font, size, x, y, leading, Wrap(font, size, width, text));
+
+    /// <summary>
+    ///     Wraps a text into lines no wider than a width, breaking at spaces.
+    /// </summary>
+    /// <param name="font">The font.</param>
+    /// <param name="size">The font size.</param>
+    /// <param name="width">The largest line width.</param>
+    /// <param name="text">The text.</param>
+    /// <returns>The lines.</returns>
+    public static string[] Wrap(PdfFont font, double size, double width, string text)
+    {
+        var lines = new List<string>();
+        var line = string.Empty;
+        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = line.Length == 0 ? word : line + " " + word;
+            if (line.Length > 0 && font.MeasureWidth(candidate, size) > width)
+            {
+                lines.Add(line);
+                line = word;
+                continue;
+            }
+
+            line = candidate;
+        }
+
+        if (line.Length > 0)
+        {
+            lines.Add(line);
+        }
+
+        return [.. lines];
+    }
+
+    /// <summary>
+    ///     Returns deterministic filler text: words drawn from a fixed vocabulary by a seeded generator, so different
+    ///     seeds give different paragraphs.
+    /// </summary>
+    /// <param name="seed">The seed.</param>
+    /// <param name="wordCount">The number of words.</param>
+    /// <returns>The text.</returns>
+    public static string Filler(int seed, int wordCount)
+    {
+        string[] vocabulary =
+        [
+            "layout", "page", "reading", "column", "block", "line", "word", "letter", "figure", "order", "text",
+            "analysis", "document", "paragraph", "image", "region", "header", "footer", "table", "caption", "margin",
+            "gutter", "number", "content", "stream", "font", "size", "space", "width", "height", "position", "result",
+        ];
+        var state = (uint)seed * 2654435761u + 12345u;
+        var words = new string[wordCount];
+        for (var index = 0; index < wordCount; index++)
+        {
+            state = (state * 1103515245u) + 12345u;
+            words[index] = vocabulary[(int)((state >> 16) % (uint)vocabulary.Length)];
+        }
+
+        return string.Join(' ', words);
+    }
+
+    /// <summary>
+    ///     Draws a solid image (one gray pixel scaled to a rectangle).
+    /// </summary>
+    /// <param name="content">The content builder.</param>
+    /// <param name="x">The left edge, in page space.</param>
+    /// <param name="y">The bottom edge, in page space (y up).</param>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height.</param>
+    /// <returns>The content builder.</returns>
+    public static PdfContentBuilder Picture(this PdfContentBuilder content, double x, double y, double width, double height) =>
+        content.DrawImage(PdfImage.FromPixels([0, 128, 255], 1, 1, PdfPixelFormat.Rgb24), x, y, width, height);
+
+    /// <summary>
     ///     Draws lines of text, one below the other, with a font and size.
     /// </summary>
     /// <param name="content">The content builder.</param>

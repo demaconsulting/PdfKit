@@ -57,8 +57,10 @@ words:
   - begincodespacerange
   - beginnotdefchar
   - beginnotdefrange
+  - Aiello
   - bfchar
   - bfrange
+  - Breuel
   - CBDT
   - CCITT
   - cfirst
@@ -77,10 +79,16 @@ words:
   - currentdict
   - currentfile
   - defineresource
+  - Dehyphenate
+  - dehyphenate
+  - Dehyphenated
+  - dehyphenated
+  - Déjean
   - DEMA
   - demaconsulting
   - Dests
   - distinguishability
+  - Docstrum
   - eexec
   - Eexec
   - DSIG
@@ -118,6 +126,7 @@ words:
   - maxp
   - MCID
   - MCIDs
+  - Meunier
   - lintmark
   - mediabox
   - ncipollo
@@ -129,6 +138,7 @@ words:
   - notdefchar
   - notdefrange
   - OBJR
+  - O'Gorman
   - ogonek
   - Paeth
   - Parms

@@ -62,7 +62,121 @@ sections:
         tests:
           - PdfKitLayout_Analyze_SingleColumnPage_WordsLinesAndBlocks
 
+      - id: PdfKitLayout-Blocks
+        title: >-
+          The library shall segment the lines of a page into text blocks (paragraphs, headings, captions) that never
+          cross a column boundary or join text of different sizes or directions, reporting each block's lines,
+          letters, text, bounds, font statistics, and line spacing.
+        tags: [system]
+        justification: |
+          Blocks are the paragraphs consumers convert to text or markdown; their font statistics let consumers tell
+          headings from body text.
+        children:
+          - PdfKitLayout-BlockSegmenter-Chains
+          - PdfKitLayout-BlockSegmenter-ColumnBoundaries
+          - PdfKitLayout-BlockSegmenter-Headings
+          - PdfKitLayout-BlockSegmenter-Paragraphs
+          - PdfKitLayout-BlockSegmenter-Properties
+          - PdfKitLayout-BlockSegmenter-Options
+        tests:
+          - PdfKitLayout_Analyze_SingleColumnPage_WordsLinesAndBlocks
+          - PdfKitLayout_Analyze_HeadingAndParagraphs_SeparateBlocksWithFontStatistics
+
+      - id: PdfKitLayout-Columns
+        title: >-
+          The library shall detect the columns of a page and report for each block the column it lies in, or no column
+          when it spans several columns.
+        tags: [system]
+        justification: |
+          Multi-column articles and reports must be recognized as such to be read correctly.
+        children:
+          - PdfKitLayout-BlockSegmenter-Columns
+          - PdfKitLayout-BlockSegmenter-ColumnLimit
+        tests:
+          - PdfKitLayout_Analyze_TwoColumnPage_ReadsColumnByColumn
+          - PdfKitLayout_Analyze_ThreeColumnPage_ReadsColumnByColumn
+
+      - id: PdfKitLayout-ReadingOrder
+        title: >-
+          The library shall order the items of a page for reading, column by column and band by band, using the content
+          order only to break ties, completing the order even when the layout rules contradict each other.
+        tags: [system]
+        justification: |
+          The content order of a PDF is the producer's drawing order, which often differs from the reading order;
+          consumers need the text in the order a person reads it.
+        children:
+          - PdfKitLayout-BlockSegmenter-ContentKeys
+          - PdfKitLayout-ReadingOrderDetector-IntervalRelations
+          - PdfKitLayout-ReadingOrderDetector-Columns
+          - PdfKitLayout-ReadingOrderDetector-Separators
+          - PdfKitLayout-ReadingOrderDetector-TieBreaker
+          - PdfKitLayout-ReadingOrderDetector-Cycles
+          - PdfKitLayout-ReadingOrderDetector-Numbering
+          - PdfKitLayout-ReadingOrderDetector-Options
+        tests:
+          - PdfKitLayout_Analyze_TitleColumnsAndFullWidthMiddle_ReadsBandsInOrder
+          - PdfKitLayout_Analyze_SameLayoutDifferentContentOrder_SameReadingOrder
+
+      - id: PdfKitLayout-Figures
+        title: >-
+          The library shall report the images that are content as figure items with their image data, ordered among
+          the text blocks by their position on the page as first-class regions of the reading order, and leave out
+          decorative images, page and text backgrounds, and images marked as artifacts.
+        tags: [system]
+        justification: |
+          Images belong where they appear in the reading flow, not after the text of their page; bullets, rules, and
+          backgrounds are not figures.
+        children:
+          - PdfKitLayout-ReadingOrderDetector-Figures
+          - PdfKitLayout-FigureDetector-Figures
+          - PdfKitLayout-FigureDetector-Decorations
+          - PdfKitLayout-FigureDetector-Backgrounds
+          - PdfKitLayout-FigureDetector-Artifacts
+          - PdfKitLayout-FigureDetector-OffPage
+          - PdfKitLayout-FigureDetector-ContentOrder
+          - PdfKitLayout-FigureDetector-Options
+        tests:
+          - PdfKitLayout_Analyze_ImageBetweenParagraphs_FigureInReadingOrder
+          - PdfKitLayout_Analyze_ImagesInColumns_FiguresOrderedByPosition
+          - PdfKitLayout_Analyze_DecorativeAndBackgroundImages_NotFigures
+
+      - id: PdfKitLayout-BlockText
+        title: >-
+          The library shall give a block's text with line breaks or joined into one paragraph, removing soft hyphens
+          and, on request, the hyphens of words broken across lines by a documented rule.
+        tags: [system]
+        justification: |
+          Converters want flowing paragraphs without hyphenation artifacts; the de-hyphenation rule is optional
+          because it can join compound words.
+        children:
+          - PdfKitLayout-BlockSegmenter-Text
+          - PdfKitLayout-BlockSegmenter-SoftHyphen
+          - PdfKitLayout-BlockSegmenter-Dehyphenate
+        tests:
+          - PdfKitLayout_BlockText_HyphenatedParagraph_JoinedAndDehyphenated
+
+      - id: PdfKitLayout-HeadersFooters
+        title: >-
+          The library shall detect running headers, footers, page numbers, and margin texts that repeat across pages,
+          including those alternating between odd and even pages, and report them as decorations apart from the
+          reading order.
+        tags: [system]
+        justification: |
+          Page furniture interrupts the text flow of every page; consumers converting a document drop it or keep it
+          apart.
+        children:
+          - PdfKitLayout-HeaderFooterDetector-Repetition
+          - PdfKitLayout-HeaderFooterDetector-Similarity
+          - PdfKitLayout-HeaderFooterDetector-Parity
+          - PdfKitLayout-HeaderFooterDetector-Threshold
+          - PdfKitLayout-HeaderFooterDetector-Kinds
+          - PdfKitLayout-HeaderFooterDetector-SinglePage
+          - PdfKitLayout-HeaderFooterDetector-Options
+        tests:
+          - PdfKitLayout_Analyze_RepeatingHeadersFootersPageNumbers_ReportedAsDecorations
+
       - id: PdfKitLayout-RotatedText
+
         title: >-
           The library shall group rotated and vertical text by its own direction, so that text of different directions
           never shares a word or line and each reads in its writing direction.
@@ -74,6 +188,8 @@ sections:
           - PdfKitLayout-LayoutGeometry-Directions
           - PdfKitLayout-WordGrouper-Directions
           - PdfKitLayout-LineGrouper-Directions
+          - PdfKitLayout-BlockSegmenter-Directions
+          - PdfKitLayout-ReadingOrderDetector-Frame
         tests:
           - PdfKitLayout_Analyze_RotatedText_GroupedPerDirection
 
@@ -87,6 +203,8 @@ sections:
           content.
         children:
           - PdfKitLayout-LayoutGeometry-Artifacts
+          - PdfKitLayout-HeaderFooterDetector-Artifacts
+          - PdfKitLayout-FigureDetector-Artifacts
         tests:
           - PdfKitLayout_Analyze_ArtifactFooter_ReportedAsDecoration
 
@@ -98,6 +216,7 @@ sections:
           one place of the result.
         children:
           - PdfKitLayout-WordGrouper-Complete
+          - PdfKitLayout-BlockSegmenter-Complete
         tests:
           - PdfKitLayout_Analyze_AnyPage_EveryLetterAccountedOnce
 
@@ -112,6 +231,10 @@ sections:
           - PdfKitLayout-LayoutGeometry-HostileValues
           - PdfKitLayout-LayoutGeometry-NeighborSearch
           - PdfKitLayout-WordGrouper-Complete
+          - PdfKitLayout-BlockSegmenter-Complete
+          - PdfKitLayout-BlockSegmenter-ColumnLimit
+          - PdfKitLayout-ReadingOrderDetector-Limit
+          - PdfKitLayout-HeaderFooterDetector-Bounded
         tests:
           - PdfKitLayout_Analyze_HostilePages_BoundedAndFlagged
           - PdfKitLayout_Analyze_TableGrid_CompletesDeterministically
@@ -126,5 +249,8 @@ sections:
           - PdfKitLayout-LayoutGeometry-Statistics
           - PdfKitLayout-WordGrouper-Deterministic
           - PdfKitLayout-LineGrouper-Deterministic
+          - PdfKitLayout-BlockSegmenter-Deterministic
+          - PdfKitLayout-ReadingOrderDetector-Deterministic
+          - PdfKitLayout-HeaderFooterDetector-Deterministic
         tests:
           - PdfKitLayout_Analyze_Twice_IdenticalResults

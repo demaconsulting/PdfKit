@@ -1,0 +1,170 @@
+---
+# BlockSegmenter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the BlockSegmenter unit of the PdfKitLayout system: segmenting lines into text blocks,
+#   detecting columns, joining block text with optional de-hyphenation, and the shared item model with its
+#   content-order key
+
+sections:
+  - title: PdfKitLayout Requirements
+    sections:
+      - title: BlockSegmenter Unit Requirements
+        requirements:
+          - id: PdfKitLayout-BlockSegmenter-Chains
+            title: >-
+              The BlockSegmenter unit shall join the consecutive lines of one paragraph, set with ordinary or tight
+              leading, into one block with its lines ordered top to bottom.
+            justification: |
+              A paragraph is the unit consumers convert to text or markdown; splitting it into lines would lose its
+              structure.
+            tests:
+              - BlockSegmenter_Segment_ParagraphLines_OneBlock
+              - BlockSegmenter_Segment_TightLeading_OneBlock
+
+          - id: PdfKitLayout-BlockSegmenter-ColumnBoundaries
+            title: >-
+              The BlockSegmenter unit shall never join lines of different columns into one block, including a
+              full-width line set directly above or below two columns, even when one column ends higher than the
+              other.
+            justification: |
+              A block across a column boundary would interleave the text of two columns; full-width titles and
+              paragraphs between bands of columns are common in articles and reports.
+            tests:
+              - BlockSegmenter_Segment_TwoColumns_BlockPerColumn
+              - BlockSegmenter_Segment_FullWidthAboveColumns_SeparateBlocks
+              - BlockSegmenter_Segment_FullWidthBelowColumns_SeparateBlocks
+
+          - id: PdfKitLayout-BlockSegmenter-Headings
+            title: >-
+              The BlockSegmenter unit shall keep lines whose font sizes differ by more than a ratio of the larger size
+              in separate blocks.
+            justification: |
+              Headings are set larger than their body text; keeping them apart lets consumers recognize them by their
+              font statistics.
+            tests:
+              - BlockSegmenter_Segment_HeadingLargerFont_SeparateBlock
+
+          - id: PdfKitLayout-BlockSegmenter-Paragraphs
+            title: >-
+              The BlockSegmenter unit shall split the lines of one column into separate blocks where the baseline
+              distance exceeds the ordinary line distance by a ratio of the font size, and, when enabled, before an
+              indented line that follows a short line starting at the left edge.
+            justification: |
+              Paragraphs are separated either by extra space or by an indented first line; both must start a new
+              block, also for paragraphs of one or two lines.
+            tests:
+              - BlockSegmenter_Segment_ParagraphGap_SeparateBlocks
+              - BlockSegmenter_Segment_ShortParagraphsWithGap_SeparateBlocks
+              - BlockSegmenter_Segment_IndentedParagraphStart_SeparateBlocks
+
+          - id: PdfKitLayout-BlockSegmenter-Directions
+            title: The BlockSegmenter unit shall put only lines of the same text direction into one block.
+            justification: |
+              Rotated text beside an upright paragraph is not part of it.
+            tests:
+              - BlockSegmenter_Segment_RotatedText_SeparateBlocksPerDirection
+
+          - id: PdfKitLayout-BlockSegmenter-Properties
+            title: >-
+              The BlockSegmenter unit shall report each block's kind, lines, letters, text, display bounds, direction,
+              font statistics (dominant font name and size, bold and italic ratios), and line spacing (the median
+              baseline distance, or none for one line).
+            justification: |
+              Consumers use the block font and spacing to infer headings and paragraph styles, and the bounds and
+              letters to locate the text.
+            tests:
+              - BlockSegmenter_Segment_BlockProperties_FontSpacingAndLetters
+              - BlockSegmenter_Segment_HeadingLargerFont_SeparateBlock
+              - BlockSegmenter_Segment_ParagraphLines_OneBlock
+
+          - id: PdfKitLayout-BlockSegmenter-Columns
+            title: >-
+              The BlockSegmenter unit shall detect the columns of a page in its dominant text direction, number them
+              in that direction, and assign each block the index of its column, or no column when it spans several
+              columns.
+            justification: |
+              Column membership lets consumers and the reading order treat multi-column pages column by column, and
+              tells titles and full-width paragraphs from column text.
+            tests:
+              - BlockSegmenter_DetectColumns_TwoColumnsWithTitle_TwoColumns
+              - BlockSegmenter_DetectColumns_ThreeColumns_ThreeColumns
+              - BlockSegmenter_DetectColumns_SingleColumn_OneColumn
+
+          - id: PdfKitLayout-BlockSegmenter-ColumnLimit
+            title: >-
+              The BlockSegmenter unit shall detect no columns, and assign no block a column, on a page with more blocks
+              than the column block limit.
+            justification: |
+              Column detection compares every pair of blocks; the limit bounds its work on hostile or table-heavy
+              pages.
+            tests:
+              - BlockSegmenter_DetectColumns_TooManyBlocks_NoColumns
+
+          - id: PdfKitLayout-BlockSegmenter-Text
+            title: >-
+              The BlockSegmenter unit shall give a block's text as its line texts joined with line feeds by default,
+              and joined into one paragraph with single spaces on request.
+            justification: |
+              Some consumers keep the line structure, others want flowing paragraphs.
+            tests:
+              - PdfLayoutBlock_GetText_LineBreaksOrJoined_AsRequested
+
+          - id: PdfKitLayout-BlockSegmenter-SoftHyphen
+            title: >-
+              The BlockSegmenter unit shall remove a soft hyphen at a line end, and join the word without a space, when
+              joining lines into one paragraph.
+            justification: |
+              By its Unicode definition a soft hyphen only marks where a word was broken.
+            tests:
+              - PdfLayoutBlock_GetText_SoftHyphen_RemovedWhenJoined
+
+          - id: PdfKitLayout-BlockSegmenter-Dehyphenate
+            title: >-
+              The BlockSegmenter unit shall, when joining lines into one paragraph, join a line ending in a hyphen
+              after a letter to a next line starting with a letter without a space, and, when de-hyphenation is
+              requested, also remove the hyphen when the next line starts with a lowercase letter.
+            justification: |
+              Words broken across lines must not be split by a space; removing the hyphen is optional because the
+              documented rule also joins compound words broken at their own hyphen.
+            tests:
+              - PdfLayoutBlock_GetText_HyphenatedLines_JoinedAndDehyphenated
+
+          - id: PdfKitLayout-BlockSegmenter-ContentKeys
+            title: >-
+              The BlockSegmenter unit shall give every layout item a content-order key shared by text and images, in
+              which an image sorts before the text whose first letter is drawn after it, and shall number the items of
+              a page with their reading position and their position in content order.
+            justification: |
+              Text blocks and image figures are ordered together; their content order must be comparable so that it
+              can break ties between them.
+            tests:
+              - LayoutContentKey_CompareTo_ImageBeforeTextAtSameSlot
+              - PdfLayoutItem_Number_ReadingAndContentIndexes
+
+          - id: PdfKitLayout-BlockSegmenter-Complete
+            title: >-
+              The BlockSegmenter unit shall put every line into exactly one block, with bounded work on hostile input
+              such as many lines at one point and extreme sizes and coordinates.
+            justification: |
+              No text may be lost or duplicated, and crafted pages must not exhaust time or memory.
+            tests:
+              - BlockSegmenter_Segment_TableGrid_DeterministicAndComplete
+              - BlockSegmenter_Segment_HostileLines_CompleteAndBounded
+
+          - id: PdfKitLayout-BlockSegmenter-Deterministic
+            title: The BlockSegmenter unit shall give the same blocks for the same lines in any input order.
+            justification: |
+              Deterministic blocks are the base of a deterministic layout.
+            tests:
+              - BlockSegmenter_Segment_ShuffledInput_SameBlocks
+              - BlockSegmenter_Segment_TableGrid_DeterministicAndComplete
+
+          - id: PdfKitLayout-BlockSegmenter-Options
+            title: >-
+              The BlockSegmenter unit shall take its thresholds as ratios of the font size from its options and reject
+              option values outside their documented ranges, naming the option.
+            justification: |
+              Size-relative thresholds work at every font size, and unusable options must fail clearly.
+            tests:
+              - BlockSegmenter_Segment_InvalidOptions_Throws

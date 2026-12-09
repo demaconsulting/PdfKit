@@ -1731,6 +1731,77 @@ reviews:
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutLine.cs"                 # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLineOptions.cs"                # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/LineGrouperTests.cs"       # unit tests
+
+  # PdfKitLayout-BlockSegmenter Review (one per unit)
+  - id: PdfKitLayout-BlockSegmenter
+    title: Review that PdfKitLayout BlockSegmenter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-layout.md"
+      - "docs/reqstream/pdfkit-layout.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-layout/block-segmenter.yaml"                 # unit requirements
+      - "docs/design/pdfkit-layout/block-segmenter.md"                      # unit design
+      - "docs/verification/pdfkit-layout/block-segmenter.md"                # unit verification
+      - "src/DemaConsulting.PdfKit.Layout/BlockSegmenter.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Layout/BlockSegmenter.Columns.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Layout/LayoutContentKey.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutItem.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutItemKind.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutBlock.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutColumn.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfBlockOptions.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfBlockTextOptions.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Layout.Tests/BlockSegmenterTests.cs"    # unit tests
+
+  # PdfKitLayout-FigureDetector Review (one per unit)
+  - id: PdfKitLayout-FigureDetector
+    title: Review that PdfKitLayout FigureDetector Implementation is Correct
+    context:
+      - "docs/design/pdfkit-layout.md"
+      - "docs/reqstream/pdfkit-layout.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-layout/figure-detector.yaml"                 # unit requirements
+      - "docs/design/pdfkit-layout/figure-detector.md"                      # unit design
+      - "docs/verification/pdfkit-layout/figure-detector.md"                # unit verification
+      - "src/DemaConsulting.PdfKit.Layout/FigureDetector.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Layout/FigureExclusion.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutFigure.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfFigureOptions.cs"              # unit source
+      - "test/DemaConsulting.PdfKit.Layout.Tests/FigureDetectorTests.cs"    # unit tests
+
+  # PdfKitLayout-ReadingOrderDetector Review (one per unit)
+  - id: PdfKitLayout-ReadingOrderDetector
+    title: Review that PdfKitLayout ReadingOrderDetector Implementation is Correct
+    context:
+      - "docs/design/pdfkit-layout.md"
+      - "docs/reqstream/pdfkit-layout.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-layout/reading-order-detector.yaml"          # unit requirements
+      - "docs/design/pdfkit-layout/reading-order-detector.md"               # unit design
+      - "docs/verification/pdfkit-layout/reading-order-detector.md"         # unit verification
+      - "src/DemaConsulting.PdfKit.Layout/ReadingOrderDetector.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Layout/IntervalRelation.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Layout/IntervalRelations.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfReadingOrderOptions.cs"        # unit source
+      - "test/DemaConsulting.PdfKit.Layout.Tests/ReadingOrderDetectorTests.cs"  # unit tests
+
+  # PdfKitLayout-HeaderFooterDetector Review (one per unit)
+  - id: PdfKitLayout-HeaderFooterDetector
+    title: Review that PdfKitLayout HeaderFooterDetector Implementation is Correct
+    context:
+      - "docs/design/pdfkit-layout.md"
+      - "docs/reqstream/pdfkit-layout.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-layout/header-footer-detector.yaml"          # unit requirements
+      - "docs/design/pdfkit-layout/header-footer-detector.md"               # unit design
+      - "docs/verification/pdfkit-layout/header-footer-detector.md"         # unit verification
+      - "src/DemaConsulting.PdfKit.Layout/HeaderFooterDetector.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Layout/HeaderFooterPage.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Layout/HeaderFooterResult.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutDecoration.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutDecorationKind.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfHeaderFooterOptions.cs"        # unit source
+      - "test/DemaConsulting.PdfKit.Layout.Tests/HeaderFooterDetectorTests.cs"  # unit tests
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture
     title: Review that PdfKitTool Architecture Satisfies Requirements

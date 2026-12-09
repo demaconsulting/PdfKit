@@ -1,0 +1,96 @@
+## FigureDetector
+
+![PdfKitLayout Structure](PdfKitLayoutView.svg)
+
+### Purpose
+
+The `FigureDetector` unit turns the images drawn on a page into figure regions of the reading order. Images take part
+in reading order as first-class regions, ordered among the text blocks by their position rather than appended after
+the text. This is an extension beyond the published methods: Aiello et al. (2002) and Klampfl et al. (2014) order text
+blocks only. The unit decides which images are content, clips them to the page, and gives each a content-order key
+comparable with the keys of text blocks, so the reading order can treat a figure exactly like a block.
+
+Source files: `src/DemaConsulting.PdfKit.Layout/FigureDetector.cs`, `FigureExclusion.cs`, `PdfLayoutFigure.cs`, and
+`PdfFigureOptions.cs`.
+
+### Data Model
+
+`PdfFigureOptions` (public sealed record, `Default`):
+
+| Option | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| `MinSizeRatio` | 2.0 | > 0 | Smallest width and height of a figure, of the body font size |
+| `MaxPageAreaRatio` | 0.8 | (0, 1] | Largest part of the page area a figure may cover |
+| `MaxTextCoverage` | 0.5 | (0, 1] | Largest part of a figure's area text blocks lying on it may cover |
+
+Rationale of the defaults: a figure's smaller side must be at least two body lines (twice the body size, 20 points at
+10-point text), which leaves out bullets, inline icons, and rules (thin in one direction) while keeping small diagrams;
+an image covering more than 80 % of the page is a page background (a scanned page image, a watermark, a colored page);
+an image more than half covered by text blocks lying on it is a background behind that text (a shaded box, a sidebar),
+while a chart with a few labels stays a figure. Sizes are ratios of the body size, so the defaults work at any scale.
+
+`FigureExclusion` (internal enum): `None`, `NotDrawn`, `Artifact`, `OffPage`, `TooSmall`, `Background`,
+`TextBackground`.
+
+`PdfLayoutFigure` (public sealed class, `PdfLayoutItem` of kind `Figure`): `Image` (`PdfPageImage?`),
+`AlternateDescription` and `Text` (`internal init`, set by the structure path for tagged figures). Its
+`DisplayBounds` are the image bounds clipped to the page.
+
+`ContainedRatio` (0.9) is the part of a block's area that must lie inside an image for the block to count as text on
+it.
+
+### Key Methods
+
+**Detect(images, glyphs, blocks, pageWidth, pageHeight, honorArtifacts, options)**: validates; computes the body size
+(`BodySize`: the letter-weighted mode of the block sizes, or `ReadingOrderDetector.DefaultBodySize` (10) without
+text); indexes the blocks in display space (`BlockGrid`, cell size = median block extent, at least the body size);
+classifies each image with `Classify` (its display bounds when drawn, artifact when `honorArtifacts` and its marked
+content has an outermost `/Artifact`); keys the kept images with `ContentKeys`; and returns the figures in content
+order.
+
+**Classify(bounds, isArtifact, pageWidth, pageHeight, bodySize, blockGrid, options)**: the tests, in order:
+
+1. No bounds (not drawn) → `NotDrawn`.
+2. Artifact → `Artifact`.
+3. Clip to [0, width] × [0, height]; nothing left → `OffPage`.
+4. Clipped width or height below `MinSizeRatio × bodySize` → `TooSmall`.
+5. Clipped area above `MaxPageAreaRatio × page area` → `Background`.
+6. Sum the intersection areas of the blocks (from the grid, at most 64) that lie at least `ContainedRatio` inside the
+   image; above `MaxTextCoverage × image area` → `TextBackground`.
+7. Otherwise `None`, with the clipped bounds.
+
+**ContentKeys(locations, glyphs)**: letters are numbered in content order by their glyph content index, and an image
+operation is drawn between two letters. Core reports the content location of both (`PdfContentLocation`: the scope
+path of forms and glyph procedures plus the operation index); `GetPath()` gives an integer path that orders content
+lexicographically, a prefix first. The images are sorted by path (then list position) and get their rank; one merge
+pass over the glyphs sorted by content index advances past every glyph whose letter path is at or before the image
+path (a glyph without a letter counts as before), and the image's slot is the content index of the first glyph left,
+or one past the last content index. Key = `(slot, rank)`. O(g log g + i log i) for g glyphs and i images. The glyphs
+must be all glyphs of the page (artifacts included), whose content indexes the blocks use.
+
+**Overlap with text**: an image that text blocks lie on is either a background (left out, so it cannot sit under the
+text in the reading order) or a figure whose labels are separate blocks. A label inside a figure is related to it by no
+reading rule (its intervals lie inside the figure's on both axes), so the overlap never creates an edge in either
+direction and cannot cause a cycle; the content order places the label after the figure it is drawn on.
+
+### Error Handling
+
+`ArgumentNullException` for null images, glyphs, blocks, options, or image entries; `ArgumentOutOfRangeException` naming
+the option for values outside the ranges above and for a page width or height that is not finite and positive.
+`PdfDisplayRectangle` values are always finite, so the clipping arithmetic is defined.
+
+### Dependencies
+
+- **LayoutGeometry** — `LayoutGlyph` (letter, content index, `FindArtifact`), `SpatialGrid`, `LayoutGeometry.Median`,
+  `WeightedMode`, `Overlap`, and the option checks.
+- **BlockSegmenter** — `PdfLayoutItem`, `PdfLayoutBlock` (bounds and font statistics), and `LayoutContentKey`.
+- **ReadingOrderDetector** — `DefaultBodySize` for pages without text.
+- **PdfKitCore** — `PdfPageImage` (PdfImageExtractor) with its display bounds, location, and marked content;
+  `PdfContentLocation` and `PdfMarkedContent` (PdfContentDevice); `PdfDisplayRectangle` (PdfPage).
+- Tests: the PdfKitCore document, content builder, image embedding (`PdfImage.FromPixels`, `DrawImage`), image
+  extractor, and text extractor build pages with real drawn images; blocks come from the BlockSegmenter unit.
+
+### Callers
+
+- The analyzer unit of PdfKitLayout passes each geometric page's extracted images, glyphs, and blocks and orders the
+  figures with the blocks.
