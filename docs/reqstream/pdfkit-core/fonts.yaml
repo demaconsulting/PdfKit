@@ -4,7 +4,7 @@
 # PURPOSE:
 # - Define requirements for the PdfKitCore Fonts subsystem: the standard 14 fonts with their Adobe font metrics,
 #   embedded TrueType and OpenType fonts with their subsets and ToUnicode maps, text encoding, text measurement,
-#   and the font dictionaries that documents refer to
+#   the font dictionaries that documents refer to, and the decoding of the fonts of existing documents
 # - Subsystem requirements describe the font behavior as a whole and list the unit requirements that decompose them
 
 sections:
@@ -321,3 +321,163 @@ sections:
               - PdfKitCore-TrueTypeSubsetter-UsedGlyphs
             tests:
               - FontsSubsystem_GlyphIdentifiers_OpenSans_CodesAddressSubsetGlyphs
+
+          - id: PdfKitCore-Fonts-CharacterCodes
+            title: >-
+              The Fonts subsystem shall split a string shown with a font read from a document into character codes:
+              one byte per code for simple fonts, and for composite fonts the codes the CMap's codespace ranges
+              define (two bytes for Identity-H and Identity-V and for predefined CMaps it does not have), unmatched
+              bytes forming a code of the shortest partially matching length.
+            justification: |
+              Every later step works per code; ISO 32000-2 §9.7.6.2 and §9.7.6.3 define how composite-font strings
+              split into codes, including for bytes outside every codespace range.
+            children:
+              - PdfKitCore-PdfDocumentFont-Codes
+              - PdfKitCore-CMapParser-Codespace
+            tests:
+              - FontsSubsystem_CharacterCodes_WrittenFonts_SplitByFontType
+
+          - id: PdfKitCore-Fonts-DecodeUnicode
+            title: >-
+              The Fonts subsystem shall give the Unicode text of each code of a font read from a document: first from
+              its ToUnicode CMap (single codes, ranges, destination arrays, surrogate pairs, several characters for a
+              ligature, and used CMaps), then for simple fonts from the glyph name its encoding gives the code
+              (Differences over StandardEncoding, MacRomanEncoding, MacExpertEncoding, WinAnsiEncoding, or
+              PDFDocEncoding, or over the built-in encoding of standard and nonsymbolic fonts) through the Adobe Glyph
+              List and its naming conventions.
+            justification: |
+              ISO 32000-2 §9.10.2 gives this order for mapping codes to Unicode; extracted text must match what the
+              document shows, including ligatures and characters beyond the Basic Multilingual Plane.
+            children:
+              - PdfKitCore-PdfDocumentFont-Unicode
+              - PdfKitCore-CMapParser-BfChar
+              - PdfKitCore-CMapParser-BfRange
+              - PdfKitCore-CMapParser-UseCMap
+              - PdfKitCore-SimpleFontEncoding-BaseEncodings
+              - PdfKitCore-SimpleFontEncoding-Differences
+              - PdfKitCore-SimpleFontEncoding-Defaults
+              - PdfKitCore-SimpleFontEncoding-GlyphNames
+              - PdfKitCore-StandardEncodings-StandardEncoding
+              - PdfKitCore-StandardEncodings-MacRoman
+              - PdfKitCore-StandardEncodings-MacExpert
+              - PdfKitCore-StandardEncodings-GlyphSequences
+            tests:
+              - FontsSubsystem_DecodeUnicode_WrittenFonts_TextRoundTrips
+
+          - id: PdfKitCore-Fonts-Cids
+            title: >-
+              The Fonts subsystem shall map each code of a composite font read from a document to its CID, through
+              Identity-H, Identity-V, or an embedded CMap with its CID and notdef mappings, and to its glyph ID
+              through the CIDFont's CIDToGIDMap stream or Identity, and shall report the writing mode.
+            justification: |
+              Renderers select glyphs by glyph ID and extraction reports CIDs (ISO 32000-2 §9.7.4.2, §9.7.5); vertical
+              fonts advance downward.
+            children:
+              - PdfKitCore-PdfDocumentFont-Cid
+              - PdfKitCore-PdfDocumentFont-GlyphIdCidToGid
+              - PdfKitCore-CMapParser-CidMappings
+              - PdfKitCore-CMapParser-WMode
+            tests:
+              - FontsSubsystem_Cids_EmbeddedFont_CidsAndGlyphIdsAreGlyphIds
+
+          - id: PdfKitCore-Fonts-Widths
+            title: >-
+              The Fonts subsystem shall give the width of each code of a font read from a document: for simple fonts
+              from Widths over FirstChar to LastChar, for TrueType fonts without Widths from the advances of the
+              embedded program's glyphs, else the descriptor's MissingWidth, else the standard 14 font's AFM width by
+              glyph name (also for common aliases of the standard fonts), scaled by the font matrix for Type 3 fonts;
+              for composite fonts from W, else DW, and the vertical metrics from W2, else DW2.
+            justification: |
+              Glyph positions and text advances follow these widths (ISO 32000-2 §9.2.4, §9.6.2, §9.7.4.3); documents
+              naming standard fonts without widths rely on the reader's metrics, and documents embedding TrueType
+              fonts without widths on the program's.
+            children:
+              - PdfKitCore-PdfDocumentFont-Widths
+              - PdfKitCore-PdfDocumentFont-VerticalMetrics
+              - PdfKitCore-PdfStandardFont-NameLookup
+              - PdfKitCore-PdfStandardFont-GlyphWidths
+            tests:
+              - FontsSubsystem_Widths_WrittenFonts_MatchMeasuredWidths
+              - FontsSubsystem_Widths_TrueTypeWithoutWidths_ProgramAdvances
+
+          - id: PdfKitCore-Fonts-FontDetails
+            title: >-
+              The Fonts subsystem shall report for a font read from a document its kind, name, standard font, font
+              descriptor values and flags, symbolic flag, Type 3 font matrix, glyph procedures, resources, and
+              bounding box, and the embedded font program stream with its format and decoded data.
+            justification: |
+              Callers position text with the descriptor's metrics, substitute missing fonts from its family and
+              flags, interpret Type 3 glyphs, and render embedded glyphs with their own font engines.
+            children:
+              - PdfKitCore-PdfDocumentFont-Kinds
+              - PdfKitCore-PdfDocumentFont-Descriptor
+              - PdfKitCore-PdfDocumentFont-Program
+              - PdfKitCore-PdfDocumentFont-Type3
+            tests:
+              - FontsSubsystem_FontDetails_EmbeddedFont_DescriptorAndProgram
+
+          - id: PdfKitCore-Fonts-TolerantDecoding
+            title: >-
+              The Fonts subsystem shall load fonts read from documents without failing on malformed font data,
+              skipping unusable entries with defaults, describing each defect, bounding the memory and work of hostile
+              CMaps, width arrays, and font streams (each stream within a size limit, a stream several fonts share
+              decoded once, and the streams of the fonts loaded for an interpreter within its budget), and providing a
+              fallback font for text shown without a usable font.
+            justification: |
+              Fonts in real files are often damaged; extraction must decode what it can, and hostile files must not
+              exhaust memory or time, also when many small font dictionaries share or repeat a compressed stream.
+            children:
+              - PdfKitCore-PdfDocumentFont-Warnings
+              - PdfKitCore-PdfDocumentFont-Fallback
+              - PdfKitCore-PdfDocumentFont-StreamLimits
+              - PdfKitCore-PdfDocumentFont-SharedStreams
+              - PdfKitCore-CMapParser-Limits
+              - PdfKitCore-CMapParser-Tolerance
+            tests:
+              - FontsSubsystem_TolerantDecoding_DamagedFont_DecodesWithWarnings
+              - FontsSubsystem_TolerantDecoding_HostileFontStreams_Bounded
+
+          - id: PdfKitCore-Fonts-EmbeddedEncodings
+            title: >-
+              The Fonts subsystem shall decode the codes of a font read from a document through its embedded font
+              program where the font dictionary leaves them open: the built-in encoding of an embedded Type 1 program
+              (StandardEncoding or an encoding array in its cleartext) or name-keyed CFF program (Standard or custom
+              encoding) as the base encoding, the glyph names of a name-keyed CFF program for composite fonts, and for
+              TrueType codes without encoding text the Unicode value the program's Unicode character map gives their
+              glyph, without decrypting or interpreting glyph programs.
+            justification: |
+              ISO 32000-2 §9.6.5.2 makes the embedded program's built-in encoding the implicit base encoding; subset
+              fonts in real files often rely on it and carry no ToUnicode map, so their text is only recoverable
+              from the program.
+            children:
+              - PdfKitCore-PdfDocumentFont-BuiltInEncoding
+              - PdfKitCore-PdfDocumentFont-ProgramUnicode
+              - PdfKitCore-Type1FontReader-Encoding
+              - PdfKitCore-Type1FontReader-FontMatrix
+              - PdfKitCore-Type1FontReader-Bounds
+              - PdfKitCore-CffFontReader-Index
+              - PdfKitCore-CffFontReader-TopDict
+              - PdfKitCore-CffFontReader-Encoding
+              - PdfKitCore-CffFontReader-Limits
+              - PdfKitCore-CmapTable-ReverseLookup
+            tests:
+              - FontsSubsystem_EmbeddedEncodings_ProgramsGiveBaseEncodings
+
+          - id: PdfKitCore-Fonts-GlyphIds
+            title: >-
+              The Fonts subsystem shall give the glyph ID each code of a font read from a document selects in its
+              embedded program: for simple TrueType fonts through the program's character map by ISO 32000-2
+              §9.6.5.4, for simple fonts with a CFF program through its charset by glyph name, and for CIDFontType0
+              fonts with a CID-keyed CFF program through its charset by CID, reading subset programs that lack tables.
+            justification: |
+              Renderers draw glyphs by glyph ID; the selection rules depend on the program's character map or charset,
+              which the font dictionary does not repeat.
+            children:
+              - PdfKitCore-PdfDocumentFont-SimpleGlyphIds
+              - PdfKitCore-PdfDocumentFont-CidKeyedGlyphIds
+              - PdfKitCore-CffFontReader-Charset
+              - PdfKitCore-CffFontReader-CidKeyed
+              - PdfKitCore-CmapTable-ByteCodes
+              - PdfKitCore-SfntReader-LenientDirectory
+            tests:
+              - FontsSubsystem_GlyphIds_OpenSansAndSourceSans3_SelectCmapGlyphs

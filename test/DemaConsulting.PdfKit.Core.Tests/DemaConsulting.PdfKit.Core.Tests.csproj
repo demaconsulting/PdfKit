@@ -66,6 +66,7 @@
        read them from the assembly rather than from the working directory -->
   <ItemGroup>
     <EmbeddedResource Include="Fixtures/*.pdf" />
+    <EmbeddedResource Include="Fixtures/canvasnet/*.pdf" />
   </ItemGroup>
 
   <!-- OFL-licensed font test fixtures (see Fixtures/README.md for provenance and licenses), embedded

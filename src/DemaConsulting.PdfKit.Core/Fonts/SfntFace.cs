@@ -12,6 +12,20 @@ namespace DemaConsulting.PdfKit.Fonts;
 internal readonly record struct SfntTable(int Offset, int Length);
 
 /// <summary>
+///     The table directory of a font face read leniently, as embedded font programs need: the tables that lie in the
+///     data and the glyph count when the <c>maxp</c> table states one.
+/// </summary>
+/// <remarks>
+///     Produced by <see cref="SfntReader.TryReadTableDirectory"/>. Unlike a validated <see cref="SfntFace"/>, no table
+///     is required and tables are not checked for overlap; every listed table lies inside <see cref="Data"/>.
+///     Immutable and thread-safe; the data array is referenced, not copied.
+/// </remarks>
+/// <param name="Data">The font data the table positions refer to.</param>
+/// <param name="Tables">The tables by tag; the first record of a repeated tag wins.</param>
+/// <param name="GlyphCount">The <c>maxp</c> glyph count, or null when the table is missing or too short.</param>
+internal sealed record SfntTableDirectory(byte[] Data, IReadOnlyDictionary<string, SfntTable> Tables, int? GlyphCount);
+
+/// <summary>
 ///     The values of the optional <c>OS/2</c> table of a font face that PdfKit uses.
 /// </summary>
 /// <remarks>

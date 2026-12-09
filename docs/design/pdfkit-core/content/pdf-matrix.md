@@ -45,4 +45,6 @@ None beyond the .NET base class library.
 - **ContentWriter** — writes the six elements as operands.
 - **PdfFormXObject** — the form matrix.
 - **PdfDocument** (Document subsystem) — the identity as the default form matrix.
+- **PdfContentInterpreter**, **TextPositioner**, **PdfGraphicsState**, and the events (Interpretation subsystem) — the
+  CTM, text matrices, text rendering matrices, form and glyph matrices, and placements.
 - Applications compute transformations and transformed points.

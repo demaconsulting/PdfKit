@@ -23,11 +23,16 @@ This document is intended for:
 This document covers the detailed design of the two PdfKit systems and their constituent software items. PdfKitCore
 reads, creates, edits, merges, and saves PDF documents, including incremental updates, provides the 14 standard fonts
 and embedded TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped
-glyph runs that callers produce with their own shaping engine, creates images from JPEG, PNG, and pixel data, and
-builds page and form XObject content with checked operators and shared resources; text extraction, tagged PDF and
-layout, and signing are planned and not yet designed. PdfKit does not shape text (no OpenType `GSUB`, `GPOS`, or
-bidirectional processing) and does not subset CFF outlines. PdfKitTool has its standard options, built-in help,
-and self-validation; its PDF commands are planned.
+glyph runs that callers produce with their own shaping engine, creates images from JPEG, PNG, and pixel data, and builds
+page and form XObject content with checked operators and shared resources, parses existing content into editable content
+operations that it writes back, decodes the fonts of existing documents, interprets content, reporting the glyphs,
+paths, clips, images, shadings, and marked content it draws to an application-provided device, and extracts the text of
+a page (positioned letters and plain text in content order) and the images it draws, reads and writes XMP metadata, and
+reads the annotations of pages with their links; tagged PDF and layout (including grouping letters into words and
+lines) and signing are planned and not yet designed. PdfKit does not shape text (no OpenType `GSUB`, `GPOS`, or
+bidirectional processing), does not subset CFF outlines, does not decode image pixels or render pages, and does not
+include the predefined CJK character maps.
+PdfKitTool has its standard options, built-in help, and self-validation; its PDF commands are planned.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
@@ -35,15 +40,19 @@ and self-validation; its PDF commands are planned.
   - **Document (Subsystem)** — opening or creating a document, presenting and editing its pages, information, and
     objects, and saving it
     - **PdfDocument (Unit)** — public entry point: open, create, versions, catalog, objects, revisions, pages, import,
-      and saving
+      saving, XMP metadata, and the page and named destination lookups
     - **ObjectStore (Unit)** — internal engine: cross-reference loading, decryption, caching, repair
     - **ChangeTracker (Unit)** — added and replaced objects, number allocation, and detection of edited objects
     - **PageTree (Unit)** — page tree walk with inherited attributes and ancestry
-    - **PdfPage (Unit)** — one page: settable geometry, resources, content, and content building; standard page sizes
+    - **PdfPage (Unit)** — one page: settable geometry, resources, content, content operations, and content building;
+      standard page sizes; page-space quadrilaterals; the display transformation and display-space rectangles
     - **PageEditor (Unit)** — page insertion, removal, and moves with count maintenance
     - **ObjectImporter (Unit)** — deep copy of pages and their objects from another document
     - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
     - **PdfDate (Unit)** — PDF date string parsing and formatting
+    - **PdfAnnotation (Unit)** — typed, read-only annotations of a page: links, text markup, popups, and others
+    - **PdfAction (Unit)** — link actions and destinations resolved to pages
+    - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
   - **Objects (Subsystem)** — the public PDF object model
     - **PdfObject (Unit)** — object hierarchy root, scalars, identifiers, references, and resolver
     - **PdfName (Unit)** — name objects with byte-exact value semantics
@@ -79,26 +88,34 @@ and self-validation; its PDF commands are planned.
     - **PdfSaveOptions (Unit)** — public save options
     - **PdfSaveResult (Unit)** — public report of what a save wrote
   - **Fonts (Subsystem)** — the standard 14 fonts, embedded TrueType and OpenType fonts, text encoding, text
-    measurement, and the font programs and font dictionaries documents embed
+    measurement, the font programs and font dictionaries documents embed, and the decoding of the fonts of existing
+    documents
     - **PdfFont (Unit)** — public font abstraction: encoding, measurement, line height, and per-document resources
     - **PdfStandardFont (Unit)** — the 14 standard fonts with Adobe metrics, kerning, and font dictionaries
     - **AfmParser (Unit)** — Adobe Font Metrics file reader
-    - **StandardEncodings (Unit)** — WinAnsiEncoding, the Symbol and ZapfDingbats encodings, and the embedded font
-      data
-    - **SfntReader (Unit)** — TrueType and OpenType font and collection reader: tables, metrics, names, and kerning
-    - **CmapTable (Unit)** — Unicode character map of a font face
+    - **StandardEncodings (Unit)** — WinAnsiEncoding, StandardEncoding, MacRomanEncoding, MacExpertEncoding, the
+      Symbol and ZapfDingbats encodings, and the embedded font data
+    - **SfntReader (Unit)** — TrueType and OpenType font and collection reader: tables, metrics, names, and kerning,
+      and the lenient table directory of embedded programs
+    - **CmapTable (Unit)** — character map of a font face: Unicode lookup, exact subtables, and reverse lookup
     - **TrueTypeSubsetter (Unit)** — glyph data validation, TrueType subsets, whole-face font programs, and the sfnt
       writer
     - **ToUnicodeCMapWriter (Unit)** — ToUnicode CMaps that map glyph codes back to text
     - **PdfEmbeddedFont (Unit)** — public embedded TrueType or OpenType font: loading, embedding permissions, glyph ID
       codes, and the composite font completed with a subset when a document is saved
+    - **PdfDocumentFont (Unit)** — public decoded font of an existing document: codes, Unicode text, CIDs, glyph IDs,
+      widths, descriptor, Type 3 entries, and font program
+    - **CMapParser (Unit)** — tolerant reader of embedded encoding and ToUnicode CMaps, and the Identity CMaps
+    - **SimpleFontEncoding (Unit)** — simple-font encodings with differences, and glyph names to Unicode text
+    - **Type1FontReader (Unit)** — font name, font matrix, and built-in encoding from a Type 1 program's cleartext
+    - **CffFontReader (Unit)** — charset, built-in encoding, CID-keyed glyph mapping, and font matrix of a CFF program
   - **Images (Subsystem)** — images from JPEG, PNG, and pixel data, with their masks and image XObjects
     - **PdfImage (Unit)** — public image: factories, properties, and the image XObject added to a document
     - **JpegReader (Unit)** — JPEG frame header and Adobe marker reader for unchanged embedding
     - **PngReader (Unit)** — PNG chunk reader that passes gray, RGB, and palette image data through undecoded
     - **RawImageEncoder (Unit)** — pixel and alpha buffer checks, alpha separation, and sample compression
   - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, transparency, and glyph
-    runs
+    runs, and the parsing and writing of content operations
     - **PdfContentBuilder (Unit)** — public checked, fluent builder of content-stream operators, with colors and text
       items
     - **PdfMatrix (Unit)** — public transformation matrix
@@ -107,6 +124,21 @@ and self-validation; its PDF commands are planned.
     - **PdfExtGState (Unit)** — public opacity and blend mode parameter sets
     - **PdfFormXObject (Unit)** — public form XObjects with optional transparency groups
     - **PdfGlyphRun (Unit)** — public shaped glyph runs with advances, offsets, and cluster text, and their layout
+    - **PdfContentOperation (Unit)** — public content operation (operator and operands, or inline image) and the
+      serializer of operation lists
+    - **PdfContentParser (Unit)** — public tolerant parser of content into operations, with the issues it records
+  - **Interpretation (Subsystem)** — execution of content operations with a device-independent graphics state, and
+    the events it reports to devices
+    - **PdfContentInterpreter (Unit)** — public interpreter of pages, form XObjects, and operation lists, with its
+      options and operator table
+    - **PdfContentDevice (Unit)** — public device base class, the event values, and the scope, location, and
+      marked-content types they carry
+    - **PdfGraphicsState (Unit)** — public immutable graphics state, with its color state and dash pattern
+    - **PdfPath (Unit)** — public paths in page space and their segments, with the internal path builder
+    - **TextPositioner (Unit)** — text matrices and the text arithmetic of ISO 32000-2 §9.4
+  - **Extraction (Subsystem)** — text and image extraction devices run by the interpreter
+    - **PdfTextExtractor (Unit)** — public text extraction device, its letters, page text result, and options
+    - **PdfImageExtractor (Unit)** — public image listing device, its page images, and options
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -164,8 +196,9 @@ parts of the `Toolchain` in `docs/sysml2/model/tools.sysml`, drawn in *OTS Integ
 ![Software Structure](SoftwareStructureView.svg)
 
 PdfKitCore is structured as the `PdfException` unit plus the Document, Objects, Filters, Parsing, Security, Writing,
-Fonts, Images, and Content subsystems. Applications use the Document subsystem, the object model, the fonts, the images,
-and the content builder; the
+Fonts, Images, Content, Interpretation, and Extraction subsystems. Applications use the Document subsystem, the object
+model, the fonts, the images, the content builder and parser, the content interpreter with their own devices, and the
+text and image extractors; the
 Parsing, Filters, and Security subsystems are internal, and so is the Writing subsystem apart from its save options and
 result types; they are reached through the Document subsystem (see *System Design*). The planned capabilities will add
 further subsystems. PdfKitTool is structured
@@ -178,7 +211,7 @@ how an application calls the library, how a user or CI pipeline runs the `pdfkit
 inputs, outputs, and dependencies they involve. Capabilities that are planned but not yet
 implemented are drawn dashed and labeled as planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), builds page content (shapes, text in the standard and embedded TrueType and OpenType fonts, glyph runs, images, forms, and transparency), and is built on the .NET Base Class Library; text extraction, tagged PDF, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), and is built on the .NET Base Class Library; tagged PDF and layout, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
 
 ## Folder Layout
 
@@ -191,9 +224,14 @@ src/
 │   ├── PdfException.cs           — PdfException unit (also PdfFormatException.cs, PdfPasswordException.cs,
 │   │                               PdfUnsupportedFeatureException.cs, PdfFontLicenseException.cs)
 │   ├── Document/                 — Document subsystem (PdfDocument.cs, PdfDocument.Editing.cs,
-│   │                               PdfDocument.Saving.cs, PdfRevision.cs, ObjectStore.cs, ChangeTracker.cs,
-│   │                               PageTree.cs, PdfPage.cs, PdfRectangle.cs, PdfPageSize.cs, PageEditor.cs,
-│   │                               PageContentTarget.cs, ObjectImporter.cs, PdfDocumentInfo.cs, PdfDate.cs)
+│   │                               PdfDocument.Saving.cs, PdfDocument.Metadata.cs, PdfDocument.Destinations.cs,
+│   │                               PdfRevision.cs, ObjectStore.cs, ChangeTracker.cs,
+│   │                               PageTree.cs, PdfPage.cs, PdfRectangle.cs, PdfQuadrilateral.cs,
+│   │                               PdfDisplayRectangle.cs, PdfPageSize.cs,
+│   │                               PageEditor.cs, PageContentTarget.cs, ObjectImporter.cs, PdfDocumentInfo.cs,
+│   │                               PdfDate.cs, PdfAnnotation.cs, PdfLinkAnnotation.cs, PdfTextMarkupAnnotation.cs,
+│   │                               PdfPopupAnnotation.cs, PdfAnnotationFlag.cs, PdfAnnotationIssue.cs,
+│   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, NameTreeReader.cs)
 │   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs,
 │   │                               PdfString.cs, PdfArray.cs, PdfDictionary.cs, PdfStream.cs, ...)
 │   ├── Filters/                  — Filters subsystem (FilterPipeline.cs and one file per filter)
@@ -210,17 +248,35 @@ src/
 │   │   │                           AfmParser.cs, AfmFontMetrics.cs, StandardEncodings.cs, FontDataResources.cs,
 │   │   │                           SfntReader.cs, SfntFace.cs, SfntKernTable.cs, CmapTable.cs, GlyfTable.cs,
 │   │   │                           TrueTypeSubsetter.cs, SfntWriter.cs, ToUnicodeCMapWriter.cs,
-│   │   │                           PdfEmbeddedFont.cs, PdfFontOutlineFormat.cs, EmbeddedFontResource.cs)
+│   │   │                           PdfEmbeddedFont.cs, PdfFontOutlineFormat.cs, EmbeddedFontResource.cs,
+│   │   │                           BaseEncodingTables.cs, PdfDocumentFont.cs and its .Simple, .Composite, .Type3,
+│   │   │                           .Widths, and .Programs parts, PdfDocumentFontKind.cs, PdfFontDescriptor.cs,
+│   │   │                           PdfFontProgram.cs, PdfFontProgramKind.cs, PdfCharacterCode.cs, CMapParser.cs,
+│   │   │                           CMap.cs, CodespaceRange.cs, SimpleFontEncoding.cs, GlyphNames.cs,
+│   │   │                           Type1FontReader.cs, CffFontReader.cs, CffStandardStrings.cs)
 │   │   └── thirdparty/           — unmodified third-party font data: Adobe Core14 AFM files with Adobe's notice,
 │   │                               and the Adobe glyph lists (embedded in the assembly; see its README)
 │   ├── Images/                   — Images subsystem (PdfImage.cs, PdfPixelFormat.cs, PdfImageColorSpace.cs,
 │   │                               JpegReader.cs, PngReader.cs, RawImageEncoder.cs)
-│   └── Content/                  — Content subsystem (PdfContentBuilder.cs and its .Paths, .Text, .Glyphs, and
-│                                   .XObjects parts, IContentTarget.cs, PdfColor.cs, PdfGraphicsEnums.cs,
-│                                   PdfTextItem.cs, PdfContentPlacement.cs, PdfMatrix.cs, ContentWriter.cs,
-│                                   ResourceRegistry.cs, DocumentResourceCache.cs, PdfExtGState.cs, PdfBlendMode.cs,
-│                                   PdfFormXObject.cs, PdfTransparencyGroup.cs, PdfGlyphRun.cs, PdfGlyphOffset.cs,
-│                                   GlyphRunSegment.cs)
+│   ├── Content/                  — Content subsystem (PdfContentBuilder.cs and its .Paths, .Text, .Glyphs, and
+│   │                               .XObjects parts, IContentTarget.cs, PdfColor.cs, PdfGraphicsEnums.cs,
+│   │                               PdfTextItem.cs, PdfContentPlacement.cs, PdfMatrix.cs, ContentWriter.cs,
+│   │                               ResourceRegistry.cs, DocumentResourceCache.cs, PdfExtGState.cs, PdfBlendMode.cs,
+│   │                               PdfFormXObject.cs, PdfTransparencyGroup.cs, PdfGlyphRun.cs, PdfGlyphOffset.cs,
+│   │                               GlyphRunSegment.cs, PdfContentOperation.cs, PdfContentParser.cs and its
+│   │                               .InlineImages part, PdfContentIssue.cs, PdfContentIssueKind.cs)
+│   ├── Interpretation/           — Interpretation subsystem (PdfContentInterpreter.cs and its .GraphicsState, .Paths,
+│   │                               .Text, .XObjects, and .MarkedContent parts, PdfInterpreterOptions.cs,
+│   │                               OperatorTable.cs, PdfContentDevice.cs, the event files PdfGlyphEvent.cs,
+│   │                               PdfPathEvent.cs, PdfClipEvent.cs, PdfClipKind.cs, PdfImageEvent.cs,
+│   │                               PdfShadingEvent.cs, PdfMarkedContentEvent.cs, PdfOperationEvent.cs,
+│   │                               PdfContentScopeEvent.cs, PdfContentScope.cs, PdfContentScopeKind.cs,
+│   │                               PdfContentLocation.cs, PdfMarkedContent.cs, PdfGraphicsState.cs,
+│   │                               PdfColorState.cs, PdfDashPattern.cs, PdfPath.cs, PdfPathSegment.cs,
+│   │                               PdfPathSegmentKind.cs, PathBuilder.cs, TextPositioner.cs)
+│   └── Extraction/               — Extraction subsystem (PdfTextExtractor.cs, PdfLetter.cs, PdfPageText.cs,
+│                                   PdfTextExtractionOptions.cs, PdfImageExtractor.cs, PdfPageImage.cs,
+│                                   PdfPageImageSource.cs, PdfImageExtractionOptions.cs)
 └── DemaConsulting.PdfKit.Tool/   — PdfKitTool dotnet tool (command pdfkit)
     ├── Program.cs                — entry point and execution orchestrator
     ├── Cli/                      — command-line interface subsystem (Context.cs, HelpCommand.cs)
@@ -231,11 +287,13 @@ src/
 
 Namespaces do not follow every folder. The consumer-facing types of the `Document/` folder, the save options and result
 types of the `Writing/` folder, the font types of the `Fonts/` folder, the image types of the `Images/` folder, the
-content types of the `Content/` folder, and the exceptions are in the root namespace `DemaConsulting.PdfKit`, and the
-object model is in `DemaConsulting.PdfKit.Objects`. The Parsing, Filters, and Security subsystems and the other Writing,
-Fonts, Images, and Content units are `internal`, in `DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`,
-`.Writing`, `.Fonts`, `.Images`, and `.Content`, so they can change without breaking consumers. As the planned
-capabilities are added, the library gains further subsystem folders.
+content types of the `Content/` folder, the interpretation types of the `Interpretation/` folder, the extraction types
+of the `Extraction/` folder (all of which are public), and the exceptions are in the root namespace
+`DemaConsulting.PdfKit`, and the object model is in `DemaConsulting.PdfKit.Objects`. The Parsing, Filters, and Security
+subsystems and the other Writing, Fonts, Images, Content, and Interpretation units are `internal`, in
+`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`, and
+`.Interpretation`, so they can change without breaking consumers. As the planned capabilities are added, the library
+gains further subsystem folders.
 
 ## Document Conventions
 
@@ -275,10 +333,14 @@ Review-sets: defined in `.reviewmark.yaml`
   hosted on GitHub.
 - ISO 32000-2:2020 — Document management — Portable document format — Part 2: PDF 2.0.
 - Adobe Technical Note 5004 — Adobe Font Metrics File Format Specification.
-- Adobe Glyph List and ITC Zapf Dingbats Glyph List (<https://github.com/adobe-type-tools/agl-aglfn>).
+- Adobe Glyph List and ITC Zapf Dingbats Glyph List (<https://github.com/adobe-type-tools/agl-aglfn>), with the
+  Adobe Glyph List Specification that maps glyph names to Unicode.
+- Adobe Technical Note 5014 — Adobe CMap and CIDFont Files Specification.
 - ISO/IEC 14496-22 — Information technology — Coding of audio-visual objects — Part 22: Open Font Format (the
   OpenType specification, including the `cmap`, `glyf`, `kern`, `OS/2`, and `post` tables and font collections).
 - Adobe Technical Note 5176 — The Compact Font Format Specification.
+- Adobe Type 1 Font Format — the specification of Type 1 font programs, their cleartext font dictionary, and the PFB
+  segment layout.
 - Adobe Technical Note 5411 — ToUnicode Mapping File Tutorial.
 - ISO/IEC 15948:2004 — Information technology — Computer graphics and image processing — Portable Network Graphics
   (PNG): Functional specification.

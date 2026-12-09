@@ -21,6 +21,9 @@ N/A - standard test environment.
 - Kerning pairs come only from horizontal format 0 subtables of version 0 tables, bounded by the table.
 - Every structural defect is a `PdfFormatException` with an offset inside the data; every unsupported format is a
   `PdfUnsupportedFeatureException`.
+- The lenient directory read keeps the tables present in an embedded subset without requiring any, cuts or drops
+  tables that leave the data, keeps the first of a repeated tag, and returns null for data that is not an sfnt font,
+  never throwing for malformed data.
 
 #### Test Scenarios
 
@@ -115,3 +118,17 @@ present reads two pairs. This scenario is tested by `SfntKernTable_Read_PairCoun
 
 **SfntKernTable_Read_FirstSubtableVertical_UsesSecondSubtable**: a horizontal subtable after a vertical one is used.
 This scenario is tested by `SfntKernTable_Read_FirstSubtableVertical_UsesSecondSubtable`.
+
+**SfntReader_TryReadTableDirectory_SubsetWithoutTables_ReadsPresentTables**: a subset with only `cmap`, `loca`, and an
+empty `glyf` (no `maxp`, `name`, `OS/2`, or `post`) gives those three tables at their positions and no glyph count, and
+the strict face read refuses it; a directory with `maxp` gives its glyph count. This scenario is tested by
+`SfntReader_TryReadTableDirectory_SubsetWithoutTables_ReadsPresentTables`.
+
+**SfntReader_TryReadTableDirectory_DamagedDirectory_KeepsUsableTables** (boundary, error path): a last table running
+past the data is cut at its end, a table starting beyond the data is dropped, the first of two `cmap` records wins, a
+table count larger than the directory keeps every real table, and the first face of a collection is read with its
+glyph count. This scenario is tested by `SfntReader_TryReadTableDirectory_DamagedDirectory_KeepsUsableTables`.
+
+**SfntReader_TryReadTableDirectory_NotAnSfntFont_ReturnsNull** (error path): data shorter than an offset table, a Type 1
+program, a WOFF font, a collection without faces, and a collection whose face lies outside the data have no directory;
+null data is rejected. This scenario is tested by `SfntReader_TryReadTableDirectory_NotAnSfntFont_ReturnsNull`.

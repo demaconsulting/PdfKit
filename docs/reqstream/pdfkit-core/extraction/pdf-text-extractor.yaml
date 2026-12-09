@@ -1,0 +1,155 @@
+---
+# PdfTextExtractor Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfTextExtractor unit of the Extraction subsystem: the text extraction device, its
+#   letters, its page text result, and its options
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Extraction Subsystem Requirements
+        sections:
+          - title: PdfTextExtractor Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfTextExtractor-Letters
+                title: >-
+                  The PdfTextExtractor unit shall give one letter per glyph shown by a page and the form XObjects it
+                  draws, in content order, with its decoded text (null when unknown), character code, CID, glyph ID,
+                  glyph name, font and font name, font size, and size on the page.
+                justification: |
+                  Each glyph is one unit of text with the font facts that applications filter and style by.
+                tests:
+                  - PdfTextExtractor_Extract_ShownText_LettersWithGeometry
+                  - PdfTextExtractor_Extract_FormText_LocatedInFormScope
+
+              - id: PdfKitCore-PdfTextExtractor-Geometry
+                title: >-
+                  The PdfTextExtractor unit shall give each letter its origin, end point, glyph box, and box bounds in
+                  page space, and its box bounds and baseline direction (degrees clockwise from the display x axis) in
+                  the page's display space.
+                justification: |
+                  Layout analysis needs positions in page space; drawing over a rendering and comparing with other tools
+                  needs display space, where rotated text shows its direction.
+                tests:
+                  - PdfTextExtractor_Extract_ShownText_LettersWithGeometry
+                  - PdfTextExtractor_Extract_RotatedPageAndText_DisplayGeometry
+
+              - id: PdfKitCore-PdfTextExtractor-State
+                title: >-
+                  The PdfTextExtractor unit shall give each letter its rendering mode, fill and stroke colors as the
+                  content states them, innermost marked-content sequence, nearest marked-content identifier, and the
+                  tags of its enclosing sequences from the outermost.
+                justification: |
+                  Colors and rendering modes distinguish visible from decorative text; marked content links text to the
+                  structure tree and to artifacts.
+                tests:
+                  - PdfTextExtractor_Extract_ColorsAndMarkedContent_Reported
+
+              - id: PdfKitCore-PdfTextExtractor-Locations
+                title: >-
+                  The PdfTextExtractor unit shall give each letter the location of its text-showing operation (an index
+                  into the page's operations, or into a form's operations with the path from the page) and its index
+                  among the glyphs of that operation.
+                justification: |
+                  Editing found text (removing, recoloring, redacting) needs the operation that shows it.
+                tests:
+                  - PdfTextExtractor_Extract_ShownText_LettersWithGeometry
+                  - PdfTextExtractor_Extract_FormText_LocatedInFormScope
+
+              - id: PdfKitCore-PdfTextExtractor-Type3Glyphs
+                title: >-
+                  The PdfTextExtractor unit shall give a letter for a Type 3 glyph but none for text shown inside a Type
+                  3 glyph procedure, and shall ignore the replacement text of marked content inside a glyph procedure.
+                justification: |
+                  A glyph procedure draws the glyph; text it shows, and replacement text it marks, is part of that
+                  drawing, not text of the page, and would otherwise repeat each time the glyph is drawn.
+                tests:
+                  - PdfTextExtractor_Extract_Type3GlyphProcedureText_NotExtracted
+                  - PdfTextExtractor_Extract_Type3GlyphProcedureActualText_Ignored
+
+              - id: PdfKitCore-PdfTextExtractor-PlainText
+                title: >-
+                  The PdfTextExtractor unit shall build the plain text by concatenating the letters' text in content
+                  order, inserting no spaces or line breaks and reordering nothing.
+                justification: |
+                  A predictable text that word and line grouping can build on later.
+                tests:
+                  - PdfTextExtractor_Extract_ShownText_LettersWithGeometry
+                  - PdfTextExtractor_Extract_NestedActualText_OutermostReplacesOnce
+
+              - id: PdfKitCore-PdfTextExtractor-UnmappedCharacters
+                title: >-
+                  The PdfTextExtractor unit shall write a configurable text, U+FFFD by default and possibly empty, in
+                  the plain text for a glyph whose text is unknown.
+                justification: |
+                  A visible marker shows that text was lost; some applications prefer to drop it.
+                tests:
+                  - PdfTextExtractor_Extract_UnmappedCode_ReplacementCharacterOrOption
+
+              - id: PdfKitCore-PdfTextExtractor-ActualText
+                title: >-
+                  The PdfTextExtractor unit shall give each letter inside a marked-content sequence with a string
+                  /ActualText the replacement text and number of the outermost such sequence, and write that replacement
+                  once in the plain text in place of the sequence's letters, at its first letter or, when it has none,
+                  where it ends; a replacement that is not a string is ignored.
+                justification: |
+                  The outermost replacement stands for all enclosed content (ISO 32000-2 §14.9.4); empty spans carry
+                  text for content that shows no glyph.
+                tests:
+                  - PdfTextExtractor_Extract_NestedActualText_OutermostReplacesOnce
+                  - PdfTextExtractor_Extract_EmptyAndInvalidActualText_EndOrIgnored
+                  - PdfTextExtractor_Extract_DeepMarkedContent_OutermostSpanFound
+
+              - id: PdfKitCore-PdfTextExtractor-ActualTextOption
+                title: >-
+                  The PdfTextExtractor unit shall write the letters' own text instead of replacement text in the plain
+                  text when the options say not to apply replacement text, still reporting the replacement on the
+                  letters.
+                justification: |
+                  Diagnostics and comparisons with the glyphs actually shown need the text of the glyphs themselves.
+                tests:
+                  - PdfTextExtractor_Extract_ApplyActualTextOff_LettersText
+
+              - id: PdfKitCore-PdfTextExtractor-InvisibleText
+                title: >-
+                  The PdfTextExtractor unit shall extract invisible glyphs (rendering mode 3) as flagged letters by
+                  default and leave them out of the letters and the text when the options exclude invisible text.
+                justification: |
+                  Scanned pages carry their text as invisible text; visible-only extraction must be possible.
+                tests:
+                  - PdfTextExtractor_Extract_InvisibleText_IncludedUnlessExcluded
+
+              - id: PdfKitCore-PdfTextExtractor-Device
+                title: >-
+                  The PdfTextExtractor unit shall work as a content device run by an interpreter of the caller's, giving
+                  the same result as its own extraction, and give its result as a snapshot of what it found so far.
+                justification: |
+                  An application that needs other events in the same pass runs one interpreter with its own devices.
+                tests:
+                  - PdfTextExtractor_GetResult_OwnInterpreter_SnapshotOfRun
+
+              - id: PdfKitCore-PdfTextExtractor-TextLimit
+                title: >-
+                  The PdfTextExtractor unit shall count the text of every letter (or the unmapped-character text) and
+                  every replacement text it reads against the text length limit (16,000,000 UTF-16 code units by
+                  default), record no further letters or text once the next would exceed it, mark the page text
+                  truncated, also when the interpreter reports that it stopped a run at a limit, and ask the
+                  interpreter to stop the run once the text is truncated.
+                justification: |
+                  Repeated long text and repeated replacement text must not exhaust memory, a caller must know when the
+                  text is incomplete, and once nothing more can be recorded the rest of the run is wasted work.
+                tests:
+                  - PdfTextExtractor_Extract_TextLengthLimit_TruncatedAndMarked
+                  - PdfTextExtractor_Extract_RepeatedActualText_BoundedByTextLengthLimit
+                  - PdfTextExtractor_Run_InterpreterLimitReached_Truncated
+                  - PdfTextExtractor_Run_TextLengthLimit_StopsRun
+
+              - id: PdfKitCore-PdfTextExtractor-Arguments
+                title: >-
+                  The PdfTextExtractor unit shall refuse a null page, options whose unmapped-character text is null,
+                  and a negative text length limit.
+                justification: |
+                  Invalid arguments are programming errors that must surface immediately.
+                tests:
+                  - PdfTextExtractor_Constructor_InvalidArguments_Throw

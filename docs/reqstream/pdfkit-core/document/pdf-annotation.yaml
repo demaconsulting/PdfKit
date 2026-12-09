@@ -1,0 +1,94 @@
+---
+# PdfAnnotation Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfAnnotation unit of the Document subsystem: the typed, read-only annotations of a
+#   page (PdfAnnotation, PdfLinkAnnotation, PdfTextMarkupAnnotation, PdfPopupAnnotation) with their flags
+#   (PdfAnnotationFlag) and the defects found while reading them (PdfAnnotationIssue)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfAnnotation Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfAnnotation-Common
+                title: >-
+                  The PdfAnnotation unit shall expose each annotation's subtype, dictionary, object identifier, position
+                  in /Annots, normalized rectangle, text (/Contents), unique name (/NM), modification date as written
+                  and parsed (/M), flags (/F, undefined bits kept, unsigned 32-bit values accepted), whether its subtype
+                  is a markup type, and the markup author (/T), subject (/Subj), and reply type (/RT), reading entries
+                  of the wrong type as absent.
+                justification: |
+                  These entries are common to every annotation type (ISO 32000-2 §12.5.2, §12.5.6.2); a free-text date
+                  or a wrongly typed entry must not hide the rest.
+                tests:
+                  - PdfAnnotation_CommonEntries_Read
+                  - PdfAnnotation_InvalidEntryTypes_ReadAsNull
+                  - PdfAnnotation_Flags_UndefinedBitsKept
+                  - PdfAnnotation_Rectangle_SwappedCorners_Normalized
+
+              - id: PdfKitCore-PdfAnnotation-Subtypes
+                title: >-
+                  The PdfAnnotation unit shall read Link annotations with their action, destination, and quadrilaterals,
+                  Highlight, Underline, Squiggly, and StrikeOut annotations as text markup with their quadrilaterals,
+                  Popup annotations with their parent and open state, and annotations of every other or a missing
+                  subtype generically with their dictionary.
+                justification: |
+                  Links and text markup carry the data conversion and review tools use most; unknown and vendor types
+                  must still be listed so nothing on the page is silently lost.
+                tests:
+                  - PdfAnnotation_TextMarkup_Subtypes_QuadPointsRead
+                  - PdfAnnotation_Link_ActionDestinationAndQuadPoints
+                  - PdfAnnotation_Link_NoTarget_NullActionAndDestination
+                  - PdfAnnotation_UnknownSubtype_ExposedGenerically
+
+              - id: PdfKitCore-PdfAnnotation-QuadPoints
+                title: >-
+                  The PdfAnnotation unit shall read /QuadPoints as page-space quadrilaterals of eight numbers each in
+                  the written order, recognizing both the standard's counterclockwise point order and the upper-left,
+                  upper-right, lower-left, lower-right order so that the bottom edge runs along the text and the top is
+                  above it, taking points without a text direction as written, and skipping groups with a value that is
+                  not a number and a trailing partial group.
+                justification: |
+                  The standard and most producers disagree on the point order; a quadrilateral whose corners have a
+                  known orientation lets consumers find the text it marks on rotated as well as upright lines.
+                tests:
+                  - PdfAnnotation_QuadPoints_BothOrdersAndMalformedGroups
+                  - PdfAnnotation_QuadPoints_NoTextDirection_WrittenOrder
+
+              - id: PdfKitCore-PdfAnnotation-DisplayRectangle
+                title: >-
+                  The PdfAnnotation unit shall give each annotation's rectangle in the display space of its page, the
+                  same mapping extracted letters use, for every crop box and rotation.
+                justification: |
+                  Annotations must be placed next to the extracted text and compared with screen and image coordinates.
+                tests:
+                  - PdfAnnotation_DisplayRectangle_RotatedCroppedPage_TopLeftOrigin
+
+              - id: PdfKitCore-PdfAnnotation-Relationships
+                title: >-
+                  The PdfAnnotation unit shall keep the object identifiers of an annotation's popup (/Popup), the
+                  annotation it replies to (/IRT), and a popup's parent (/Parent), and link them to the annotations they
+                  name when those are on the same page and are not the annotation itself.
+                justification: |
+                  Review tools show a note's popup and reply thread; relationships to other pages remain identifiable.
+                tests:
+                  - PdfAnnotation_PopupAndReply_RelationshipsLinked
+                  - PdfAnnotation_RelationshipsOffPageOrSelf_IdentifiersOnly
+
+              - id: PdfKitCore-PdfAnnotation-Malformed
+                title: >-
+                  The PdfAnnotation unit shall skip, and report with their position, object identifier, and reason,
+                  /Annots entries that are not annotation dictionaries, lack a rectangle of four finite numbers, or
+                  cannot be loaded, and an /Annots value that is not an array or cannot be loaded, without throwing, and
+                  refuse to read once the document is disposed.
+                justification: |
+                  Damaged annotations are common in real files and must not prevent reading the rest; the report lets
+                  callers audit what was left out.
+                tests:
+                  - PdfAnnotation_MalformedEntries_SkippedAndReported
+                  - PdfAnnotation_AnnotsNotArray_NoAnnotationsAndIssue
+                  - PdfAnnotation_AnnotsCannotBeLoaded_Reported
+                  - PdfAnnotation_DisposedDocument_ThrowsObjectDisposedException

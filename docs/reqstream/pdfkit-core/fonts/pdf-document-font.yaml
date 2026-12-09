@@ -1,0 +1,226 @@
+---
+# PdfDocumentFont Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfDocumentFont unit of the Fonts subsystem: the decoded font of an existing
+#   document (PdfDocumentFont) with its kinds, character codes, font descriptor, and font program types
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        sections:
+          - title: PdfDocumentFont Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfDocumentFont-Kinds
+                title: >-
+                  The PdfDocumentFont unit shall report the kind of a font (Type 1, MMType1, TrueType, Type 3, Type 0
+                  over CIDFontType0 or CIDFontType2, or unknown), whether it is composite, its PostScript name with any
+                  subset tag, and its font dictionary.
+                justification: |
+                  The kind decides how codes, glyphs, and widths are read; callers identify fonts by name.
+                tests:
+                  - PdfDocumentFont_Load_Subtypes_YieldKinds
+
+              - id: PdfKitCore-PdfDocumentFont-Codes
+                title: >-
+                  The PdfDocumentFont unit shall read character codes from shown strings: one byte for simple fonts,
+                  and by the encoding CMap's codespace ranges for composite fonts, reporting each code's length.
+                justification: |
+                  ISO 32000-2 §9.4.3 and §9.7.6 define how strings split into codes; word spacing depends on the code
+                  length.
+                tests:
+                  - PdfDocumentFont_ReadCodes_SimpleIdentityAndEmbeddedCMap
+
+              - id: PdfKitCore-PdfDocumentFont-Unicode
+                title: >-
+                  The PdfDocumentFont unit shall give a code's Unicode text from the ToUnicode CMap (with its used
+                  CMaps, cycles cut), else for simple fonts from the encoding's glyph name, with the default base
+                  encoding chosen by font type and symbolic flag, and the producer glyph-name conventions only for
+                  fonts without a ToUnicode CMap.
+                justification: |
+                  ISO 32000-2 §9.10.2 orders the sources of Unicode text; producer conventions are guesses that must
+                  not override an explicit map.
+                tests:
+                  - PdfDocumentFont_GetUnicode_ToUnicodeFirstThenEncoding
+                  - PdfDocumentFont_GetUnicode_UseCMapParentAndCycle
+                  - PdfDocumentFont_GetUnicode_ProducerConventionsWithoutToUnicodeOnly
+                  - PdfDocumentFont_GetUnicode_DefaultBaseEncodings
+
+              - id: PdfKitCore-PdfDocumentFont-Cid
+                title: >-
+                  The PdfDocumentFont unit shall give the CID of a composite font's code through Identity-H,
+                  Identity-V, or an embedded CMap, CID 0 for codes it does not map, and no CID for codes of predefined
+                  CMaps it does not have (with a warning) or of simple fonts, and report vertical writing.
+                justification: |
+                  ISO 32000-2 §9.7.5 and §9.7.6.3 define the CID of each code; unsupported CJK CMaps must not produce
+                  wrong CIDs.
+                tests:
+                  - PdfDocumentFont_GetCid_IdentityEmbeddedAndUnsupported
+
+              - id: PdfKitCore-PdfDocumentFont-GlyphIdCidToGid
+                title: >-
+                  The PdfDocumentFont unit shall give the glyph ID of a CIDFontType2 font's code through its
+                  CIDToGIDMap stream (glyph 0 past its end) or Identity, the CID for CIDFontType0 fonts without a
+                  CID-keyed CFF program, and no glyph ID for simple fonts without an embedded program.
+                justification: |
+                  ISO 32000-2 §9.7.4.2 maps CIDs to glyphs; renderers need the glyph ID to draw.
+                tests:
+                  - PdfDocumentFont_GetGlyphId_CidToGidMapIdentityAndSimple
+
+              - id: PdfKitCore-PdfDocumentFont-Widths
+                title: >-
+                  The PdfDocumentFont unit shall give a code's width in text space units at font size 1: for simple
+                  fonts from Widths within FirstChar to LastChar; for a TrueType font without Widths, the advance its
+                  embedded TrueType or OpenType program gives the glyph the code selects, scaled by the program's units
+                  per em; else MissingWidth when stated, else the standard font's AFM width by glyph name, else 0,
+                  scaled by the font matrix for Type 3 fonts; for composite fonts from W (both forms), else DW, else
+                  1000.
+                justification: |
+                  ISO 32000-2 §9.2.4, §9.6.2, and §9.7.4.3 define the widths; text positions depend on them. Files
+                  that omit the required Widths of an embedded TrueType font still carry each glyph's advance in the
+                  program, which mainstream readers use, so glyphs do not collapse onto one position.
+                tests:
+                  - PdfDocumentFont_GetWidth_SimpleWidthsAndMissingWidth
+                  - PdfDocumentFont_GetWidth_StandardFontAfmFallback
+                  - PdfDocumentFont_GetWidth_CompositeWAndDw
+                  - PdfDocumentFont_Type3_MatrixCharProcsResourcesAndWidths
+                  - PdfDocumentFont_GetWidth_TrueTypeWithoutWidths_ProgramAdvances
+
+              - id: PdfKitCore-PdfDocumentFont-VerticalMetrics
+                title: >-
+                  The PdfDocumentFont unit shall give a code's vertical displacement and position vector from W2
+                  (both forms), else from DW2 (default 880 and −1000) with the horizontal position at half the width.
+                justification: |
+                  ISO 32000-2 §9.7.4.3 defines the vertical metrics of vertical writing.
+                tests:
+                  - PdfDocumentFont_GetVerticalMetrics_W2AndDw2
+
+              - id: PdfKitCore-PdfDocumentFont-Descriptor
+                title: >-
+                  The PdfDocumentFont unit shall report the font descriptor's name, family, flags (with fixed-pitch,
+                  serif, symbolic, nonsymbolic, and italic tests), bounding box, italic angle, ascent, descent, cap
+                  height, x-height, stem width, missing width, and weight, with defaults for malformed entries.
+                justification: |
+                  ISO 32000-2 §9.8 defines these values; callers size glyph boxes and substitute fonts with them.
+                tests:
+                  - PdfDocumentFont_Descriptor_ReadsEntriesAndFlags
+
+              - id: PdfKitCore-PdfDocumentFont-Program
+                title: >-
+                  The PdfDocumentFont unit shall report the embedded font program from FontFile, FontFile2, or
+                  FontFile3 with its format (Type 1, TrueType, Type1C, CIDFontType0C, OpenType, or unknown) and decode
+                  its data on request, up to 64 MiB.
+                justification: |
+                  ISO 32000-2 §9.9 embeds font programs in these entries; renderers need the bytes and their format.
+                tests:
+                  - PdfDocumentFont_Program_FontFileEntries
+                  - PdfDocumentFont_Load_FontStreamsBeyondLimits_IgnoredWithWarnings
+
+              - id: PdfKitCore-PdfDocumentFont-StreamLimits
+                title: >-
+                  The PdfDocumentFont unit shall decode an embedded font program up to 64 MiB, a ToUnicode or encoding
+                  CMap (and each CMap it uses) up to 16 MiB, and a CIDToGIDMap up to 1 MiB, and load a font whose
+                  stream decodes beyond its limit without that stream, describing it in the warnings.
+                justification: |
+                  A compressed font stream of a few kilobytes can expand to hundreds of megabytes; real programs are at
+                  most tens of megabytes, real CMaps a few megabytes, and a CIDToGIDMap needs 128 KiB, so the limits
+                  stop decompression bombs without refusing real fonts.
+                tests:
+                  - PdfDocumentFont_Load_FontStreamsBeyondLimits_IgnoredWithWarnings
+
+              - id: PdfKitCore-PdfDocumentFont-SharedStreams
+                title: >-
+                  When fonts are loaded for one interpreter, the PdfDocumentFont unit shall decode and read an embedded
+                  program, CIDToGIDMap, or ToUnicode or encoding CMap that several fonts share once, charge the bytes
+                  decoded to the budget the interpreter gives, and load a font whose stream exceeds what the budget has
+                  left without that stream, describing it in the warnings and reading it again under a later budget.
+                justification: |
+                  Many small font dictionaries can share one compressed stream, so without sharing the cost of loading
+                  fonts would grow with the number of fonts rather than the size of the file, and without a budget many
+                  distinct streams would each decode up to their limit.
+                tests:
+                  - PdfDocumentFont_Load_SharedStreams_ReadOnceWithinBudget
+
+              - id: PdfKitCore-PdfDocumentFont-Type3
+                title: >-
+                  The PdfDocumentFont unit shall report a Type 3 font's font matrix (the default with a warning when it
+                  is not an invertible matrix), glyph procedure by code, resources, and bounding box.
+                justification: |
+                  ISO 32000-2 §9.6.4 draws Type 3 glyphs by running their procedures with the font matrix.
+                tests:
+                  - PdfDocumentFont_Type3_MatrixCharProcsResourcesAndWidths
+                  - PdfDocumentFont_Type3_InvalidMatrix_DefaultWithWarning
+
+              - id: PdfKitCore-PdfDocumentFont-Fallback
+                title: >-
+                  The PdfDocumentFont unit shall provide one fallback font: Helvetica with one-byte codes,
+                  StandardEncoding, and the AFM widths.
+                justification: |
+                  Text shown with a missing or unusable font still needs codes, text, and advances.
+                tests:
+                  - PdfDocumentFont_Fallback_HelveticaStandardEncoding
+
+              - id: PdfKitCore-PdfDocumentFont-Warnings
+                title: >-
+                  The PdfDocumentFont unit shall load fonts with malformed or unreadable entries without failing, using
+                  defaults and describing each defect in its warnings, and shall refuse null arguments.
+                justification: |
+                  One damaged font must not stop a page from being read; the warnings let callers audit the result.
+                tests:
+                  - PdfDocumentFont_Load_MalformedEntries_RecordedAsWarnings
+                  - PdfDocumentFont_Load_NullArguments_Throw
+                  - PdfDocumentFont_Load_MalformedPrograms_NeverThrow
+
+              - id: PdfKitCore-PdfDocumentFont-BuiltInEncoding
+                title: >-
+                  The PdfDocumentFont unit shall use the built-in encoding of an embedded Type 1 or name-keyed CFF
+                  program as the base encoding of a simple font that is not a TrueType font and whose dictionary names
+                  no base encoding, symbolic or not, with Differences applied over it, and shall report the program's
+                  font matrix.
+                justification: |
+                  ISO 32000-2 §9.6.5.2 (Table 112) makes an embedded program's built-in encoding the implicit base
+                  encoding; subset fonts commonly rely on it, so ignoring it decodes wrong text. Renderers need the
+                  program's matrix for its outlines.
+                tests:
+                  - PdfDocumentFont_GetUnicode_Type1ProgramBuiltInEncoding_IsBase
+                  - PdfDocumentFont_GetGlyphId_Type1CProgram_SelectsGlyphsByName
+
+              - id: PdfKitCore-PdfDocumentFont-ProgramUnicode
+                title: >-
+                  The PdfDocumentFont unit shall give a simple TrueType code without encoding text the Unicode value
+                  its embedded program's Unicode character map gives the code's glyph, and a CIDFontType0 code without
+                  a ToUnicode map the text of its glyph's name in a name-keyed CFF program.
+                justification: |
+                  Symbolic subset fonts often carry no glyph names or ToUnicode map, but their programs still tie their
+                  glyphs to characters; extraction should recover that text rather than lose it.
+                tests:
+                  - PdfDocumentFont_GetUnicode_SymbolicTrueType_ReverseUnicodeMap
+                  - PdfDocumentFont_GetUnicode_NameKeyedCffComposite_GlyphNames
+
+              - id: PdfKitCore-PdfDocumentFont-SimpleGlyphIds
+                title: >-
+                  The PdfDocumentFont unit shall give the glyph ID of a simple font's code in its embedded program: for
+                  TrueType fonts by ISO 32000-2 §9.6.5.4 (nonsymbolic fonts by glyph name through the (3,1) subtable or
+                  the Mac OS Roman code through the (1,0) subtable; symbolic fonts by byte through the (3,0) subtable
+                  under 0xF000, 0xF100, or 0xF200, or the (1,0) subtable; each falling back to the other and finally to
+                  the code as a Unicode value), and for CFF programs by the code's glyph name in the charset (0 when
+                  absent, the built-in encoding's glyph when the code has no name).
+                justification: |
+                  Renderers draw the glyph a code selects; ISO 32000-2 §9.6.5.4 defines the TrueType selection, and
+                  real files mark Latin fonts symbolic, which the fallbacks tolerate as mainstream readers do.
+                tests:
+                  - PdfDocumentFont_GetGlyphId_SimpleTrueType_Iso32000Rules
+                  - PdfDocumentFont_GetGlyphId_Type1CProgram_SelectsGlyphsByName
+
+              - id: PdfKitCore-PdfDocumentFont-CidKeyedGlyphIds
+                title: >-
+                  The PdfDocumentFont unit shall give the glyph ID of a CIDFontType0 font's CID through the charset of
+                  its CID-keyed CFF program, bare or inside an OpenType program (glyph 0 for CIDs the charset lacks),
+                  and through a name-keyed CFF program as the CID within the glyph count.
+                justification: |
+                  ISO 32000-2 §9.7.4.2: in a CID-keyed CFF program the charset maps glyphs to CIDs, so the CID is not
+                  the glyph ID.
+                tests:
+                  - PdfDocumentFont_GetGlyphId_CidKeyedCff_CharsetMapsCids
+                  - PdfDocumentFont_GetUnicode_NameKeyedCffComposite_GlyphNames

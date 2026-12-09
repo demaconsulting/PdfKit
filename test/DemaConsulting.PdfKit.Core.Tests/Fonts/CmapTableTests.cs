@@ -287,4 +287,130 @@ public class CmapTableTests
                 return (3, 10, Format12Subtable([(0x41, 0x41, 1)]));
         }
     }
+
+    /// <summary>
+    ///     Reads one exact subtable of a raw <c>cmap</c> table.
+    /// </summary>
+    /// <param name="cmap">The <c>cmap</c> table bytes.</param>
+    /// <param name="platformId">The platform ID.</param>
+    /// <param name="encodingId">The encoding ID.</param>
+    /// <param name="glyphCount">The glyph count.</param>
+    /// <returns>The table.</returns>
+    private static CmapTable ExactSubtable(byte[] cmap, int platformId, int encodingId, int glyphCount = 1000) =>
+        CmapTable.ReadSubtable(cmap, new SfntTable(0, cmap.Length), platformId, encodingId, glyphCount);
+
+    /// <summary>
+    ///     Proves that a (3, 0) symbol subtable read exactly maps its codes as they are, without the U+F000 retry, so
+    ///     a caller can try the code ranges itself.
+    /// </summary>
+    [Fact]
+    public void CmapTable_ReadSubtable_SymbolSubtable_MapsRawCodes()
+    {
+        // Arrange: a (3, 0) format 4 subtable mapping 0xF041 and a (3, 1) subtable mapping U+0041
+        var cmap = Cmap((3, 1, Format4Subtable([(0x41, 2)])), (3, 0, Format4Subtable([(0xF041, 5)])));
+
+        // Act: read the symbol subtable and the Unicode subtable exactly
+        var symbol = ExactSubtable(cmap, 3, 0);
+        var unicode = ExactSubtable(cmap, 3, 1);
+
+        // Assert: raw codes only, no retry at U+F000 plus the code
+        Assert.True(symbol.HasMappings);
+        Assert.Equal(5, symbol.GetGlyphId(0xF041));
+        Assert.Equal(0, symbol.GetGlyphId(0x41));
+        Assert.Equal(2, unicode.GetGlyphId(0x41));
+    }
+
+    /// <summary>
+    ///     Proves that the (1, 0) Macintosh subtable is read in formats 0, 4, and 6 and maps single-byte codes.
+    /// </summary>
+    [Fact]
+    public void CmapTable_ReadSubtable_MacintoshFormats_MapByteCodes()
+    {
+        // Arrange: one (1, 0) subtable of each byte-code format
+        var format0 = Cmap((1, 0, Format0Subtable([(0x41, 3), (0x80, 7)])));
+        var format4 = CmapFormat4(1, 0, [(0x41, 4)]);
+        var format6 = Cmap((1, 0, Format6Subtable(0x40, 9, 8, 0, 6)));
+
+        // Act: read each exactly
+        var table0 = ExactSubtable(format0, 1, 0);
+        var table4 = ExactSubtable(format4, 1, 0);
+        var table6 = ExactSubtable(format6, 1, 0);
+
+        // Assert: each maps its codes; codes outside the format 6 run and unmapped bytes give glyph 0
+        Assert.Equal((3, 7, 0), (table0.GetGlyphId(0x41), table0.GetGlyphId(0x80), table0.GetGlyphId(0x42)));
+        Assert.Equal(4, table4.GetGlyphId(0x41));
+        Assert.Equal((9, 8, 0, 6, 0, 0), (table6.GetGlyphId(0x40), table6.GetGlyphId(0x41), table6.GetGlyphId(0x42),
+            table6.GetGlyphId(0x43), table6.GetGlyphId(0x44), table6.GetGlyphId(0x3F)));
+    }
+
+    /// <summary>
+    ///     Proves that an exact read finds nothing for absent IDs and for truncated format 0 and format 6 subtables,
+    ///     and honors the glyph count.
+    /// </summary>
+    [Fact]
+    public void CmapTable_ReadSubtable_AbsentOrMalformed_MapsNothing()
+    {
+        // Arrange: a truncated format 0 subtable, a format 6 subtable whose count passes its length, and a good one
+        var shortFormat0 = Format0Subtable([(0x41, 3)]);
+        PatchUInt16(shortFormat0, 2, 100);
+        var longFormat6 = Format6Subtable(0x41, 3);
+        PatchUInt16(longFormat6, 8, 500);
+        var good = Cmap((1, 0, Format0Subtable([(0x41, 3)])));
+
+        // Act / Assert: nothing is mapped, and a glyph beyond the glyph count is unmapped
+        Assert.False(ExactSubtable(Cmap((1, 0, shortFormat0)), 1, 0).HasMappings);
+        Assert.False(ExactSubtable(Cmap((1, 0, longFormat6)), 1, 0).HasMappings);
+        Assert.False(ExactSubtable(good, 3, 0).HasMappings);
+        Assert.False(ExactSubtable([0, 0], 1, 0).HasMappings);
+        Assert.Equal(0, ExactSubtable(good, 1, 0, glyphCount: 3).GetGlyphId(0x41));
+        Assert.Throws<ArgumentNullException>(() => CmapTable.ReadSubtable(null!, new SfntTable(0, 0), 1, 0, 1));
+    }
+
+    /// <summary>
+    ///     Proves that the Unicode selection of a raw table leaves out the (3, 0) symbol subtable that the face
+    ///     selection uses last.
+    /// </summary>
+    [Fact]
+    public void CmapTable_ReadUnicode_SymbolOnly_MapsNothing()
+    {
+        // Arrange: a table with only a symbol subtable, and one with a symbol and a Unicode subtable
+        var symbolOnly = CmapFormat4(3, 0, [(0xF041, 5)]);
+        var both = Cmap((3, 0, Format4Subtable([(0xF041, 5)])), (0, 3, Format4Subtable([(0x41, 2)])));
+
+        // Act: select the Unicode subtable of each, and of the symbol-only face
+        var none = CmapTable.ReadUnicode(symbolOnly, new SfntTable(0, symbolOnly.Length), 10);
+        var unicode = CmapTable.ReadUnicode(both, new SfntTable(0, both.Length), 10);
+        var face = Read(symbolOnly);
+
+        // Assert: the raw Unicode selection skips the symbol subtable; the face selection keeps it with the retry
+        Assert.False(none.HasMappings);
+        Assert.Equal(2, unicode.GetGlyphId(0x41));
+        Assert.Equal(5, face.GetGlyphId(0x41));
+    }
+
+    /// <summary>
+    ///     Proves that a glyph maps back to the lowest code that selects it, in every format, and that glyph 0 and
+    ///     unmapped glyphs have no code.
+    /// </summary>
+    [Fact]
+    public void CmapTable_TryGetCode_ReverseMap_LowestCode()
+    {
+        // Arrange: tables of each format where glyph 2 is reached by two codes
+        var format4 = ExactSubtable(CmapFormat4(3, 1, [(0x41, 2), (0x61, 2), (0x42, 3)]), 3, 1);
+        var format12 = ExactSubtable(CmapFormat12(3, 10, [(0x30, 0x30, 2), (0x1F600, 0x1F601, 2)]), 3, 10);
+        var format0 = ExactSubtable(Cmap((1, 0, Format0Subtable([(0x90, 2), (0x50, 2)]))), 1, 0);
+        var format6 = ExactSubtable(Cmap((1, 0, Format6Subtable(0x20, 0, 2, 2))), 1, 0);
+
+        // Act / Assert: the lowest code of glyph 2 in each; glyph 0 and an unmapped glyph have none
+        Assert.True(format4.TryGetCode(2, out var code4));
+        Assert.True(format12.TryGetCode(2, out var code12));
+        Assert.True(format0.TryGetCode(2, out var code0));
+        Assert.True(format6.TryGetCode(2, out var code6));
+        Assert.Equal((0x41, 0x30, 0x50, 0x21), (code4, code12, code0, code6));
+        Assert.True(format12.TryGetCode(3, out var supplementary));
+        Assert.Equal(0x1F601, supplementary);
+        Assert.False(format4.TryGetCode(0, out _));
+        Assert.False(format4.TryGetCode(9, out _));
+        Assert.False(ExactSubtable([0, 0], 3, 1).TryGetCode(2, out _));
+    }
 }

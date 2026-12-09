@@ -1,0 +1,232 @@
+---
+# Interpretation Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfKitCore Interpretation subsystem: executing content-stream operations with a
+#   device-independent graphics state and reporting what the content draws to a device
+# - Subsystem requirements describe the interpretation behavior as a whole and list the unit requirements that
+#   decompose them
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Interpretation Subsystem Requirements
+        requirements:
+          - id: PdfKitCore-Interpretation-GraphicsState
+            title: >-
+              The Interpretation subsystem shall track the graphics state while content runs — the transformation
+              matrix, line style, rendering intent, flatness, and the parameters of graphics state parameter
+              dictionaries — saving and restoring it with q and Q, and report the state in effect with every event.
+            justification: |
+              Every position, color, and style a consumer sees depends on the graphics state (ISO 32000-2 §8.4);
+              reporting it with each event spares devices their own state tracking.
+            children:
+              - PdfKitCore-PdfContentInterpreter-GraphicsState
+              - PdfKitCore-PdfContentInterpreter-ExtGState
+              - PdfKitCore-PdfGraphicsState-Initial
+              - PdfKitCore-PdfGraphicsState-CopyOnWrite
+              - PdfKitCore-PdfGraphicsState-ExtGState
+              - PdfKitCore-PdfGraphicsState-Dash
+            tests:
+              - InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace
+
+          - id: PdfKitCore-Interpretation-Colors
+            title: >-
+              The Interpretation subsystem shall track the fill and stroke colors as the content states them — the
+              color space name, the resolved color space, and the components with any pattern name — without
+              converting them.
+            justification: |
+              Color conversion depends on the consumer's color management; text extraction reports colors as written
+              and a renderer converts them itself.
+            children:
+              - PdfKitCore-PdfContentInterpreter-Colors
+              - PdfKitCore-PdfGraphicsState-Colors
+            tests:
+              - InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace
+
+          - id: PdfKitCore-Interpretation-Paths
+            title: >-
+              The Interpretation subsystem shall report each painted path with its segments in page space and whether
+              it is filled (with its fill rule), stroked, and closed, and each clipping path when it takes effect.
+            justification: |
+              Vector graphics, rules, table borders, and clipped regions are needed by renderers and layout analysis
+              in one coordinate space, whatever transformations the content applied.
+            children:
+              - PdfKitCore-PdfContentInterpreter-Paths
+              - PdfKitCore-PdfContentInterpreter-Clipping
+              - PdfKitCore-PdfPath-Segments
+              - PdfKitCore-PdfPath-Rectangle
+              - PdfKitCore-PdfPath-InvalidSegments
+              - PdfKitCore-PdfPath-Bounds
+            tests:
+              - InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace
+
+          - id: PdfKitCore-Interpretation-Text
+            title: >-
+              The Interpretation subsystem shall report every glyph a text-showing operator shows, with its font,
+              character code and bytes, Unicode text, CID, glyph ID, glyph name, width, text rendering matrix, and
+              origin, advance, and box in page space, following the text state and text matrix arithmetic of ISO
+              32000-2 §9.4 for horizontal and vertical writing.
+            justification: |
+              Text extraction and search need each glyph's text and position; renderers need the glyph and its
+              transformation; both depend on exact text positioning.
+            children:
+              - PdfKitCore-PdfContentInterpreter-Text
+              - PdfKitCore-PdfContentInterpreter-Fonts
+              - PdfKitCore-TextPositioner-TextMatrix
+              - PdfKitCore-TextPositioner-Displacement
+              - PdfKitCore-TextPositioner-Vertical
+              - PdfKitCore-TextPositioner-Adjustments
+              - PdfKitCore-TextPositioner-RenderingMatrix
+              - PdfKitCore-TextPositioner-OutOfRange
+            tests:
+              - InterpretationSubsystem_StandardFontPage_GlyphsDecodedAndPositioned
+              - InterpretationSubsystem_EmbeddedFontPage_UnicodeGlyphIdsAndActualText
+
+          - id: PdfKitCore-Interpretation-InvisibleText
+            title: >-
+              The Interpretation subsystem shall report invisible glyphs (text rendering mode 3) flagged as invisible,
+              or skip them when asked.
+            justification: |
+              The text layer of a scanned page is invisible but searchable; some consumers want it, others only what
+              is visible.
+            children:
+              - PdfKitCore-PdfContentInterpreter-InvisibleText
+            tests:
+              - InterpretationSubsystem_InvisibleTextLayer_FlaggedOrSkipped
+
+          - id: PdfKitCore-Interpretation-MarkedContent
+            title: >-
+              The Interpretation subsystem shall report marked-content sequences and points with their tags and
+              property lists (resolved from the resources by name), and give every event the innermost open sequence,
+              its enclosing sequences, and the nearest marked-content identifier.
+            justification: |
+              Marked content links content to the structure tree (MCID), carries replacement text (ActualText), and
+              marks optional content (ISO 32000-2 §14.6).
+            children:
+              - PdfKitCore-PdfContentInterpreter-MarkedContent
+              - PdfKitCore-PdfContentDevice-MarkedContent
+            tests:
+              - InterpretationSubsystem_EmbeddedFontPage_UnicodeGlyphIdsAndActualText
+              - InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace
+
+          - id: PdfKitCore-Interpretation-FormXObjects
+            title: >-
+              The Interpretation subsystem shall run the content of each form XObject drawn, with its matrix
+              concatenated to the transformation, a clip to its bounding box, and its own resources (else those of
+              the content that draws it), restoring the graphics state afterwards.
+            justification: |
+              Forms carry headers, logos, stamps, and whole pages of imported content (ISO 32000-2 §8.10); their
+              content must appear where and how the drawing content placed it.
+            children:
+              - PdfKitCore-PdfContentInterpreter-Forms
+            tests:
+              - InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace
+
+          - id: PdfKitCore-Interpretation-Images
+            title: >-
+              The Interpretation subsystem shall report each image XObject and inline image painted, with its
+              dictionary (abbreviations of inline images expanded), its still-encoded data, and its placement in page
+              space, and each shading painted with sh, as the resources define it.
+            justification: |
+              Image listing and rendering need every drawn image and where it is; decoding pixels and evaluating
+              shadings are left to the consumer.
+            children:
+              - PdfKitCore-PdfContentInterpreter-Images
+              - PdfKitCore-PdfContentInterpreter-Shadings
+            tests:
+              - InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace
+              - InterpretationSubsystem_ForeignContent_ShadingInlineImageAndType3
+
+          - id: PdfKitCore-Interpretation-Type3Glyphs
+            title: >-
+              The Interpretation subsystem shall run the glyph procedure of each Type 3 glyph shown, after reporting
+              the glyph, with the font matrix applied to the text rendering matrix and the font's resources, unless
+              asked not to or the glyph paints nothing.
+            justification: |
+              Type 3 glyphs are drawn by content streams (ISO 32000-2 §9.6.4); a renderer needs their paths and images
+              in page space.
+            children:
+              - PdfKitCore-PdfContentInterpreter-Type3
+            tests:
+              - InterpretationSubsystem_ForeignContent_ShadingInlineImageAndType3
+
+          - id: PdfKitCore-Interpretation-Devices
+            title: >-
+              The Interpretation subsystem shall deliver its events to a device that overrides only the events it
+              needs, run a page, a form XObject, or an operation list, and pass every operation through to the device
+              before executing it.
+            justification: |
+              Consumers share one interpreter; a device base class with no-op events can gain events later without
+              breaking existing devices.
+            children:
+              - PdfKitCore-PdfContentDevice-DefaultNoOp
+              - PdfKitCore-PdfContentDevice-Events
+              - PdfKitCore-PdfContentInterpreter-Run
+              - PdfKitCore-PdfContentInterpreter-Passthrough
+              - PdfKitCore-PdfContentInterpreter-Arguments
+            tests:
+              - InterpretationSubsystem_CustomDevice_OnlyOverriddenEventsReceived
+
+          - id: PdfKitCore-Interpretation-Locations
+            title: >-
+              The Interpretation subsystem shall give every event and issue the location of its operation: the chain
+              of content runs (page, form XObject, Type 3 glyph procedure) and the operation's index in its content,
+              which for a page is its index in the page's editable operations.
+            justification: |
+              Applications edit what they find (remove a glyph's text, recolor a path); the location must lead back to
+              the operation to change.
+            children:
+              - PdfKitCore-PdfContentDevice-Locations
+              - PdfKitCore-PdfContentInterpreter-Issues
+            tests:
+              - InterpretationSubsystem_Location_AddressesEditableOperation
+              - InterpretationSubsystem_StandardFontPage_GlyphsDecodedAndPositioned
+
+          - id: PdfKitCore-Interpretation-Tolerance
+            title: >-
+              The Interpretation subsystem shall execute malformed content without failing: operations with extra
+              operands use the last ones, operations with missing or mistyped operands are skipped, unknown operators
+              are passed through, operators out of context and missing resources and fonts are handled by fixed rules,
+              and every such defect is reported with its location.
+            justification: |
+              Mainstream readers show damaged content as well as they can; consumers need to see what was repaired or
+              skipped.
+            children:
+              - PdfKitCore-PdfContentInterpreter-OperandRules
+              - PdfKitCore-PdfContentInterpreter-Issues
+              - PdfKitCore-PdfContentInterpreter-Passthrough
+            tests:
+              - InterpretationSubsystem_HostileContent_ReportedNeverThrows
+
+          - id: PdfKitCore-Interpretation-Limits
+            title: >-
+              The Interpretation subsystem shall bound the graphics states saved, marked-content nesting, form XObject
+              and Type 3 glyph nesting, the total operations executed, glyphs shown, images and shadings painted, and
+              path segments reported in a run, the issues reported in a run, the content decoded and parsed in a run,
+              and the font data decoded in a run, do the work of an operand or resource once per run however often its
+              operation runs, decode a font stream several fonts share once, refuse content that draws itself, stop a
+              run when its device asks, and report each limit reached.
+            justification: |
+              Hostile content can nest or fan out without end, and a fan-out of forms multiplies every execution of
+              its leaf. The run limits bound how many times anything happens; the work done each time must then be
+              bounded too, so work proportional to an operand (inline image parameters, dash arrays, graphics state
+              dictionaries, resource names) is done once per run and shared, and what is kept for the whole run (the
+              parsed content of every stream) is bounded across streams. Fonts are loaded once per interpreter, but
+              many font dictionaries can share or repeat a compressed font stream, so font streams are shared and
+              their decoding is bounded across fonts too.
+            children:
+              - PdfKitCore-PdfContentInterpreter-Limits
+              - PdfKitCore-PdfContentInterpreter-OperandWork
+              - PdfKitCore-PdfContentInterpreter-ContentLimits
+              - PdfKitCore-PdfContentInterpreter-FontLimits
+              - PdfKitCore-PdfContentInterpreter-IssueLimit
+              - PdfKitCore-PdfContentInterpreter-Recursion
+              - PdfKitCore-PdfContentDevice-StopRequest
+            tests:
+              - InterpretationSubsystem_HostileContent_ReportedNeverThrows
+              - InterpretationSubsystem_GlyphFanOut_DefaultLimitStopsRun
+              - InterpretationSubsystem_PaintAndIssueFanOut_DefaultLimitsBound
+              - InterpretationSubsystem_OperandFanOut_ReadOnceDefaultLimitsBound
+              - InterpretationSubsystem_CompressedContent_ContentLimitsBound
+              - InterpretationSubsystem_SharedFontStreams_FontLimitBound

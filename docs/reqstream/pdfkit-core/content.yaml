@@ -4,7 +4,7 @@
 # PURPOSE:
 # - Define requirements for the PdfKitCore Content subsystem: building the content streams of pages and form XObjects
 #   with checked operators, naming and sharing the resources that content uses, transparency, marked content, form
-#   XObjects, and shaped glyph runs
+#   XObjects, and shaped glyph runs, and parsing, editing, and writing back content operations
 # - Subsystem requirements describe the content building behavior as a whole and list the unit requirements that
 #   decompose them
 
@@ -202,3 +202,67 @@ sections:
               - PdfKitCore-PdfContentBuilder-XObjects
             tests:
               - ContentSubsystem_Forms_GroupedFormDrawnOnTwoTargets_SharedFormObject
+
+          - id: PdfKitCore-Content-ParseOperations
+            title: >-
+              The Content subsystem shall parse content-stream data, lazily one operation at a time or into an editable
+              list, into operations whose operands are numbers, strings, names, arrays, dictionaries, booleans, and null
+              and whose operator is any other keyword, including operators ISO 32000-2 does not define.
+            justification: |
+              Content is a sequence of operands followed by operators (ISO 32000-2 §7.8.2); callers that interpret
+              content need the operations one at a time, callers that edit it need a list, and producer extensions must
+              not be lost.
+            children:
+              - PdfKitCore-PdfContentParser-Operands
+              - PdfKitCore-PdfContentParser-Operators
+              - PdfKitCore-PdfContentParser-Lazy
+              - PdfKitCore-PdfContentOperation-Create
+            tests:
+              - ContentSubsystem_ParseOperations_BuilderOutput_SameOperatorsAndOperands
+
+          - id: PdfKitCore-Content-InlineImages
+            title: >-
+              The Content subsystem shall read an inline image as one operation holding its parameters as written and
+              its data, find the end of the data even when the data holds the bytes of the end operator, and provide
+              the parameters with their abbreviations expanded.
+            justification: |
+              Inline image data (ISO 32000-2 §8.9.7) has no length of its own in most files and may contain "EI";
+              splitting it wrongly corrupts both the image and the content after it. Abbreviated names must be expanded
+              to be understood, but kept to be written back faithfully.
+            children:
+              - PdfKitCore-PdfContentParser-InlineImageEnd
+              - PdfKitCore-PdfContentOperation-InlineImage
+              - PdfKitCore-PdfContentOperation-ExpandAbbreviations
+            tests:
+              - ContentSubsystem_InlineImages_BinaryAndAsciiData_RoundTrip
+
+          - id: PdfKitCore-Content-MalformedContent
+            title: >-
+              The Content subsystem shall read malformed content without throwing, skipping each defect, keeping the
+              valid operations around it, and reporting each defect with its kind and position, within bounded memory
+              and time.
+            justification: |
+              Damaged content is common in real files; readers are expected to show what they can, callers need to know
+              what was skipped, and hostile content must not exhaust memory or time.
+            children:
+              - PdfKitCore-PdfContentParser-Resynchronize
+              - PdfKitCore-PdfContentParser-Limits
+              - PdfKitCore-PdfContentParser-Issues
+            tests:
+              - ContentSubsystem_MalformedContent_DefectsReportedAndSkipped
+
+          - id: PdfKitCore-Content-SerializeOperations
+            title: >-
+              The Content subsystem shall write content operations in the content builder's syntax such that parsing the
+              written bytes gives the same operations, and content written by the builder parses and is written again
+              unchanged.
+            justification: |
+              Edited content must mean what the edited operations say, and one syntax for built and edited content
+              keeps output deterministic.
+            children:
+              - PdfKitCore-PdfContentOperation-Serialize
+              - PdfKitCore-ContentWriter-Operations
+            tests:
+              - ContentSubsystem_SerializeOperations_ParseSerializeParse_Equal
+              - ContentSubsystem_ParseOperations_BuilderOutput_SameOperatorsAndOperands
+              - ContentSubsystem_InlineImages_BinaryAndAsciiData_RoundTrip

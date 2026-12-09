@@ -1,0 +1,40 @@
+### PdfGraphicsState
+
+#### Verification Approach
+
+The `PdfGraphicsState` unit is verified with unit tests in `Interpretation/PdfGraphicsStateTests.cs`. The records are
+created and changed directly; the expected initial values are those of ISO 32000-2 Tables 51 and 52. The matrix,
+enumeration, and object model types are documented dependencies used as they are; nothing is mocked.
+
+#### Test Environment
+
+N/A - standard test environment; all inputs are created in memory.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- The initial state has the standard initial values.
+- A change creates a new state and shares unchanged values.
+- The transparency and overprint parameters and the last parameter dictionary are held as given.
+- Colors give their pattern name and numeric values; dash patterns copy their lengths and compare by value.
+
+#### Test Scenarios
+
+**PdfGraphicsState_Initial_StandardInitialValues**: every property of the initial state has its standard initial
+value. This scenario is tested by `PdfGraphicsState_Initial_StandardInitialValues`.
+
+**PdfGraphicsState_With_CopyOnWrite_OriginalUnchanged**: changing the rendering mode and transformation creates a new
+instance, keeps the original's values, and shares the fill color. This scenario is tested by
+`PdfGraphicsState_With_CopyOnWrite_OriginalUnchanged`.
+
+**PdfGraphicsState_ExtGStateFields_HeldAsGiven**: every transparency and overprint parameter and the parameter
+dictionary are held, dictionaries by identity. This scenario is tested by
+`PdfGraphicsState_ExtGStateFields_HeldAsGiven`.
+
+**PdfColorState_Components_PatternNameAndValues**: a pattern color gives its trailing name and numbers; an RGB color
+gives no name, its values, and `/DeviceRGB 1 0 0`; the initial color is 0. This scenario is tested by
+`PdfColorState_Components_PatternNameAndValues`.
+
+**PdfDashPattern_Values_CopiedAndComparedByValue** (error path): the lengths are copied from a list changed afterwards,
+equal patterns are equal with equal hash codes, a different phase differs, the description is `[3 2] 1`, and null
+lengths are refused. This scenario is tested by `PdfDashPattern_Values_CopiedAndComparedByValue`.

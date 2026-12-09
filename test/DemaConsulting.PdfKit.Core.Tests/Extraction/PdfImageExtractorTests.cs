@@ -1,0 +1,300 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Extraction;
+
+/// <summary>
+///     Unit tests for the PdfImageExtractor unit: <see cref="PdfImageExtractor"/>, <see cref="PdfPageImage"/>,
+///     <see cref="PdfPageImageSource"/>, and <see cref="PdfImageExtractionOptions"/>.
+/// </summary>
+/// <remarks>
+///     Each test opens a hand-written one-page document (<see cref="ExtractionTestFile"/>) with the images, forms, and
+///     resources of its case, and runs it through the extractor with its documented dependency, the content
+///     interpreter. Image data is compressed with the test encoders and JPEG data comes from
+///     <see cref="TestJpegBuilder"/>, independently of PdfKit's writer.
+/// </remarks>
+public class PdfImageExtractorTests
+{
+    /// <summary>
+    ///     The samples of a 2 by 2 RGB image: red, green, blue, and white.
+    /// </summary>
+    private static readonly byte[] Samples = [255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255];
+
+    /// <summary>
+    ///     Proves that a drawn image XObject is listed with its resource name, object, parameters, placement, bounds in
+    ///     page and display space, location, and data decoded through its Flate filter.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_ImageXObject_PlacementParametersAndData()
+    {
+        // Arrange: a Flate-compressed 2 by 2 RGB image drawn 60 by 40 points at (10, 20)
+        var compressed = TestEncoders.ZlibCompress(Samples);
+        using var document = ExtractionTestFile.Open(
+            "q 60 0 0 40 10 20 cm /Im0 Do Q",
+            "/XObject << /Im0 5 0 R >>",
+            objects: builder => builder.Stream(5, "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Interpolate true /Filter /FlateDecode", compressed));
+
+        // Act: list the images and decode the one found
+        var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0]));
+        var decoded = image.Decode();
+
+        // Assert: what the image is and where it is drawn
+        Assert.Equal(PdfPageImageSource.XObject, image.Source);
+        Assert.Equal("Im0", image.ResourceName!.Value);
+        Assert.Equal(new PdfObjectId(5, 0), image.ObjectId);
+        Assert.NotNull(image.Stream);
+        Assert.Equal((2, 2, 8), (image.Width, image.Height, image.BitsPerComponent));
+        Assert.Equal(new PdfName("DeviceRGB"), image.ColorSpace);
+        Assert.Equal("DeviceRGB", image.ColorSpaceName!.Value);
+        Assert.Equal(["FlateDecode"], image.Filters.Select(filter => filter.Value));
+        Assert.Null(image.DecodeParms);
+        Assert.True(image.Interpolate);
+        Assert.False(image.IsImageMask);
+        Assert.True(image.IsDrawn);
+        Assert.Equal(new PdfMatrix(60, 0, 0, 40, 10, 20), image.Placement);
+        Assert.Equal(new PdfRectangle(10, 20, 70, 60), image.Bounds);
+        Assert.Equal(new PdfDisplayRectangle(10, 732, 60, 40), image.DisplayBounds);
+        Assert.Equal(2, image.Location!.Value.OperationIndex);
+        Assert.Equal("XObject /Im0 2x2 /DeviceRGB", image.ToString());
+
+        // Assert: the stored data and the raw samples after the Flate filter
+        Assert.Equal(compressed, image.EncodedData.ToArray());
+        Assert.True(decoded.IsComplete);
+        Assert.Equal(Samples, decoded.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that a JPEG image decodes to the JPEG file's bytes with <c>DCTDecode</c> left to apply, also when the
+    ///     JPEG data is further compressed with Flate.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Decode_JpegImages_JpegBytesLeftEncoded()
+    {
+        // Arrange: a plain JPEG image and one compressed again with Flate
+        var jpeg = TestJpegBuilder.Create(2, 2, 3);
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im1 Do",
+            "/XObject << /Im0 5 0 R /Im1 6 0 R >>",
+            objects: builder => builder
+                .Stream(5, "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode", jpeg)
+                .Stream(6, "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/FlateDecode /DCTDecode]", TestEncoders.ZlibCompress(jpeg)));
+
+        // Act: list the images and decode both
+        var images = PdfImageExtractor.Extract(document.Pages[0]);
+        var plain = images[0].Decode();
+        var compressed = images[1].Decode();
+
+        // Assert: the JPEG bytes, with DCTDecode remaining
+        Assert.Equal(jpeg, plain.Data.ToArray());
+        Assert.Equal(jpeg, images[0].EncodedData.ToArray());
+        Assert.Equal(["DCTDecode"], plain.RemainingFilters.Select(filter => filter.Value));
+        Assert.Equal(jpeg, compressed.Data.ToArray());
+        Assert.Equal(["DCTDecode"], compressed.RemainingFilters.Select(filter => filter.Value));
+        Assert.Equal(["FlateDecode", "DCTDecode"], images[1].Filters.Select(filter => filter.Value));
+    }
+
+    /// <summary>
+    ///     Proves that an inline image is listed with its expanded parameters, its data decoded through its filter, and
+    ///     its location.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_InlineImage_ExpandedParametersAndData()
+    {
+        // Arrange: a 2 by 1 RGB inline image in ASCII hex, drawn 20 by 10 points
+        using var document = ExtractionTestFile.Open("q 20 0 0 10 0 0 cm BI /W 2 /H 1 /CS /RGB /BPC 8 /F /AHx ID FF00000000FF> EI Q");
+
+        // Act: list the images and decode the one found
+        var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0]));
+        var decoded = image.Decode();
+
+        // Assert: an inline image with full keys and names, at the BI operation, decoded to its samples
+        Assert.Equal(PdfPageImageSource.Inline, image.Source);
+        Assert.Null(image.ResourceName);
+        Assert.Null(image.ObjectId);
+        Assert.Null(image.Stream);
+        Assert.Equal((2, 1, 8), (image.Width, image.Height, image.BitsPerComponent));
+        Assert.True(image.Dictionary.ContainsKey("Width"));
+        Assert.Equal("DeviceRGB", image.ColorSpaceName!.Value);
+        Assert.Equal(["ASCIIHexDecode"], image.Filters.Select(filter => filter.Value));
+        Assert.Equal(new PdfRectangle(0, 0, 20, 10), image.Bounds);
+        Assert.Equal(2, image.Location!.Value.OperationIndex);
+        Assert.Equal(new byte[] { 0xFF, 0, 0, 0, 0, 0xFF }, decoded.Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that an inline image's color space resource name is resolved through the resources of the content
+    ///     that draws it — the page's, or a form's own — and that an undefined name is kept without a color space.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_InlineColorSpaceNames_ResolvedThroughDrawingResources()
+    {
+        // Arrange: inline images naming /CS0 on the page and in a form whose resources define /CS0 differently, and
+        // one naming an undefined /CS9
+        var form = PdfTestFileBuilder.Latin1("BI /W 1 /H 1 /CS /CS0 /BPC 8 ID x EI");
+        using var document = ExtractionTestFile.Open(
+            "BI /W 1 /H 1 /CS /CS0 /BPC 8 ID x EI /Fm1 Do BI /W 1 /H 1 /CS /CS9 /BPC 8 ID x EI",
+            "/ColorSpace << /CS0 [/Indexed /DeviceRGB 1 <FF000000FF00>] >> /XObject << /Fm1 5 0 R >>",
+            objects: builder => builder
+                .Stream(5, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << /ColorSpace << /CS0 6 0 R >> >>", form)
+                .Object(6, "[/CalGray << /WhitePoint [0.9505 1 1.089] >>]"));
+
+        // Act: list the images
+        var images = PdfImageExtractor.Extract(document.Pages[0]);
+
+        // Assert: the page's Indexed space, the form's CalGray space, and the undefined name alone
+        Assert.Equal(3, images.Count);
+        Assert.Equal("Indexed", images[0].ColorSpaceName!.Value);
+        Assert.IsType<PdfArray>(images[0].ColorSpace);
+        Assert.Equal("CalGray", images[1].ColorSpaceName!.Value);
+        Assert.Equal(PdfContentScopeKind.Form, images[1].Location!.Value.Scope.Kind);
+        Assert.Null(images[2].ColorSpace);
+        Assert.Equal("CS9", images[2].ColorSpaceName!.Value);
+    }
+
+    /// <summary>
+    ///     Proves that soft masks, color-key and stencil masks, and stencil mask images are reported.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_Masks_Reported()
+    {
+        // Arrange: an image with a soft mask and a color-key mask, an image with a stencil mask, and a stencil mask
+        // image without bits per component or color space
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im1 Do /Im2 Do",
+            "/XObject << /Im0 5 0 R /Im1 7 0 R /Im2 8 0 R >>",
+            objects: builder => builder
+                .Stream(5, "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask 6 0 R /Mask [0 10 0 10 0 10]", Samples)
+                .Stream(6, "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8", [0, 85, 170, 255])
+                .Stream(7, "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Mask 8 0 R", Samples)
+                .Stream(8, "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ImageMask true", [0x40, 0x80]));
+
+        // Act: list the images
+        var images = PdfImageExtractor.Extract(document.Pages[0]);
+
+        // Assert: the soft mask stream and color-key array, the stencil mask stream, and the stencil mask image
+        Assert.Equal(3, images.Count);
+        Assert.Equal(2, images[0].SoftMask!.Dictionary.Get<PdfInteger>("Width")!.Value);
+        Assert.Equal(6, Assert.IsType<PdfArray>(images[0].Mask).Count);
+        Assert.Null(images[1].SoftMask);
+        Assert.IsType<PdfStream>(images[1].Mask);
+        Assert.True(images[2].IsImageMask);
+        Assert.Equal(1, images[2].BitsPerComponent);
+        Assert.Null(images[2].ColorSpace);
+        Assert.Null(images[2].ColorSpaceName);
+        Assert.Null(images[0].SoftMask!.Dictionary.Get("SMask"));
+    }
+
+    /// <summary>
+    ///     Proves that an image drawn twice is listed twice, that an image drawn by a form is located in the form's
+    ///     scope, and that the marked-content identifier of an image is reported.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_RepeatedAndFormImages_ListedPerDraw()
+    {
+        // Arrange: the image drawn twice on the page, once inside /Figure with MCID 3, and once by a form
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Figure <</MCID 3>> BDC 1 0 0 1 5 0 cm /Im0 Do EMC /Fm1 Do",
+            "/XObject << /Im0 5 0 R /Fm1 6 0 R >>",
+            objects: builder => builder
+                .Stream(5, "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8", Samples)
+                .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /Im0 5 0 R >> >>", PdfTestFileBuilder.Latin1("q /Im0 Do Q")));
+
+        // Act: list the images
+        var images = PdfImageExtractor.Extract(document.Pages[0]);
+
+        // Assert: three draws of the same object; the second has MCID 3; the third is operation 1 of the form drawn by
+        // page operation 5
+        Assert.Equal(3, images.Count);
+        Assert.All(images, image => Assert.Equal(new PdfObjectId(5, 0), image.ObjectId));
+        Assert.Null(images[0].Mcid);
+        Assert.Equal(3, images[1].Mcid);
+        Assert.Equal("Figure", images[1].MarkedContent!.Tag.Value);
+        Assert.Equal(5, images[1].Placement!.Value.E);
+        Assert.Equal([5, 1], images[2].Location!.Value.GetPath());
+    }
+
+    /// <summary>
+    ///     Proves that the parameters of an image drawn many times — an XObject with a long filter chain and an inline
+    ///     image with many parameters, each drawn by a fan-out of forms — are read once and shared by every draw.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_ImageFanOut_ParametersShared()
+    {
+        // Arrange: form 6, drawn ten times, draws an XObject whose /Filter names 20 filters and an inline image of 103
+        // parameters, ten times each
+        var entries = string.Concat(Enumerable.Range(0, 100).Select(index => $"/K{index} {index} "));
+        var leaf = string.Concat(Enumerable.Repeat($"/Im0 Do BI /W 1 /H 1 /IM true {entries}ID \u0080 EI ", 10));
+        using var document = ExtractionTestFile.Open(
+            string.Concat(Enumerable.Repeat("/Fm1 Do ", 10)),
+            "/XObject << /Fm1 6 0 R >>",
+            objects: builder => builder
+                .Stream(5, $"/Type /XObject /Subtype /Image /Width 1 /Height 1 /ImageMask true /Filter [{string.Concat(Enumerable.Repeat("/AHx ", 20))}]", PdfTestFileBuilder.Latin1("80>"))
+                .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /Im0 5 0 R >> >>", PdfTestFileBuilder.Latin1(leaf)));
+
+        // Act: list the images
+        var images = PdfImageExtractor.Extract(document.Pages[0]);
+
+        // Assert: 100 XObject draws sharing one filter list of 20 names, whose decoding is refused, and 100 inline
+        // draws sharing one parameter dictionary per inline image operation
+        var xObjects = images.Where(image => image.Source == PdfPageImageSource.XObject).ToList();
+        var inline = images.Where(image => image.Source == PdfPageImageSource.Inline).ToList();
+        Assert.Equal((100, 100), (xObjects.Count, inline.Count));
+        Assert.Single(xObjects.Select(image => image.Filters).Distinct(ReferenceEqualityComparer.Instance));
+        Assert.Equal(20, xObjects[0].Filters.Count);
+        Assert.Throws<PdfFormatException>(() => xObjects[0].Decode());
+        Assert.Equal(10, inline.Select(image => image.Dictionary).Distinct(ReferenceEqualityComparer.Instance).Count());
+        Assert.All(inline, image => Assert.Equal((1, 1, 1), (image.Width, image.Height, image.BitsPerComponent)));
+    }
+
+    /// <summary>
+    ///     Proves that images the page's resources and its drawn forms' resources define but the content never draws
+    ///     are listed after the drawn ones, once each and without placement, only when the options ask for them.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_UndrawnImages_ListedOnlyWhenAsked()
+    {
+        // Arrange: the page draws Im0 and a form; Im1 is never drawn; the drawn form defines the drawn Im0 and the
+        // undrawn Im2; an undrawn form defines Im3, which is not listed because the form is not drawn
+        var image = "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8";
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Fm1 Do",
+            "/XObject << /Im0 5 0 R /Im1 6 0 R /Fm1 7 0 R /Fm2 9 0 R >>",
+            objects: builder => builder
+                .Stream(5, image, Samples)
+                .Stream(6, image, Samples)
+                .Stream(7, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << /XObject << /Im0 5 0 R /Im2 8 0 R >> >>", PdfTestFileBuilder.Latin1("0 0 m"))
+                .Stream(8, image, Samples)
+                .Stream(9, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << /XObject << /Im3 10 0 R >> >>", PdfTestFileBuilder.Latin1("0 0 m"))
+                .Stream(10, image, Samples));
+        var page = document.Pages[0];
+
+        // Act: list the images without and with the undrawn ones
+        var drawn = PdfImageExtractor.Extract(page);
+        var all = PdfImageExtractor.Extract(page, new PdfImageExtractionOptions { IncludeUndrawnImages = true });
+
+        // Assert: only Im0 by default; with the option, Im0 then the undrawn Im1 and Im2 without placement
+        Assert.Equal("Im0", Assert.Single(drawn).ResourceName!.Value);
+        Assert.Equal(["Im0", "Im1", "Im2"], all.Select(item => item.ResourceName!.Value));
+        Assert.Equal([true, false, false], all.Select(item => item.IsDrawn));
+        var undrawn = all[1];
+        Assert.Null(undrawn.Placement);
+        Assert.Null(undrawn.Quad);
+        Assert.Null(undrawn.Bounds);
+        Assert.Null(undrawn.DisplayBounds);
+        Assert.Null(undrawn.Location);
+        Assert.Null(undrawn.Mcid);
+        Assert.Equal(new PdfObjectId(6, 0), undrawn.ObjectId);
+        Assert.Equal(Samples, undrawn.Decode().Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that the extractor refuses a null page.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Constructor_NullPage_ThrowsArgumentNullException()
+    {
+        // Act / Assert: a null page is refused by the constructor and by Extract
+        Assert.Throws<ArgumentNullException>(() => new PdfImageExtractor(null!));
+        Assert.Throws<ArgumentNullException>(() => PdfImageExtractor.Extract(null!));
+    }
+}

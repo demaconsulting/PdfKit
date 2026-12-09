@@ -83,13 +83,18 @@ sections:
 
           - id: PdfKitCore-Filters-OutputLimit
             title: >-
-              The Filters subsystem shall refuse to decode stream data whose decoded size exceeds a fixed limit,
-              reporting it as malformed input instead of exhausting memory.
+              The Filters subsystem shall refuse to decode stream data whose decoded size exceeds a fixed limit, or
+              whose filter chain names more than 16 filters, reporting it as malformed input instead of exhausting
+              memory, and shall let a caller bound the output of many decodes together with a shared budget.
             justification: |
               A few kilobytes of compressed data can expand to gigabytes (a decompression bomb); a library that
-              reads untrusted files must fail cleanly instead of exhausting the memory of the host application.
+              reads untrusted files must fail cleanly instead of exhausting the memory of the host application, a
+              long chain of filters must not multiply the work of one decode, and a reader that decodes many streams
+              for one task (the forms of a page) must bound their total work.
             children:
               - PdfKitCore-FilterPipeline-OutputLimit
+              - PdfKitCore-FilterPipeline-ChainLimit
+              - PdfKitCore-FilterPipeline-DecodeBudget
               - PdfKitCore-FlateFilter-OutputLimit
               - PdfKitCore-LzwFilter-OutputLimit
               - PdfKitCore-AsciiHexFilter-OutputLimit
@@ -97,6 +102,7 @@ sections:
               - PdfKitCore-RunLengthFilter-OutputLimit
             tests:
               - FiltersSubsystem_OutputLimit_DecompressionBomb_ThrowsPdfFormatException
+              - FiltersSubsystem_ChainAndBudgetLimits_ManyDecodesBounded
 
           - id: PdfKitCore-Filters-ImageFilters
             title: >-

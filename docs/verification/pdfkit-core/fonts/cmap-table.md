@@ -5,7 +5,8 @@
 The `CmapTable` unit is verified with unit tests in `Fonts/CmapTableTests.cs`. Each test places a synthetic `cmap`
 table, built with the `SyntheticFontBuilder` test support class or byte by byte, into the synthetic TrueType font and
 reads the face with *SfntReader*, a documented dependency, so the subtables under test are exactly the bytes the test
-built. No mocking is used.
+built. The exact-subtable, raw Unicode, and reverse-lookup tests read a synthetic `cmap` table directly from its raw
+position. No mocking is used.
 
 #### Test Environment
 
@@ -18,6 +19,8 @@ N/A - standard test environment.
 - The subtable is chosen by the documented priority, and symbol fonts fall back to U+F000 plus the code.
 - Unmapped code points, code points outside Unicode, and glyph IDs beyond the font give 0.
 - Malformed subtables are skipped without an exception, and the group limit is enforced at 65,536.
+- One exact subtable is read by platform and encoding ID in formats 0, 4, and 6 (and 12), mapping raw codes without
+  the symbol retry; the raw Unicode selection leaves out (3, 0); a glyph maps back to its lowest code.
 
 #### Test Scenarios
 
@@ -59,3 +62,24 @@ and encoding records beyond the table map nothing. This scenario is tested by
 
 **CmapTable_Read_NullFace_ThrowsArgumentNullException** (error path): a null face is rejected. This scenario is tested
 by `CmapTable_Read_NullFace_ThrowsArgumentNullException`.
+
+**CmapTable_ReadSubtable_SymbolSubtable_MapsRawCodes**: the (3, 0) subtable read exactly maps 0xF041 to glyph 5 and
+0x41 to nothing (no retry), and the (3, 1) subtable of the same table maps U+0041. This scenario is tested by
+`CmapTable_ReadSubtable_SymbolSubtable_MapsRawCodes`.
+
+**CmapTable_ReadSubtable_MacintoshFormats_MapByteCodes**: (1, 0) subtables in format 0 (0x41 → 3, 0x80 → 7), format 4,
+and format 6 (codes 0x40 to 0x43 → 9, 8, 0, 6; codes outside the run → 0) map single-byte codes. This scenario is
+tested by `CmapTable_ReadSubtable_MacintoshFormats_MapByteCodes`.
+
+**CmapTable_ReadSubtable_AbsentOrMalformed_MapsNothing** (boundary, error path): a format 0 subtable with a short
+declared length, a format 6 subtable whose count passes its length, absent IDs, and a two-byte table map nothing; a
+glyph at the glyph count is unmapped; null data is rejected. This scenario is tested by
+`CmapTable_ReadSubtable_AbsentOrMalformed_MapsNothing`.
+
+**CmapTable_ReadUnicode_SymbolOnly_MapsNothing**: the raw Unicode selection finds nothing in a symbol-only table and
+the (0, 3) subtable beside a symbol subtable, while the face selection keeps the symbol subtable with its retry. This
+scenario is tested by `CmapTable_ReadUnicode_SymbolOnly_MapsNothing`.
+
+**CmapTable_TryGetCode_ReverseMap_LowestCode** (boundary): glyph 2, reached by two codes in each of formats 4, 12, 0,
+and 6, maps back to the lower code (0x41, 0x30, 0x50, 0x21); a supplementary code point maps back; glyph 0, an unmapped
+glyph, and an empty table have no code. This scenario is tested by `CmapTable_TryGetCode_ReverseMap_LowestCode`.

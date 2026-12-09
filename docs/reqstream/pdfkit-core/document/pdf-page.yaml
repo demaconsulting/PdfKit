@@ -3,7 +3,8 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfPage unit of the Document subsystem: one page with its dictionary, effective
-#   geometry (PdfRectangle), resources, and content streams
+#   geometry (PdfRectangle), resources, and content streams, the page-space quadrilateral (PdfQuadrilateral), and the
+#   display transformation with its display rectangle (PdfDisplayRectangle), and the list of its annotations
 
 sections:
   - title: PdfKitCore Requirements
@@ -177,3 +178,73 @@ sections:
                 tests:
                   - PdfPage_PrependContent_ContentForms_JoinsBeforeExisting
                   - PdfPage_PrependContent_SharedContentsArray_OtherPageUnchanged
+
+              - id: PdfKitCore-PdfPage-ContentOperations
+                title: >-
+                  The PdfPage unit shall parse the page's joined content into a new editable list of content
+                  operations, indexed across all content streams, reporting malformed content as issues with offsets
+                  into the joined content.
+                justification: |
+                  An operator's operands may be in an earlier content stream than the operator (ISO 32000-2 §7.8.2);
+                  one index per operation in the page lets later layers point at an operation to edit.
+                tests:
+                  - PdfPage_GetContentOperations_TwoContentParts_IndexedAcrossParts
+                  - PdfPage_GetContentOperations_MalformedContent_ReportsIssues
+
+              - id: PdfKitCore-PdfPage-SetContentOperations
+                title: >-
+                  The PdfPage unit shall replace the page's content with a new stream object holding the serialized
+                  operations, and refuse, leaving the page unchanged, a page outside a document, a null list, and a
+                  list holding null.
+                justification: |
+                  Edited operations are stored like raw content; a refused edit must not leave the page half changed.
+                tests:
+                  - PdfPage_SetContent_Operations_StoredAsSerializedStream
+                  - PdfPage_SetContent_OperationsNoDocument_ThrowsInvalidOperationException
+
+              - id: PdfKitCore-PdfPage-Quadrilateral
+                title: >-
+                  The PdfPage unit shall provide a quadrilateral value of four named corners that refuses coordinates
+                  that are not finite, creates the image of a rectangle under a transformation (refusing a result that
+                  is not finite), and computes the axis-aligned bounds of its corners.
+                justification: |
+                  Glyph boxes and image outlines in page space keep their orientation only as four corners; values that
+                  are not finite cannot describe a region.
+                tests:
+                  - PdfQuadrilateral_FromRectangle_RotatedCornersAndBounds
+                  - PdfQuadrilateral_NonFiniteCorners_ThrowArgumentOutOfRangeException
+
+              - id: PdfKitCore-PdfPage-DisplayTransform
+                title: >-
+                  The PdfPage unit shall give the transformation from page space to display space for its current crop
+                  box and rotation of 0, 90, 180, or 270 degrees (mapping the crop box to the rectangle from the origin
+                  to the displayed width and height, with the corner shown at the top left at the origin), the displayed
+                  width and height (swapped for quarter turns), and map points, rectangles, and the bounds of
+                  quadrilaterals with it.
+                justification: |
+                  One documented transformation serves letters, images, and annotations; following edits of the crop
+                  box and rotation keeps it current.
+                tests:
+                  - PdfPage_DisplayTransform_Rotations_CropBoxToTopLeftOrigin
+                  - PdfPage_DisplayTransform_EditedGeometry_Recomputed
+                  - PdfPage_ToDisplay_PointAndQuadrilateral_YDownBounds
+
+              - id: PdfKitCore-PdfPage-DisplayRectangle
+                title: >-
+                  The PdfPage unit shall provide a display rectangle value of a top-left corner and a size that refuses
+                  values that are not finite and negative sizes, and gives its right and bottom edges.
+                justification: |
+                  A y-down rectangle cannot be a normalized page rectangle; invalid values cannot describe a region.
+                tests:
+                  - PdfDisplayRectangle_Values_ValidatedAndExposed
+
+              - id: PdfKitCore-PdfPage-Annotations
+                title: >-
+                  The PdfPage unit shall list its annotations from its /Annots array in order, with the entries skipped
+                  and the defects found, reading afresh on each call, and refuse once the document is disposed.
+                justification: |
+                  Annotations are page content; the caller decides whether skipped entries matter.
+                tests:
+                  - PdfPage_GetAnnotations_AnnotsArray_ListedWithIssues
+                  - PdfPage_GetAnnotations_NoAnnots_Empty
+                  - PdfPage_GetAnnotations_Disposed_ThrowsObjectDisposedException

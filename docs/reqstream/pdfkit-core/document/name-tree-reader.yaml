@@ -1,0 +1,40 @@
+---
+# NameTreeReader Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the NameTreeReader unit of the Document subsystem: looking a key up in a PDF name tree
+#   tolerantly and within fixed bounds
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: NameTreeReader Unit Requirements
+            requirements:
+              - id: PdfKitCore-NameTreeReader-Lookup
+                title: >-
+                  The NameTreeReader unit shall find the value of a key in a name tree, comparing keys as bytes and
+                  accepting string and name keys, descending only into kids whose limits admit the key and searching the
+                  whole tree again when limits excluded a kid and the key was not found, and treat a missing root, a
+                  root that is not a dictionary, and nodes, keys, and values that cannot be loaded as absent.
+                justification: |
+                  Name trees in real files have missing or wrong limits and damaged nodes (ISO 32000-2 §7.9.6); a
+                  lookup must still find keys that are present.
+                tests:
+                  - NameTreeReader_Find_LeafRoot_FindsValues
+                  - NameTreeReader_Find_KidsWithLimits_DescendsIntoMatchingKid
+                  - NameTreeReader_Find_WrongLimits_FallsBackToFullSearch
+                  - NameTreeReader_Find_DamagedNodes_Skipped
+
+              - id: PdfKitCore-NameTreeReader-Limits
+                title: >-
+                  The NameTreeReader unit shall visit each node at most once per search, follow the tree at most 32
+                  levels below the root, and visit at most 1,048,576 nodes per lookup, so that cyclic, deep, and huge
+                  trees end.
+                justification: |
+                  Hostile trees must not exhaust the stack, memory, or time of the reader.
+                tests:
+                  - NameTreeReader_Find_Cycle_Terminates
+                  - NameTreeReader_Find_DepthLimit_DeeperLeavesIgnored
+                  - NameTreeReader_Find_NodeBudget_StopsSearch

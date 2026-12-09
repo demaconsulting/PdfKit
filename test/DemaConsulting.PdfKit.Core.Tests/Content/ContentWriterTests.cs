@@ -145,4 +145,71 @@ public class ContentWriterTests
         Assert.Equal(new PdfName("DeviceCMYK"), ContentWriter.GetColorSpaceName(PdfColorSpace.DeviceCmyk));
         Assert.Throws<ArgumentOutOfRangeException>(() => ContentWriter.GetColorSpaceName((PdfColorSpace)9));
     }
+
+    /// <summary>
+    ///     Proves that a content operation is written as its operands and operator on one line, after a previous
+    ///     operation, with integers and reals kept apart and an operator read from content written byte for byte.
+    /// </summary>
+    [Fact]
+    public void ContentWriter_Operation_OperandsAndOperator_WrittenOnOneLine()
+    {
+        // Arrange: a writer that has written an operator, a built operation, and a parsed operation whose operator
+        // holds a byte above 127
+        var writer = new ContentWriter();
+        writer.Operator("q");
+        var built = new PdfContentOperation("Td", new PdfInteger(72), new PdfReal(700));
+        var parsed = new PdfContentOperation("o\u00E9", new PdfObject[] { new PdfInteger(1) }, 0);
+
+        // Act: write both operations
+        writer.Operation(built);
+        writer.Operation(parsed);
+
+        // Assert: one line per operation; the real keeps its decimal point; the operator byte is unchanged
+        Assert.Equal("q\n72 700.0 Td\n1 o\u00E9\n", Encoding.Latin1.GetString(writer.ToArray()));
+    }
+
+    /// <summary>
+    ///     Proves that an inline image is written as BI, one parameter per line, ID, one space, the data unchanged,
+    ///     and EI on a line of its own.
+    /// </summary>
+    [Fact]
+    public void ContentWriter_InlineImage_ParametersAndData_WrittenWithEi()
+    {
+        // Arrange: a writer and an image whose data begins with white space and holds binary bytes
+        var writer = new ContentWriter();
+        var image = PdfContentOperation.CreateInlineImage(
+            new PdfDictionary { ["W"] = new PdfInteger(3), ["H"] = new PdfInteger(1), ["D"] = new PdfArray([new PdfInteger(1), new PdfInteger(0)]) },
+            new byte[] { 0x20, 0x00, 0xFF });
+
+        // Act: write the image as an operation, then an operator, then an image without parameters
+        writer.Operation(image);
+        writer.Operator("Q");
+        writer.InlineImage([], []);
+
+        // Assert: the exact bytes
+        Assert.Equal(
+            "BI\n/W 3\n/H 1\n/D [1 0]\nID  \u0000\u00FF\nEI\nQ\nBI\nID \nEI\n",
+            Encoding.Latin1.GetString(writer.ToArray()));
+    }
+
+    /// <summary>
+    ///     Proves that an operation or inline image with an operand that cannot be written leaves the output
+    ///     unchanged.
+    /// </summary>
+    [Fact]
+    public void ContentWriter_Operation_UnwritableOperand_WritesNothing()
+    {
+        // Arrange: a writer with content, an operation whose second operand is a name with a NUL byte, and image
+        // parameters with such a name
+        var writer = new ContentWriter();
+        writer.Operator("q");
+        var operation = new PdfContentOperation("x", new PdfInteger(1), PdfName.FromBytes([0x00]));
+        var parameters = new PdfDictionary { ["W"] = new PdfInteger(1), ["CS"] = PdfName.FromBytes([0x00]) };
+
+        // Act / Assert: both are refused, and only the first operator was written
+        Assert.Throws<InvalidOperationException>(() => writer.Operation(operation));
+        Assert.Throws<InvalidOperationException>(() => writer.InlineImage(parameters, [1]));
+        Assert.Throws<ArgumentNullException>(() => writer.Operation(null!));
+        Assert.Equal("q\n", Encoding.ASCII.GetString(writer.ToArray()));
+    }
 }

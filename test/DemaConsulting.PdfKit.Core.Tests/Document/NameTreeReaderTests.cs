@@ -1,0 +1,210 @@
+using System.Text;
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Document;
+
+/// <summary>
+///     Unit tests for the NameTreeReader unit.
+/// </summary>
+/// <remarks>
+///     Trees are built over the in-memory <see cref="TestObjectResolver"/>, so the lookup is tested without a document.
+/// </remarks>
+public class NameTreeReaderTests
+{
+    /// <summary>
+    ///     Proves that a root holding the pairs itself answers directly, with string and name keys, and that a value
+    ///     written as a reference is resolved.
+    /// </summary>
+    [Fact]
+    public void NameTreeReader_Find_LeafRoot_FindsValues()
+    {
+        // Arrange: a root with three pairs, one keyed by a name and one with an indirect value, and an odd last element
+        var resolver = new TestObjectResolver();
+        var indirect = resolver.Add(3, new PdfInteger(30));
+        var root = new PdfDictionary
+        {
+            ["Names"] = new PdfArray([Key("alpha"), new PdfInteger(1), new PdfName("beta"), new PdfInteger(2), Key("gamma"), indirect, Key("odd")]),
+        };
+
+        // Act: look up each key, a missing one, and the dangling odd key
+        var alpha = NameTreeReader.Find(root, Bytes("alpha"), resolver);
+        var beta = NameTreeReader.Find(root, Bytes("beta"), resolver);
+        var gamma = NameTreeReader.Find(root, Bytes("gamma"), resolver);
+        var missing = NameTreeReader.Find(root, Bytes("delta"), resolver);
+        var odd = NameTreeReader.Find(root, Bytes("odd"), resolver);
+
+        // Assert: the values; nothing for the missing and dangling keys
+        Assert.Equal(1L, Assert.IsType<PdfInteger>(alpha).Value);
+        Assert.Equal(2L, Assert.IsType<PdfInteger>(beta).Value);
+        Assert.Equal(30L, Assert.IsType<PdfInteger>(gamma).Value);
+        Assert.Null(missing);
+        Assert.Null(odd);
+    }
+
+    /// <summary>
+    ///     Proves that the limits guide the descent: only the kid whose range holds the key is visited.
+    /// </summary>
+    [Fact]
+    public void NameTreeReader_Find_KidsWithLimits_DescendsIntoMatchingKid()
+    {
+        // Arrange: two indirect kids with limits a..m and n..z, each holding one pair
+        var resolver = new TestObjectResolver();
+        var first = resolver.Add(2, Leaf("a", "m", ("apple", 1)));
+        var second = resolver.Add(3, Leaf("n", "z", ("pear", 2)));
+        var root = new PdfDictionary { [PdfName.Kids] = new PdfArray([first, second]) };
+
+        // Act: look up a key in the second kid
+        var value = NameTreeReader.Find(root, Bytes("pear"), resolver);
+
+        // Assert: found, without loading the first kid's subtree beyond its reference
+        Assert.Equal(2L, Assert.IsType<PdfInteger>(value).Value);
+    }
+
+    /// <summary>
+    ///     Proves that wrong limits do not hide a key: the whole tree is searched again.
+    /// </summary>
+    [Fact]
+    public void NameTreeReader_Find_WrongLimits_FallsBackToFullSearch()
+    {
+        // Arrange: a kid claiming a..b that actually holds "zebra", and a kid without limits that does not
+        var resolver = new TestObjectResolver();
+        var wrong = Leaf("a", "b", ("zebra", 7));
+        var unlimited = new PdfDictionary { ["Names"] = new PdfArray([Key("other"), new PdfInteger(8)]) };
+        var root = new PdfDictionary { [PdfName.Kids] = new PdfArray([wrong, unlimited]) };
+
+        // Act: look up the misplaced key
+        var value = NameTreeReader.Find(root, Bytes("zebra"), resolver);
+
+        // Assert: found by the second pass
+        Assert.Equal(7L, Assert.IsType<PdfInteger>(value).Value);
+    }
+
+    /// <summary>
+    ///     Proves that a tree whose kids form a cycle is searched once and the lookup ends.
+    /// </summary>
+    [Fact]
+    public void NameTreeReader_Find_Cycle_Terminates()
+    {
+        // Arrange: a root whose kid lists the root again, and a node shared twice
+        var resolver = new TestObjectResolver();
+        var rootReference = new PdfReference(1, 0);
+        var kid = new PdfDictionary { [PdfName.Kids] = new PdfArray([rootReference, rootReference]) };
+        var kidReference = resolver.Add(2, kid);
+        resolver.Add(1, new PdfDictionary { [PdfName.Kids] = new PdfArray([kidReference, kidReference]) });
+
+        // Act: look up a key that is nowhere
+        var value = NameTreeReader.Find(rootReference, Bytes("x"), resolver);
+
+        // Assert: not found, and the lookup returned
+        Assert.Null(value);
+    }
+
+    /// <summary>
+    ///     Proves that the tree is followed at most 32 levels below the root.
+    /// </summary>
+    /// <param name="depth">The level of the leaf holding the key.</param>
+    /// <param name="found">Whether the key is expected to be found.</param>
+    [Theory]
+    [InlineData(32, true)]
+    [InlineData(33, false)]
+    public void NameTreeReader_Find_DepthLimit_DeeperLeavesIgnored(int depth, bool found)
+    {
+        // Arrange: a chain of single-kid nodes ending in a leaf at the given depth
+        var resolver = new TestObjectResolver();
+        PdfDictionary node = new() { ["Names"] = new PdfArray([Key("deep"), new PdfInteger(1)]) };
+        for (var level = 0; level < depth; level++)
+        {
+            node = new PdfDictionary { [PdfName.Kids] = new PdfArray([node]) };
+        }
+
+        // Act: look up the key
+        var value = NameTreeReader.Find(node, Bytes("deep"), resolver);
+
+        // Assert: found only within the depth limit
+        Assert.Equal(found, value is not null);
+    }
+
+    /// <summary>
+    ///     Proves that the number of visited nodes is bounded.
+    /// </summary>
+    [Fact]
+    public void NameTreeReader_Find_NodeBudget_StopsSearch()
+    {
+        // Arrange: a root with four kids, the key in the last
+        var resolver = new TestObjectResolver();
+        var kids = new PdfArray();
+        for (var index = 0; index < 4; index++)
+        {
+            kids.Add(new PdfDictionary { ["Names"] = new PdfArray([Key($"k{index}"), new PdfInteger(index)]) });
+        }
+
+        var root = new PdfDictionary { [PdfName.Kids] = kids };
+
+        // Act: look up the last key with room for the root and three kids, then for all five nodes
+        var limited = NameTreeReader.Find(root, Bytes("k3"), resolver, 4);
+        var enough = NameTreeReader.Find(root, Bytes("k3"), resolver, 5);
+
+        // Assert: the budget stops the first lookup; the default limit is documented
+        Assert.Null(limited);
+        Assert.NotNull(enough);
+        Assert.Equal(1_048_576, NameTreeReader.MaxNodes);
+        Assert.Throws<ArgumentOutOfRangeException>(() => NameTreeReader.Find(root, Bytes("k3"), resolver, 0));
+    }
+
+    /// <summary>
+    ///     Proves that damaged roots, kids, and values are skipped instead of thrown.
+    /// </summary>
+    [Fact]
+    public void NameTreeReader_Find_DamagedNodes_Skipped()
+    {
+        // Arrange: a reference cycle as a kid and as a value, a missing root, and a root that is not a dictionary
+        var resolver = new TestObjectResolver();
+        var cycle = resolver.Add(9, new PdfReference(9, 0));
+        var root = new PdfDictionary
+        {
+            [PdfName.Kids] = new PdfArray([cycle, Leaf("a", "z", ("key", 5))]),
+            ["Names"] = new PdfArray([Key("bad"), cycle]),
+        };
+
+        // Act: look up through the damage
+        var found = NameTreeReader.Find(root, Bytes("key"), resolver);
+        var badValue = NameTreeReader.Find(root, Bytes("bad"), resolver);
+        var noRoot = NameTreeReader.Find(null, Bytes("key"), resolver);
+        var notDictionary = NameTreeReader.Find(new PdfInteger(1), Bytes("key"), resolver);
+
+        // Assert: the good kid still answers; the damaged parts read as absent
+        Assert.Equal(5L, Assert.IsType<PdfInteger>(found).Value);
+        Assert.Null(badValue);
+        Assert.Null(noRoot);
+        Assert.Null(notDictionary);
+        Assert.Throws<ArgumentNullException>(() => NameTreeReader.Find(root, null!, resolver));
+    }
+
+    /// <summary>
+    ///     Creates a string key.
+    /// </summary>
+    /// <param name="text">The ASCII text.</param>
+    /// <returns>The string.</returns>
+    private static PdfString Key(string text) => new(Bytes(text));
+
+    /// <summary>
+    ///     Gets the bytes of an ASCII key.
+    /// </summary>
+    /// <param name="text">The ASCII text.</param>
+    /// <returns>The bytes.</returns>
+    private static byte[] Bytes(string text) => Encoding.ASCII.GetBytes(text);
+
+    /// <summary>
+    ///     Creates a leaf node with limits and integer values.
+    /// </summary>
+    /// <param name="least">The lower limit.</param>
+    /// <param name="greatest">The upper limit.</param>
+    /// <param name="pairs">The pairs.</param>
+    /// <returns>The leaf.</returns>
+    private static PdfDictionary Leaf(string least, string greatest, params (string Key, int Value)[] pairs) => new()
+    {
+        ["Limits"] = new PdfArray([Key(least), Key(greatest)]),
+        ["Names"] = new PdfArray(pairs.SelectMany(pair => new PdfObject[] { Key(pair.Key), new PdfInteger(pair.Value) })),
+    };
+}

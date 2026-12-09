@@ -272,6 +272,79 @@ internal static class SfntReader
     }
 
     /// <summary>
+    ///     Reads the table directory of a font program embedded in a document, leniently.
+    /// </summary>
+    /// <remarks>
+    ///     Subset fonts embedded in documents often lack tables <see cref="ReadFace"/> requires (<c>name</c>,
+    ///     <c>OS/2</c>, <c>post</c>, even <c>cmap</c>), and decoding them needs only the tables that are present. So no
+    ///     table is required, tables are not checked for overlap, a table extending past the data is cut at its end, a
+    ///     table starting beyond the end of the data is dropped, the first record of a repeated tag wins, and a
+    ///     directory truncated by the data keeps the records that fit. TrueType (<c>0x00010000</c> or <c>true</c>) and
+    ///     CFF (<c>OTTO</c>) faces are read, and the first face of a collection. Never throws for malformed data.
+    /// </remarks>
+    /// <param name="data">The font program bytes; must not be null. Referenced by the result, not copied.</param>
+    /// <returns>The directory, or null when the data is not a TrueType or OpenType font or collection.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="data"/> is null.</exception>
+    public static SfntTableDirectory? TryReadTableDirectory(byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (data.Length < OffsetTableSize)
+        {
+            return null;
+        }
+
+        // A collection's first face offset leads to the offset table to read
+        var faceOffset = 0L;
+        var signature = ReadUInt32(data, 0);
+        if (signature == CollectionTag)
+        {
+            if (data.Length < CollectionHeaderSize + 4 || ReadUInt32(data, 8) == 0)
+            {
+                return null;
+            }
+
+            faceOffset = ReadUInt32(data, CollectionHeaderSize);
+            if (faceOffset + OffsetTableSize > data.Length)
+            {
+                return null;
+            }
+
+            signature = ReadUInt32(data, (int)faceOffset);
+        }
+
+        if (signature is not (TrueTypeVersion or AppleTrueTypeVersion or CffVersion))
+        {
+            return null;
+        }
+
+        // Keep every record that fits in the data and points into it
+        var tables = new Dictionary<string, SfntTable>(StringComparer.Ordinal);
+        var tableCount = ReadUInt16(data, (int)faceOffset + 4);
+        for (var index = 0; index < tableCount; index++)
+        {
+            var record = faceOffset + OffsetTableSize + (long)index * TableRecordSize;
+            if (record + TableRecordSize > data.Length)
+            {
+                break;
+            }
+
+            var offset = (long)ReadUInt32(data, (int)record + 8);
+            var length = (long)ReadUInt32(data, (int)record + 12);
+            if (offset <= data.Length)
+            {
+                var tag = Encoding.Latin1.GetString(data, (int)record, 4);
+                tables.TryAdd(tag, new SfntTable((int)offset, (int)Math.Min(length, data.Length - offset)));
+            }
+        }
+
+        // The glyph count bounds the glyph IDs a character map may give
+        int? glyphCount = tables.TryGetValue("maxp", out var maxp) && maxp.Length >= MaxpLength
+            ? ReadUInt16(data, maxp.Offset + 4)
+            : null;
+        return new SfntTableDirectory(data, tables, glyphCount);
+    }
+
+    /// <summary>
     ///     Reduces a font name to the characters that are safe in a PDF name and a PostScript font name.
     /// </summary>
     /// <remarks>

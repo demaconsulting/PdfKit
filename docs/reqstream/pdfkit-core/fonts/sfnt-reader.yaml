@@ -124,3 +124,18 @@ sections:
                   caller tell them apart from damaged files, for example to convert the font first.
                 tests:
                   - SfntReader_ReadFace_UnsupportedFormat_ThrowsPdfUnsupportedFeatureException
+
+              - id: PdfKitCore-SfntReader-LenientDirectory
+                title: >-
+                  The SfntReader unit shall read the table directory of an embedded TrueType or OpenType program (or the
+                  first face of a collection) without requiring any table, cutting tables at the end of the data,
+                  dropping tables that start beyond it, keeping the first of a repeated tag, and reporting the maxp
+                  glyph count when present, and shall report data that is not an sfnt font as having no directory,
+                  without failing on malformed data.
+                justification: |
+                  Subset fonts embedded in documents often lack the name, OS/2, post, or cmap tables that embedding a
+                  font requires; decoding needs only the tables present, and damaged programs must not stop decoding.
+                tests:
+                  - SfntReader_TryReadTableDirectory_SubsetWithoutTables_ReadsPresentTables
+                  - SfntReader_TryReadTableDirectory_DamagedDirectory_KeepsUsableTables
+                  - SfntReader_TryReadTableDirectory_NotAnSfntFont_ReturnsNull

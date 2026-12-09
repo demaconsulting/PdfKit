@@ -1,4 +1,6 @@
+using System.Text;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Filters;
 using DemaConsulting.PdfKit.Fonts;
 using DemaConsulting.PdfKit.Objects;
 
@@ -476,5 +478,354 @@ public class FontsSubsystemTests
             Assert.Equal(original.GetGlyph(glyph), subset.GetGlyph(glyph)[..original.GetGlyph(glyph).Length]);
             Assert.Equal(original.GetAdvanceWidth(glyph), subset.GetAdvanceWidth(glyph));
         }
+    }
+
+    /// <summary>
+    ///     Writes a font's dictionary (and, for embedded fonts, its completed objects) into an in-memory document
+    ///     after recording a text's glyphs, and loads it back as a decoded font.
+    /// </summary>
+    /// <param name="font">The font to write.</param>
+    /// <param name="text">The text whose glyphs are shown.</param>
+    /// <param name="resolver">The in-memory document receiving the objects.</param>
+    /// <returns>The decoded font.</returns>
+    private static PdfDocumentFont WriteAndDecode(PdfFont font, string text, TestObjectResolver resolver)
+    {
+        var next = 0;
+        var resource = font.CreateResource(value => resolver.Add(++next, value));
+        resource.RecordUse(font.MapText(text, PdfUnmappableCharacterHandling.Substitute));
+        resource.Complete((id, value) => resolver.Add(id.Number, value));
+        return PdfDocumentFont.Load(Assert.IsType<PdfDictionary>(resolver.Resolve(resource.Reference)), resolver);
+    }
+
+    /// <summary>
+    ///     Decodes a string shown with a decoded font into text, code by code.
+    /// </summary>
+    /// <param name="font">The decoded font.</param>
+    /// <param name="bytes">The string bytes.</param>
+    /// <returns>The text, with U+FFFD for codes without text.</returns>
+    private static string DecodeText(PdfDocumentFont font, byte[] bytes) =>
+        string.Concat(font.ReadCodes(bytes).Select(code => font.GetUnicode(code.Code) ?? Rune.ReplacementChar.ToString()));
+
+    /// <summary>
+    ///     Proves that the fonts the library writes are split into codes by their type: one byte for standard
+    ///     fonts and two bytes for embedded composite fonts.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_CharacterCodes_WrittenFonts_SplitByFontType()
+    {
+        // Arrange: Helvetica and Open Sans written to an in-memory document
+        var helvetica = WriteAndDecode(PdfStandardFont.Helvetica, "Hi", new TestObjectResolver());
+        PdfFont openSansFont = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        var openSans = WriteAndDecode(openSansFont, "Hi", new TestObjectResolver());
+
+        // Act: split the encoded text into codes
+        var helveticaCodes = helvetica.ReadCodes(PdfStandardFont.Helvetica.Encode("Hi"));
+        var openSansCodes = openSans.ReadCodes(openSansFont.Encode("Hi"));
+
+        // Assert: one-byte codes for the standard font, two-byte glyph IDs for the embedded font
+        Assert.Equal(new PdfCharacterCode[] { new('H', 1), new('i', 1) }, helveticaCodes);
+        Assert.Equal(new PdfCharacterCode[] { new(43, 2), new(76, 2) }, openSansCodes);
+        Assert.False(helvetica.IsComposite);
+        Assert.True(openSans.IsComposite);
+    }
+
+    /// <summary>
+    ///     Proves that text written with a standard text font, Symbol, and an embedded font with its ToUnicode map
+    ///     decodes back to the same text.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_DecodeUnicode_WrittenFonts_TextRoundTrips()
+    {
+        // Arrange: three fonts written to an in-memory document and the text each shows
+        const string latin = "H\u00E9llo \u20AC\u2019";
+        const string greek = "\u03B1\u03B2\u2211";
+        const string mixed = "fi\u00C4\u20AC\U0001F600";
+        PdfFont openSansFont = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        var helvetica = WriteAndDecode(PdfStandardFont.Helvetica, latin, new TestObjectResolver());
+        var symbol = WriteAndDecode(PdfStandardFont.Symbol, greek, new TestObjectResolver());
+        var openSans = WriteAndDecode(openSansFont, mixed, new TestObjectResolver());
+
+        // Act: decode the encoded texts
+        var latinText = DecodeText(helvetica, PdfStandardFont.Helvetica.Encode(latin));
+        var greekText = DecodeText(symbol, PdfStandardFont.Symbol.Encode(greek));
+        var mixedText = DecodeText(openSans, openSansFont.Encode("fi\u00C4\u20AC"));
+
+        // Assert: the same texts back
+        Assert.Equal(latin, latinText);
+        Assert.Equal(greek, greekText);
+        Assert.Equal("fi\u00C4\u20AC", mixedText);
+    }
+
+    /// <summary>
+    ///     Proves that the codes of an embedded composite font map to CIDs and glyph IDs equal to the glyph IDs the
+    ///     library wrote, and that standard fonts have neither.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_Cids_EmbeddedFont_CidsAndGlyphIdsAreGlyphIds()
+    {
+        // Arrange: Open Sans written to an in-memory document
+        var source = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        var font = WriteAndDecode(source, "A\u20AC", new TestObjectResolver());
+        var helvetica = WriteAndDecode(PdfStandardFont.Helvetica, "A", new TestObjectResolver());
+
+        // Act: map the codes of A and €
+        Assert.True(source.TryGetGlyphId('A', out var glyphA));
+        Assert.True(source.TryGetGlyphId(0x20AC, out var glyphEuro));
+
+        // Assert: CID and glyph ID equal the glyph ID; the standard font has no CIDs or glyph IDs
+        Assert.Equal((glyphA, glyphA), (font.GetCid(glyphA), font.GetGlyphId(glyphA)));
+        Assert.Equal((glyphEuro, glyphEuro), (font.GetCid(glyphEuro), font.GetGlyphId(glyphEuro)));
+        Assert.Equal(PdfDocumentFontKind.Type0CidFontType2, font.Kind);
+        Assert.Null(helvetica.GetCid('A'));
+        Assert.Null(helvetica.GetGlyphId('A'));
+    }
+
+    /// <summary>
+    ///     Proves that the decoded widths of written fonts equal the widths the library measures with: the AFM widths
+    ///     of a standard font without /Widths and the /W widths of an embedded font.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_Widths_WrittenFonts_MatchMeasuredWidths()
+    {
+        // Arrange: Times-Roman and Open Sans written to an in-memory document
+        var source = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        var font = WriteAndDecode(source, "Wi", new TestObjectResolver());
+        var times = WriteAndDecode(PdfStandardFont.TimesRoman, "Wi", new TestObjectResolver());
+        Assert.True(source.TryGetGlyphId('W', out var glyphW));
+
+        // Act / Assert: each decoded width at size 1 equals the measured width at 1000 points / 1000
+        Assert.Equal(PdfStandardFont.TimesRoman.MeasureWidth("W", 1000) / 1000, times.GetWidth('W'), 10);
+        Assert.Equal(PdfStandardFont.TimesRoman.MeasureWidth("\u00E9", 1000) / 1000, times.GetWidth(0xE9), 10);
+        Assert.Equal(source.GetAdvanceWidth(glyphW) / 1000, font.GetWidth(glyphW), 3);
+        Assert.Equal(1.0, font.GetWidth(1), 10);
+    }
+
+    /// <summary>
+    ///     Proves that a simple TrueType font embedding a program but stating no /Widths takes the widths the library
+    ///     measures the program's glyphs with.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_Widths_TrueTypeWithoutWidths_ProgramAdvances()
+    {
+        // Arrange: Open Sans embedded whole in a WinAnsi TrueType font dictionary without /Widths
+        var source = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        var dictionary = new PdfDictionary
+        {
+            ["Type"] = new PdfName("Font"),
+            ["Subtype"] = new PdfName("TrueType"),
+            ["BaseFont"] = new PdfName(FontFixtures.OpenSansName),
+            ["Encoding"] = new PdfName("WinAnsiEncoding"),
+            ["FontDescriptor"] = new PdfDictionary
+            {
+                ["Type"] = new PdfName("FontDescriptor"),
+                ["Flags"] = new PdfInteger(32),
+                ["FontFile2"] = new PdfStream([], FontFixtures.OpenSans()),
+            },
+        };
+        Assert.True(source.TryGetGlyphId('W', out var glyphW));
+        Assert.True(source.TryGetGlyphId('i', out var glyphI));
+
+        // Act: load the font
+        var font = PdfDocumentFont.Load(dictionary, new TestObjectResolver());
+
+        // Assert: each width at size 1 equals the measured advance (in whole glyph space units) / 1000
+        Assert.Equal(source.GetAdvanceWidth(glyphW) / 1000, font.GetWidth('W'), 3);
+        Assert.Equal(source.GetAdvanceWidth(glyphI) / 1000, font.GetWidth('i'), 3);
+        Assert.True(font.GetWidth('W') > font.GetWidth('i'));
+    }
+
+    /// <summary>
+    ///     Proves that the descriptor and the embedded program of a written embedded font are reported: the
+    ///     subset-tagged name, metrics, and the TrueType program, which is a valid font.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_FontDetails_EmbeddedFont_DescriptorAndProgram()
+    {
+        // Arrange: Open Sans written to an in-memory document
+        var source = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        var font = WriteAndDecode(source, "Hi", new TestObjectResolver());
+
+        // Act: read the descriptor and the program
+        var descriptor = font.Descriptor!;
+        var program = SfntTestReader.Parse(font.Program!.GetData());
+
+        // Assert: the tagged name, the metrics, and a TrueType program holding the glyphs at their IDs
+        Assert.EndsWith("+" + FontFixtures.OpenSansName, font.BaseFontName, StringComparison.Ordinal);
+        Assert.Equal(font.BaseFontName, descriptor.FontName);
+        Assert.Equal(source.Metrics.Ascent, descriptor.Ascent, 0);
+        Assert.Equal(PdfFontProgramKind.TrueType, font.Program.Kind);
+        Assert.True(program.GlyphCount > 76);
+        Assert.Null(font.StandardFont);
+        Assert.Empty(font.Warnings);
+    }
+
+    /// <summary>
+    ///     Proves that a damaged font still decodes: a ToUnicode stream with corrupt compressed data, a /Widths entry
+    ///     of the wrong type, and an unknown encoding name are reported, and text decodes through the encoding.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_TolerantDecoding_DamagedFont_DecodesWithWarnings()
+    {
+        // Arrange: a TrueType font whose ToUnicode stream is not valid Flate data
+        var resolver = new TestObjectResolver();
+        var toUnicode = new PdfStream(new PdfDictionary { ["Filter"] = PdfName.FlateDecode }, new byte[] { 1, 2, 3, 4 });
+        var dictionary = new PdfDictionary
+        {
+            ["Type"] = new PdfName("Font"),
+            ["Subtype"] = new PdfName("TrueType"),
+            ["BaseFont"] = new PdfName("Damaged"),
+            ["Encoding"] = new PdfName("NoSuchEncoding"),
+            ["ToUnicode"] = resolver.Add(1, toUnicode),
+            ["Widths"] = new PdfName("bad"),
+        };
+
+        // Act: load the font
+        var font = PdfDocumentFont.Load(dictionary, resolver);
+
+        // Assert: the text still decodes through the default encoding, and the defects are described
+        Assert.Equal("Hi", DecodeText(font, "Hi"u8.ToArray()));
+        Assert.NotEmpty(font.Warnings);
+        Assert.Equal(0.0, font.GetWidth('H'));
+    }
+
+    /// <summary>
+    ///     Proves that hostile font streams are bounded while the font still decodes: a compressed ToUnicode CMap whose
+    ///     block holds a million operands that form no entry keeps its mappings around them, a compressed program
+    ///     beyond its 64 MiB limit is ignored with a warning, and fonts sharing streams through one cache decode them
+    ///     once, the fonts with their own copies beyond the budget loading without them.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_TolerantDecoding_HostileFontStreams_Bounded()
+    {
+        // Arrange: a ToUnicode CMap mapping A and B around 1,000,000 integer operands, and a program of 64 MiB + 1
+        var resolver = new TestObjectResolver();
+        var cmap = Encoding.Latin1.GetBytes(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> endcodespacerange " +
+            $"2 beginbfchar <41> <0058> {string.Concat(Enumerable.Repeat("0 ", 1_000_000))}<42> <0059> endbfchar endcmap end end");
+        var flate = new PdfDictionary { ["Filter"] = PdfName.FlateDecode };
+        var toUnicode = resolver.Add(1, new PdfStream(flate, TestEncoders.ZlibCompress(cmap)));
+        var program = new PdfStream(new PdfDictionary { ["Filter"] = PdfName.FlateDecode }, TestEncoders.ZlibCompress(new byte[(64 * 1024 * 1024) + 1]));
+        PdfDictionary Font() => new()
+        {
+            ["Type"] = new PdfName("Font"),
+            ["Subtype"] = new PdfName("TrueType"),
+            ["BaseFont"] = new PdfName("Hostile"),
+            ["ToUnicode"] = toUnicode,
+        };
+        var hostile = Font();
+        hostile["FontDescriptor"] = new PdfDictionary { ["Type"] = new PdfName("FontDescriptor"), ["Flags"] = new PdfInteger(32), ["FontFile2"] = program };
+        var budget = new FilterPipeline.DecodeBudget(cmap.Length + 100);
+        var streams = new PdfDocumentFont.StreamCache(budget);
+        var copy = Font();
+        copy["ToUnicode"] = new PdfStream(flate, TestEncoders.ZlibCompress(cmap));
+
+        // Act: load the font alone, then 20 fonts sharing its streams and one with its own copy through one cache
+        var font = PdfDocumentFont.Load(hostile, resolver);
+        var sharing = Enumerable.Range(0, 20).Select(_ => PdfDocumentFont.Load(Font(), resolver, streams)).ToList();
+        var own = PdfDocumentFont.Load(copy, resolver, streams);
+
+        // Assert: the mappings around the flood are kept and the flood reported; the oversized program is not read
+        Assert.Equal("XY", DecodeText(font, "AB"u8.ToArray()));
+        Assert.Contains(font.Warnings, warning => warning.StartsWith("CMap: A bfchar mapping is not", StringComparison.Ordinal));
+        Assert.Null(font.GetGlyphId(0x41));
+        Assert.Throws<PdfFormatException>(() => font.Program!.GetData());
+
+        // Assert: the sharing fonts all decode within a budget that holds the CMap once; the copy does not fit and
+        // decodes through the encoding
+        Assert.All(sharing, shared => Assert.Equal("XY", DecodeText(shared, "AB"u8.ToArray())));
+        Assert.Equal("AB", DecodeText(own, "AB"u8.ToArray()));
+        Assert.Equal(1, streams.BudgetRefusals);
+    }
+
+    /// <summary>
+    ///     Proves that fonts embedding Type 1 and CFF programs decode their codes through the programs' built-in
+    ///     encodings when the font dictionaries name none.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_EmbeddedEncodings_ProgramsGiveBaseEncodings()
+    {
+        // Arrange: a Type 1 program naming codes 0x31-0x32 "H" and "i", and a CFF program encoding them at 0x31-0x32
+        var resolver = new TestObjectResolver();
+        var type1 = Encoding.Latin1.GetBytes(
+            "%!PS-AdobeFont-1.0: T\n/Encoding 256 array\ndup 49 /H put\ndup 50 /i put\nreadonly def\n" + "currentfile eexec\n");
+        var cff = SyntheticFontBuilder.CffProgram(
+            3,
+            charset: SyntheticFontBuilder.CffCharsetFormat0(41, 74),
+            encoding: SyntheticFontBuilder.CffEncodingFormat1([(0x31, 1)]));
+        var type1Font = PdfDocumentFont.Load(EmbeddingFont("Type1", "FontFile", type1, null, 4), resolver);
+        var cffFont = PdfDocumentFont.Load(EmbeddingFont("Type1", "FontFile3", cff, "Type1C", 4), resolver);
+
+        // Act: decode the same codes with both
+        var type1Text = DecodeText(type1Font, [0x31, 0x32]);
+        var cffText = DecodeText(cffFont, [0x31, 0x32]);
+
+        // Assert: both programs' encodings give the text
+        Assert.Equal("Hi", type1Text);
+        Assert.Equal("Hi", cffText);
+        Assert.Equal((1, 2), (cffFont.GetGlyphId(0x31), cffFont.GetGlyphId(0x32)));
+    }
+
+    /// <summary>
+    ///     Proves that simple fonts embedding the real Open Sans (TrueType) and Source Sans 3 (OpenType CFF) programs
+    ///     select, for each code, the glyph the program's character map gives the code's character.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_GlyphIds_OpenSansAndSourceSans3_SelectCmapGlyphs()
+    {
+        // Arrange: Open Sans as a nonsymbolic WinAnsi TrueType font, Source Sans 3 as a WinAnsi Type 1 font with an\n        // OpenType program
+        var resolver = new TestObjectResolver();
+        var openSansData = FontFixtures.OpenSans();
+        var sourceSansData = FontFixtures.SourceSans3();
+        var openSansDictionary = EmbeddingFont("TrueType", "FontFile2", openSansData, null, 32);
+        openSansDictionary["Encoding"] = new PdfName("WinAnsiEncoding");
+        var openSans = PdfDocumentFont.Load(openSansDictionary, resolver);
+        var sourceSansDictionary = EmbeddingFont("Type1", "FontFile3", sourceSansData, "OpenType", 32);
+        sourceSansDictionary["Encoding"] = new PdfName("WinAnsiEncoding");
+        var sourceSans = PdfDocumentFont.Load(sourceSansDictionary, resolver);
+        var openSansCmap = CmapTable.Read(SfntReader.ReadFace(openSansData, 0));
+        var sourceSansCmap = CmapTable.Read(SfntReader.ReadFace(sourceSansData, 0));
+
+        // Act / Assert: every character of the text selects the character map's glyph, including WinAnsi 0xE9 (é)
+        foreach (var character in "Hello, World\u00E9")
+        {
+            var code = character == '\u00E9' ? 0xE9 : character;
+            Assert.Equal(openSansCmap.GetGlyphId(character), openSans.GetGlyphId(code));
+            Assert.Equal(sourceSansCmap.GetGlyphId(character), sourceSans.GetGlyphId(code));
+            Assert.NotEqual(0, openSans.GetGlyphId(code));
+        }
+
+        Assert.Empty(openSans.Warnings);
+        Assert.Empty(sourceSans.Warnings);
+    }
+
+    /// <summary>
+    ///     Creates a simple font dictionary with a font descriptor embedding a program.
+    /// </summary>
+    /// <param name="subtype">The font subtype.</param>
+    /// <param name="key">The program key.</param>
+    /// <param name="data">The program bytes.</param>
+    /// <param name="programSubtype">The /FontFile3 subtype, or null.</param>
+    /// <param name="flags">The descriptor flags.</param>
+    /// <returns>The font dictionary.</returns>
+    private static PdfDictionary EmbeddingFont(string subtype, string key, byte[] data, string? programSubtype, int flags)
+    {
+        var streamDictionary = new PdfDictionary();
+        if (programSubtype is not null)
+        {
+            streamDictionary["Subtype"] = new PdfName(programSubtype);
+        }
+
+        return new PdfDictionary
+        {
+            ["Type"] = new PdfName("Font"),
+            ["Subtype"] = new PdfName(subtype),
+            ["BaseFont"] = new PdfName("ABCDEF+Embedded"),
+            ["FontDescriptor"] = new PdfDictionary
+            {
+                ["Type"] = new PdfName("FontDescriptor"),
+                ["Flags"] = new PdfInteger(flags),
+                [key] = new PdfStream(streamDictionary, data),
+            },
+        };
     }
 }

@@ -7,8 +7,9 @@
 The `SfntReader` unit reads one face of a TrueType or OpenType font file (the sfnt container format, ISO/IEC 14496-22)
 or collection and validates its structure. Its single responsibility is to turn untrusted font bytes into a validated
 `SfntFace`: the table map of the face and the values PdfKit needs to embed it (glyph count, metrics, advance widths,
-embedding permissions, PostScript name, and kerning pairs). It never interprets glyph outlines; the character map is
-read by *CmapTable* and the glyph data by *TrueTypeSubsetter*.
+embedding permissions, PostScript name, and kerning pairs). For the font programs embedded in existing documents it
+also reads a table directory leniently, without requiring any table. It never interprets glyph outlines; the character
+map is read by *CmapTable* and the glyph data by *TrueTypeSubsetter*.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Fonts/SfntReader.cs`, `SfntFace.cs`, and `SfntKernTable.cs`.
 
@@ -25,6 +26,9 @@ Source files: `src/DemaConsulting.PdfKit.Core/Fonts/SfntReader.cs`, `SfntFace.cs
   `GlyphCount`), `Os2` (`SfntOs2?`), `ItalicAngle`, `IsFixedPitch`, `UnderlinePosition`, `UnderlineThickness`,
   `PostScriptName` (never empty, at most 120 characters), and `Kerning` (`SfntKernTable`). A private `int[]` holds the
   advance width of every glyph. All values are in font units.
+- **SfntTableDirectory** (internal sealed record): `Data` (the program bytes, shared), `Tables` (by tag; every range
+  inside the data, but possibly overlapping), and `GlyphCount` (`int?`, the `maxp` glyph count when the table holds at
+  least 6 bytes).
 - **SfntKernTable** (internal sealed class, immutable): the pair keys (`left << 16 | right`) sorted ascending, as a
   `uint[]`, and the parallel adjustments as a `short[]`; `Empty` is the shared table without pairs.
 
@@ -52,6 +56,16 @@ collection (`ttcf`), after checking the signature and the collection header.
 - *Preconditions*: `data` is not null and does not change while the face is in use; `faceIndex` is not negative.
 - *Postconditions*: every member of the face describes validated data; reads in later units only need the table
   ranges recorded here.
+
+**TryReadTableDirectory(byte[] data)**: reads the directory of an embedded program leniently.
+
+- *Algorithm*: data shorter than 12 bytes is not a font; a collection leads to its first face; the face signature
+  must be `0x00010000`, `true`, or `OTTO`. Each record that fits in the data is kept when its table starts at or before
+  the end of the data, cut to the data's end; the first record of a repeated tag wins; the directory stops at the first
+  record the data cuts. No table is required and overlaps are not checked, because subset fonts in documents often
+  lack `name`, `OS/2`, `post`, or `cmap`, and a reader only uses the tables it needs.
+- *Postconditions*: never throws for malformed data; returns null for data that is not a TrueType or OpenType font or
+  collection (including web fonts and sfnt-wrapped Type 1 fonts).
 
 **SanitizeName(string?)**: keeps printable ASCII (U+0021 to U+007E) except the delimiters `[](){}<>/%`, truncated to 120
 characters. The PostScript name is name ID 6, else name ID 4, else `EmbeddedFont`. Name records are ranked Windows
@@ -82,6 +96,9 @@ All offset arithmetic is done in 64 bits and every read is preceded by a range c
   CID-keyed CFF font, a face without TrueType or CFF outlines, WOFF and WOFF2 web fonts, and sfnt-wrapped Type 1 fonts.
 - `ArgumentNullException` for null data and `ArgumentOutOfRangeException` for a face index outside the font.
 
+`TryReadTableDirectory` throws only `ArgumentNullException`: its tolerance is the point of the method, because a
+decoded font must use what an embedded program offers.
+
 The `name` and `kern` tables are read leniently: they only affect the descriptive name and the spacing, so a damaged
 record is skipped and a damaged `kern` table gives no kerning.
 
@@ -93,3 +110,4 @@ record is skipped and a damaged `kern` table gives no kerning.
 
 - **CmapTable** — reads the `cmap` table of a face.
 - **TrueTypeSubsetter** — reads the glyph data and tables of a face and shares the big-endian readers.
+- **PdfDocumentFont** — reads the directory of embedded TrueType and OpenType programs leniently.

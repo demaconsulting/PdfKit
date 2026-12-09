@@ -186,4 +186,6 @@ thread-safe.
 
 - **PdfPage** (Document subsystem) — `BeginContent` creates a builder over a `PageContentTarget`.
 - **PdfFormXObject** — `BeginContent` creates a builder over the form's target.
+- **PdfGraphicsState** and **PdfContentInterpreter** (Interpretation subsystem) — use the enumerations `PdfLineCap`,
+  `PdfLineJoin`, `PdfFillRule`, and `PdfTextRenderingMode` for the interpreted state and events.
 - Applications draw through the builder.

@@ -14,10 +14,18 @@ Source file: `src/DemaConsulting.PdfKit.Core/Filters/FilterPipeline.cs`.
 
 #### Data Model
 
-The unit is a static class with no mutable state.
+The unit is a static class with no mutable state; `DecodeBudget` is the one mutable type it defines, owned by its
+caller.
 
 **DefaultMaxOutputBytes**: `long` constant, 512 MiB — the default output limit of each filter, far larger than any
 legitimate stream and well below the largest array .NET can allocate.
+
+**MaxFilters**: `int` constant, 16 — the largest number of filters a `/Filter` array may name. Real streams name one to
+three; each filter may produce up to the output limit, so a longer chain would multiply the work of one decode.
+
+**DecodeBudget** (internal nested sealed class): `Limit`, `Used`, and `Remaining` bytes, with `Charge(bytes)` (at most
+up to the limit) and `Exhaust()`; shared by several decodes so that a caller (the content interpreter, for the streams
+of one run) bounds their output together. Not thread-safe.
 
 **KnownFilters**: `Dictionary<PdfName, FilterInfo>` — every accepted spelling of every known filter mapped to its
 full name and kind (`Flate`, `Lzw`, `AsciiHex`, `Ascii85`, `RunLength`, `Crypt`, or `Image`). The abbreviations of
@@ -36,7 +44,7 @@ DefaultMaxOutputBytes)**: decodes the data.
 
 - *Algorithm*:
   1. Read `/Filter` into a list of names: nothing or `null` gives an empty list, a name a one-item list, and an array
-     its names in order.
+     its names in order; an array of more than `MaxFilters` names is malformed.
   2. Read `/DecodeParms` into one entry per filter, initially `PdfNull.Instance`. A single dictionary is used for
      every filter (each filter reads only the entries it knows). An array is aligned with the filters: entries beyond
      the filters are ignored, and missing, `null`, or non-dictionary entries mean no parameters. Any other value means
@@ -52,6 +60,18 @@ DefaultMaxOutputBytes)**: decodes the data.
   data is the input memory itself, returned as given without allocation and not checked against `maxOutputBytes`; a
   caller that bounds the final size checks the result's length. `IsComplete` is `true` exactly when no image filter
   was reached.
+
+**Decode(PdfDictionary dictionary, ReadOnlyMemory<byte> data, IPdfObjectResolver? resolver, DecodeBudget budget)**:
+decodes the data as above, charging a shared budget (`DecodeCore` implements both overloads).
+
+- *Algorithm*: each decoding filter (`Crypt` excepted) receives as its limit what the budget has left (at most
+  `DefaultMaxOutputBytes`) and is charged its output when it completes (`ApplyCharged`). When it fails, a Flate, LZW, or
+  run-length filter — which tolerate damaged data and fail only when their output does not fit, or their predictor
+  parameters are malformed — spends what is left (`Exhaust`); another filter, whose output is smaller than its input, is
+  charged its input. Data that no filter changes is charged its length, and refused (spending the budget) when it
+  exceeds what is left.
+- *Postconditions*: `budget.Used` has grown by every filter output of the decode (intermediate outputs of a chain
+  included), or by what the failure was charged; the budget never exceeds its limit.
 
 **Encode(ReadOnlySpan<byte> data, IReadOnlyList<PdfName> filters)**: encodes data for a `/Filter` list.
 
@@ -105,8 +125,9 @@ otherwise; used by `TryRemoveCryptFilters`, for which a reference without a reso
 - `ArgumentNullException` for a null dictionary and `ArgumentOutOfRangeException` for an invalid limit.
 - `InvalidOperationException` when a needed entry is an indirect reference and no resolver was supplied: this is a
   misuse by the caller, not a defect of the file.
-- `PdfFormatException` when `/Filter` is not a name or an array of names, a parameter is not an integer, or a filter
-  unit reports malformed data or output beyond the limit (propagated unchanged).
+- `PdfFormatException` when `/Filter` is not a name or an array of names or names more than `MaxFilters` filters, a
+  parameter is not an integer, data no filter changes exceeds what a budget has left, or a filter unit reports malformed
+  data or output beyond the limit (propagated unchanged, after the budget is charged).
 - `PdfUnsupportedFeatureException` for an unknown filter that must be applied. Unknown filters after an image filter
   are only reported in the result, since PdfKit never applies them.
 - Whatever the resolver throws propagates unchanged, including from `TryRemoveCryptFilters` (for example a
@@ -125,7 +146,8 @@ otherwise; used by `TryRemoveCryptFilters`, for which a reference without a reso
 
 #### Callers
 
-- **PdfStream** — `Decode` and `GetDecodedData` delegate to this unit, and `Create` encodes through it.
+- **PdfStream** — `Decode` and `GetDecodedData` delegate to this unit, and `Create` encodes through it; its internal
+  `DecodeCompletely(resolver, budget)` decodes with a `DecodeBudget` for the content interpreter and `PdfPage`.
 - **ObjectSerializer** — removes the crypt filters of every stream it writes with `TryRemoveCryptFilters`, passing the
   save's resolver (see *Writing*).
 - **ObjectImporter** — removes the crypt filters of every stream it copies with `TryRemoveCryptFilters`, passing the

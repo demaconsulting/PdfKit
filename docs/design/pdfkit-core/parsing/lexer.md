@@ -70,3 +70,5 @@ so the work is linear in the data size. There is no recursion.
 - **CrossReferenceReader** — reads classic tables, finds `startxref` and `%%EOF`.
 - **ObjectStreamReader** — reads the object stream header.
 - **CrossReferenceRepair** — finds `obj` and `trailer` keywords.
+- **PdfContentParser** (Content subsystem) — reads the tokens of content streams and checks inline image data.
+- **PdfContentOperation** (Content subsystem) — checks operators against the regular byte class.

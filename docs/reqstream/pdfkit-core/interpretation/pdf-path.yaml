@@ -1,0 +1,53 @@
+---
+# PdfPath Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfPath unit of the Interpretation subsystem: paths in page space, their segments,
+#   and the path builder
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Interpretation Subsystem Requirements
+        sections:
+          - title: PdfPath Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfPath-Segments
+                title: >-
+                  The PdfPath unit shall build moves, lines, cubic curves, and closes with every point transformed to
+                  page space as it is added, filling in the implied first control point of v (the current point) and
+                  second control point of y (the end point).
+                justification: |
+                  Devices receive geometry in one space; the shorthand curves are full curves (ISO 32000-2 §8.5.2.2).
+                tests:
+                  - PathBuilder_Segments_TransformedWithImpliedControlPoints
+
+              - id: PdfKitCore-PdfPath-Rectangle
+                title: >-
+                  The PdfPath unit shall build a rectangle as one closed segment with its four corners in operand order
+                  and its first corner as the current point, and close the last subpath for the closing painting
+                  operators unless it is closed already.
+                justification: |
+                  A rectangle is a complete closed subpath (ISO 32000-2 Table 58); a transformed rectangle may not be
+                  axis-aligned.
+                tests:
+                  - PathBuilder_Rectangle_FourCornersAndCurrentPoint
+
+              - id: PdfKitCore-PdfPath-InvalidSegments
+                title: >-
+                  The PdfPath unit shall refuse lines and curves without a current point, closes without a subpath, and
+                  points whose transformation is not finite, and end the path when cleared.
+                justification: |
+                  A path must never hold infinities, and the interpreter decides how to repair invalid content.
+                tests:
+                  - PathBuilder_InvalidSegments_Refused
+
+              - id: PdfKitCore-PdfPath-Bounds
+                title: >-
+                  The PdfPath unit shall give the bounding box of every point of a path, control points included (none
+                  for an empty path), and refuse access to points a segment's kind does not use.
+                justification: |
+                  Bounds that contain every curve are needed for layout analysis and clipping regions.
+                tests:
+                  - PdfPath_GetBounds_AllPointsIncluded
+                  - PdfPathSegment_GetPoint_OutOfRange_ThrowsArgumentOutOfRangeException

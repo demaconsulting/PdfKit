@@ -5,13 +5,19 @@
 #### Purpose
 
 The `PdfPage` unit represents one page of a document: its dictionary, its effective geometry, its resources, and its
-content, and lets applications set the geometry, replace or append content, and build content with a content builder.
+content, and lets applications set the geometry, replace or append content, load the content as an editable list of
+content operations and store the edited list, and build content with a content builder.
 It also contains `PdfRectangle`, the
-normalized rectangle used for the media box and crop box, and `PdfPageSize`, the common paper sizes. The content
+normalized rectangle used for the media box and crop box, `PdfQuadrilateral`, a page-space rectangle after a
+transformation that keeps its corners in their own order (the outline of a rotated glyph or placed image),
+`PdfDisplayRectangle`, a rectangle in the page's top-left-origin display space, and `PdfPageSize`, the common paper
+sizes. The page also gives its display transformation, which maps page space to the space of the page as a viewer shows
+it, and lists its annotations (read by the *PdfAnnotation* unit). The content
 concatenation logic was extracted from the CanvasNet content-stream reader (same owner, MIT).
 
 Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs`, `Document/PdfRectangle.cs`,
-`Document/PdfPageSize.cs`, and `Document/PageContentTarget.cs`.
+`Document/PdfQuadrilateral.cs`, `Document/PdfDisplayRectangle.cs`, `Document/PdfPageSize.cs`, and
+`Document/PageContentTarget.cs`.
 
 #### Data Model
 
@@ -21,10 +27,12 @@ document), the immutable properties `Index`, `ObjectId` (null for a page written
 also keeps the crop box declared for the page before it was limited to the media box (null when none), the internal
 `Ancestors` (the `PageTreeNode` path from the root to the parent, recorded by `PageTree`), and the internal `Tracker`,
 the owning document's `ChangeTracker`, set by `PdfDocument` when it builds the page list (null for a page outside a
-document), and the internal `ResourceCache`, the owning document's `DocumentResourceCache`, set with the tracker.
+document), the internal `ResourceCache`, the owning document's `DocumentResourceCache`, set with the tracker, and the
+internal `Document`, the owning `PdfDocument`, set with them, through which annotations resolve destinations.
 `Resources` has a private setter: it starts as the effective (possibly inherited or detached) dictionary and becomes
-the page's own dictionary once `EnsureOwnResources` has run. Invariant: `CropBox` is the declared crop box limited to
-`MediaBox`, or `MediaBox`.
+the page's own dictionary once `EnsureOwnResources` has run. The internal `Resolver` property exposes the resolver to
+content interpretation, which follows the references of the page's resources. Invariant: `CropBox` is the declared
+crop box limited to `MediaBox`, or `MediaBox`.
 
 `PageContentTarget` is an internal sealed class implementing `IContentTarget` (Content subsystem) for one builder: it
 holds the page, the placement, the cache, and the `ResourceRegistry` over the page's own resources, created on first
@@ -37,6 +45,14 @@ thread-safe and needs no cleanup.
 
 `PdfRectangle` is a readonly record struct with `Left`, `Bottom`, `Right`, and `Top`, normalized on construction so
 that `Left` ≤ `Right` and `Bottom` ≤ `Top`, and the derived `Width` and `Height`. It has value equality.
+
+`PdfQuadrilateral` is a readonly record struct with the corners `BottomLeft`, `BottomRight`, `TopRight`, and `TopLeft`
+(`(double X, double Y)`), named after the rectangle they come from, before the transformation. It has value equality.
+Invariant: every coordinate is finite.
+
+`PdfDisplayRectangle` is a readonly record struct with `X` and `Y` (the top-left corner in display space, y growing
+downward), `Width`, and `Height`, and the derived `Right` and `Bottom`. It has value equality. Invariant: every value is
+finite and the size is not negative.
 
 #### Key Methods
 
@@ -53,7 +69,10 @@ the parts and separators already kept, so no filter produces more than the page 
 which no filter limits, is checked against the room as well. As soon as the room is negative or a part does not fit,
 `PdfFormatException` is thrown and later parts are not decoded. A page that names one decompression bomb many times
 therefore holds at most the limit in decoded parts, plus the joined array of the same size, instead of one copy per
-reference. Returns a new array; empty for a blank page.
+reference. Returns a new array; empty for a blank page. The internal **GetContentData(budget)** decodes the parts
+the same way with `PdfStream.DecodeCompletely(resolver, budget)`, charging every filter's output to a
+`FilterPipeline.DecodeBudget` (the content interpreter's run budget) and limiting the joined size to the budget's limit;
+content held in one stream is returned as decoded, without the copy that joining needs.
 
 Peak memory while reading content is about two to three times the limit: the parts kept (up to the limit), the joined
 array (up to the limit), and the growing output buffer of the filter decoding the current part, which may be
@@ -69,8 +88,19 @@ box (the media box when they do not overlap), as `PageTree` does when reading.
 **Rotation (set)**: refuses values that are not multiples of 90 (`ArgumentOutOfRangeException`), normalizes into 0 to
 270, and writes `/Rotate` as an integer.
 
+**GetContentOperations()** and **GetContentOperations(out issues)**: `PdfContentParser.Parse(GetContentData(), out
+issues)`. Parsing the joined content (rather than each stream) makes an operation split over two streams one
+operation and gives every operation one index in the page's content as a whole, which is the index later layers
+(interpretation, extraction) report for an operation. Malformed content does not throw; the issues carry offsets into
+the joined content. Every call parses afresh and returns a new list the caller owns.
+
 **SetContent(bytes)**: requires the tracker (`InvalidOperationException` otherwise), adds `PdfStream.Create(bytes)`
 as a new object (unfiltered; a save compresses it), and sets `/Contents` to its reference.
+
+**SetContent(operations)**: refuses a null list (`ArgumentNullException`), requires the tracker, serializes the
+operations with `PdfContentOperation.Serialize` (the content builder's syntax), and stores the bytes with
+`SetContent(bytes)`. Serialization happens before anything is stored, so a null operation (`ArgumentException`) or an
+operand that cannot be written (`InvalidOperationException`) leaves the page unchanged.
 
 **AppendContent(bytes)**: `AddContentPart(bytes, atStart: false)`. Readers join the parts with white space, so the new
 bytes follow the old ones.
@@ -124,6 +154,36 @@ than by their bytes, because bytes cannot prove that the content before them is 
 opened again from a file therefore wraps its content once more on its first append, so each editing session adds at
 most one level.
 
+**DisplayTransform**: computed on each read from the current crop box `(llx, lly, urx, ury)` and rotation, so it
+follows edits of either. Display space is the page as a viewer shows it: origin at the top-left corner of the visible
+(cropped, rotated) page, x to the right, y downward, in default user space units (`/UserUnit` is not applied). With the
+row-vector convention `[x y 1] × [a b c d e f]`:
+
+| `/Rotate` | Display X | Display Y | Matrix `[a b c d e f]` | Display size |
+| --- | --- | --- | --- | --- |
+| 0 | x − llx | ury − y | `[1 0 0 −1 −llx ury]` | w × h |
+| 90 | y − lly | x − llx | `[0 1 1 0 −lly −llx]` | h × w |
+| 180 | urx − x | y − lly | `[−1 0 0 1 urx −lly]` | w × h |
+| 270 | ury − y | urx − x | `[0 −1 −1 0 ury urx]` | h × w |
+
+`/Rotate` turns the page clockwise for display, so for 90 the crop box's lower-left corner is displayed at the top left,
+for 180 its lower-right corner, and for 270 its upper-right corner. **DisplayWidth** and **DisplayHeight** are the crop
+box's width and height, swapped for 90 and 270.
+
+**ToDisplay(x, y)**: the point mapped by `DisplayTransform`. **ToDisplay(rectangle)** and **ToDisplay(quadrilateral)**:
+the corners mapped by `DisplayTransform` and the smallest `PdfDisplayRectangle` that contains them (the exact image of
+a rectangle, because the transformation only swaps and mirrors axes); `ArgumentOutOfRangeException` when a mapped value
+is not finite.
+
+**GetAnnotations()** and **GetAnnotations(out issues)**: delegate to `PdfAnnotation.ReadPage(this, out issues)` (see
+*PdfAnnotation*), which reads `/Annots` through the page's resolver, places each rectangle with `DisplayTransform`, and
+resolves link destinations through `Document`; each call reads afresh.
+
+**PdfDisplayRectangle(x, y, width, height)**: throws `ArgumentOutOfRangeException` for a value that is not finite or a
+negative size. **FromPoints** (internal): the bounds of four points. **TryCreate(transform, quadrilateral, out
+rectangle)** (internal): the bounds of a quadrilateral mapped by a transformation, refusing (false) any value or size
+that is not finite, for extraction, which maps outlines computed from untrusted numbers.
+
 **PdfRectangle(left, bottom, right, top)**: orders each pair of coordinates; throws `ArgumentOutOfRangeException` for
 a coordinate that is not finite.
 
@@ -135,13 +195,22 @@ possibly indirect.
 
 **PdfRectangle.Intersect(other)** (internal): the overlap, or null when the rectangles share no region.
 
+**PdfQuadrilateral(bottomLeft, bottomRight, topRight, topLeft)**: keeps the corners; throws
+`ArgumentOutOfRangeException` for a coordinate that is not finite. **FromRectangle(rectangle, transform)**: the
+rectangle's corners transformed; throws `ArgumentOutOfRangeException` when a result is not finite.
+**TryCreate(transform, left, bottom, right, top, out quadrilateral)** (internal): the same from the edges without
+throwing, for content interpretation, which computes outlines from untrusted numbers. **GetBounds()**: the
+axis-aligned `PdfRectangle` of the four corners.
+
 #### Error Handling
 
 - `ObjectDisposedException` from the content methods once the document is disposed (the resolver refuses).
-- `PdfFormatException` when a content stream cannot be loaded or decoded, or the joined content would exceed the
-  content limit (512 MiB); `PdfUnsupportedFeatureException` for an unknown or image filter.
+- `PdfFormatException` when a content stream cannot be loaded or decoded, the joined content would exceed the
+  content limit (512 MiB), or its operations exceed the parser's value budget; `PdfUnsupportedFeatureException` for an
+  unknown or image filter. Malformed content operators never throw; they are returned as parser issues.
 - `ArgumentNullException` for null constructor arguments and `ArgumentOutOfRangeException` for non-finite
-  coordinates and rotations that are not multiples of 90.
+  coordinates (of rectangles, quadrilaterals, and display rectangles, and of mapped display-space values), negative
+  display rectangle sizes, and rotations that are not multiples of 90.
 - `InvalidOperationException` from the content methods (including `BeginContent`) of a page without a tracker;
   `ObjectDisposedException` from them after the document is disposed (the tracker is closed), and from a builder's
   registration or `Finish`; `ArgumentOutOfRangeException` from `BeginContent` for an undefined placement.
@@ -154,16 +223,28 @@ document's own mutable objects. Not thread-safe.
 
 - **PdfStream** — decoding, `MaxDecodedBytes` (the value of the content limit), and `Create` for new content.
 - **ChangeTracker** — adds the new content streams to the document.
+- **PdfContentParser** and **PdfContentOperation** (Content subsystem) — parse the joined content into operations and
+  serialize edited operations.
 - **PdfContentBuilder**, **ResourceRegistry** (with `DocumentResourceCache`), and the `IContentTarget` contract
   (Content subsystem) — the builder `BeginContent` returns and the registry of the page's resources.
 - **PdfDictionary**, **PdfArray**, **PdfName**, and **PdfObject** — `/Contents`, rectangle arrays, and `/Rotate`.
+- **PdfMatrix** (Content subsystem) — the transformation of `PdfQuadrilateral.FromRectangle` and the display
+  transformation.
 - **PdfException** — `PdfFormatException`.
+- **PdfAnnotation** — reads the page's annotations (`GetAnnotations`); `PdfAnnotationIssue` reports skipped entries.
+- **PdfDocument** — the owning document (`Document`) passed to the annotation reader.
 
 #### Callers
 
 - **PageTree** — creates the pages and reads rectangles.
-- **PdfDocument** — returns the pages, sets their tracker and resource cache, and creates rectangles for new pages;
-  applications use them.
+- **PdfDocument** — returns the pages, sets their tracker, resource cache, and document, and creates rectangles for new
+  pages; applications use them.
+- **PdfAnnotation** — reads the page's dictionary, resolver, document, and display transformation.
 - **PdfContentBuilder** (Content subsystem) — through `PageContentTarget`, registers resources and stores content.
 - **PdfFont** and **PdfFormXObject** (Fonts and Content subsystems) — use `PdfRectangle` for bounding boxes.
 - **PageEditor** and **ObjectImporter** — read the pages' dictionaries and ancestors, and write rectangles.
+- **PdfContentInterpreter** (Interpretation subsystem) — runs a page's operations with its resources, crop box, and
+  resolver (`Resolver`), and creates `PdfQuadrilateral` outlines of glyphs and images; **PdfContentDevice** and
+  **PdfPath** carry rectangles and quadrilaterals in their events and bounds.
+- **PdfTextExtractor** and **PdfImageExtractor** (Extraction subsystem) — map letters and images to display space with
+  `DisplayTransform` and `PdfDisplayRectangle`, and read the page's resources and resolver.

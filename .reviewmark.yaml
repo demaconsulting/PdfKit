@@ -73,6 +73,8 @@ reviews:
       - "docs/verification/pdfkit-core.md"                                  # system verification
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.cs"          # system integration tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFonts.cs"  # embedded-font system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Extraction.cs"  # content reading system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Annotations.cs"  # metadata and annotation system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
       - "test/DemaConsulting.PdfKit.Core.Tests/Fixtures/README.md"          # PDF fixture provenance
 
@@ -530,6 +532,8 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Editing.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Saving.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Metadata.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Destinations.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
 
@@ -592,6 +596,8 @@ reviews:
       - "docs/verification/pdfkit-core/document/pdf-page.md"                  # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs"                  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRectangle.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfQuadrilateral.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDisplayRectangle.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPageSize.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PageContentTarget.cs"        # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageTests.cs"      # unit tests
@@ -655,6 +661,58 @@ reviews:
       - "docs/verification/pdfkit-core/document/pdf-date.md"                  # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDate.cs"                  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDateTests.cs"      # unit tests
+
+  # PdfKitCore-Document-PdfAnnotation Review (one per unit)
+  - id: PdfKitCore-Document-PdfAnnotation
+    title: Review that PdfKitCore Document PdfAnnotation Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-annotation.yaml"             # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-annotation.md"                  # unit design
+      - "docs/verification/pdfkit-core/document/pdf-annotation.md"            # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfLinkAnnotation.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfTextMarkupAnnotation.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPopupAnnotation.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationFlag.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationIssue.cs"       # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfAction Review (one per unit)
+  - id: PdfKitCore-Document-PdfAction
+    title: Review that PdfKitCore Document PdfAction Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-action.yaml"                 # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-action.md"                      # unit design
+      - "docs/verification/pdfkit-core/document/pdf-action.md"                # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAction.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDestination.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDestinationKind.cs"       # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfActionTests.cs"    # unit tests
+
+  # PdfKitCore-Document-NameTreeReader Review (one per unit)
+  - id: PdfKitCore-Document-NameTreeReader
+    title: Review that PdfKitCore Document NameTreeReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/name-tree-reader.yaml"           # unit requirements
+      - "docs/design/pdfkit-core/document/name-tree-reader.md"                # unit design
+      - "docs/verification/pdfkit-core/document/name-tree-reader.md"          # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/NameTreeReader.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/NameTreeReaderTests.cs"  # unit tests
 
   # PdfKitCore-Writing Review (one per subsystem)
   - id: PdfKitCore-Writing
@@ -870,6 +928,7 @@ reviews:
       - "docs/design/pdfkit-core/fonts/standard-encodings.md"               # unit design
       - "docs/verification/pdfkit-core/fonts/standard-encodings.md"         # unit verification
       - "src/DemaConsulting.PdfKit.Core/Fonts/StandardEncodings.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/BaseEncodingTables.cs"        # unit source (encoding data)
       - "src/DemaConsulting.PdfKit.Core/Fonts/FontDataResources.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/StandardEncodingsTests.cs"  # unit tests
 
@@ -953,6 +1012,96 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontOutlineFormat.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/EmbeddedFontResource.cs"      # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfEmbeddedFontTests.cs"  # unit tests
+
+  # PdfKitCore-Fonts-PdfDocumentFont Review (one per unit)
+  - id: PdfKitCore-Fonts-PdfDocumentFont
+    title: Review that PdfKitCore Fonts PdfDocumentFont Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/pdf-document-font.yaml"           # unit requirements
+      - "docs/design/pdfkit-core/fonts/pdf-document-font.md"                # unit design
+      - "docs/verification/pdfkit-core/fonts/pdf-document-font.md"          # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Simple.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Composite.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Type3.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Widths.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Programs.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Streams.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFontKind.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontDescriptor.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontProgram.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontProgramKind.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfCharacterCode.cs"          # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfDocumentFontTests.cs"  # unit tests
+
+  # PdfKitCore-Fonts-CMapParser Review (one per unit)
+  - id: PdfKitCore-Fonts-CMapParser
+    title: Review that PdfKitCore Fonts CMapParser Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/cmap-parser.yaml"                 # unit requirements
+      - "docs/design/pdfkit-core/fonts/cmap-parser.md"                      # unit design
+      - "docs/verification/pdfkit-core/fonts/cmap-parser.md"                # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/CMapParser.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/CMap.cs"                      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/CodespaceRange.cs"            # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/CMapParserTests.cs"    # unit tests
+
+  # PdfKitCore-Fonts-SimpleFontEncoding Review (one per unit)
+  - id: PdfKitCore-Fonts-SimpleFontEncoding
+    title: Review that PdfKitCore Fonts SimpleFontEncoding Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/simple-font-encoding.yaml"        # unit requirements
+      - "docs/design/pdfkit-core/fonts/simple-font-encoding.md"             # unit design
+      - "docs/verification/pdfkit-core/fonts/simple-font-encoding.md"       # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/SimpleFontEncoding.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/GlyphNames.cs"                # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/SimpleFontEncodingTests.cs"  # unit tests
+
+  # PdfKitCore-Fonts-CffFontReader Review (one per unit)
+  - id: PdfKitCore-Fonts-CffFontReader
+    title: Review that PdfKitCore Fonts CffFontReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/cff-font-reader.yaml"             # unit requirements
+      - "docs/design/pdfkit-core/fonts/cff-font-reader.md"                  # unit design
+      - "docs/verification/pdfkit-core/fonts/cff-font-reader.md"            # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/CffFontReader.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/CffStandardStrings.cs"        # unit data
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/CffFontReaderTests.cs"  # unit tests
+
+  # PdfKitCore-Fonts-Type1FontReader Review (one per unit)
+  - id: PdfKitCore-Fonts-Type1FontReader
+    title: Review that PdfKitCore Fonts Type1FontReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/type1-font-reader.yaml"           # unit requirements
+      - "docs/design/pdfkit-core/fonts/type1-font-reader.md"                # unit design
+      - "docs/verification/pdfkit-core/fonts/type1-font-reader.md"          # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/Type1FontReader.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/Type1FontReaderTests.cs"  # unit tests
 
   # PdfKitCore-Images Review (one per subsystem)
   - id: PdfKitCore-Images
@@ -1158,6 +1307,199 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Content/PdfGlyphOffset.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/GlyphRunSegment.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfGlyphRunTests.cs"  # unit tests
+
+  # PdfKitCore-Content-PdfContentOperation Review (one per unit)
+  - id: PdfKitCore-Content-PdfContentOperation
+    title: Review that PdfKitCore Content PdfContentOperation Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/content.md"
+      - "docs/reqstream/pdfkit-core/content.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/content/pdf-content-operation.yaml"     # unit requirements
+      - "docs/design/pdfkit-core/content/pdf-content-operation.md"          # unit design
+      - "docs/verification/pdfkit-core/content/pdf-content-operation.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentOperation.cs"     # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentOperationTests.cs"  # unit tests
+
+  # PdfKitCore-Content-PdfContentParser Review (one per unit)
+  - id: PdfKitCore-Content-PdfContentParser
+    title: Review that PdfKitCore Content PdfContentParser Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/content.md"
+      - "docs/reqstream/pdfkit-core/content.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/content/pdf-content-parser.yaml"        # unit requirements
+      - "docs/design/pdfkit-core/content/pdf-content-parser.md"             # unit design
+      - "docs/verification/pdfkit-core/content/pdf-content-parser.md"       # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.InlineImages.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentIssue.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentIssueKind.cs"     # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentParserTests.cs"  # unit tests
+
+  # PdfKitCore-Interpretation Review (one per subsystem)
+  - id: PdfKitCore-Interpretation
+    title: Review that PdfKitCore Interpretation Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/interpretation.yaml"                    # subsystem requirements
+      - "docs/design/pdfkit-core/interpretation.md"                         # subsystem design
+      - "docs/verification/pdfkit-core/interpretation.md"                   # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/InterpretationSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Interpretation-PdfContentInterpreter Review (one per unit)
+  - id: PdfKitCore-Interpretation-PdfContentInterpreter
+    title: Review that PdfKitCore Interpretation PdfContentInterpreter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/interpretation.md"
+      - "docs/reqstream/pdfkit-core/interpretation.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/interpretation/pdf-content-interpreter.yaml"  # unit requirements
+      - "docs/design/pdfkit-core/interpretation/pdf-content-interpreter.md"   # unit design
+      - "docs/verification/pdfkit-core/interpretation/pdf-content-interpreter.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.GraphicsState.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.Paths.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.Text.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.XObjects.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.MarkedContent.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterOptions.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/OperatorTable.cs"      # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentInterpreterTests.cs"  # unit tests
+
+  # PdfKitCore-Interpretation-PdfContentDevice Review (one per unit)
+  - id: PdfKitCore-Interpretation-PdfContentDevice
+    title: Review that PdfKitCore Interpretation PdfContentDevice Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/interpretation.md"
+      - "docs/reqstream/pdfkit-core/interpretation.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/interpretation/pdf-content-device.yaml"   # unit requirements
+      - "docs/design/pdfkit-core/interpretation/pdf-content-device.md"        # unit design
+      - "docs/verification/pdfkit-core/interpretation/pdf-content-device.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentDevice.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfGlyphEvent.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfPathEvent.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfClipEvent.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfClipKind.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfImageEvent.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfShadingEvent.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfMarkedContentEvent.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfOperationEvent.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentScopeEvent.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentScope.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentScopeKind.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentLocation.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfMarkedContent.cs"   # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentDeviceTests.cs"  # unit tests
+
+  # PdfKitCore-Interpretation-PdfGraphicsState Review (one per unit)
+  - id: PdfKitCore-Interpretation-PdfGraphicsState
+    title: Review that PdfKitCore Interpretation PdfGraphicsState Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/interpretation.md"
+      - "docs/reqstream/pdfkit-core/interpretation.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/interpretation/pdf-graphics-state.yaml"   # unit requirements
+      - "docs/design/pdfkit-core/interpretation/pdf-graphics-state.md"        # unit design
+      - "docs/verification/pdfkit-core/interpretation/pdf-graphics-state.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfGraphicsState.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfColorState.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfDashPattern.cs"     # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfGraphicsStateTests.cs"  # unit tests
+
+  # PdfKitCore-Interpretation-PdfPath Review (one per unit)
+  - id: PdfKitCore-Interpretation-PdfPath
+    title: Review that PdfKitCore Interpretation PdfPath Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/interpretation.md"
+      - "docs/reqstream/pdfkit-core/interpretation.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/interpretation/pdf-path.yaml"             # unit requirements
+      - "docs/design/pdfkit-core/interpretation/pdf-path.md"                  # unit design
+      - "docs/verification/pdfkit-core/interpretation/pdf-path.md"            # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfPath.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfPathSegment.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfPathSegmentKind.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PathBuilder.cs"        # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfPathTests.cs"  # unit tests
+
+  # PdfKitCore-Interpretation-TextPositioner Review (one per unit)
+  - id: PdfKitCore-Interpretation-TextPositioner
+    title: Review that PdfKitCore Interpretation TextPositioner Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/interpretation.md"
+      - "docs/reqstream/pdfkit-core/interpretation.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/interpretation/text-positioner.yaml"      # unit requirements
+      - "docs/design/pdfkit-core/interpretation/text-positioner.md"           # unit design
+      - "docs/verification/pdfkit-core/interpretation/text-positioner.md"     # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/TextPositioner.cs"     # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/TextPositionerTests.cs"  # unit tests
+
+  # PdfKitCore-Extraction Review (one per subsystem)
+  - id: PdfKitCore-Extraction
+    title: Review that PdfKitCore Extraction Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/extraction.yaml"                        # subsystem requirements
+      - "docs/design/pdfkit-core/extraction.md"                             # subsystem design
+      - "docs/verification/pdfkit-core/extraction.md"                       # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/ExtractionSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Extraction-PdfTextExtractor Review (one per unit)
+  - id: PdfKitCore-Extraction-PdfTextExtractor
+    title: Review that PdfKitCore Extraction PdfTextExtractor Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/extraction.md"
+      - "docs/reqstream/pdfkit-core/extraction.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/extraction/pdf-text-extractor.yaml"     # unit requirements
+      - "docs/design/pdfkit-core/extraction/pdf-text-extractor.md"          # unit design
+      - "docs/verification/pdfkit-core/extraction/pdf-text-extractor.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfLetter.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageText.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractionOptions.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorTests.cs"  # unit tests
+
+  # PdfKitCore-Extraction-PdfImageExtractor Review (one per unit)
+  - id: PdfKitCore-Extraction-PdfImageExtractor
+    title: Review that PdfKitCore Extraction PdfImageExtractor Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/extraction.md"
+      - "docs/reqstream/pdfkit-core/extraction.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/extraction/pdf-image-extractor.yaml"    # unit requirements
+      - "docs/design/pdfkit-core/extraction/pdf-image-extractor.md"         # unit design
+      - "docs/verification/pdfkit-core/extraction/pdf-image-extractor.md"   # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractor.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImage.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImageSource.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractionOptions.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorTests.cs"  # unit tests
 
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture

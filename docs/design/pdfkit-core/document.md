@@ -8,35 +8,48 @@ The `Document` subsystem is the public face of the library. It opens a PDF file,
 decrypts its objects on demand, and presents the document as consumers think of it: a version, a trailer and catalog, a
 list of pages with their geometry, resources, and content, the document information, and the revisions of the file. It
 records the objects the caller adds and replaces, finds the loaded objects the caller edited, edits the page list and
-imports pages from other documents, and saves the document in full or as an incremental update. Everything else in the
+imports pages from other documents, saves the document in full or as an incremental update, reads and writes the XMP
+metadata, and lists each page's annotations with their links resolved in the document. Everything else in the
 library serves it: the `Parsing` subsystem reads the cross-reference data and the objects, the `Filters` subsystem
 decodes and encodes streams, the `Security` subsystem decrypts encrypted documents, the `Writing` subsystem writes the
 saved file, and the `Objects` subsystem is the vocabulary in which all of them exchange values.
 
 The subsystem lives in the `Document/` source folder but uses the root `DemaConsulting.PdfKit` namespace, so that a
-consumer needs a single `using` directive for the common types. It contains nine units:
+consumer needs a single `using` directive for the common types. It contains twelve units:
 
 - **PdfDocument** — the public entry point: the `Open` overloads, `Create`, versions, trailer, catalog, revisions,
-  object access, adding and replacing objects, saving, and the lazily built page list and document information.
-  `PdfRevision` belongs to this unit.
+  object access, adding and replacing objects, saving, the lazily built page list and document information, the XMP
+  metadata, and the page and named destination lookups used by annotations. `PdfRevision` belongs to this unit.
 - **ObjectStore** — the internal engine that reads or rebuilds the cross-reference table, sets up decryption, and
   loads, decrypts, and caches indirect objects, clearing their modification flags as they are cached.
 - **ChangeTracker** — the internal record of added and replaced objects, the allocator of new object numbers, and
   the detector of loaded objects that were edited in place.
 - **PageTree** — the internal walk of the page tree that produces the pages with their inherited attributes and their
   ancestry.
-- **PdfPage** — one page: dictionary, settable geometry, resources, and content streams that can be replaced or
-  appended to, or built with a content builder. `PdfRectangle`, `PdfPageSize`, and the internal `PageContentTarget`
-  belong to this unit.
+- **PdfPage** — one page: dictionary, settable geometry, resources, and content streams that can be replaced or appended
+  to, read and stored as an editable list of content operations, or built with a content builder. `PdfRectangle`,
+  `PdfQuadrilateral` (a transformed rectangle with its corners), `PdfDisplayRectangle` (a rectangle in the page's
+  top-left-origin display space), `PdfPageSize`, and the internal `PageContentTarget` belong to this unit; the page also
+  gives its display transformation for its crop box and rotation.
 - **PageEditor** — the internal page tree editing: insertion, removal with pruning, moves with materialized inherited
   attributes, and count maintenance.
 - **ObjectImporter** — the internal deep copy of pages and the objects they use from another document.
 - **PdfDocumentInfo** — the document information dictionary with decoded text and parsed dates, and setters that
   write them.
 - **PdfDate** — the parser and formatter of PDF date strings.
+- **PdfAnnotation** — the typed, read-only annotations of a page (`PdfAnnotation`, `PdfLinkAnnotation`,
+  `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`), their flags (`PdfAnnotationFlag`), and the defects found reading
+  them (`PdfAnnotationIssue`).
+- **PdfAction** — the actions of links (`PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`,
+  `PdfLaunchAction`, `PdfNamedAction`) and destinations (`PdfDestination`, `PdfDestinationKind`).
+- **NameTreeReader** — the internal, bounded, cycle-safe lookup of a key in a name tree, and the tolerant resolution
+  shared by the readers of document structure.
 
-Not covered here: the syntax of the saved file, which is the `Writing` subsystem's; interpreting content streams
-(text extraction and rendering) and signatures, which are later steps. The object model, revisions, stable object
+Not covered here: the syntax of the saved file, which is the `Writing` subsystem's; the syntax of content operations,
+which is the `Content` subsystem's; interpreting content streams and extracting text and images, which are the
+`Interpretation` and `Extraction` subsystems' (they use the page, not the other way round); the meaning of XMP
+properties (the metadata is exchanged as XML text or an XML document, without schema modeling); writing annotations;
+and signatures, a later step. The object model, revisions, stable object
 instances, and the positions reported by saves are already shaped for them.
 
 ### Interfaces
@@ -72,7 +85,8 @@ instances, and the positions reported by saves are already shaped for them.
   `ImportPages(PdfDocument, IEnumerable<int>)`, `ImportPages(PdfDocument, IEnumerable<int>, int)`,
   `AppendDocument(PdfDocument)`, `CreateFormXObject(PdfRectangle, PdfMatrix?, PdfTransparencyGroup?)`,
   `Save(Stream, PdfSaveOptions?)`, `Save(string, PdfSaveOptions?)`,
-  `ToArray(PdfSaveOptions?)`, and `Dispose()`.
+  `ToArray(PdfSaveOptions?)`, `GetXmpMetadata()`, `GetXmpMetadataDocument()`, `SetXmpMetadata(string)`,
+  `SetXmpMetadata(XDocument)`, `RemoveXmpMetadata()`, and `Dispose()`.
   `PdfDocument` implements `IPdfObjectResolver` and `IDisposable`.
 - *Role*: Provider, consumed by applications and by later PdfKit steps.
 - *Contract*: Objects are loaded on first access and the same instance is returned every time; added and replaced
@@ -87,17 +101,43 @@ instances, and the positions reported by saves are already shaped for them.
   (`InvalidOperationException`) and encrypted documents, and full saves of encrypted documents without
   `RemoveEncryption` (`PdfUnsupportedFeatureException`).
 
-**PdfPage, PdfRectangle, PdfDocumentInfo, PdfDate, and PdfRevision**: the values the document reports.
+**PdfPage, PdfRectangle, PdfQuadrilateral, PdfDisplayRectangle, PdfDocumentInfo, PdfDate, and PdfRevision**: the values
+the document reports.
 
-- *Type*: Public classes and structs with internal constructors (except `PdfRectangle` and the static `PdfDate`).
+- *Type*: Public classes and structs with internal constructors (except `PdfRectangle`, `PdfQuadrilateral`,
+  `PdfDisplayRectangle`, and the static `PdfDate`).
 - *Role*: Provider, consumed by applications.
 - *Contract*: `PdfPage` exposes `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three
-  settable), `Resources`, `GetContentStreams()`, `GetContentData()`, `SetContent(ReadOnlySpan<byte>)`,
-  `AppendContent(ReadOnlySpan<byte>)`, and `BeginContent(PdfContentPlacement)`; `PdfPageSize` provides `Letter`,
-  `Legal`, `A3`, `A4`, and `A5`; `PdfDocumentInfo` exposes the six text entries and the two dates, settable, and the
+  settable), `Resources`, `GetContentStreams()`, `GetContentData()`, `GetContentOperations()` (also with
+  `out IReadOnlyList<PdfContentIssue>`), `SetContent(ReadOnlySpan<byte>)`,
+  `SetContent(IEnumerable<PdfContentOperation>)`, `AppendContent(ReadOnlySpan<byte>)`, and
+  `BeginContent(PdfContentPlacement)`, `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, `ToDisplay` (a point, a
+  `PdfRectangle`, or a `PdfQuadrilateral`), and `GetAnnotations()` (also with `out IReadOnlyList<PdfAnnotationIssue>`);
+  `PdfDisplayRectangle` exposes `X`, `Y`, `Width`, `Height`, `Right`, and
+  `Bottom`; `PdfPageSize` provides `Letter`,
+  `Legal`, `A3`, `A4`, and `A5`; `PdfQuadrilateral` exposes its four corners, `FromRectangle`, and `GetBounds`;
+  `PdfDocumentInfo` exposes the six text entries and the two dates, settable, and the
   dictionary; `PdfDate.TryParse` parses and `PdfDate.Format` writes a date string; `PdfRevision` exposes `Index`,
   `CrossReferenceOffset`, `IsCrossReferenceStream`, `HybridStreamOffset`, `EndOffset`, and `Trailer`.
-- *Constraints*: Page content methods throw `ObjectDisposedException` once the document is disposed.
+- *Constraints*: Page content methods throw `ObjectDisposedException` once the document is disposed; malformed
+  content operators are reported as issues, never thrown.
+
+**PdfAnnotation, PdfAction, PdfDestination, and their companions**: the annotations of a page and their targets.
+
+- *Type*: Public classes with internal constructors (`PdfAnnotation` and its subclasses `PdfLinkAnnotation`,
+  `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`; `PdfAction` and its subclasses `PdfUriAction`, `PdfGoToAction`,
+  `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`; the sealed `PdfDestination`), the enumerations
+  `PdfAnnotationFlag` and `PdfDestinationKind`, and the record `PdfAnnotationIssue`.
+- *Role*: Provider, consumed by applications.
+- *Contract*: Immutable snapshots taken when `GetAnnotations` runs: common, markup, and type-specific entries;
+  rectangles in page and display space; QuadPoints oriented along the text; popup and reply relationships among the
+  page's annotations; link actions by type and destinations resolved to page indexes, named destinations included;
+  remote and launch targets as written. `Dictionary` members are the document's live objects.
+- *Constraints*: Never throw for malformed data (skipped entries are reported, other defects read as absent);
+  `ObjectDisposedException` once the document is disposed.
+
+**System.Xml and System.Xml.Linq** (consumed, part of .NET): `XmlReader` with prohibited DTD processing and no
+resolver, `XmlWriter`, and `XDocument` for the XMP metadata.
 
 **Parsing, Filters, and Security subsystems** (consumed): `CrossReferenceReader.Read`, `FindHeaderOffset`,
 `CrossReferenceRepair.Scan` and `AddObjectStreams`, `Lexer`, `ObjectParser.ParseIndirectObject`, `ObjectStreamReader`,
@@ -105,7 +145,8 @@ instances, and the positions reported by saves are already shaped for them.
 `FilterPipeline.TryRemoveCryptFilters` for the streams `ObjectImporter` copies. **Writing subsystem** (consumed):
 `DocumentWriter.Write` with `FullSaveInput`, `IncrementalWriter.Write` with `IncrementalSaveInput`, `PdfSaveOptions`,
 and `PdfSaveResult`. **Content subsystem** (consumed): `PdfContentBuilder` with the `IContentTarget` contract,
-`ResourceRegistry`, `DocumentResourceCache`, `PdfFormXObject`, `PdfMatrix`, and `PdfTransparencyGroup`.
+`ResourceRegistry`, `DocumentResourceCache`, `PdfFormXObject`, `PdfMatrix`, `PdfTransparencyGroup`,
+`PdfContentParser.Parse`, and `PdfContentOperation.Serialize`.
 **Objects subsystem** (consumed): the object model, `IPdfObjectResolver`, the containers'
 modification flags, `PdfString.FromText`, and `PdfStream.Create`.
 
@@ -202,19 +243,42 @@ Pages are edited as follows:
    then appends `Q` followed by the new content, so the new content starts from the default graphics state. The new
    content is itself wrapped in `q` and `Q`, so a later append in the same session adds only its own wrapped part and
    the nesting stays at one level (see *PdfPage*). `CreateFormXObject` returns a `PdfFormXObject` bound to the cache.
-7. **Font completion.** Embedded fonts reserve their objects when first used but write their font programs, widths,
+7. **Content operations.** `PdfPage.GetContentOperations` parses the page's joined content (all `/Contents` parts
+   decoded and joined, as `GetContentData` returns them) with `PdfContentParser`, so the index of an operation is its
+   position in the page's content as a whole. `PdfPage.SetContent(operations)` serializes an edited list with
+   `PdfContentOperation.Serialize` and stores it like raw content, in one new stream that replaces every part.
+8. **Font completion.** Embedded fonts reserve their objects when first used but write their font programs, widths,
    and ToUnicode maps only when the glyphs shown are known. `PdfDocument` therefore calls
    `DocumentResourceCache.CompleteFonts` with `ChangeTracker.Set` before every full save, before every incremental save
    that passes its checks (before the changes are collected), and on the source document before pages are imported
    from it. The completed streams replace the reserved objects under the same identities, so repeated saves keep the
    object numbers and an incremental update writes the completed objects with the other changes.
 
+Metadata and annotations work as follows:
+
+1. **XMP metadata.** `PdfDocument` reads the catalog's `/Metadata` stream through all its filters and decodes it as
+   UTF-8 or the UTF-16 or UTF-32 encoding its byte order mark names; parsing uses an `XmlReader` that prohibits DTDs and
+   resolves nothing. Setting metadata checks the XML, adds a new unfiltered `/Type /Metadata /Subtype /XML` stream
+   (UTF-8, no byte order mark) with `AddObject`, and points the catalog at it; the writer never compresses metadata
+   streams, the catalog edit is found by incremental saves, and full saves drop the superseded stream. Removing deletes
+   the catalog entry.
+2. **Annotations.** `PdfDocument` gives each page of its page list the document itself. `PdfPage.GetAnnotations` lets
+   `PdfAnnotation` read `/Annots`: each entry must be a dictionary with a valid `/Rect` whose display image (through the
+   page's `DisplayTransform`) is finite, or it is skipped with a `PdfAnnotationIssue`; the subtype selects the class;
+   every other entry is resolved tolerantly (`NameTreeReader.TryResolve`) and reads as absent when damaged. Popup,
+   parent, and reply references are then linked among the page's annotations by object identifier.
+3. **Links.** `PdfLinkAnnotation` reads `/A` with `PdfAction` and `/Dest` with `PdfDestination`. A destination page is
+   found with `PdfDocument.FindPageIndex` (a map from page dictionary identity to index, rebuilt with the page list); a
+   named destination with `PdfDocument.FindNamedDestination`, which looks in the catalog's `/Dests` dictionary and the
+   `/Names /Dests` name tree (`NameTreeReader`), in the order the name's form suggests and then the other.
+
 Robustness limits: the page tree is walked to a depth of 64 below the root and each node is visited once; reference
 chains, `/Prev` chains, and `/Extends` chains are followed with visited sets; object loads nest at most 32 deep, every
 recursive walk refuses to go deeper when the stack space left on the calling thread runs low, and loads that failed
 because of damage are remembered; the joined content of a page and the cached object streams are each limited to
 512 MiB (the object stream cache evicting the least recently used stream), the object stream decodes of a document to
-4 GiB in total, and the parsed objects of a document to 16 Mi units of about 50 bytes; nesting and decoded sizes are
+4 GiB in total, and the parsed objects of a document to 16 Mi units of about 50 bytes; name trees are searched at most
+32 levels deep and 1,048,576 nodes per lookup, each node once per pass; nesting and decoded sizes are
 limited by the Parsing and Filters subsystems. Damage is tolerated where the intent is clear: junk before the header,
 broken or missing cross-reference data, wrong offsets, wrong stream lengths, invalid page
 attributes, invalid kids, cycles in the page tree, a missing media box (US Letter), and invalid information entries

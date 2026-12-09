@@ -15,16 +15,19 @@ namespace DemaConsulting.PdfKit;
 ///         document is disposed.
 ///     </para>
 ///     <para>
-///         The content streams are loaded from the document when requested, so <see cref="GetContentStreams"/>
-///         and <see cref="GetContentData()"/> throw <see cref="ObjectDisposedException"/> once the document is
-///         disposed. Like the document, a page is not thread-safe; the dictionaries it returns are the document's
-///         own mutable objects.
+///         The content streams are loaded from the document when requested, so <see cref="GetContentStreams"/>,
+///         <see cref="GetContentData()"/>, and <see cref="GetContentOperations()"/> throw
+///         <see cref="ObjectDisposedException"/> once the document is disposed. Like the document, a page is not
+///         thread-safe; the dictionaries it returns are the document's own mutable objects.
 ///     </para>
 ///     <para>
 ///         <strong>Editing.</strong> Setting <see cref="MediaBox"/>, <see cref="CropBox"/>, or <see cref="Rotation"/>
 ///         writes the page's own entry, which overrides any inherited value, and updates the effective values of
-///         this instance. <see cref="SetContent"/> and <see cref="AppendContent"/> add new content streams to the
-///         document, and <see cref="BeginContent"/> builds content with a checked <see cref="PdfContentBuilder"/>
+///         this instance. <see cref="SetContent(ReadOnlySpan{byte})"/> and <see cref="AppendContent"/> add new
+///         content streams to the document; <see cref="GetContentOperations()"/> and
+///         <see cref="SetContent(IEnumerable{PdfContentOperation})"/> load the existing content as an editable list
+///         of operations and store the edited list; and <see cref="BeginContent"/> builds content with a checked
+///         <see cref="PdfContentBuilder"/>
 ///         that registers its resources in the page. A page from a structural edit of the document (inserting,
 ///         removing, moving, or importing pages) is out of date: its <see cref="Index"/> and inherited values
 ///         describe the old page tree, so read <see cref="PdfDocument.Pages"/> again after such an edit.
@@ -222,6 +225,120 @@ public sealed class PdfPage
     internal DocumentResourceCache? ResourceCache { get; set; }
 
     /// <summary>
+    ///     Gets or sets the document that owns the page, through which annotations resolve destinations to page
+    ///     indexes and named destinations; <see langword="null"/> for a page that does not belong to a document.
+    /// </summary>
+    internal PdfDocument? Document { get; set; }
+
+    /// <summary>
+    ///     Gets the resolver that loads the page's objects: the document that owns the page.
+    /// </summary>
+    /// <remarks>
+    ///     Content interpretation follows the references of the page's resources (fonts, XObjects, graphics states)
+    ///     through it.
+    /// </remarks>
+    internal IPdfObjectResolver Resolver => _resolver;
+
+    /// <summary>
+    ///     Gets the transformation from page space to display space: the space of the page as a viewer shows it, after
+    ///     the crop box and <c>/Rotate</c> are applied, with the origin at the top-left corner of the visible page, x to
+    ///     the right, and y downward.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Page space is the page's default user space (y upward), in which content interpretation reports glyphs,
+    ///         paths, and images. With the crop box <c>(llx, lly, urx, ury)</c> and PDF's row-vector convention
+    ///         <c>[x y 1] × [a b c d e f]</c>, the matrix is:
+    ///     </para>
+    ///     <list type="table">
+    ///         <listheader>
+    ///             <term><c>/Rotate</c></term>
+    ///             <description>Display point (X, Y) and matrix</description>
+    ///         </listheader>
+    ///         <item>
+    ///             <term>0</term>
+    ///             <description>(x − llx, ury − y), <c>[1 0 0 −1 −llx ury]</c></description>
+    ///         </item>
+    ///         <item>
+    ///             <term>90</term>
+    ///             <description>(y − lly, x − llx), <c>[0 1 1 0 −lly −llx]</c></description>
+    ///         </item>
+    ///         <item>
+    ///             <term>180</term>
+    ///             <description>(urx − x, y − lly), <c>[−1 0 0 1 urx −lly]</c></description>
+    ///         </item>
+    ///         <item>
+    ///             <term>270</term>
+    ///             <description>(ury − y, urx − x), <c>[0 −1 −1 0 ury urx]</c></description>
+    ///         </item>
+    ///     </list>
+    ///     <para>
+    ///         The visible page then spans 0 to <see cref="DisplayWidth"/> and 0 to <see cref="DisplayHeight"/>;
+    ///         content outside the crop box has coordinates outside that range. Units are default user space units
+    ///         (<c>/UserUnit</c> is not applied). The value is computed from the current <see cref="CropBox"/> and
+    ///         <see cref="Rotation"/>, so it follows edits of either.
+    ///     </para>
+    /// </remarks>
+    public PdfMatrix DisplayTransform
+    {
+        get
+        {
+            var box = _cropBox;
+            return _rotation switch
+            {
+                90 => new PdfMatrix(0, 1, 1, 0, -box.Bottom, -box.Left),
+                180 => new PdfMatrix(-1, 0, 0, 1, box.Right, -box.Bottom),
+                270 => new PdfMatrix(0, -1, -1, 0, box.Top, box.Right),
+                _ => new PdfMatrix(1, 0, 0, -1, -box.Left, box.Top),
+            };
+        }
+    }
+
+    /// <summary>
+    ///     Gets the width of the page as displayed: the crop box width, or its height when the page is rotated by 90 or
+    ///     270 degrees.
+    /// </summary>
+    public double DisplayWidth => _rotation is 90 or 270 ? _cropBox.Height : _cropBox.Width;
+
+    /// <summary>
+    ///     Gets the height of the page as displayed: the crop box height, or its width when the page is rotated by 90
+    ///     or 270 degrees.
+    /// </summary>
+    public double DisplayHeight => _rotation is 90 or 270 ? _cropBox.Width : _cropBox.Height;
+
+    /// <summary>
+    ///     Maps a point from page space to display space with <see cref="DisplayTransform"/>.
+    /// </summary>
+    /// <param name="x">The x coordinate in page space.</param>
+    /// <param name="y">The y coordinate in page space.</param>
+    /// <returns>The point in display space (origin top-left, y downward).</returns>
+    public (double X, double Y) ToDisplay(double x, double y) => DisplayTransform.Transform(x, y);
+
+    /// <summary>
+    ///     Maps a page-space rectangle to display space with <see cref="DisplayTransform"/>.
+    /// </summary>
+    /// <remarks>
+    ///     The display transformation only swaps and mirrors axes, so the result is the exact image of the rectangle.
+    /// </remarks>
+    /// <param name="rectangle">The rectangle in page space.</param>
+    /// <returns>The rectangle in display space.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a transformed coordinate is not finite.</exception>
+    public PdfDisplayRectangle ToDisplay(PdfRectangle rectangle) =>
+        ToDisplay(PdfQuadrilateral.FromRectangle(rectangle, PdfMatrix.Identity));
+
+    /// <summary>
+    ///     Maps a page-space quadrilateral, such as a rotated glyph box or a placed image's outline, to display space
+    ///     and returns its axis-aligned bounds there.
+    /// </summary>
+    /// <param name="quadrilateral">The quadrilateral in page space.</param>
+    /// <returns>The smallest display rectangle that contains the transformed corners.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a transformed coordinate is not finite.</exception>
+    public PdfDisplayRectangle ToDisplay(PdfQuadrilateral quadrilateral) =>
+        PdfDisplayRectangle.TryCreate(DisplayTransform, quadrilateral, out var rectangle)
+            ? rectangle
+            : throw new ArgumentOutOfRangeException(nameof(quadrilateral), "The quadrilateral in display space has a coordinate that is not finite.");
+
+    /// <summary>
     ///     Gets the page's content streams in order.
     /// </summary>
     /// <remarks>
@@ -304,10 +421,47 @@ public sealed class PdfPage
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, Array.MaxLength);
+        var parts = DecodeContentParts(maxBytes, (stream, room) => stream.DecodeCompletely(_resolver, room), out var length);
+        return JoinContent(parts, length);
+    }
 
+    /// <summary>
+    ///     Gets the page's decoded content, charging the output of every filter, and the length of unfiltered
+    ///     parts, to a decoding budget.
+    /// </summary>
+    /// <remarks>
+    ///     Content held in one stream is returned as decoded, without the copy that joining needs.
+    /// </remarks>
+    /// <param name="budget">The budget; its limit also limits the joined size.</param>
+    /// <returns>The decoded content; empty for a blank page.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when a content stream cannot be loaded or its filters or data are malformed, or the content
+    ///     exceeds what the budget has left.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
+    internal ReadOnlyMemory<byte> GetContentData(Filters.FilterPipeline.DecodeBudget budget)
+    {
+        var parts = DecodeContentParts(Math.Min(budget.Limit, Array.MaxLength), (stream, _) => stream.DecodeCompletely(_resolver, budget), out var length);
+        return parts.Count == 1 ? parts[0] : JoinContent(parts, length);
+    }
+
+    /// <summary>
+    ///     Decodes the page's content streams one at a time, each limited to the room left after the earlier parts
+    ///     and the line feeds that will separate them.
+    /// </summary>
+    /// <param name="maxBytes">The largest joined content accepted, separators included.</param>
+    /// <param name="decode">Decodes one part, given the room left for it.</param>
+    /// <param name="length">Receives the joined length, separators included.</param>
+    /// <returns>The decoded parts in order.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when a part cannot be decoded or the joined content is too large.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
+    private List<ReadOnlyMemory<byte>> DecodeContentParts(long maxBytes, Func<PdfStream, long, ReadOnlyMemory<byte>> decode, out long length)
+    {
         // Decode the parts one at a time, each limited to the room left after the earlier parts and separators
         var parts = new List<ReadOnlyMemory<byte>>();
-        var length = 0L;
+        length = 0L;
         foreach (var stream in GetContentStreams())
         {
             var separator = parts.Count > 0 ? 1 : 0;
@@ -318,7 +472,7 @@ public sealed class PdfPage
             }
 
             // Unfiltered data is not limited by the filters, so its length is checked as well
-            var part = stream.DecodeCompletely(_resolver, room);
+            var part = decode(stream, room);
             if (part.Length > room)
             {
                 throw ContentTooLarge(maxBytes);
@@ -328,7 +482,17 @@ public sealed class PdfPage
             length += separator + part.Length;
         }
 
-        // Join the parts with a line feed between consecutive parts
+        return parts;
+    }
+
+    /// <summary>
+    ///     Joins decoded content parts with a line feed between consecutive parts.
+    /// </summary>
+    /// <param name="parts">The parts.</param>
+    /// <param name="length">The joined length, separators included.</param>
+    /// <returns>A new array holding the joined content.</returns>
+    private static byte[] JoinContent(List<ReadOnlyMemory<byte>> parts, long length)
+    {
         var data = new byte[length];
         var position = 0;
         for (var index = 0; index < parts.Count; index++)
@@ -346,6 +510,49 @@ public sealed class PdfPage
     }
 
     /// <summary>
+    ///     Parses the page's content into an editable list of content operations.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The content is <see cref="GetContentData()"/> (all content streams decoded and joined) parsed with
+    ///         <see cref="PdfContentParser.Parse(ReadOnlyMemory{byte})"/>, so an operation's index in the list is its
+    ///         position in the page's content as a whole, whatever the number of streams. Edit the list and store it
+    ///         with <see cref="SetContent(IEnumerable{PdfContentOperation})"/>; nothing changes until then.
+    ///     </para>
+    ///     <para>
+    ///         Malformed content does not throw: defects are skipped as <see cref="PdfContentParser"/> describes (use
+    ///         <see cref="GetContentOperations(out IReadOnlyList{PdfContentIssue})"/> to see them). Every call parses
+    ///         afresh and returns a new list.
+    ///     </para>
+    /// </remarks>
+    /// <returns>A new list holding the operations in content order; empty for a blank page.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when a content stream cannot be loaded or decoded, the joined content exceeds 512 MiB, or the
+    ///     operations exceed the parser's value budget.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
+    public List<PdfContentOperation> GetContentOperations() => GetContentOperations(out _);
+
+    /// <summary>
+    ///     Parses the page's content into an editable list of content operations and reports the defects found.
+    /// </summary>
+    /// <remarks>
+    ///     See <see cref="GetContentOperations()"/>; the issues tell the caller what the parser skipped or repaired.
+    ///     Their offsets are positions in <see cref="GetContentData()"/>.
+    /// </remarks>
+    /// <param name="issues">Receives the issues found, in order; empty for well-formed content.</param>
+    /// <returns>A new list holding the operations in content order; empty for a blank page.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when a content stream cannot be loaded or decoded, the joined content exceeds 512 MiB, or the
+    ///     operations exceed the parser's value budget.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
+    public List<PdfContentOperation> GetContentOperations(out IReadOnlyList<PdfContentIssue> issues) =>
+        PdfContentParser.Parse(GetContentData(), out issues);
+
+    /// <summary>
     ///     Replaces the page's content with the given content-stream bytes.
     /// </summary>
     /// <remarks>
@@ -361,6 +568,32 @@ public sealed class PdfPage
     {
         var tracker = RequireTracker();
         Dictionary[PdfName.Contents] = tracker.Add(PdfStream.Create(content));
+    }
+
+    /// <summary>
+    ///     Replaces the page's content with the given content operations.
+    /// </summary>
+    /// <remarks>
+    ///     The operations are written with <see cref="PdfContentOperation.Serialize"/>, in the syntax the content
+    ///     builder uses, and stored as by <see cref="SetContent(ReadOnlySpan{byte})"/>: in one new unfiltered stream
+    ///     object (compressed by a save unless compression is turned off) that <c>/Contents</c> refers to. The
+    ///     operations are not checked; they must use only resources that the page's <see cref="Resources"/> define.
+    ///     Nothing is changed when an operation cannot be written.
+    /// </remarks>
+    /// <param name="operations">The operations in order, typically an edited <see cref="GetContentOperations()"/> list; may be empty.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="operations"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when an operation is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when the page does not belong to a document, or an operand cannot be written (a name holding a NUL
+    ///     byte, or an array or dictionary that contains itself).
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public void SetContent(IEnumerable<PdfContentOperation> operations)
+    {
+        // Check that the page can take content before serializing, then store the bytes like raw content
+        ArgumentNullException.ThrowIfNull(operations);
+        RequireTracker();
+        SetContent(PdfContentOperation.Serialize(operations));
     }
 
     /// <summary>
@@ -546,6 +779,40 @@ public sealed class PdfPage
         Resources = own;
         return own;
     }
+
+    /// <summary>
+    ///     Gets the page's annotations: links, notes, highlights, and the other objects of its <c>/Annots</c> array.
+    /// </summary>
+    /// <remarks>
+    ///     See <see cref="GetAnnotations(out IReadOnlyList{PdfAnnotationIssue})"/>, which also reports the entries that
+    ///     were skipped.
+    /// </remarks>
+    /// <returns>The annotations in <c>/Annots</c> order; empty when the page has none.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public IReadOnlyList<PdfAnnotation> GetAnnotations() => GetAnnotations(out _);
+
+    /// <summary>
+    ///     Gets the page's annotations and the defects found while reading them.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Each entry of <c>/Annots</c> becomes a <see cref="PdfAnnotation"/> of the class for its subtype
+    ///         (<see cref="PdfLinkAnnotation"/>, <see cref="PdfTextMarkupAnnotation"/>, <see cref="PdfPopupAnnotation"/>,
+    ///         or the base class for every other type), with its rectangle in page space and in display space (see
+    ///         <see cref="DisplayTransform"/>). Link destinations are resolved to page indexes of the owning document,
+    ///         including named destinations; popup and reply relationships are resolved among the page's annotations.
+    ///     </para>
+    ///     <para>
+    ///         Reading never throws for malformed data: an entry that is not a dictionary, has no valid <c>/Rect</c>, or
+    ///         cannot be loaded is skipped and reported in <paramref name="issues"/>, as is an <c>/Annots</c> value that is
+    ///         not an array. Each call reads afresh and returns new lists; reading never changes the document.
+    ///     </para>
+    /// </remarks>
+    /// <param name="issues">Receives the skipped entries and other defects, in order; empty when there were none.</param>
+    /// <returns>The annotations in <c>/Annots</c> order; empty when the page has none.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public IReadOnlyList<PdfAnnotation> GetAnnotations(out IReadOnlyList<PdfAnnotationIssue> issues) =>
+        PdfAnnotation.ReadPage(this, out issues);
 
     /// <summary>
     ///     Returns a short description of the page, for diagnostics.

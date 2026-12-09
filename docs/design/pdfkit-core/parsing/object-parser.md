@@ -21,7 +21,9 @@ Source files: `src/DemaConsulting.PdfKit.Core/Parsing/ObjectParser.cs` and
   46 to 52 bytes of live objects per unit): `Limit`, `Used`, and `Remaining`; `Charge(count, offset)` throws
   `PdfFormatException` when the units do not fit, with a message that names the library's resource limit (a large
   valid document reaches it as well as a hostile one), `TryCharge(count)` reports it instead, and `Refund(count)`
-  returns units when the objects are discarded. It is not thread-safe. `MaxParsedValues` (16 Mi units) is the default
+  returns units when the objects are discarded. `IsExceeded` stays set once `Charge` has refused, so a caller that
+  recovers from syntax errors (the content parser) can tell the budget's refusal, which it must pass on, from a syntax
+  error. It is not thread-safe. `MaxParsedValues` (16 Mi units) is the default
   limit: roughly 0.8 to 0.9 GiB of parsed objects (about 800 to 870 MiB), comparable to the 512 MiB limits on decoded
   data, while about 300,000 typical objects (page and annotation dictionaries), or a million objects of 16 numbers
   each, still fit.
@@ -41,11 +43,12 @@ Source files: `src/DemaConsulting.PdfKit.Core/Parsing/ObjectParser.cs` and
   `false`, and `null` are the keyword objects. Arrays and dictionaries recurse with the depth increased, after the
   depth limit and the stack check. A dictionary key followed directly by `>>` gets the null value, and a duplicated
   key keeps the last value.
-- *Value budget*: every value is charged before it is built, by its approximate memory: a number, reference,
-  boolean, null, array, or dictionary costs one unit (the object and its slot); a name three units plus one per eight
-  bytes (its bytes and decoded text); a string two units plus one per 32 bytes (its byte copy); a dictionary key one
-  unit more than the name, for its slot in the dictionary. Without the budget, a Flate-compressed object stream of a
-  few hundred kilobytes could decode to hundreds of megabytes of `0 0 0 …` and expand into gigabytes of objects.
+- *Value budget*: every value is charged before it is built, by its approximate memory: a number, reference, boolean,
+  null, array, or dictionary costs one unit (the object and its slot); a name three units plus one per eight bytes (its
+  bytes and decoded text); a string two units plus one per 32 bytes (its byte copy); a dictionary key one unit more than
+  the name, for its slot in the dictionary. The cost function `CostOf(token)` is internal, so the content parser charges
+  the scalar operands it builds itself exactly the same. Without the budget, a Flate-compressed object stream of a few
+  hundred kilobytes could decode to hundreds of megabytes of `0 0 0 …` and expand into gigabytes of objects.
 - *Postconditions*: the lexer is after the object. A dictionary is never turned into a stream here.
 
 **ParseIndirectObject(expectedNumber)**: parses `n g obj … endobj` at the lexer position.
@@ -96,3 +99,6 @@ its length is also wrong; this residual ambiguity is inherent in PDF, and other 
 - **CrossReferenceRepair** — every object and trailer found by the scan.
 - **ObjectStore** (Document subsystem) — every indirect object loaded on demand, with the document's shared value
   budget.
+- **PdfContentParser** (Content subsystem) — array and dictionary operands of content operations, the cost of scalar
+  operands, and a value budget per parse.
+- **PdfContentOperation** (Content subsystem) — `MaxNestingDepth`, the depth to which it checks operands.

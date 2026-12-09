@@ -458,3 +458,136 @@ sections:
               - PdfKitCore-PdfDocument-ResourceReuse
             tests:
               - DocumentSubsystem_CreateForms_FormPaintedOnTwoPages_SavedOnce
+
+          - id: PdfKitCore-Document-ContentOperations
+            title: >-
+              The Document subsystem shall read the content of a page, joined from all its content streams, as an
+              editable list of content operations with the defects found, and replace the page's content with an
+              edited list.
+            justification: |
+              Content may be split over several streams at any token boundary (ISO 32000-2 §7.8.2); operations must be
+              read and indexed across the parts, and the edited list must survive saving.
+            children:
+              - PdfKitCore-PdfPage-ContentOperations
+              - PdfKitCore-PdfPage-SetContentOperations
+            tests:
+              - DocumentSubsystem_ContentOperations_EditedList_SavedIncrementally
+
+          - id: PdfKitCore-Document-Quadrilaterals
+            title: >-
+              The Document subsystem shall describe a page-space rectangle after a transformation that may rotate,
+              skew, or mirror it as a quadrilateral that keeps the rectangle's corners in their own order and gives
+              their axis-aligned bounds.
+            justification: |
+              Rotated glyphs and placed images are not axis-aligned on the page; consumers such as text extraction and
+              highlighting need their true outline as well as their bounding box.
+            children:
+              - PdfKitCore-PdfPage-Quadrilateral
+            tests:
+              - DocumentSubsystem_Quadrilateral_RotatedPageBox
+
+          - id: PdfKitCore-Document-DisplaySpace
+            title: >-
+              The Document subsystem shall give each page's transformation from page space to display space — the page
+              as displayed after its crop box and rotation, origin top-left, y downward — with its displayed width and
+              height, and map points, rectangles, and quadrilaterals into it.
+            justification: |
+              Extraction results and annotations are compared with screen and image coordinates, which see the page
+              cropped and rotated from its top-left corner.
+            children:
+              - PdfKitCore-PdfPage-DisplayTransform
+              - PdfKitCore-PdfPage-DisplayRectangle
+            tests:
+              - DocumentSubsystem_DisplaySpace_MixedRotations_EachPageFromTopLeft
+
+          - id: PdfKitCore-Document-ReadXmp
+            title: >-
+              The Document subsystem shall read the catalog's metadata stream as text, decoded through all its filters
+              and from UTF-8 or the UTF-16 or UTF-32 encoding its byte order mark names, and parse it as an XML document
+              without document type definitions or external resources; a missing entry or one that is not a stream
+              means no metadata.
+            justification: |
+              The metadata stream may be compressed by other producers and XMP allows these encodings; parsing must be
+              safe against hostile XML.
+            children:
+              - PdfKitCore-PdfDocument-XmpRead
+            tests:
+              - DocumentSubsystem_ReadXmp_HandWrittenFile_TextAndXml
+
+          - id: PdfKitCore-Document-WriteXmp
+            title: >-
+              The Document subsystem shall write checked, well-formed XML metadata into a new uncompressed metadata
+              stream named by the catalog, which full and incremental saves write, and remove the catalog's metadata
+              entry.
+            justification: |
+              Editing an opened file must survive an incremental update; the previous stream is superseded rather than
+              changed, as stream data is immutable.
+            children:
+              - PdfKitCore-PdfDocument-XmpWrite
+            tests:
+              - DocumentSubsystem_WriteXmp_IncrementalSaveThenRemove_Persisted
+
+          - id: PdfKitCore-Document-Annotations
+            title: >-
+              The Document subsystem shall list each page's annotations in /Annots order, typed by subtype, with their
+              common and markup entries, rectangles in page and display space, quadrilaterals of text markup, and popup
+              and reply relationships resolved among the page's annotations, skipping and reporting malformed entries.
+            justification: |
+              Annotations belong to pages and are placed in the page's coordinate spaces; relationships between notes,
+              popups, and replies are what review tools display.
+            children:
+              - PdfKitCore-PdfPage-Annotations
+              - PdfKitCore-PdfAnnotation-Common
+              - PdfKitCore-PdfAnnotation-Subtypes
+              - PdfKitCore-PdfAnnotation-QuadPoints
+              - PdfKitCore-PdfAnnotation-DisplayRectangle
+              - PdfKitCore-PdfAnnotation-Relationships
+              - PdfKitCore-PdfAnnotation-Malformed
+            tests:
+              - DocumentSubsystem_Annotations_HandWrittenFile_TypedPlacedAndLinked
+
+          - id: PdfKitCore-Document-LinkActions
+            title: >-
+              The Document subsystem shall read a link's action by type: URI actions with their address, go-to actions
+              with their destination, remote go-to and launch actions with their file specification as written, named
+              actions with their command, and other actions generically.
+            justification: |
+              The action type decides what a link does; remote and launch targets are outside the document and are
+              reported, never followed.
+            children:
+              - PdfKitCore-PdfAction-Uri
+              - PdfKitCore-PdfAction-GoTo
+              - PdfKitCore-PdfAction-Remote
+              - PdfKitCore-PdfAction-Generic
+            tests:
+              - DocumentSubsystem_Links_HandWrittenFile_ActionsAndDestinationsResolved
+
+          - id: PdfKitCore-Document-Destinations
+            title: >-
+              The Document subsystem shall read explicit destinations of every view type with their parameters and
+              resolve the target page to its index in the document, reporting destinations it cannot resolve as
+              unresolved instead of failing.
+            justification: |
+              A destination names its page by object; applications need the page's position in the document and the
+              view to show.
+            children:
+              - PdfKitCore-PdfAction-Destinations
+              - PdfKitCore-PdfAction-UnresolvedDestinations
+              - PdfKitCore-PdfDocument-PageLookup
+            tests:
+              - DocumentSubsystem_Links_HandWrittenFile_ActionsAndDestinationsResolved
+
+          - id: PdfKitCore-Document-NamedDestinations
+            title: >-
+              The Document subsystem shall resolve named destinations through the catalog's /Dests dictionary and the
+              /Names /Dests name tree with kids and limits, searching both for names and strings, within bounds of depth
+              and nodes visited and safely against cycles.
+            justification: |
+              Producers write internal links by name in either structure (ISO 32000-2 §12.3.2.4); hostile name trees
+              must not exhaust the stack or the time of the reader.
+            children:
+              - PdfKitCore-PdfDocument-NamedDestinationLookup
+              - PdfKitCore-NameTreeReader-Lookup
+              - PdfKitCore-NameTreeReader-Limits
+            tests:
+              - DocumentSubsystem_Links_HandWrittenFile_ActionsAndDestinationsResolved

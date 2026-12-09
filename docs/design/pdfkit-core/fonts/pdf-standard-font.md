@@ -6,7 +6,8 @@
 
 The `PdfStandardFont` unit provides the 14 standard fonts. Its single responsibility is to turn each font's embedded
 Adobe metrics and encoding into the character mapping, widths, kerning, substitute glyph, and font dictionary that
-`PdfFont` needs.
+`PdfFont` needs, and to let decoded fonts of existing documents find the standard font a name refers to, with its
+widths by glyph name and its built-in encoding.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Fonts/PdfStandardFont.cs` and `PdfStandardFontName.cs`.
 
@@ -18,7 +19,8 @@ Source files: `src/DemaConsulting.PdfKit.Core/Fonts/PdfStandardFont.cs` and `Pdf
 - **PdfStandardFont** (public sealed class): `Name`, `BaseFontName` (the PostScript name, such as `Times-BoldItalic`),
   and a `Lazy<FontData>` loaded in `ExecutionAndPublication` mode. A static array holds the single instance of each
   font, indexed by name; the static properties and `Get` return from it.
-- **FontData** (private, immutable): `Metrics`, `Encoding` (`StandardEncoding`), `Widths` (`short[256]`), `HasGlyph`
+- **FontData** (private, immutable): `Metrics`, `Encoding` (`StandardEncoding`), `Widths` (`short[256]`),
+  `WidthsByName` (`Dictionary<string, short>`, the AFM width of every glyph by name), `HasGlyph`
   (`bool[256]`), `Kerning` (`Dictionary<int, short>` keyed by `left << 8 | right`), and `Substitute` (`PdfGlyph`).
   Widths and kerning values are whole font units (1/1000 of the font size), which is how the Core14 AFM files state
   them; `short` keeps the tables at a quarter of the memory of `double` values for the widths and about two thirds
@@ -56,13 +58,28 @@ font's data. No `/Widths` array is written, which ISO 32000-2 allows for the sta
 
 **Get(PdfStandardFontName name)**: returns the instance of a defined name.
 
+**TryGetByName(string name, out PdfStandardFont? font)** (static): returns the font whose PostScript name equals the
+name. Otherwise the name, without spaces, is split at the first comma or hyphen into a family and a style, a trailing
+`PSMT`, `MT`, or `PS` is removed from each, and the family is matched case-insensitively: `Helvetica` and `Arial`;
+`Times`, `TimesRoman`, and `TimesNewRoman`; `Courier` and `CourierNew` select the regular face of their standard
+family, and the style (`""`, `Roman`, `Regular`, `Normal`; `Bold`; `Italic`, `Oblique`; `BoldItalic`,
+`BoldOblique`) selects one of its four faces by offset in `PdfStandardFontName`; `Symbol` and `ZapfDingbats` or
+`Dingbats` ignore the style. Any other family or style finds nothing. Subset tags are left to the caller.
+
+**TryGetGlyphWidth(string glyphName, out double width)** (internal): the AFM width of a glyph name from
+`WidthsByName`, also for glyphs no code of the writing encoding reaches.
+
+**GetBuiltInEncoding()** (internal): the font's own encoding for Symbol and ZapfDingbats, `StandardEncodings.Standard`
+for the text fonts; the encoding a document's font dictionary naming the font without `/Encoding` uses.
+
 #### Error Handling
 
-`Get` throws `ArgumentOutOfRangeException` for an undefined name, and `CreateResource` throws `ArgumentNullException`
-for a null callback. Loading throws `PdfFormatException` when the embedded data is corrupt (a parse error, a width or
-kerning value that is not a whole number in the `short` range, or neither a question mark nor a space glyph) and
-`InvalidOperationException` when a file is not embedded; both mean a broken build and cannot occur with the shipped
-data. `Lazy<T>` caches such an exception, so every later use reports it again.
+`Get` throws `ArgumentOutOfRangeException` for an undefined name, and `CreateResource`, `TryGetByName`, and
+`TryGetGlyphWidth` throw `ArgumentNullException` for a null argument. Loading throws `PdfFormatException` when the
+embedded data is corrupt (a parse error, a width or kerning value that is not a whole number in the `short` range, or
+neither a question mark nor a space glyph) and `InvalidOperationException` when a file is not embedded; both mean a
+broken build and cannot occur with the shipped data. `Lazy<T>` caches such an exception, so every later use reports it
+again.
 
 #### Dependencies
 
@@ -77,3 +94,6 @@ data. `Lazy<T>` caches such an exception, so every later use reports it again.
 
 - **Applications** — select fonts and encode and measure text.
 - **The content building code** — through the `PdfFont` extension points.
+- **PdfDocumentFont** — the name lookup, the built-in encodings, and the widths by glyph name.
+- **PdfContentInterpreter** (Interpretation subsystem) — `Get(name).Metrics` (ascent and descent) for the glyph boxes of
+  standard fonts without a font descriptor.

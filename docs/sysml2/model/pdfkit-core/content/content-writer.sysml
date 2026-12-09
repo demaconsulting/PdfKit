@@ -7,7 +7,7 @@ package PdfKitCore_ContentWriter {
     private import PdfKitCore_PdfString::*;
 
     part def ContentWriter {
-        doc /* Writes content-stream operands and operators deterministically: one operator per line, single-space separators, unpadded arrays, invariant plain decimal numbers with whole values as integers, and names, strings, and dictionaries in object syntax. */
+        doc /* Writes content-stream operands and operators deterministically: one operator per line, single-space separators, unpadded arrays, invariant plain decimal numbers with whole values as integers, and names, strings, and dictionaries in object syntax; also writes whole content operations and inline images. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Content/ContentWriter.cs");
@@ -28,4 +28,8 @@ package PdfKitCore_ContentWriter {
     dependency ContentWriter to PdfObject;
     dependency ContentWriter to PdfName;
     dependency ContentWriter to PdfString;
+
+    // Writes whole content operations and inline images (PdfContentOperation imports ContentWriter, so the qualified
+    // name is used here)
+    dependency ContentWriter to PdfKitCore_PdfContentOperation::PdfContentOperation;
 }

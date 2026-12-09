@@ -9,6 +9,8 @@ package PdfKitCore {
     public import PdfKitCore_FontsSubsystem::*;
     public import PdfKitCore_ImagesSubsystem::*;
     public import PdfKitCore_ContentSubsystem::*;
+    public import PdfKitCore_InterpretationSubsystem::*;
+    public import PdfKitCore_ExtractionSubsystem::*;
     private import SoftwareItemMetadata::*;
 
     doc
@@ -22,7 +24,7 @@ package PdfKitCore {
      * mapped back to their text by ToUnicode maps, for encoding and measuring text; the Images subsystem
      * creates images from JPEG, PNG, and pixel data; the Content subsystem builds the content of pages and
      * form XObjects with checked operators and shared resources, including shaped glyph runs in embedded
-     * fonts; the PdfException unit reports failures. Content extraction and signing are planned.
+     * fonts, and parses existing content into editable operations; the Interpretation subsystem executes content with a device-independent graphics state and reports what it draws to application devices; the Extraction subsystem extracts positioned letters, content-order text, and the images a page draws with devices of its own; the PdfException unit reports failures. Signing is planned.
      */
 
     part def PdfKitCoreSystem {
@@ -31,7 +33,9 @@ package PdfKitCore {
         metadata info : SoftwareInfo {
             testFiles = (
                 "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.cs",
-                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFonts.cs"
+                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFonts.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Extraction.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Annotations.cs"
             );
             designFiles = ("docs/design/pdfkit-core.md");
             verificationFiles = ("docs/verification/pdfkit-core.md");
@@ -48,5 +52,7 @@ package PdfKitCore {
         part fonts : FontsSubsystem;
         part images : ImagesSubsystem;
         part content : ContentSubsystem;
+        part interpretation : InterpretationSubsystem;
+        part extraction : ExtractionSubsystem;
     }
 }

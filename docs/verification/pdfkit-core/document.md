@@ -13,7 +13,8 @@ saved file with the `ParsedPdf` test helper, which reads it with the Parsing sub
 The input files come from three sources: the hand-authored fixtures imported from CanvasNet (cross-reference kinds,
 damaged files, page trees, filtered content), the seven pypdf-encrypted fixtures, which were produced by a separate
 implementation (see `Fixtures/README.md`), and files built by the independent `PdfTestFileBuilder` for incremental
-updates, versions, and document information.
+updates, versions, and document information, and for a file with compressed XMP metadata and annotations of every
+kind on a cropped and rotated page, with named destinations in a `/Dests` dictionary and a name tree with kids.
 
 ### Test Environment
 
@@ -23,6 +24,10 @@ afterwards; otherwise N/A - standard test environment.
 ### Acceptance Criteria
 
 - All subsystem tests pass with zero failures on every target framework.
+- A page's crop box mapped by a rotation is described by a quadrilateral that keeps its corners in order, with the
+  rotated box as its bounds.
+- Every page of a file with mixed boxes and rotations, one of them cropped and rotated by editing and saved, maps its
+  crop box to the display rectangle from the origin with its displayed size.
 - Content built on a page is appended isolated in `q` and `Q` or replaces the old content, gives a page that inherits
   its resources its own resources without changing the inherited ones, and a form created by the document is saved once
   for every page that paints it.
@@ -47,6 +52,14 @@ afterwards; otherwise N/A - standard test environment.
   written; pages imported from an encrypted document name no crypt filter, in memory or after an incremental save.
 - Content built repeatedly on a page wraps its existing content once and isolates each appended part, without changing
   another page that shares its content array, after a full and an incremental save.
+- A page whose content is split over two streams is read as one list of operations without issues, and the edited list
+  is saved incrementally as one content stream that reads back as the edited operations.
+- Compressed XMP metadata reads as the stored text and parses; replaced metadata survives an incremental save as plain
+  text after the original bytes, and removed metadata is gone after a further save.
+- A file's annotations are read by type with one malformed entry reported, placed in display space on a cropped and
+  rotated page, with their entries, oriented quadrilaterals, and popup, parent, and reply relationships.
+- Its links give the URI, an explicit destination, named destinations from `/Dests` and from the name tree resolved to
+  page indexes and views, and remote and launch files as written.
 
 ### Test Scenarios
 
@@ -166,6 +179,11 @@ first page unchanged. This scenario is tested by `DocumentSubsystem_EditPageGeom
 set on a new page are read back from a full and an incremental save. This scenario is tested by
 `DocumentSubsystem_EditPageContent_SetAndAppend_Saved`.
 
+**DocumentSubsystem_ContentOperations_EditedList_SavedIncrementally**: the operations of the two-stream fixture page,
+wrapped in `q` and `Q` and stored, are saved incrementally; the saved page has one content stream whose operations are
+`q`, the original operations, and `Q`. This scenario is tested by
+`DocumentSubsystem_ContentOperations_EditedList_SavedIncrementally`.
+
 **DocumentSubsystem_ImportPages_SharedFont_CopiedOnce**: the two pages of a source that share a font are imported in
 separate calls; both refer to one font, the saved file holds exactly one font dictionary and seven objects (catalog,
 root, two pages, font, two content streams), and the link to the third source page is removed. This scenario is
@@ -206,3 +224,32 @@ This scenario is tested by `DocumentSubsystem_CreateForms_FormPaintedOnTwoPages_
 drawn on a created page and on a page of an opened fixture; the full save, the incremental save, and the copy imported
 into another document each hold a font program that is the subset of the glyphs shown with it. This scenario is
 tested by `DocumentSubsystem_CompleteFontsOnSave_FullIncrementalAndImport_WriteCompletedFonts`.
+
+**DocumentSubsystem_Quadrilateral_RotatedPageBox**: a 200 by 100 page's crop box turned by 90 degrees keeps its
+corners in order at (0, 0), (0, 200), (-100, 200), and (-100, 0), with bounds (-100, 0) to (0, 200). This scenario is
+tested by `DocumentSubsystem_Quadrilateral_RotatedPageBox`.
+
+**DocumentSubsystem_DisplaySpace_MixedRotations_EachPageFromTopLeft**: every page of the mixed media box and rotation
+fixture, its first page cropped to (10, 20, 110, 220) and rotated by 270 degrees, saved, and reopened, has the displayed
+width and height of its crop box (swapped for quarter turns) and maps the crop box to the display rectangle from the
+origin; the edited page shows its upper-right crop corner at the origin. This scenario is tested by
+`DocumentSubsystem_DisplaySpace_MixedRotations_EachPageFromTopLeft`.
+
+**DocumentSubsystem_ReadXmp_HandWrittenFile_TextAndXml**: the hand-written annotated file's Flate-compressed metadata
+reads as the stored packet and parses to its element's text. This scenario is tested by
+`DocumentSubsystem_ReadXmp_HandWrittenFile_TextAndXml`.
+
+**DocumentSubsystem_WriteXmp_IncrementalSaveThenRemove_Persisted**: replaced metadata is saved incrementally after the
+unchanged original bytes as plain text, reads back after reopening, and is absent after removing it and saving in
+full. This scenario is tested by `DocumentSubsystem_WriteXmp_IncrementalSaveThenRemove_Persisted`.
+
+**DocumentSubsystem_Annotations_HandWrittenFile_TypedPlacedAndLinked** (error path included): nine annotations (six
+links, a highlight, its popup, and a reply note) are typed and the string entry is reported; the first link's
+rectangle on the page cropped to (36, 36, 576, 756) and rotated by 90 degrees is displayed at (664, 36) with size 20 by
+100; the highlight's author, text, date with offset, oriented quadrilateral, popup, and reply are read. This scenario is
+tested by `DocumentSubsystem_Annotations_HandWrittenFile_TypedPlacedAndLinked`.
+
+**DocumentSubsystem_Links_HandWrittenFile_ActionsAndDestinationsResolved**: the URI, the explicit `XYZ` destination on
+page 2, the `/Dests` name `chap1` (`Fit`, page 2), the name tree string `sec-b` in the second kid (`FitH` 500, page 2,
+through a `/D` dictionary), the remote file `other.pdf` with its raw destination, and the launch file `run.bat`. This
+scenario is tested by `DocumentSubsystem_Links_HandWrittenFile_ActionsAndDestinationsResolved`.

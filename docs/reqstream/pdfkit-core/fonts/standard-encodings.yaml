@@ -82,3 +82,41 @@ sections:
                 tests:
                   - FontDataResources_ReadBytes_EveryFile_MatchesProvenanceChecksum
                   - FontDataResources_Resources_EveryFile_StoredCompressed
+
+              - id: PdfKitCore-StandardEncodings-StandardEncoding
+                title: >-
+                  The StandardEncodings unit shall provide StandardEncoding as the 149 codes of the Adobe standard
+                  encoding with their glyph names and Unicode characters.
+                justification: |
+                  StandardEncoding is the built-in encoding of Latin-text Type 1 fonts, which simple fonts use without
+                  another encoding (ISO 32000-2 §9.6.5).
+                tests:
+                  - StandardEncodings_Standard_KnownCodes_FollowAdobeStandardEncoding
+
+              - id: PdfKitCore-StandardEncodings-MacRoman
+                title: >-
+                  The StandardEncodings unit shall provide MacRomanEncoding as ISO 32000-2 Annex D defines it, with
+                  space also at 0xCA and the Symbol-set characters of Mac OS Roman, and no glyph at 0xF0.
+                justification: |
+                  MacRomanEncoding is a base encoding a font dictionary can name; documents made on the Mac OS encode
+                  those characters with it.
+                tests:
+                  - StandardEncodings_MacRoman_SpotCodes_FollowAnnexD
+
+              - id: PdfKitCore-StandardEncodings-MacExpert
+                title: >-
+                  The StandardEncodings unit shall provide MacExpertEncoding as ISO 32000-2 Annex D defines it.
+                justification: |
+                  MacExpertEncoding is a base encoding a font dictionary can name, used by expert fonts.
+                tests:
+                  - StandardEncodings_MacExpert_SpotCodes_FollowAnnexD
+
+              - id: PdfKitCore-StandardEncodings-GlyphSequences
+                title: >-
+                  The StandardEncodings unit shall read the Adobe Glyph List entries that map a glyph name to several
+                  characters, as text, and report malformed lines and values that are not Unicode scalar values as
+                  malformed input.
+                justification: |
+                  Decoding glyph names must give all characters of such entries; the single-character lists skip them.
+                tests:
+                  - StandardEncodings_ParseGlyphListSequences_MultiCharacterEntries_ReadAsText

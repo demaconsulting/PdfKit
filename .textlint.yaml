@@ -51,30 +51,53 @@ words:
   - asciihex
   - beginbfchar
   - beginbfrange
+  - begincidchar
+  - begincidrange
   - begincmap
   - begincodespacerange
+  - beginnotdefchar
+  - beginnotdefrange
   - bfchar
   - bfrange
   - CBDT
   - CCITT
+  - cfirst
+  - charset
+  - charsets
+  - charstring
+  - charstrings
+  - cidchar
+  - cidrange
+  - Cids
   - CINFO
   - ciphertext
   - ciphertexts
+  - clast
   - cmap
   - currentdict
+  - currentfile
   - defineresource
   - DEMA
   - demaconsulting
+  - Dests
   - distinguishability
+  - eexec
+  - Eexec
   - DSIG
   - endbfchar
   - endbfrange
+  - endcidchar
+  - endcidrange
   - endcmap
   - endcodespacerange
+  - endnotdefchar
+  - endnotdefrange
   - endobj
   - EXIF
   - FDICT
   - FEFF
+  - FFFD
+  - Filespec
   - findresource
   - Flate
   - fpgm
@@ -102,10 +125,15 @@ words:
   - NLEN
   - nonstroking
   - notdef
+  - notdefchar
+  - notdefrange
   - ogonek
   - Paeth
   - Parms
   - PLTE
+  - Procs
+  - PSMT
+  - pdfplumber
   - pypdf
   - runlength
   - SARIF
@@ -127,11 +155,18 @@ words:
   - subtables
   - Syside
   - thirdparty
+  - Trise
+  - undrawn
+  - Undrawn
+  - unrotated
   - ttcf
   - unidirectionality
+  - usecmap
   - Unmappable
   - venv
+  - xmpmeta
   - xobject
+  - xpacket
   - yamlfix
   - YCCK
   - zapfdingbats
@@ -152,9 +187,39 @@ ignorePaths:
 
 # Per-file settings
 overrides:
-  # The font encoding tables and their tests spell out Adobe glyph names, which are identifiers, not words
+  # The font encoding tables, the font decoders, and their tests spell out Adobe glyph names, which are identifiers,
+  # not words
   - filename:
       - src/DemaConsulting.PdfKit.Core/Fonts/StandardEncodings.cs
+      - src/DemaConsulting.PdfKit.Core/Fonts/BaseEncodingTables.cs
+      - src/DemaConsulting.PdfKit.Core/Fonts/GlyphNames.cs
       - test/DemaConsulting.PdfKit.Core.Tests/Fonts/StandardEncodingsTests.cs
+      - test/DemaConsulting.PdfKit.Core.Tests/Fonts/SimpleFontEncodingTests.cs
+      - test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfDocumentFontTests.cs
+      - test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfStandardFontTests.cs
+      - test/DemaConsulting.PdfKit.Core.Tests/Fonts/CMapParserTests.cs
+      - test/DemaConsulting.PdfKit.Core.Tests/Fonts/CffFontReaderTests.cs
+      - test/DemaConsulting.PdfKit.Core.Tests/Fonts/Type1FontReaderTests.cs
     ignoreRegExpList:
       - /"[A-Za-z0-9 -]+"/
+      - /<c>[A-Za-z0-9_.]+<\/c>/
+  # The CFF standard strings are glyph names and font-naming words, which are identifiers, not words; some contain a
+  # period (.notdef, 001.000)
+  - filename:
+      - src/DemaConsulting.PdfKit.Core/Fonts/CffStandardStrings.cs
+    ignoreRegExpList:
+      - /"[A-Za-z0-9 .-]+"/
+      - /<c>[A-Za-z0-9_.]+<\/c>/
+  # The font design and verification documents name Adobe glyph names in code spans, which are identifiers, not words
+  - filename:
+      - docs/design/pdfkit-core/fonts/*.md
+      - docs/verification/pdfkit-core/fonts/*.md
+    ignoreRegExpList:
+      - /`[A-Za-z0-9_.]+`/
+  # Fixture file names join PDF terms with hyphens (such as the CID font type, font file, and device RGB terms in the
+  # fixtures of other producers); they are identifiers, not words
+  - filename:
+      - test/DemaConsulting.PdfKit.Core.Tests/**
+      - docs/verification/**
+    ignoreRegExpList:
+      - /[a-z0-9]+(-[a-z0-9]+)+\.pdf/

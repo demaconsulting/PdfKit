@@ -1,0 +1,62 @@
+---
+# SimpleFontEncoding Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the SimpleFontEncoding unit of the Fonts subsystem: the encoding of simple fonts read from
+#   documents (SimpleFontEncoding) and the mapping of glyph names to Unicode text (GlyphNames)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        sections:
+          - title: SimpleFontEncoding Unit Requirements
+            requirements:
+              - id: PdfKitCore-SimpleFontEncoding-BaseEncodings
+                title: >-
+                  The SimpleFontEncoding unit shall select StandardEncoding, MacRomanEncoding, MacExpertEncoding,
+                  WinAnsiEncoding, or PDFDocEncoding by the name in /Encoding or /BaseEncoding, giving each code its
+                  glyph name and Unicode text.
+                justification: |
+                  ISO 32000-2 §9.6.5 names these base encodings (PDFDocEncoding is accepted because producers name
+                  it).
+                tests:
+                  - SimpleFontEncoding_Create_BaseEncodingName_SelectsEncoding
+
+              - id: PdfKitCore-SimpleFontEncoding-Differences
+                title: >-
+                  The SimpleFontEncoding unit shall rename codes by the /Differences array over the base encoding, an
+                  integer setting the next code, and ignore with warnings names before any code, names longer than 255
+                  characters, codes outside 0 to 255, elements of other types, unknown base encoding names, and
+                  /Encoding values of other types.
+                justification: |
+                  ISO 32000-2 §9.6.5.1 defines /Differences; malformed arrays must not stop decoding, and a code's glyph
+                  name is looked up for every glyph shown, so a hostile name must not make each lookup long.
+                tests:
+                  - SimpleFontEncoding_Create_Differences_RenameCodesOverBase
+                  - SimpleFontEncoding_Create_MalformedEncoding_WarnsAndFallsBack
+                  - SimpleFontEncoding_Create_LongGlyphName_IgnoredWithWarning
+
+              - id: PdfKitCore-SimpleFontEncoding-Defaults
+                title: >-
+                  The SimpleFontEncoding unit shall use the caller's default base encoding when the font names none, or
+                  none at all when there is no default.
+                justification: |
+                  Without /BaseEncoding the font's built-in encoding applies (ISO 32000-2 §9.6.5.1).
+                tests:
+                  - SimpleFontEncoding_Create_NoExplicitBase_UsesDefault
+
+              - id: PdfKitCore-SimpleFontEncoding-GlyphNames
+                title: >-
+                  The SimpleFontEncoding unit shall map glyph names to Unicode text by the Adobe Glyph List algorithm
+                  (period suffixes dropped, underscore components joined, the ZapfDingbats list for ZapfDingbats, the
+                  Adobe Glyph List with its sequences, uniXXXX groups, and uXXXX to uXXXXXX), by the gXX and cDD
+                  producer conventions only when allowed, and give the glyph name of a Unicode character.
+                justification: |
+                  Glyph names are how simple fonts identify characters; the Adobe Glyph List Specification defines
+                  the mapping, and common producers name glyphs by code.
+                tests:
+                  - GlyphNames_ToUnicode_AdobeGlyphListAlgorithm
+                  - GlyphNames_ToUnicode_ProducerConventions
+                  - GlyphNames_ToUnicode_ZapfDingbatsNames_OnlyForZapfDingbats
+                  - GlyphNames_GetName_AdobeGlyphListOrUniName

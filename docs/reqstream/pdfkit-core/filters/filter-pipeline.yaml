@@ -131,6 +131,28 @@ sections:
                   - FilterPipeline_Decode_OutputBeyondLimit_ThrowsPdfFormatException
                   - FilterPipeline_Decode_AsciiHexBeyondLimit_ThrowsPdfFormatException
 
+              - id: PdfKitCore-FilterPipeline-ChainLimit
+                title: >-
+                  The FilterPipeline unit shall refuse a /Filter array that names more than 16 filters, reporting it as
+                  malformed input.
+                justification: |
+                  Each filter may produce up to the output limit, so a long chain of filters that pass large data on
+                  would multiply the work of one decode; real streams name one to three filters.
+                tests:
+                  - FilterPipeline_Decode_FilterChainBeyondLimit_ThrowsPdfFormatException
+
+              - id: PdfKitCore-FilterPipeline-DecodeBudget
+                title: >-
+                  The FilterPipeline unit shall decode with a budget shared by several decodes, limiting each filter's
+                  output to what the budget has left, charging every filter's output (and the length of data no filter
+                  changes), spending what is left when a Flate, LZW, or run-length filter fails, and charging another
+                  failing filter its input.
+                justification: |
+                  A caller that decodes many streams for one task must bound the work of all of them together,
+                  including the intermediate outputs of filter chains and the work of decodes that fail.
+                tests:
+                  - FilterPipeline_Decode_Budget_ChargesEveryFilterOutput
+
               - id: PdfKitCore-FilterPipeline-Encode
                 title: >-
                   The FilterPipeline unit shall encode data for a list of FlateDecode, ASCIIHexDecode, and

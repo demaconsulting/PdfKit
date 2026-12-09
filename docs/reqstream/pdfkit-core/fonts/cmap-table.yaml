@@ -69,3 +69,28 @@ sections:
                   - CmapTable_Read_TooManyGroups_SkipsSubtable
                   - CmapTable_Read_NoUsableSubtable_MapsNothing
                   - CmapTable_Read_NullFace_ThrowsArgumentNullException
+
+              - id: PdfKitCore-CmapTable-ByteCodes
+                title: >-
+                  The CmapTable unit shall read one exact subtable of a character map by platform and encoding ID, in
+                  format 0, 4, 6, or 12, and look up character codes in it as they are (without the symbol retry), and
+                  shall select the best Unicode subtable without the (3,0) subtable, both from a raw table position.
+                justification: |
+                  ISO 32000-2 §9.6.5.4 selects the glyphs of simple TrueType fonts through the (3,0) and (1,0)
+                  subtables by byte and through the (3,1) subtable by Unicode value, and embedded subset programs are
+                  read without a validated face.
+                tests:
+                  - CmapTable_ReadSubtable_SymbolSubtable_MapsRawCodes
+                  - CmapTable_ReadSubtable_MacintoshFormats_MapByteCodes
+                  - CmapTable_ReadSubtable_AbsentOrMalformed_MapsNothing
+                  - CmapTable_ReadUnicode_SymbolOnly_MapsNothing
+
+              - id: PdfKitCore-CmapTable-ReverseLookup
+                title: >-
+                  The CmapTable unit shall map a glyph ID back to the lowest code of its subtable that selects it, and
+                  report no code for glyph 0 and for glyphs no code selects.
+                justification: |
+                  A symbolic code's glyph gets its Unicode text from the code the program's Unicode subtable gives the
+                  same glyph.
+                tests:
+                  - CmapTable_TryGetCode_ReverseMap_LowestCode

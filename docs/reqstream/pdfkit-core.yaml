@@ -994,3 +994,281 @@ sections:
           - PdfKitCore-Document-CreateForms
         tests:
           - PdfKitCore_FormXObjects_FormOnTwoPages_SavedOnceWithResources
+
+      - id: PdfKitCore-ParseContent
+        title: >-
+          The library shall read the content of a page, or any content stream, as a sequence of content operations
+          (each an operator with its operands, an inline image being one operation), passing operators it does not
+          know through, and shall read malformed content around its defects, reporting each defect instead of
+          failing.
+        tags: [system]
+        justification: |
+          Text extraction, rendering, redaction, and content editing all start from a page's operations (ISO 32000-2
+          §7.8.2); content in real files is often damaged, and mainstream readers show what they can rather than
+          refusing the page.
+        children:
+          - PdfKitCore-Content-ParseOperations
+          - PdfKitCore-Content-InlineImages
+          - PdfKitCore-Content-MalformedContent
+          - PdfKitCore-Document-ContentOperations
+        tests:
+          - PdfKitCore_ParseContent_BuiltPage_OperationsInContentOrder
+          - PdfKitCore_ParseContent_MalformedContent_IssuesReportedAndRestParsed
+
+      - id: PdfKitCore-EditContentOperations
+        title: >-
+          The library shall replace the content of a page with an edited sequence of content operations, written in
+          the same syntax as built content, so that the saved document reads back with exactly the edited operations.
+        tags: [system]
+        justification: |
+          Removing, recoloring, or redacting existing content needs a round trip from the page's operations back to
+          the page; content that reads back differently would change what the page shows.
+        children:
+          - PdfKitCore-Content-SerializeOperations
+          - PdfKitCore-Document-ContentOperations
+        tests:
+          - PdfKitCore_EditContentOperations_RemoveOperation_SavedAndReopened
+
+      - id: PdfKitCore-DecodeFonts
+        title: >-
+          The library shall decode the fonts of existing documents — simple Type 1, TrueType, and Type 3 fonts and
+          composite Type 0 fonts — splitting shown strings into character codes and giving each code's Unicode text
+          (from the ToUnicode map, else from the font's encoding and glyph names, consulting the built-in encodings,
+          charsets, and character maps of embedded font programs), its glyph ID in the embedded program, and, for
+          composite fonts, its CID, without failing on malformed font data.
+        tags: [system]
+        justification: |
+          Text extraction, search, and rendering of existing documents all depend on turning the bytes a content
+          stream shows into codes, text, and glyphs (ISO 32000-2 §9.4.3, §9.6, §9.7, §9.10); fonts in real files are
+          often incomplete or damaged, and one bad font must not stop the rest of a page from being read.
+        children:
+          - PdfKitCore-Fonts-CharacterCodes
+          - PdfKitCore-Fonts-DecodeUnicode
+          - PdfKitCore-Fonts-Cids
+          - PdfKitCore-Fonts-TolerantDecoding
+          - PdfKitCore-Fonts-EmbeddedEncodings
+          - PdfKitCore-Fonts-GlyphIds
+        tests:
+          - PdfKitCore_DecodeFonts_SavedDocument_TextDecodesThroughPageFonts
+          - PdfKitCore_DecodeFonts_HandWrittenFonts_CMapDifferencesAndType3
+          - PdfKitCore_DecodeFonts_EmbeddedPrograms_GlyphsAndBuiltInEncodings
+
+      - id: PdfKitCore-FontDetails
+        title: >-
+          The library shall report the details of the fonts of existing documents: kind and name, the standard font
+          a name refers to, glyph widths and vertical metrics, the font descriptor's metrics and flags, the Type 3
+          font matrix and glyph procedures, and the embedded font program with its format.
+        tags: [system]
+        justification: |
+          Positioning extracted text, sizing glyph boxes, substituting fonts, and rendering glyphs with another
+          engine all need these values; the program bytes let callers render glyphs PdfKit does not draw.
+        children:
+          - PdfKitCore-Fonts-Widths
+          - PdfKitCore-Fonts-FontDetails
+        tests:
+          - PdfKitCore_FontDetails_SavedDocument_ReportsDescriptorProgramAndWidths
+          - PdfKitCore_DecodeFonts_HandWrittenFonts_CMapDifferencesAndType3
+
+      - id: PdfKitCore-InterpretContent
+        title: >-
+          The library shall interpret the content of a page, a form XObject, or a list of content operations, tracking
+          the graphics state, and report what the content draws — each glyph with its code, decoded text, CID, glyph
+          ID, and position and box in page space, each painted or clipping path, image, and shading, the form XObjects
+          and Type 3 glyph procedures it runs, and its marked content — without converting colors, evaluating
+          shadings, decoding image data, reading glyph outlines, or grouping glyphs into words or lines.
+        tags: [system]
+        justification: |
+          Text extraction, image listing, rendering, redaction, and content analysis all need the content executed by
+          the rules of ISO 32000-2 §8 and §9 once, in one engine; leaving colors, pixels, and outlines to the consumer
+          keeps the engine small and lets each consumer apply its own color management and rendering.
+        children:
+          - PdfKitCore-Interpretation-GraphicsState
+          - PdfKitCore-Interpretation-Colors
+          - PdfKitCore-Interpretation-Paths
+          - PdfKitCore-Interpretation-Text
+          - PdfKitCore-Interpretation-InvisibleText
+          - PdfKitCore-Interpretation-MarkedContent
+          - PdfKitCore-Interpretation-FormXObjects
+          - PdfKitCore-Interpretation-Images
+          - PdfKitCore-Interpretation-Type3Glyphs
+          - PdfKitCore-Interpretation-Locations
+          - PdfKitCore-Document-Quadrilaterals
+        tests:
+          - PdfKitCore_InterpretContent_ForeignFile_EventsInPageSpace
+
+      - id: PdfKitCore-ContentDevices
+        title: >-
+          The library shall deliver the events of content interpretation to an application-provided device that
+          handles only the events it needs, pass every operation (including operators the library does not know)
+          through to it before execution, and give every event the location of its operation, so that the operation
+          can be found in the page's editable operations.
+        tags: [system]
+        justification: |
+          Each consumer (text extractor, image lister, renderer) needs different events; an extensible device lets
+          them share the interpreter, and locations let applications edit the content they found.
+        children:
+          - PdfKitCore-Interpretation-Devices
+          - PdfKitCore-Interpretation-Locations
+        tests:
+          - PdfKitCore_ContentDevices_CustomDevice_ReceivesOnlyOverriddenEvents
+
+      - id: PdfKitCore-InterpretationLimits
+        title: >-
+          The library shall interpret and extract malformed or hostile content without failing, reporting each
+          defect with its location, and shall bound saved graphics states, marked-content nesting, form XObject and
+          Type 3 glyph nesting, self-drawing content, the total numbers of operations executed, glyphs shown, images
+          and shadings painted, path segments reported, and issues reported in a run, the content decoded and parsed
+          in a run, the font data decoded in a run (a font stream several fonts share decoded once), the work each
+          execution of an operation does, the Unicode text of one glyph, and the text extracted from a page.
+        tags: [system]
+        justification: |
+          Content in real files is often damaged and may be crafted to exhaust a reader: forms drawing each other in
+          a fan-out multiply every execution of their leaf exponentially from a file of a few kilobytes, nested
+          compressed forms each expand to many megabytes of content, and a glyph mapped to a long text or a long
+          replacement text repeated cheaply multiplies the text kept; many small font dictionaries sharing a
+          compressed font stream would each decode it. The run limits bound how many times anything
+          happens and what a run keeps across streams; work and payload proportional to an operand are done once per
+          run and shared, or are bounded per item; so a library that serves untrusted documents stays within
+          bounded time and memory, and still shows what it can.
+        children:
+          - PdfKitCore-Interpretation-Tolerance
+          - PdfKitCore-Interpretation-Limits
+          - PdfKitCore-Extraction-Limits
+          - PdfKitCore-Fonts-TolerantDecoding
+          - PdfKitCore-Filters-OutputLimit
+        tests:
+          - PdfKitCore_InterpretationLimits_HostileFile_BoundedAndReported
+
+      - id: PdfKitCore-ExtractText
+        title: >-
+          The library shall extract the text of a page as positioned letters — for each glyph the page and the form
+          XObjects it draws show, its Unicode text, character code, font name and size, glyph box in page space and
+          bounds in display space, rendering mode, colors, marked-content identifier and tags, and the location of the
+          operation that shows it — and as plain text that concatenates the letters in content order without
+          inserting spaces, line breaks, or reordering.
+        tags: [system]
+        justification: |
+          Search, indexing, document conversion, and redaction need the text of a page and where each glyph is; the
+          location lets an application edit the operation it found. Grouping letters into words and lines is a layout
+          decision left to the application, so extraction reports what the content shows and nothing more.
+        children:
+          - PdfKitCore-Extraction-Letters
+          - PdfKitCore-Extraction-ContentOrderText
+          - PdfKitCore-Extraction-InvisibleText
+        tests:
+          - PdfKitCore_ExtractText_BuiltDocument_StandardAndEmbeddedFonts
+          - PdfKitCore_ExtractText_OtherProducerFiles_TextExtracted
+          - PdfKitCore_ExtractText_OtherProducerCompositeFont_PositionsFromWidths
+          - PdfKitCore_ExtractText_RemoveLetterOperation_SavedAndReopenedWithoutIt
+
+      - id: PdfKitCore-ActualText
+        title: >-
+          The library shall apply the replacement text of marked content (/ActualText) when extracting text: the plain
+          text holds the replacement of the outermost such sequence once in place of the glyphs it encloses, while each
+          glyph keeps its own letter, text, and position and reports the replacement text it belongs to.
+        tags: [system]
+        justification: |
+          Ligatures, hyphenation, and shaped glyph runs (including PdfKit's own) show glyphs whose text is not the
+          text they stand for (ISO 32000-2 §14.9.4); extraction must give the intended text without losing the glyph
+          positions.
+        children:
+          - PdfKitCore-Extraction-ActualText
+        tests:
+          - PdfKitCore_ActualText_GlyphRunAndMarkedSpan_ReplacementTextOnce
+
+      - id: PdfKitCore-ExtractImages
+        title: >-
+          The library shall list the images a page draws — every image XObject and inline image, once per draw, with
+          its placement, bounds in page and display space, size, bits per component, color space, filters, masks, and
+          stored data — and give each image's data decoded through the general-purpose filters only, leaving JPEG,
+          JPEG 2000, CCITT fax, and JBIG2 data encoded; on request, the image resources that the page never draws are
+          listed too.
+        tags: [system]
+        justification: |
+          Document conversion and analysis need the pictures of a page, where they are, and their data in a form an
+          imaging library can read (a JPEG as its file); decoding pixels and converting colors are left to such a
+          library, so the PDF library stays small.
+        children:
+          - PdfKitCore-Extraction-DrawnImages
+          - PdfKitCore-Extraction-InlineImages
+          - PdfKitCore-Extraction-ImageData
+          - PdfKitCore-Extraction-UndrawnImages
+        tests:
+          - PdfKitCore_ExtractImages_BuiltAndOtherProducerFiles_PlacementAndData
+
+      - id: PdfKitCore-DisplaySpace
+        title: >-
+          The library shall map page-space positions to the display space of a page — the page as a viewer shows it
+          after its crop box and rotation, with the origin at the top-left corner, x to the right, and y downward — and
+          give the page's displayed width and height.
+        tags: [system]
+        justification: |
+          Screen, image, and other tools' coordinates are top-left based and see the page cropped and rotated;
+          extraction results must be comparable with them without each application repeating the transformation.
+        children:
+          - PdfKitCore-Document-DisplaySpace
+        tests:
+          - PdfKitCore_DisplaySpace_RotatedPages_TopLeftOriginAfterRotation
+
+      - id: PdfKitCore-XmpMetadata
+        title: >-
+          The library shall read a document's XMP metadata stream as text, decoded through its filters and its UTF-8,
+          UTF-16, or UTF-32 encoding, and as a parsed XML document, refusing document type definitions and reporting
+          metadata that is not well-formed XML as malformed.
+        tags: [system]
+        justification: |
+          PDF 2.0 deprecates the document information dictionary in favor of XMP metadata (ISO 32000-2 §14.3.2);
+          archiving, cataloging, and conversion tools need the title, authors, and other properties it holds. Hostile
+          XML must not expand entities or reach external resources.
+        children:
+          - PdfKitCore-Document-ReadXmp
+        tests:
+          - PdfKitCore_XmpMetadata_OtherProducerFile_ReadAsTextAndXml
+
+      - id: PdfKitCore-EditXmpMetadata
+        title: >-
+          The library shall set a document's XMP metadata from well-formed XML text or an XML document, written as an
+          uncompressed UTF-8 metadata stream that replaces the previous one in full and incremental saves, and remove
+          it.
+        tags: [system]
+        justification: |
+          Producers, archiving tools (PDF/A requires XMP), and editors must write the metadata that describes a
+          document; uncompressed metadata stays readable by tools that scan files for XMP packets.
+        children:
+          - PdfKitCore-Document-WriteXmp
+        tests:
+          - PdfKitCore_EditXmpMetadata_SetReplaceRemove_SavedAndReopened
+
+      - id: PdfKitCore-Annotations
+        title: >-
+          The library shall list the annotations of a page in order, each with its type, rectangle in page space and in
+          display space, text, unique name, modification date, flags, and for markup annotations author, subject, popup,
+          and reply relationships; highlight, underline, squiggly, and strikeout annotations with their quadrilaterals;
+          annotations of other or unknown types with their dictionary; skipping and reporting malformed entries without
+          failing.
+        tags: [system]
+        justification: |
+          Review comments, highlights, and notes carry content that conversion, indexing, and review tools must show
+          and place next to the extracted text; damaged annotations, common in real files, must not prevent reading
+          the others.
+        children:
+          - PdfKitCore-Document-Annotations
+        tests:
+          - PdfKitCore_Annotations_BuiltDocument_SavedAndReopened
+
+      - id: PdfKitCore-Links
+        title: >-
+          The library shall read the target of each link annotation: its action (a URI; a go-to destination resolved to
+          a page index and position; remote go-to, launch, and named actions as written; other actions generically) or
+          its destination, with explicit destinations of every view type and named destinations looked up in the
+          catalog's destinations dictionary and name tree.
+        tags: [system]
+        justification: |
+          Conversion tools turn PDF links into hyperlinks and cross-references, which needs the URI or the target page
+          and position; named destinations are how most producers write internal links.
+        children:
+          - PdfKitCore-Document-LinkActions
+          - PdfKitCore-Document-Destinations
+          - PdfKitCore-Document-NamedDestinations
+        tests:
+          - PdfKitCore_Links_BuiltDocument_DestinationsResolvedAfterReopen

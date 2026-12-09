@@ -6,8 +6,9 @@ The `PdfPage` unit is verified with unit tests in `Document/PdfPageTests.cs`. Pa
 content objects supplied by the `TestObjectResolver` double, so the content access is tested without the page tree, the
 parser, or the object store; pages that build content also get a `TrackingTestResolver` tracker and a real
 `DocumentResourceCache` (Content subsystem, a documented dependency); a private resolver double that refuses every
-request stands in for a disposed document. `PdfStream` decoding and the filters are real. `PdfRectangle` is tested
-directly.
+request stands in for a disposed document. `PdfStream` decoding and the filters are real, and so are the content
+parser and content operation (Content subsystem, documented dependencies) behind the content operation methods.
+`PdfRectangle` is tested directly.
 
 #### Test Environment
 
@@ -17,6 +18,11 @@ N/A - standard test environment.
 
 - All unit tests pass with zero failures on every target framework.
 - The page exposes the values it was created with.
+- A quadrilateral keeps the transformed corners of a rectangle in their own order with their bounds, and refuses
+  coordinates that are not finite.
+- The display transformation of every rotation maps the crop box to the display rectangle from the origin, with the
+  displayed size swapped for quarter turns, follows edits of the geometry, and maps points, rectangles, and
+  quadrilaterals; display rectangles refuse invalid values.
 - Content streams are returned in order for a single stream and an indirect array, skipping non-streams; a blank page
   has none.
 - Content data is decoded and joined with a line feed between parts.
@@ -35,6 +41,12 @@ N/A - standard test environment.
   level; raw content appended in between makes the next append wrap again.
 - Appending or prepending to a page whose indirect `/Contents` array is shared leaves the array and the other pages
   unchanged.
+- Content operations are parsed from the joined content, with an operation split over two streams read as one and
+  issues reported with offsets into the joined content; a blank page has none.
+- Storing operations writes one new stream holding their serialized bytes, and is refused (leaving the page unchanged)
+  outside a document, for a null list, and for a list holding null.
+- Annotations are listed from `/Annots` in order with display rectangles for the page's rotation and the skipped
+  entries reported; a page without `/Annots` has none; a disposed document refuses.
 
 #### Test Scenarios
 
@@ -99,6 +111,23 @@ This scenario is tested by `PdfPage_AppendContent_ContentForms_JoinsAfterExistin
 **PdfPage_SetContent_NoDocument_ThrowsInvalidOperationException** (error path): both content methods are refused for a
 page without a tracker. This scenario is tested by `PdfPage_SetContent_NoDocument_ThrowsInvalidOperationException`.
 
+**PdfPage_GetContentOperations_TwoContentParts_IndexedAcrossParts**: a page whose `cm` operands are in its first
+content stream and its operator in the second (indirect) stream gives `q`, `cm` with six operands, `m`, and `Q`
+without issues; a blank page gives none. This scenario is tested by
+`PdfPage_GetContentOperations_TwoContentParts_IndexedAcrossParts`.
+
+**PdfPage_GetContentOperations_MalformedContent_ReportsIssues** (error path): a stray parenthesis in the second stream
+is reported as a syntax error at offset 4 of the joined content `q\n1 ) w Q`, and all three operations are read. This
+scenario is tested by `PdfPage_GetContentOperations_MalformedContent_ReportsIssues`.
+
+**PdfPage_SetContent_Operations_StoredAsSerializedStream**: the operations of `q 0 0 m Q` with `m` replaced by a
+rectangle are stored as a new object holding `q\n0 0 10.5 5 re\nQ\n`. This scenario is tested by
+`PdfPage_SetContent_Operations_StoredAsSerializedStream`.
+
+**PdfPage_SetContent_OperationsNoDocument_ThrowsInvalidOperationException** (error path): operations are refused for a
+page without a tracker, and a null list and a list holding null are refused for a tracked page, which keeps no
+`/Contents`. This scenario is tested by `PdfPage_SetContent_OperationsNoDocument_ThrowsInvalidOperationException`.
+
 **PdfPageSize_StandardSizes_HaveDocumentedDimensions**: the five sizes equal their documented rectangles. This
 scenario is tested by `PdfPageSize_StandardSizes_HaveDocumentedDimensions`.
 
@@ -151,3 +180,40 @@ the other page keeps its reference and content. This scenario is tested by
 second page that share an indirect `/Contents` array with a third page gives each its own content, while the shared
 array keeps one part and the third page's content is unchanged. This scenario is tested by
 `PdfPage_PrependContent_SharedContentsArray_OtherPageUnchanged`.
+
+**PdfQuadrilateral_FromRectangle_RotatedCornersAndBounds**: a 4 by 2 rectangle at (1, 1) turned by 90 degrees and moved
+by (10, 0) has corners (9, 1), (9, 5), (7, 5), and (7, 1), bounds (7, 1) to (9, 5), and its description. This scenario
+is tested by `PdfQuadrilateral_FromRectangle_RotatedCornersAndBounds`.
+
+**PdfQuadrilateral_NonFiniteCorners_ThrowArgumentOutOfRangeException** (error path): a NaN corner and an overflowing
+transformation are refused, and the internal form reports the overflow without throwing. This scenario is tested by
+`PdfQuadrilateral_NonFiniteCorners_ThrowArgumentOutOfRangeException`.
+
+**PdfPage_DisplayTransform_Rotations_CropBoxToTopLeftOrigin** (boundary): for rotations 0, 90, 180, and 270 of a 100 by
+300 crop box at (10, 20), the display transformation is the documented matrix, the displayed size is 100 by 300 (300 by
+100 for quarter turns), the crop box maps to the display rectangle from the origin, and the corner shown at the top left
+((10, 320), (10, 20), (110, 20), and (110, 320)) maps to the origin. This scenario is tested by
+`PdfPage_DisplayTransform_Rotations_CropBoxToTopLeftOrigin`.
+
+**PdfPage_ToDisplay_PointAndQuadrilateral_YDownBounds**: on an unrotated Letter page, (72, 720) maps to (72, 72), and a
+quadrilateral turned by 90 degrees at (100, 700) maps to the display rectangle (80, 82, 20, 10) with right edge 100 and
+bottom edge 92. This scenario is tested by `PdfPage_ToDisplay_PointAndQuadrilateral_YDownBounds`.
+
+**PdfPage_DisplayTransform_EditedGeometry_Recomputed**: after setting the crop box to (50, 0, 150, 100) and the rotation
+to 90, the transformation is `[0 1 1 0 0 −50]` and (50, 0) maps to the origin. This scenario is tested by
+`PdfPage_DisplayTransform_EditedGeometry_Recomputed`.
+
+**PdfDisplayRectangle_Values_ValidatedAndExposed** (error path, boundary): a display rectangle keeps its values, gives
+its right and bottom edges and its description, and refuses NaN and infinite values and negative sizes; the internal
+form refuses a quadrilateral whose width overflows. This scenario is tested by
+`PdfDisplayRectangle_Values_ValidatedAndExposed`.
+
+**PdfPage_GetAnnotations_AnnotsArray_ListedWithIssues**: an indirect link and a direct note on a page rotated by 90
+degrees are listed with their identifier, index, and display rectangle, and the number entry is reported; each call
+returns a new list. This scenario is tested by `PdfPage_GetAnnotations_AnnotsArray_ListedWithIssues`.
+
+**PdfPage_GetAnnotations_NoAnnots_Empty** (boundary): a blank page has no annotations and no issues. This scenario is
+tested by `PdfPage_GetAnnotations_NoAnnots_Empty`.
+
+**PdfPage_GetAnnotations_Disposed_ThrowsObjectDisposedException** (error path): a resolver that refuses every request
+makes the call throw. This scenario is tested by `PdfPage_GetAnnotations_Disposed_ThrowsObjectDisposedException`.

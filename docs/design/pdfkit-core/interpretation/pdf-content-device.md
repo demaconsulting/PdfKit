@@ -1,0 +1,92 @@
+### PdfContentDevice
+
+![Interpretation Structure](InterpretationView.svg)
+
+#### Purpose
+
+The `PdfContentDevice` unit is the receiving side of content interpretation. Its single responsibility is the event
+contract: an abstract base class whose virtual methods do nothing, the immutable event values the interpreter passes
+to them, and the types that tell where an event comes from (scope chain and location) and which marked content
+encloses it.
+
+Source files (all in `src/DemaConsulting.PdfKit.Core/Interpretation/`): `PdfContentDevice.cs`, `PdfGlyphEvent.cs`,
+`PdfPathEvent.cs`, `PdfClipEvent.cs`, `PdfClipKind.cs`, `PdfImageEvent.cs`, `PdfShadingEvent.cs`,
+`PdfMarkedContentEvent.cs`, `PdfOperationEvent.cs`, `PdfContentScopeEvent.cs`, `PdfContentScope.cs`,
+`PdfContentScopeKind.cs`, `PdfContentLocation.cs`, and `PdfMarkedContent.cs`.
+
+#### Data Model
+
+`PdfContentDevice` (public abstract class) holds only a stop request: the internal `IsStopRequested`, set by the
+protected `RequestStop` and cleared by the internal `ClearStopRequest` when a run begins. Its methods `BeginContent`,
+`EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`,
+`MarkPoint`, and `Operation` take their events by `in` reference; `ReportIssue` takes a `PdfContentIssue`.
+
+The events are `readonly record struct`s with `init` properties (value equality; required reference members marked
+`required`). Each has `Location` (`PdfContentLocation`), `State` (`PdfGraphicsState`), and `MarkedContent`
+(`PdfMarkedContent?`), and:
+
+- `PdfContentScopeEvent`: `Scope`, `Matrix`, `BoundingBox` (`PdfRectangle?`), `Group` (`PdfDictionary?`).
+- `PdfGlyphEvent`: `Font`, `Bytes`, `Code`, `CodeLength` (derived), `Unicode`, `Cid`, `GlyphId`, `GlyphName`,
+  `FontSize`, `Width`, `TextRenderingMatrix`, `Origin` and `Advance` (`(double X, double Y)`), `Quad`
+  (`PdfQuadrilateral`), `Bounds`, `RenderingMode`, `IsInvisible` (derived: mode 3), `IsVertical`, `IsType3`,
+  `IndexInOperation`.
+- `PdfPathEvent`: `Path`, `Fill`, `FillRule`, `Stroke`, `Close`.
+- `PdfClipEvent`: `Path`, `FillRule`, `Kind` (`PdfClipKind`: `Path`, `FormBoundingBox`, `Text`).
+- `PdfImageEvent`: `Stream`, `Operation`, `Dictionary`, `ResourceName`, `ObjectId`, `EncodedData`, `Placement`,
+  `Quad`, `IsImageMask`.
+- `PdfShadingEvent`: `Shading`, `ResourceName`.
+- `PdfMarkedContentEvent`: `Tag`, `Properties`, `PropertiesName`, `Mcid`.
+- `PdfOperationEvent`: `Operation`, `IsKnown`.
+
+`PdfContentScope` (public sealed class, internal constructor): `Kind` (`PdfContentScopeKind`: `Page`, `Form`,
+`Type3Glyph`, `Operations`), `Parent`, `InvokingOperationIndex` (-1 for the root), `Depth` (0 for the root),
+`ResourceName`, `ObjectId`, `Stream`, and the init-only `Page` and `Font`. `PdfContentLocation` (public readonly record
+struct): `Scope` and `OperationIndex` (-1 for events of the scope as a whole). `PdfMarkedContent` (public sealed class,
+internal constructor): `Tag`, `Properties`, `PropertiesName`, `Mcid` (the integer `/MCID` of the property list),
+`NearestMcid` (its own or the parent's nearest), `Parent`, `Depth` (1 for the outermost), and `Location`.
+
+Invariants: scopes and marked-content nodes never change after creation, so devices may keep and compare them by
+reference; a scope's depth is its parent's plus one.
+
+#### Key Methods
+
+**RequestStop()** (protected): asks the interpreter to stop the current run; the interpreter checks the request
+whenever it counts an operation, a glyph, or any other run limit, then ends every open content run with its end events
+and returns without an issue. A device that has all it needs (the text extractor at its text length limit) calls it, so
+the rest of a hostile fan-out is not executed for nothing.
+
+**PdfContentScope.GetPath()**: walks the chain to the root, writing each scope's invoking index at its depth − 1; the
+root gives an empty array. **IsRunning(stream, objectId)** (internal): whether a stream is on the chain, by reference
+or by object identifier (a document may load the same object twice), used for cycle detection. **Count(kind)**
+(internal): the scopes of a kind on the chain, used for depth limits. **ToString()**: the chain, for example
+`Page > Form /Fm1 @12`.
+
+**PdfContentLocation.GetPath()**: the scope's path followed by the operation index (unless it is -1).
+
+**PdfMarkedContent constructor**: reads `/MCID` when it is an integer in range and computes `NearestMcid` and `Depth`
+from the parent. **ToString()**: the tags from the outermost sequence.
+
+#### Error Handling
+
+The device methods do nothing and throw nothing. Event values and scopes are not validated (the interpreter builds
+them); `PdfContentScope` and `PdfMarkedContent` cannot be created outside the library. A `/MCID` that is not an
+integer in the range of `int` is treated as absent. Scopes and marked-content nodes never change after creation, but
+the stop request does: a device belongs to one run at a time.
+
+#### Dependencies
+
+- **PdfGraphicsState** and **PdfPath** — the state and paths the events carry.
+- **PdfContentOperation** and **PdfContentIssue** (PdfContentParser unit, Content subsystem) — the operation of
+  operation and inline image events, and the issues devices receive; **PdfMatrix** (Content subsystem) — matrices.
+- **PdfDocumentFont** (Fonts subsystem) — the font of glyph events and Type 3 scopes.
+- **PdfPage**, **PdfRectangle**, and **PdfQuadrilateral** (PdfPage unit, Document subsystem) — page scopes, bounds,
+  and outlines.
+- **PdfName**, **PdfDictionary**, **PdfStream**, **PdfObject**, and `PdfObjectId` (Objects subsystem) — event payloads.
+
+#### Callers
+
+- **PdfContentInterpreter** — creates the scopes, locations, marked-content nodes, and events, and calls the device.
+- **PdfContentIssue** (Content subsystem) — carries a `PdfContentLocation` when the interpreter reports it.
+- **PdfTextExtractor** and **PdfImageExtractor** (Extraction subsystem) — derive from the device and read the glyph,
+  image, marked-content, and scope events.
+- Applications — derive devices and read the events.

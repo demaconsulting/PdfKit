@@ -5,7 +5,8 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit.Core.Tests.Document;
 
 /// <summary>
-///     Unit tests for the PdfPage unit: <see cref="PdfPage"/> and <see cref="PdfRectangle"/>.
+///     Unit tests for the PdfPage unit: <see cref="PdfPage"/>, <see cref="PdfRectangle"/>, and
+///     <see cref="PdfQuadrilateral"/>.
 /// </summary>
 /// <remarks>
 ///     Pages are constructed directly with objects supplied by the in-memory <see cref="TestObjectResolver"/>, so
@@ -381,6 +382,92 @@ public class PdfPageTests
         // Act / Assert: both content methods are refused
         Assert.Throws<InvalidOperationException>(() => page.SetContent("q Q"u8));
         Assert.Throws<InvalidOperationException>(() => page.AppendContent("q Q"u8));
+    }
+
+    /// <summary>
+    ///     Proves that the content operations of a page are parsed from its joined content, so an operation split
+    ///     over two content streams is one operation and the indexes run across the streams.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetContentOperations_TwoContentParts_IndexedAcrossParts()
+    {
+        // Arrange: a page whose cm operands are in the first stream and its operator in the second
+        var resolver = new TestObjectResolver();
+        var page = CreatePage(resolver, new PdfArray([Stream("q 1 0 0 1 5 5"), resolver.Add(4, Stream("cm 0 0 m Q"))]));
+
+        // Act: get the operations
+        var operations = page.GetContentOperations(out var issues);
+
+        // Assert: four operations in content order, cm with its six operands, and no issues
+        Assert.Equal(["q", "cm", "m", "Q"], operations.Select(operation => operation.Operator));
+        Assert.Equal(6, operations[1].Operands.Count);
+        Assert.Empty(issues);
+        Assert.Empty(CreatePage(resolver, null).GetContentOperations());
+    }
+
+    /// <summary>
+    ///     Proves that malformed content is parsed around its defects, which are reported with offsets into the
+    ///     joined content.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetContentOperations_MalformedContent_ReportsIssues()
+    {
+        // Arrange: a page whose second stream holds a stray parenthesis
+        var resolver = new TestObjectResolver();
+        var page = CreatePage(resolver, new PdfArray([Stream("q"), Stream("1 ) w Q")]));
+
+        // Act: get the operations with and without the issues
+        var operations = page.GetContentOperations(out var issues);
+        var plain = page.GetContentOperations();
+
+        // Assert: every operation is read, and the issue is at offset 4 of "q\n1 ) w Q"
+        Assert.Equal(["q", "w", "Q"], operations.Select(operation => operation.Operator));
+        Assert.Equal(3, plain.Count);
+        var issue = Assert.Single(issues);
+        Assert.Equal(PdfContentIssueKind.SyntaxError, issue.Kind);
+        Assert.Equal(4, issue.Offset);
+    }
+
+    /// <summary>
+    ///     Proves that content operations replace the page's content as one new stream holding their serialized
+    ///     bytes.
+    /// </summary>
+    [Fact]
+    public void PdfPage_SetContent_Operations_StoredAsSerializedStream()
+    {
+        // Arrange: a page with content, owned by a tracking resolver, and the edited operations
+        var resolver = new TrackingTestResolver();
+        var page = CreateTrackedPage(resolver, resolver.Add(4, Stream("q 0 0 m Q")));
+        var operations = page.GetContentOperations();
+        operations.RemoveAt(1);
+        operations.Insert(1, new PdfContentOperation("re", new PdfInteger(0), new PdfInteger(0), new PdfReal(10.5), new PdfInteger(5)));
+
+        // Act: store the operations
+        page.SetContent(operations);
+
+        // Assert: a reference to a new object holding the serialized operations
+        var reference = Assert.IsType<PdfReference>(page.Dictionary[PdfName.Contents]);
+        Assert.Equal(1000, reference.Id.Number);
+        Assert.Equal("q\n0 0 10.5 5 re\nQ\n", Encoding.ASCII.GetString(page.GetContentData()));
+    }
+
+    /// <summary>
+    ///     Proves that storing content operations is refused for a page outside a document and for a null list,
+    ///     leaving the page unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfPage_SetContent_OperationsNoDocument_ThrowsInvalidOperationException()
+    {
+        // Arrange: a page without a tracker, and a tracked page
+        var page = CreatePage(new TestObjectResolver(), null);
+        var resolver = new TrackingTestResolver();
+        var tracked = CreateTrackedPage(resolver, null);
+
+        // Act / Assert: refused, and nothing is stored
+        Assert.Throws<InvalidOperationException>(() => page.SetContent([new PdfContentOperation("q")]));
+        Assert.Throws<ArgumentNullException>(() => tracked.SetContent((IEnumerable<PdfContentOperation>)null!));
+        Assert.Throws<ArgumentException>(() => tracked.SetContent(new PdfContentOperation[] { null! }));
+        Assert.False(tracked.Dictionary.ContainsKey(PdfName.Contents));
     }
 
     /// <summary>
@@ -783,6 +870,219 @@ public class PdfPageTests
         var box = new PdfRectangle(0, 0, 612, 792);
         return new PdfPage(resolver, 0, null, dictionary, box, box, 0, new PdfDictionary());
     }
+
+    /// <summary>
+    ///     Proves that a quadrilateral keeps the corners of a transformed rectangle in its own orientation and gives
+    ///     their axis-aligned bounds.
+    /// </summary>
+    [Fact]
+    public void PdfQuadrilateral_FromRectangle_RotatedCornersAndBounds()
+    {
+        // Arrange: a 4 by 2 rectangle at (1, 1) and a quarter turn moved by (10, 0)
+        var rectangle = new PdfRectangle(1, 1, 5, 3);
+        var transform = PdfMatrix.Rotation(90).Multiply(PdfMatrix.Translation(10, 0));
+
+        // Act: transform it
+        var quad = PdfQuadrilateral.FromRectangle(rectangle, transform);
+
+        // Assert: (x, y) becomes (10 - y, x); the corners keep their names; the bounds contain all four
+        Assert.Equal((9.0, 1.0), quad.BottomLeft);
+        Assert.Equal((9.0, 5.0), quad.BottomRight);
+        Assert.Equal((7.0, 5.0), quad.TopRight);
+        Assert.Equal((7.0, 1.0), quad.TopLeft);
+        Assert.Equal(new PdfRectangle(7, 1, 9, 5), quad.GetBounds());
+        Assert.Equal("[(9, 1) (9, 5) (7, 5) (7, 1)]", quad.ToString());
+    }
+
+    /// <summary>
+    ///     Proves that a quadrilateral refuses corners that are not finite numbers.
+    /// </summary>
+    [Fact]
+    public void PdfQuadrilateral_NonFiniteCorners_ThrowArgumentOutOfRangeException()
+    {
+        // Arrange: a finite corner and a transformation that overflows
+        var origin = (0.0, 0.0);
+        var huge = new PdfMatrix(1e300, 0, 0, 1e300, 0, 0);
+
+        // Act / Assert: a NaN corner and an overflowing transformation are refused; the internal form reports it
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfQuadrilateral(origin, origin, (double.NaN, 0.0), origin));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfQuadrilateral.FromRectangle(new PdfRectangle(0, 0, 1e300, 1e300), huge));
+        Assert.False(PdfQuadrilateral.TryCreate(huge, 0, 0, 1e300, 1e300, out var quad));
+        Assert.Equal(default, quad);
+    }
+
+    /// <summary>
+    ///     Proves that the display transformation of each rotation with an offset crop box is the documented matrix,
+    ///     maps the crop box to the top-left-origin display rectangle of the displayed size, and puts the corner the
+    ///     viewer shows at the top left at the origin.
+    /// </summary>
+    /// <param name="rotation">The page rotation.</param>
+    /// <param name="a">The expected matrix element a.</param>
+    /// <param name="b">The expected matrix element b.</param>
+    /// <param name="c">The expected matrix element c.</param>
+    /// <param name="d">The expected matrix element d.</param>
+    /// <param name="e">The expected matrix element e.</param>
+    /// <param name="f">The expected matrix element f.</param>
+    /// <param name="topLeftX">The page-space x of the corner displayed at the top left.</param>
+    /// <param name="topLeftY">The page-space y of the corner displayed at the top left.</param>
+    [Theory]
+    [InlineData(0, 1, 0, 0, -1, -10, 320, 10, 320)]
+    [InlineData(90, 0, 1, 1, 0, -20, -10, 10, 20)]
+    [InlineData(180, -1, 0, 0, 1, 110, -20, 110, 20)]
+    [InlineData(270, 0, -1, -1, 0, 320, 110, 110, 320)]
+    public void PdfPage_DisplayTransform_Rotations_CropBoxToTopLeftOrigin(
+        int rotation, double a, double b, double c, double d, double e, double f, double topLeftX, double topLeftY)
+    {
+        // Arrange: a 100 by 300 crop box at (10, 20) inside a larger media box, rotated
+        var crop = new PdfRectangle(10, 20, 110, 320);
+        var page = new PdfPage(new TestObjectResolver(), 0, null, [], new PdfRectangle(0, 0, 500, 500), crop, rotation, []);
+
+        // Act: read the transformation, the displayed size, and the crop box and its corner in display space
+        var transform = page.DisplayTransform;
+        var displayed = page.ToDisplay(crop);
+        var origin = page.ToDisplay(topLeftX, topLeftY);
+
+        // Assert: the documented matrix; quarter turns swap the displayed width and height
+        Assert.Equal(new PdfMatrix(a, b, c, d, e, f), transform);
+        var swapped = rotation is 90 or 270;
+        Assert.Equal(swapped ? 300 : 100, page.DisplayWidth);
+        Assert.Equal(swapped ? 100 : 300, page.DisplayHeight);
+        Assert.Equal(new PdfDisplayRectangle(0, 0, page.DisplayWidth, page.DisplayHeight), displayed);
+        Assert.Equal((0.0, 0.0), origin);
+    }
+
+    /// <summary>
+    ///     Proves that a point near the top of an unrotated page maps near the top of the display, and that a page-space
+    ///     quadrilateral maps to the bounds of its transformed corners.
+    /// </summary>
+    [Fact]
+    public void PdfPage_ToDisplay_PointAndQuadrilateral_YDownBounds()
+    {
+        // Arrange: an unrotated Letter page and a glyph-sized quadrilateral rotated a quarter turn at (100, 700)
+        var box = new PdfRectangle(0, 0, 612, 792);
+        var page = new PdfPage(new TestObjectResolver(), 0, null, [], box, box, 0, []);
+        var quad = PdfQuadrilateral.FromRectangle(new PdfRectangle(0, 0, 10, 20), PdfMatrix.Rotation(90).Multiply(PdfMatrix.Translation(100, 700)));
+
+        // Act: map a point and the quadrilateral
+        var point = page.ToDisplay(72, 720);
+        var bounds = page.ToDisplay(quad);
+
+        // Assert: y is measured down from the top; the quadrilateral spans x 80 to 100 and page y 700 to 710
+        Assert.Equal((72.0, 72.0), point);
+        Assert.Equal(new PdfDisplayRectangle(80, 82, 20, 10), bounds);
+        Assert.Equal(100, bounds.Right);
+        Assert.Equal(92, bounds.Bottom);
+    }
+
+    /// <summary>
+    ///     Proves that a page's display transformation follows edits of its crop box and rotation.
+    /// </summary>
+    [Fact]
+    public void PdfPage_DisplayTransform_EditedGeometry_Recomputed()
+    {
+        // Arrange: an unrotated page
+        var box = new PdfRectangle(0, 0, 200, 100);
+        var page = new PdfPage(new TestObjectResolver(), 0, null, [], box, box, 0, []);
+
+        // Act: crop and rotate it
+        page.CropBox = new PdfRectangle(50, 0, 150, 100);
+        page.Rotation = 90;
+
+        // Assert: the transformation uses the new crop box and rotation
+        Assert.Equal(new PdfMatrix(0, 1, 1, 0, 0, -50), page.DisplayTransform);
+        Assert.Equal((0.0, 0.0), page.ToDisplay(50, 0));
+    }
+
+    /// <summary>
+    ///     Proves that a display rectangle keeps its values, computes its far edges, and refuses values that are not
+    ///     finite and negative sizes.
+    /// </summary>
+    [Fact]
+    public void PdfDisplayRectangle_Values_ValidatedAndExposed()
+    {
+        // Arrange / Act: a valid rectangle
+        var rectangle = new PdfDisplayRectangle(1.5, 2, 3, 4);
+
+        // Assert: the values, the far edges, and the diagnostic text; invalid values are refused
+        Assert.Equal((1.5, 2.0, 3.0, 4.0), (rectangle.X, rectangle.Y, rectangle.Width, rectangle.Height));
+        Assert.Equal((4.5, 6.0), (rectangle.Right, rectangle.Bottom));
+        Assert.Equal("{1.5 2 3 4}", rectangle.ToString());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfDisplayRectangle(double.NaN, 0, 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfDisplayRectangle(0, double.PositiveInfinity, 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfDisplayRectangle(0, 0, -1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfDisplayRectangle(0, 0, 1, double.NaN));
+        Assert.False(PdfDisplayRectangle.TryCreate(PdfMatrix.Identity, new PdfQuadrilateral((-1e308, 0), (1e308, 0), (1e308, 1), (-1e308, 1)), out _));
+    }
+
+    /// <summary>
+    ///     Proves that a page lists the annotations of its <c>/Annots</c> array, in order, with their display rectangles,
+    ///     and reports the entries it skips.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetAnnotations_AnnotsArray_ListedWithIssues()
+    {
+        // Arrange: a page rotated 90 with an indirect link, a direct note, and a number in /Annots
+        var resolver = new TestObjectResolver();
+        var link = resolver.Add(4, new PdfDictionary { [PdfName.Subtype] = new PdfName("Link"), ["Rect"] = Numbers(10, 20, 30, 40) });
+        var note = new PdfDictionary { [PdfName.Subtype] = new PdfName("Text"), ["Rect"] = Numbers(50, 60, 70, 80) };
+        var dictionary = new PdfDictionary { [PdfName.Annots] = new PdfArray([link, note, new PdfInteger(3)]) };
+        var box = new PdfRectangle(0, 0, 200, 100);
+        var page = new PdfPage(resolver, 0, null, dictionary, box, box, 90, []);
+
+        // Act: read the annotations, with and without the issues
+        var annotations = page.GetAnnotations(out var issues);
+        var again = page.GetAnnotations();
+
+        // Assert: the two annotations by type and position, rotated into display space; the number is reported
+        Assert.Equal(2, annotations.Count);
+        Assert.IsType<PdfLinkAnnotation>(annotations[0]);
+        Assert.Equal(new PdfObjectId(4, 0), annotations[0].ObjectId);
+        Assert.Equal(new PdfDisplayRectangle(20, 10, 20, 20), annotations[0].DisplayRectangle);
+        Assert.Equal(1, annotations[1].Index);
+        Assert.Equal(2, Assert.Single(issues).Index);
+        Assert.Equal(2, again.Count);
+        Assert.NotSame(annotations, again);
+    }
+
+    /// <summary>
+    ///     Proves that a page without <c>/Annots</c> has no annotations and no issues.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetAnnotations_NoAnnots_Empty()
+    {
+        // Arrange: a blank page
+        var box = new PdfRectangle(0, 0, 200, 100);
+        var page = new PdfPage(new TestObjectResolver(), 0, null, [], box, box, 0, []);
+
+        // Act: read the annotations
+        var annotations = page.GetAnnotations(out var issues);
+
+        // Assert: none
+        Assert.Empty(annotations);
+        Assert.Empty(issues);
+    }
+
+    /// <summary>
+    ///     Proves that reading annotations through a disposed document's resolver throws
+    ///     <see cref="ObjectDisposedException"/>.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetAnnotations_Disposed_ThrowsObjectDisposedException()
+    {
+        // Arrange: a page whose resolver refuses every request
+        var box = new PdfRectangle(0, 0, 200, 100);
+        var page = new PdfPage(new DisposedResolver(), 0, null, [], box, box, 0, []);
+
+        // Act / Assert: refused
+        Assert.Throws<ObjectDisposedException>(() => page.GetAnnotations());
+    }
+
+    /// <summary>
+    ///     Creates an array of integers.
+    /// </summary>
+    /// <param name="values">The values.</param>
+    /// <returns>The array.</returns>
+    private static PdfArray Numbers(params int[] values) => new(values.Select(value => (PdfObject)new PdfInteger(value)));
 
     /// <summary>
     ///     A resolver that behaves like a disposed document: every request throws.

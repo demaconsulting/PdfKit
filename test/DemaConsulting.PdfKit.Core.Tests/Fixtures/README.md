@@ -27,9 +27,9 @@ license, the same license as this repository.
   (`/V 5`, `/R 5`). pypdf itself verified that each file opens with both passwords. They are cross-implementation
   evidence for revisions 2 to 5 and contain no third-party content.
 
-CanvasNet PDF fixtures that embed third-party fonts or real-world documents were **not** imported, and neither were
-the fixtures that only exercise rendering. The two real font files under `Fonts/` are a deliberate exception; see
-*Font Fixtures* below.
+CanvasNet PDF fixtures that embed real-world documents were **not** imported, and neither were the fixtures that only
+exercise rendering. The two real font files under `Fonts/` and the three extraction fixtures that embed Open Sans are
+deliberate exceptions; see *Font Fixtures* and *Extraction Fixtures* below.
 
 Because the cross-reference offsets in these files are exact byte positions, the repository marks `*.pdf` as binary
 in `.gitattributes` so that line-ending normalization can never change them.
@@ -78,6 +78,50 @@ Each pypdf-generated `encrypted-*-r*-*.pdf` file is a single 100 by 100 point pa
 | `encrypted-rc4-128-r3-user-password.pdf` | `user-secret` | `owner-secret` |
 | `encrypted-aes128-r4-user-password.pdf` | `user-secret` | `owner-secret` |
 | `encrypted-aes256-r5-user-password.pdf` | `user-secret` | `owner-secret` |
+
+## Extraction Fixtures
+
+The `canvasnet/` folder holds ten further CanvasNet fixtures that the text and image extraction tests read as
+documents written by another producer. They were copied byte for byte, without modification, from the same
+`PdfFixtures` folder of the CanvasNet test project (`test/DemaConsulting.CanvasNet.Pdf.Tests/PdfFixtures/` in the
+`demaconsulting/CanvasNet` repository, commit `d5a5353156eed5cbb326ea98c483945b15a1b785`), under the same MIT license.
+
+- **Hand-authored files.** Every object structure, dictionary, and content stream was constructed byte by byte for
+  CanvasNet. The font programs embedded in `text-embedded-type1-font.pdf` (a Type 1 program) and
+  `text-composite-cff-cidfonttype0-identity-h.pdf` (a CFF program in an OpenType wrapper) are synthetic, built by the
+  CanvasNet test font builder, and contain no third-party content.
+- **Files embedding Open Sans.** `text-embedded-truetype-font.pdf`, `text-composite-truetype-identity-h.pdf`, and
+  `combined-vector-text-image.pdf` embed the unmodified Open Sans Regular TrueType font (the same font as
+  `Fonts/OpenSans-Regular.ttf`, compressed with `FlateDecode`) as a `/FontFile2` stream. Open Sans is licensed under
+  the SIL Open Font License, Version 1.1; its license text is in `Fonts/OpenSans.LICENSE`. The rest of each file was
+  hand-authored for CanvasNet.
+
+The CanvasNet fixture `text-type1c-differences-agl-ligatures.pdf` was **not** imported: it is an excerpt of a
+real-world document that embeds commercial fonts, which cannot be redistributed under this repository's license.
+
+Each file is listed with what it exercises, its size in bytes, and its SHA-256 hash.
+
+- `canvasnet/text-embedded-type1-font.pdf`: a simple Type 1 font with an embedded `/FontFile` program showing
+  `(A) Tj`. 1026 bytes, `fa5133c21a6a9cefed3d935e4e1c1d184cdbd228e60f0d8eafdf52e3aefd68e5`.
+- `canvasnet/text-composite-cff-cidfonttype0-identity-h.pdf`: a `/Type0` Identity-H font with a `/CIDFontType0` CFF
+  descendant showing `<0001> Tj`. 1326 bytes, `9870a6c51a8ff4b7bbe9e72382c9eb5a5e4f0dd6fb469bcfc915234fdcfbf260`.
+- `canvasnet/text-standard14-type1-no-fontfile.pdf`: a Type 1 `/Helvetica` font without a font program showing
+  `(A) Tj` at 60 points. 701 bytes, `046ecf1c5c8e1372eb236cd95e8a26672ffd5318a19cb7adf0428fbefa2c2d00`.
+- `canvasnet/standard14-font-fallback.pdf`: a TrueType `/Helvetica` font without a font program showing `(A) Tj` at
+  60 points. 704 bytes, `c533f85bddba5746c7a58af3a844cb6f9dd63b5e7e19312e5ae347a002395e5f`.
+- `canvasnet/text-embedded-truetype-font.pdf`: a simple TrueType font with Open Sans embedded showing `(HO) Tj`.
+  80491 bytes, `36e6012dc1ebf614b55664d6088f7c9114022a1eaafddebbcf7cd929f45e3aea`.
+- `canvasnet/text-composite-truetype-identity-h.pdf`: a `/Type0` Identity-H font with a `/CIDFontType2` descendant,
+  a `/CIDToGIDMap`, and a `/ToUnicode` map. 81321 bytes,
+  `bbd4fa4598319f8e049175e70318dcd228ec366fba5350c91f1c310ef9009ac1`.
+- `canvasnet/combined-vector-text-image.pdf`: a rectangle, a line, an image XObject drawn inside `q`/`Q`, and Open
+  Sans text. 80792 bytes, `c3b4d09bb4bbc96bfabce7da1320076be06f8cb82fcaad0a5dfd9fb9fd1175b1`.
+- `canvasnet/image-xobject-devicergb-flate.pdf`: a 2 by 2 `/DeviceRGB` image XObject compressed with `FlateDecode`,
+  placed by `cm` and `Do`. 686 bytes, `729f5f8ee3059207b502906ed33f3672a4a4de8e69eb18016d461b34ca7539c5`.
+- `canvasnet/malformed-content-stream.pdf`: the `re` operator with two of its four operands. 425 bytes,
+  `8f7d57115f586774adf33a0eab2467945e18de4f75084078375576bd116f1248`.
+- `canvasnet/path-construction-rotated-page.pdf`: a page with `/Rotate 90` and a filled rectangle. 443 bytes,
+  `cd8fa34a2f56a68e5b2639a9c269de06711025658263739704392c09c583e11f`.
 
 ## Font Fixtures
 

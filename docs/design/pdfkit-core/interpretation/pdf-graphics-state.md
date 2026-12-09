@@ -1,0 +1,65 @@
+### PdfGraphicsState
+
+![Interpretation Structure](InterpretationView.svg)
+
+#### Purpose
+
+The `PdfGraphicsState` unit is the device-independent graphics state of content interpretation (ISO 32000-2 §8.4). Its
+single responsibility is to hold, immutably, the state every event reports, so that devices need no state tracking of
+their own and may keep the state they receive.
+
+Source files: `src/DemaConsulting.PdfKit.Core/Interpretation/PdfGraphicsState.cs`, `PdfColorState.cs`, and
+`PdfDashPattern.cs`.
+
+#### Data Model
+
+`PdfGraphicsState` (public sealed record with `init` properties) and its initial values (`Initial`, ISO 32000-2
+Tables 51 and 52):
+
+- Transformation: `Transform` (identity).
+- Line style: `LineWidth` (1), `LineCap` (butt), `LineJoin` (miter), `MiterLimit` (10), `Dash` (solid).
+- Rendering: `RenderingIntent` (`/RelativeColorimetric`), `Flatness` (1).
+- Color: `FillColor` and `StrokeColor` (`PdfColorState.Initial`: DeviceGray 0).
+- Text state: `CharacterSpacing` (0), `WordSpacing` (0), `HorizontalScaling` (100), `Leading` (0), `Font` (null),
+  `FontSize` (0), `FontResourceName` (null), `TextRenderingMode` (fill), `TextRise` (0).
+- Transparency: `StrokeAlpha` (1), `FillAlpha` (1), `BlendMode` (`/Normal`), `SoftMask` (null), `AlphaIsShape`
+  (false), `TextKnockout` (true).
+- Overprint and stroke adjustment: `StrokeAdjustment` (false), `StrokeOverprint` (false), `FillOverprint` (false),
+  `OverprintMode` (0).
+- Parameters: `LastExtGState` (null), the last graphics state parameter dictionary applied.
+
+`IsTextInvisible` is derived: the rendering mode is 3. The text matrices are not part of the state (ISO 32000-2
+§9.4.2), and the clipping path is not tracked.
+
+`PdfColorState` (public sealed record): `ColorSpaceName` (required `PdfName`), `ColorSpace` (`PdfObject?`, the
+resolved space; null when the resources do not define it), `Components` (required `IReadOnlyList<PdfObject>`), the
+derived `PatternName` (a trailing name), `GetValues()` (the numbers), and `Initial` (DeviceGray, component 0).
+
+`PdfDashPattern` (public sealed record): `Lengths` (a read-only copy), `Phase`, the derived `IsSolid`, and `Solid`;
+equality compares the lengths element by element and the phase by bits.
+
+#### Key Methods
+
+The records have no behavior beyond their properties; changes use `with` expressions, which copy the record and share
+every unchanged reference. `PdfColorState.ToString()` gives `/DeviceRGB 1 0 0`; `PdfDashPattern.ToString()` gives
+`[3 2] 1`.
+
+#### Error Handling
+
+`PdfDashPattern` throws `ArgumentNullException` for null lengths. The records otherwise accept any value: the
+interpreter checks operands before it changes the state.
+
+#### Dependencies
+
+- **PdfMatrix** and the graphics enumerations `PdfLineCap`, `PdfLineJoin`, and `PdfTextRenderingMode` (Content
+  subsystem).
+- **PdfDocumentFont** (Fonts subsystem) — the current font.
+- **PdfObject**, **PdfName**, and **PdfDictionary** (Objects subsystem) — colors, blend modes, soft masks, and
+  parameter dictionaries.
+
+#### Callers
+
+- **PdfContentInterpreter** — creates and changes the state.
+- **PdfContentDevice** — every event carries the state.
+- **TextPositioner** — reads the text state parameters and the CTM.
+- Applications — read the state in their devices.

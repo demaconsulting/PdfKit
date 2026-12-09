@@ -744,6 +744,33 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the content of a page of an opened file, split over two streams, is read as one list of
+    ///     operations, and that the edited list replaces the content and is saved incrementally and read back.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_ContentOperations_EditedList_SavedIncrementally()
+    {
+        // Arrange: the fixture whose page has two content streams, and its operations
+        using var document = PdfDocument.Open(FixtureLoader.Load("contents-array-two-streams.pdf"));
+        var page = document.Pages[0];
+        var operations = page.GetContentOperations(out var issues);
+        var original = ContentOperationText.Describe(operations);
+
+        // Act: wrap the content in q and Q, store it, and save incrementally
+        operations.Insert(0, new PdfContentOperation("q"));
+        operations.Add(new PdfContentOperation("Q"));
+        page.SetContent(operations);
+        using var updated = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+
+        // Assert: the saved page holds one content stream with the original operations wrapped in q and Q
+        Assert.Empty(issues);
+        Assert.NotEmpty(original);
+        var saved = updated.Pages[0];
+        Assert.Single(saved.GetContentStreams());
+        Assert.Equal(["q", .. original, "Q"], ContentOperationText.Describe(saved.GetContentOperations()));
+    }
+
+    /// <summary>
     ///     Proves that page content replaced and appended on an opened document is saved and read back.
     /// </summary>
     [Fact]
@@ -944,6 +971,52 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that a page's crop box, mapped by a rotation, is described by a quadrilateral that keeps the box's
+    ///     corners, with the rotated box as its bounds.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Quadrilateral_RotatedPageBox()
+    {
+        // Arrange: a 200 by 100 page
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(new PdfRectangle(0, 0, 200, 100));
+
+        // Act: map the crop box by a quarter turn
+        var quad = PdfQuadrilateral.FromRectangle(page.CropBox, PdfMatrix.Rotation(90));
+
+        // Assert: the box's corners in order, now standing upright left of the origin
+        Assert.Equal([(0.0, 0.0), (0.0, 200.0), (-100.0, 200.0), (-100.0, 0.0)], new[] { quad.BottomLeft, quad.BottomRight, quad.TopRight, quad.TopLeft });
+        Assert.Equal(new PdfRectangle(-100, 0, 0, 200), quad.GetBounds());
+    }
+
+    /// <summary>
+    ///     Proves that the pages of a multi-page file with inherited and differing media boxes and rotations each map
+    ///     their own crop box to a top-left-origin display rectangle of their displayed size, after a save and reopen.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_DisplaySpace_MixedRotations_EachPageFromTopLeft()
+    {
+        // Arrange: the fixture with three pages of different boxes and rotations, one page rotated and cropped by
+        // editing, saved and reopened
+        using var original = PdfDocument.Open(FixtureLoader.Load("multi-page-mixed-mediabox-rotate.pdf"));
+        original.Pages[0].CropBox = new PdfRectangle(10, 20, 110, 220);
+        original.Pages[0].Rotation = 270;
+        using var document = PdfDocument.Open(original.ToArray());
+
+        // Act / Assert: every page's crop box fills its display from the top-left corner, quarter turns swapping
+        // the displayed width and height
+        foreach (var page in document.Pages)
+        {
+            var swapped = page.Rotation is 90 or 270;
+            Assert.Equal(swapped ? page.CropBox.Height : page.CropBox.Width, page.DisplayWidth);
+            Assert.Equal(swapped ? page.CropBox.Width : page.CropBox.Height, page.DisplayHeight);
+            Assert.Equal(new PdfDisplayRectangle(0, 0, page.DisplayWidth, page.DisplayHeight), page.ToDisplay(page.CropBox));
+        }
+
+        // Assert: the edited page shows its upper-right crop corner at the top left
+        Assert.Equal((0.0, 0.0), document.Pages[0].ToDisplay(110, 220));
+    }
+    /// <summary>
     ///     Proves that pages imported from an encrypted document hold no crypt filter in the target, before and
     ///     after an incremental update of an unencrypted document, and that their content still decodes.
     /// </summary>
@@ -982,6 +1055,151 @@ public class DocumentSubsystemTests
         Assert.Contains("0 0 10 10 re f", Encoding.ASCII.GetString(expected), StringComparison.Ordinal);
         Assert.Contains("60 60 10 10 re f", Encoding.ASCII.GetString(expected), StringComparison.Ordinal);
     }
+
+    /// <summary>
+    ///     Proves that the Flate-compressed XMP metadata of a hand-written file is read as text and parsed as XML.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_ReadXmp_HandWrittenFile_TextAndXml()
+    {
+        // Arrange: the hand-written file with metadata and annotations
+        using var document = PdfDocument.Open(AnnotatedFile());
+
+        // Act: read the metadata as text and as XML
+        var text = document.GetXmpMetadata();
+        var xml = document.GetXmpMetadataDocument();
+
+        // Assert: the stored packet, parsed
+        Assert.Equal(AnnotatedFileXmp, text);
+        Assert.Equal("Annotated", xml!.Root!.Value);
+    }
+
+    /// <summary>
+    ///     Proves that metadata written to an opened file survives an incremental save, uncompressed, and that removing
+    ///     it survives a further save.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_WriteXmp_IncrementalSaveThenRemove_Persisted()
+    {
+        // Arrange: the hand-written file, reopened with replaced metadata
+        var original = AnnotatedFile();
+        using var document = PdfDocument.Open(original);
+        document.SetXmpMetadata("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">Replaced</x:xmpmeta>");
+
+        // Act: save incrementally and reopen; then remove and save in full
+        var updated = document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var saved = PdfDocument.Open(updated);
+        var replaced = saved.GetXmpMetadata();
+        saved.RemoveXmpMetadata();
+        using var removed = PdfDocument.Open(saved.ToArray());
+
+        // Assert: the replacement is stored as plain text after the original bytes; then it is gone
+        Assert.Equal(original, updated[..original.Length]);
+        Assert.Contains(">Replaced<", Encoding.UTF8.GetString(updated[original.Length..]), StringComparison.Ordinal);
+        Assert.Equal("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">Replaced</x:xmpmeta>", replaced);
+        Assert.Null(removed.GetXmpMetadata());
+    }
+
+    /// <summary>
+    ///     Proves that the annotations of a hand-written file are read by type, placed in display space on a cropped
+    ///     and rotated page, and linked through their popup and reply relationships.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Annotations_HandWrittenFile_TypedPlacedAndLinked()
+    {
+        // Arrange: the hand-written file
+        using var document = PdfDocument.Open(AnnotatedFile());
+        var page = document.Pages[0];
+
+        // Act: read the annotations of the first page
+        var annotations = page.GetAnnotations(out var issues);
+
+        // Assert: nine annotations by type and one skipped entry
+        Assert.Equal(9, annotations.Count);
+        Assert.Equal(9, Assert.Single(issues).Index);
+        Assert.All(annotations.Take(6), annotation => Assert.IsType<PdfLinkAnnotation>(annotation));
+        var highlight = Assert.IsType<PdfTextMarkupAnnotation>(annotations[6]);
+        var popup = Assert.IsType<PdfPopupAnnotation>(annotations[7]);
+        Assert.Equal(typeof(PdfAnnotation), annotations[8].GetType());
+
+        // Assert: display placement on the page cropped to (36, 36)-(576, 756) and rotated 90
+        Assert.Equal(new PdfDisplayRectangle(664, 36, 20, 100), annotations[0].DisplayRectangle);
+
+        // Assert: the highlight's entries, quadrilateral, popup, and reply
+        Assert.Equal("Ann", highlight.Title);
+        Assert.Equal("Check", highlight.Contents);
+        Assert.Equal(new DateTimeOffset(2024, 5, 6, 7, 8, 9, TimeSpan.FromHours(2)), highlight.Modified);
+        Assert.Equal(new PdfQuadrilateral((72, 400), (172, 400), (172, 412), (72, 412)), Assert.Single(highlight.QuadPoints));
+        Assert.Same(popup, highlight.Popup);
+        Assert.Same(highlight, popup.Parent);
+        Assert.True(popup.IsOpen);
+        Assert.Same(highlight, annotations[8].InReplyTo);
+    }
+
+    /// <summary>
+    ///     Proves that the links of a hand-written file resolve URI, explicit, and named destinations (from the
+    ///     <c>/Dests</c> dictionary and a name tree with kids) to page indexes, and report remote and launch actions raw.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Links_HandWrittenFile_ActionsAndDestinationsResolved()
+    {
+        // Arrange: the links of the hand-written file's first page
+        using var document = PdfDocument.Open(AnnotatedFile());
+        var links = document.Pages[0].GetAnnotations().OfType<PdfLinkAnnotation>().ToList();
+
+        // Act: read the actions and destinations
+        var uri = Assert.IsType<PdfUriAction>(links[0].Action);
+        var goTo = Assert.IsType<PdfGoToAction>(links[1].Action).Destination!;
+        var fromDests = links[2].Destination!;
+        var fromTree = links[3].Destination!;
+        var remote = Assert.IsType<PdfRemoteGoToAction>(links[4].Action);
+        var launch = Assert.IsType<PdfLaunchAction>(links[5].Action);
+
+        // Assert: every target
+        Assert.Equal("https://example.com/", uri.Uri);
+        Assert.Equal((1, PdfDestinationKind.XYZ, 72.0, 720.0), (goTo.PageIndex, goTo.Kind, goTo.Left, goTo.Top));
+        Assert.Equal(("chap1", 1, PdfDestinationKind.Fit), (fromDests.Name, fromDests.PageIndex, fromDests.Kind));
+        Assert.Equal(("sec-b", 1, PdfDestinationKind.FitH, 500.0), (fromTree.Name, fromTree.PageIndex, fromTree.Kind, fromTree.Top));
+        Assert.Equal("other.pdf", remote.FileName);
+        Assert.IsType<PdfArray>(remote.Destination);
+        Assert.Equal("run.bat", launch.FileName);
+    }
+
+    /// <summary>
+    ///     The XMP text stored in <see cref="AnnotatedFile"/>.
+    /// </summary>
+    private const string AnnotatedFileXmp = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">Annotated</x:xmpmeta>";
+
+    /// <summary>
+    ///     Builds a hand-written file with compressed XMP metadata, a cropped and rotated first page holding links of
+    ///     every action kind, a highlight with a popup and a reply, and a broken entry, named destinations in both the
+    ///     <c>/Dests</c> dictionary and a two-kid name tree, and a second page as the target.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    private static byte[] AnnotatedFile() =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Dests 20 0 R /Names << /Dests 21 0 R >> /Metadata 30 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /CropBox [36 36 576 756] /Rotate 90 " +
+                       "/Annots [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R (junk)] >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(10, "<< /Type /Annot /Subtype /Link /Rect [72 700 172 720] /A << /S /URI /URI (https://example.com/) >> >>")
+            .Object(11, "<< /Type /Annot /Subtype /Link /Rect [72 650 172 670] /A << /S /GoTo /D [4 0 R /XYZ 72 720 0] >> >>")
+            .Object(12, "<< /Type /Annot /Subtype /Link /Rect [72 600 172 620] /Dest /chap1 >>")
+            .Object(13, "<< /Type /Annot /Subtype /Link /Rect [72 550 172 570] /Dest (sec-b) >>")
+            .Object(14, "<< /Type /Annot /Subtype /Link /Rect [72 500 172 520] /A << /S /GoToR /F (other.pdf) /D [0 /Fit] >> >>")
+            .Object(15, "<< /Type /Annot /Subtype /Link /Rect [72 450 172 470] /A << /S /Launch /F (run.bat) >> >>")
+            .Object(16, "<< /Type /Annot /Subtype /Highlight /Rect [72 400 172 412] /T (Ann) /Contents (Check) " +
+                        "/M (D:20240506070809+02'00') /QuadPoints [72 412 172 412 72 400 172 400] /Popup 17 0 R >>")
+            .Object(17, "<< /Type /Annot /Subtype /Popup /Rect [200 400 300 450] /Parent 16 0 R /Open true >>")
+            .Object(18, "<< /Type /Annot /Subtype /Text /Rect [72 350 92 370] /IRT 16 0 R /Contents (Agreed) >>")
+            .Object(20, "<< /chap1 [4 0 R /Fit] >>")
+            .Object(21, "<< /Kids [22 0 R 23 0 R] >>")
+            .Object(22, "<< /Limits [(a) (m)] /Names [(intro) [3 0 R /Fit]] >>")
+            .Object(23, "<< /Limits [(n) (z)] /Names [(sec-b) << /D [4 0 R /FitH 500] >>] >>")
+            .Stream(30, "/Type /Metadata /Subtype /XML /Filter /FlateDecode", TestEncoders.ZlibCompress(Encoding.UTF8.GetBytes(AnnotatedFileXmp)))
+            .ClassicXref("/Root 1 0 R")
+            .Build();
 
     /// <summary>
     ///     Builds a file whose page tree has two levels with inherited attributes.

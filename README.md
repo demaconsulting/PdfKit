@@ -18,18 +18,21 @@ digitally signing PDF files without relying on heavy layout engines or restricti
 engine for CanvasNet, DocDown, ReviewCenter, and MarkPrint. A companion `pdfkit` dotnet tool provides command-line PDF
 manipulation.
 
-> **Status**: The library reads, creates, edits, merges, and saves PDF documents: pages, document information, and
-> every object. It reads encrypted and damaged files, and saves complete files and incremental updates; encrypted
-> files are saved only as decrypted complete copies, and damaged files only as complete files. It draws page content
-> with a checked content builder: shapes, colors, text in the 14 standard fonts and in embedded TrueType and OpenType
-> fonts (subset to the glyphs used), shaped glyph runs, text measurement, JPEG and PNG images, form XObjects,
-> transparency, and marked content. Text extraction, tagged PDF and layout, and signing are planned. The `pdfkit` tool
+> **Status**: The library reads, creates, edits, merges, and saves PDF documents: pages, document information, XMP
+> metadata, and every object. It reads encrypted and damaged files, and saves complete files and incremental updates;
+> encrypted files are saved only as decrypted complete copies, and damaged files only as complete files. It draws page
+> content with a checked content builder: shapes, colors, text in the 14 standard fonts and in embedded TrueType and
+> OpenType fonts (subset to the glyphs used), shaped glyph runs, text measurement, JPEG and PNG images, form XObjects,
+> transparency, and marked content. It reads existing content back as editable operations, interprets it with the
+> document's fonts decoded and reports what it draws to devices you write, extracts the text of a page as positioned
+> letters and as plain text in content order, lists the images a page draws, and reads annotations and links. Layout
+> (grouping letters into words and lines, and reading order), tagged PDF, and signing are planned. The `pdfkit` tool
 > has its standard options, built-in help, and self-validation, but no PDF commands yet.
 
 The diagram below shows how an application calls the library and how a user or CI pipeline runs the `pdfkit` tool;
 dashed parts are planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), builds page content (shapes, text in the standard and embedded TrueType and OpenType fonts, glyph runs, images, forms, and transparency), and is built on the .NET Base Class Library; text extraction, tagged PDF, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), and is built on the .NET Base Class Library; tagged PDF and layout, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
 
 ## Features
 
@@ -51,6 +54,12 @@ Available today:
   `ASCII85Decode`, and `RunLengthDecode`; JPEG and other image data is handed back undecoded with its filter
 - 🔐 **Decryption**: The Standard security handler, revisions 2 to 6 (RC4 40-bit to 128-bit, AES-128, and AES-256),
   with the user or the owner password
+- 🗂️ **XMP Metadata**: Read the document's XMP metadata as text or as an `XDocument` (document type definitions are
+  refused), and set or remove it; the metadata is written uncompressed so that tools scanning for XMP packets find it
+- 📌 **Annotations and Links**: Read the annotations of a page as typed objects (links, text markup such as
+  highlights with their quad points, popups, and any other subtype) with their rectangles in page and display space;
+  link actions (URI, go-to, remote go-to, launch, and named) and destinations, explicit or named, resolved to page
+  indexes
 - 🆕 **Creating Documents**: Create a document, add pages in standard or custom sizes, and set its version and
   document information
 - 📑 **Page Editing**: Insert, remove, and move pages, set their media box, crop box, and rotation, and set or append
@@ -86,6 +95,22 @@ Available today:
 - 🧩 **Form XObjects and Transparency**: Draw reusable content such as a logo or a stamp once and paint it on any
   page, with fill and stroke opacity, blend modes, and isolated or knockout transparency groups
 - 🔖 **Marked Content**: Mark content as artifacts or with marked-content identifiers for tagged PDF
+- ✂️ **Content Operations**: Parse the content of a page or form into a list of operations with their operands
+  (inline images included), edit the list, and write it back; malformed content is parsed as far as it goes and its
+  problems are reported, never thrown
+- ⚙️ **Content Interpretation**: Run content through an interpreter that tracks the graphics and text state and
+  follows form XObjects and Type 3 glyphs within fixed limits, and receive every glyph, path, clip, image, shading,
+  and marked-content sequence in a device of your own that overrides only the events it needs
+- 🔡 **Font Decoding**: Decode the fonts of existing documents (Type 1, TrueType, Type 3, and composite fonts) to
+  Unicode text, glyph IDs, glyph names, and widths, through ToUnicode maps, encodings, glyph names, embedded CMaps,
+  and the embedded Type 1, CFF, TrueType, and OpenType programs
+- 📝 **Text Extraction**: Extract the text of a page as positioned letters (text, font, size, and glyph box in page
+  space and in display space, where the origin is the top-left corner of the page as a viewer shows it, plus
+  rotation, colors, marked content, and the operation that shows each letter) and as plain text in content order,
+  with `/ActualText` replacement text applied
+- 🏞️ **Image Listing**: List the images a page draws, image XObjects and inline images, with their placement, size,
+  color space, filters, and masks; their data is decoded through the general-purpose filters, and JPEG and other
+  image data is handed back undecoded with its filter
 - 📦 **Two Packages**: `DemaConsulting.PdfKit.Core` (library) and `DemaConsulting.PdfKit.Tool` (`pdfkit` command)
 - 🧭 **Standard Options**: `pdfkit` handles `--version`, `--help`, `--silent`, `--log`, and `--depth`
 - 💡 **Built-in Help**: `pdfkit help` serves help topics with runnable examples, searchable and as JSON
@@ -99,10 +124,14 @@ Available today:
 
 Planned (not available yet):
 
-- 📝 **Text Extraction**: Extract the text of a page
-- ♿ **Tagged PDF and Layout**: Tagged, accessible documents with a structure tree, and automatic text and page layout
+- ♿ **Tagged PDF and Layout**: Tagged, accessible documents with a structure tree; grouping extracted letters into
+  words and lines in reading order; and automatic text and page layout
 - 🔏 **Signing**: Digitally sign PDF files
 - 🛠️ **Tool Commands**: Command-line PDF manipulation with `pdfkit`
+
+Out of scope: PdfKit does not decode image pixels or render pages (use an imaging library such as CanvasNet), and it
+does not include the predefined CJK character maps, so text in fonts that use them is decoded only through their
+ToUnicode maps.
 
 ## Installation
 
@@ -222,6 +251,33 @@ The [User Guide][link-guide-writing] covers creating documents, editing pages, m
 updates, and [writing page content][link-guide-content]: shapes, text and fonts, images, form XObjects, transparency,
 and marked content.
 
+Extract the text of a page, with the position of every letter. Display space has its origin at the top-left corner of
+the page as a viewer shows it, after the crop box and rotation, with y downward:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("letter.pdf");
+var text = PdfTextExtractor.Extract(document.Pages[0]);
+Console.WriteLine(text.Text);
+
+var first = text.Letters[0];
+var box = first.DisplayBounds;
+Console.WriteLine($"'{first.Text}' {first.FontName} {first.FontSize} pt at ({box.X:0.##}, {box.Y:0.##})");
+```
+
+For a US Letter page that shows "Hello" in 12-point Helvetica at (72, 700) and then "World" below it, the output is:
+
+```text
+HelloWorld
+'H' Helvetica 12 pt at (72, 83.38)
+```
+
+The plain text follows the order of the content and inserts no spaces or line breaks: grouping letters into words and
+lines is left to the application, using the letters' positions, until layout arrives. The User Guide also shows how
+to [list images, edit content operations, write your own content device, and read XMP metadata and
+annotations][link-guide-extraction].
+
 Run the tool:
 
 ```bash
@@ -248,9 +304,9 @@ pdfkit --validate --results results.trx
 
 The [User Guide][link-guide] covers everything else:
 
-- [Library usage][link-guide-usage], [creating, editing, and saving documents][link-guide-writing],
-  [writing page content][link-guide-content], [embedded fonts and glyph runs][link-guide-fonts], and the
-  [API reference][link-guide-api]
+- [Library usage][link-guide-usage], [extracting text and images][link-guide-extraction],
+  [creating, editing, and saving documents][link-guide-writing], [writing page content][link-guide-content],
+  [embedded fonts and glyph runs][link-guide-fonts], and the [API reference][link-guide-api]
 - [Command-line options][link-guide-options] and [built-in help][link-guide-help]
 - [Self-validation and the validation report][link-guide-validation]
 - [Examples][link-guide-examples]
@@ -329,6 +385,7 @@ Open Sans and Source Sans 3 fonts under the SIL Open Font License 1.1; they are 
 [link-guide-writing]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#creating-a-document
 [link-guide-content]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#writing-page-content
 [link-guide-fonts]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#embedded-fonts
+[link-guide-extraction]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#extracting-text
 [link-agl]: https://github.com/adobe-type-tools/agl-aglfn
 [link-thirdparty]: https://github.com/demaconsulting/PdfKit/blob/main/src/DemaConsulting.PdfKit.Core/Fonts/thirdparty/README.md
 [link-guide-options]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#command-line-options

@@ -612,6 +612,63 @@ public class FilterPipelineTests
     }
 
     /// <summary>
+    ///     Proves that a <c>/Filter</c> array of more filters than the limit is refused, and that one at the limit is
+    ///     applied.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_FilterChainBeyondLimit_ThrowsPdfFormatException()
+    {
+        // Arrange: chains of 16 and 17 Crypt filters, which pass the data through
+        var atLimit = new PdfDictionary { { PdfName.Filter, new PdfArray(Enumerable.Repeat<PdfObject>(new PdfName("Crypt"), FilterPipeline.MaxFilters)) } };
+        var beyond = new PdfDictionary { { PdfName.Filter, new PdfArray(Enumerable.Repeat<PdfObject>(new PdfName("Crypt"), FilterPipeline.MaxFilters + 1)) } };
+
+        // Act / Assert: 16 filters decode; 17 are reported as malformed, naming the count
+        Assert.Equal(Original, FilterPipeline.Decode(atLimit, Original, null).Data.ToArray());
+        var exception = Assert.Throws<PdfFormatException>(() => FilterPipeline.Decode(beyond, Original, null));
+        Assert.Contains("17 filters", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(16, FilterPipeline.MaxFilters);
+    }
+
+    /// <summary>
+    ///     Proves that a decoding budget is charged the output of every filter of a chain and the length of unfiltered
+    ///     data, limits each filter to what is left, and is spent by an expanding filter whose output does not fit.
+    /// </summary>
+    [Fact]
+    public void FilterPipeline_Decode_Budget_ChargesEveryFilterOutput()
+    {
+        // Arrange: 1,000 zero bytes, Flate-compressed then hex-encoded, and unfiltered data of 100 bytes
+        var compressed = TestEncoders.ZlibCompress(new byte[1000]);
+        var hex = Encoding.ASCII.GetBytes(Convert.ToHexString(compressed) + ">");
+        var chain = new PdfDictionary { { PdfName.Filter, new PdfArray([new PdfName("ASCIIHexDecode"), new PdfName("FlateDecode")]) } };
+        var budget = new FilterPipeline.DecodeBudget(10_000);
+
+        // Act: decode the chain and the unfiltered data with a shared budget
+        var decoded = FilterPipeline.Decode(chain, hex, null, budget);
+        var plain = FilterPipeline.Decode(new PdfDictionary(), new byte[100], null, budget);
+
+        // Assert: both filters' outputs and the unfiltered length are charged
+        Assert.Equal(1000, decoded.Data.Length);
+        Assert.Equal(100, plain.Data.Length);
+        Assert.Equal(compressed.Length + 1000 + 100, budget.Used);
+
+        // Act / Assert: with less left than the Flate output, the decode is refused and the budget spent
+        var small = new FilterPipeline.DecodeBudget(compressed.Length + 999);
+        Assert.Throws<PdfFormatException>(() => FilterPipeline.Decode(chain, hex, null, small));
+        Assert.Equal(0, small.Remaining);
+
+        // Act / Assert: unfiltered data longer than what is left is refused and spends the budget
+        var tiny = new FilterPipeline.DecodeBudget(99);
+        Assert.Throws<PdfFormatException>(() => FilterPipeline.Decode(new PdfDictionary(), new byte[100], null, tiny));
+        Assert.Equal(0, tiny.Remaining);
+
+        // Act / Assert: a hex filter that fails on a bad digit is charged its input, not the whole budget
+        var bad = new FilterPipeline.DecodeBudget(1_000);
+        Assert.Throws<PdfFormatException>(() => FilterPipeline.Decode(
+            new PdfDictionary { { PdfName.Filter, new PdfName("ASCIIHexDecode") } }, "0G>"u8.ToArray(), null, bad));
+        Assert.Equal(3, bad.Used);
+    }
+
+    /// <summary>
     ///     Creates PNG predictor parameters for 8-bit samples.
     /// </summary>
     /// <param name="colors">The number of components per sample.</param>

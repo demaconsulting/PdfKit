@@ -20,6 +20,9 @@ input-files:
   - docs/design/pdfkit-core/document/change-tracker.md
   - docs/design/pdfkit-core/document/page-editor.md
   - docs/design/pdfkit-core/document/object-importer.md
+  - docs/design/pdfkit-core/document/pdf-annotation.md
+  - docs/design/pdfkit-core/document/pdf-action.md
+  - docs/design/pdfkit-core/document/name-tree-reader.md
   - docs/design/pdfkit-core/objects.md
   - docs/design/pdfkit-core/objects/pdf-object.md
   - docs/design/pdfkit-core/objects/pdf-name.md
@@ -64,6 +67,11 @@ input-files:
   - docs/design/pdfkit-core/fonts/true-type-subsetter.md
   - docs/design/pdfkit-core/fonts/to-unicode-cmap-writer.md
   - docs/design/pdfkit-core/fonts/pdf-embedded-font.md
+  - docs/design/pdfkit-core/fonts/pdf-document-font.md
+  - docs/design/pdfkit-core/fonts/cmap-parser.md
+  - docs/design/pdfkit-core/fonts/simple-font-encoding.md
+  - docs/design/pdfkit-core/fonts/type1-font-reader.md
+  - docs/design/pdfkit-core/fonts/cff-font-reader.md
   - docs/design/pdfkit-core/images.md
   - docs/design/pdfkit-core/images/pdf-image.md
   - docs/design/pdfkit-core/images/jpeg-reader.md
@@ -77,6 +85,17 @@ input-files:
   - docs/design/pdfkit-core/content/pdf-ext-gstate.md
   - docs/design/pdfkit-core/content/pdf-form-xobject.md
   - docs/design/pdfkit-core/content/pdf-glyph-run.md
+  - docs/design/pdfkit-core/content/pdf-content-operation.md
+  - docs/design/pdfkit-core/content/pdf-content-parser.md
+  - docs/design/pdfkit-core/interpretation.md
+  - docs/design/pdfkit-core/interpretation/pdf-content-interpreter.md
+  - docs/design/pdfkit-core/interpretation/pdf-content-device.md
+  - docs/design/pdfkit-core/interpretation/pdf-graphics-state.md
+  - docs/design/pdfkit-core/interpretation/pdf-path.md
+  - docs/design/pdfkit-core/interpretation/text-positioner.md
+  - docs/design/pdfkit-core/extraction.md
+  - docs/design/pdfkit-core/extraction/pdf-text-extractor.md
+  - docs/design/pdfkit-core/extraction/pdf-image-extractor.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md

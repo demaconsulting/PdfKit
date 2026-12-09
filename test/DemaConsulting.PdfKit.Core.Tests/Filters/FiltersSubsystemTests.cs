@@ -173,6 +173,35 @@ public class FiltersSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that a chain of more filters than the limit is refused, and that a decoding budget shared by several
+    ///     decodes bounds them together: bombs that each fit the per-filter limit are refused once the budget is
+    ///     spent.
+    /// </summary>
+    [Fact]
+    public void FiltersSubsystem_ChainAndBudgetLimits_ManyDecodesBounded()
+    {
+        // Arrange: a chain of 17 Flate filters, and a stream of one megabyte of zeros compressed
+        var chain = new PdfDictionary { { PdfName.Filter, new PdfArray(Enumerable.Repeat<PdfObject>(new PdfName("FlateDecode"), 17)) } };
+        var stream = TestEncoders.ZlibCompress(new byte[1024 * 1024]);
+        var budget = new FilterPipeline.DecodeBudget(3 * 1024 * 1024);
+
+        // Act: decode the stream with the shared budget until it is refused (at most ten times)
+        var decoded = 0;
+        Exception? refused = null;
+        for (var attempt = 0; attempt < 10 && refused is null; attempt++)
+        {
+            refused = Record.Exception(() => FilterPipeline.Decode(Dictionary("FlateDecode"), stream, null, budget));
+            decoded += refused is null ? 1 : 0;
+        }
+
+        // Assert: the chain is refused; three decodes fit the budget, the fourth is refused and the budget is spent
+        Assert.Throws<PdfFormatException>(() => FilterPipeline.Decode(chain, stream, null));
+        Assert.IsType<PdfFormatException>(refused);
+        Assert.Equal(3, decoded);
+        Assert.Equal(0, budget.Remaining);
+    }
+
+    /// <summary>
     ///     Proves that decoding stops before an image filter, returning the partially decoded data, the remaining
     ///     filter, and its parameters.
     /// </summary>

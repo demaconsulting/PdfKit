@@ -5,11 +5,13 @@
 The `Content` subsystem is verified with integration tests in `Content/ContentSubsystemTests.cs`. Each test drives the
 subsystem through its interface, content builders over content targets and form XObjects, with the real units
 (PdfContentBuilder, PdfMatrix, ContentWriter, ResourceRegistry with DocumentResourceCache, PdfExtGState, PdfFormXObject,
-and PdfGlyphRun); nothing is mocked. The `RecordingContentTarget` test double stands in for the pages of one document:
-it records the finished content, keeps its resources in memory, and gives the resource cache a `TestImageCollector` as
-the "add object" callback, so several targets can share one cache like the pages of one document. The *Fonts* and
-*Images* subsystems are documented dependencies used as they are; the *Document* subsystem, which calls this subsystem,
-is not involved.
+PdfGlyphRun, PdfContentOperation, and PdfContentParser); nothing is mocked. The `RecordingContentTarget` test double
+stands in for the pages of one document: it records the finished content, keeps its resources in memory, and gives the
+resource cache a `TestImageCollector` as the "add object" callback, so several targets can share one cache like the
+pages of one document. The *Fonts* and *Images* subsystems are documented dependencies used as they are, as is the
+*Parsing* subsystem's lexer and object parser, which the content parser reads with; the *Document* subsystem, which
+calls this subsystem, is not involved. Parsed operations are compared value by value (operator, operand types and
+values, inline image parameters and data) with the `ContentOperationText` test helper.
 
 ### Test Environment
 
@@ -33,6 +35,11 @@ N/A - standard test environment; all inputs are created in memory.
 - Opacity and blend mode are written as `gs` with the parameter dictionary.
 - Marked-content sequences nest at page level and inside a text object.
 - Misuse is refused and incomplete content is not stored; completed content is stored once.
+- Builder content parses into its operators with typed operands and, written again, gives the identical bytes.
+- Hand-written content with comments, irregular white space, every operand kind, unknown operators, and inline images
+  reads the same after being written and read again.
+- Inline images whose data holds `EI`, ASCII data, and JPEG data read back unchanged with their parameters as written.
+- Malformed content yields its valid operations and one issue per defect, without an exception.
 
 ### Test Scenarios
 
@@ -88,3 +95,24 @@ points shows "AV" as the Z glyph advanced 520 (30 less than its width) and "A" w
 `[450 (dieresis) -150] TJ`, and `0 Ts`, and the completed ToUnicode map gives the Z glyph "AV" and A "A" with the
 combining dieresis, and an empty destination (no text) to the dieresis glyph and `.notdef`. This scenario is tested by
 `ContentSubsystem_GlyphRuns_ShapedRunWithEmbeddedFont_PositionedAndMappedBack`.
+
+**ContentSubsystem_ParseOperations_BuilderOutput_SameOperatorsAndOperands**: content built with graphics state,
+shapes, marked content, kerned text, and an image parses into the 29 expected operators, with `cm` holding integers and
+the reals 3000000000.0 and 0.25 and `BDC` holding its MCID property list; writing the operations gives the builder's
+bytes exactly. This scenario is tested by `ContentSubsystem_ParseOperations_BuilderOutput_SameOperatorsAndOperands`.
+
+**ContentSubsystem_SerializeOperations_ParseSerializeParse_Equal**: content with a comment, CR LF and tab separators,
+operators directly followed by names and arrays, a real with twelve decimals, nested dictionaries, operand keywords, an
+unknown operator, an unfiltered inline image holding `EI`, and an ASCIIHex inline image ending with `>EI` parses into 11
+operations without issues, and parsing the written operations gives the same operations. This scenario is tested by
+`ContentSubsystem_SerializeOperations_ParseSerializeParse_Equal`.
+
+**ContentSubsystem_InlineImages_BinaryAndAsciiData_RoundTrip** (boundary): an unfiltered image whose data is
+`\nEI Q\n`, an ASCII85 image, and a JPEG image whose data holds `\nEI ` before its end marker are written between `q`
+and `Q` and read back identical, with the expanded filter name `ASCII85Decode`. This scenario is tested by
+`ContentSubsystem_InlineImages_BinaryAndAsciiData_RoundTrip`.
+
+**ContentSubsystem_MalformedContent_DefectsReportedAndSkipped** (error path): content with a stray parenthesis, a
+stray bracket, an array cut by an operator, an operator of 70 bytes, and an inline image without an end yields `q`,
+`w`, `Tj`, `TJ`, and `BI`, and six issues of the expected kinds in order. This scenario is tested by
+`ContentSubsystem_MalformedContent_DefectsReportedAndSkipped`.

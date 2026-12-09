@@ -580,6 +580,107 @@ public class SfntReaderTests
     private static int Record(string tag) => 12 + 16 * Array.IndexOf(FontTableOrder, tag);
 
     /// <summary>
+    ///     Proves that the lenient directory read of an embedded subset font keeps the tables that are present,
+    ///     requires none of the tables a face needs, and reads the glyph count when <c>maxp</c> is present.
+    /// </summary>
+    [Fact]
+    public void SfntReader_TryReadTableDirectory_SubsetWithoutTables_ReadsPresentTables()
+    {
+        // Arrange: a subset with only cmap, loca, and glyf, and the same with maxp; neither has name, OS/2, or post
+        var withoutMaxp = new SyntheticFontBuilder()
+            .AddTable("cmap", CmapFormat4(3, 0, [(0xF041, 1)]))
+            .AddTable("loca", [0, 0, 0, 0])
+            .AddTable("glyf", [])
+            .Build();
+        var withMaxp = new SyntheticFontBuilder().AddTable("maxp", Maxp(7)).AddTable("cmap", CmapFormat4(3, 1, [])).Build();
+
+        // Act: read both directories leniently
+        var subset = SfntReader.TryReadTableDirectory(withoutMaxp);
+        var counted = SfntReader.TryReadTableDirectory(withMaxp);
+
+        // Assert: the present tables at their positions, and the glyph count only with maxp
+        Assert.NotNull(subset);
+        Assert.Equal(new[] { "cmap", "glyf", "loca" }, subset.Tables.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(ReadUInt32(withoutMaxp, 12 + 8), (uint)subset.Tables["cmap"].Offset);
+        Assert.Null(subset.GlyphCount);
+        Assert.Same(withoutMaxp, subset.Data);
+        Assert.Equal(7, counted!.GlyphCount);
+        Assert.Throws<PdfFormatException>(() => SfntReader.ReadFace(withoutMaxp, 0));
+    }
+
+    /// <summary>
+    ///     Proves that the lenient directory read cuts tables at the end of the data, drops tables starting outside
+    ///     it, keeps the first of a repeated tag, keeps the records a truncated directory still holds, and reads the
+    ///     first face of a collection.
+    /// </summary>
+    [Fact]
+    public void SfntReader_TryReadTableDirectory_DamagedDirectory_KeepsUsableTables()
+    {
+        // Arrange: the synthetic font with its last table running past the end, one table moved outside the data,
+        // and a duplicated tag; and the intact font claiming more records than its data holds
+        var data = Font().Build();
+        var cutLength = data.Length - (int)ReadUInt32(data, Record("kern") + 8);
+        PatchUInt32(data, Record("kern") + 12, 100_000);
+        PatchUInt32(data, Record("name") + 8, (uint)data.Length + 10);
+        "cmap"u8.CopyTo(data.AsSpan(Record("post")));
+        var truncated = Font().Build();
+        PatchUInt16(truncated, 4, 0xFFFF);
+
+        // Act: read the damaged font, its truncated directory, and a collection of the intact font
+        var damaged = SfntReader.TryReadTableDirectory(data);
+        var partial = SfntReader.TryReadTableDirectory(truncated);
+        var collection = SfntReader.TryReadTableDirectory(Ttc([Font().Build()]));
+
+        // Assert: the cut table ends at the data's end, the outside table is gone, the first cmap record wins
+        Assert.NotNull(damaged);
+        Assert.Equal(cutLength, damaged.Tables["kern"].Length);
+        Assert.False(damaged.Tables.ContainsKey("name"));
+        Assert.Equal(ReadUInt32(data, Record("cmap") + 8), (uint)damaged.Tables["cmap"].Offset);
+        Assert.All(FontTableOrder, tag => Assert.Equal(ReadUInt32(truncated, Record(tag) + 8), (uint)partial!.Tables[tag].Offset));
+        Assert.Equal(SyntheticFontBuilder.FontAdvances.Count, collection!.GlyphCount);
+    }
+
+    /// <summary>
+    ///     Proves that data that is not a TrueType or OpenType font or collection has no directory, without throwing.
+    /// </summary>
+    /// <param name="kind">The kind of data.</param>
+    [Theory]
+    [InlineData("Short")]
+    [InlineData("Type1")]
+    [InlineData("Woff")]
+    [InlineData("CollectionWithoutFaces")]
+    [InlineData("CollectionFaceOutside")]
+    public void SfntReader_TryReadTableDirectory_NotAnSfntFont_ReturnsNull(string kind)
+    {
+        // Arrange: data of the kind
+        var data = kind switch
+        {
+            "Short" => new byte[] { 0, 1, 0, 0 },
+            "Type1" => "%!PS-AdobeFont-1.0: Test"u8.ToArray(),
+            "Woff" => new SyntheticFontBuilder().WithSfntVersion(0x774F4646).AddTable("cmap", [0, 0]).Build(),
+            "CollectionWithoutFaces" => PatchedCollection(8, 0),
+            _ => PatchedCollection(12, 100_000),
+        };
+
+        // Act / Assert: no directory
+        Assert.Null(SfntReader.TryReadTableDirectory(data));
+        Assert.Throws<ArgumentNullException>(() => SfntReader.TryReadTableDirectory(null!));
+    }
+
+    /// <summary>
+    ///     Builds a collection of the synthetic font with one 32-bit header value replaced.
+    /// </summary>
+    /// <param name="offset">The position of the value.</param>
+    /// <param name="value">The new value.</param>
+    /// <returns>The collection bytes.</returns>
+    private static byte[] PatchedCollection(int offset, uint value)
+    {
+        var collection = Ttc([Font().Build()]);
+        PatchUInt32(collection, offset, value);
+        return collection;
+    }
+
+    /// <summary>
     ///     Reads a big-endian 32-bit value from test data.
     /// </summary>
     /// <param name="data">The data.</param>

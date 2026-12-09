@@ -393,11 +393,12 @@ internal sealed class ObjectParser
     ///     A number, reference, boolean, null, array, or dictionary costs one unit: its object and its slot in
     ///     the enclosing container. A name costs three units plus one for every eight bytes, because it keeps its
     ///     bytes and its decoded text besides the object. A string costs two units plus one for every 32 bytes,
-    ///     because it keeps a copy of its bytes.
+    ///     because it keeps a copy of its bytes. Internal rather than private so that the content parser, which
+    ///     builds the scalar operands of content operations itself, charges them exactly as this parser would.
     /// </remarks>
     /// <param name="token">The first token of the value.</param>
     /// <returns>The cost in units; at least one.</returns>
-    private static long CostOf(Token token) => token.Kind switch
+    internal static long CostOf(Token token) => token.Kind switch
     {
         TokenKind.Name => 3 + (token.Bytes!.Length / 8),
         TokenKind.LiteralString or TokenKind.HexString => 2 + (token.Bytes!.Length / 32),
@@ -583,6 +584,16 @@ internal sealed class ObjectParser
         public long Remaining => Limit - Used;
 
         /// <summary>
+        ///     Gets a value indicating whether a charge has been refused because it would have exceeded the limit.
+        /// </summary>
+        /// <remarks>
+        ///     Lets a caller that tolerates malformed syntax (the content parser) tell the budget's refusal, which it
+        ///     must pass on, from a syntax error it recovers from, since both are reported as
+        ///     <see cref="PdfFormatException"/>. Once set, the flag stays set.
+        /// </remarks>
+        public bool IsExceeded { get; private set; }
+
+        /// <summary>
         ///     Charges the units of values parsed from the data.
         /// </summary>
         /// <param name="count">The number of units; not negative.</param>
@@ -590,7 +601,10 @@ internal sealed class ObjectParser
         ///     The byte offset of the value that exceeds the budget, for the error report; or <see langword="null"/>
         ///     when the units have no single position.
         /// </param>
-        /// <exception cref="PdfFormatException">Thrown when the charge would exceed the limit; nothing is charged then.</exception>
+        /// <exception cref="PdfFormatException">
+        ///     Thrown when the charge would exceed the limit; nothing is charged then and <see cref="IsExceeded"/> is
+        ///     set.
+        /// </exception>
         public void Charge(long count, long? offset)
         {
             if (TryCharge(count))
@@ -600,6 +614,7 @@ internal sealed class ObjectParser
 
             // The limit is a resource limit of the library, not a rule of the file format, so say so: a large
             // valid document reaches it as well as a hostile one
+            IsExceeded = true;
             var message =
                 $"Reading the document needs more parsed objects than the library's resource limit of {Limit} " +
                 "units for one document allows; the document is too large for this release, or hostile.";

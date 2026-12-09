@@ -1,0 +1,65 @@
+---
+# PdfContentDevice Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfContentDevice unit of the Interpretation subsystem: the device base class, the
+#   event values, and the scope, location, and marked-content types the events carry
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Interpretation Subsystem Requirements
+        sections:
+          - title: PdfContentDevice Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfContentDevice-DefaultNoOp
+                title: >-
+                  The PdfContentDevice unit shall provide a device whose every event method does nothing unless a
+                  derived device overrides it.
+                justification: |
+                  Devices override only the events they need, and new events can be added without breaking them.
+                tests:
+                  - PdfContentDevice_DefaultMethods_DoNothing
+
+              - id: PdfKitCore-PdfContentDevice-Events
+                title: >-
+                  The PdfContentDevice unit shall provide immutable event values for content runs, glyphs, paths,
+                  clips, images, shadings, marked content, and operations, each carrying its location, the graphics
+                  state, and the innermost open marked content, with value equality.
+                justification: |
+                  Event values passed by reference cost no allocation per glyph and can be kept safely.
+                tests:
+                  - PdfContentDevice_Events_CarryPayloadLocationStateAndMarkedContent
+
+              - id: PdfKitCore-PdfContentDevice-Locations
+                title: >-
+                  The PdfContentDevice unit shall describe where content runs as a chain of scopes, each with its kind,
+                  invoking scope, invoking operation index, name, object identifier, and stream, giving the path of
+                  invoking operation indexes from the root, and a location as a scope with an operation index.
+                justification: |
+                  The path of indexes leads from a reported event back to the operation in the page's operations.
+                tests:
+                  - PdfContentScope_GetPath_InvokingIndexesFromRoot
+
+              - id: PdfKitCore-PdfContentDevice-MarkedContent
+                title: >-
+                  The PdfContentDevice unit shall describe an open marked-content sequence with its tag, property list,
+                  property list name, marked-content identifier, enclosing sequence, depth, and the nearest identifier
+                  of it or an enclosing sequence.
+                justification: |
+                  Text extraction needs the MCID that links content to the structure tree, which may be on an
+                  enclosing sequence.
+                tests:
+                  - PdfMarkedContent_Nesting_NearestMcidAndDepth
+
+              - id: PdfKitCore-PdfContentDevice-StopRequest
+                title: >-
+                  The PdfContentDevice unit shall let a device ask the interpreter to stop the current run, which then
+                  ends before the next operation or glyph, ending every open content run without an issue, the request
+                  being cleared when the next run begins.
+                justification: |
+                  A device that has all it needs, such as a text extractor at its text length limit, must not keep the
+                  interpreter working through the rest of a hostile fan-out until an interpreter limit stops it.
+                tests:
+                  - PdfContentInterpreter_Run_DeviceRequestsStop_RunEnds
+                  - PdfTextExtractor_Run_TextLengthLimit_StopsRun

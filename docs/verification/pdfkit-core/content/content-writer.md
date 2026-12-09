@@ -2,8 +2,9 @@
 
 #### Verification Approach
 
-The `ContentWriter` unit is verified with unit tests in `Content/ContentWriterTests.cs`. The object serializer is a
-documented dependency used as it is; the expected text of each number and token sequence is written out in the tests.
+The `ContentWriter` unit is verified with unit tests in `Content/ContentWriterTests.cs`. The object serializer and
+the content operation are documented dependencies used as they are; the expected text of each number and token
+sequence is written out in the tests.
 
 #### Test Environment
 
@@ -17,6 +18,9 @@ standard test environment.
   rounded to ten places; non-finite numbers are refused.
 - Operands are separated by single spaces, operators end the line, arrays have no inner padding, and names, strings,
   and dictionaries use object syntax with its escapes.
+- Operations are written on one line each with reals keeping their decimal point and operators written byte for byte;
+  inline images are written with one parameter per line, `ID`, one space, the data, and `EI` on its own line; an
+  operation that cannot be written leaves the output unchanged.
 
 #### Test Scenarios
 
@@ -43,3 +47,15 @@ operand are written as one exact byte sequence whose length is reported. This sc
 **ContentWriter_NamesAndColorSpaces_UseObjectSyntax**: a name with a space and a slash gets `#20` and `#2F`, the three
 device color space names are returned, and an undefined space is refused. This scenario is tested by
 `ContentWriter_NamesAndColorSpaces_UseObjectSyntax`.
+
+**ContentWriter_Operation_OperandsAndOperator_WrittenOnOneLine**: after `q`, an operation with the integer 72 and the
+real 700 and a parsed operation whose operator holds the byte E9 are written as `72 700.0 Td` and `1 o\xE9` on their
+own lines. This scenario is tested by `ContentWriter_Operation_OperandsAndOperator_WrittenOnOneLine`.
+
+**ContentWriter_InlineImage_ParametersAndData_WrittenWithEi** (boundary): an image whose data begins with a space and
+holds NUL and FF bytes, followed by `Q` and an image without parameters or data, is written as the exact bytes. This
+scenario is tested by `ContentWriter_InlineImage_ParametersAndData_WrittenWithEi`.
+
+**ContentWriter_Operation_UnwritableOperand_WritesNothing** (error path): an operation and inline image parameters
+holding a name with a NUL byte, and a null operation, are refused, and only the earlier `q` was written. This scenario
+is tested by `ContentWriter_Operation_UnwritableOperand_WritesNothing`.

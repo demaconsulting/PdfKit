@@ -1,0 +1,117 @@
+## Interpretation
+
+### Verification Approach
+
+The `Interpretation` subsystem is verified with integration tests in `Interpretation/InterpretationSubsystemTests.cs`.
+Each test drives the subsystem through its public interface, `PdfContentInterpreter` with a device, with the real units
+(PdfContentInterpreter, PdfContentDevice, PdfGraphicsState, PdfPath, and TextPositioner); nothing is mocked. The
+`RecordingContentDevice` test double records every event in its own list and as a line in an ordered log, so tests can
+check both the events and their order. Pages are built with the *Content* subsystem's builder, saved, and reopened with
+the *Document* subsystem, or written by the independent `PdfTestFileBuilder`; fonts are decoded by the *Fonts*
+subsystem. These are the subsystem's documented dependencies and are used as they are.
+
+### Test Environment
+
+N/A - standard test environment; all inputs are created in memory, with the Open Sans font fixture and the synthetic
+fonts of the `SyntheticFontBuilder` test helper.
+
+### Acceptance Criteria
+
+- All subsystem tests pass with zero failures on every target framework.
+- Standard font text decodes with page-space origins from the AFM widths and boxes from the AFM ascender and descender,
+  located at the page's `Tj` operation.
+- Embedded font text decodes through its ToUnicode map with CIDs and glyph IDs, and a shaped glyph run's glyphs are
+  inside marked content carrying its replacement text.
+- Forms run at each placement with their clip and the page's color and alpha; images are placed in page space; marked
+  content carries its MCID.
+- Shadings, inline images, and Type 3 glyph procedures of foreign content are reported in content order and page space.
+- Invisible text is flagged, or skipped on request.
+- A device overriding only the glyph event receives the glyphs and nothing fails.
+- Hostile content (1,000 saves, a self-drawing form, a missing font, short operands, a stray token, an unknown
+  operator, an extra `EMC`, an extra `Q`) is interpreted without an exception, with every defect reported.
+- A fan-out of forms that multiplies one long string into more glyphs than the default glyph limit stops at that
+  limit, from only a few thousand operations, with the limit reported once.
+- Fan-outs of forms that paint images or shadings stop at the default image and shading limits, and one that repeats
+  defects reports the parser's issue once and the others up to the default issue limit, then the limit once.
+- A fan-out of forms that repeats an inline image of many parameters and long dash arrays runs within the default
+  limits, the parameters and the dash elements read once and the over-long dash array skipped on each run.
+- Nested compressed forms beyond the parsed content limit, and a page whose compressed content exceeds the decoded
+  content limit, are skipped as unreadable while the content within the limits runs.
+- Fifty fonts sharing a compressed ToUnicode CMap decode it once within the font limit, while fonts with copies of
+  their own beyond the limit are reported naming it and show their text through their encoding.
+- The location of a glyph addresses the operation to remove from the page's operations.
+
+### Test Scenarios
+
+**InterpretationSubsystem_StandardFontPage_GlyphsDecodedAndPositioned**: "Hi" in 12-point Helvetica at (72, 700) gives
+glyphs at x 72 and 72 + 0.722 × 12, boxes from 700 − 0.207 × 12 to 700 + 0.718 × 12, the standard font Helvetica, a
+page scope, and a location at the `Tj` of the page's operations. This scenario is tested by
+`InterpretationSubsystem_StandardFontPage_GlyphsDecodedAndPositioned`.
+
+**InterpretationSubsystem_EmbeddedFontPage_UnicodeGlyphIdsAndActualText**: Open Sans "Hi" decodes to H and i with
+two-byte codes, CIDs, and glyph IDs; the glyphs of a shaped glyph run whose glyphs do not map back are inside marked
+content whose properties hold `/ActualText`; marked content is balanced; no issues. This scenario is tested by
+`InterpretationSubsystem_EmbeddedFontPage_UnicodeGlyphIdsAndActualText`.
+
+**InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace**: a form drawn at (100, 100) and (200, 100) runs
+twice with those translations, filled at (100, 100) to (110, 110) and clipped at (200, 100) to (210, 110), with fill
+alpha 0.5 and red fill color; the image's outline is (50, 50) to (70, 60) with width 2; the marked rectangle has MCID 7.
+This scenario is tested by `InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace`.
+
+**InterpretationSubsystem_ForeignContent_ShadingInlineImageAndType3**: a hand-written page reports a shading, an
+inline image with its expanded color space in a 10 by 10 box at (50, 50), and a Type 3 glyph whose procedure's square is
+scaled by the CTM and font size to (50, 50) to (100, 100), in that order, with no issues. This scenario is tested by
+`InterpretationSubsystem_ForeignContent_ShadingInlineImageAndType3`.
+
+**InterpretationSubsystem_InvisibleTextLayer_FlaggedOrSkipped**: "Seen" and invisible "Hidden" give all ten glyphs
+with six flagged invisible, or only "Seen" when invisible text is skipped. This scenario is tested by
+`InterpretationSubsystem_InvisibleTextLayer_FlaggedOrSkipped`.
+
+**InterpretationSubsystem_CustomDevice_OnlyOverriddenEventsReceived**: a device overriding only the glyph event
+receives the three glyphs of a page that also has marked content, a clip, and an image, without an exception. This
+scenario is tested by `InterpretationSubsystem_CustomDevice_OnlyOverriddenEventsReceived`.
+
+**InterpretationSubsystem_HostileContent_ReportedNeverThrows** (error path, boundary): a hand-written page with 1,000
+saves, a self-drawing form, a missing font, `re` with three operands, a stray `]`, an unknown operator, an extra `EMC`,
+and 1,001 restores is interpreted without an exception; the unknown operator is passed through; the form runs once and
+the text uses the fallback font; the issues are, in order, the stray token, the state depth, the recursive form, the
+missing font, the operand mismatch, the unknown operator, the unbalanced marked content, and the unbalanced restore.
+This scenario is tested by `InterpretationSubsystem_HostileContent_ReportedNeverThrows`.
+
+**InterpretationSubsystem_GlyphFanOut_DefaultLimitStopsRun** (boundary): a hand-written page draws three levels of
+forms that each draw the next ten times, the leaf showing 3,000 glyphs (3,000,000 glyphs from about 5,000 operations);
+with the default options, into a device that only counts, exactly `MaxGlyphs` (1,000,000) glyphs are shown, the only
+issue is `OperationLimitReached`, and fewer than 5,000 operations run. This scenario is tested by
+`InterpretationSubsystem_GlyphFanOut_DefaultLimitStopsRun`.
+
+**InterpretationSubsystem_PaintAndIssueFanOut_DefaultLimitsBound** (boundary): three hand-written pages draw three
+levels of forms that each draw the next ten times (1,000 leaf runs); the leaves paint an image 101 times, paint a
+shading 101 times, and hold a stray parenthesis and 11 unknown operators. With the default options, into a device that
+only counts, exactly `MaxImages` (100,000) images and `MaxShadings` (100,000) shadings are painted, each run's only
+issue being `OperationLimitReached`; the defects give the syntax error once, then unknown operators up to `MaxIssues`
+(10,000) issues, then `IssueLimitReached`, while all 12,110 operations run. This scenario is tested by
+`InterpretationSubsystem_PaintAndIssueFanOut_DefaultLimitsBound`.
+
+**InterpretationSubsystem_OperandFanOut_ReadOnceDefaultLimitsBound** (boundary): a hand-written page draws three
+levels of forms that each draw the next ten times; the leaf paints an inline image of 1,003 parameters, sets a dash
+array of 1,024 elements, and sets one of 2,000. With the default options all 1,000 inline images are painted and all
+4,110 operations run, with exactly 1,000 `OperandMismatch` issues (the long dash array on each run) and no limit
+reached; an operation limit one below the operations plus the 1,003 parameters and 1,024 dash elements, each read once,
+stops the run. This scenario is tested by `InterpretationSubsystem_OperandFanOut_ReadOnceDefaultLimitsBound`.
+
+**InterpretationSubsystem_CompressedContent_ContentLimitsBound** (boundary): a hand-written page draws Flate form F1,
+which draws F2, which draws F3, each holding 1,000 moves; another page's Flate content decodes to 100,000 spaces. With a
+parsed content limit of 10,000 units F1 and F2 run (2,003 operations) and F3 is skipped with one `UnreadableContent`
+issue; with a decoded content limit of 50,000 bytes the second page's content is skipped with one `UnreadableContent`
+issue and no operation runs; with the defaults all 3,003 operations run without issues. This scenario is tested by
+`InterpretationSubsystem_CompressedContent_ContentLimitsBound`.
+
+**InterpretationSubsystem_SharedFontStreams_FontLimitBound** (boundary): a hand-written page shows A with 50 distinct
+Helvetica font dictionaries sharing one Flate ToUnicode CMap (A to X, 1,000,000 bytes decoded) and with three fonts
+each holding a copy of it. With a font limit of 2,500,000 bytes the 50 sharing fonts and the first copy show X and the
+other two copies show A, with two issues naming `MaxFontBytes`; with the defaults all 53 show X without issues. This
+scenario is tested by `InterpretationSubsystem_SharedFontStreams_FontLimitBound`.
+
+**InterpretationSubsystem_Location_AddressesEditableOperation**: removing the operation at the location of glyph B
+from the page's operations and storing them leaves only A, at the same origin. This scenario is tested by
+`InterpretationSubsystem_Location_AddressesEditableOperation`.

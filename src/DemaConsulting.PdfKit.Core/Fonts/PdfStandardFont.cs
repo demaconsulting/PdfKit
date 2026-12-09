@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using DemaConsulting.PdfKit.Fonts;
 using DemaConsulting.PdfKit.Objects;
 
@@ -70,6 +71,42 @@ public sealed class PdfStandardFont : PdfFont
     ///     The name <c>WinAnsiEncoding</c>, the encoding of the text fonts.
     /// </summary>
     private static readonly PdfName WinAnsiEncodingName = new("WinAnsiEncoding");
+
+    /// <summary>
+    ///     The family names documents use for the standard fonts, each mapped to the regular face of its family
+    ///     (Symbol and ZapfDingbats have one face); compared without regard to case.
+    /// </summary>
+    private static readonly Dictionary<string, PdfStandardFontName> FamilyAliases =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Helvetica"] = PdfStandardFontName.Helvetica,
+            ["Arial"] = PdfStandardFontName.Helvetica,
+            ["Times"] = PdfStandardFontName.TimesRoman,
+            ["TimesRoman"] = PdfStandardFontName.TimesRoman,
+            ["TimesNewRoman"] = PdfStandardFontName.TimesRoman,
+            ["Courier"] = PdfStandardFontName.Courier,
+            ["CourierNew"] = PdfStandardFontName.Courier,
+            ["Symbol"] = PdfStandardFontName.Symbol,
+            ["ZapfDingbats"] = PdfStandardFontName.ZapfDingbats,
+            ["Dingbats"] = PdfStandardFontName.ZapfDingbats,
+        };
+
+    /// <summary>
+    ///     The style names documents append to a family name, each mapped to the offset of its face from the regular
+    ///     face (regular, bold, italic, bold italic); compared without regard to case.
+    /// </summary>
+    private static readonly Dictionary<string, int> StyleOffsets = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [string.Empty] = 0,
+        ["Roman"] = 0,
+        ["Regular"] = 0,
+        ["Normal"] = 0,
+        ["Bold"] = 1,
+        ["Italic"] = 2,
+        ["Oblique"] = 2,
+        ["BoldItalic"] = 3,
+        ["BoldOblique"] = 3,
+    };
 
     /// <summary>
     ///     The single instance of each standard font, indexed by <see cref="PdfStandardFontName"/>.
@@ -200,6 +237,130 @@ public sealed class PdfStandardFont : PdfFont
             ? Fonts[(int)name]
             : throw new ArgumentOutOfRangeException(nameof(name), name, "The standard font name is not defined.");
 
+    /// <summary>
+    ///     Finds the standard font a font name refers to, including the common aliases documents use.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Documents often name a standard font by an alias instead of its PostScript name, and readers substitute
+    ///         the standard font for it (ISO 32000-2 §9.6.2.2 leaves the substitution to the reader). The name matches
+    ///         when it is one of the 14 PostScript names, or when it is a family name followed by an optional style,
+    ///         separated by a comma or a hyphen:
+    ///     </para>
+    ///     <list type="bullet">
+    ///         <item><description>Families: <c>Helvetica</c> and <c>Arial</c> (Helvetica); <c>Times</c>,
+    ///         <c>TimesRoman</c>, and <c>TimesNewRoman</c> (Times); <c>Courier</c> and <c>CourierNew</c> (Courier);
+    ///         <c>Symbol</c>; and <c>ZapfDingbats</c> and <c>Dingbats</c>. Spaces are ignored, case is not, and a
+    ///         trailing <c>MT</c>, <c>PS</c>, or <c>PSMT</c> (as in <c>ArialMT</c> or <c>TimesNewRomanPSMT</c>) is
+    ///         dropped.</description></item>
+    ///         <item><description>Styles: none, <c>Roman</c>, <c>Regular</c>, <c>Normal</c>, <c>Bold</c>,
+    ///         <c>Italic</c>, <c>Oblique</c>, <c>BoldItalic</c>, and <c>BoldOblique</c>, also with a trailing
+    ///         <c>MT</c>. Symbol and ZapfDingbats accept any style, since they have one face.</description></item>
+    ///     </list>
+    ///     <para>
+    ///         So <c>Arial,Bold</c>, <c>Arial-BoldMT</c>, and <c>Helvetica,Bold</c> all find Helvetica-Bold. A subset
+    ///         tag (<c>ABCDEF+</c>) is not removed; callers strip it first. Pure and thread-safe.
+    ///     </para>
+    /// </remarks>
+    /// <param name="name">The font name, such as a font dictionary's <c>/BaseFont</c>; must not be null.</param>
+    /// <param name="font">The standard font when found; otherwise null.</param>
+    /// <returns><see langword="true"/> when the name refers to a standard font.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="name"/> is null.</exception>
+    public static bool TryGetByName(string name, [NotNullWhen(true)] out PdfStandardFont? font)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        // The exact PostScript names come first
+        var exact = Array.IndexOf(BaseFontNames, name);
+        if (exact >= 0)
+        {
+            font = Fonts[exact];
+            return true;
+        }
+
+        // Otherwise split the name into family and style and look both up
+        var compact = name.Replace(" ", string.Empty, StringComparison.Ordinal);
+        var separator = compact.IndexOfAny([',', '-']);
+        var family = StripMtSuffix(separator >= 0 ? compact[..separator] : compact);
+        var style = StripMtSuffix(separator >= 0 ? compact[(separator + 1)..] : string.Empty);
+        font = FindByFamilyAndStyle(family, style);
+        return font is not null;
+    }
+
+    /// <summary>
+    ///     Gets the width of a glyph of the font by glyph name, as the AFM file states it.
+    /// </summary>
+    /// <remarks>
+    ///     Lets readers of existing documents find the width of a code whose encoding maps it to a glyph name, when
+    ///     the font dictionary names a standard font without stating widths. Loads the font's data on first use.
+    /// </remarks>
+    /// <param name="glyphName">The glyph name; must not be null.</param>
+    /// <param name="width">The width in glyph space units (1/1000 of the font size); 0 when not found.</param>
+    /// <returns><see langword="true"/> when the font has the glyph.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="glyphName"/> is null.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the embedded data is corrupt.</exception>
+    internal bool TryGetGlyphWidth(string glyphName, out double width)
+    {
+        ArgumentNullException.ThrowIfNull(glyphName);
+
+        var found = _data.Value.WidthsByName.TryGetValue(glyphName, out var units);
+        width = units;
+        return found;
+    }
+
+    /// <summary>
+    ///     Gets the font's built-in encoding: the AFM encoding of Symbol and ZapfDingbats, and StandardEncoding for the
+    ///     text fonts.
+    /// </summary>
+    /// <remarks>
+    ///     This is the encoding a font dictionary naming the font without <c>/Encoding</c> uses, unlike the
+    ///     WinAnsiEncoding the library writes for the text fonts. Loads the font's data on first use.
+    /// </remarks>
+    /// <returns>The encoding.</returns>
+    /// <exception cref="PdfFormatException">Thrown when the embedded data is corrupt.</exception>
+    internal StandardEncoding GetBuiltInEncoding() => IsSymbolic ? _data.Value.Encoding : StandardEncodings.Standard;
+
+    /// <summary>
+    ///     Removes a trailing <c>PSMT</c>, <c>MT</c>, or <c>PS</c> from a family or style name.
+    /// </summary>
+    /// <param name="value">The name part.</param>
+    /// <returns>The name part without the suffix.</returns>
+    private static string StripMtSuffix(string value)
+    {
+        foreach (var suffix in (ReadOnlySpan<string>)["PSMT", "MT", "PS"])
+        {
+            if (value.Length > suffix.Length && value.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                return value[..^suffix.Length];
+            }
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    ///     Finds the standard font of a family alias and style.
+    /// </summary>
+    /// <param name="family">The family name, without spaces or <c>MT</c> suffix.</param>
+    /// <param name="style">The style, possibly empty.</param>
+    /// <returns>The standard font, or null when the family or style is not recognized.</returns>
+    private static PdfStandardFont? FindByFamilyAndStyle(string family, string style)
+    {
+        // Map the family to the regular face of its standard family; the single-face fonts ignore the style
+        if (!FamilyAliases.TryGetValue(family, out var regular))
+        {
+            return null;
+        }
+
+        if (regular is PdfStandardFontName.Symbol or PdfStandardFontName.ZapfDingbats)
+        {
+            return Fonts[(int)regular];
+        }
+
+        // The three text families list their faces as regular, bold, italic, and bold italic
+        return StyleOffsets.TryGetValue(style, out var offset) ? Fonts[(int)regular + offset] : null;
+    }
+
     /// <inheritdoc/>
     internal override bool TryMapCodePoint(int codePoint, out PdfGlyph glyph)
     {
@@ -296,6 +457,11 @@ public sealed class PdfStandardFont : PdfFont
         public required short[] Widths { get; init; }
 
         /// <summary>
+        ///     Gets the width of each glyph of the AFM file by glyph name, in whole font units.
+        /// </summary>
+        public required Dictionary<string, short> WidthsByName { get; init; }
+
+        /// <summary>
         ///     Gets whether the font has a glyph at each code.
         /// </summary>
         public required bool[] HasGlyph { get; init; }
@@ -360,6 +526,7 @@ public sealed class PdfStandardFont : PdfFont
                 Metrics = CreateMetrics(afm),
                 Encoding = encoding,
                 Widths = widths,
+                WidthsByName = widthsByName,
                 HasGlyph = hasGlyph,
                 Kerning = CreateKerning(afm, codesByName),
                 Substitute = CreateSubstitute(encoding, widths, hasGlyph),

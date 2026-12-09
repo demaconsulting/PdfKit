@@ -1,0 +1,222 @@
+## Interpretation
+
+![Interpretation Structure](InterpretationView.svg)
+
+### Overview
+
+The `Interpretation` subsystem executes content-stream operations (ISO 32000-2 §8 and §9) and reports what the content
+draws. It is the common engine of text extraction, image listing, rendering, and content analysis: an application runs
+a page (all its content streams), a form XObject, or any operation list with its resources through a
+`PdfContentInterpreter`, and receives events on a `PdfContentDevice` of its own — glyphs with their decoded text,
+codes, and page-space positions and boxes; painted and clipping paths in page space; images with their still-encoded
+data and placement; shadings; the beginning and end of marked content, form XObjects, and Type 3 glyph procedures; and
+every raw operation. Each event carries the graphics state in effect, the innermost open marked content, and the
+location of its operation.
+
+The subsystem lives in the `Interpretation/` source folder. Its consumer-facing types are in the root namespace
+`DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Interpretation`. It contains five units:
+
+- **PdfContentInterpreter** — the public interpreter (`PdfContentInterpreter` in six partial files), its options
+  (`PdfInterpreterOptions`), and the internal operator table (`OperatorTable` with its family, operand, and check
+  types).
+- **PdfContentDevice** — the public device base class and the event values it receives (`PdfContentScopeEvent`,
+  `PdfGlyphEvent`, `PdfPathEvent`, `PdfClipEvent` with `PdfClipKind`, `PdfImageEvent`, `PdfShadingEvent`,
+  `PdfMarkedContentEvent`, `PdfOperationEvent`), and the types the events carry (`PdfContentScope`,
+  `PdfContentScopeKind`, `PdfContentLocation`, `PdfMarkedContent`).
+- **PdfGraphicsState** — the public immutable graphics state, with `PdfColorState` and `PdfDashPattern`.
+- **PdfPath** — the public path in page space (`PdfPath`, `PdfPathSegment`, `PdfPathSegmentKind`) and the internal
+  `PathBuilder`.
+- **TextPositioner** — the internal text matrices and the text arithmetic of ISO 32000-2 §9.4.
+
+**Boundary.** Colors are passed through as the content states them, without conversion; shadings and functions are
+not evaluated; image data is not decoded; glyph outlines are not read (glyph boxes come from the font's metrics);
+glyphs are reported one at a time, without grouping into words or lines; the clipping region is not computed (clips
+are reported as events). Page space is the space the initial transformation maps into: for a page run with the
+identity, the page's default user space (y up, crop box and rotation not applied).
+
+### Interfaces
+
+**PdfContentInterpreter**: the public interpreter.
+
+- *Type*: Public sealed partial class with a public constructor taking a device and optional options.
+- *Role*: Provider, consumed by applications and by the devices of the Extraction subsystem.
+- *Contract*: `Run(PdfPage)`, `Run(PdfPage, PdfMatrix)`, `RunForm(PdfStream, IPdfObjectResolver, PdfMatrix)`,
+  `Run(IReadOnlyList<PdfContentOperation>, PdfDictionary?, IPdfObjectResolver, PdfMatrix)`, and `Options`.
+- *Constraints*: Not thread-safe; one run at a time (a run started from a device throws
+  `InvalidOperationException`). Throws only for null or invalid arguments, a disposed document
+  (`ObjectDisposedException`), and exceptions of the device; malformed and hostile content, fonts included, is
+  reported as issues. Decoded fonts and the font streams they read are cached per interpreter, so one interpreter
+  should run the pages of one document.
+
+**PdfInterpreterOptions**: an immutable record of `SkipInvisibleText` (default false), `InterpretType3Glyphs` (true),
+`ReportOperations` (true), `MaxStateDepth` (256), `MaxFormDepth` (32), `MaxType3Depth` (4), `MaxOperations`
+(50,000,000), `MaxGlyphs` (1,000,000), `MaxImages` (100,000), `MaxShadings` (100,000), `MaxPathSegments`
+(10,000,000), `MaxIssues` (10,000), `MaxContentBytes` (256 MiB), `MaxContentValues` (8,388,608 value units), and
+`MaxFontBytes` (256 MiB), with `Default`.
+
+**PdfContentDevice**: the public device base class; a device calls the protected `RequestStop` to end the current run.
+
+- *Type*: Public abstract class with virtual methods that do nothing by default.
+- *Role*: Consumer interface implemented by applications: `BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`,
+  `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`, `MarkPoint`, and `Operation`, each
+  taking its event by `in` reference, and `ReportIssue` taking a `PdfContentIssue` whose `Location` is set.
+- *Constraints*: Called on the running thread in content order; an exception from a device method ends the run.
+
+**Event values and their types**: `PdfGlyphEvent`, `PdfPathEvent`, `PdfClipEvent`, `PdfImageEvent`,
+`PdfShadingEvent`, `PdfMarkedContentEvent`, `PdfOperationEvent`, and `PdfContentScopeEvent` are readonly record
+structs; `PdfContentScope`, `PdfMarkedContent`, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, and `PdfPath`
+are immutable classes and records; `PdfContentLocation` and `PdfPathSegment` are readonly record structs. All are safe
+to keep after the run.
+
+**Consumed interfaces**:
+
+- `PdfContentParser` and `PdfContentOperation` (Content subsystem) — the operations of pages
+  (`PdfPage.GetContentOperations`), form XObjects, and Type 3 glyph procedures, and the parser's issues;
+  `PdfContentIssue` and `PdfContentIssueKind` for reporting.
+- `PdfMatrix` (Content subsystem) and the enumerations `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, and
+  `PdfTextRenderingMode` — matrices and state values.
+- `PdfDocumentFont` (Fonts subsystem) — code splitting, Unicode text, CIDs, glyph IDs, glyph names, widths, vertical
+  metrics, descriptor metrics, the Type 3 font matrix, glyph procedures, resources, and bounding box, loaded through
+  the internal `PdfDocumentFont.StreamCache` with a font budget; `PdfStandardFont` metrics for glyph boxes of standard
+  fonts without descriptors.
+- `PdfPage` (Document subsystem) — operations, resources, crop box, object identifier, and resolver of a page;
+  `PdfRectangle` and `PdfQuadrilateral` for bounds and outlines.
+- The object model (Objects subsystem) and `IPdfObjectResolver` — resources, dictionaries, streams, and references;
+  `PdfStream.DecodeCompletely` decodes form and glyph procedure streams.
+
+### Design
+
+**Run.** Each `Run` resets the per-run state (graphics state stack, parsed-stream cache and the other per-run caches,
+counters, content budgets, limit flags, and the device's stop request), reports `BeginContent` for the root scope (a
+`Page` scope with the page and its crop box and `/Group`, a `Form` scope, or an `Operations` scope), runs the
+operations, and reports `EndContent`. The page's content is decoded and parsed as `PdfPage.GetContentOperations` does
+(so a page-level operation index is an index into that list), but charged to the run's content limits; content that
+cannot be decoded or parsed runs as empty content with an `UnreadableContent` issue.
+
+**Execution.** One `ExecutionFrame` per running content stream holds what is not graphics state: its scope,
+operations, resources, resolver, path builder, text positioner, text object flag, pending clip, glyph boxes for text
+clips, marked-content stack and its base, compatibility depth, and the counters of saves and sequences beyond the
+limits. For each operation the interpreter counts it against `MaxOperations`, reports it to `Operation`, looks it up in
+`OperatorTable`, applies the operand rules (extra leading operands ignored, missing or mistyped ones skip the
+operation), and dispatches by operator family to the partial file of that family. Unknown operators are passed through
+and reported outside `BX`/`EX`.
+
+**Graphics state.** `PdfGraphicsState` is immutable; every change creates a new record with `with`, and `q` pushes the
+current instance on a stack shared by all frames. A frame records the stack depth at its start, so a `Q` cannot
+restore below it (reported as `UnbalancedRestore`) and the frame's leftovers are popped when it ends. Saves beyond
+`MaxStateDepth` are counted per frame, so their `Q` stays balanced. `gs` applies the tracked entries of the parameter
+dictionary, read once per dictionary in a run, and keeps the dictionary.
+
+**Text.** `TextPositioner` keeps Tm and Tlm per frame. Each string of `Tj`, `TJ`, `'`, and `"` is split into codes by
+the current font; for each code the interpreter computes the text rendering matrix, the glyph box (horizontally 0 to
+w0, vertically the font's descent to ascent, moved by the position vector for vertical writing), and the advance
+(word spacing only for the single-byte code 32), reports the glyph, interprets a Type 3 glyph procedure, and moves Tm.
+Fonts are decoded with `PdfDocumentFont.Load` once per interpreter, keyed by document and object identifier (or by
+dictionary instance for direct fonts), through the interpreter's `StreamCache`, so a font stream several fonts share is
+decoded and read once per interpreter; the cache's budget is set to `MaxFontBytes` when each run begins, so the font
+streams first decoded in a run are charged to it. A font loaded without a stream the budget refused is reported once
+(`FontError`, naming `MaxFontBytes`) and removed from the font cache when the next run begins, so it loads again with
+that run's budget. A missing font is replaced by `PdfDocumentFont.Fallback`.
+
+**Nested content.** A form XObject drawn by `Do` or a Type 3 glyph procedure runs in a new frame with its own scope
+(linked to the invoking scope and operation index), CTM, and resources, after a cycle check against the active scope
+chain and a depth check against `MaxFormDepth` or `MaxType3Depth`. Its operations are parsed once per run. The
+invoking graphics state is restored afterwards, and marked content it left open is ended.
+
+**Limits.** Saves and marked-content sequences beyond `MaxStateDepth`, forms beyond `MaxFormDepth`, Type 3 glyphs beyond
+`MaxType3Depth`, cycles, and runs beyond `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`, or `MaxPathSegments`
+are reported once each (the five run limits stop the run with one `OperationLimitReached` naming the limit, and every
+open content run still ends); streams beyond `MaxContentBytes` or `MaxContentValues` are skipped as unreadable, and font
+streams beyond `MaxFontBytes` are not read. Matrix products and transformed points that are not finite are refused and
+reported, so hostile numbers never throw.
+
+**Work bound.** A fan-out of forms (each form drawing the next many times) multiplies every execution of its leaf
+exponentially from a file of a few kilobytes. The interpreter therefore bounds three things: how many times anything
+happens in a run (the run limits), the work and payload of each execution (done once per object and shared, or bounded
+per item), and what a run decodes and keeps across all its streams (the content and font limits). The limits bound
+counts, not bytes; the memory of a run follows from the counts and the payload of each counted item.
+
+- `MaxOperations` (50,000,000) counts every operation executed, every `TJ` element, and, when first read in the run,
+  the elements of a dash array and the entries of an inline image's parameters. It bounds every event not counted
+  below.
+- `MaxGlyphs` (1,000,000) counts every glyph, also skipped invisible ones, and with it the Type 3 glyph procedure runs.
+- `MaxImages` (100,000) and `MaxShadings` (100,000) count the images (XObject and inline) and shadings painted; an
+  image is counted before anything else is done for it.
+- `MaxPathSegments` (10,000,000) counts the segments of every path reported: painted paths, path clips, form bounding
+  boxes, and text clips.
+- `MaxIssues` (10,000) counts the issues; then one `IssueLimitReached` (the stop of a run is always reported).
+- `MaxContentBytes` (256 MiB) counts the bytes decoded from content streams: the output of every filter, intermediate
+  filters of a chain included, of the page's content and of each form XObject and glyph procedure, each decoded once
+  per run (`FilterPipeline.DecodeBudget`). A Flate, LZW, or run-length filter that fails spends what is left, since it
+  fails only when its output does not fit (or its predictor parameters are malformed); a chain longer than 16 filters
+  is refused.
+- `MaxContentValues` (8,388,608 units of about 50 bytes) counts the parsed operations and operands of all those
+  streams, which the run keeps so that a form drawn many times is parsed once; the per-stream parser budget is what is
+  left of it.
+- `MaxFontBytes` (256 MiB) counts the bytes decoded from the streams of the fonts the run loads (embedded programs,
+  ToUnicode and encoding CMaps with the CMaps they use, CIDToGIDMaps), every filter's output counted. Each stream is
+  also limited on its own (64 MiB for a program, 16 MiB for a CMap, 1 MiB for a CIDToGIDMap), a stream that fails
+  spends the smaller of its limit and what is left, and a program, CIDToGIDMap, or ToUnicode or encoding CMap that
+  several fonts share is decoded and read once per interpreter. A stream that does not fit is not read; the font loads
+  without it (its codes fall back to its encoding, widths, and defaults) and is reported naming the limit. The CMap
+  parser keeps one entry's operands at a time, so a parsed CMap is bounded by its mapping limit, not by its data.
+
+A stream beyond a content limit, or one that cannot be read, is skipped as `UnreadableContent`; the failure is kept, so
+the stream is not decoded again on later executions, and a stream that exceeds a limit spends what is left of it, so
+later streams do not decode or parse up to the limit again. The five counting limits stop the run with one
+`OperationLimitReached`. A device can also stop the run (`PdfContentDevice.RequestStop`).
+
+Every place where an execution does work or allocates was audited; the table lists each, with how it is kept bounded.
+"Once" means once per object (operation, array, dictionary, or stream) in a run, the result shared by every execution.
+
+| Work per execution | Mitigation | Bounded by |
+| --- | --- | --- |
+| Dispatch and operand check | Signature of at most 33 operands | `MaxOperations` |
+| Name operands | More than 255 characters: the operation is skipped | Constant per execution |
+| Resource lookup (`Tf Do gs cs sh BDC DP`) | Once per resources, category, and name | Once |
+| `cm`, `w`, `J`, `j`, `M`, `ri`, `i`, `q`, `Q` | Fixed work | `MaxOperations` |
+| Color operands (`sc scn G RG K`) | Copied, at most 33 operands | `MaxOperations` |
+| `cs` initial color | At most 32 components | `MaxOperations` |
+| `d` dash array | Once; elements counted; over 1,024 elements skipped | `MaxOperations` |
+| `gs` parameters (`/D /Font /SMask`) | Once per dictionary; `/D` over 1,024 elements ignored | Once |
+| `Tf` and `gs /Font` font | Loaded once per font object; reloaded next run if the limit cut it | Once per interpreter |
+| Font streams of a font load | Each within its size limit; a shared one read once per interpreter | `MaxFontBytes` |
+| CMap blocks at font load | Read entry by entry; the rest of a block dropped at the mapping limit | Per stream |
+| `TJ` array | Every element counted | `MaxOperations` |
+| Shown strings | Every glyph counted before it is shown | `MaxGlyphs` |
+| Glyph text and name | Unicode cut to 256 units, glyph names over 255 ignored | At font load |
+| Path construction | One segment per operation | `MaxOperations` |
+| Path painting and clipping | Segments counted before the event | `MaxPathSegments` |
+| Text clip at `ET` | One quadrilateral per clipping glyph | `MaxGlyphs` |
+| Inline image (`BI`) | Counted first; parameters expanded once, entries counted | `MaxImages` |
+| Image XObject (`Do`) | Counted; the event refers to the stream | `MaxImages` |
+| Shading (`sh`) | Counted; the event refers to the shading | `MaxShadings` |
+| Form XObject (`Do`) | Parameters read once; content decoded and parsed once | Content limits |
+| Type 3 glyph procedure | Content decoded and parsed once; run counted per glyph | `MaxGlyphs` |
+| Unreadable content stream | Failure kept, not decoded again | Once |
+| Marked content (`BMC BDC EMC MP DP`) | Fixed-size node; the property list is referenced | `MaxOperations` |
+| Issues | Counted; a stream's parser issues reported once | `MaxIssues` |
+
+The payload of every event is of fixed size or refers to data the run already holds (parsed operations, the
+document's objects, image data, which is not copied), except the segments of a path, which are counted. The per-run
+caches (inline image parameters, dash patterns, graphics state parameters, resource lookups, form parameters, parsed
+streams) hold one entry per object read, so they are bounded by the parsed content and the document. The path under
+construction holds at most one segment per operation of its own content stream. Fonts are loaded once per interpreter
+and hold what their streams gave, within the font limit of the run that loaded them; the interpreter's font and
+font-stream caches hold one entry per font object and stream, so they are bounded by the document and the font limit.
+The glyph limit stays far above real
+pages (a dense page shows tens of thousands of glyphs, a large drawing or map a few hundred thousand), as do the image
+limit (a page of a bitmap font paints a few thousand images) and the path segment limit (a detailed map has a few
+million). The text a device keeps is bounded by the text extractor (`PdfTextExtractionOptions.MaxTextLength`).
+
+```mermaid
+flowchart LR
+    App[Application] --> Interpreter[PdfContentInterpreter]
+    Interpreter --> Parser[PdfContentParser]
+    Interpreter --> Font[PdfDocumentFont]
+    Interpreter --> Positioner[TextPositioner]
+    Interpreter --> Builder[PathBuilder]
+    Interpreter --> State[PdfGraphicsState]
+    Interpreter -->|events| Device[PdfContentDevice]
+    Device --> App
+```

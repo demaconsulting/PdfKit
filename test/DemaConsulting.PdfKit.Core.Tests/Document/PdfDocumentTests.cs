@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Xml.Linq;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 
@@ -1181,6 +1182,337 @@ public class PdfDocumentTests
         Assert.Equal(SyntheticFontBuilder.VGlyph + 1, program.GlyphCount);
         Assert.True(program.GetGlyphLengths()[SyntheticFontBuilder.AGlyph] > 0);
     }
+
+    /// <summary>
+    ///     Proves that the catalog's metadata stream is read as text, whether stored plainly or Flate-compressed.
+    /// </summary>
+    /// <param name="compressed">Whether the stream is Flate-compressed.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PdfDocument_GetXmpMetadata_PlainAndFlateStreams_ReturnsText(bool compressed)
+    {
+        // Arrange: a file whose catalog names an XMP stream
+        var xml = Encoding.UTF8.GetBytes(XmpPacket("Gr\u00FC\u00DFe"));
+        var data = compressed ? TestEncoders.ZlibCompress(xml) : xml;
+        var file = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Stream(4, compressed ? "/Type /Metadata /Subtype /XML /Filter /FlateDecode" : "/Type /Metadata /Subtype /XML", data)
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var document = PdfDocument.Open(file);
+
+        // Act: read the metadata
+        var text = document.GetXmpMetadata();
+
+        // Assert: the decoded text, unchanged
+        Assert.Equal(XmpPacket("Gr\u00FC\u00DFe"), text);
+    }
+
+    /// <summary>
+    ///     Proves that the byte order marks XMP allows select the encoding and are not part of the text.
+    /// </summary>
+    /// <param name="encodingName">The encoding of the stored bytes.</param>
+    [Theory]
+    [InlineData("utf-8")]
+    [InlineData("utf-16BE")]
+    [InlineData("utf-16")]
+    [InlineData("utf-32BE")]
+    [InlineData("utf-32")]
+    public void PdfDocument_GetXmpMetadata_ByteOrderMarks_Decoded(string encodingName)
+    {
+        // Arrange: metadata stored with the encoding's byte order mark
+        var encoding = encodingName switch
+        {
+            "utf-16BE" => new UnicodeEncoding(bigEndian: true, byteOrderMark: true),
+            "utf-16" => new UnicodeEncoding(bigEndian: false, byteOrderMark: true),
+            "utf-32BE" => new UTF32Encoding(bigEndian: true, byteOrderMark: true),
+            "utf-32" => new UTF32Encoding(bigEndian: false, byteOrderMark: true),
+            _ => (Encoding)new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
+        };
+        var xml = XmpPacket("€uro");
+        using var document = PdfDocument.Create();
+        document.Catalog[PdfName.Metadata] = document.AddObject(PdfStream.Create([.. encoding.GetPreamble(), .. encoding.GetBytes(xml)]));
+
+        // Act: read the metadata
+        var text = document.GetXmpMetadata();
+
+        // Assert: the text without the byte order mark
+        Assert.Equal(xml, text);
+    }
+
+    /// <summary>
+    ///     Proves that a document without a metadata stream reports none.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_GetXmpMetadata_MissingOrNotStream_ReturnsNull()
+    {
+        // Arrange: a created document, and one whose /Metadata is a dictionary
+        using var missing = PdfDocument.Create();
+        using var notStream = PdfDocument.Create();
+        notStream.Catalog[PdfName.Metadata] = new PdfDictionary();
+
+        // Act / Assert: no text and no XML document for either
+        Assert.Null(missing.GetXmpMetadata());
+        Assert.Null(missing.GetXmpMetadataDocument());
+        Assert.Null(notStream.GetXmpMetadata());
+        Assert.Null(notStream.GetXmpMetadataDocument());
+    }
+
+    /// <summary>
+    ///     Proves that well-formed metadata parses into an XML document with its packet wrapper.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_GetXmpMetadataDocument_WellFormed_Parsed()
+    {
+        // Arrange: a document with an XMP packet
+        using var document = PdfDocument.Create();
+        document.SetXmpMetadata(XmpPacket("Report"));
+
+        // Act: parse the metadata
+        var xml = document.GetXmpMetadataDocument();
+
+        // Assert: the packet instructions and the title element
+        Assert.NotNull(xml);
+        Assert.Equal(2, xml.Nodes().OfType<XProcessingInstruction>().Count());
+        XNamespace dc = "http://purl.org/dc/elements/1.1/";
+        Assert.Equal("Report", xml.Descendants(dc + "title").Single().Value);
+    }
+
+    /// <summary>
+    ///     Proves that malformed metadata, and metadata with a document type definition, are refused when parsed.
+    /// </summary>
+    /// <param name="xml">The stored text.</param>
+    [Theory]
+    [InlineData("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">")]
+    [InlineData("<!DOCTYPE x [<!ENTITY a \"b\">]><x>&a;</x>")]
+    public void PdfDocument_GetXmpMetadataDocument_MalformedOrDtd_ThrowsPdfFormatException(string xml)
+    {
+        // Arrange: a document whose metadata stream holds the text
+        using var document = PdfDocument.Create();
+        document.Catalog[PdfName.Metadata] = document.AddObject(PdfStream.Create(Encoding.UTF8.GetBytes(xml)));
+
+        // Act / Assert: the text reads, the document does not
+        Assert.Equal(xml, document.GetXmpMetadata());
+        Assert.Throws<PdfFormatException>(() => document.GetXmpMetadataDocument());
+    }
+
+    /// <summary>
+    ///     Proves that set metadata is written as an uncompressed metadata stream that survives saving and reopening.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_SetXmpMetadata_SaveAndReopen_UncompressedStream()
+    {
+        // Arrange: a created document with a page and metadata
+        using var document = PdfDocument.Create();
+        document.AddPage(PdfPageSize.A4);
+        var xml = XmpPacket("Gr\u00F6\u00DFe");
+        document.SetXmpMetadata(xml);
+
+        // Act: save with stream compression on, and reopen
+        var bytes = document.ToArray(new PdfSaveOptions { CompressStreams = true });
+        using var saved = PdfDocument.Open(bytes);
+
+        // Assert: the UTF-8 text is in the file as is; the stream is typed and unfiltered; the text reads back
+        Assert.True(bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(xml)) >= 0);
+        var stream = saved.Resolve<PdfStream>(saved.Catalog.Get(PdfName.Metadata))!;
+        Assert.Equal(new PdfName("Metadata"), stream.Dictionary.Get(PdfName.Type));
+        Assert.Equal(new PdfName("XML"), stream.Dictionary.Get(PdfName.Subtype));
+        Assert.False(stream.Dictionary.ContainsKey(PdfName.Filter));
+        Assert.Equal(xml, saved.GetXmpMetadata());
+    }
+
+    /// <summary>
+    ///     Proves that setting metadata again replaces it, and that a full save keeps only the current stream.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_SetXmpMetadata_Replaced_OnlyCurrentStreamSaved()
+    {
+        // Arrange: metadata set twice
+        using var document = PdfDocument.Create();
+        document.SetXmpMetadata(XmpPacket("First"));
+        document.SetXmpMetadata(XmpPacket("Second"));
+
+        // Act: save and reopen
+        var bytes = document.ToArray();
+        using var saved = PdfDocument.Open(bytes);
+
+        // Assert: the second text, and the first is gone from the file
+        Assert.Equal(XmpPacket("Second"), saved.GetXmpMetadata());
+        Assert.True(bytes.AsSpan().IndexOf("First"u8) < 0);
+    }
+
+    /// <summary>
+    ///     Proves that metadata set on an opened document is written by an incremental update.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_SetXmpMetadata_IncrementalSave_NewRevisionHasMetadata()
+    {
+        // Arrange: a saved file with metadata, reopened and given new metadata
+        byte[] original;
+        using (var created = PdfDocument.Create())
+        {
+            created.AddPage(PdfPageSize.Letter);
+            created.SetXmpMetadata(XmpPacket("Old"));
+            original = created.ToArray();
+        }
+
+        using var document = PdfDocument.Open(original);
+        document.SetXmpMetadata(XmpPacket("New"));
+
+        // Act: save incrementally and reopen
+        var updated = document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var saved = PdfDocument.Open(updated);
+
+        // Assert: the original bytes are kept, a revision is added, and the new metadata is read
+        Assert.True(updated.AsSpan().StartsWith(original));
+        Assert.Equal(2, saved.Revisions.Count);
+        Assert.Equal(XmpPacket("New"), saved.GetXmpMetadata());
+    }
+
+    /// <summary>
+    ///     Proves that metadata built as an XML document is written without a declaration and reads back.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_SetXmpMetadata_XDocument_Written()
+    {
+        // Arrange: an XML document parsed from a packet
+        using var document = PdfDocument.Create();
+        var xml = XDocument.Parse(XmpPacket("Parsed"), LoadOptions.PreserveWhitespace);
+
+        // Act: set it and read the text and document back
+        document.SetXmpMetadata(xml);
+        var text = document.GetXmpMetadata()!;
+        var parsed = document.GetXmpMetadataDocument()!;
+
+        // Assert: no declaration; the same content
+        Assert.DoesNotContain("<?xml ", text, StringComparison.Ordinal);
+        Assert.StartsWith("<?xpacket begin=", text, StringComparison.Ordinal);
+        Assert.True(XNode.DeepEquals(xml.Root, parsed.Root));
+    }
+
+    /// <summary>
+    ///     Proves that invalid arguments are refused and leave the document unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_SetXmpMetadata_InvalidArguments_Refused()
+    {
+        // Arrange: a document without metadata
+        using var document = PdfDocument.Create();
+
+        // Act / Assert: null text and documents, malformed text, a DTD, and an unwritable document are refused
+        Assert.Throws<ArgumentNullException>(() => document.SetXmpMetadata((string)null!));
+        Assert.Throws<ArgumentNullException>(() => document.SetXmpMetadata((XDocument)null!));
+        Assert.Throws<ArgumentException>(() => document.SetXmpMetadata("<open>"));
+        Assert.Throws<ArgumentException>(() => document.SetXmpMetadata("<!DOCTYPE x><x/>"));
+        Assert.Throws<ArgumentException>(() => document.SetXmpMetadata(new XDocument(new XElement("x", "\u0001"))));
+        Assert.False(document.Catalog.ContainsKey(PdfName.Metadata));
+    }
+
+    /// <summary>
+    ///     Proves that removed metadata is absent after saving and reopening, and that removing absent metadata does
+    ///     nothing.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_RemoveXmpMetadata_SaveAndReopen_Absent()
+    {
+        // Arrange: a document with metadata
+        using var document = PdfDocument.Create();
+        document.SetXmpMetadata(XmpPacket("Gone"));
+
+        // Act: remove it twice, save, and reopen
+        document.RemoveXmpMetadata();
+        document.RemoveXmpMetadata();
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: no metadata
+        Assert.Null(document.GetXmpMetadata());
+        Assert.Null(saved.GetXmpMetadata());
+    }
+
+    /// <summary>
+    ///     Proves that the metadata members refuse a disposed document.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_XmpMetadata_Disposed_ThrowObjectDisposedException()
+    {
+        // Arrange: a disposed document
+        var document = PdfDocument.Create();
+        document.Dispose();
+
+        // Act / Assert: every member refuses
+        Assert.Throws<ObjectDisposedException>(() => document.GetXmpMetadata());
+        Assert.Throws<ObjectDisposedException>(() => document.GetXmpMetadataDocument());
+        Assert.Throws<ObjectDisposedException>(() => document.SetXmpMetadata("<x/>"));
+        Assert.Throws<ObjectDisposedException>(() => document.SetXmpMetadata(new XDocument(new XElement("x"))));
+        Assert.Throws<ObjectDisposedException>(() => document.RemoveXmpMetadata());
+    }
+
+    /// <summary>
+    ///     Proves that named destinations are found by name in /Dests and by string in the name tree, each also in
+    ///     the other place, and that other values are not names.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_FindNamedDestination_NameAndStringForms_BothPlaces()
+    {
+        // Arrange: "old" only in /Dests, "new" only in the name tree
+        using var document = PdfDocument.Create();
+        var oldValue = new PdfArray([new PdfInteger(0), new PdfName("Fit")]);
+        var newValue = new PdfArray([new PdfInteger(0), new PdfName("FitB")]);
+        document.Catalog["Dests"] = new PdfDictionary { ["old"] = oldValue };
+        document.Catalog["Names"] = new PdfDictionary
+        {
+            ["Dests"] = new PdfDictionary { ["Names"] = new PdfArray([PdfString.FromText("new"), newValue]) },
+        };
+
+        // Act / Assert: both forms find both names; unknown names and other values find nothing
+        Assert.Same(oldValue, document.FindNamedDestination(new PdfName("old")));
+        Assert.Same(oldValue, document.FindNamedDestination(PdfString.FromText("old")));
+        Assert.Same(newValue, document.FindNamedDestination(PdfString.FromText("new")));
+        Assert.Same(newValue, document.FindNamedDestination(new PdfName("new")));
+        Assert.Null(document.FindNamedDestination(new PdfName("none")));
+        Assert.Null(document.FindNamedDestination(new PdfInteger(1)));
+    }
+
+    /// <summary>
+    ///     Proves that page indexes are found by page dictionary and follow page edits.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_FindPageIndex_AfterPageEdit_FollowsNewOrder()
+    {
+        // Arrange: three pages
+        using var document = PdfDocument.Create();
+        for (var index = 0; index < 3; index++)
+        {
+            document.AddPage(PdfPageSize.Letter);
+        }
+
+        var last = document.Pages[2].Dictionary;
+        var before = document.FindPageIndex(last);
+
+        // Act: move the last page to the front
+        document.MovePage(2, 0);
+        var after = document.FindPageIndex(last);
+
+        // Assert: the index follows the edit; an unknown dictionary is not a page
+        Assert.Equal(2, before);
+        Assert.Equal(0, after);
+        Assert.Null(document.FindPageIndex(new PdfDictionary()));
+    }
+
+    /// <summary>
+    ///     Builds an XMP packet with a Dublin Core title, wrapped in the packet processing instructions.
+    /// </summary>
+    /// <param name="title">The title.</param>
+    /// <returns>The XML text.</returns>
+    private static string XmpPacket(string title) =>
+        "<?xpacket begin=\"\uFEFF\"?>\n" +
+        "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" +
+        "<rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">" +
+        $"<dc:title>{title}</dc:title></rdf:Description></rdf:RDF></x:xmpmeta>\n" +
+        "<?xpacket end=\"w\"?>";
 
     /// <summary>
     ///     Follows a page's single Type0 font to the reference of its font program.

@@ -3,7 +3,7 @@ package PdfKitCore_SfntReader {
     private import PdfKitCore_PdfException::*;
 
     part def SfntReader {
-        doc /* Reads and validates one face of a TrueType or OpenType font or collection: the table directory, the header, metrics, OS/2, post, and name values, the advance widths, the kerning pairs, and a probe of the CFF table, rejecting malformed and unsupported fonts. */
+        doc /* Reads and validates one face of a TrueType or OpenType font or collection: the table directory, the header, metrics, OS/2, post, and name values, the advance widths, the kerning pairs, and a probe of the CFF table, rejecting malformed and unsupported fonts; and reads the table directory of embedded programs leniently, without requiring any table. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

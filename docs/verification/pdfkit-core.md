@@ -12,7 +12,8 @@ its information, and its objects report, or on the exception thrown. Saved outpu
 the library's own reader: the reading scenarios below establish that reader against independent fixtures, so a value
 that reads back equal was written correctly. The tests make no assumptions about internal implementation details, and no
 mocking or stubbing is used: the entire integrated system (Document, Objects, Parsing, Filters, Security, Writing,
-Fonts, Images, and Content subsystems and the PdfException unit) is exercised as a real caller would use it.
+Fonts, Images, Content, Interpretation, and Extraction subsystems and the PdfException unit) is exercised as a real
+caller would use it.
 
 System tests reside in `PdfKitCoreTests.cs` within the `DemaConsulting.PdfKit.Core.Tests` project. Their input files
 are:
@@ -37,6 +38,31 @@ are:
   file checksums, glyph count, and glyph lengths) and, for whole fonts, read back with `PdfEmbeddedFont.Load`; saved
   ToUnicode maps are parsed with the independent `ToUnicodeTestParser`, and the string operands of the content are
   read with a parser in the test, so the drawn text is reconstructed without the library's code.
+- **Content operations**: documents built and saved with the content builder, and files with malformed content from
+  `PdfTestFileBuilder`, are read back as content operations; the tests reside in `PdfKitCoreTests.Extraction.cs` and
+  compare operations value by value (operator, operand types, and values) with the `ContentOperationText` test helper.
+- **Font decoding**: documents built and saved with the content builder, and a hand-written file from
+  `PdfTestFileBuilder`, have their page fonts loaded with `PdfDocumentFont` and their shown strings decoded through the
+  page's own content operations; the expected text is the text written, and the tests reside in
+  `PdfKitCoreTests.Extraction.cs`.
+- **Content interpretation**: a hand-written file from `PdfTestFileBuilder` with a form, a Type 3 font, optional
+  content, and an inline image, a document built and saved with the content builder and edited with a custom operator,
+  and a hand-written hostile file (deeply nested and fanned-out forms, deep nesting of states and marked content, and a
+  self-showing Type 3 glyph) are interpreted into a recording device or an application-style device; expected
+  positions are computed by hand from ISO 32000-2 §8 and §9. The tests reside in `PdfKitCoreTests.Extraction.cs`.
+- **Extraction**: documents built and saved with the content builder (standard fonts, embedded TrueType and CFF subsets,
+  a shaped glyph run, a marked replacement-text span, PNG, pixel, and JPEG images, and cropped and rotated pages) and
+  the ten CanvasNet extraction fixtures under `Fixtures/canvasnet/` (files of another producer, MIT, see
+  `Fixtures/README.md`) are extracted with the text and image extractors; expected text is the text written or shown,
+  and expected positions and display-space bounds are computed by hand from the fonts' widths and the page geometry. The
+  tests reside in `PdfKitCoreTests.Extraction.cs`. Their results were also compared by hand with PyMuPDF, pdfplumber,
+  and pypdf outside the suite (identical text; identical horizontal positions; vertical extents differ only by each
+  tool's choice of font ascent and descent).
+- **Metadata and annotations**: XMP metadata in a hand-written cross-reference stream file and set on built documents
+  (saved in full and incrementally), and annotations and links added as low-level objects (PdfKit writes no
+  annotations) to built documents with text, saved, and reopened; expected values are the entries written, the page
+  indexes of the targets, and display rectangles compared with the extracted letters. The tests reside in
+  `PdfKitCoreTests.Annotations.cs`.
 
 Robustness is verified by opening every truncation of three fixtures and requiring that only PDF exceptions occur,
 and by timeouts on the tests whose input could make a careless reader loop.
@@ -622,3 +648,210 @@ Preview and Print or Editable embedding load.
 Asserts that a truncated Open Sans, data that is not a font, and a composite glyph chain nested deeper than the limit
 throw `PdfFormatException`, and that CFF2 data, a CID-keyed CFF font, and a WOFF2 font throw
 `PdfUnsupportedFeatureException`.
+
+### Parse Content: Built Page in Content Order
+
+**Test**: `PdfKitCore_ParseContent_BuiltPage_OperationsInContentOrder`
+
+Draws a red rectangle, text, and a form with a line on a page, saves, and reopens. Asserts the page's operations in
+content order (`rg`, `re`, `f`, `BT`, `Tf`, `Td`, `Tj`, `ET`, `q`, `cm`, `Do`, `Q`) with typed operands, no issues,
+and the form XObject's own operations parsed from its compressed stream.
+
+### Parse Content: Malformed Content Read Around Defects
+
+**Test**: `PdfKitCore_ParseContent_MalformedContent_IssuesReportedAndRestParsed`
+
+Opens a file whose content holds a stray parenthesis, an unknown operator, an unfiltered inline image whose data
+holds `EI`, and trailing operands. Asserts every valid operation, the unknown operator with its operands, the exact
+image data, and one syntax error and one dropped-operands issue.
+
+### Edit Content Operations: Remove an Operation
+
+**Test**: `PdfKitCore_EditContentOperations_RemoveOperation_SavedAndReopened`
+
+Fills two rectangles on a saved page, reopens it, removes the second rectangle and its fill from the page's
+operations, stores the list, saves, and reopens. Asserts that the saved page's operations equal the edited list and
+fill one rectangle.
+
+### Decode Fonts: Saved Document Text Decodes Through Page Fonts
+
+**Test**: `PdfKitCore_DecodeFonts_SavedDocument_TextDecodesThroughPageFonts`
+
+Shows Latin text with Helvetica, Greek with Symbol, and kerned text with an embedded Open Sans subset on a page, saves,
+and reopens. Loads each font the page's `Tf` operators select from its resources and decodes every shown string code by
+code. Asserts the decoded text equals the text written, in content order.
+
+### Decode Fonts: Hand-Written Composite, Differences, and Type 3 Fonts
+
+**Test**: `PdfKitCore_DecodeFonts_HandWrittenFonts_CMapDifferencesAndType3`
+
+Opens a hand-written file with a Type0 font whose embedded CMap mixes one- and two-byte codes and whose ToUnicode map
+has a destination array with a ligature and a surrogate pair, a Type 1 font with `/Differences` over MacRomanEncoding,
+and a Type 3 font whose glyph is named `g41`. Asserts the decoded text, the composite font's CIDs and widths from `/W`
+and `/DW`, and the Type 3 glyph procedure and width scaled by its font matrix.
+
+### Decode Fonts: Embedded Programs Select Glyphs and Give Built-In Encodings
+
+**Test**: `PdfKitCore_DecodeFonts_EmbeddedPrograms_GlyphsAndBuiltInEncodings`
+
+Opens a hand-written file with a symbolic TrueType font whose embedded program maps 0xF041 through its (3, 0)
+character map and the same glyph from U+0056 through its (3, 1) map, a symbolic Type 1 font whose embedded program's
+cleartext encoding names code 0x31 `H`, and a Type0 font over a CIDFontType0 with a CID-keyed CFF program mapping CIDs
+100 to 102 to glyphs 1 to 3. Asserts the decoded text (V, H, and the replacement character for the CID, which is not
+text), the TrueType glyph ID, the CFF glyphs of CIDs 101 and 5, and no warnings.
+
+### Font Details: Saved Document Fonts
+
+**Test**: `PdfKitCore_FontDetails_SavedDocument_ReportsDescriptorProgramAndWidths`
+
+Shows text with Open Sans and Courier on a saved page and reopens it. Asserts the embedded font's kind, subset-tagged
+name, descriptor font name, TrueType program (its sfnt version), glyph ID, and width, Courier's standard font and AFM
+width, no program for Courier, and no warnings for either font.
+
+### Interpret Content: Foreign File Events in Page Space
+
+**Test**: `PdfKitCore_InterpretContent_ForeignFile_EventsInPageSpace`
+
+Interprets a hand-written page that draws a form scaled by 2 with Courier text inside an optional content group named
+by `/Properties`, a Type 3 glyph whose procedure fills a square, a half-transparent inline image, and a red square.
+Asserts the text and page-space origins of the form's glyphs (Courier's AFM width doubled), their optional content
+properties and location path (operation 3 of the form drawn by operation 3), the Type 3 glyph and its procedure's
+square at (10, 150) to (30, 170) in a Type 3 glyph scope, the inline image's expanded color space, data, and fill alpha,
+the square's fill color, and no issues.
+
+### Content Devices: Custom Device Receives Only Overridden Events
+
+**Test**: `PdfKitCore_ContentDevices_CustomDevice_ReceivesOnlyOverriddenEvents`
+
+Interprets a saved page with Helvetica text and a form, edited to end with a custom operator, through a device that
+overrides only the glyph and operation events. Asserts the text and every operation in content order with its location
+path, the form's operations under the index of its `Do`, and the custom operator passed through last.
+
+### Interpretation Limits: Hostile File Bounded and Reported
+
+**Test**: `PdfKitCore_InterpretationLimits_HostileFile_BoundedAndReported`
+
+Interprets a hand-written page that nests 300 states and 300 marked-content sequences, draws a chain of 40 forms, shows
+a Type 3 glyph whose procedure shows itself, and draws six levels of forms that each draw the next ten times, with an
+operation limit of 100,000. A second page draws two levels of forms that each draw the next ten times, the leaf showing
+1,000 glyphs (100,000 glyphs), interpreted and text-extracted with a glyph limit of 10,000. Asserts no exception, 32
+nested forms run, exactly 100,000 operations, every begun content run ended, the state and marked-content depth limits
+reported once each, the recursion depth and recursive form issues, and the operation limit reported last; on the second
+page exactly 10,000 glyphs, the limit reported once, every begun content run ended, and 10,000 extracted letters marked
+truncated. A third page draws two levels of forms that each draw the next ten times (100 leaf runs); the leaf paints an
+image XObject, an inline image, a shading, and a rectangle, shows ten glyphs of a font whose ToUnicode CMap maps their
+code to 300 characters, holds an empty span with a 300-character replacement, a stray parenthesis, and an unknown
+operator. It is interpreted with an image limit of 50, a shading limit of 20, a path segment limit of 30, an issue limit
+of 5, and the default options, and text-extracted with a text length limit of 10,000. Asserts exactly 50 images, 20
+shadings, and 30 path segments, each run stopped by one `OperationLimitReached` naming its limit with every begun
+content run ended; with the defaults the run completes, the syntax error and the font's defect reported once and the
+unknown operator 100 times; with the issue limit, six issues ending with `IssueLimitReached` while all 100 paths are
+painted; and the extracted letters' text cut to 256 characters, the text truncated within 300 of the limit and marked. A
+fourth page draws two levels of forms that each draw the next ten times (100 leaf runs); the leaf paints an inline image
+of 203 parameters, sets a dash array of 1,024 elements and one of 1,025, applies a graphics state whose dash array has
+1,025 elements and whose line width is 2, strokes a line, draws a form by a 256-character name, draws a Flate form that
+draws another (each holding 3,000 moves), and draws a Flate form that decodes to 200,000 spaces. Interpreted with a
+parsed content limit of 20,000 units and a decoded content limit of 100,000 bytes, it gives 100 inline images sharing
+one parameter dictionary and 100 lines sharing one 1,024-element dash pattern at width 2; 201 operand mismatches (the
+long dash array and the long name on each run, the graphics state's long dash once); the first Flate form run 100 times,
+the second skipped 100 times naming `MaxContentValues` and the spaces form 100 times naming `MaxContentBytes`; and no
+limit stopping the run. Listed with the defaults, the 100 images share one dictionary. A fifth page shows AB with 50
+distinct fonts sharing one Flate ToUnicode CMap whose bfchar block maps A to X and B to Y around 2,000,000 integer
+operands (about 4 MB decoded), and with a font holding its own copy. Interpreted with a font limit of 6 MiB, the 50
+fonts show XY (the shared CMap decoded once, the mappings around the flood kept) and the copy, which does not fit,
+shows AB with one issue naming `MaxFontBytes`; text extraction with the defaults gives XY 51 times; and image
+extraction completes with no images.
+
+### Extract Text: Standard and Embedded Fonts
+
+**Test**: `PdfKitCore_ExtractText_BuiltDocument_StandardAndEmbeddedFonts`
+
+Extracts a saved page showing Times-Roman "Total:", Open Sans text with U+00FC, U+00DF, and the euro sign, and
+Source Sans 3 "fine". Asserts the plain text joined in content order without anything inserted, one letter per
+character, the font names and size, every origin inside its glyph box, the display-space top of the first letter
+measured from the top of the page, and advancing origins.
+
+### Extract Text: Files of Another Producer
+
+**Test**: `PdfKitCore_ExtractText_OtherProducerFiles_TextExtracted`
+
+Extracts the CanvasNet fixtures with an embedded Type 1 program, standard fonts without programs (Type 1 and TrueType),
+simple and Identity-H TrueType fonts embedding Open Sans, combined vector, text, and image content, and malformed
+content. Asserts the plain text ("A", "HO", or empty), one letter per character, and glyph boxes of positive height.
+
+### Extract Text: Composite Font Positions from Widths
+
+**Test**: `PdfKitCore_ExtractText_OtherProducerCompositeFont_PositionsFromWidths`
+
+Extracts the Identity-H fixture and asserts "H" at (10, 20), "O" at x 52 (the `/W` width 700 at 60 points), and their
+CIDs 1 and 2.
+
+### Extract Text: Remove a Letter's Operation
+
+**Test**: `PdfKitCore_ExtractText_RemoveLetterOperation_SavedAndReopenedWithoutIt`
+
+Extracts a saved page showing "Keep" and "Drop", takes the location of the letter "D", removes the operation at its
+index from the page's operations, stores them, saves, and reopens. Asserts that the location is at the page level and
+names a `Tj`, and that the reopened page extracts as "Keep".
+
+### ActualText: Glyph Run and Marked Span
+
+**Test**: `PdfKitCore_ActualText_GlyphRunAndMarkedSpan_ReplacementTextOnce`
+
+Extracts a saved page with a shaped Open Sans glyph run ("office Å" with the fi ligature and a combining ring) and
+Helvetica "hy-" inside a span whose replacement is "hy". Asserts the plain text with each replacement once, one letter
+per glyph in two numbered spans, the ligature letter's own text "fi" and the hyphen kept on the letters, and the
+glyphs' own text when replacement text is not applied.
+
+### Extract Images: Built and Other Producer Files
+
+**Test**: `PdfKitCore_ExtractImages_BuiltAndOtherProducerFiles_PlacementAndData`
+
+Lists the images of a saved page with an RGB PNG, transparent pixels, and a JPEG (asking for undrawn images too), and
+of the CanvasNet image and combined fixtures. Asserts three drawn images, the PNG's bounds and its samples after the
+Flate filter and PNG predictor, the soft mask of the transparent pixels, the JPEG's exact bytes, and for the fixtures
+the bounds (10, 10)–(70, 70) and (100, 10)–(160, 70), the size, bits, and color space, 12 bytes of decoded samples, and
+the display bounds (10, 30, 60, 60).
+
+### Display Space: Rotated Pages
+
+**Test**: `PdfKitCore_DisplaySpace_RotatedPages_TopLeftOriginAfterRotation`
+
+Reads the display geometry of the CanvasNet page of 200 by 100 points rotated by 90 degrees (100 by 200 displayed, the
+page-space origin at the top left) and extracts a letter from a saved page cropped to 300 by 400 and rotated by 180
+degrees. Asserts the letter's display bounds mirrored in both axes and its baseline direction of 180 degrees.
+
+### XMP Metadata: File from Another Producer
+
+**Test**: `PdfKitCore_XmpMetadata_OtherProducerFile_ReadAsTextAndXml`
+
+Opens a hand-written file with a cross-reference stream whose catalog names a Flate-compressed XMP packet with
+non-ASCII text. Asserts the text equals the stored packet and the parsed XML gives the element's text.
+
+### Edit XMP Metadata: Set, Replace, and Remove
+
+**Test**: `PdfKitCore_EditXmpMetadata_SetReplaceRemove_SavedAndReopened`
+
+Sets metadata on a built document with text and saves it; reopens it, replaces the metadata with an XML document
+through an incremental save, and removes it with a full save. Asserts the first packet is stored as plain UTF-8 in the
+file and reads back, the incremental update adds a revision with the replacement, the removed metadata is gone, and the
+page text is unaffected.
+
+### Annotations: Built Document Saved and Reopened
+
+**Test**: `PdfKitCore_Annotations_BuiltDocument_SavedAndReopened`
+
+Builds a page rotated by 90 degrees with text, adds as low-level objects a highlight over the extracted letters (with
+QuadPoints in the order most producers write, author, text, and date), its popup, a reply, a vendor-specific
+annotation, and a number in `/Annots`, then saves and reopens. Asserts four typed annotations and one reported entry,
+the highlight's display rectangle containing every letter's display bounds and equal to its quadrilateral's display
+bounds, its entries, and the popup, parent, and reply relationships.
+
+### Links: Destinations Resolved After Reopening
+
+**Test**: `PdfKitCore_Links_BuiltDocument_DestinationsResolvedAfterReopen`
+
+Builds a three-page document with named destinations in `/Dests` and in a name tree with two limited kids, and links
+with a URI, an explicit `XYZ` go-to, named destinations of both forms (one through a `/D` dictionary), a remote go-to,
+and a launch action; saves and reopens. Asserts the URI, every destination's page index, view type, and parameters,
+and the remote and launch file names and destination as written.

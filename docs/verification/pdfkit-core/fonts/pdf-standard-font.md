@@ -25,6 +25,8 @@ N/A - standard test environment.
 - Substitutes are the question mark and, for ZapfDingbats, the space.
 - Font dictionaries are Type1 with WinAnsiEncoding for the text fonts only.
 - Whole metric values convert to font units; other values are reported as corrupt data.
+- The PostScript names and the common aliases find their fonts; other names find none.
+- Widths are found by glyph name, and the built-in encodings are StandardEncoding and the symbolic fonts' own.
 
 #### Test Scenarios
 
@@ -98,3 +100,18 @@ This scenario is tested by `PdfStandardFont_CreateResource_NullCallback_ThrowsAr
 **PdfStandardFont_ToFontUnits_WholeAndInvalidValues_ConvertOrThrow** (boundary and error path): 667, -120, 32767, and
 -32768 convert exactly, while 667.5, 32768, -32769, and NaN throw `PdfFormatException`. This scenario is tested by
 `PdfStandardFont_ToFontUnits_WholeAndInvalidValues_ConvertOrThrow`.
+
+**PdfStandardFont_TryGetByName_NamesAndAliases_FindFont**: Helvetica, Times-BoldItalic, ZapfDingbats, Arial, ArialMT,
+Arial,Bold, Arial-BoldMT, Arial-ItalicMT, Arial,BoldItalic, Helvetica,Italic, TimesNewRoman, TimesNewRomanPSMT,
+TimesNewRomanPS-BoldMT, "Times New Roman,Italic", Times, CourierNew, CourierNewPS-BoldItalicMT, courier,bold,
+Symbol,Bold, and Dingbats find their standard fonts. This scenario is tested by
+`PdfStandardFont_TryGetByName_NamesAndAliases_FindFont`.
+
+**PdfStandardFont_TryGetByName_OtherNames_NotFound** (error path): Verdana, Arial-Black, Helvetica-Narrow, a
+subset-tagged name, and the empty name find nothing; a null name is refused. This scenario is tested by
+`PdfStandardFont_TryGetByName_OtherNames_NotFound`.
+
+**PdfStandardFont_TryGetGlyphWidth_ByNameAndBuiltInEncodings**: Helvetica `A` is 667 and Times-Roman `dotlessi` (which
+WinAnsiEncoding does not reach) is 278; an unknown name is not found; Courier's built-in encoding has `quoteright` at
+0x27, Symbol's `alpha` at 0x61, and ZapfDingbats's `a1` at 0x21. This scenario is tested by
+`PdfStandardFont_TryGetGlyphWidth_ByNameAndBuiltInEncodings`.

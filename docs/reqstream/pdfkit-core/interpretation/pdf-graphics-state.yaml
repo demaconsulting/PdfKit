@@ -1,0 +1,61 @@
+---
+# PdfGraphicsState Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfGraphicsState unit of the Interpretation subsystem: the immutable graphics state
+#   record, its color state, and its dash pattern
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Interpretation Subsystem Requirements
+        sections:
+          - title: PdfGraphicsState Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfGraphicsState-Initial
+                title: >-
+                  The PdfGraphicsState unit shall provide the initial graphics state of ISO 32000-2 Tables 51 and 52:
+                  identity transformation, line width 1, butt caps, miter joins, miter limit 10, solid lines, relative
+                  colorimetric intent, flatness 1, DeviceGray black, no font, horizontal scaling 100, fill mode,
+                  opaque normal blending without soft mask, and text knockout on.
+                justification: |
+                  Every content run starts from this state; wrong defaults shift every later value.
+                tests:
+                  - PdfGraphicsState_Initial_StandardInitialValues
+
+              - id: PdfKitCore-PdfGraphicsState-CopyOnWrite
+                title: >-
+                  The PdfGraphicsState unit shall be immutable: a change creates a new state, leaving the original and
+                  the unchanged values shared.
+                justification: |
+                  Devices keep the states they receive; saving a state must not copy it.
+                tests:
+                  - PdfGraphicsState_With_CopyOnWrite_OriginalUnchanged
+
+              - id: PdfKitCore-PdfGraphicsState-ExtGState
+                title: >-
+                  The PdfGraphicsState unit shall hold the stroke and fill alpha, blend mode, soft mask, alpha source,
+                  text knockout, stroke adjustment, stroke and fill overprint, overprint mode, and the last graphics
+                  state parameter dictionary applied.
+                justification: |
+                  Renderers need the transparency and overprint parameters; other entries are read from the dictionary.
+                tests:
+                  - PdfGraphicsState_ExtGStateFields_HeldAsGiven
+
+              - id: PdfKitCore-PdfGraphicsState-Colors
+                title: >-
+                  The PdfGraphicsState unit shall describe a color as its color space name, resolved color space, and
+                  components, giving the pattern name and the numeric values.
+                justification: |
+                  Colors are passed through without conversion; consumers read the values they understand.
+                tests:
+                  - PdfColorState_Components_PatternNameAndValues
+
+              - id: PdfKitCore-PdfGraphicsState-Dash
+                title: >-
+                  The PdfGraphicsState unit shall describe a dash pattern as a copy of its lengths and its phase,
+                  compared by value, and refuse null lengths.
+                justification: |
+                  Equal patterns must compare equal whatever list they were made from.
+                tests:
+                  - PdfDashPattern_Values_CopiedAndComparedByValue

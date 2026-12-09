@@ -8,10 +8,13 @@ package PdfKitCore_DocumentSubsystem {
     public import PdfKitCore_ObjectImporter::*;
     public import PdfKitCore_PdfDocumentInfo::*;
     public import PdfKitCore_PdfDate::*;
+    public import PdfKitCore_PdfAnnotation::*;
+    public import PdfKitCore_PdfAction::*;
+    public import PdfKitCore_NameTreeReader::*;
     private import SoftwareItemMetadata::*;
 
     part def DocumentSubsystem {
-        doc /* Opens a PDF document from a stream, file, or memory with an optional password, or creates an empty one, loads, decrypts, and caches its objects with repair of damaged files, reports its version and revisions, walks the page tree to expose pages with inherited geometry, resources, and decoded content, and the document information, records added, replaced, and edited objects, inserts, removes, moves, and imports pages, and saves the document in full or as an incremental update. */
+        doc /* Opens a PDF document from a stream, file, or memory with an optional password, or creates an empty one, loads, decrypts, and caches its objects with repair of damaged files, reports its version and revisions, walks the page tree to expose pages with inherited geometry, resources, and decoded content, and the document information, records added, replaced, and edited objects, inserts, removes, moves, and imports pages, saves the document in full or as an incremental update, reads, writes, and removes the XMP metadata stream, and lists each page's typed annotations with their link actions and destinations resolved through the page list and the named destinations of the catalog. */
 
         metadata info : SoftwareInfo {
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Document/DocumentSubsystemTests.cs");
@@ -29,5 +32,8 @@ package PdfKitCore_DocumentSubsystem {
         part objectImporter : ObjectImporter;
         part pdfDocumentInfo : PdfDocumentInfo;
         part pdfDate : PdfDate;
+        part pdfAnnotation : PdfAnnotation;
+        part pdfAction : PdfAction;
+        part nameTreeReader : NameTreeReader;
     }
 }

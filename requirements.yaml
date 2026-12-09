@@ -45,6 +45,9 @@ includes:
   - docs/reqstream/pdfkit-core/document/change-tracker.yaml
   - docs/reqstream/pdfkit-core/document/page-editor.yaml
   - docs/reqstream/pdfkit-core/document/object-importer.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-annotation.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-action.yaml
+  - docs/reqstream/pdfkit-core/document/name-tree-reader.yaml
   - docs/reqstream/pdfkit-core/writing.yaml
   - docs/reqstream/pdfkit-core/writing/object-serializer.yaml
   - docs/reqstream/pdfkit-core/writing/cross-reference-writer.yaml
@@ -64,6 +67,11 @@ includes:
   - docs/reqstream/pdfkit-core/fonts/true-type-subsetter.yaml
   - docs/reqstream/pdfkit-core/fonts/to-unicode-cmap-writer.yaml
   - docs/reqstream/pdfkit-core/fonts/pdf-embedded-font.yaml
+  - docs/reqstream/pdfkit-core/fonts/pdf-document-font.yaml
+  - docs/reqstream/pdfkit-core/fonts/cmap-parser.yaml
+  - docs/reqstream/pdfkit-core/fonts/simple-font-encoding.yaml
+  - docs/reqstream/pdfkit-core/fonts/type1-font-reader.yaml
+  - docs/reqstream/pdfkit-core/fonts/cff-font-reader.yaml
   - docs/reqstream/pdfkit-core/images.yaml
   - docs/reqstream/pdfkit-core/images/pdf-image.yaml
   - docs/reqstream/pdfkit-core/images/jpeg-reader.yaml
@@ -77,6 +85,17 @@ includes:
   - docs/reqstream/pdfkit-core/content/pdf-ext-gstate.yaml
   - docs/reqstream/pdfkit-core/content/pdf-form-xobject.yaml
   - docs/reqstream/pdfkit-core/content/pdf-glyph-run.yaml
+  - docs/reqstream/pdfkit-core/content/pdf-content-operation.yaml
+  - docs/reqstream/pdfkit-core/content/pdf-content-parser.yaml
+  - docs/reqstream/pdfkit-core/interpretation.yaml
+  - docs/reqstream/pdfkit-core/interpretation/pdf-content-interpreter.yaml
+  - docs/reqstream/pdfkit-core/interpretation/pdf-content-device.yaml
+  - docs/reqstream/pdfkit-core/interpretation/pdf-graphics-state.yaml
+  - docs/reqstream/pdfkit-core/interpretation/pdf-path.yaml
+  - docs/reqstream/pdfkit-core/interpretation/text-positioner.yaml
+  - docs/reqstream/pdfkit-core/extraction.yaml
+  - docs/reqstream/pdfkit-core/extraction/pdf-text-extractor.yaml
+  - docs/reqstream/pdfkit-core/extraction/pdf-image-extractor.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml
