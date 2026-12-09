@@ -1,0 +1,230 @@
+using System.Text;
+
+namespace DemaConsulting.PdfKit.Layout;
+
+/// <summary>
+///     A text block: lines of one text direction that belong together, such as a paragraph, a heading, or a caption,
+///     with its text, bounds, font statistics, line spacing, and column.
+/// </summary>
+/// <remarks>
+///     <para>
+///         Blocks are the third level of layout analysis, made of lines (see <see cref="PdfLayoutLine"/>), and the
+///         text items of a page's reading order. <see cref="Lines"/> are ordered top to bottom in the block's text
+///         direction. <see cref="Text"/> joins the line texts with line feeds; <see cref="GetText"/> can instead join
+///         them into one paragraph, removing a soft hyphen (U+00AD) at a line end and, on request, the hyphen of a
+///         word broken across lines (see <see cref="PdfBlockTextOptions"/>).
+///     </para>
+///     <para>
+///         <see cref="Column"/> is set by column detection; it is null for a block that spans several columns or when
+///         no columns were detected. Instances are immutable once returned by the analysis and safe to share between
+///         threads.
+///     </para>
+/// </remarks>
+public sealed class PdfLayoutBlock : PdfLayoutItem
+{
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="PdfLayoutBlock"/> class.
+    /// </summary>
+    /// <param name="lines">The lines of the block, ordered top to bottom; must not be empty.</param>
+    internal PdfLayoutBlock(IReadOnlyList<PdfLayoutLine> lines)
+        : base(
+            PdfLayoutItemKind.Block,
+            LayoutGeometry.Union(lines.Select(line => line.DisplayBounds)),
+            LayoutContentKey.ForText(lines.Min(line => line.ContentIndex)))
+    {
+        Lines = lines;
+        Frame = lines[0].Frame;
+        Letters = [.. lines.SelectMany(line => line.Letters)];
+        Glyphs = [.. lines.SelectMany(line => line.Glyphs)];
+        FirstContentIndex = ContentKey.Slot;
+        U0 = lines.Min(line => line.U0);
+        U1 = lines.Max(line => line.U1);
+        V0 = lines.Min(line => line.V0);
+        V1 = lines.Max(line => line.V1);
+        Size = Math.Max(LayoutGeometry.Median(lines.Select(line => line.Size)), LayoutGlyph.MinSize);
+        Font = PdfFontStatistics.From(Glyphs);
+        Text = GetText(PdfBlockTextOptions.Default);
+
+        // The line spacing is the median distance between the baselines of consecutive lines
+        LineSpacing = lines.Count < 2
+            ? null
+            : LayoutGeometry.Median(Enumerable.Range(1, lines.Count - 1).Select(index => lines[index].Baseline - lines[index - 1].Baseline));
+    }
+
+    /// <summary>
+    ///     Gets the lines of the block, ordered top to bottom in its text direction.
+    /// </summary>
+    public IReadOnlyList<PdfLayoutLine> Lines { get; }
+
+    /// <summary>
+    ///     Gets the letters of the block: the letters of its lines, line by line.
+    /// </summary>
+    public IReadOnlyList<PdfLetter> Letters { get; }
+
+    /// <summary>
+    ///     Gets the text of the block: the line texts joined with line feeds (U+000A), as given by
+    ///     <see cref="GetText"/> with the default options.
+    /// </summary>
+    public string Text { get; }
+
+    /// <summary>
+    ///     Gets the font statistics of the block's letters (dominant font name, size, and style).
+    /// </summary>
+    public PdfFontStatistics Font { get; }
+
+    /// <summary>
+    ///     Gets the median distance between the baselines of consecutive lines, in points, or null for a block of one
+    ///     line.
+    /// </summary>
+    public double? LineSpacing { get; }
+
+    /// <summary>
+    ///     Gets the direction of the block's baselines in display degrees clockwise, in [0, 360).
+    /// </summary>
+    public double Rotation => Frame.Angle;
+
+    /// <summary>
+    ///     Gets the index of the column the block lies in (see <see cref="PdfLayoutColumn.Index"/>), or null when the
+    ///     block spans several columns, runs in another direction than the page's columns, or no columns were detected.
+    /// </summary>
+    public int? Column { get; internal set; }
+
+    /// <summary>
+    ///     Gets the glyphs of the block, line by line.
+    /// </summary>
+    internal IReadOnlyList<LayoutGlyph> Glyphs { get; }
+
+    /// <summary>
+    ///     Gets the frame of the block's text direction.
+    /// </summary>
+    internal TextFrame Frame { get; }
+
+    /// <summary>
+    ///     Gets the content index of the block's first letter in content order.
+    /// </summary>
+    internal int FirstContentIndex { get; }
+
+    /// <summary>
+    ///     Gets the start of the block along the baseline, in frame coordinates.
+    /// </summary>
+    internal double U0 { get; }
+
+    /// <summary>
+    ///     Gets the end of the block along the baseline, in frame coordinates.
+    /// </summary>
+    internal double U1 { get; }
+
+    /// <summary>
+    ///     Gets the top of the block across the baseline, in frame coordinates.
+    /// </summary>
+    internal double V0 { get; }
+
+    /// <summary>
+    ///     Gets the bottom of the block across the baseline, in frame coordinates.
+    /// </summary>
+    internal double V1 { get; }
+
+    /// <summary>
+    ///     Gets the median line size of the block, the unit of its distance thresholds.
+    /// </summary>
+    internal double Size { get; }
+
+    /// <summary>
+    ///     Returns the text of the block, joined as the options say.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         With <see cref="PdfBlockTextOptions.LineBreaks"/> (the default) the line texts are joined with line
+    ///         feeds, each line as drawn. Otherwise the lines are joined into one paragraph by these rules, applied at
+    ///         each line end:
+    ///     </para>
+    ///     <list type="number">
+    ///         <item><description>
+    ///             A line ending in a soft hyphen (U+00AD) is joined to the next line without the soft hyphen and
+    ///             without a space: by its Unicode definition the soft hyphen only marks where a word was broken.
+    ///         </description></item>
+    ///         <item><description>
+    ///             A line ending in a hyphen (U+002D or U+2010) after a letter, followed by a line starting with a
+    ///             letter, is joined without a space. With <see cref="PdfBlockTextOptions.Dehyphenate"/>, when the next
+    ///             line starts with a lowercase letter, the hyphen is also removed ("under-" and "stand" give
+    ///             "understand"); otherwise it is kept ("well-" and "Known" give "well-Known").
+    ///         </description></item>
+    ///         <item><description>Any other line end is joined with one space.</description></item>
+    ///     </list>
+    ///     <para>Lines without text are skipped.</para>
+    /// </remarks>
+    /// <param name="options">The text options, or null for <see cref="PdfBlockTextOptions.Default"/>.</param>
+    /// <returns>The text of the block.</returns>
+    public string GetText(PdfBlockTextOptions? options)
+    {
+        var effective = options ?? PdfBlockTextOptions.Default;
+        var texts = Lines.Select(line => line.Text).Where(text => text.Length > 0);
+
+        // With line breaks, each line keeps its text as drawn
+        if (effective.LineBreaks)
+        {
+            return string.Join('\n', texts);
+        }
+
+        // Without line breaks, join the lines into one paragraph at each line end
+        var builder = new StringBuilder();
+        foreach (var text in texts)
+        {
+            if (builder.Length > 0)
+            {
+                AppendSeparator(builder, text, effective.Dehyphenate);
+            }
+
+            builder.Append(text);
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
+    ///     Returns the text of the block.
+    /// </summary>
+    /// <returns>The text, lines joined with line feeds.</returns>
+    public override string ToString() => Text;
+
+    /// <summary>
+    ///     Decides whether a character is a hyphen a word may be broken at: the hyphen-minus (U+002D) or the hyphen
+    ///     (U+2010).
+    /// </summary>
+    /// <param name="character">The character.</param>
+    /// <returns>True for a hyphen.</returns>
+    internal static bool IsHyphen(char character) => character is '-' or '\u2010';
+
+    /// <summary>
+    ///     Joins the text built so far with the next line: drops a trailing soft hyphen, keeps or drops a trailing
+    ///     hyphen, or adds a space.
+    /// </summary>
+    /// <param name="builder">The text built so far; not empty.</param>
+    /// <param name="next">The text of the next line; not empty.</param>
+    /// <param name="dehyphenate">Whether a hyphen before a lowercase continuation is removed.</param>
+    private static void AppendSeparator(StringBuilder builder, string next, bool dehyphenate)
+    {
+        var last = builder[^1];
+
+        // A soft hyphen only marks a break: remove it and join the word
+        if (last == '\u00AD')
+        {
+            builder.Length--;
+            return;
+        }
+
+        // A hyphen after a letter followed by a letter breaks a word: join without a space, removing the hyphen of
+        // a lowercase continuation when asked
+        if (IsHyphen(last) && builder.Length >= 2 && char.IsLetter(builder[^2]) && char.IsLetter(next[0]))
+        {
+            if (dehyphenate && char.IsLower(next[0]))
+            {
+                builder.Length--;
+            }
+
+            return;
+        }
+
+        builder.Append(' ');
+    }
+}

@@ -1,0 +1,65 @@
+## LineGrouper
+
+### Verification Approach
+
+`LineGrouper` is verified with unit tests in `LineGrouperTests.cs`. Lines are tested on words grouped by the
+WordGrouper unit from letters of synthetic pages built with the PdfKitCore content builder, saved, reopened, extracted
+with the PdfKitCore text extractor, and projected by the LayoutGeometry unit, all documented dependencies. Text joining,
+determinism, and option checks also use words built from glyphs stated with the test factory. Nothing is mocked.
+
+### Test Environment
+
+N/A - standard test environment; the synthetic pages are built in memory.
+
+### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- Paragraph lines, tightly leaded lines, lines beside a drop capital, column lines on one baseline, and rotated lines
+  are separate lines; justified word gaps, superscripts, and subscripts stay in their line.
+- Words are ordered along the baseline and the line text is joined as specified.
+- Shuffled input gives the same lines, and invalid options are rejected naming the option.
+
+### Test Scenarios
+
+**LineGrouper_Group_ParagraphLines_OneLinePerBaseline**: three lines with 12 points of leading give three lines with
+their texts, top to bottom. This scenario is tested by `LineGrouper_Group_ParagraphLines_OneLinePerBaseline`.
+
+**LineGrouper_Group_TightLeading_SeparateLines**: two 10-point lines 8 points apart give two lines. This scenario is
+tested by `LineGrouper_Group_TightLeading_SeparateLines`.
+
+**LineGrouper_Group_TwoColumnsSameBaseline_TwoLines**: a left and a right column line on one baseline, 3 em apart, give
+two lines, left first. This scenario is tested by `LineGrouper_Group_TwoColumnsSameBaseline_TwoLines`.
+
+**LineGrouper_Group_WideWordGap_StaysOneLine**: words with 0.5 em of extra word spacing stay one line. This scenario is
+tested by `LineGrouper_Group_WideWordGap_StaysOneLine`.
+
+**LineGrouper_Group_SuperscriptAndSubscript_SameLine**: "E = mc" with a raised 6-point "2" and "H" with a lowered
+6-point "2" and "O" give one line "E = mc2 and H2O", the raised and lowered digits words of their own joined without a
+space. This scenario is tested by
+`LineGrouper_Group_SuperscriptAndSubscript_SameLine`.
+
+**LineGrouper_Group_DropCapital_LinesStayApart**: a 36-point "T" on the third baseline beside three 10-point lines gives
+three lines, each ending with its own body line, the capital in exactly one of them. This scenario is tested by
+`LineGrouper_Group_DropCapital_LinesStayApart`.
+
+**LineGrouper_Group_ContentOutOfOrder_WordsAlongBaseline**: "second" drawn before "first" to its left gives
+"first second" with the words in that order. This scenario is tested by
+`LineGrouper_Group_ContentOutOfOrder_WordsAlongBaseline`.
+
+**LineGrouper_Group_RotatedText_SeparateLinesPerDirection**: an upright line and a line running up the page across it
+give two lines with directions 0 and 270, the rotated one read bottom to top. This scenario is tested by
+`LineGrouper_Group_RotatedText_SeparateLinesPerDirection`.
+
+**LineGrouper_Group_LineProperties_LettersBoundsAndFont**: a line with a bold word and two regular words holds fifteen
+letters, starts at x = 72, ends at its last word, has direction 0, and reports Helvetica, 10 points, thirteen counted
+letters, and a bold ratio of 5/13. This scenario is tested by `LineGrouper_Group_LineProperties_LettersBoundsAndFont`.
+
+**LineGrouper_Group_EmptyWords_NoDoubledSpaces**: three words, the middle one without text, give "a b". This scenario
+is tested by `LineGrouper_Group_EmptyWords_NoDoubledSpaces`.
+
+**LineGrouper_Group_ShuffledInput_SameLines**: words of four lines in two columns and the same words shuffled give the
+same lines, top to bottom and left to right. This scenario is tested by `LineGrouper_Group_ShuffledInput_SameLines`.
+
+**LineGrouper_Group_InvalidOptions_Throws**: a vertical overlap of 0 or 1.5 and a NaN word gap throw naming the option;
+null arguments and a null word throw; no word gives no line. This scenario is tested by
+`LineGrouper_Group_InvalidOptions_Throws`.

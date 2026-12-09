@@ -247,7 +247,7 @@ jobs:
           name: artifacts-build-${{ matrix.os }}
           path: artifacts/
 
-      # Both packages are packed into the single packages/ folder so the artifact is flat:
+      # All packages (Core, Layout, and Tool) are packed into the single packages/ folder so the artifact is flat:
       # the integration-test job installs the tool with 'dotnet tool install --add-source packages',
       # and the release workflow publishes 'artifacts/*.nupkg', so neither can find packages nested
       # under per-project folders (which upload-artifact produces from multiple source directories).

@@ -1,0 +1,104 @@
+---
+# HeaderFooterDetector Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the HeaderFooterDetector unit of the PdfKitLayout system: finding running headers,
+#   footers, page numbers, and margin texts that repeat across pages, and turning artifact marked content into
+#   decorations
+
+sections:
+  - title: PdfKitLayout Requirements
+    sections:
+      - title: HeaderFooterDetector Unit Requirements
+        requirements:
+          - id: PdfKitLayout-HeaderFooterDetector-Repetition
+            title: >-
+              The HeaderFooterDetector unit shall report as decorations the blocks near a page edge that repeat at the
+              same place with similar text on the previous and next pages, and keep the other blocks as the body.
+            justification: |
+              Running headers, footers, and page numbers interrupt the text flow of every page and must be kept out of
+              the reading order.
+            tests:
+              - HeaderFooterDetector_Detect_RepeatingHeaderFooterAndPageNumbers_Detected
+
+          - id: PdfKitLayout-HeaderFooterDetector-Similarity
+            title: >-
+              The HeaderFooterDetector unit shall compare two blocks by the overlap of their bounds and the edit
+              similarity of the leading characters of their texts with every digit treated as equal.
+            justification: |
+              Page numbers and dated headers change from page to page only in their digits.
+            tests:
+              - HeaderFooterDetector_Similarity_DigitsNormalizedAndGeometryGated
+              - HeaderFooterDetector_Detect_RepeatingHeaderFooterAndPageNumbers_Detected
+
+          - id: PdfKitLayout-HeaderFooterDetector-Parity
+            title: >-
+              The HeaderFooterDetector unit shall, for documents of more than three pages and when enabled, also
+              compare pages two apart, so headers and footers alternating between odd and even pages are found.
+            justification: |
+              Books and reports set different running heads on facing pages.
+            tests:
+              - HeaderFooterDetector_Detect_AlternatingOddEvenHeaders_DetectedWithParity
+
+          - id: PdfKitLayout-HeaderFooterDetector-Threshold
+            title: >-
+              The HeaderFooterDetector unit shall report a block as a decoration only when its score exceeds the
+              threshold, so body paragraphs at the same place on consecutive pages with different text stay in the
+              body.
+            justification: |
+              Losing body text as a decoration is worse than keeping a decoration in the text.
+            tests:
+              - HeaderFooterDetector_Detect_AlignedBodyParagraphs_NotDecorations
+
+          - id: PdfKitLayout-HeaderFooterDetector-Kinds
+            title: >-
+              The HeaderFooterDetector unit shall classify a decoration as a page number by its text, as margin text
+              when it lies left or right of the page's body, and otherwise as a header or a footer by its position.
+            justification: |
+              Consumers drop page numbers but may keep running titles, so the kind must be reported.
+            tests:
+              - HeaderFooterDetector_Detect_RepeatingHeaderFooterAndPageNumbers_Detected
+              - HeaderFooterDetector_Detect_RotatedMarginStamp_MarginKind
+              - HeaderFooterDetector_IsPageNumber_Patterns
+
+          - id: PdfKitLayout-HeaderFooterDetector-SinglePage
+            title: The HeaderFooterDetector unit shall report no repeating decorations for a single page.
+            justification: |
+              Repetition needs at least two pages; a single page keeps all its blocks.
+            tests:
+              - HeaderFooterDetector_Detect_SinglePage_NoDecorations
+
+          - id: PdfKitLayout-HeaderFooterDetector-Artifacts
+            title: >-
+              The HeaderFooterDetector unit shall turn the letters of each artifact marked-content sequence into one
+              decoration, a header or footer by its subtype, else a page number by its text, else an artifact.
+            justification: |
+              Tagged producers mark page furniture as artifacts; its letters must be reported apart from the body.
+            tests:
+              - HeaderFooterDetector_Artifacts_SubtypesAndPageNumbers_Classified
+
+          - id: PdfKitLayout-HeaderFooterDetector-Bounded
+            title: >-
+              The HeaderFooterDetector unit shall bound its work by comparing only a fixed number of candidates per
+              page edge and a fixed number of leading characters per text.
+            justification: |
+              Pages with many blocks or very long texts must not make the comparison quadratic in their size.
+            tests:
+              - HeaderFooterDetector_Detect_ManyLongBlocks_Bounded
+
+          - id: PdfKitLayout-HeaderFooterDetector-Deterministic
+            title: >-
+              The HeaderFooterDetector unit shall give the same decorations for the same pages in any block order.
+            justification: |
+              Deterministic decorations are required for reproducible conversions.
+            tests:
+              - HeaderFooterDetector_Detect_ShuffledBlocks_SameResult
+
+          - id: PdfKitLayout-HeaderFooterDetector-Options
+            title: >-
+              The HeaderFooterDetector unit shall take its candidate count, threshold, parity, and compare length from
+              its options and reject values outside their documented ranges, naming the option.
+            justification: |
+              Unusable options must fail clearly.
+            tests:
+              - HeaderFooterDetector_Detect_InvalidOptions_Throws

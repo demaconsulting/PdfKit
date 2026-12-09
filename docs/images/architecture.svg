@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="774" viewBox="0 0 960 774" font-family="Segoe UI, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="898" viewBox="0 0 960 898" font-family="Segoe UI, Arial, sans-serif">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
     </marker>
   </defs>
-  <rect x="14" y="16" width="935" height="749" rx="28" fill="#d5dce6"/>
-  <rect x="10" y="10" width="935" height="749" rx="28" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+  <rect x="14" y="16" width="935" height="873" rx="28" fill="#d5dce6"/>
+  <rect x="10" y="10" width="935" height="873" rx="28" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
 
   <g transform="translate(30,30)">
     <!-- Callers: an application uses the library; a user or CI pipeline runs the tool -->
@@ -19,11 +19,26 @@
     </g>
     <line x1="275" y1="64" x2="275" y2="100" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
     <text x="287" y="86" font-size="12" fill="#334155">C# API</text>
-    <line x1="590" y1="64" x2="590" y2="100" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
-    <text x="602" y="86" font-size="12" fill="#334155">command line</text>
+    <line x1="590" y1="64" x2="590" y2="224" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="602" y="146" font-size="12" fill="#334155">command line</text>
 
+    <path d="M146,30 H126 V252 H146" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="120" y="142" font-size="12" fill="#334155" text-anchor="end">or directly</text>
+    <!-- PdfKitLayout library: layout analysis built on the public API of PdfKitCore -->
+    <rect x="150" y="104" width="250" height="96" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2"/>
+    <text x="166" y="126" font-size="14" font-weight="600" fill="#2563eb">DemaConsulting.PdfKit.Layout</text>
+    <g text-anchor="middle">
+      <rect x="166" y="134" width="218" height="56" rx="8" fill="#fef9c3" stroke="#ca8a04" stroke-width="2"/>
+      <text x="275" y="152" font-size="12" fill="#713f12">Words, lines, blocks, columns</text>
+      <text x="275" y="167" font-size="12" fill="#713f12">Figures, headers, footers</text>
+      <text x="275" y="182" font-size="12" fill="#713f12">Reading order, tags first</text>
+    </g>
+    <line x1="275" y1="204" x2="275" y2="224" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="287" y="219" font-size="12" fill="#334155">built on</text>
+
+    <g transform="translate(0,124)">
     <!-- PdfKitCore library: reading, writing, content building and editing, interpretation, extraction, and tagged
-         structure reading are available; layout and tagged writing, and signing are planned -->
+         structure reading are available; tagged writing and signing are planned -->
     <rect x="150" y="104" width="250" height="502" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2"/>
     <text x="166" y="126" font-size="14" font-weight="600" fill="#2563eb">DemaConsulting.PdfKit.Core</text>
     <g text-anchor="middle">
@@ -53,7 +68,7 @@
       <text x="275" y="520" font-size="12" fill="#3f6212">Logical reading order</text>
       <rect x="166" y="534" width="218" height="60" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4"/>
       <text x="275" y="554" font-size="13" font-weight="600" fill="#475569">Planned</text>
-      <text x="275" y="571" font-size="12" fill="#475569">Layout, tagged writing</text>
+      <text x="275" y="571" font-size="12" fill="#475569">Tagged writing</text>
       <text x="275" y="586" font-size="12" fill="#475569">Signing</text>
     </g>
 
@@ -116,6 +131,7 @@
       <text x="825" y="339">TRX, JUnit results</text>
       <rect x="762" y="356" width="126" height="28" rx="5" fill="#ffffff" stroke="#16a34a" stroke-dasharray="5 3"/>
       <text x="825" y="375">PDF, text (planned)</text>
+    </g>
     </g>
   </g>
 </svg>

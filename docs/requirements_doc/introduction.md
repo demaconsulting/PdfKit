@@ -4,19 +4,21 @@ This document contains the requirements for the PdfKit project.
 
 ## Purpose
 
-PdfKit is a foundational .NET library for reading, building, modifying, extracting content from, and digitally
-signing PDF files, with a companion `pdfkit` dotnet tool for command-line PDF manipulation. The library reads, creates,
-edits, merges, and saves PDF documents, builds page content, parses and edits existing content, interprets content,
-extracts the text and images of pages, reads and writes XMP metadata, reads annotations and links, and reads the
-logical structure of tagged documents today; the requirements below cover these capabilities and the tool's standard
-options, built-in help, and self-validation. Layout, writing tagged PDF, signing, and the PDF commands of the tool are
-planned.
+PdfKit is a foundational .NET library for reading, building, modifying, extracting content from, and digitally signing
+PDF files, with a companion `pdfkit` dotnet tool for command-line PDF manipulation. The library reads, creates, edits,
+merges, and saves PDF documents, builds page content, parses and edits existing content, interprets content, extracts
+the text and images of pages, reads and writes XMP metadata, reads annotations and links, and reads the logical
+structure of tagged documents today. A companion layout analysis library groups the letters of a page into words, lines,
+and blocks, detects columns, figures, and running headers and footers, and orders blocks and figures for reading, using
+the tagged structure where it is usable. The requirements below cover these capabilities and the tool's standard
+options, built-in help, and self-validation. Writing tagged PDF, signing, and the PDF commands of the tool are planned.
 
 ## Scope
 
 This requirements document covers:
 
 - Library API and functionality (PdfKitCore)
+- Layout analysis library API and functionality (PdfKitLayout)
 - Command-line tool behavior and built-in help (PdfKitTool)
 - Self-validation framework
 - Test result output formats

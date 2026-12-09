@@ -1,0 +1,118 @@
+---
+# LayoutGeometry Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the LayoutGeometry unit of the PdfKitLayout system: the projection of letters into the
+#   frame of their text direction with their font style and artifact membership, the bounded neighbor search, and
+#   the robust statistics shared by the layout units
+
+sections:
+  - title: PdfKitLayout Requirements
+    sections:
+      - title: LayoutGeometry Unit Requirements
+        requirements:
+          - id: PdfKitLayout-LayoutGeometry-Directions
+            title: >-
+              The LayoutGeometry unit shall give each letter the direction its text advances in on the displayed page,
+              using the letter's rotation when it has no advance, and assign letters whose directions round to the
+              same multiple of the direction tolerance to one text direction.
+            justification: |
+              The direction of the advance is right for upright, rotated, mirrored, and vertical text alike; a
+              tolerance keeps letters of slightly skewed text together.
+            tests:
+              - LayoutGlyph_From_RotatedText_DirectionFromAdvance
+              - LayoutGlyph_ResolveDirection_ZeroAdvance_UsesRotation
+              - TextFrame_FromDirection_WithinTolerance_SharesFrame
+
+          - id: PdfKitLayout-LayoutGeometry-Frames
+            title: >-
+              The LayoutGeometry unit shall express each letter's box and baseline as positions along and across its
+              text direction that convert back to the display coordinates of the page.
+            justification: |
+              Grouping text of any direction by the same rules needs coordinates aligned with the text, and results
+              must be reported in display space.
+            tests:
+              - TextFrame_ToFrame_AnyAngle_RoundTripsToDisplay
+              - TextFrame_ToFrame_QuarterTurn_ExactAxes
+              - LayoutGlyph_From_UprightText_FrameEqualsDisplay
+
+          - id: PdfKitLayout-LayoutGeometry-FontStyle
+            title: >-
+              The LayoutGeometry unit shall report each letter's font name without a subset tag and whether its font
+              is bold or italic, from the font descriptor's weight, flags, and italic angle, or else from the font
+              name.
+            justification: |
+              Consumers tell headings and emphasis from body text by font; the standard fonts and many embedded
+              fonts state their style only in their name.
+            tests:
+              - LayoutGlyph_IsBoldFont_DescriptorAndName_DecidesStyle
+              - LayoutGlyph_From_StandardFontStyles_StyleFromName
+              - LayoutGlyph_StripSubsetTag_TaggedName_RemovesTag
+
+          - id: PdfKitLayout-LayoutGeometry-TextClasses
+            title: >-
+              The LayoutGeometry unit shall classify a letter whose own text is whitespace as an explicit space and a
+              letter whose own text is only combining marks as a combining mark.
+            justification: |
+              Explicit spaces end words, and combining marks belong to the letter they are drawn over; both
+              decisions depend on the letter's text.
+            tests:
+              - LayoutGlyph_Create_TextClasses_SpacesAndMarks
+
+          - id: PdfKitLayout-LayoutGeometry-Artifacts
+            title: >-
+              The LayoutGeometry unit shall identify the letters inside artifact marked content, numbering them by
+              their outermost artifact sequence in content order with that sequence's subtype.
+            justification: |
+              Artifact letters are kept out of the body text and grouped per artifact into decorations whose kind
+              comes from the subtype (for example a header or footer).
+            tests:
+              - LayoutGlyph_Project_ArtifactLetters_SequenceAndSubtype
+
+          - id: PdfKitLayout-LayoutGeometry-HostileValues
+            title: >-
+              The LayoutGeometry unit shall bound non-finite and extreme letter coordinates and sizes to documented
+              limits, so that no grouping step sees a NaN, infinite, reversed, or zero value.
+            justification: |
+              Letters come from untrusted content; one hostile value must not make comparisons fail or thresholds
+              collapse to zero.
+            tests:
+              - LayoutGlyph_Create_HostileValues_Sanitized
+
+          - id: PdfKitLayout-LayoutGeometry-NeighborSearch
+            title: >-
+              The LayoutGeometry unit shall find the items whose boxes intersect a query box in insertion order,
+              returning at most a candidate limit and doing bounded work per query whatever the positions and sizes
+              of the items.
+            justification: |
+              Neighbor searches on a page with many items, or with every item at one point, must stay near linear so
+              a crafted page cannot exhaust the analysis.
+            tests:
+              - SpatialGrid_Query_OverlappingBoxes_InsertionOrder
+              - SpatialGrid_Query_AllAtOnePoint_CappedCandidates
+              - SpatialGrid_Query_HugeBoxes_FoundWithBoundedCells
+              - SpatialGrid_Constructor_InvalidArguments_Throws
+
+          - id: PdfKitLayout-LayoutGeometry-Statistics
+            title: >-
+              The LayoutGeometry unit shall provide the median, the weighted mode of values rounded to 0.1, and the
+              exact two-cluster split of a set of values, ignoring non-finite values and giving the same result for
+              any order of the values.
+            justification: |
+              Layout thresholds are ratios of typical sizes and gaps; robust statistics keep outliers from shifting
+              them, and order independence keeps the analysis deterministic.
+            tests:
+              - LayoutGeometry_Median_OddEvenAndEmpty_MiddleValue
+              - LayoutGeometry_WeightedMode_RoundedValues_HeaviestOrSmallest
+              - LayoutGeometry_TwoMeans_TwoClusters_ClusterMeans
+              - LayoutGeometry_OverlapAndUnion_IntervalsAndRectangles
+
+          - id: PdfKitLayout-LayoutGeometry-FontStatistics
+            title: >-
+              The LayoutGeometry unit shall give a group of letters' dominant font name and size, mean size, and bold
+              and italic ratios, counting explicit spaces only when the group has no other letter.
+            justification: |
+              Words, lines, and blocks report their font so that consumers can recognize headings and emphasis, and
+              spaces in another font must not change that report.
+            tests:
+              - PdfFontStatistics_From_MixedGlyphs_DominantValues

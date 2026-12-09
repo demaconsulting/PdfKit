@@ -25,7 +25,7 @@ package PdfKitCore {
      * mapped back to their text by ToUnicode maps, for encoding and measuring text; the Images subsystem
      * creates images from JPEG, PNG, and pixel data; the Content subsystem builds the content of pages and
      * form XObjects with checked operators and shared resources, including shaped glyph runs in embedded
-     * fonts, and parses existing content into editable operations; the Interpretation subsystem executes content with a device-independent graphics state and reports what it draws to application devices; the Extraction subsystem extracts positioned letters, content-order text, and the images a page draws with devices of its own; the Structure subsystem reads the logical structure of tagged documents; the PdfException unit reports failures. Layout analysis, writing tagged structure, and signing are planned.
+     * fonts, and parses existing content into editable operations; the Interpretation subsystem executes content with a device-independent graphics state and reports what it draws to application devices; the Extraction subsystem extracts positioned letters, content-order text, and the images a page draws with devices of its own; the Structure subsystem reads the logical structure of tagged documents; the PdfException unit reports failures. Writing tagged structure and signing are planned; layout analysis is provided by the PdfKitLayout system built on this library.
      */
 
     part def PdfKitCoreSystem {

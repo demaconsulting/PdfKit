@@ -9,14 +9,14 @@ This document provides the system-level design for PdfKitCore, the `DemaConsulti
 PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and digitally
 signing PDF files. Today it reads PDF documents at the structure level, creates and edits documents through the object
 model, edits, reorders, and merges pages, reads and writes XMP metadata, reads annotations and links, and saves
-documents in full or as incremental updates; layout (including grouping letters into words and lines, and reading order
-for untagged pages), writing tagged PDF, and signing are planned. It also provides the 14 standard fonts with
-their Adobe metrics and embeds TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text,
-creates images from JPEG, PNG, and pixel data, builds the content of pages and form XObjects with a checked content
-builder, parses existing content into editable content operations that it writes back in the builder's syntax,
-interprets content, reporting what it draws to application-provided devices, extracts the text and images of pages
-with devices of its own, and reads the logical structure of tagged documents. The system consists of twelve subsystems
-and one unit:
+documents in full or as incremental updates; writing tagged PDF and signing are planned, and layout analysis (words,
+lines, blocks, columns, and reading order) is provided by the PdfKitLayout system on top of this library's public API.
+It also provides the 14 standard fonts with their Adobe metrics and embeds TrueType and OpenType fonts (subset to the
+glyphs shown) for encoding and measuring text, creates images from JPEG, PNG, and pixel data, builds the content of
+pages and form XObjects with a checked content builder, parses existing content into editable content operations that it
+writes back in the builder's syntax, interprets content, reporting what it draws to application-provided devices,
+extracts the text and images of pages with devices of its own, and reads the logical structure of tagged documents. The
+system consists of twelve subsystems and one unit:
 
 - **Document Subsystem**: Opens or creates a document and presents its version, trailer, catalog, objects, revisions,
   pages, and document information; its internal object store loads, decrypts, and caches objects and repairs damaged

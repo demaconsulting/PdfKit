@@ -1,0 +1,129 @@
+---
+# ReadingOrderDetector Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ReadingOrderDetector unit of the PdfKitLayout system: ordering the text blocks and
+#   image figures of a page for reading with Allen's interval relations, column-aware, with the content order as
+#   tie-breaker, cycle-safe, and bounded
+
+sections:
+  - title: PdfKitLayout Requirements
+    sections:
+      - title: ReadingOrderDetector Unit Requirements
+        requirements:
+          - id: PdfKitLayout-ReadingOrderDetector-IntervalRelations
+            title: >-
+              The ReadingOrderDetector unit shall classify two intervals into exactly one of Allen's thirteen relations,
+              treating ends closer than a tolerance as coinciding, so that swapping the intervals gives the inverse
+              relation.
+            justification: |
+              The reading rules are stated on interval relations; a pair with no relation or two relations, or
+              relations that are not inverse-consistent, would make the order depend on the input order.
+            tests:
+              - IntervalRelations_Of_AllThirteenCases_ExactlyOne
+              - IntervalRelations_Of_ManyPairs_InverseConsistent
+
+          - id: PdfKitLayout-ReadingOrderDetector-Columns
+            title: >-
+              The ReadingOrderDetector unit shall order the items of a column band top to bottom and the columns left
+              to right in the page's reading frame, whatever order the content draws them in.
+            justification: |
+              Multi-column pages are read column by column; producers often draw columns in another order.
+            tests:
+              - ReadingOrderDetector_Order_SingleColumn_TopToBottom
+              - ReadingOrderDetector_Order_TwoColumns_ColumnByColumn
+              - ReadingOrderDetector_Order_ThreeColumns_ColumnByColumn
+
+          - id: PdfKitLayout-ReadingOrderDetector-Separators
+            title: >-
+              The ReadingOrderDetector unit shall read an item that spans columns and lies between two bands of
+              columns (a title, a full-width paragraph, or a full-width figure) after the band above it and before the
+              band below it.
+            justification: |
+              Without the separator rule, the bottom of a left column would be read before the top of the right
+              column above a full-width paragraph, which mixes the bands.
+            tests:
+              - ReadingOrderDetector_Order_TitleColumnsAndFullWidthMiddle_BandsInOrder
+              - ReadingOrderDetector_Order_FullWidthFigureBetweenColumnBands_SeparatesBands
+
+          - id: PdfKitLayout-ReadingOrderDetector-TieBreaker
+            title: >-
+              The ReadingOrderDetector unit shall use the content order only to choose among items the geometry does
+              not order, so the same layout drawn in different content orders gives the same reading order.
+            justification: |
+              The producer's drawing order is a useful hint where geometry is silent but must never override it.
+            tests:
+              - ReadingOrderDetector_Order_UnrelatedItems_ContentOrderBreaksTies
+              - ReadingOrderDetector_Order_SameLayoutDifferentContentOrder_SameOrder
+              - ReadingOrderDetector_Order_LabelOnFigure_NoCycleContentOrder
+
+          - id: PdfKitLayout-ReadingOrderDetector-Figures
+            title: >-
+              The ReadingOrderDetector unit shall order image figures together with text blocks by the same relations,
+              so a figure is read by its position: between the paragraphs above and below it, within its column, or
+              between two bands of columns when it spans them, and text lying on a figure causes no cycle.
+            justification: |
+              Images are part of the reading flow; appending them after the text of a page loses where they belong.
+              This extends the published methods, which order text blocks only.
+            tests:
+              - ReadingOrderDetector_Order_ImageBetweenParagraphs_FigureBetween
+              - ReadingOrderDetector_Order_ImageInSecondColumn_ReadWithItsColumn
+              - ReadingOrderDetector_Order_FullWidthFigureBetweenColumnBands_SeparatesBands
+              - ReadingOrderDetector_Order_LabelOnFigure_NoCycleContentOrder
+              - ReadingOrderDetector_Order_DecorativeAndBackgroundImages_Ignored
+
+          - id: PdfKitLayout-ReadingOrderDetector-Cycles
+            title: >-
+              The ReadingOrderDetector unit shall complete the order when the relations form a cycle, choosing the
+              remaining item with the fewest unread predecessors, then the topmost, the leftmost, and the first drawn.
+            justification: |
+              Unusual layouts can make the rules contradict each other; the order must still contain every item once.
+            tests:
+              - ReadingOrderDetector_Order_CycleOfFour_CompletesDeterministically
+
+          - id: PdfKitLayout-ReadingOrderDetector-Limit
+            title: >-
+              The ReadingOrderDetector unit shall order a page with more items than the graph item limit approximately,
+              by rows of the tolerance height and then along the row, and report that the order is approximate.
+            justification: |
+              Building the relation graph costs cubic time in the number of items; the limit bounds the work on hostile
+              pages and the flag tells consumers the order is a fallback.
+            tests:
+              - ReadingOrderDetector_Order_ManyItems_ApproximateAndFlagged
+
+          - id: PdfKitLayout-ReadingOrderDetector-Frame
+            title: >-
+              The ReadingOrderDetector unit shall measure the items in the page's reading frame, the dominant text
+              direction of its blocks rounded to a quarter turn.
+            justification: |
+              Pages of rotated text are read along their own lines, not along the display axes.
+            tests:
+              - ReadingOrderDetector_Order_RotatedPage_ReadsInTextFrame
+
+          - id: PdfKitLayout-ReadingOrderDetector-Numbering
+            title: >-
+              The ReadingOrderDetector unit shall number the ordered items with their reading position and their
+              position in content order.
+            justification: |
+              Consumers sort, compare, or report items by these indexes.
+            tests:
+              - ReadingOrderDetector_Order_SingleColumn_TopToBottom
+              - ReadingOrderDetector_Order_ManyItems_ApproximateAndFlagged
+
+          - id: PdfKitLayout-ReadingOrderDetector-Deterministic
+            title: The ReadingOrderDetector unit shall give the same order for the same items in any input order.
+            justification: |
+              Deterministic reading order is required for reproducible conversions.
+            tests:
+              - ReadingOrderDetector_Order_CycleOfFour_CompletesDeterministically
+              - ReadingOrderDetector_Order_SameLayoutDifferentContentOrder_SameOrder
+
+          - id: PdfKitLayout-ReadingOrderDetector-Options
+            title: >-
+              The ReadingOrderDetector unit shall take its tolerance as a ratio of the body font size and its graph
+              item limit from its options and reject a tolerance that is not finite and positive and a limit below 1,
+              naming the option.
+            justification: |
+              A size-relative tolerance works at every font size, and unusable options must fail clearly.
+            tests:
+              - ReadingOrderDetector_Order_InvalidOptions_Throws

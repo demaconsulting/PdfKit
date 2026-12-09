@@ -1,0 +1,134 @@
+---
+# StructureLayout Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the StructureLayout unit of the PdfKitLayout system: laying out a page from the tagged
+#   structure of its document, mapping logical elements to blocks and figures in logical order with their structure
+#   types, and accounting for the content the structure misses and for artifacts
+
+sections:
+  - title: PdfKitLayout Requirements
+    sections:
+      - title: StructureLayout Unit Requirements
+        requirements:
+          - id: PdfKitLayout-StructureLayout-Blocks
+            title: >-
+              The StructureLayout unit shall lay out each paragraph-like element (paragraphs, headings, captions,
+              labels, list bodies, table cells, and notes) as one block of all its text on the page, inline
+              descendants included, with its lines in logical order.
+            justification: |
+              A tagged paragraph is the producer's statement of what belongs together and in which order; splitting
+              it or reordering its lines would undo the tagging.
+            tests:
+              - StructureLayout_Layout_ParagraphWithInlineSpan_OneBlockInLogicalOrder
+              - StructureLayout_Layout_CellWithParagraphs_ParagraphBlocks
+
+          - id: PdfKitLayout-StructureLayout-Containers
+            title: >-
+              The StructureLayout unit shall walk through container elements, and a paragraph-like element holding
+              block-level children, laying out each contiguous run of text directly under one as a block of the
+              container's type.
+            justification: |
+              Sections, divisions, lists, and tables hold paragraphs of their own, and producers also place loose text
+              directly under them; neither may be lost or merged across their children.
+            tests:
+              - StructureLayout_Layout_CellWithParagraphs_ParagraphBlocks
+              - StructureLayout_Layout_ContainerText_RunsWithContainerType
+
+          - id: PdfKitLayout-StructureLayout-Figures
+            title: >-
+              The StructureLayout unit shall lay out each figure-like element (figures, formulas, and form fields) as
+              one figure with its first drawn image, its alternate description, and the text and letters tagged inside
+              it, and each image under another element as a figure of that element, leaving images out when images are
+              not included.
+            justification: |
+              Tagged figures carry the descriptions consumers need for images; images inside paragraphs are content
+              too.
+            tests:
+              - StructureLayout_Layout_FiguresAndImages_FiguresWithDescriptions
+
+          - id: PdfKitLayout-StructureLayout-Types
+            title: >-
+              The StructureLayout unit shall give each item the standard structure type of its element (or the
+              element's own type when it has no standard role), its heading level, and the element.
+            justification: |
+              Consumers map structure types to markup (headings, list items, table cells) without inferring them from
+              fonts.
+            tests:
+              - StructureLayout_Layout_Types_StandardTypeHeadingLevelAndElement
+              - StructureLayout_Layout_FiguresAndImages_FiguresWithDescriptions
+
+          - id: PdfKitLayout-StructureLayout-Order
+            title: >-
+              The StructureLayout unit shall order the items of a page by the logical order of the structure, not by
+              the content order, and number them in that order.
+            justification: |
+              The logical order is the reading order the producer declared; the content order is only the drawing
+              order.
+            tests:
+              - StructureLayout_Layout_ContentDrawnBackwards_LogicalOrder
+              - StructureLayout_Layout_ParagraphWithInlineSpan_OneBlockInLogicalOrder
+
+          - id: PdfKitLayout-StructureLayout-PageContent
+            title: >-
+              The StructureLayout unit shall lay out on each page only the content the structure places on that page,
+              so an element continued across pages contributes its part to each page.
+            justification: |
+              Paragraphs and sections run across page breaks; each page must show only its own content.
+            tests:
+              - StructureLayout_Layout_ElementAcrossPages_ContentOfEachPage
+
+          - id: PdfKitLayout-StructureLayout-Unreferenced
+            title: >-
+              The StructureLayout unit shall group and order the letters and images the structure misses by geometry
+              and place them after the structured items.
+            justification: |
+              Producers often leave some content untagged; it must not be lost.
+            tests:
+              - StructureLayout_Layout_UnreferencedContent_AppendedInGeometricOrder
+
+          - id: PdfKitLayout-StructureLayout-Artifacts
+            title: >-
+              The StructureLayout unit shall report the page's artifacts as decorations when artifacts are honored,
+              and lay them out with the content the structure misses otherwise.
+            justification: |
+              Artifacts are page furniture by the producer's own statement, but a consumer may ask to keep them.
+            tests:
+              - StructureLayout_Layout_Artifacts_DecorationsOrMissedContent
+
+          - id: PdfKitLayout-StructureLayout-Complete
+            title: >-
+              The StructureLayout unit shall place every analyzed letter of the page in exactly one block, figure, or
+              decoration.
+            justification: |
+              A converter must not lose or duplicate text on tagged pages either.
+            tests:
+              - StructureLayout_Layout_UnreferencedContent_AppendedInGeometricOrder
+              - StructureLayout_Layout_Artifacts_DecorationsOrMissedContent
+              - StructureLayout_InContentOrder_ShuffledLetters_ContentOrder
+
+          - id: PdfKitLayout-StructureLayout-Limit
+            title: >-
+              The StructureLayout unit shall analyze only the first letters of the page in content order up to the
+              letter limit and report the page as truncated when the limit or the text extraction cut it short.
+            justification: |
+              Tagged pages of untrusted documents must be bounded like any other page.
+            tests:
+              - StructureLayout_Layout_LetterLimit_FirstLettersKeptAndFlagged
+
+          - id: PdfKitLayout-StructureLayout-Deterministic
+            title: The StructureLayout unit shall give the same items for the same page, structure, and settings.
+            justification: |
+              Results that change between runs cannot be compared or tested.
+            tests:
+              - StructureLayout_Layout_SamePageTwice_IdenticalItems
+              - StructureLayout_InContentOrder_ShuffledLetters_ContentOrder
+
+          - id: PdfKitLayout-StructureLayout-Arguments
+            title: >-
+              The StructureLayout unit shall reject null arguments and a logical page that does not belong to the page
+              being laid out.
+            justification: |
+              Mismatched inputs would silently produce the content of another page.
+            tests:
+              - StructureLayout_Layout_InvalidArguments_Throws

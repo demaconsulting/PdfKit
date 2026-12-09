@@ -1,0 +1,141 @@
+---
+# WordGrouper Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the WordGrouper unit of the PdfKitLayout system: grouping the letters of a page into
+#   words with their text, bounds, direction, and font
+
+sections:
+  - title: PdfKitLayout Requirements
+    sections:
+      - title: WordGrouper Unit Requirements
+        requirements:
+          - id: PdfKitLayout-WordGrouper-ExplicitSpaces
+            title: >-
+              The WordGrouper unit shall end a word at an explicit space, keeping the space as a letter of the word it
+              follows (or of the first word of its row when it comes first) without adding it to the word's text or
+              bounds.
+            justification: |
+              Space letters separate words, but every letter must stay accounted for, and a trailing space must not
+              widen the word into the gap a column gutter is detected by.
+            tests:
+              - WordGrouper_Group_ExplicitSpaces_SplitsAndKeepsSpaceLetters
+              - WordGrouper_Group_LeadingSpacesAndBlankRow_KeptInWords
+
+          - id: PdfKitLayout-WordGrouper-Gaps
+            title: >-
+              The WordGrouper unit shall split the letters of one row into words at gaps larger than a ratio of the
+              font size, so that words positioned without space letters are separated while kerning and tight letter
+              spacing inside a word are not.
+            justification: |
+              Many producers position words with text adjustments instead of space letters.
+            tests:
+              - WordGrouper_Group_TjKernedWordsWithoutSpaces_SplitsAtGaps
+              - WordGrouper_Group_TightSpacing_NoFalseSplits
+
+          - id: PdfKitLayout-WordGrouper-AdaptiveGaps
+            title: >-
+              The WordGrouper unit shall derive a row's word gap threshold from the row's own gaps when they form two
+              distinct clusters, so that loosely tracked words stay whole and tightly set words split at small gaps.
+            justification: |
+              A fixed threshold splits letter-spaced headings into letters and merges tightly set words; the row's
+              own gap distribution separates letter gaps from word gaps.
+            tests:
+              - WordGrouper_Group_LooseTracking_KeepsWordsWhole
+              - WordGrouper_Group_TightlySetRow_SplitsAtSmallWordGaps
+              - WordGrouper_Group_GapWiderThanSpacedGap_SplitsWord
+
+          - id: PdfKitLayout-WordGrouper-Directions
+            title: >-
+              The WordGrouper unit shall put only letters of the same text direction and baseline into one word and
+              report each word's direction.
+            justification: |
+              Letters of crossing rotated and upright text can be close together without belonging to one word.
+            tests:
+              - WordGrouper_Group_RotatedText_SeparateWordsPerDirection
+              - WordGrouper_Group_OverlappingDirections_NeverShareWord
+
+          - id: PdfKitLayout-WordGrouper-Ligatures
+            title: The WordGrouper unit shall write every character of a letter that decodes to several characters.
+            justification: |
+              A ligature glyph such as "fi" stands for all its characters; dropping any would corrupt the word.
+            tests:
+              - WordGrouper_Group_LigatureGlyph_ContributesAllCharacters
+
+          - id: PdfKitLayout-WordGrouper-CombiningMarks
+            title: >-
+              The WordGrouper unit shall attach a combining mark to the letter it is drawn over and write it after
+              that letter, whatever order the content draws them in.
+            justification: |
+              Producers often draw an accent before or over its base letter; Unicode writes the mark after its base.
+            tests:
+              - WordGrouper_Group_CombiningMark_AfterBase
+              - WordGrouper_Group_LoneMarksBeforeWord_LaterMarkFindsBase
+
+          - id: PdfKitLayout-WordGrouper-Duplicates
+            title: >-
+              The WordGrouper unit shall write the text of a letter drawn again with the same text at nearly the same
+              position only once, keeping both letters in the word, unless duplicate removal is turned off.
+            justification: |
+              Simulated bold and overprinting draw text twice; the reader sees it once.
+            tests:
+              - WordGrouper_Group_FakeBoldDuplicates_Suppressed
+
+          - id: PdfKitLayout-WordGrouper-ActualText
+            title: >-
+              The WordGrouper unit shall write the replacement text of a marked-content replacement span once, at the
+              span's first letter in content order, instead of the text of the span's letters, unless replacement is
+              turned off.
+            justification: |
+              Replacement text (ISO 32000-2 §14.9.4) states what the span's letters mean, for example for ligatures,
+              hyphenation, or decorative glyphs.
+            tests:
+              - WordGrouper_Group_ActualTextSpan_WrittenOnce
+
+          - id: PdfKitLayout-WordGrouper-Unmapped
+            title: >-
+              The WordGrouper unit shall write the configured unmapped-character text for a letter whose font maps it
+              to no text.
+            justification: |
+              Consumers must see that text is missing rather than lose the position silently.
+            tests:
+              - WordGrouper_Group_UnmappedGlyph_UnmappedCharacter
+
+          - id: PdfKitLayout-WordGrouper-Properties
+            title: >-
+              The WordGrouper unit shall report each word's letters, text, display bounds, direction, dominant font
+              name and size, bold and italic style, and the content index of its first letter, ordering the words by
+              content.
+            justification: |
+              Consumers use word geometry and font to build lines and blocks and to recognize emphasis.
+            tests:
+              - WordGrouper_Group_WordProperties_BoundsFontAndContentIndex
+              - WordGrouper_Group_ExplicitSpaces_SplitsAndKeepsSpaceLetters
+
+          - id: PdfKitLayout-WordGrouper-Complete
+            title: >-
+              The WordGrouper unit shall place every letter it is given in exactly one word and complete on hostile
+              input such as thousands of letters at one point, extreme sizes, and non-finite coordinates.
+            justification: |
+              No letter may be lost or duplicated, and crafted content must not stall the analysis.
+            tests:
+              - WordGrouper_Group_HostileSizes_EveryGlyphOnce
+
+          - id: PdfKitLayout-WordGrouper-Deterministic
+            title: The WordGrouper unit shall give the same words for the same letters in any input order.
+            justification: |
+              Deterministic words are the base of a deterministic layout.
+            tests:
+              - WordGrouper_Group_ShuffledInput_SameWords
+
+          - id: PdfKitLayout-WordGrouper-Options
+            title: >-
+              The WordGrouper unit shall take its thresholds as ratios of the font size from its options and reject
+              ratios that are not finite and positive, inconsistent gap bounds, a direction tolerance above 45
+              degrees, fewer than two gaps for the row-derived threshold, and a null unmapped-character text, naming
+              the option.
+            justification: |
+              Size-relative thresholds work at every font size, and unusable options must fail clearly rather than
+              give silently wrong words.
+            tests:
+              - WordGrouper_Group_InvalidOptions_Throws

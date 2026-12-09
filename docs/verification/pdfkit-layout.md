@@ -1,0 +1,185 @@
+# System Verification Design
+
+This document describes the system-level verification strategy for PdfKitLayout, the
+`DemaConsulting.PdfKit.Layout` library.
+
+## Verification Approach
+
+The PdfKitLayout system is verified through system-level tests that exercise the library as a whole from the
+perspective of a consumer. Each test uses only the public API of the library: it builds a synthetic PDF with the public
+PdfKitCore document, content, font, and image API (tagged documents get their structure elements through the
+PdfKitCore object model with the `TestStructureBuilder` test helper, adapted from the PdfKitCore tests), saves it, opens
+the saved bytes, and analyzes it with `PdfLayoutAnalyzer`. The letters and images therefore come from the same parsing,
+interpretation, and extraction path as any PDF file. No mocking or stubbing is used: the entire integrated system (all
+nine units) runs on PdfKitCore as a real caller would use it. Expected values are stated from the drawing: the text
+written, the positions given to the content builder, and the order a person reads the page in.
+
+System tests reside in the `DemaConsulting.PdfKit.Layout.Tests` project and are grouped by path:
+
+- `PdfKitLayoutTests.cs`: the geometry path for text (words, lines, blocks, columns, reading order, rotated text,
+  block text, headers and footers, artifacts, completeness, limits, determinism, page selection, and options)
+- `PdfKitLayoutTests.Figures.cs`: images as figures in the reading order
+- `PdfKitLayoutTests.Structure.cs`: the tagged-structure path, its fallback to geometry, and caller-extracted letters
+
+The shared builders of the synthetic pages (`LayoutTestDocuments`, `TestStructureBuilder`, `TestGlyphs`, and
+`TestPageLayout`) reside in `TestSupport/`. Unit tests of each unit reside in `{UnitName}Tests.cs` of the same project.
+
+Outside the suite, the reading order of generated pages and PdfKitCore fixture files was compared by hand with PyMuPDF
+(`get_text("blocks", sort=True)`, a top-left sort) and pdfplumber; agreements and the expected differences (column
+order, where the top-left sort interleaves columns) are recorded in the implementation report.
+
+## Test Environment
+
+The tests run on the standard xUnit test runner with no external services, files, or configuration: every document is
+built in memory. They run on every target framework (`net8.0` to `net11.0`) and, in CI, on Windows, Linux, and macOS.
+
+## Acceptance Criteria
+
+- All system tests pass with zero failures on every target framework and operating system.
+- Words, lines, and blocks carry the drawn text, bounds, and font; columns are read column by column and bands of
+  columns band by band; the reading order does not depend on the content order.
+- Figures are read where they appear among the text; decorative and background images are not figures.
+- Repeating headers, footers, and page numbers, and artifacts, are decorations apart from the reading order.
+- Tagged pages with a usable structure are laid out from it with structure types; other pages fall back to geometry,
+  and each page states its path.
+- Every letter is accounted for exactly once; hostile pages complete and report their limits; results are
+  deterministic.
+
+## Test Scenarios
+
+### Words, Lines, and Blocks: Single Column
+
+Two paragraphs of two lines each give two blocks with their lines, words, bounds, font, line spacing, and body size,
+and the document text joins them with a blank line. This scenario is tested by
+`PdfKitLayout_Analyze_SingleColumnPage_WordsLinesAndBlocks`.
+
+### Words: Kerned and Tracked Text
+
+Words positioned by TJ gaps (with kerning inside words) are split at the gaps, and loosely tracked letters stay in
+their words. This scenario is tested by `PdfKitLayout_Analyze_KernedAndTrackedText_WordsSplitAtGaps`.
+
+### Rotated Text: Grouped per Direction
+
+A label rotated a quarter turn crossing an upright paragraph is its own block with rotation 270, and the upright text
+is not mixed with it. This scenario is tested by `PdfKitLayout_Analyze_RotatedText_GroupedPerDirection`.
+
+### Artifacts: Footer Decoration
+
+A footer marked as an artifact is a footer decoration when artifacts are honored and a block otherwise. This scenario is
+tested by `PdfKitLayout_Analyze_ArtifactFooter_ReportedAsDecoration`.
+
+### Completeness: Every Letter Once
+
+On a busy geometric page (heading, columns, rotated text, letters at one point, an artifact) and on a tagged page with
+a figure label and an untagged line, the letters of the blocks, figures, and decorations are the extracted letters,
+each exactly once. This scenario is tested by `PdfKitLayout_Analyze_AnyPage_EveryLetterAccountedOnce`.
+
+### Limits: Hostile Pages
+
+3000 letters at one point, extreme sizes, and far-away coordinates complete with every letter kept; a letter limit of
+100 keeps 100 letters and flags truncation; 48 blocks with an item limit of 10 give an approximate order. This scenario
+is tested by `PdfKitLayout_Analyze_HostilePages_BoundedAndFlagged`.
+
+### Limits: Table Grid
+
+A grid of 90 cells completes with every cell found once, the same way twice. This scenario is tested by
+`PdfKitLayout_Analyze_TableGrid_CompletesDeterministically`.
+
+### Determinism: Identical Results
+
+The same three-page document with columns, a figure, and running headers, opened twice, gives identical descriptions
+of every item and decoration. This scenario is tested by `PdfKitLayout_Analyze_Twice_IdenticalResults`.
+
+### Blocks: Heading and Paragraphs
+
+A bold 18-point heading over two 10-point paragraphs gives three blocks, the heading first with its size and weight.
+This scenario is tested by `PdfKitLayout_Analyze_HeadingAndParagraphs_SeparateBlocksWithFontStatistics`.
+
+### Columns: Two Columns
+
+Two paragraphs in each of two columns are read left column first, with column indexes 0 and 1. This scenario is tested
+by `PdfKitLayout_Analyze_TwoColumnPage_ReadsColumnByColumn`.
+
+### Columns: Three Columns
+
+Three columns drawn right to left are read left to right. This scenario is tested by
+`PdfKitLayout_Analyze_ThreeColumnPage_ReadsColumnByColumn`.
+
+### Reading Order: Bands of Columns
+
+A title, two columns, a full-width paragraph, and two more columns are read band by band, the full-width paragraph in
+no column. This scenario is tested by `PdfKitLayout_Analyze_TitleColumnsAndFullWidthMiddle_ReadsBandsInOrder`.
+
+### Reading Order: Content Order Independent
+
+The same two-column page drawn forward and backward is read in the same order, while the content indexes differ. This
+scenario is tested by `PdfKitLayout_Analyze_SameLayoutDifferentContentOrder_SameReadingOrder`.
+
+### Block Text: Hyphenation
+
+A paragraph with lines ending in hyphens gives its lines as drawn, joined with hyphenated words joined, and, with
+de-hyphenation, the lowercase continuation joined without its hyphen. This scenario is tested by
+`PdfKitLayout_BlockText_HyphenatedParagraph_JoinedAndDehyphenated`.
+
+### Headers and Footers: Repeating Across Pages
+
+Four pages with a header alternating sides, a footer, a page number, and different body text report a header, a footer,
+and a page number on every page, none of them in the body. This scenario is tested by
+`PdfKitLayout_Analyze_RepeatingHeadersFootersPageNumbers_ReportedAsDecorations`.
+
+### Pages: Selection and Order
+
+All pages are analyzed in page order, pages 2 and 0 in that order, and page 1 on its own, each with its own text. This
+scenario is tested by `PdfKitLayout_Analyze_PageSelection_RequestedPagesInOrder`.
+
+### Options: Defaults and Rejection
+
+The default options give a layout; a negative word gap ratio, a zero letter limit, an out-of-range page index, and a
+null document are rejected naming the option or argument. This scenario is tested by
+`PdfKitLayout_Analyze_InvalidOptions_RejectedNamingTheOption`.
+
+### Figures: Image Between Paragraphs
+
+An image between two paragraphs, drawn last, is read between them with its image data and bounds. This scenario is
+tested by `PdfKitLayout_Analyze_ImageBetweenParagraphs_FigureInReadingOrder`.
+
+### Figures: Image in the Second Column
+
+An image between two paragraphs of the second column, drawn first, is read in that column after the whole first column.
+This scenario is tested by `PdfKitLayout_Analyze_ImagesInColumns_FiguresOrderedByPosition`.
+
+### Figures: Full-Width Figure Across Columns
+
+A figure spanning both columns between two bands of columns is read after the upper band and before the lower band.
+This scenario is tested by `PdfKitLayout_Analyze_FullWidthFigureAcrossColumns_SeparatesColumnBands`.
+
+### Figures: Decorative and Background Images
+
+A page background, a bullet, a rule, and a shaded box behind a paragraph are not figures, while a real figure is read
+between the paragraphs. This scenario is tested by `PdfKitLayout_Analyze_DecorativeAndBackgroundImages_NotFigures`.
+
+### Tagged Structure: Types and Logical Order
+
+A tagged article drawn in another order than its structure (heading, paragraph with a span, figure with a description
+and a label, two table cells, closing paragraph, footer artifact) is laid out from the structure in logical order with
+the types `H1`, `P`, `Figure`, `TD`, `TD`, `P`, the heading level, the elements, the figure's description, text, and
+image, the coverage, and the footer decoration. This scenario is tested by
+`PdfKitLayout_Analyze_TaggedDocument_UsesStructureWithTypes`.
+
+### Fallback: Untagged and Poorly Tagged Pages
+
+An untagged page, the mostly untagged page of a tagged document (coverage below 0.9), every page in geometry mode, a
+single page analyzed on its own, and a document with suspect tags are laid out by geometry and say so, while the tagged
+page uses the structure. This scenario is tested by
+`PdfKitLayout_Analyze_UntaggedAndPoorlyTaggedPages_FallBackToGeometry`.
+
+### Caller Letters: Same as Analyze
+
+Letters and images extracted by the caller give the same items, text, decorations, and letter instances as the
+analyzer's geometry path, and no figures without images. This scenario is tested by
+`PdfKitLayout_AnalyzeLetters_ExtractedLetters_SameAsAnalyze`.
+
+### Platform Support
+
+The single-column and two-column scenarios also provide the platform evidence (`windows@`, `ubuntu@`, `macos@`, and
+`net8.0@` to `net11.0@` source filters) for the platform requirements.

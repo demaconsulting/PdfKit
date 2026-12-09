@@ -1,0 +1,422 @@
+using DemaConsulting.PdfKit.Layout.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Layout.Tests;
+
+/// <summary>
+///     Unit tests for the StructureLayout unit: <see cref="StructureLayout"/>, <see cref="StructurePage"/>, and
+///     <see cref="LayoutSettings"/>.
+/// </summary>
+/// <remarks>
+///     Tagged pages are built with the PdfKitCore content builder and an adapted structure builder, saved, reopened,
+///     and read with <see cref="PdfLogicalStructure"/> (artifacts included), the unit's documented PdfKitCore
+///     dependency; grouping and ordering come from the geometric units of PdfKitLayout, also documented dependencies.
+/// </remarks>
+public class StructureLayoutTests
+{
+    /// <summary>
+    ///     The font size of the body text of the test pages.
+    /// </summary>
+    private const double Size = 10.0;
+
+    /// <summary>
+    ///     The distance between baselines of the body text of the test pages.
+    /// </summary>
+    private const double Leading = 12.0;
+
+    /// <summary>
+    ///     Proves that a paragraph with an inline span is one block whose lines follow the logical order, even when
+    ///     the second part is drawn above the first.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_ParagraphWithInlineSpan_OneBlockInLogicalOrder()
+    {
+        // Arrange: a P of "Second part" (drawn lower) then a Span of "comes first" drawn above it, listed in that
+        // order
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("Span", 1, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "comes after"))
+                .Tagged("P", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 688, Leading, "Logical start"))
+                .Finish();
+            var paragraph = structure.Element(null, "P", pages[0]);
+            structure.Mcid(paragraph, 0);
+            structure.Mcid(structure.Element(paragraph, "Span"), 1);
+        });
+
+        // Act: lay out the page
+        var page = Layout(document);
+
+        // Assert: one P block, read in logical order
+        var block = Assert.IsType<PdfLayoutBlock>(Assert.Single(page.Items));
+        Assert.Equal("Logical start\ncomes after", block.Text);
+        Assert.Equal("P", block.StructureType!.Value);
+        Assert.Equal(0, block.ReadingIndex);
+        Assert.False(page.IsTruncated);
+    }
+
+    /// <summary>
+    ///     Proves that a paragraph-like element with block-level children (a table cell holding paragraphs) is walked
+    ///     as a container, its paragraphs becoming blocks of their own.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_CellWithParagraphs_ParagraphBlocks()
+    {
+        // Arrange: a TD holding two P elements
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("P", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "First paragraph"))
+                .Tagged("P", 1, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 660, Leading, "Second paragraph"))
+                .Finish();
+            var cell = structure.Element(structure.Element(structure.Element(null, "Table", pages[0]), "TR"), "TD");
+            structure.Mcid(structure.Element(cell, "P"), 0);
+            structure.Mcid(structure.Element(cell, "P"), 1);
+        });
+
+        // Act: lay out the page
+        var page = Layout(document);
+
+        // Assert: two P blocks, the cell being a container
+        Assert.Equal(["First paragraph", "Second paragraph"], page.Items.OfType<PdfLayoutBlock>().Select(block => block.Text));
+        Assert.All(page.Items, item => Assert.Equal("P", item.StructureType!.Value));
+    }
+
+    /// <summary>
+    ///     Proves that text directly under a container becomes one block per contiguous run, with the container's type,
+    ///     around the container's child elements.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_ContainerText_RunsWithContainerType()
+    {
+        // Arrange: a Div with text, a child P, and more text
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("Div", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Loose text one"))
+                .Tagged("P", 1, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 660, Leading, "A paragraph"))
+                .Tagged("Div", 2, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 620, Leading, "Loose text two"))
+                .Finish();
+            var division = structure.Element(null, "Div", pages[0]);
+            structure.Mcid(division, 0);
+            structure.Mcid(structure.Element(division, "P"), 1);
+            structure.Mcid(division, 2);
+        });
+
+        // Act: lay out the page
+        var page = Layout(document);
+
+        // Assert: Div run, P, Div run
+        Assert.Equal(
+            [("Div", "Loose text one"), ("P", "A paragraph"), ("Div", "Loose text two")],
+            page.Items.OfType<PdfLayoutBlock>().Select(block => (block.StructureType!.Value, block.Text)));
+    }
+
+    /// <summary>
+    ///     Proves that a figure element becomes a figure with its image, alternate description, text, and letters; an
+    ///     image under a paragraph becomes a figure after its block; and images are ignored when not included.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_FiguresAndImages_FiguresWithDescriptions()
+    {
+        // Arrange: a Figure with an image and a label, and a P with an inline image
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("Figure", 0, content => content.Picture(72, 500, 200, 150).TextLines(PdfStandardFont.Helvetica, 8, 80, 510, 10, "Axis"))
+                .Tagged("P", 1, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 450, Leading, "Text with an icon").Picture(200, 446, 30, 30))
+                .Finish();
+            var root = structure.Element(null, "Document", pages[0]);
+            structure.Mcid(structure.Element(root, "Figure", entries: new PdfDictionary { ["Alt"] = PdfString.FromText("A chart") }), 0);
+            structure.Mcid(structure.Element(root, "P"), 1);
+        });
+
+        // Act: lay out the page with and without images
+        var page = Layout(document);
+        var textOnly = Layout(document, settings: new LayoutSettings { IncludeImages = false });
+
+        // Assert: the figure, the paragraph, and its image as a figure after it
+        Assert.Equal([PdfLayoutItemKind.Figure, PdfLayoutItemKind.Block, PdfLayoutItemKind.Figure], page.Items.Select(item => item.Kind));
+        var figure = Assert.IsType<PdfLayoutFigure>(page.Items[0]);
+        Assert.Equal(("Figure", "A chart", "Axis"), (figure.StructureType!.Value, figure.AlternateDescription, figure.Text));
+        Assert.NotNull(figure.Image);
+        Assert.Equal(4, figure.Letters.Count);
+        Assert.Equal((72.0, 792.0 - 650.0, 200.0), (figure.DisplayBounds.X, figure.DisplayBounds.Y, figure.DisplayBounds.Width));
+        var icon = Assert.IsType<PdfLayoutFigure>(page.Items[2]);
+        Assert.Equal(("P", 30.0), (icon.StructureType!.Value, icon.DisplayBounds.Width));
+        Assert.Same(page.Items[1].StructureElement, icon.StructureElement);
+
+        // Assert: without images the figure keeps its label only, and the icon is gone
+        Assert.Equal([PdfLayoutItemKind.Figure, PdfLayoutItemKind.Block], textOnly.Items.Select(item => item.Kind));
+        Assert.Null(((PdfLayoutFigure)textOnly.Items[0]).Image);
+    }
+
+    /// <summary>
+    ///     Proves that items carry the standard type of a role-mapped element, its heading level, and the element, and
+    ///     that an element of an unknown type keeps its own type.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_Types_StandardTypeHeadingLevelAndElement()
+    {
+        // Arrange: a custom "Heading" type role-mapped to H2 and an unknown "Remark" type
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("Heading", 0, content => content.TextLines(PdfStandardFont.HelveticaBold, 14, 72, 720, 16, "Methods"))
+                .Tagged("Remark", 1, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 690, Leading, "A remark"))
+                .Finish();
+            structure.Root["RoleMap"] = new PdfDictionary { ["Heading"] = new PdfName("H2") };
+            var root = structure.Element(null, "Document", pages[0]);
+            structure.Mcid(structure.Element(root, "Heading"), 0);
+            structure.Mcid(structure.Element(root, "Remark"), 1);
+        });
+
+        // Act: lay out the page
+        var page = Layout(document);
+
+        // Assert: H2 with level 2 and its element, and the remark under its own type
+        var heading = page.Items[0];
+        Assert.Equal(("H2", 2), (heading.StructureType!.Value, heading.HeadingLevel));
+        Assert.Equal("Heading", heading.StructureElement!.Type.Value);
+        Assert.Equal(("Remark", (int?)null), (page.Items[1].StructureType!.Value, page.Items[1].HeadingLevel));
+        Assert.Equal(StructureLayout.StructureRole.Block, StructureLayout.RoleOf(heading.StructureElement));
+        Assert.Equal(StructureLayout.StructureRole.Container, StructureLayout.RoleOf(page.Items[1].StructureElement!));
+    }
+
+    /// <summary>
+    ///     Proves that the items follow the logical order, not the content order, while their content indexes follow
+    ///     the content order.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_ContentDrawnBackwards_LogicalOrder()
+    {
+        // Arrange: three paragraphs listed A, B, C and drawn C, B, A
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("P", 2, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 300, Leading, "C"))
+                .Tagged("P", 1, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "B"))
+                .Tagged("P", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 500, Leading, "A"))
+                .Finish();
+            var root = structure.Element(null, "Document", pages[0]);
+            for (var mcid = 0; mcid < 3; mcid++)
+            {
+                structure.Mcid(structure.Element(root, "P"), mcid);
+            }
+        });
+
+        // Act: lay out the page
+        var page = Layout(document);
+
+        // Assert: logical order, content indexes reversed
+        Assert.Equal(["A", "B", "C"], page.Items.OfType<PdfLayoutBlock>().Select(block => block.Text));
+        Assert.Equal([0, 1, 2], page.Items.Select(item => item.ReadingIndex));
+        Assert.Equal([2, 1, 0], page.Items.Select(item => item.ContentIndex));
+    }
+
+    /// <summary>
+    ///     Proves that the content the structure misses is grouped and ordered by geometry and appended after the
+    ///     structured items.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_UnreferencedContent_AppendedInGeometricOrder()
+    {
+        // Arrange: a tagged paragraph, then untagged text in two columns drawn right first, and an untagged image
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("P", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 300, Leading, "Tagged"))
+                .TextLines(PdfStandardFont.Helvetica, Size, 320, 700, Leading, "Right column")
+                .TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Left column")
+                .Picture(72, 450, 200, 150)
+                .Finish();
+            structure.Mcid(structure.Element(null, "P", pages[0]), 0);
+        });
+
+        // Act: lay out the page
+        var page = Layout(document);
+
+        // Assert: the tagged paragraph, then the missed content in reading order, without structure types
+        Assert.Equal(["Tagged", "Left column", "FIGURE", "Right column"], page.Items.Select(item => (item as PdfLayoutBlock)?.Text ?? "FIGURE"));
+        Assert.All(page.Items.Skip(1), item => Assert.Null(item.StructureType));
+        Assert.Equal([0, 1, 2, 3], page.Items.Select(item => item.ReadingIndex));
+    }
+
+    /// <summary>
+    ///     Proves that artifacts become decorations when honored and missed content otherwise.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_Artifacts_DecorationsOrMissedContent()
+    {
+        // Arrange: a tagged paragraph and a header artifact
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Artifact("Header", content => content.TextLines(PdfStandardFont.Helvetica, 9, 72, 760, 11, "Running head"))
+                .Tagged("P", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Body"))
+                .Finish();
+            structure.Mcid(structure.Element(null, "P", pages[0]), 0);
+        });
+
+        // Act: lay out the page honoring artifacts and not
+        var honored = Layout(document);
+        var ignored = Layout(document, settings: new LayoutSettings { HonorArtifacts = false });
+
+        // Assert: a header decoration, or a missed block after the body
+        var decoration = Assert.Single(honored.Decorations);
+        Assert.Equal((PdfLayoutDecorationKind.Header, "Running head", true), (decoration.Kind, decoration.Text, decoration.IsArtifact));
+        Assert.Equal(["Body"], honored.Items.OfType<PdfLayoutBlock>().Select(block => block.Text));
+        Assert.Empty(ignored.Decorations);
+        Assert.Equal(["Body", "Running head"], ignored.Items.OfType<PdfLayoutBlock>().Select(block => block.Text));
+    }
+
+    /// <summary>
+    ///     Proves that an element with content on two pages contributes on each page only the content of that page.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_ElementAcrossPages_ContentOfEachPage()
+    {
+        // Arrange: one P continued from the first page onto the second, and a heading on the second page
+        using var document = LayoutTestDocuments.BuildTagged(2, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("P", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 100, Leading, "Starts here"))
+                .Finish();
+            pages[1].BeginContent()
+                .Tagged("P", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 740, Leading, "ends here"))
+                .Tagged("H1", 1, content => content.TextLines(PdfStandardFont.HelveticaBold, 18, 72, 700, 20, "Next"))
+                .Finish();
+            var root = structure.Element(null, "Document");
+            var paragraph = structure.Element(root, "P");
+            structure.Mcr(paragraph, 0, pages[0]).Mcr(paragraph, 0, pages[1]);
+            structure.Mcr(structure.Element(root, "H1"), 1, pages[1]);
+        });
+
+        // Act: lay out both pages from one reading
+        var structure = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { IncludeArtifacts = true });
+        var layout = new StructureLayout(structure.Elements, new LayoutSettings());
+        var first = layout.Layout(document.Pages[0], structure.Pages[0]);
+        var second = layout.Layout(document.Pages[1], structure.Pages[1]);
+
+        // Assert: each page holds its part of the paragraph only
+        Assert.Equal(["Starts here"], first.Items.OfType<PdfLayoutBlock>().Select(block => block.Text));
+        Assert.Equal(["ends here", "Next"], second.Items.OfType<PdfLayoutBlock>().Select(block => block.Text));
+        Assert.Same(first.Items[0].StructureElement, second.Items[0].StructureElement);
+    }
+
+    /// <summary>
+    ///     Proves that only the first letters in content order up to the limit are analyzed and the page is flagged.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_LetterLimit_FirstLettersKeptAndFlagged()
+    {
+        // Arrange: two tagged paragraphs of ten letters each, the second listed first
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("P", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "monitoring"))
+                .Tagged("P", 1, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 650, Leading, "background"))
+                .Finish();
+            var root = structure.Element(null, "Document", pages[0]);
+            structure.Mcid(structure.Element(root, "P"), 1);
+            structure.Mcid(structure.Element(root, "P"), 0);
+        });
+
+        // Act: lay out the page with a limit of 12 letters
+        var page = Layout(document, settings: new LayoutSettings { MaxLetters = 12 });
+
+        // Assert: the first 12 letters in content order, the page flagged
+        Assert.True(page.IsTruncated);
+        Assert.Equal(["ba", "monitoring"], page.Items.OfType<PdfLayoutBlock>().Select(block => block.Text));
+    }
+
+    /// <summary>
+    ///     Proves that letters given in any order are put back into content order by their location, each once.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_InContentOrder_ShuffledLetters_ContentOrder()
+    {
+        // Arrange: the letters of two text operations, shuffled and with a duplicate
+        using var document = LayoutTestDocuments.Build(content => content
+            .TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "abc")
+            .TextLines(PdfStandardFont.Helvetica, Size, 72, 600, Leading, "de"));
+        var letters = PdfTextExtractor.Extract(document.Pages[0]).Letters;
+        PdfLetter[] shuffled = [letters[4], letters[1], letters[3], letters[0], letters[2], letters[1]];
+
+        // Act: put them in content order
+        var ordered = StructureLayout.InContentOrder(shuffled);
+
+        // Assert: the extraction order, each letter once
+        Assert.Equal(letters, ordered);
+        Assert.True(StructureLayout.ComparePaths([1, 2], [1, 2, 0]) < 0);
+        Assert.True(StructureLayout.ComparePaths([2], [1, 5]) > 0);
+        Assert.Equal(0, StructureLayout.ComparePaths([3, 4], [3, 4]));
+    }
+
+    /// <summary>
+    ///     Proves that laying out the same page twice gives the same items.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_SamePageTwice_IdenticalItems()
+    {
+        // Arrange: the tagged article of the system tests
+        using var document = PdfKitLayoutTests.BuildTaggedArticle();
+
+        // Act: lay out the page twice
+        var first = Layout(document);
+        var second = Layout(document);
+
+        // Assert: the same items in the same order
+        Assert.Equal(Describe(first), Describe(second));
+    }
+
+    /// <summary>
+    ///     Proves that null arguments and a logical page of another page are rejected.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_InvalidArguments_Throws()
+    {
+        // Arrange: a two-page tagged document read with artifacts
+        using var document = LayoutTestDocuments.BuildTagged(2, (pages, structure) =>
+        {
+            pages[0].BeginContent().Tagged("P", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "One")).Finish();
+            pages[1].BeginContent().Finish();
+            structure.Mcid(structure.Element(null, "P", pages[0]), 0);
+        });
+        var structure = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { IncludeArtifacts = true });
+        var layout = new StructureLayout(structure.Elements, new LayoutSettings());
+
+        // Act / Assert: each invalid argument throws
+        Assert.Throws<ArgumentNullException>(() => new StructureLayout(null!, new LayoutSettings()));
+        Assert.Throws<ArgumentNullException>(() => new StructureLayout(structure.Elements, null!));
+        Assert.Throws<ArgumentNullException>(() => new StructureLayout([null!], new LayoutSettings()));
+        Assert.Throws<ArgumentNullException>(() => layout.Layout(null!, structure.Pages[0]));
+        Assert.Throws<ArgumentNullException>(() => layout.Layout(document.Pages[0], null!));
+        Assert.Throws<ArgumentException>(() => layout.Layout(document.Pages[0], structure.Pages[1]));
+        Assert.Empty(layout.Layout(document.Pages[1], structure.Pages[1]).Items);
+    }
+
+    /// <summary>
+    ///     Lays out one page of a tagged document from its logical structure, read with artifacts.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="pageIndex">The index of the page.</param>
+    /// <param name="settings">The settings, or null for the defaults.</param>
+    /// <returns>The structure page.</returns>
+    private static StructurePage Layout(PdfDocument document, int pageIndex = 0, LayoutSettings? settings = null)
+    {
+        var structure = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { IncludeArtifacts = true });
+        return new StructureLayout(structure.Elements, settings ?? new LayoutSettings()).Layout(document.Pages[pageIndex], structure.Pages[pageIndex]);
+    }
+
+    /// <summary>
+    ///     Describes the items and decorations of a structure page, to compare two results.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <returns>One entry per item and decoration.</returns>
+    private static List<string> Describe(StructurePage page) =>
+        [
+            .. page.Items.Select(item => $"{item.ReadingIndex} {item.ContentIndex} {item.Kind} {item.StructureType} {(item as PdfLayoutBlock)?.Text}"),
+            .. page.Decorations.Select(decoration => $"{decoration.Kind} {decoration.Text}"),
+        ];
+}

@@ -1,0 +1,89 @@
+---
+# LineGrouper Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the LineGrouper unit of the PdfKitLayout system: grouping words into lines of one text
+#   direction with their text, bounds, and font statistics
+
+sections:
+  - title: PdfKitLayout Requirements
+    sections:
+      - title: LineGrouper Unit Requirements
+        requirements:
+          - id: PdfKitLayout-LineGrouper-Rows
+            title: >-
+              The LineGrouper unit shall join words whose bands across the baseline overlap by at least a ratio of the
+              smaller height into one line, keeping smaller raised or lowered words in their line, and keeping the lines
+              of a tightly leaded paragraph and the lines beside a large initial spanning several of them apart.
+            justification: |
+              Superscripts and subscripts belong to their line, while neighboring lines of a paragraph never overlap
+              that much even with tight leading, and a drop capital beside them must not merge them.
+            tests:
+              - LineGrouper_Group_ParagraphLines_OneLinePerBaseline
+              - LineGrouper_Group_TightLeading_SeparateLines
+              - LineGrouper_Group_SuperscriptAndSubscript_SameLine
+              - LineGrouper_Group_DropCapital_LinesStayApart
+
+          - id: PdfKitLayout-LineGrouper-Gutters
+            title: >-
+              The LineGrouper unit shall split a row of words into separate lines at gaps wider than a ratio of the
+              font size, and keep words separated by narrower gaps in one line.
+            justification: |
+              Columns and table cells often share baselines; a line across a gutter would interleave their text,
+              while justified text has wide word gaps that must not split its lines.
+            tests:
+              - LineGrouper_Group_TwoColumnsSameBaseline_TwoLines
+              - LineGrouper_Group_WideWordGap_StaysOneLine
+
+          - id: PdfKitLayout-LineGrouper-Order
+            title: >-
+              The LineGrouper unit shall order a line's words along the baseline in the writing direction, whatever
+              order the content draws them in.
+            justification: |
+              Content order is the producer's drawing order, which need not be the reading order inside a line.
+            tests:
+              - LineGrouper_Group_ContentOutOfOrder_WordsAlongBaseline
+              - LineGrouper_Group_RotatedText_SeparateLinesPerDirection
+
+          - id: PdfKitLayout-LineGrouper-Directions
+            title: The LineGrouper unit shall put only words of the same text direction into one line.
+            justification: |
+              Rotated text crossing an upright line is not part of it.
+            tests:
+              - LineGrouper_Group_RotatedText_SeparateLinesPerDirection
+
+          - id: PdfKitLayout-LineGrouper-Text
+            title: >-
+              The LineGrouper unit shall give a line's text as its words' texts joined with one space, skipping words
+              without text and joining a word that touches the previous one with no space between them without a
+              space.
+            justification: |
+              Consumers read line text directly; doubled spaces or a space inside "mc2" would corrupt it.
+            tests:
+              - LineGrouper_Group_EmptyWords_NoDoubledSpaces
+              - LineGrouper_Group_SuperscriptAndSubscript_SameLine
+
+          - id: PdfKitLayout-LineGrouper-Properties
+            title: >-
+              The LineGrouper unit shall report each line's words, letters, display bounds, direction, and font
+              statistics.
+            justification: |
+              Lines are the input of block segmentation and are exposed to consumers with their geometry and font.
+            tests:
+              - LineGrouper_Group_LineProperties_LettersBoundsAndFont
+
+          - id: PdfKitLayout-LineGrouper-Deterministic
+            title: The LineGrouper unit shall give the same lines for the same words in any input order.
+            justification: |
+              Deterministic lines are the base of a deterministic layout.
+            tests:
+              - LineGrouper_Group_ShuffledInput_SameLines
+
+          - id: PdfKitLayout-LineGrouper-Options
+            title: >-
+              The LineGrouper unit shall take its thresholds as ratios of the font size from its options and reject a
+              vertical overlap outside (0, 1] and a word gap that is not finite and positive, naming the option.
+            justification: |
+              Size-relative thresholds work at every font size, and unusable options must fail clearly.
+            tests:
+              - LineGrouper_Group_InvalidOptions_Throws

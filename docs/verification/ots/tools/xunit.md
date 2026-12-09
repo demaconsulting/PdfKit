@@ -5,18 +5,18 @@ for this OTS item are defined in the xUnit OTS Software Requirements document.
 
 ### Required Functionality
 
-xUnit v3 (xunit.v3 and xunit.runner.visualstudio) is the unit-testing framework used by the
-project's three test projects: `DemaConsulting.PdfKit.Core.Tests`, `DemaConsulting.PdfKit.Tool.Tests`,
-and `OtsSoftwareTests`. It discovers and runs all test methods and writes TRX result files that feed
-into coverage reporting and requirements traceability. Passing tests confirm the framework is
-functioning correctly.
+xUnit v3 (xunit.v3 and xunit.runner.visualstudio) is the unit-testing framework used by the project's four test
+projects: `DemaConsulting.PdfKit.Core.Tests`, `DemaConsulting.PdfKit.Layout.Tests`, `DemaConsulting.PdfKit.Tool.Tests`,
+and `OtsSoftwareTests`. It discovers and runs all test methods and writes TRX result files that feed into coverage
+reporting and requirements traceability. Passing tests confirm the framework is functioning correctly.
 
 ### Verification Approach
 
 xUnit is verified by self-validation evidence from the CI pipeline. Each scenario names a specific
 test method that xUnit must discover, execute, and record in a TRX result file. The scenarios cover
 every test project: nine representative library tests run in `DemaConsulting.PdfKit.Core.Tests`,
-and one representative test each runs in `DemaConsulting.PdfKit.Tool.Tests` and `OtsSoftwareTests`.
+and one representative test each runs in `DemaConsulting.PdfKit.Layout.Tests`,
+`DemaConsulting.PdfKit.Tool.Tests`, and `OtsSoftwareTests`.
 A passing pipeline run for all scenarios constitutes evidence that both requirements are satisfied.
 
 ### Test Scenarios
@@ -111,6 +111,15 @@ are listed in document order.
 
 **Requirement coverage**: `PdfKit-OTS-xUnit-Execute`, `PdfKit-OTS-xUnit-Report`.
 
+#### PdfKitLayout_Analyze_TwoColumnPage_ReadsColumnByColumn
+
+**Scenario**: xUnit discovers and runs this test in `DemaConsulting.PdfKit.Layout.Tests`; the test
+verifies that a two-column page is read column by column.
+
+**Expected**: xUnit executes the test, the test passes, and the result appears in the TRX output.
+
+**Requirement coverage**: `PdfKit-OTS-xUnit-Execute`, `PdfKit-OTS-xUnit-Report`.
+
 #### Context_Create_NoArguments_ReturnsDefaultContext
 
 **Scenario**: xUnit discovers and runs this test in `DemaConsulting.PdfKit.Tool.Tests`; the test
@@ -141,6 +150,7 @@ outcome.
   Rc4_Transform_Rfc6229Key40Bits_MatchesKeyStream,
   PdfDate_TryParse_CompleteDate_ParsesAllFields,
   PageTree_Build_NestedTree_ListsPagesInDocumentOrder,
+  PdfKitLayout_Analyze_TwoColumnPage_ReadsColumnByColumn,
   Context_Create_NoArguments_ReturnsDefaultContext,
   TestResults_TrxSerializer_PassedAndFailedResults_WritesValidTrx
 - **`PdfKit-OTS-xUnit-Report`**: PdfKitCore_Open_ByteArray_ReportsPageCount,
@@ -152,5 +162,6 @@ outcome.
   Rc4_Transform_Rfc6229Key40Bits_MatchesKeyStream,
   PdfDate_TryParse_CompleteDate_ParsesAllFields,
   PageTree_Build_NestedTree_ListsPagesInDocumentOrder,
+  PdfKitLayout_Analyze_TwoColumnPage_ReadsColumnByColumn,
   Context_Create_NoArguments_ReturnsDefaultContext,
   TestResults_TrxSerializer_PassedAndFailedResults_WritesValidTrx
