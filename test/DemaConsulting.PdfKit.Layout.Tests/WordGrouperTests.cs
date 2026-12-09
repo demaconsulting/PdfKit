@@ -236,6 +236,36 @@ public class WordGrouperTests
     }
 
     /// <summary>
+    ///     Proves that combining marks over nothing do not disturb the search for the base of a later mark: two lone
+    ///     marks ahead of a word stay glyphs of their own, and a mark drawn over a letter of the word still attaches
+    ///     to that letter.
+    /// </summary>
+    [Fact]
+    public void WordGrouper_Group_LoneMarksBeforeWord_LaterMarkFindsBase()
+    {
+        // Arrange: two lone marks, then "abcde", then an acute accent over "d" that starts just before it
+        LayoutGlyph[] glyphs =
+        [
+            TestGlyphs.At("a", 120, 100, 0),
+            TestGlyphs.At("b", 125, 100, 1),
+            TestGlyphs.At("c", 130, 100, 2),
+            TestGlyphs.At("d", 135, 100, 3),
+            TestGlyphs.At("e", 140, 100, 4),
+            TestGlyphs.At("\u0300", 10, 100, 5, width: 3),
+            TestGlyphs.At("\u0302", 60, 100, 6, width: 3),
+            TestGlyphs.At("\u0301", 134, 100, 7, width: 3),
+        ];
+
+        // Act: group the glyphs
+        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default);
+
+        // Assert: the accent follows "d"; each lone mark is a word of its own; every glyph is kept once
+        Assert.Equal(["abcd\u0301e", "\u0300", "\u0302"], words.Select(word => word.Text));
+        Assert.Equal([0, 1, 2, 3, 7, 4], words[0].Glyphs.Select(glyph => glyph.ContentIndex));
+        Assert.Equal(8, words.Sum(word => word.Glyphs.Count));
+    }
+
+    /// <summary>
     ///     Proves that a word drawn twice at nearly the same position (a simulated bold) contributes its text once and
     ///     keeps every letter, and that the duplicates are kept when duplicate removal is off.
     /// </summary>

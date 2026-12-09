@@ -122,7 +122,8 @@ Available today:
 - 🧱 **Layout Analysis**: Group the letters of a page into words, lines, and paragraph blocks with their font
   statistics; detect columns, figures, and running headers, footers, and page numbers; and read blocks and images in one
   reading order, column by column, using the tagged structure first where it is usable (the
-  `DemaConsulting.PdfKit.Layout` package)- 📦 **Three Packages**: `DemaConsulting.PdfKit.Core` (library),
+  `DemaConsulting.PdfKit.Layout` package)
+- 📦 **Three Packages**: `DemaConsulting.PdfKit.Core` (library),
   `DemaConsulting.PdfKit.Layout` (layout analysis library), and `DemaConsulting.PdfKit.Tool` (`pdfkit` command)
 - 🧭 **Standard Options**: `pdfkit` handles `--version`, `--help`, `--silent`, `--log`, and `--depth`
 - 💡 **Built-in Help**: `pdfkit help` serves help topics with runnable examples, searchable and as JSON

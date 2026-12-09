@@ -173,6 +173,7 @@ data and works on the positioned letters a PDF provides, adapted where noted:
   Meunier 2006, as adapted by Klampfl et al. 2014).
 - **Structure first**: the tagged logical structure (ISO 32000-2, sections 14.7 and 14.8) is used where PdfKitCore
   reports it usable for the page.
+
 Alternatives considered: the Docstrum method of O'Gorman (1993) groups components by their nearest-neighbor angles and
 distances, which suits skewed scans but needs per-page neighbor statistics and merges columns separated by narrow
 gutters; recursive XY-cut fails on layouts that are not Manhattan and on paragraph gaps aligned across columns. Chaining

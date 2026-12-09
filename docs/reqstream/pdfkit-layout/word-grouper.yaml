@@ -70,6 +70,7 @@ sections:
               Producers often draw an accent before or over its base letter; Unicode writes the mark after its base.
             tests:
               - WordGrouper_Group_CombiningMark_AfterBase
+              - WordGrouper_Group_LoneMarksBeforeWord_LaterMarkFindsBase
 
           - id: PdfKitLayout-WordGrouper-Duplicates
             title: >-

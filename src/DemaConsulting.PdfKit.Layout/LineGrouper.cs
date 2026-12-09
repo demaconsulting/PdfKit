@@ -134,6 +134,7 @@ internal static class LineGrouper
 
         return rows;
     }
+
     /// <summary>
     ///     Splits one row into lines at gaps wider than the maximum word gap.
     /// </summary>

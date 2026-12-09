@@ -63,6 +63,11 @@ scenario is tested by `WordGrouper_Group_LigatureGlyph_ContributesAllCharacters`
 "t" with the glyphs in that order and content index 0; a mark over nothing is a word of its own. This scenario is
 tested by `WordGrouper_Group_CombiningMark_AfterBase`.
 
+**WordGrouper_Group_LoneMarksBeforeWord_LaterMarkFindsBase**: two marks over nothing drawn ahead of "abcde", then an
+acute accent starting just before the "d", give "abcd" + U+0301 + "e" with the accent after the "d", and each lone mark
+as a word of its own, keeping all eight glyphs. This scenario is tested by
+`WordGrouper_Group_LoneMarksBeforeWord_LaterMarkFindsBase`.
+
 **WordGrouper_Group_FakeBoldDuplicates_Suppressed**: "Bold" drawn twice 0.3 points apart gives one word "Bold" with
 eight letters, and every letter written twice with duplicate removal off. This scenario is tested by
 `WordGrouper_Group_FakeBoldDuplicates_Suppressed`.

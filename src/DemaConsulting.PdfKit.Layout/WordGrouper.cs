@@ -176,8 +176,9 @@ internal static class WordGrouper
             kept.Add(glyph);
         }
 
-        // Attach each combining mark to the glyph it is drawn over; a mark over nothing stays a glyph of its own
-        var unmatched = false;
+        // Attach each combining mark to the glyph it is drawn over; a mark over nothing stays a glyph of its own,
+        // added only after every mark is matched so the search always runs over the sorted kept glyphs
+        var unmatched = new List<LayoutGlyph>();
         foreach (var mark in marks)
         {
             if (FindBase(kept, mark, context) is { } baseGlyph)
@@ -186,12 +187,12 @@ internal static class WordGrouper
                 continue;
             }
 
-            kept.Add(mark);
-            unmatched = true;
+            unmatched.Add(mark);
         }
 
-        if (unmatched)
+        if (unmatched.Count > 0)
         {
+            kept.AddRange(unmatched);
             kept.Sort(CompareAlongBaseline);
         }
 

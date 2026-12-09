@@ -181,7 +181,6 @@ sections:
           - PdfKitLayout_Analyze_RepeatingHeadersFootersPageNumbers_ReportedAsDecorations
 
       - id: PdfKitLayout-RotatedText
-
         title: >-
           The library shall group rotated and vertical text by its own direction, so that text of different directions
           never shares a word or line and each reads in its writing direction.

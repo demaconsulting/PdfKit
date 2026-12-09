@@ -33,10 +33,9 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         </description></item>
 ///         <item><description>
 ///             A candidate whose score exceeds <see cref="PdfHeaderFooterOptions.Threshold"/> is a decoration: a page
-///             number when its text is one ("3", "iv", "Page 3", "3 of 10", "- 3 -"), otherwise a header or footer
-///             (by its center in the upper or lower half of the page) when it scored best in a top or bottom
-///             ordering, and a margin text when it scored best in a left or right ordering; among orderings with
-///             the same score, the one the block comes earliest in counts, then the order top, bottom, left, right.
+///             number when its text is one ("3", "iv", "Page 3", "3 of 10", "- 3 -"); otherwise a margin text when it
+///             lies entirely left or right of the page's body blocks (the blocks that are not decorations); otherwise
+///             a header when its center is in the upper half of the page and a footer when it is in the lower half.
 ///         </description></item>
 ///     </list>
 ///     <para>
@@ -51,7 +50,6 @@ internal static partial class HeaderFooterDetector
     ///     The number of page edges a page's blocks are ordered from.
     /// </summary>
     private const int EdgeCount = 4;
-
 
     /// <summary>
     ///     The character every digit is replaced by before texts are compared.
