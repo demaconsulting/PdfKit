@@ -1,0 +1,53 @@
+---
+# CryptographyPkcs OTS Software Requirements
+#
+# Requirements for the System.Security.Cryptography.Pkcs library, which PdfKitSigning uses to decode and check CMS
+# signatures and to request and check RFC 3161 timestamp tokens.
+
+sections:
+  - title: OTS Software Requirements
+    sections:
+      - title: CryptographyPkcs Requirements
+        requirements:
+          - id: PdfKit-OTS-CryptographyPkcs-VerifyCms
+            title: >-
+              CryptographyPkcs shall decode detached CMS signatures and check them over their content for RSA PKCS #1
+              v1.5, RSA-PSS, and ECDSA signers, refusing a signature whose content changed.
+            justification: |
+              PdfKitSigning relies on SignedCms.CheckSignature to decide whether a PDF signature verifies.
+            tags: [ots]
+            tests:
+              - CryptographyPkcs_SignedCms_DetachedRsaEcdsaPss_CheckSignature
+              - CryptographyPkcs_SignedCms_TamperedContent_Throws
+
+          - id: PdfKit-OTS-CryptographyPkcs-SignerInfo
+            title: >-
+              CryptographyPkcs shall report the signed and unsigned attributes, the digest and signature algorithms,
+              the certificates, and the signature value of a decoded CMS signer.
+            justification: |
+              PdfKitSigning reads the message digest, the signing-certificate binding, the signing time, and the
+              signature timestamp from these values, and decodes built signatures as a self-check.
+            tags: [ots]
+            tests:
+              - CryptographyPkcs_SignerInfo_Attributes_ReadSignedAndUnsigned
+
+          - id: PdfKit-OTS-CryptographyPkcs-TimestampRequest
+            title: >-
+              CryptographyPkcs shall encode an RFC 3161 request for a hash with a nonce and a certificate request, and
+              process a granted response that answers it into its token.
+            justification: |
+              The HTTP timestamp client builds its requests and checks the answers with these features.
+            tags: [ots]
+            tests:
+              - CryptographyPkcs_Rfc3161TimestampRequest_CreateFromHash_ProcessesGrantedResponse
+
+          - id: PdfKit-OTS-CryptographyPkcs-TimestampToken
+            title: >-
+              CryptographyPkcs shall decode an RFC 3161 token only when it binds its signer certificate, and verify its
+              signature for its hash.
+            justification: |
+              PdfKitSigning checks every signature and document timestamp token with these features.
+            tags: [ots]
+            tests:
+              - CryptographyPkcs_Rfc3161TimestampToken_VerifySignatureForHash_Valid
+              - CryptographyPkcs_Rfc3161TimestampToken_MissingSigningCertificateAttribute_NotDecoded

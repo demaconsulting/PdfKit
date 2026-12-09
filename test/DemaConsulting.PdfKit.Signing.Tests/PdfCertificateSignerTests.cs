@@ -1,0 +1,129 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using DemaConsulting.PdfKit.Signing.Tests.TestSupport;
+
+namespace DemaConsulting.PdfKit.Signing.Tests;
+
+/// <summary>
+///     Unit tests for the PdfCertificateSigner unit: the local-certificate signer.
+/// </summary>
+public class PdfCertificateSignerTests
+{
+    /// <summary>
+    ///     Proves that the signer chooses the key's default algorithm and keeps the certificate and chain.
+    /// </summary>
+    [Fact]
+    public void PdfCertificateSigner_Constructor_KeyDefaults_ChoosesAlgorithmAndKeepsChain()
+    {
+        // Arrange / Act: signers for an RSA and an EC certificate
+        var rsa = new PdfCertificateSigner(TestCertificates.Rsa2048, TestCertificates.Chain);
+        var ec = new PdfCertificateSigner(TestCertificates.EcP256);
+
+        // Assert: the defaults, the certificate, and the chain
+        Assert.Equal(PdfSignatureAlgorithm.RsaPkcs1, rsa.SignatureAlgorithm);
+        Assert.Equal(PdfSignatureAlgorithm.Ecdsa, ec.SignatureAlgorithm);
+        Assert.Same(TestCertificates.Rsa2048, rsa.Certificate);
+        Assert.Equal([TestCertificates.Intermediate], rsa.CertificateChain);
+        Assert.Empty(ec.CertificateChain);
+    }
+
+    /// <summary>
+    ///     Proves that unusable certificates, keys, and algorithm choices are refused when the signer is constructed.
+    /// </summary>
+    [Fact]
+    public void PdfCertificateSigner_Constructor_UnusableKeyOrAlgorithm_Throws()
+    {
+        // Arrange: a certificate without its private key
+        var publicOnly = X509CertificateLoader.LoadCertificate(TestCertificates.Rsa2048.RawData);
+
+        // Act / Assert: no key, a weak key, mismatched algorithms, a foreign key, and null arguments are refused
+        Assert.Throws<ArgumentException>(() => new PdfCertificateSigner(publicOnly));
+        Assert.Throws<ArgumentException>(() => new PdfCertificateSigner(TestCertificates.WeakRsa));
+        Assert.Throws<ArgumentException>(() => new PdfCertificateSigner(TestCertificates.EcP256, algorithm: PdfSignatureAlgorithm.RsaPss));
+        Assert.Throws<ArgumentException>(() => new PdfCertificateSigner(TestCertificates.Rsa2048, algorithm: PdfSignatureAlgorithm.Ecdsa));
+        Assert.Throws<ArgumentException>(() => new PdfCertificateSigner(TestCertificates.Rsa2048, [null!]));
+        using var otherKey = RSA.Create(2048);
+        Assert.Throws<ArgumentException>(() => new PdfCertificateSigner(publicOnly, otherKey));
+        Assert.Throws<ArgumentNullException>(() => new PdfCertificateSigner(null!));
+    }
+
+    /// <summary>
+    ///     Proves that the signature value of every supported algorithm verifies with the certificate's public key.
+    /// </summary>
+    /// <param name="key">The test key.</param>
+    /// <param name="pss">Whether to use RSA-PSS.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData("RSA2048", false)]
+    [InlineData("RSA2048", true)]
+    [InlineData("P256", false)]
+    [InlineData("P384", false)]
+    [InlineData("P521", false)]
+    public async Task PdfCertificateSigner_SignHashAsync_EachAlgorithm_VerifiesWithPublicKey(string key, bool pss)
+    {
+        // Arrange: a signer and a SHA-384 digest
+        var certificate = TestCertificates.ByName(key);
+        var signer = new PdfCertificateSigner(certificate, algorithm: pss ? PdfSignatureAlgorithm.RsaPss : null);
+        var hash = SHA384.HashData("content"u8);
+
+        // Act: sign the digest
+        var signature = await signer.SignHashAsync(hash, PdfDigestAlgorithm.Sha384, TestContext.Current.CancellationToken);
+
+        // Assert: the value verifies with the public key (IEEE P1363 for ECDSA)
+        bool valid;
+        if (certificate.GetECDsaPublicKey() is { } ecdsa)
+        {
+            using (ecdsa)
+            {
+                valid = ecdsa.VerifyHash(hash, signature);
+            }
+        }
+        else
+        {
+            using var rsa = certificate.GetRSAPublicKey()!;
+            valid = rsa.VerifyHash(hash, signature, HashAlgorithmName.SHA384, pss ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1);
+        }
+
+        Assert.True(valid);
+    }
+
+    /// <summary>
+    ///     Proves that a certificate without a private key signs with a separate key object.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfCertificateSigner_SignHashAsync_SeparateKeyHandle_Verifies()
+    {
+        // Arrange: the public certificate and the key held apart
+        var publicOnly = X509CertificateLoader.LoadCertificate(TestCertificates.EcP256.RawData);
+        using var key = TestCertificates.EcP256.GetECDsaPrivateKey()!;
+        var signer = new PdfCertificateSigner(publicOnly, key, TestCertificates.Chain);
+        var hash = SHA256.HashData("content"u8);
+
+        // Act: sign
+        var signature = await signer.SignHashAsync(hash, PdfDigestAlgorithm.Sha256, TestContext.Current.CancellationToken);
+
+        // Assert: the value verifies
+        using var verifier = publicOnly.GetECDsaPublicKey()!;
+        Assert.True(verifier.VerifyHash(hash, signature));
+        Assert.Equal(PdfSignatureAlgorithm.Ecdsa, signer.SignatureAlgorithm);
+    }
+
+    /// <summary>
+    ///     Proves that a digest of the wrong length, an undefined digest algorithm, and cancellation are refused.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfCertificateSigner_SignHashAsync_InvalidRequest_Throws()
+    {
+        // Arrange: a signer and a canceled token
+        var signer = new PdfCertificateSigner(TestCertificates.Rsa2048);
+        using var canceled = new CancellationTokenSource();
+        await canceled.CancelAsync();
+
+        // Act / Assert: each invalid request throws
+        await Assert.ThrowsAsync<ArgumentException>(() => signer.SignHashAsync(new byte[20], PdfDigestAlgorithm.Sha256, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => signer.SignHashAsync(new byte[32], (PdfDigestAlgorithm)99, CancellationToken.None));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => signer.SignHashAsync(new byte[32], PdfDigestAlgorithm.Sha256, canceled.Token));
+    }
+}

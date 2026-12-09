@@ -1,4 +1,8 @@
 package PdfKitSigning {
+    public import PdfKitSigning_PdfCertificateSigner::*;
+    public import PdfKitSigning_CmsSignatureBuilder::*;
+    public import PdfKitSigning_CmsSignatureReader::*;
+    public import PdfKitSigning_PdfHttpTimestampClient::*;
     private import SoftwareItemMetadata::*;
     private import OtsDependencies::*;
 
@@ -24,6 +28,10 @@ package PdfKitSigning {
             requirementFiles = ("docs/reqstream/pdfkit-signing.yaml");
         }
 
+        part certificateSigner : PdfCertificateSigner;
+        part cmsSignatureBuilder : CmsSignatureBuilder;
+        part cmsSignatureReader : CmsSignatureReader;
+        part httpTimestampClient : PdfHttpTimestampClient;
         part cryptographyPkcs : CryptographyPkcs;
     }
 }

@@ -1,0 +1,63 @@
+---
+# PdfCertificateSigner Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfCertificateSigner unit of the PdfKitSigning system: the key operation contract of a
+#   signer and the signer for certificates whose private key is available to the process
+
+sections:
+  - title: PdfKitSigning Requirements
+    sections:
+      - title: PdfCertificateSigner Unit Requirements
+        requirements:
+          - id: PdfKitSigning-PdfCertificateSigner-Contract
+            title: >-
+              The PdfCertificateSigner unit shall define the contract of a signer as its signer certificate, the chain
+              certificates to embed, its signature algorithm, and an asynchronous signature over a digest, and shall
+              report the certificate, chain, and the key's default algorithm (PKCS #1 v1.5 for RSA, ECDSA for EC keys).
+            justification: |
+              Separating the key operation from PDF hashing and CMS assembly lets keys stay in Azure Key Vault, a
+              hardware security module, or a hardware token, and lets the library embed the right certificates.
+            tests:
+              - PdfCertificateSigner_Constructor_KeyDefaults_ChoosesAlgorithmAndKeepsChain
+
+          - id: PdfKitSigning-PdfCertificateSigner-Algorithms
+            title: >-
+              The PdfCertificateSigner unit shall sign SHA-256, SHA-384, and SHA-512 digests with RSA PKCS #1 v1.5,
+              RSA-PSS, and ECDSA on the P-256, P-384, and P-521 curves, producing values that verify with the
+              certificate's public key (IEEE P1363 form for ECDSA).
+            justification: |
+              These are the algorithms PAdES validators accept; local certificates must sign without an adapter.
+            tests:
+              - PdfCertificateSigner_SignHashAsync_EachAlgorithm_VerifiesWithPublicKey
+
+          - id: PdfKitSigning-PdfCertificateSigner-KeyHandle
+            title: >-
+              The PdfCertificateSigner unit shall sign with the private key held by the certificate or with a separate
+              RSA or ECDSA key object that belongs to the certificate, without exporting the key.
+            justification: |
+              Certificate stores and hardware tokens expose key handles apart from the certificate, and keys must
+              never be copied out of their store.
+            tests:
+              - PdfCertificateSigner_SignHashAsync_SeparateKeyHandle_Verifies
+              - PdfCertificateSigner_SignHashAsync_EachAlgorithm_VerifiesWithPublicKey
+
+          - id: PdfKitSigning-PdfCertificateSigner-Refusals
+            title: >-
+              The PdfCertificateSigner unit shall refuse a certificate without a usable private key, an RSA key shorter
+              than 2048 bits, an EC key on another curve, an algorithm that does not match the key, a key object that
+              does not belong to the certificate, and null arguments or chain entries.
+            justification: |
+              Problems with keys must be found when the signer is set up, not produce signatures that validators
+              reject.
+            tests:
+              - PdfCertificateSigner_Constructor_UnusableKeyOrAlgorithm_Throws
+
+          - id: PdfKitSigning-PdfCertificateSigner-Arguments
+            title: >-
+              The PdfCertificateSigner unit shall refuse a digest whose length does not match its algorithm or an
+              undefined digest algorithm, and shall stop when the operation is canceled before the key is used.
+            justification: |
+              A wrong digest would produce a signature over the wrong value; cancellation must be honored.
+            tests:
+              - PdfCertificateSigner_SignHashAsync_InvalidRequest_Throws

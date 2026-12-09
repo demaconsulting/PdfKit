@@ -1836,6 +1836,64 @@ reviews:
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutPage.cs"                 # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutAnalyzerTests.cs"  # unit tests
 
+  # PdfKitSigning-PdfCertificateSigner Review (one per unit)
+  - id: PdfKitSigning-PdfCertificateSigner
+    title: Review that PdfKitSigning PdfCertificateSigner Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/pdf-certificate-signer.yaml"         # unit requirements
+      - "docs/design/pdfkit-signing/pdf-certificate-signer.md"              # unit design
+      - "docs/verification/pdfkit-signing/pdf-certificate-signer.md"        # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/IPdfSigner.cs"                   # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfCertificateSigner.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfSignatureAlgorithm.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfDigestAlgorithm.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/PdfCertificateSignerTests.cs"# unit tests
+
+  # PdfKitSigning-CmsSignatureBuilder Review (one per unit)
+  - id: PdfKitSigning-CmsSignatureBuilder
+    title: Review that PdfKitSigning CmsSignatureBuilder Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/cms-signature-builder.yaml"          # unit requirements
+      - "docs/design/pdfkit-signing/cms-signature-builder.md"               # unit design
+      - "docs/verification/pdfkit-signing/cms-signature-builder.md"         # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/CmsSignatureBuilder.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Signing/CmsObjectIdentifiers.cs"         # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/CmsSignatureBuilderTests.cs"# unit tests
+
+  # PdfKitSigning-CmsSignatureReader Review (one per unit)
+  - id: PdfKitSigning-CmsSignatureReader
+    title: Review that PdfKitSigning CmsSignatureReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/cms-signature-reader.yaml"           # unit requirements
+      - "docs/design/pdfkit-signing/cms-signature-reader.md"                # unit design
+      - "docs/verification/pdfkit-signing/cms-signature-reader.md"          # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/CmsSignatureReader.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/CmsSignatureReaderTests.cs"# unit tests
+
+  # PdfKitSigning-PdfHttpTimestampClient Review (one per unit)
+  - id: PdfKitSigning-PdfHttpTimestampClient
+    title: Review that PdfKitSigning PdfHttpTimestampClient Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/pdf-http-timestamp-client.yaml"      # unit requirements
+      - "docs/design/pdfkit-signing/pdf-http-timestamp-client.md"           # unit design
+      - "docs/verification/pdfkit-signing/pdf-http-timestamp-client.md"     # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/IPdfTimestampClient.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfHttpTimestampClient.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Signing/TimestampToken.cs"               # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/PdfHttpTimestampClientTests.cs"# unit tests
+
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture
     title: Review that PdfKitTool Architecture Satisfies Requirements
@@ -2010,6 +2068,15 @@ reviews:
       - "docs/design/ots/tools/canvasnet.md"                        # OTS integration design
       - "docs/verification/ots/tools/canvasnet.md"                  # OTS verification
 
+  # OTS-CryptographyPkcs Review (one per OTS item)
+  - id: OTS-CryptographyPkcs
+    title: Review that CryptographyPkcs Provides Required Functionality
+    paths:
+      - "docs/reqstream/ots/cryptography-pkcs.yaml"                 # OTS requirements
+      - "docs/design/ots/cryptography-pkcs.md"                      # OTS integration design
+      - "docs/verification/ots/cryptography-pkcs.md"                # OTS verification
+      - "test/OtsSoftwareTests/CryptographyPkcsTests.cs"            # OTS integration tests
+      - "test/OtsSoftwareTests/OtsSoftwareTests.csproj"             # pins the OTS versions under test
   # OTS-FileAssert Review (one per OTS item)
   - id: OTS-FileAssert
     title: Review that FileAssert Provides Required Functionality

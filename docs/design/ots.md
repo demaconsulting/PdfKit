@@ -12,8 +12,10 @@ OTS items fall into two categories:
   MD5, SHA-2, and AES), and its package references
   (analyzers, SourceLink, and SBOM generation) are all private build-time assets that do not flow to
   consumers. PdfKitLayout has none either: it is built only on PdfKitCore (a sibling system of this repository, not an
-  OTS item) and the .NET Base Class Library, with the same private build-time package references. PdfKitTool ships the
-  runtime OTS items listed below; its other package references
+  OTS item) and the .NET Base Class Library, with the same private build-time package references. PdfKitSigning is
+  built on PdfKitCore and ships one runtime OTS item, CryptographyPkcs (System.Security.Cryptography.Pkcs), which is
+  not part of the shared framework on any target framework. PdfKitTool ships the runtime OTS items listed below; its
+  other package references
   (analyzers, SourceLink, SBOM generation, and Polyfill) are private build-time assets.
 - **OTS tools** build, test, document, and check the library and the tool but never ship. Each one
   provides a stage of the documentation, requirements-traceability, testing, linting, and
@@ -25,14 +27,15 @@ OTS items fall into two categories:
 
 ## Runtime OTS Items
 
-Runtime OTS items are linked into the `pdfkit` tool and ship with it. They are parts of the
-PdfKitTool system in `docs/sysml2/model/ots.sysml`, and each unit that uses one declares a
+Runtime OTS items are linked into the `pdfkit` tool or the Signing library and ship with them. They are parts of the
+PdfKitTool and PdfKitSigning systems in `docs/sysml2/model/ots.sysml`, and each unit that uses one declares a
 dependency on it:
 
 | Runtime OTS Item | Purpose |
 | --- | --- |
 | HelpCards | Built-in help library, used by `HelpCommand` (see *help-cards.md*) |
 | TestResults | Test-results serialization library, used by `Validation` (see *test-results.md*) |
+| CryptographyPkcs | CMS and RFC 3161 timestamp library, used by the PdfKitSigning CMS and timestamp units (see *cryptography-pkcs.md*) |
 
 Each item's requirements and verification evidence are recorded in `docs/reqstream/ots/{ots-name}.yaml`
 and `docs/verification/ots/{ots-name}.md` respectively.

@@ -1,0 +1,215 @@
+using System.Formats.Asn1;
+using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
+using System.Security.Cryptography.X509Certificates;
+using DemaConsulting.PdfKit.Signing.Tests.TestSupport;
+
+namespace DemaConsulting.PdfKit.Signing.Tests;
+
+/// <summary>
+///     Unit tests for the CmsSignatureBuilder unit: assembling the detached CMS SignedData around an asynchronous
+///     signature value.
+/// </summary>
+/// <remarks>
+///     The results are decoded and checked with System.Security.Cryptography.Pkcs, the runtime OTS item the unit
+///     depends on; the signers and the time-stamping authority are the in-process test doubles.
+/// </remarks>
+public class CmsSignatureBuilderTests
+{
+    /// <summary>
+    ///     The signed content of the tests.
+    /// </summary>
+    private static readonly byte[] Content = "%PDF-1.7 signed bytes"u8.ToArray();
+
+    /// <summary>
+    ///     Proves that the PAdES signed attributes are content type, message digest, and signing-certificate-v2
+    ///     naming the signer certificate, without a signing time.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CmsSignatureBuilder_BuildAsync_NoSigningTime_PadesAttributesBindCertificate()
+    {
+        // Arrange: the digest of the content
+        var digest = SHA256.HashData(Content);
+
+        // Act: build without a signing time
+        var signature = await CmsSignatureBuilder.BuildAsync(
+            TestCertificates.Signer(), PdfDigestAlgorithm.Sha256, digest, null, null, TestContext.Current.CancellationToken);
+        var cms = Decode(signature.Encoded);
+        var attributes = cms.SignerInfos[0].SignedAttributes;
+
+        // Assert: exactly the three attributes, the digest, and the binding of the signer certificate
+        Assert.Equal(
+            ["1.2.840.113549.1.9.16.2.47", "1.2.840.113549.1.9.3", "1.2.840.113549.1.9.4"],
+            attributes.Cast<CryptographicAttributeObject>().Select(item => item.Oid.Value!).Order(StringComparer.Ordinal));
+        var messageDigest = attributes.Cast<CryptographicAttributeObject>().Single(item => item.Oid.Value == "1.2.840.113549.1.9.4");
+        Assert.Equal(digest, Assert.IsType<Pkcs9MessageDigest>(messageDigest.Values[0]).MessageDigest);
+        Assert.True(CmsSignatureReader.CheckSigningCertificate(attributes, TestCertificates.Rsa2048));
+        Assert.Null(signature.TimestampTime);
+    }
+
+    /// <summary>
+    ///     Proves that a signing time is recorded as a signing-time attribute when requested.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CmsSignatureBuilder_BuildAsync_SigningTime_AddsSigningTimeAttribute()
+    {
+        // Arrange: a signing time
+        var time = new DateTimeOffset(2026, 7, 8, 9, 10, 11, TimeSpan.Zero);
+
+        // Act: build with the time
+        var signature = await CmsSignatureBuilder.BuildAsync(
+            TestCertificates.Signer(), PdfDigestAlgorithm.Sha256, SHA256.HashData(Content), time, null, TestContext.Current.CancellationToken);
+        var attribute = Decode(signature.Encoded).SignerInfos[0].SignedAttributes
+            .Cast<CryptographicAttributeObject>()
+            .Single(item => item.Oid.Value == "1.2.840.113549.1.9.5");
+
+        // Assert: the recorded time
+        Assert.Equal(time.UtcDateTime, Assert.IsType<Pkcs9SigningTime>(attribute.Values[0]).SigningTime);
+    }
+
+    /// <summary>
+    ///     Proves that the detached signature of every algorithm and digest is accepted by SignedCms.CheckSignature over
+    ///     the content.
+    /// </summary>
+    /// <param name="key">The test key.</param>
+    /// <param name="algorithm">The signature algorithm.</param>
+    /// <param name="digestAlgorithm">The digest algorithm.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData("RSA2048", PdfSignatureAlgorithm.RsaPkcs1, PdfDigestAlgorithm.Sha256)]
+    [InlineData("RSA3072", PdfSignatureAlgorithm.RsaPss, PdfDigestAlgorithm.Sha384)]
+    [InlineData("P256", PdfSignatureAlgorithm.Ecdsa, PdfDigestAlgorithm.Sha256)]
+    [InlineData("P521", PdfSignatureAlgorithm.Ecdsa, PdfDigestAlgorithm.Sha512)]
+    public async Task CmsSignatureBuilder_BuildAsync_DetachedContent_CheckSignatureSucceeds(
+        string key, PdfSignatureAlgorithm algorithm, PdfDigestAlgorithm digestAlgorithm)
+    {
+        // Arrange: an external signer for the key
+        var signer = new AsyncTestSigner(TestCertificates.ByName(key), algorithm: algorithm);
+
+        // Act: build over the content digest
+        var signature = await CmsSignatureBuilder.BuildAsync(
+            signer, digestAlgorithm, digestAlgorithm.Hash(Content), null, null, TestContext.Current.CancellationToken);
+
+        // Assert: the OTS checks the signature over the detached content
+        var cms = new SignedCms(new ContentInfo(Content), detached: true);
+        cms.Decode(signature.Encoded);
+        cms.CheckSignature(verifySignatureOnly: true);
+        Assert.Equal(digestAlgorithm.ToOid(), cms.SignerInfos[0].DigestAlgorithm.Value);
+    }
+
+    /// <summary>
+    ///     Proves that an ECDSA value in DER form is accepted like the IEEE P1363 form.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CmsSignatureBuilder_BuildAsync_EcdsaDerValue_Accepted()
+    {
+        // Arrange: a signer that returns DER values
+        var signer = new AsyncTestSigner(TestCertificates.EcP384, TestSignerBehavior.DerEcdsa);
+
+        // Act: build
+        var signature = await CmsSignatureBuilder.BuildAsync(
+            signer, PdfDigestAlgorithm.Sha384, SHA384.HashData(Content), null, null, TestContext.Current.CancellationToken);
+
+        // Assert: the signature checks
+        var cms = new SignedCms(new ContentInfo(Content), detached: true);
+        cms.Decode(signature.Encoded);
+        cms.CheckSignature(verifySignatureOnly: true);
+    }
+
+    /// <summary>
+    ///     Proves that a signature value that does not verify with the certificate is refused.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CmsSignatureBuilder_BuildAsync_WrongSignatureValue_Throws()
+    {
+        // Arrange: a signer that returns random bytes
+        var signer = new AsyncTestSigner(TestCertificates.Rsa2048, TestSignerBehavior.WrongSignature);
+
+        // Act / Assert: the value is refused
+        await Assert.ThrowsAsync<PdfSigningException>(() => CmsSignatureBuilder.BuildAsync(
+            signer, PdfDigestAlgorithm.Sha256, SHA256.HashData(Content), null, null, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Proves that the signer certificate and chain are embedded, and that the estimate is at least the actual size.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CmsSignatureBuilder_EstimateSize_SignerWithChain_CoversActualSize()
+    {
+        // Arrange: a signer with a chain and the authority's reservation
+        var signer = TestCertificates.Signer(TestCertificates.Rsa3072);
+        var authority = new TestTimestampAuthority();
+
+        // Act: estimate and build with a timestamp
+        var estimate = CmsSignatureBuilder.EstimateSize(signer, PdfDigestAlgorithm.Sha512, authority.EstimatedTokenSize);
+        var signature = await CmsSignatureBuilder.BuildAsync(
+            signer, PdfDigestAlgorithm.Sha512, SHA512.HashData(Content), null, authority, TestContext.Current.CancellationToken);
+
+        // Assert: the estimate covers the result, which embeds both certificates
+        Assert.True(estimate >= signature.Encoded.Length, $"estimate {estimate} < actual {signature.Encoded.Length}");
+        var expected = new[] { TestCertificates.Rsa3072.Thumbprint, TestCertificates.Intermediate.Thumbprint };
+        var embedded = Decode(signature.Encoded).Certificates.Cast<X509Certificate2>().Select(item => item.Thumbprint);
+        Assert.Equal(expected.Order(StringComparer.Ordinal), embedded.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    ///     Proves that a signature timestamp over the signature value is added as an unsigned attribute.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task CmsSignatureBuilder_BuildAsync_TimestampClient_AddsTokenAttribute()
+    {
+        // Arrange: the in-process authority
+        var authority = new TestTimestampAuthority();
+
+        // Act: build with a timestamp
+        var signature = await CmsSignatureBuilder.BuildAsync(
+            TestCertificates.Signer(), PdfDigestAlgorithm.Sha256, SHA256.HashData(Content), null, authority, TestContext.Current.CancellationToken);
+        var signerInfo = Decode(signature.Encoded).SignerInfos[0];
+        var attribute = signerInfo.UnsignedAttributes.Cast<CryptographicAttributeObject>().Single();
+
+        // Assert: the token attribute, whose imprint is the digest of the signature value
+        Assert.Equal("1.2.840.113549.1.9.16.2.14", attribute.Oid.Value);
+        Assert.True(Rfc3161TimestampToken.TryDecode(attribute.Values[0].RawData, out var token, out _));
+        Assert.True(token.TokenInfo.GetMessageHash().Span.SequenceEqual(SHA256.HashData(signerInfo.GetSignature())));
+        Assert.Equal(authority.Time, signature.TimestampTime);
+    }
+
+    /// <summary>
+    ///     Proves that a timestamp token that is not valid is refused.
+    /// </summary>
+    /// <param name="fault">The authority's fault.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData(TestTimestampFault.Garbage)]
+    [InlineData(TestTimestampFault.WrongImprint)]
+    [InlineData(TestTimestampFault.TamperedSignature)]
+    public async Task CmsSignatureBuilder_BuildAsync_InvalidToken_Throws(TestTimestampFault fault)
+    {
+        // Arrange: a faulty authority
+        var authority = new TestTimestampAuthority { Fault = fault };
+
+        // Act / Assert: the token is refused
+        await Assert.ThrowsAsync<PdfSigningException>(() => CmsSignatureBuilder.BuildAsync(
+            TestCertificates.Signer(), PdfDigestAlgorithm.Sha256, SHA256.HashData(Content), null, authority, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Decodes an encoded CMS.
+    /// </summary>
+    /// <param name="encoded">The encoding.</param>
+    /// <returns>The decoded CMS.</returns>
+    private static SignedCms Decode(byte[] encoded)
+    {
+        var cms = new SignedCms();
+        cms.Decode(encoded);
+        AsnDecoder.ReadEncodedValue(encoded, AsnEncodingRules.DER, out _, out _, out var consumed);
+        Assert.Equal(encoded.Length, consumed);
+        return cms;
+    }
+}

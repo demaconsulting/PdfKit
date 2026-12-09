@@ -1,0 +1,58 @@
+---
+# PdfHttpTimestampClient Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfHttpTimestampClient unit of the PdfKitSigning system: the contract of a
+#   time-stamping authority, the RFC 3161 HTTP client, and the checks of timestamp tokens
+
+sections:
+  - title: PdfKitSigning Requirements
+    sections:
+      - title: PdfHttpTimestampClient Unit Requirements
+        requirements:
+          - id: PdfKitSigning-PdfHttpTimestampClient-Request
+            title: >-
+              The PdfHttpTimestampClient unit shall request a timestamp for a digest by posting an RFC 3161 request
+              (content type application/timestamp-query) with a fresh nonce, a request for the authority's
+              certificate, and the configured policy, and return the granted token.
+            justification: |
+              RFC 3161 over HTTP is how time-stamping authorities are reached; the nonce binds the answer to the
+              request.
+            children:
+              - PdfKit-OTS-CryptographyPkcs-TimestampRequest
+            tests:
+              - PdfHttpTimestampClient_GetTimestampTokenAsync_GrantedResponse_ReturnsToken
+
+          - id: PdfKitSigning-PdfHttpTimestampClient-Response
+            title: >-
+              The PdfHttpTimestampClient unit shall refuse an HTTP error status, a rejection, a response larger than its
+              limit, and a token that does not answer the request.
+            justification: |
+              A failed or forged answer must fail the signing rather than embed a wrong token, and a hostile service
+              must not exhaust memory.
+            tests:
+              - PdfHttpTimestampClient_GetTimestampTokenAsync_BadResponse_Throws
+
+          - id: PdfKitSigning-PdfHttpTimestampClient-Arguments
+            title: >-
+              The PdfHttpTimestampClient unit shall refuse a service address that is not an absolute HTTP or HTTPS
+              address, a null HTTP client, limits outside their ranges, and a digest of the wrong length, and report
+              its token size estimate (8192 bytes by default).
+            justification: |
+              Configuration errors must be found when the client is set up; the estimate decides the reserved space.
+            tests:
+              - PdfHttpTimestampClient_Constructor_InvalidArguments_Throw
+
+          - id: PdfKitSigning-PdfHttpTimestampClient-TokenCheck
+            title: >-
+              The PdfHttpTimestampClient unit shall decode a timestamp token and report its time, authority, and policy,
+              whether its imprint is the digest of the timestamped data, and whether its signature verifies, reporting a
+              token that does not decode or does not bind its signer certificate as not decoded.
+            justification: |
+              The signer checks tokens before embedding them and the verifier reports them; imprint and signature are
+              reported separately so the reason for a failure is clear.
+            children:
+              - PdfKit-OTS-CryptographyPkcs-TimestampToken
+            tests:
+              - TimestampToken_Check_ValidToken_ReportsTimeAndAuthority
+              - TimestampToken_Check_InvalidTokens_ReportsFindings
