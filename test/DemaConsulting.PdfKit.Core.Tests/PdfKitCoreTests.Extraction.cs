@@ -110,6 +110,52 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that fonts embedding font programs decode through them: a symbolic TrueType font selects its glyph
+    ///     through the program's (3, 0) character map and takes its text from the (3, 1) map, a Type 1 font takes its
+    ///     codes' glyph names from the program's built-in encoding, and a CIDFontType0 font maps CIDs to glyphs
+    ///     through its CID-keyed CFF charset.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_DecodeFonts_EmbeddedPrograms_GlyphsAndBuiltInEncodings()
+    {
+        // Arrange: a file with the three fonts and their programs, and a page showing one code with each
+        var trueType = SyntheticFontBuilder.Font().AddTable("cmap", SyntheticFontBuilder.Cmap(
+            (3, 0, SyntheticFontBuilder.Format4Subtable([(0xF041, SyntheticFontBuilder.VGlyph)])),
+            (3, 1, SyntheticFontBuilder.Format4Subtable([(0x56, SyntheticFontBuilder.VGlyph)])))).Build();
+        var type1 = PdfTestFileBuilder.Latin1(
+            "%!PS-AdobeFont-1.0: T\n/FontName /T def\n/Encoding 256 array\ndup 49 /H put\nreadonly def\n" + "currentfile eexec\n");
+        var cff = SyntheticFontBuilder.CffProgram(4, charset: SyntheticFontBuilder.CffCharsetRanges(2, (100, 2)), cidKeyed: true);
+        var content = PdfTestFileBuilder.Latin1("BT /F1 12 Tf <41> Tj /F2 12 Tf <31> Tj /F3 12 Tf <0065> Tj ET");
+        using var document = PdfDocument.Open(new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 7 0 R /F3 9 0 R >> >> >>")
+            .Stream(4, string.Empty, content)
+            .Object(5, "<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEF+Sym /FontDescriptor << /Flags 4 /FontFile2 6 0 R >> >>")
+            .Stream(6, string.Empty, trueType)
+            .Object(7, "<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+T /FontDescriptor << /Flags 4 /FontFile 8 0 R >> >>")
+            .Stream(8, "/Length1 " + type1.Length, [.. type1, 0x80, 0x81])
+            .Object(9, "<< /Type /Font /Subtype /Type0 /BaseFont /ABCDEF+C /Encoding /Identity-H /DescendantFonts [10 0 R] >>")
+            .Object(10, "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /ABCDEF+C /FontDescriptor << /Flags 4 /FontFile3 11 0 R >> >>")
+            .Stream(11, "/Subtype /CIDFontType0C", cff)
+            .ClassicXref("/Root 1 0 R")
+            .Build());
+        var fonts = Assert.IsType<PdfDictionary>(document.Resolve(document.Pages[0].Resources["Font"]));
+
+        // Act: decode the text, and load the TrueType and composite fonts
+        var text = DecodePageText(document, document.Pages[0]);
+        var symbolic = PdfDocumentFont.Load(document.Resolve<PdfDictionary>(fonts["F1"])!, document);
+        var composite = PdfDocumentFont.Load(document.Resolve<PdfDictionary>(fonts["F3"])!, document);
+
+        // Assert: the text of the simple fonts (CIDs are not text), and the glyphs the programs select
+        Assert.Equal("VH\uFFFD", text);
+        Assert.Equal(SyntheticFontBuilder.VGlyph, symbolic.GetGlyphId(0x41));
+        Assert.Equal((2, 0), (composite.GetGlyphId(0x65), composite.GetGlyphId(5)));
+        Assert.Empty(symbolic.Warnings);
+        Assert.Empty(composite.Warnings);
+    }
+
+    /// <summary>
     ///     Decodes the text a page shows, following its <c>Tf</c> operators and loading each font it selects.
     /// </summary>
     /// <param name="document">The document.</param>

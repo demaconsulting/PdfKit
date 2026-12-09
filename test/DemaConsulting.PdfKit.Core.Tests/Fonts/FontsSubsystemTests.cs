@@ -652,4 +652,96 @@ public class FontsSubsystemTests
         Assert.NotEmpty(font.Warnings);
         Assert.Equal(0.0, font.GetWidth('H'));
     }
+
+    /// <summary>
+    ///     Proves that fonts embedding Type 1 and CFF programs decode their codes through the programs' built-in
+    ///     encodings when the font dictionaries name none.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_EmbeddedEncodings_ProgramsGiveBaseEncodings()
+    {
+        // Arrange: a Type 1 program naming codes 0x31-0x32 "H" and "i", and a CFF program encoding them at 0x31-0x32
+        var resolver = new TestObjectResolver();
+        var type1 = Encoding.Latin1.GetBytes(
+            "%!PS-AdobeFont-1.0: T\n/Encoding 256 array\ndup 49 /H put\ndup 50 /i put\nreadonly def\n" + "currentfile eexec\n");
+        var cff = SyntheticFontBuilder.CffProgram(
+            3,
+            charset: SyntheticFontBuilder.CffCharsetFormat0(41, 74),
+            encoding: SyntheticFontBuilder.CffEncodingFormat1([(0x31, 1)]));
+        var type1Font = PdfDocumentFont.Load(EmbeddingFont("Type1", "FontFile", type1, null, 4), resolver);
+        var cffFont = PdfDocumentFont.Load(EmbeddingFont("Type1", "FontFile3", cff, "Type1C", 4), resolver);
+
+        // Act: decode the same codes with both
+        var type1Text = DecodeText(type1Font, [0x31, 0x32]);
+        var cffText = DecodeText(cffFont, [0x31, 0x32]);
+
+        // Assert: both programs' encodings give the text
+        Assert.Equal("Hi", type1Text);
+        Assert.Equal("Hi", cffText);
+        Assert.Equal((1, 2), (cffFont.GetGlyphId(0x31), cffFont.GetGlyphId(0x32)));
+    }
+
+    /// <summary>
+    ///     Proves that simple fonts embedding the real Open Sans (TrueType) and Source Sans 3 (OpenType CFF) programs
+    ///     select, for each code, the glyph the program's character map gives the code's character.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_GlyphIds_OpenSansAndSourceSans3_SelectCmapGlyphs()
+    {
+        // Arrange: Open Sans as a nonsymbolic WinAnsi TrueType font, Source Sans 3 as a WinAnsi Type 1 font with an\n        // OpenType program
+        var resolver = new TestObjectResolver();
+        var openSansData = FontFixtures.OpenSans();
+        var sourceSansData = FontFixtures.SourceSans3();
+        var openSansDictionary = EmbeddingFont("TrueType", "FontFile2", openSansData, null, 32);
+        openSansDictionary["Encoding"] = new PdfName("WinAnsiEncoding");
+        var openSans = PdfDocumentFont.Load(openSansDictionary, resolver);
+        var sourceSansDictionary = EmbeddingFont("Type1", "FontFile3", sourceSansData, "OpenType", 32);
+        sourceSansDictionary["Encoding"] = new PdfName("WinAnsiEncoding");
+        var sourceSans = PdfDocumentFont.Load(sourceSansDictionary, resolver);
+        var openSansCmap = CmapTable.Read(SfntReader.ReadFace(openSansData, 0));
+        var sourceSansCmap = CmapTable.Read(SfntReader.ReadFace(sourceSansData, 0));
+
+        // Act / Assert: every character of the text selects the character map's glyph, including WinAnsi 0xE9 (é)
+        foreach (var character in "Hello, World\u00E9")
+        {
+            var code = character == '\u00E9' ? 0xE9 : character;
+            Assert.Equal(openSansCmap.GetGlyphId(character), openSans.GetGlyphId(code));
+            Assert.Equal(sourceSansCmap.GetGlyphId(character), sourceSans.GetGlyphId(code));
+            Assert.NotEqual(0, openSans.GetGlyphId(code));
+        }
+
+        Assert.Empty(openSans.Warnings);
+        Assert.Empty(sourceSans.Warnings);
+    }
+
+    /// <summary>
+    ///     Creates a simple font dictionary with a font descriptor embedding a program.
+    /// </summary>
+    /// <param name="subtype">The font subtype.</param>
+    /// <param name="key">The program key.</param>
+    /// <param name="data">The program bytes.</param>
+    /// <param name="programSubtype">The /FontFile3 subtype, or null.</param>
+    /// <param name="flags">The descriptor flags.</param>
+    /// <returns>The font dictionary.</returns>
+    private static PdfDictionary EmbeddingFont(string subtype, string key, byte[] data, string? programSubtype, int flags)
+    {
+        var streamDictionary = new PdfDictionary();
+        if (programSubtype is not null)
+        {
+            streamDictionary["Subtype"] = new PdfName(programSubtype);
+        }
+
+        return new PdfDictionary
+        {
+            ["Type"] = new PdfName("Font"),
+            ["Subtype"] = new PdfName(subtype),
+            ["BaseFont"] = new PdfName("ABCDEF+Embedded"),
+            ["FontDescriptor"] = new PdfDictionary
+            {
+                ["Type"] = new PdfName("FontDescriptor"),
+                ["Flags"] = new PdfInteger(flags),
+                [key] = new PdfStream(streamDictionary, data),
+            },
+        };
+    }
 }

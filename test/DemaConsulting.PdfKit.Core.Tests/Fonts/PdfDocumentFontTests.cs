@@ -625,4 +625,249 @@ public class PdfDocumentFontTests
         Assert.Throws<ArgumentNullException>(() => PdfDocumentFont.Load(null!, new TestObjectResolver()));
         Assert.Throws<ArgumentNullException>(() => PdfDocumentFont.Load([], null!));
     }
+
+    /// <summary>
+    ///     The descriptor flags of a symbolic font.
+    /// </summary>
+    private const int SymbolicFlags = 4;
+
+    /// <summary>
+    ///     The descriptor flags of a nonsymbolic font.
+    /// </summary>
+    private const int NonsymbolicFlags = 32;
+
+    /// <summary>
+    ///     The cleartext of a Type 1 program whose built-in encoding names codes 65 and 66 alpha and beta.
+    /// </summary>
+    private const string Type1Cleartext =
+        "%!PS-AdobeFont-1.0: Custom\n/FontName /Custom def\n/FontMatrix [0.002 0 0 0.002 0 0] readonly def\n" +
+        "/Encoding 256 array\n0 1 255 {1 index exch /.notdef put} for\ndup 65 /alpha put\ndup 66 /beta put\n" +
+        "readonly def\ncurrentdict end\n" + "currentfile eexec\n";
+
+    /// <summary>
+    ///     Gives a font (or CIDFont) dictionary a font descriptor with flags and an embedded program stream.
+    /// </summary>
+    /// <param name="owner">The font or CIDFont dictionary.</param>
+    /// <param name="key">The program key: FontFile, FontFile2, or FontFile3.</param>
+    /// <param name="data">The program bytes.</param>
+    /// <param name="subtype">The /FontFile3 subtype, or null.</param>
+    /// <param name="flags">The descriptor flags.</param>
+    /// <returns>The owner dictionary.</returns>
+    private static PdfDictionary WithProgram(PdfDictionary owner, string key, byte[] data, string? subtype = null, int flags = NonsymbolicFlags)
+    {
+        var streamDictionary = new PdfDictionary();
+        if (subtype is not null)
+        {
+            streamDictionary["Subtype"] = new PdfName(subtype);
+        }
+
+        owner["FontDescriptor"] = new PdfDictionary
+        {
+            ["Type"] = new PdfName("FontDescriptor"),
+            ["Flags"] = new PdfInteger(flags),
+            [key] = new PdfStream(streamDictionary, data),
+        };
+        return owner;
+    }
+
+    /// <summary>
+    ///     Proves that a Type 1 font embedding a program uses the program's built-in encoding as its base, symbolic
+    ///     or not, under any Differences, and reports the program's font matrix but no glyph IDs.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetUnicode_Type1ProgramBuiltInEncoding_IsBase()
+    {
+        // Arrange: a symbolic font without /Encoding, and a nonsymbolic one whose Differences rename code 66
+        var resolver = new TestObjectResolver();
+        var program = Encoding.Latin1.GetBytes(Type1Cleartext + "binary");
+        var plain = WithProgram(SimpleFont("Type1", "ABCDEF+Custom"), "FontFile", program, flags: SymbolicFlags);
+        var differences = WithProgram(SimpleFont("Type1", "ABCDEF+Custom"), "FontFile", program);
+        differences["Encoding"] = new PdfDictionary { ["Differences"] = new PdfArray([new PdfInteger(66), new PdfName("B")]) };
+
+        // Act: load both
+        var plainFont = PdfDocumentFont.Load(plain, resolver);
+        var differencesFont = PdfDocumentFont.Load(differences, resolver);
+
+        // Assert: the built-in names and text, the Differences over them, the program matrix, and no glyph IDs
+        Assert.Equal(("alpha", "\u03B1", "beta"), (plainFont.GetGlyphName(65), plainFont.GetUnicode(65), plainFont.GetGlyphName(66)));
+        Assert.Null(plainFont.GetGlyphName(67));
+        Assert.Equal(("alpha", "B"), (differencesFont.GetGlyphName(65), differencesFont.GetUnicode(66)));
+        Assert.Equal(new PdfMatrix(0.002, 0, 0, 0.002, 0, 0), plainFont.ProgramFontMatrix);
+        Assert.Equal(new PdfMatrix(0.001, 0, 0, 0.001, 0, 0), plainFont.FontMatrix);
+        Assert.Null(plainFont.GetGlyphId(65));
+        Assert.Empty(plainFont.Warnings);
+    }
+
+    /// <summary>
+    ///     Proves that a simple font with a CFF program uses its built-in encoding as the base and selects glyphs by
+    ///     charset name, with .notdef for names the program lacks.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetGlyphId_Type1CProgram_SelectsGlyphsByName()
+    {
+        // Arrange: a CFF program with glyphs A and B at built-in codes 0x61 and 0x62; one font without /Encoding,
+        // one with WinAnsiEncoding
+        var resolver = new TestObjectResolver();
+        var cff = SyntheticFontBuilder.CffProgram(
+            3,
+            charset: SyntheticFontBuilder.CffCharsetFormat0(34, 35),
+            encoding: SyntheticFontBuilder.CffEncodingFormat0([0x61, 0x62]));
+        var builtIn = PdfDocumentFont.Load(WithProgram(SimpleFont("Type1", "Test"), "FontFile3", cff, "Type1C"), resolver);
+        var winAnsiDictionary = WithProgram(SimpleFont("Type1", "Test"), "FontFile3", cff, "Type1C");
+        winAnsiDictionary["Encoding"] = new PdfName("WinAnsiEncoding");
+        var winAnsi = PdfDocumentFont.Load(winAnsiDictionary, resolver);
+
+        // Act / Assert: built-in codes select A and B; WinAnsi names select by charset name; others are .notdef
+        Assert.Equal(("A", 1, "A"), (builtIn.GetGlyphName(0x61), builtIn.GetGlyphId(0x61), builtIn.GetUnicode(0x61)));
+        Assert.Equal((2, 0), (builtIn.GetGlyphId(0x62), builtIn.GetGlyphId(0x41)));
+        Assert.Equal((1, 2, 0), (winAnsi.GetGlyphId(0x41), winAnsi.GetGlyphId(0x42), winAnsi.GetGlyphId(0x43)));
+        Assert.Equal(new PdfMatrix(0.001, 0, 0, 0.001, 0, 0), builtIn.ProgramFontMatrix);
+        Assert.Empty(builtIn.Warnings);
+    }
+
+    /// <summary>
+    ///     Proves the simple TrueType glyph selection of ISO 32000-2 §9.6.5.4: nonsymbolic fonts by glyph name
+    ///     through the (3, 1) subtable (Differences included) or through Mac OS Roman codes and the (1, 0) subtable;
+    ///     symbolic fonts by byte through the (3, 0) subtable under 0xF000 or the (1, 0) subtable; and a symbolic font
+    ///     with only a Unicode subtable by the code itself.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetGlyphId_SimpleTrueType_Iso32000Rules()
+    {
+        // Arrange: the synthetic font with its Unicode subtables, and variants with other character maps
+        var resolver = new TestObjectResolver();
+        var unicodeProgram = SyntheticFontBuilder.Font().Build();
+        var symbolProgram = SyntheticFontBuilder.Font().AddTable("cmap", SyntheticFontBuilder.CmapFormat4(3, 0, [(0xF041, SyntheticFontBuilder.VGlyph)])).Build();
+        var macProgram = SyntheticFontBuilder.Font()
+            .AddTable("cmap", SyntheticFontBuilder.Cmap((1, 0, SyntheticFontBuilder.Format0Subtable([(0x41, 2), (0x80, SyntheticFontBuilder.ADieresisGlyph)]))))
+            .Build();
+        var nonsymbolic = PdfDocumentFont.Load(WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", unicodeProgram), resolver);
+        var differencesDictionary = WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", unicodeProgram);
+        differencesDictionary["Encoding"] = new PdfDictionary { ["Differences"] = new PdfArray([new PdfInteger(0x41), new PdfName("B")]) };
+        var differences = PdfDocumentFont.Load(differencesDictionary, resolver);
+        var symbol = PdfDocumentFont.Load(WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", symbolProgram, flags: SymbolicFlags), resolver);
+        var macSymbolic = PdfDocumentFont.Load(WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", macProgram, flags: SymbolicFlags), resolver);
+        var macNonsymbolic = PdfDocumentFont.Load(WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", macProgram), resolver);
+        var unicodeSymbolic = PdfDocumentFont.Load(WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", unicodeProgram, flags: SymbolicFlags), resolver);
+
+        // Act / Assert: the glyph of each code by each rule
+        Assert.Equal(
+            (SyntheticFontBuilder.AGlyph, SyntheticFontBuilder.ADieresisGlyph, 0),
+            (nonsymbolic.GetGlyphId(0x41), nonsymbolic.GetGlyphId(0xC4), nonsymbolic.GetGlyphId(0x43)));
+        Assert.Equal(SyntheticFontBuilder.BGlyph, differences.GetGlyphId(0x41));
+        Assert.Equal((SyntheticFontBuilder.VGlyph, 0), (symbol.GetGlyphId(0x41), symbol.GetGlyphId(0x42)));
+        Assert.Equal(2, macSymbolic.GetGlyphId(0x41));
+        Assert.Equal(SyntheticFontBuilder.ADieresisGlyph, macNonsymbolic.GetGlyphId(0xC4));
+        Assert.Equal(SyntheticFontBuilder.ZGlyph, unicodeSymbolic.GetGlyphId(0x5A));
+        Assert.Null(PdfDocumentFont.Load(SimpleFont("TrueType", "Test"), resolver).GetGlyphId(0x41));
+    }
+
+    /// <summary>
+    ///     Proves that a symbolic TrueType code without a glyph name gets the Unicode text the program's (3, 1)
+    ///     subtable gives its glyph, and none when only the symbol subtable maps the glyph.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetUnicode_SymbolicTrueType_ReverseUnicodeMap()
+    {
+        // Arrange: (3, 0) maps 0xF041 to glyph V; one program also maps U+0056 to V through (3, 1)
+        var resolver = new TestObjectResolver();
+        var symbolOnly = SyntheticFontBuilder.Font().AddTable("cmap", SyntheticFontBuilder.CmapFormat4(3, 0, [(0xF041, SyntheticFontBuilder.VGlyph)])).Build();
+        var both = SyntheticFontBuilder.Font().AddTable("cmap", SyntheticFontBuilder.Cmap(
+            (3, 0, SyntheticFontBuilder.Format4Subtable([(0xF041, SyntheticFontBuilder.VGlyph)])),
+            (3, 1, SyntheticFontBuilder.Format4Subtable([(0x56, SyntheticFontBuilder.VGlyph)])))).Build();
+
+        // Act: load both as symbolic fonts
+        var symbolFont = PdfDocumentFont.Load(WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", symbolOnly, flags: SymbolicFlags), resolver);
+        var bothFont = PdfDocumentFont.Load(WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", both, flags: SymbolicFlags), resolver);
+
+        // Assert: text only through the Unicode subtable
+        Assert.Null(symbolFont.GetUnicode(0x41));
+        Assert.Equal("V", bothFont.GetUnicode(0x41));
+        Assert.Equal(SyntheticFontBuilder.VGlyph, bothFont.GetGlyphId(0x41));
+    }
+
+    /// <summary>
+    ///     Proves that a CIDFontType0 font maps CIDs to glyphs through the charset of its CID-keyed CFF program, bare
+    ///     or inside an OpenType program, with glyph 0 for CIDs the charset lacks.
+    /// </summary>
+    /// <param name="subtype">The /FontFile3 subtype.</param>
+    [Theory]
+    [InlineData("CIDFontType0C")]
+    [InlineData("OpenType")]
+    public void PdfDocumentFont_GetGlyphId_CidKeyedCff_CharsetMapsCids(string subtype)
+    {
+        // Arrange: glyphs 1-3 have CIDs 100-102
+        var cff = SyntheticFontBuilder.CffProgram(4, charset: SyntheticFontBuilder.CffCharsetRanges(2, (100, 2)), cidKeyed: true);
+        var program = subtype == "OpenType"
+            ? new SyntheticFontBuilder().WithSfntVersion(0x4F54544F).AddTable("CFF ", cff).Build()
+            : cff;
+        var cidFont = WithProgram(CidFont("CIDFontType0"), "FontFile3", program, subtype);
+        var font = PdfDocumentFont.Load(CompositeFont(new PdfName("Identity-H"), cidFont), new TestObjectResolver());
+
+        // Act: read the glyphs of CIDs 101, 102, and 5
+        var glyphs = (font.GetGlyphId(101), font.GetGlyphId(102), font.GetGlyphId(5));
+
+        // Assert: the charset's glyphs, glyph 0 for the missing CID, and no names
+        Assert.Equal((2, 3, 0), glyphs);
+        Assert.Null(font.GetGlyphName(101));
+        Assert.Null(font.GetUnicode(101));
+        Assert.Empty(font.Warnings);
+    }
+
+    /// <summary>
+    ///     Proves that a CIDFontType0 font with a name-keyed CFF program uses CIDs as glyph IDs within the glyph count,
+    ///     and gets glyph names and their Unicode text from the charset when it has no ToUnicode CMap.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetUnicode_NameKeyedCffComposite_GlyphNames()
+    {
+        // Arrange: glyphs 1 and 2 named A and uni20AC
+        var cff = SyntheticFontBuilder.CffProgram(3, charset: SyntheticFontBuilder.CffCharsetFormat0(34, 391), strings: ["uni20AC"]);
+        var cidFont = WithProgram(CidFont("CIDFontType0"), "FontFile3", cff, "CIDFontType0C");
+        var font = PdfDocumentFont.Load(CompositeFont(new PdfName("Identity-H"), cidFont), new TestObjectResolver());
+
+        // Act / Assert: names and text by CID, and glyph 0 beyond the glyph count
+        Assert.Equal(("A", "A", 1), (font.GetGlyphName(1), font.GetUnicode(1), font.GetGlyphId(1)));
+        Assert.Equal(("uni20AC", "\u20AC"), (font.GetGlyphName(2), font.GetUnicode(2)));
+        Assert.Equal(0, font.GetGlyphId(7));
+        Assert.Null(font.GetUnicode(7));
+    }
+
+    /// <summary>
+    ///     Proves that malformed or truncated embedded programs of every kind never make loading fail: each defect
+    ///     is a warning and glyph lookups give no glyph or glyph 0.
+    /// </summary>
+    /// <param name="key">The font descriptor key.</param>
+    /// <param name="subtype">The /FontFile3 subtype, or null.</param>
+    [Theory]
+    [InlineData("FontFile", null)]
+    [InlineData("FontFile2", null)]
+    [InlineData("FontFile3", "Type1C")]
+    [InlineData("FontFile3", "CIDFontType0C")]
+    [InlineData("FontFile3", "OpenType")]
+    [InlineData("FontFile3", "Other")]
+    public void PdfDocumentFont_Load_MalformedPrograms_NeverThrow(string key, string? subtype)
+    {
+        // Arrange: garbage, truncated real programs, and an undecodable stream
+        var resolver = new TestObjectResolver();
+        var programs = new List<byte[]> { "garbage )))"u8.ToArray(), Array.Empty<byte>() };
+        var cff = SyntheticFontBuilder.CffProgram(3, charset: SyntheticFontBuilder.CffCharsetFormat0(34, 35));
+        var trueType = SyntheticFontBuilder.Font().Build();
+        programs.AddRange(Enumerable.Range(1, 12).Select(step => cff[..(cff.Length * step / 13)]));
+        programs.AddRange(Enumerable.Range(1, 12).Select(step => trueType[..(trueType.Length * step / 13)]));
+        var badStream = WithProgram(SimpleFont(key == "FontFile2" ? "TrueType" : "Type1", "Test"), key, [1, 2, 3], subtype);
+        var badDescriptor = (PdfDictionary)badStream["FontDescriptor"];
+        ((PdfStream)badDescriptor[key]).Dictionary["Filter"] = new PdfName("NoSuchFilter");
+
+        // Act / Assert: every program loads; lookups never throw
+        foreach (var data in programs)
+        {
+            var simple = PdfDocumentFont.Load(WithProgram(SimpleFont(key == "FontFile2" ? "TrueType" : "Type1", "Test"), key, data, subtype), resolver);
+            var composite = PdfDocumentFont.Load(CompositeFont(new PdfName("Identity-H"), WithProgram(CidFont("CIDFontType0"), key, data, subtype)), resolver);
+            _ = (simple.GetGlyphId(0x41), simple.GetUnicode(0x41), simple.GetGlyphName(0x41), composite.GetGlyphId(1), composite.GetUnicode(1));
+        }
+
+        var bad = PdfDocumentFont.Load(badStream, resolver);
+        Assert.Contains(bad.Warnings, warning => warning.StartsWith("The font program could not be read", StringComparison.Ordinal));
+    }
 }

@@ -61,8 +61,8 @@ sections:
               - id: PdfKitCore-PdfDocumentFont-GlyphIdCidToGid
                 title: >-
                   The PdfDocumentFont unit shall give the glyph ID of a CIDFontType2 font's code through its
-                  CIDToGIDMap stream (glyph 0 past its end) or Identity, the CID for CIDFontType0 fonts, and no glyph ID
-                  for simple fonts.
+                  CIDToGIDMap stream (glyph 0 past its end) or Identity, the CID for CIDFontType0 fonts without a
+                  CID-keyed CFF program, and no glyph ID for simple fonts without an embedded program.
                 justification: |
                   ISO 32000-2 §9.7.4.2 maps CIDs to glyphs; renderers need the glyph ID to draw.
                 tests:
@@ -139,3 +139,57 @@ sections:
                 tests:
                   - PdfDocumentFont_Load_MalformedEntries_RecordedAsWarnings
                   - PdfDocumentFont_Load_NullArguments_Throw
+                  - PdfDocumentFont_Load_MalformedPrograms_NeverThrow
+
+              - id: PdfKitCore-PdfDocumentFont-BuiltInEncoding
+                title: >-
+                  The PdfDocumentFont unit shall use the built-in encoding of an embedded Type 1 or name-keyed CFF
+                  program as the base encoding of a simple font that is not a TrueType font and whose dictionary names
+                  no base encoding, symbolic or not, with Differences applied over it, and shall report the program's
+                  font matrix.
+                justification: |
+                  ISO 32000-2 §9.6.5.2 (Table 112) makes an embedded program's built-in encoding the implicit base
+                  encoding; subset fonts commonly rely on it, so ignoring it decodes wrong text. Renderers need the
+                  program's matrix for its outlines.
+                tests:
+                  - PdfDocumentFont_GetUnicode_Type1ProgramBuiltInEncoding_IsBase
+                  - PdfDocumentFont_GetGlyphId_Type1CProgram_SelectsGlyphsByName
+
+              - id: PdfKitCore-PdfDocumentFont-ProgramUnicode
+                title: >-
+                  The PdfDocumentFont unit shall give a simple TrueType code without encoding text the Unicode value
+                  its embedded program's Unicode character map gives the code's glyph, and a CIDFontType0 code without
+                  a ToUnicode map the text of its glyph's name in a name-keyed CFF program.
+                justification: |
+                  Symbolic subset fonts often carry no glyph names or ToUnicode map, but their programs still tie their
+                  glyphs to characters; extraction should recover that text rather than lose it.
+                tests:
+                  - PdfDocumentFont_GetUnicode_SymbolicTrueType_ReverseUnicodeMap
+                  - PdfDocumentFont_GetUnicode_NameKeyedCffComposite_GlyphNames
+
+              - id: PdfKitCore-PdfDocumentFont-SimpleGlyphIds
+                title: >-
+                  The PdfDocumentFont unit shall give the glyph ID of a simple font's code in its embedded program: for
+                  TrueType fonts by ISO 32000-2 §9.6.5.4 (nonsymbolic fonts by glyph name through the (3,1) subtable or
+                  the Mac OS Roman code through the (1,0) subtable; symbolic fonts by byte through the (3,0) subtable
+                  under 0xF000, 0xF100, or 0xF200, or the (1,0) subtable; each falling back to the other and finally to
+                  the code as a Unicode value), and for CFF programs by the code's glyph name in the charset (0 when
+                  absent, the built-in encoding's glyph when the code has no name).
+                justification: |
+                  Renderers draw the glyph a code selects; ISO 32000-2 §9.6.5.4 defines the TrueType selection, and
+                  real files mark Latin fonts symbolic, which the fallbacks tolerate as mainstream readers do.
+                tests:
+                  - PdfDocumentFont_GetGlyphId_SimpleTrueType_Iso32000Rules
+                  - PdfDocumentFont_GetGlyphId_Type1CProgram_SelectsGlyphsByName
+
+              - id: PdfKitCore-PdfDocumentFont-CidKeyedGlyphIds
+                title: >-
+                  The PdfDocumentFont unit shall give the glyph ID of a CIDFontType0 font's CID through the charset of
+                  its CID-keyed CFF program, bare or inside an OpenType program (glyph 0 for CIDs the charset lacks),
+                  and through a name-keyed CFF program as the CID within the glyph count.
+                justification: |
+                  ISO 32000-2 §9.7.4.2: in a CID-keyed CFF program the charset maps glyphs to CIDs, so the CID is not
+                  the glyph ID.
+                tests:
+                  - PdfDocumentFont_GetGlyphId_CidKeyedCff_CharsetMapsCids
+                  - PdfDocumentFont_GetUnicode_NameKeyedCffComposite_GlyphNames

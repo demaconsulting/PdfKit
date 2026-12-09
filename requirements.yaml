@@ -67,6 +67,8 @@ includes:
   - docs/reqstream/pdfkit-core/fonts/pdf-document-font.yaml
   - docs/reqstream/pdfkit-core/fonts/cmap-parser.yaml
   - docs/reqstream/pdfkit-core/fonts/simple-font-encoding.yaml
+  - docs/reqstream/pdfkit-core/fonts/type1-font-reader.yaml
+  - docs/reqstream/pdfkit-core/fonts/cff-font-reader.yaml
   - docs/reqstream/pdfkit-core/images.yaml
   - docs/reqstream/pdfkit-core/images/pdf-image.yaml
   - docs/reqstream/pdfkit-core/images/jpeg-reader.yaml

@@ -62,6 +62,10 @@ words:
   - CBDT
   - CCITT
   - cfirst
+  - charset
+  - charsets
+  - charstring
+  - charstrings
   - cidchar
   - cidrange
   - Cids
@@ -71,10 +75,13 @@ words:
   - clast
   - cmap
   - currentdict
+  - currentfile
   - defineresource
   - DEMA
   - demaconsulting
   - distinguishability
+  - eexec
+  - Eexec
   - DSIG
   - endbfchar
   - endbfrange
@@ -88,6 +95,7 @@ words:
   - EXIF
   - FDICT
   - FEFF
+  - FFFD
   - findresource
   - Flate
   - fpgm
@@ -181,6 +189,8 @@ overrides:
       - test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfDocumentFontTests.cs
       - test/DemaConsulting.PdfKit.Core.Tests/Fonts/PdfStandardFontTests.cs
       - test/DemaConsulting.PdfKit.Core.Tests/Fonts/CMapParserTests.cs
+      - test/DemaConsulting.PdfKit.Core.Tests/Fonts/CffFontReaderTests.cs
+      - test/DemaConsulting.PdfKit.Core.Tests/Fonts/Type1FontReaderTests.cs
     ignoreRegExpList:
       - /"[A-Za-z0-9 -]+"/
       - /<c>[A-Za-z0-9_.]+<\/c>/

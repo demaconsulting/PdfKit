@@ -973,6 +973,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Composite.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Type3.cs"     # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Widths.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Programs.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFontKind.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontDescriptor.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontProgram.cs"            # unit source
@@ -1022,7 +1023,27 @@ reviews:
       - "docs/design/pdfkit-core/fonts.md"
       - "docs/reqstream/pdfkit-core/fonts.yaml"
     paths:
+      - "docs/reqstream/pdfkit-core/fonts/cff-font-reader.yaml"             # unit requirements
+      - "docs/design/pdfkit-core/fonts/cff-font-reader.md"                  # unit design
+      - "docs/verification/pdfkit-core/fonts/cff-font-reader.md"            # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/CffFontReader.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/CffStandardStrings.cs"        # unit data
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/CffFontReaderTests.cs"  # unit tests
+
+  # PdfKitCore-Fonts-Type1FontReader Review (one per unit)
+  - id: PdfKitCore-Fonts-Type1FontReader
+    title: Review that PdfKitCore Fonts Type1FontReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/type1-font-reader.yaml"           # unit requirements
+      - "docs/design/pdfkit-core/fonts/type1-font-reader.md"                # unit design
+      - "docs/verification/pdfkit-core/fonts/type1-font-reader.md"          # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/Type1FontReader.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/Type1FontReaderTests.cs"  # unit tests
 
   # PdfKitCore-Images Review (one per subsystem)
   - id: PdfKitCore-Images

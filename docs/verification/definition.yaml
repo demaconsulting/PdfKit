@@ -64,6 +64,8 @@ input-files:
   - docs/verification/pdfkit-core/fonts/pdf-document-font.md
   - docs/verification/pdfkit-core/fonts/cmap-parser.md
   - docs/verification/pdfkit-core/fonts/simple-font-encoding.md
+  - docs/verification/pdfkit-core/fonts/type1-font-reader.md
+  - docs/verification/pdfkit-core/fonts/cff-font-reader.md
   - docs/verification/pdfkit-core/images.md
   - docs/verification/pdfkit-core/images/pdf-image.md
   - docs/verification/pdfkit-core/images/jpeg-reader.md

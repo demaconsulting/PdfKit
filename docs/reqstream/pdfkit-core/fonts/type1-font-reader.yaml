@@ -1,0 +1,52 @@
+---
+# Type1FontReader Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the Type1FontReader unit of the Fonts subsystem: reading the font name, font matrix, and
+#   built-in encoding from the cleartext part of an embedded Type 1 font program
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        sections:
+          - title: Type1FontReader Unit Requirements
+            requirements:
+              - id: PdfKitCore-Type1FontReader-Encoding
+                title: >-
+                  The Type1FontReader unit shall read the built-in encoding of a Type 1 program's cleartext: the
+                  StandardEncoding name, or an encoding array whose entries name codes from 0 to 255 by the code,
+                  glyph name, and put pattern, with .notdef entries and other codes left undefined.
+                justification: |
+                  The program's built-in encoding is the base encoding of a font whose dictionary names none (ISO
+                  32000-2 §9.6.5.2); Type 1 programs state it in their cleartext (Adobe Type 1 Font Format).
+                tests:
+                  - Type1FontReader_Read_StandardEncoding_ReadsNameMatrixAndEncoding
+                  - Type1FontReader_Read_EncodingArray_ReadsPutEntries
+                  - Type1FontReader_Read_MalformedDefinitions_IgnoredWithWarnings
+
+              - id: PdfKitCore-Type1FontReader-FontMatrix
+                title: >-
+                  The Type1FontReader unit shall read the font name and the six numbers of the font matrix, as an array
+                  or a procedure, from a Type 1 program's cleartext, ignoring a matrix of another shape with a warning.
+                justification: |
+                  Renderers apply the program's matrix to its outlines, and the name identifies the program.
+                tests:
+                  - Type1FontReader_Read_StandardEncoding_ReadsNameMatrixAndEncoding
+                  - Type1FontReader_Read_EncodingArray_ReadsPutEntries
+                  - Type1FontReader_Read_MalformedDefinitions_IgnoredWithWarnings
+
+              - id: PdfKitCore-Type1FontReader-Bounds
+                title: >-
+                  The Type1FontReader unit shall read only the cleartext — the first Length1 bytes (when between 1 and
+                  the data length), or the ASCII segment of a PFB file, ending at the eexec keyword and after at most
+                  1 MiB — and shall skip lexical errors, stop after 100 of them or at an unterminated string, and never
+                  fail on malformed data.
+                justification: |
+                  The encrypted part holds nothing the decoded font needs and must not be misread as definitions;
+                  hostile or binary data must not cost unbounded work or stop the font from loading.
+                tests:
+                  - Type1FontReader_Read_CleartextBounds_Length1AndEexec
+                  - Type1FontReader_Read_PfbSegments_ReadsAsciiSegment
+                  - Type1FontReader_Read_HostileData_NeverThrows
+                  - Type1FontReader_Read_LongCleartext_Bounded

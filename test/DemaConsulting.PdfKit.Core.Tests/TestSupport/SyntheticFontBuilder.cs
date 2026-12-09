@@ -840,6 +840,257 @@ internal sealed class SyntheticFontBuilder
     }
 
     /// <summary>
+    ///     Builds a bare CFF font program for the decoding tests: header, Name INDEX, a Top DICT with the requested
+    ///     entries, a String INDEX, an empty global subroutine INDEX, the charset and encoding data, and one
+    ///     single-byte glyph program per glyph.
+    /// </summary>
+    /// <remarks>
+    ///     The Top DICT writes every offset as a five-byte integer, so its length does not depend on the offsets; the
+    ///     charset, encoding, and CharStrings follow the global subroutine INDEX in that order.
+    /// </remarks>
+    /// <param name="glyphCount">The number of glyph programs, including <c>.notdef</c>.</param>
+    /// <param name="charset">The custom charset bytes (format byte first), or null for none.</param>
+    /// <param name="charsetId">The predefined charset ID to write when <paramref name="charset"/> is null; null for no charset entry.</param>
+    /// <param name="encoding">The custom encoding bytes (format byte first), or null for none.</param>
+    /// <param name="encodingId">The predefined encoding ID to write when <paramref name="encoding"/> is null; null for no entry.</param>
+    /// <param name="strings">The String INDEX entries (SIDs 391 upward), or null for none.</param>
+    /// <param name="cidKeyed">Whether the Top DICT starts with the <c>ROS</c> operator of a CID-keyed font.</param>
+    /// <param name="fontMatrix">The <c>FontMatrix</c> operand bytes (without the operator), or null for no entry.</param>
+    /// <param name="fontName">The font name in the Name INDEX.</param>
+    /// <returns>The program bytes.</returns>
+    public static byte[] CffProgram(
+        int glyphCount,
+        byte[]? charset = null,
+        int? charsetId = null,
+        byte[]? encoding = null,
+        int? encodingId = null,
+        IReadOnlyList<string>? strings = null,
+        bool cidKeyed = false,
+        byte[]? fontMatrix = null,
+        string fontName = "Synthetic")
+    {
+        // The Top DICT for given offsets; every offset is a five-byte integer
+        byte[] TopDict(int charsetValue, int encodingValue, int charStringsOffset)
+        {
+            var dict = new List<byte>();
+            if (cidKeyed)
+            {
+                dict.AddRange([29, 0, 0, 0, 0, 29, 0, 0, 0, 0, 29, 0, 0, 0, 0, 12, 30]);
+            }
+
+            if (fontMatrix is not null)
+            {
+                dict.AddRange(fontMatrix);
+                dict.AddRange([12, 7]);
+            }
+
+            if (charset is not null || charsetId is not null)
+            {
+                dict.Add(29);
+                WriteUInt32(dict, (uint)charsetValue);
+                dict.Add(15);
+            }
+
+            if (encoding is not null || encodingId is not null)
+            {
+                dict.Add(29);
+                WriteUInt32(dict, (uint)encodingValue);
+                dict.Add(16);
+            }
+
+            dict.Add(29);
+            WriteUInt32(dict, (uint)charStringsOffset);
+            dict.Add(17);
+            return [.. dict];
+        }
+
+        // Lay out the fixed parts, then place the charset, encoding, and CharStrings after them
+        byte[] header = [1, 0, 4, 4];
+        var nameIndex = CffIndex([Encoding.ASCII.GetBytes(fontName)]);
+        var stringIndex = CffIndex([.. (strings ?? []).Select(Encoding.ASCII.GetBytes)]);
+        var emptyIndex = CffIndex([]);
+        var topDictLength = CffIndex([TopDict(0, 0, 0)]).Length;
+        var charsetOffset = header.Length + nameIndex.Length + topDictLength + stringIndex.Length + emptyIndex.Length;
+        var encodingOffset = charsetOffset + (charset?.Length ?? 0);
+        var charStringsOffset = encodingOffset + (encoding?.Length ?? 0);
+        var topDict = TopDict(
+            charset is not null ? charsetOffset : charsetId ?? 0,
+            encoding is not null ? encodingOffset : encodingId ?? 0,
+            charStringsOffset);
+        var charStrings = CffIndex([.. Enumerable.Repeat(new byte[] { 14 }, glyphCount)]);
+        return
+        [
+            .. header, .. nameIndex, .. CffIndex([topDict]), .. stringIndex, .. emptyIndex,
+            .. charset ?? [], .. encoding ?? [], .. charStrings,
+        ];
+    }
+
+    /// <summary>
+    ///     Builds a format 0 CFF charset: one SID (or CID) per glyph from GID 1.
+    /// </summary>
+    /// <param name="values">The SIDs or CIDs.</param>
+    /// <returns>The charset bytes.</returns>
+    public static byte[] CffCharsetFormat0(params int[] values)
+    {
+        var buffer = new List<byte> { 0 };
+        values.ToList().ForEach(value => WriteUInt16(buffer, value));
+        return [.. buffer];
+    }
+
+    /// <summary>
+    ///     Builds a format 1 (one-byte counts) or format 2 (two-byte counts) CFF charset of ranges.
+    /// </summary>
+    /// <param name="format">1 or 2.</param>
+    /// <param name="ranges">Each range's first SID (or CID) and the number of further glyphs.</param>
+    /// <returns>The charset bytes.</returns>
+    public static byte[] CffCharsetRanges(int format, params (int First, int Left)[] ranges)
+    {
+        var buffer = new List<byte> { (byte)format };
+        foreach (var (first, left) in ranges)
+        {
+            WriteUInt16(buffer, first);
+            if (format == 1)
+            {
+                buffer.Add((byte)left);
+            }
+            else
+            {
+                WriteUInt16(buffer, left);
+            }
+        }
+
+        return [.. buffer];
+    }
+
+    /// <summary>
+    ///     Builds a format 0 CFF encoding: one code per glyph from GID 1, with optional supplements.
+    /// </summary>
+    /// <param name="codes">The codes of GIDs 1 upward.</param>
+    /// <param name="supplements">Further codes and the SIDs of the glyphs they select, or null for none.</param>
+    /// <returns>The encoding bytes.</returns>
+    public static byte[] CffEncodingFormat0(int[] codes, (int Code, int Sid)[]? supplements = null)
+    {
+        var buffer = new List<byte> { (byte)(supplements is null ? 0 : 0x80), (byte)codes.Length };
+        buffer.AddRange(codes.Select(code => (byte)code));
+        AddCffSupplements(buffer, supplements);
+        return [.. buffer];
+    }
+
+    /// <summary>
+    ///     Builds a format 1 CFF encoding: ranges of consecutive codes for consecutive glyphs from GID 1.
+    /// </summary>
+    /// <param name="ranges">Each range's first code and the number of further codes.</param>
+    /// <param name="supplements">Further codes and the SIDs of the glyphs they select, or null for none.</param>
+    /// <returns>The encoding bytes.</returns>
+    public static byte[] CffEncodingFormat1((int First, int Left)[] ranges, (int Code, int Sid)[]? supplements = null)
+    {
+        var buffer = new List<byte> { (byte)(supplements is null ? 1 : 0x81), (byte)ranges.Length };
+        foreach (var (first, left) in ranges)
+        {
+            buffer.Add((byte)first);
+            buffer.Add((byte)left);
+        }
+
+        AddCffSupplements(buffer, supplements);
+        return [.. buffer];
+    }
+
+    /// <summary>
+    ///     Encodes numbers as CFF DICT real-number operands.
+    /// </summary>
+    /// <param name="values">The numbers as text: digits, <c>.</c>, <c>E</c>, <c>E-</c>, and a leading <c>-</c>.</param>
+    /// <returns>The operand bytes, one real number per value.</returns>
+    public static byte[] CffReals(params string[] values)
+    {
+        var buffer = new List<byte>();
+        foreach (var value in values)
+        {
+            // Map the text to nibbles, end with 0xF, and pad to whole bytes
+            var nibbles = new List<int>();
+            foreach (var character in value.Replace("E-", "~", StringComparison.Ordinal))
+            {
+                nibbles.Add(character switch
+                {
+                    '.' => 0xA,
+                    'E' => 0xB,
+                    '~' => 0xC,
+                    '-' => 0xE,
+                    _ => character - '0',
+                });
+            }
+
+            nibbles.Add(0xF);
+            if (nibbles.Count % 2 != 0)
+            {
+                nibbles.Add(0xF);
+            }
+
+            buffer.Add(30);
+            for (var index = 0; index < nibbles.Count; index += 2)
+            {
+                buffer.Add((byte)((nibbles[index] << 4) | nibbles[index + 1]));
+            }
+        }
+
+        return [.. buffer];
+    }
+
+    /// <summary>
+    ///     Builds a format 0 <c>cmap</c> subtable: one glyph ID byte per single-byte code.
+    /// </summary>
+    /// <param name="mappings">The codes (0 to 255) and their glyph IDs (0 to 255).</param>
+    /// <returns>The subtable bytes.</returns>
+    public static byte[] Format0Subtable(IReadOnlyList<(int Code, int GlyphId)> mappings)
+    {
+        var buffer = new List<byte>();
+        WriteUInt16(buffer, 0);
+        WriteUInt16(buffer, 262);
+        WriteUInt16(buffer, 0);
+        var glyphIds = new byte[256];
+        mappings.ToList().ForEach(mapping => glyphIds[mapping.Code] = (byte)mapping.GlyphId);
+        buffer.AddRange(glyphIds);
+        return [.. buffer];
+    }
+
+    /// <summary>
+    ///     Builds a format 6 <c>cmap</c> subtable: a dense run of glyph IDs from a first code.
+    /// </summary>
+    /// <param name="firstCode">The first code.</param>
+    /// <param name="glyphIds">The glyph IDs of the consecutive codes.</param>
+    /// <returns>The subtable bytes.</returns>
+    public static byte[] Format6Subtable(int firstCode, params int[] glyphIds)
+    {
+        var buffer = new List<byte>();
+        WriteUInt16(buffer, 6);
+        WriteUInt16(buffer, 10 + 2 * glyphIds.Length);
+        WriteUInt16(buffer, 0);
+        WriteUInt16(buffer, firstCode);
+        WriteUInt16(buffer, glyphIds.Length);
+        glyphIds.ToList().ForEach(glyphId => WriteUInt16(buffer, glyphId));
+        return [.. buffer];
+    }
+
+    /// <summary>
+    ///     Appends the supplements of a CFF encoding.
+    /// </summary>
+    /// <param name="buffer">The encoding bytes so far.</param>
+    /// <param name="supplements">The supplements, or null for none.</param>
+    private static void AddCffSupplements(List<byte> buffer, (int Code, int Sid)[]? supplements)
+    {
+        if (supplements is null)
+        {
+            return;
+        }
+
+        buffer.Add((byte)supplements.Length);
+        foreach (var (code, sid) in supplements)
+        {
+            buffer.Add((byte)code);
+            WriteUInt16(buffer, sid);
+        }
+    }
+
+    /// <summary>
     ///     Assembles standalone fonts into a <c>ttcf</c> version 1 collection, rebasing each face's table offsets
     ///     to the start of the collection.
     /// </summary>

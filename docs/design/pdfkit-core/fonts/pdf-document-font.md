@@ -6,12 +6,15 @@
 
 The `PdfDocumentFont` unit is a font read from an existing document. Its single responsibility is decoding: turning
 the bytes a content stream shows into character codes, and each code into its Unicode text, CID, glyph ID, glyph name,
-and widths, while reporting the font's descriptor, Type 3 entries, and embedded program. It is the font abstraction of
-text extraction and content interpretation, and it is not a `PdfFont`, because it cannot show new text.
+and widths, while reporting the font's descriptor, Type 3 entries, and embedded program. It consults the embedded
+program only for what maps codes to glyphs (built-in encodings, charsets, character maps), never for outlines. It is
+the font abstraction of text extraction and content interpretation, and it is not a `PdfFont`, because it cannot show
+new text.
 
 Source files (all in `src/DemaConsulting.PdfKit.Core/Fonts/`): `PdfDocumentFont.cs` (loading, codes, text, CIDs,
 glyph IDs), `PdfDocumentFont.Simple.cs` (encoding of simple fonts), `PdfDocumentFont.Composite.cs` (descendant
-CIDFont, encoding CMap, CIDToGIDMap), `PdfDocumentFont.Type3.cs`, `PdfDocumentFont.Widths.cs`, and the value types
+CIDFont, encoding CMap, CIDToGIDMap), `PdfDocumentFont.Type3.cs`, `PdfDocumentFont.Widths.cs`,
+`PdfDocumentFont.Programs.cs` (embedded programs: built-in encodings, glyph IDs, program text), and the value types
 `PdfDocumentFontKind.cs`, `PdfFontDescriptor.cs`, `PdfFontProgram.cs`, `PdfFontProgramKind.cs`, and
 `PdfCharacterCode.cs`.
 
@@ -24,15 +27,19 @@ CIDFont, encoding CMap, CIDToGIDMap), `PdfDocumentFont.Type3.cs`, `PdfDocumentFo
   `Dictionary` (the font dictionary).
 - `Descriptor` (`PdfFontDescriptor?`), `Program` (`PdfFontProgram?`), `IsSymbolic`, `IsVertical`, and `FontMatrix`
   (`PdfMatrix`; [0.001 0 0 0.001 0 0] except for Type 3 fonts).
-- `Type3CharProcs`, `Type3Resources` (`PdfDictionary?`), `Type3BoundingBox` (`PdfRectangle?`), and `Warnings` (at most
-  100 strings).
+- `Type3CharProcs`, `Type3Resources` (`PdfDictionary?`), `Type3BoundingBox` (`PdfRectangle?`), `ProgramFontMatrix`
+  (`PdfMatrix?`: the embedded Type 1 or CFF program's matrix; the CFF default when its Top DICT states none; null
+  otherwise or when not invertible), and `Warnings` (at most 100 strings).
 
 Private state: the resolver, the ToUnicode `CMap` (null when absent or empty), the `SimpleFontEncoding` of simple
 fonts, the encoding `CMap` of composite fonts (Identity-H when unusable), the CIDToGIDMap (`ushort[]`, at most 65,536
 entries; null for Identity), the simple widths (`double[256]`, NaN where not stated), the stated `/MissingWidth`, and
 for composite fonts `/DW` (default 1000), `/DW2` (default 880 and −1000), and the `/W` and `/W2` tables
 (`CidMetrics<T>`: a dictionary of individual values, at most 1,048,576, and a list of ranges, each at most 65,536 CIDs;
-the first value given for a CID wins).
+the first value given for a CID wins). From the embedded program: the `Type1FontInfo` of a Type 1 program, the
+`CffFontReader` of a CFF program (bare or the `CFF ` table of an OpenType program), and the `CmapTable` subtables of a
+TrueType or OpenType program — the best Unicode subtable without (3, 0), the (3, 0) subtable, and the (1, 0) subtable
+(null when the program has no `cmap` table).
 
 `PdfFontDescriptor` is a public sealed record of the descriptor entries (`FontName`, `FontFamily`, `Flags`,
 `FontBoundingBox`, `ItalicAngle`, `Ascent`, `Descent`, `CapHeight`, `XHeight`, `StemV`, `MissingWidth`,
@@ -59,9 +66,16 @@ neither codespace ranges nor CID mappings), `IsVertical` from its writing mode, 
 descriptor and program, `/CIDToGIDMap` for CIDFontType2 (Identity, absent, or a stream of two-byte big-endian glyph
 IDs), and the widths.
 
-**LoadSimple**: descriptor and program, `IsSymbolic` (descriptor flag, else Symbol or ZapfDingbats), the encoding
-(`SimpleFontEncoding.Create` over the default base: the standard font's built-in encoding for Symbol and ZapfDingbats,
-none for other symbolic fonts, WinAnsiEncoding for TrueType, StandardEncoding otherwise; ZapfDingbats names for
+**LoadProgram**: decodes the program stream and reads it by kind: `Type1FontReader.Read` with the stream's
+`/Length1`; `CffFontReader.Read` for `Type1C` and `CIDFontType0C`; `SfntReader.TryReadTableDirectory` for TrueType and
+OpenType, whose `CFF ` table goes to `CffFontReader` and whose `cmap` table gives the three `CmapTable` subtables (the
+glyph count from `maxp`, else 65,536). Reader warnings are copied with a `Font program:` prefix; a program that is not
+an sfnt font, or a simple TrueType program without a `cmap` table, adds a warning.
+
+**LoadSimple**: descriptor, `IsSymbolic` (descriptor flag, else Symbol or ZapfDingbats), program, the encoding
+(`SimpleFontEncoding.Create` over the default base: for fonts other than TrueType, the built-in encoding of an embedded
+Type 1 or name-keyed CFF program; else the standard font's built-in encoding for Symbol and ZapfDingbats, none for
+other symbolic fonts, WinAnsiEncoding for TrueType, StandardEncoding otherwise; ZapfDingbats names for
 ZapfDingbats; producer conventions only without a ToUnicode map), and `/FirstChar`, `/LastChar`, `/Widths`, and
 `/MissingWidth`. Type 3 fonts first read `/FontMatrix` (six finite numbers with a nonzero normal determinant, else the
 default with a warning), `/CharProcs`, `/Resources`, and `/FontBBox`.
@@ -69,9 +83,24 @@ default with a warning), `/CharProcs`, `/Resources`, and `/FontBBox`.
 **ReadCode(bytes, out length)** and **ReadCodes(bytes)**: one byte for simple fonts; `CMap.ReadCode` for composite
 fonts. An empty span throws in `ReadCode` and yields an empty list in `ReadCodes`.
 
-**GetUnicode(code)**: the ToUnicode text, else (simple fonts only) the encoding's text. **GetCid(code)**: null for
-simple fonts and unknown predefined CMaps; otherwise `CMap.GetCid(code) ?? 0`. **GetGlyphId(code)**: the CID through
-the CIDToGIDMap (0 past its end), or the CID itself. **GetGlyphName(code)**: the encoding's glyph name of simple fonts.
+**GetUnicode(code)**: the ToUnicode text; else for simple fonts the encoding's text, then the program's text (the
+lowest Unicode value the program's Unicode subtable gives the code's glyph); else for composite fonts the text of the
+glyph's name in a name-keyed CFF program (`GlyphNames.ToUnicode` without producer conventions). **GetCid(code)**: null
+for simple fonts and unknown predefined CMaps; otherwise `CMap.GetCid(code) ?? 0`. **GetGlyphName(code)**: the
+encoding's glyph name of simple fonts; the charset name of a CIDFontType0 font's name-keyed CFF glyph.
+
+**GetGlyphId(code)**: composite fonts map the CID through the CIDToGIDMap (0 past its end); CIDFontType0 fonts without
+one use a CID-keyed CFF charset (glyph 0 for CIDs it lacks), or the CID itself in a name-keyed program (0 at or beyond
+the glyph count) or without a program. Simple fonts:
+
+- *TrueType with a `cmap` table* (ISO 32000-2 §9.6.5.4): a nonsymbolic font first selects by name — the encoding's
+  glyph name (StandardEncoding filling undefined codes), its single Unicode character through the Unicode subtable, else
+  its MacRomanEncoding code through the (1, 0) subtable; then every font selects by byte — the code under 0xF000,
+  0xF100, 0xF200, or alone in the (3, 0) subtable, else the code in the (1, 0) subtable; a symbolic font then tries the
+  name; last the code itself is looked up in the Unicode subtable, because producers often mark Latin fonts symbolic.
+- *Name-keyed CFF*: the code's glyph name selects the charset glyph of that name (0 when absent); without a name, or
+  with unknown charset names, the program's built-in encoding selects the glyph directly.
+- *Otherwise* (Type 1 programs select glyphs by name only, Type 3 fonts, no program): null.
 
 **GetWidth(code)**: composite fonts look up the CID in `/W`, else `/DW`, divided by 1000. Simple fonts take the stated
 width, else the stated `/MissingWidth`, else the standard font's AFM width of the code's glyph name, else 0; glyph
@@ -92,11 +121,12 @@ resolver for direct objects only.
 #### Error Handling
 
 `Load` throws `ArgumentNullException` for null arguments and lets the document's `ObjectDisposedException` pass; every
-`PdfException` raised while reading the font's objects (reference cycles, undecodable streams) is caught per loading
-step and recorded as a warning, and the step's defaults apply. Malformed entries of the wrong type are recorded as
-warnings without exceptions. `ReadCode` throws `ArgumentException` for an empty span. `GetType3CharProc` returns null
-when the stream cannot be read. `PdfFontProgram.GetData` propagates the decoding exceptions of `PdfStream` because the
-caller asked for the data explicitly. The unit is immutable after loading and thread-safe.
+`PdfException` raised while reading the font's objects (reference cycles, undecodable streams, an undecodable font
+program) is caught per loading step and recorded as a warning, and the step's defaults apply. The program readers never
+throw for malformed program data; their defects are copied into the warnings. Malformed entries of the wrong type are
+recorded as warnings without exceptions. `ReadCode` throws `ArgumentException` for an empty span. `GetType3CharProc`
+returns null when the stream cannot be read. `PdfFontProgram.GetData` propagates the decoding exceptions of `PdfStream`
+because the caller asked for the data explicitly. The unit is immutable after loading and thread-safe.
 
 #### Dependencies
 
@@ -104,6 +134,10 @@ caller asked for the data explicitly. The unit is immutable after loading and th
 - **SimpleFontEncoding** — the encoding of simple fonts.
 - **StandardEncodings** — the default base encodings.
 - **PdfStandardFont** — the name lookup, built-in encodings, and AFM widths by glyph name.
+- **Type1FontReader** — the cleartext font matrix and built-in encoding of embedded Type 1 programs.
+- **CffFontReader** — the charset, built-in encoding, and font matrix of embedded CFF programs.
+- **SfntReader** — the lenient table directory of embedded TrueType and OpenType programs.
+- **CmapTable** — the Unicode, (3, 0), and (1, 0) subtables of their character maps, and the reverse Unicode lookup.
 - **PdfMatrix** (Content subsystem) — the font matrix.
 - **PdfObject**, **PdfName**, **PdfString**, **PdfArray**, **PdfDictionary**, and **PdfStream** (Objects subsystem) —
   the font's objects, read through `IPdfObjectResolver`.

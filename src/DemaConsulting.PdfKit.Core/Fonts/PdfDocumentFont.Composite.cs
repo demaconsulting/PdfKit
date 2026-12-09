@@ -43,6 +43,7 @@ public sealed partial class PdfDocumentFont
 
         Guard("font descriptor", () => LoadDescriptor(descendant));
         IsSymbolic = Descriptor?.IsSymbolic ?? false;
+        Guard("font program", LoadProgram);
         if (Kind == PdfDocumentFontKind.Type0CidFontType2)
         {
             Guard("CIDToGIDMap", () => LoadCidToGidMap(descendant));

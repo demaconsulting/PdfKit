@@ -22,6 +22,7 @@ public sealed partial class PdfDocumentFont
         Guard("font descriptor", () => LoadDescriptor(Dictionary));
         IsSymbolic = Descriptor?.IsSymbolic ??
                      StandardFont is PdfStandardFontName.Symbol or PdfStandardFontName.ZapfDingbats;
+        Guard("font program", LoadProgram);
         Guard("encoding", LoadSimpleEncoding);
         Guard("widths", LoadSimpleWidths);
 
@@ -53,14 +54,21 @@ public sealed partial class PdfDocumentFont
     ///     Selects the base encoding used when the font names none: the built-in encoding as far as PdfKit knows it.
     /// </summary>
     /// <remarks>
-    ///     Symbol and ZapfDingbats use their AFM encodings; nonsymbolic TrueType fonts use WinAnsiEncoding, the
-    ///     encoding of the TrueType fonts of Windows; other nonsymbolic fonts (Type 1, Type 3, unknown) use
-    ///     StandardEncoding, the built-in encoding of Latin text fonts. Symbolic fonts that are not standard fonts
-    ///     have their encoding in their font program, which is not read, so they have no base encoding.
+    ///     A font that embeds a Type 1 or name-keyed CFF program uses the program's built-in encoding (ISO 32000-2
+    ///     §9.6.5.2, Table 112), whether symbolic or not. Otherwise Symbol and ZapfDingbats use their AFM encodings;
+    ///     nonsymbolic TrueType fonts use WinAnsiEncoding, the encoding of the TrueType fonts of Windows; other
+    ///     nonsymbolic fonts (Type 1, Type 3, unknown) use StandardEncoding, the built-in encoding of Latin text
+    ///     fonts. Symbolic TrueType fonts select glyphs by their codes through the program's character map, and other
+    ///     symbolic fonts without a readable program have no known encoding, so they have no base encoding.
     /// </remarks>
     /// <returns>The base encoding, or null.</returns>
     private StandardEncoding? GetDefaultBaseEncoding()
     {
+        if (Kind != PdfDocumentFontKind.TrueType && GetProgramEncoding() is { } builtIn)
+        {
+            return builtIn;
+        }
+
         if (StandardFont is PdfStandardFontName.Symbol or PdfStandardFontName.ZapfDingbats)
         {
             return PdfStandardFont.Get(StandardFont.Value).GetBuiltInEncoding();

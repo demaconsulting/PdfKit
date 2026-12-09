@@ -671,6 +671,16 @@ has a destination array with a ligature and a surrogate pair, a Type 1 font with
 and a Type 3 font whose glyph is named `g41`. Asserts the decoded text, the composite font's CIDs and widths from `/W`
 and `/DW`, and the Type 3 glyph procedure and width scaled by its font matrix.
 
+### Decode Fonts: Embedded Programs Select Glyphs and Give Built-In Encodings
+
+**Test**: `PdfKitCore_DecodeFonts_EmbeddedPrograms_GlyphsAndBuiltInEncodings`
+
+Opens a hand-written file with a symbolic TrueType font whose embedded program maps 0xF041 through its (3, 0)
+character map and the same glyph from U+0056 through its (3, 1) map, a symbolic Type 1 font whose embedded program's
+cleartext encoding names code 0x31 `H`, and a Type0 font over a CIDFontType0 with a CID-keyed CFF program mapping CIDs
+100 to 102 to glyphs 1 to 3. Asserts the decoded text (V, H, and the replacement character for the CID, which is not
+text), the TrueType glyph ID, the CFF glyphs of CIDs 101 and 5, and no warnings.
+
 ### Font Details: Saved Document Fonts
 
 **Test**: `PdfKitCore_FontDetails_SavedDocument_ReportsDescriptorProgramAndWidths`

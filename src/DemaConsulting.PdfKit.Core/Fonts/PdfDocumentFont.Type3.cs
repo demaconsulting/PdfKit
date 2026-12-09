@@ -105,6 +105,35 @@ public sealed partial class PdfDocumentFont
             values[index] = number.ToDouble();
         }
 
+        return TryCreateMatrix(values, out matrix);
+    }
+
+    /// <summary>
+    ///     Creates an invertible matrix from six numbers.
+    /// </summary>
+    /// <remarks>
+    ///     Shared by the Type 3 <c>/FontMatrix</c> and the font matrices of embedded programs, which are only usable
+    ///     when they can map glyph space to text space (a normal, non-zero determinant).
+    /// </remarks>
+    /// <param name="values">The six elements a, b, c, d, e, f.</param>
+    /// <param name="matrix">The matrix; identity when the numbers are not usable.</param>
+    /// <returns><see langword="true"/> when there are six finite numbers forming an invertible matrix.</returns>
+    private static bool TryCreateMatrix(ReadOnlySpan<double> values, out PdfMatrix matrix)
+    {
+        matrix = PdfMatrix.Identity;
+        if (values.Length != 6)
+        {
+            return false;
+        }
+
+        foreach (var value in values)
+        {
+            if (!double.IsFinite(value))
+            {
+                return false;
+            }
+        }
+
         var determinant = (values[0] * values[3]) - (values[1] * values[2]);
         if (!double.IsNormal(determinant))
         {

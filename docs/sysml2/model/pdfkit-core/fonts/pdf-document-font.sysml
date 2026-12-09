@@ -4,6 +4,10 @@ package PdfKitCore_PdfDocumentFont {
     private import PdfKitCore_SimpleFontEncoding::*;
     private import PdfKitCore_StandardEncodings::*;
     private import PdfKitCore_PdfStandardFont::*;
+    private import PdfKitCore_Type1FontReader::*;
+    private import PdfKitCore_CffFontReader::*;
+    private import PdfKitCore_SfntReader::*;
+    private import PdfKitCore_CmapTable::*;
     private import PdfKitCore_PdfMatrix::*;
     private import PdfKitCore_PdfObject::*;
     private import PdfKitCore_PdfName::*;
@@ -14,7 +18,7 @@ package PdfKitCore_PdfDocumentFont {
     private import PdfKitCore_PdfException::*;
 
     part def PdfDocumentFont {
-        doc /* The public decoded font of an existing document, loaded tolerantly from its font dictionary: kind and name, the standard font a name refers to, character codes (one byte, or by the Type 0 CMap's codespace ranges), Unicode text (ToUnicode CMap, then the simple font's encoding and glyph names), CIDs and glyph IDs (CIDToGIDMap), widths (Widths, MissingWidth, AFM fallback, W, DW) and vertical metrics (W2, DW2), the font descriptor, the Type 3 font matrix and glyph procedures, the embedded font program, a fallback font, and warnings for every defect. */
+        doc /* The public decoded font of an existing document, loaded tolerantly from its font dictionary: kind and name, the standard font a name refers to, character codes (one byte, or by the Type 0 CMap's codespace ranges), Unicode text (ToUnicode CMap, then the simple font's encoding and glyph names), CIDs and glyph IDs (CIDToGIDMap, CID-keyed CFF charsets, and for simple fonts the TrueType character map by ISO 32000-2 9.6.5.4 or the CFF charset by glyph name), the built-in encodings of embedded Type 1 and CFF programs as base encodings, widths (Widths, MissingWidth, AFM fallback, W, DW) and vertical metrics (W2, DW2), the font descriptor, the Type 3 font matrix and glyph procedures, the embedded font program, a fallback font, and warnings for every defect. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -23,6 +27,7 @@ package PdfKitCore_PdfDocumentFont {
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Composite.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Type3.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Widths.cs",
+                "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFont.Programs.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfDocumentFontKind.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontDescriptor.cs",
                 "src/DemaConsulting.PdfKit.Core/Fonts/PdfFontProgram.cs",
@@ -45,6 +50,13 @@ package PdfKitCore_PdfDocumentFont {
 
     // Finds the standard font a name refers to, its built-in encoding, and its AFM widths by glyph name
     dependency PdfDocumentFont to PdfStandardFont;
+
+    // Reads the embedded programs: Type 1 cleartext encodings and matrices, CFF charsets and encodings, and the
+    // lenient table directory and character map subtables of TrueType and OpenType programs
+    dependency PdfDocumentFont to Type1FontReader;
+    dependency PdfDocumentFont to CffFontReader;
+    dependency PdfDocumentFont to SfntReader;
+    dependency PdfDocumentFont to CmapTable;
 
     // Reports the font matrix
     dependency PdfDocumentFont to PdfMatrix;

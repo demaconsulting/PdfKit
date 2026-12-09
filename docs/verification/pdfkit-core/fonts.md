@@ -55,6 +55,8 @@ embedded in the test assembly.
   widths.
 - A decoded embedded font reports its tagged name, descriptor, and TrueType program; a damaged font still decodes and
   describes its defects.
+- Fonts embedding Type 1 and CFF programs decode their codes through the programs' built-in encodings; simple fonts
+  embedding the real Open Sans and Source Sans 3 programs select the glyphs their character maps give.
 
 ### Test Scenarios
 
@@ -171,3 +173,13 @@ standard font, and no warnings. This scenario is tested by
 ToUnicode stream, an unknown encoding name, and `/Widths` of the wrong type decodes "Hi" through WinAnsiEncoding,
 describes its defects, and has width 0. This scenario is tested by
 `FontsSubsystem_TolerantDecoding_DamagedFont_DecodesWithWarnings`.
+
+**FontsSubsystem_EmbeddedEncodings_ProgramsGiveBaseEncodings**: a symbolic Type 1 font whose program's encoding array
+names codes 0x31 and 0x32 `H` and `i`, and a symbolic font whose CFF program encodes glyphs `H` and `i` at 0x31 and
+0x32, both decode the codes to "Hi", and the CFF codes select glyphs 1 and 2. This scenario is tested by
+`FontsSubsystem_EmbeddedEncodings_ProgramsGiveBaseEncodings`.
+
+**FontsSubsystem_GlyphIds_OpenSansAndSourceSans3_SelectCmapGlyphs**: Open Sans embedded as a nonsymbolic WinAnsi
+TrueType font and Source Sans 3 embedded as a WinAnsi Type 1 font with an OpenType program select, for every code of
+"Hello, World" and é (0xE9), the glyph their own character maps give the character, without warnings. This scenario is
+tested by `FontsSubsystem_GlyphIds_OpenSansAndSourceSans3_SelectCmapGlyphs`.

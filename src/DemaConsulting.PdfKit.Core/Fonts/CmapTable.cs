@@ -24,6 +24,15 @@ namespace DemaConsulting.PdfKit.Fonts;
 ///         face does not have. Ported and restricted from the CanvasNet <c>CmapTable</c> (DEMA Consulting, MIT
 ///         license). The class is immutable and thread-safe.
 ///     </para>
+///     <para>
+///         Decoding the fonts of existing documents needs more than the Unicode lookup (ISO 32000-2 §9.6.5.4): a
+///         simple TrueType font selects glyphs by its single-byte codes through the (3, 0) or (1, 0) subtable, and
+///         by Unicode values through the (3, 1) subtable only. <see cref="ReadSubtable"/> therefore reads one exact
+///         subtable by platform and encoding ID, in format 0, 4, 6, or 12, and looks up raw codes without the symbol
+///         retry; <see cref="ReadUnicode"/> selects the best Unicode subtable leaving out (3, 0); both read from the
+///         raw table position of a leniently read embedded program. <see cref="TryGetCode"/> maps a glyph back to the
+///         lowest code that selects it, from a reverse map built on first use.
+///     </para>
 /// </remarks>
 internal sealed class CmapTable
 {
@@ -52,14 +61,21 @@ internal sealed class CmapTable
     private readonly int _glyphCount;
 
     /// <summary>
+    ///     The lowest code of each glyph the selected subtable maps, built on first use.
+    /// </summary>
+    private readonly Lazy<Dictionary<int, int>> _reverse;
+
+    /// <summary>
     ///     Initializes a new table.
     /// </summary>
-    /// <param name="lookup">The lookup of the selected subtable, or <see langword="null"/> for none.</param>
+    /// <param name="subtable">The selected subtable, or <see langword="null"/> for none.</param>
+    /// <param name="symbolRetry">Whether an unmapped 8-bit code is looked up again at U+F000 plus the code.</param>
     /// <param name="glyphCount">The glyph count of the face.</param>
-    private CmapTable(Func<int, int>? lookup, int glyphCount)
+    private CmapTable(ParsedSubtable? subtable, bool symbolRetry, int glyphCount)
     {
-        _lookup = lookup;
+        _lookup = symbolRetry && subtable is not null ? WrapSymbolLookup(subtable.Lookup) : subtable?.Lookup;
         _glyphCount = glyphCount;
+        _reverse = new Lazy<Dictionary<int, int>>(() => BuildReverseMap(subtable, glyphCount));
     }
 
     /// <summary>
@@ -76,39 +92,52 @@ internal sealed class CmapTable
     public static CmapTable Read(SfntFace face)
     {
         ArgumentNullException.ThrowIfNull(face);
-        if (!face.TryGetTable("cmap", out var table) || table.Length < 4)
-        {
-            return new CmapTable(null, face.GlyphCount);
-        }
+        return face.TryGetTable("cmap", out var table)
+            ? SelectUnicode(face.Data, table, face.GlyphCount, includeSymbol: true)
+            : new CmapTable(null, false, face.GlyphCount);
+    }
 
-        // The encoding records must fit before any subtable is considered
-        var data = face.Data;
-        var recordCount = SfntReader.ReadUInt16(data, table.Offset + 2);
-        if (4L + recordCount * 8L > table.Length)
-        {
-            return new CmapTable(null, face.GlyphCount);
-        }
+    /// <summary>
+    ///     Reads a <c>cmap</c> table at a raw position and selects its best usable Unicode subtable, leaving out the
+    ///     (3, 0) symbol subtable.
+    /// </summary>
+    /// <remarks>
+    ///     Used for the fonts of existing documents, whose (3, 0) subtable maps single-byte codes rather than Unicode
+    ///     values and is read with <see cref="ReadSubtable"/> instead.
+    /// </remarks>
+    /// <param name="data">The font data; must not be null.</param>
+    /// <param name="table">The position of the <c>cmap</c> table, inside the data.</param>
+    /// <param name="glyphCount">The glyph count; mappings to glyph IDs at or above it are unmapped.</param>
+    /// <returns>The table; it maps nothing when no Unicode subtable is usable.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="data"/> is null.</exception>
+    public static CmapTable ReadUnicode(byte[] data, SfntTable table, int glyphCount)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return SelectUnicode(data, table, glyphCount, includeSymbol: false);
+    }
 
-        // Try the candidates in priority order and keep the first one that parses
-        var tableEnd = table.Offset + table.Length;
-        foreach (var candidate in CollectCandidates(data, table, recordCount).OrderBy(candidate => candidate.Priority))
-        {
-            var subtableEnd = ComputeSubtableEnd(data, candidate.Offset, candidate.Format, tableEnd);
-            if (subtableEnd is null)
-            {
-                continue;
-            }
-
-            var lookup = candidate.Format == 12
-                ? TryParseFormat12(data, candidate.Offset, subtableEnd.Value)
-                : TryParseFormat4(data, candidate.Offset, subtableEnd.Value);
-            if (lookup is not null)
-            {
-                return new CmapTable(candidate.IsSymbol ? WrapSymbolLookup(lookup) : lookup, face.GlyphCount);
-            }
-        }
-
-        return new CmapTable(null, face.GlyphCount);
+    /// <summary>
+    ///     Reads one exact subtable of a <c>cmap</c> table at a raw position, by platform and encoding ID.
+    /// </summary>
+    /// <remarks>
+    ///     The first record with the IDs whose subtable is a usable format 0, 4, 6, or 12 subtable is used. Codes are
+    ///     looked up as they are, without the symbol retry of <see cref="Read"/>.
+    /// </remarks>
+    /// <param name="data">The font data; must not be null.</param>
+    /// <param name="table">The position of the <c>cmap</c> table, inside the data.</param>
+    /// <param name="platformId">The platform ID, for example 3 (Windows) or 1 (Macintosh).</param>
+    /// <param name="encodingId">The encoding ID, for example 0 (Symbol or Roman) or 1 (Unicode BMP).</param>
+    /// <param name="glyphCount">The glyph count; mappings to glyph IDs at or above it are unmapped.</param>
+    /// <returns>The table; it maps nothing when the table has no usable subtable with the IDs.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="data"/> is null.</exception>
+    public static CmapTable ReadSubtable(byte[] data, SfntTable table, int platformId, int encodingId, int glyphCount)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        var subtable = ReadRecords(data, table)
+            .Where(record => record.PlatformId == platformId && record.EncodingId == encodingId)
+            .Select(record => TryParse(data, record, table.Offset + table.Length))
+            .FirstOrDefault(parsed => parsed is not null);
+        return new CmapTable(subtable, false, glyphCount);
     }
 
     /// <summary>
@@ -131,22 +160,72 @@ internal sealed class CmapTable
     }
 
     /// <summary>
-    ///     Reads the encoding records and returns the supported candidate subtables.
+    ///     Finds the lowest code (or code point) of the selected subtable that maps to a glyph.
+    /// </summary>
+    /// <remarks>
+    ///     The reverse map is built from the subtable's mappings on the first call, at most once per table, and holds
+    ///     one entry per mapped glyph.
+    /// </remarks>
+    /// <param name="glyphId">The glyph ID; glyph 0 (<c>.notdef</c>) never has a code.</param>
+    /// <param name="code">The lowest code that maps to the glyph; 0 when none does.</param>
+    /// <returns><see langword="true"/> when a code maps to the glyph.</returns>
+    public bool TryGetCode(int glyphId, out int code)
+    {
+        code = 0;
+        return glyphId > 0 && _reverse.Value.TryGetValue(glyphId, out code);
+    }
+
+    /// <summary>
+    ///     Selects the best usable Unicode subtable of a <c>cmap</c> table.
     /// </summary>
     /// <param name="data">The font data.</param>
     /// <param name="table">The position of the <c>cmap</c> table.</param>
-    /// <param name="recordCount">The number of encoding records, known to fit in the table.</param>
-    /// <returns>The candidates with their priority, absolute offset, format, and symbol flag.</returns>
-    private static List<(int Priority, int Offset, int Format, bool IsSymbol)> CollectCandidates(
-        byte[] data, SfntTable table, int recordCount)
+    /// <param name="glyphCount">The glyph count.</param>
+    /// <param name="includeSymbol">Whether the (3, 0) symbol subtable is a candidate, with the symbol retry.</param>
+    /// <returns>The table; it maps nothing when no candidate is usable.</returns>
+    private static CmapTable SelectUnicode(byte[] data, SfntTable table, int glyphCount, bool includeSymbol)
     {
-        var candidates = new List<(int Priority, int Offset, int Format, bool IsSymbol)>();
+        // Try the candidates in priority order and keep the first one that parses
+        var candidates = ReadRecords(data, table)
+            .Select(record => (Record: record, Priority: ClassifyPriority(record.PlatformId, record.EncodingId, record.Format)))
+            .Where(candidate => candidate.Priority >= 0 && (includeSymbol || !candidate.Record.IsSymbol))
+            .OrderBy(candidate => candidate.Priority);
+        foreach (var (record, _) in candidates)
+        {
+            if (TryParse(data, record, table.Offset + table.Length) is { } subtable)
+            {
+                return new CmapTable(subtable, record.IsSymbol, glyphCount);
+            }
+        }
+
+        return new CmapTable(null, false, glyphCount);
+    }
+
+    /// <summary>
+    ///     Reads the encoding records whose subtable format field lies inside the table.
+    /// </summary>
+    /// <param name="data">The font data.</param>
+    /// <param name="table">The position of the <c>cmap</c> table.</param>
+    /// <returns>The records in table order; none when the table is too short for its record count.</returns>
+    private static List<EncodingRecord> ReadRecords(byte[] data, SfntTable table)
+    {
+        // The encoding records must fit before any subtable is considered
+        var records = new List<EncodingRecord>();
+        if (table.Length < 4 || (long)table.Offset + table.Length > data.Length)
+        {
+            return records;
+        }
+
+        var recordCount = SfntReader.ReadUInt16(data, table.Offset + 2);
+        if (4L + recordCount * 8L > table.Length)
+        {
+            return records;
+        }
+
         for (var index = 0; index < recordCount; index++)
         {
             // Skip records whose subtable format field is not inside the table
             var record = table.Offset + 4 + index * 8;
-            var platformId = SfntReader.ReadUInt16(data, record);
-            var encodingId = SfntReader.ReadUInt16(data, record + 2);
             var subtableOffset = SfntReader.ReadUInt32(data, record + 4);
             if (subtableOffset + 2L > table.Length)
             {
@@ -154,19 +233,18 @@ internal sealed class CmapTable
             }
 
             var offset = table.Offset + (int)subtableOffset;
-            var format = SfntReader.ReadUInt16(data, offset);
-            var priority = ClassifyPriority(platformId, encodingId, format);
-            if (priority >= 0)
-            {
-                candidates.Add((priority, offset, format, platformId == 3 && encodingId == 0));
-            }
+            records.Add(new EncodingRecord(
+                SfntReader.ReadUInt16(data, record),
+                SfntReader.ReadUInt16(data, record + 2),
+                offset,
+                SfntReader.ReadUInt16(data, offset)));
         }
 
-        return candidates;
+        return records;
     }
 
     /// <summary>
-    ///     Classifies the selection priority of a subtable.
+    ///     Classifies the selection priority of a Unicode subtable.
     /// </summary>
     /// <param name="platformId">The platform ID of the encoding record.</param>
     /// <param name="encodingId">The encoding ID of the encoding record.</param>
@@ -185,11 +263,35 @@ internal sealed class CmapTable
         };
 
     /// <summary>
+    ///     Parses a subtable of a supported format within its declared length.
+    /// </summary>
+    /// <param name="data">The font data.</param>
+    /// <param name="record">The encoding record of the subtable.</param>
+    /// <param name="tableEnd">The absolute end of the <c>cmap</c> table.</param>
+    /// <returns>The subtable, or <see langword="null"/> when its format is not 0, 4, 6, or 12 or it is malformed.</returns>
+    private static ParsedSubtable? TryParse(byte[] data, EncodingRecord record, int tableEnd)
+    {
+        if (record.Format is not (0 or 4 or 6 or 12) ||
+            ComputeSubtableEnd(data, record.Offset, record.Format, tableEnd) is not { } end)
+        {
+            return null;
+        }
+
+        return record.Format switch
+        {
+            0 => TryParseFormat0(data, record.Offset, end),
+            4 => TryParseFormat4(data, record.Offset, end),
+            6 => TryParseFormat6(data, record.Offset, end),
+            _ => TryParseFormat12(data, record.Offset, end),
+        };
+    }
+
+    /// <summary>
     ///     Computes the end of a subtable from its declared length, bounded by the <c>cmap</c> table.
     /// </summary>
     /// <param name="data">The font data.</param>
     /// <param name="offset">The absolute position of the subtable.</param>
-    /// <param name="format">The subtable format, 4 or 12.</param>
+    /// <param name="format">The subtable format: 0, 4, or 6 with a 16-bit length, or 12 with a 32-bit length.</param>
     /// <param name="tableEnd">The absolute end of the <c>cmap</c> table.</param>
     /// <returns>
     ///     The absolute end of the subtable, or <see langword="null"/> when its length field or declared length does
@@ -197,7 +299,7 @@ internal sealed class CmapTable
     /// </returns>
     private static int? ComputeSubtableEnd(byte[] data, int offset, int format, int tableEnd)
     {
-        // Format 12 has a 32-bit length at +4; format 4 a 16-bit length at +2
+        // Format 12 has a 32-bit length at +4; formats 0, 4, and 6 a 16-bit length at +2
         var lengthFieldEnd = offset + (format == 12 ? 8L : 4L);
         if (lengthFieldEnd > tableEnd)
         {
@@ -227,8 +329,8 @@ internal sealed class CmapTable
     /// <param name="data">The font data.</param>
     /// <param name="offset">The absolute position of the subtable.</param>
     /// <param name="end">The absolute end of the subtable.</param>
-    /// <returns>The lookup, or <see langword="null"/> when the subtable is truncated or its segments are invalid.</returns>
-    private static Func<int, int>? TryParseFormat4(byte[] data, int offset, int end)
+    /// <returns>The subtable, or <see langword="null"/> when it is truncated or its segments are invalid.</returns>
+    private static ParsedSubtable? TryParseFormat4(byte[] data, int offset, int end)
     {
         // The header holds segCountX2, which must be even and non-zero
         if (offset + 14L > end)
@@ -282,7 +384,29 @@ internal sealed class CmapTable
         }
 
         var arrayStart = (int)glyphIdArray;
-        return codePoint => LookupFormat4(data, segments, codePoint, arrayStart, end);
+        return new ParsedSubtable(
+            codePoint => LookupFormat4(data, segments, codePoint, arrayStart, end),
+            () => EnumerateFormat4(data, segments, arrayStart, end));
+    }
+
+    /// <summary>
+    ///     Enumerates the mappings of validated format 4 segments.
+    /// </summary>
+    /// <param name="data">The font data.</param>
+    /// <param name="segments">The validated segments in ascending order.</param>
+    /// <param name="glyphIdArray">The absolute position of the glyph ID array.</param>
+    /// <param name="end">The absolute end of the subtable.</param>
+    /// <returns>Each code of each segment with its glyph ID, in ascending code order.</returns>
+    private static IEnumerable<(int Code, int GlyphId)> EnumerateFormat4(
+        byte[] data, Format4Segment[] segments, int glyphIdArray, int end)
+    {
+        foreach (var segment in segments)
+        {
+            for (var code = segment.Start; code <= segment.End; code++)
+            {
+                yield return (code, LookupSegment(data, segment, code, glyphIdArray, end));
+            }
+        }
     }
 
     /// <summary>
@@ -309,28 +433,37 @@ internal sealed class CmapTable
                 continue;
             }
 
-            if (codePoint < segment.Start)
-            {
-                return 0;
-            }
-
-            // A zero range offset maps by delta; otherwise the glyph ID array is indexed relative to the record
-            if (segment.IdRangeOffset == 0)
-            {
-                return (codePoint + segment.IdDelta) & 0xFFFF;
-            }
-
-            var address = (long)segment.IdRangeOffsetPosition + segment.IdRangeOffset + 2L * (codePoint - segment.Start);
-            if (address < glyphIdArray || address + 2 > end)
-            {
-                return 0;
-            }
-
-            var glyphId = SfntReader.ReadUInt16(data, (int)address);
-            return glyphId == 0 ? 0 : (glyphId + segment.IdDelta) & 0xFFFF;
+            return codePoint < segment.Start ? 0 : LookupSegment(data, segment, codePoint, glyphIdArray, end);
         }
 
         return 0;
+    }
+
+    /// <summary>
+    ///     Looks up a code point inside one validated format 4 segment.
+    /// </summary>
+    /// <param name="data">The font data.</param>
+    /// <param name="segment">The segment, which contains the code point.</param>
+    /// <param name="codePoint">The code point.</param>
+    /// <param name="glyphIdArray">The absolute position of the glyph ID array.</param>
+    /// <param name="end">The absolute end of the subtable.</param>
+    /// <returns>The glyph ID, or 0 when an indirect entry is 0 or lies outside the glyph ID array.</returns>
+    private static int LookupSegment(byte[] data, Format4Segment segment, int codePoint, int glyphIdArray, int end)
+    {
+        // A zero range offset maps by delta; otherwise the glyph ID array is indexed relative to the record
+        if (segment.IdRangeOffset == 0)
+        {
+            return (codePoint + segment.IdDelta) & 0xFFFF;
+        }
+
+        var address = (long)segment.IdRangeOffsetPosition + segment.IdRangeOffset + 2L * (codePoint - segment.Start);
+        if (address < glyphIdArray || address + 2 > end)
+        {
+            return 0;
+        }
+
+        var glyphId = SfntReader.ReadUInt16(data, (int)address);
+        return glyphId == 0 ? 0 : (glyphId + segment.IdDelta) & 0xFFFF;
     }
 
     /// <summary>
@@ -340,10 +473,10 @@ internal sealed class CmapTable
     /// <param name="offset">The absolute position of the subtable.</param>
     /// <param name="end">The absolute end of the subtable.</param>
     /// <returns>
-    ///     The lookup, or <see langword="null"/> when the subtable is truncated, states too many groups, or its groups
-    ///     are unordered, overlapping, or beyond U+10FFFF.
+    ///     The subtable, or <see langword="null"/> when it is truncated, states too many groups, or its groups are
+    ///     unordered, overlapping, or beyond U+10FFFF.
     /// </returns>
-    private static Func<int, int>? TryParseFormat12(byte[] data, int offset, int end)
+    private static ParsedSubtable? TryParseFormat12(byte[] data, int offset, int end)
     {
         // Reject a hostile group count before allocating anything
         if (offset + 16L > end)
@@ -375,7 +508,101 @@ internal sealed class CmapTable
             groups[index] = group;
         }
 
-        return codePoint => LookupFormat12(groups, codePoint);
+        return new ParsedSubtable(codePoint => LookupFormat12(groups, codePoint), () => EnumerateFormat12(groups));
+    }
+
+    /// <summary>
+    ///     Enumerates the mappings of validated format 12 groups.
+    /// </summary>
+    /// <param name="groups">The validated groups in ascending order, all within U+0000 to U+10FFFF.</param>
+    /// <returns>Each code point of each group with its glyph ID, in ascending order.</returns>
+    private static IEnumerable<(int Code, int GlyphId)> EnumerateFormat12(Format12Group[] groups)
+    {
+        foreach (var group in groups)
+        {
+            for (var code = group.Start; code <= group.End; code++)
+            {
+                var glyphId = (long)group.StartGlyphId + (code - group.Start);
+                yield return ((int)code, glyphId > int.MaxValue ? 0 : (int)glyphId);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Parses a format 0 subtable: one glyph ID byte for each of the 256 single-byte codes.
+    /// </summary>
+    /// <param name="data">The font data.</param>
+    /// <param name="offset">The absolute position of the subtable.</param>
+    /// <param name="end">The absolute end of the subtable.</param>
+    /// <returns>The subtable, or <see langword="null"/> when its 256 entries do not fit.</returns>
+    private static ParsedSubtable? TryParseFormat0(byte[] data, int offset, int end)
+    {
+        // The header (format, length, language) is followed by the 256 glyph IDs
+        var array = offset + 6;
+        if (array + 256L > end)
+        {
+            return null;
+        }
+
+        return new ParsedSubtable(
+            code => code is >= 0 and < 256 ? data[array + code] : 0,
+            () => Enumerable.Range(0, 256).Select(code => (code, (int)data[array + code])));
+    }
+
+    /// <summary>
+    ///     Parses a format 6 subtable: a dense run of two-byte glyph IDs from a first code.
+    /// </summary>
+    /// <param name="data">The font data.</param>
+    /// <param name="offset">The absolute position of the subtable.</param>
+    /// <param name="end">The absolute end of the subtable.</param>
+    /// <returns>The subtable, or <see langword="null"/> when its header or entries do not fit.</returns>
+    private static ParsedSubtable? TryParseFormat6(byte[] data, int offset, int end)
+    {
+        // The header holds the first code and the entry count; the entries follow
+        if (offset + 10L > end)
+        {
+            return null;
+        }
+
+        var firstCode = SfntReader.ReadUInt16(data, offset + 6);
+        var entryCount = SfntReader.ReadUInt16(data, offset + 8);
+        var array = offset + 10;
+        if (array + 2L * entryCount > end)
+        {
+            return null;
+        }
+
+        return new ParsedSubtable(
+            code => code >= firstCode && code < firstCode + entryCount
+                ? SfntReader.ReadUInt16(data, array + 2 * (code - firstCode))
+                : 0,
+            () => Enumerable.Range(0, entryCount)
+                .Select(index => (firstCode + index, (int)SfntReader.ReadUInt16(data, array + 2 * index))));
+    }
+
+    /// <summary>
+    ///     Builds the reverse map of a subtable: the lowest code of each glyph it maps.
+    /// </summary>
+    /// <param name="subtable">The subtable, or <see langword="null"/> for none.</param>
+    /// <param name="glyphCount">The glyph count; mappings to glyph 0 or beyond it are left out.</param>
+    /// <returns>The glyph to code map; empty for no subtable.</returns>
+    private static Dictionary<int, int> BuildReverseMap(ParsedSubtable? subtable, int glyphCount)
+    {
+        var reverse = new Dictionary<int, int>();
+        if (subtable is null)
+        {
+            return reverse;
+        }
+
+        foreach (var (code, glyphId) in subtable.Mappings())
+        {
+            if (glyphId > 0 && glyphId < glyphCount)
+            {
+                reverse.TryAdd(glyphId, code);
+            }
+        }
+
+        return reverse;
     }
 
     /// <summary>
@@ -411,6 +638,28 @@ internal sealed class CmapTable
 
         return 0;
     }
+
+    /// <summary>
+    ///     One encoding record of a <c>cmap</c> table with its subtable's position and format.
+    /// </summary>
+    /// <param name="PlatformId">The platform ID.</param>
+    /// <param name="EncodingId">The platform-specific encoding ID.</param>
+    /// <param name="Offset">The absolute position of the subtable.</param>
+    /// <param name="Format">The subtable format.</param>
+    private readonly record struct EncodingRecord(int PlatformId, int EncodingId, int Offset, int Format)
+    {
+        /// <summary>
+        ///     Gets a value indicating whether the record is the Windows Symbol encoding (3, 0).
+        /// </summary>
+        public bool IsSymbol => PlatformId == 3 && EncodingId == 0;
+    }
+
+    /// <summary>
+    ///     A parsed, validated subtable: its lookup and the enumeration of its mappings.
+    /// </summary>
+    /// <param name="Lookup">Returns the glyph ID of a code, or 0 when unmapped.</param>
+    /// <param name="Mappings">Enumerates every code the subtable covers with its glyph ID, in ascending code order.</param>
+    private sealed record ParsedSubtable(Func<int, int> Lookup, Func<IEnumerable<(int Code, int GlyphId)>> Mappings);
 
     /// <summary>
     ///     One validated segment of a format 4 subtable.

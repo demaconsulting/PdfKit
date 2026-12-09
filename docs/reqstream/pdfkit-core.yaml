@@ -1033,8 +1033,9 @@ sections:
         title: >-
           The library shall decode the fonts of existing documents — simple Type 1, TrueType, and Type 3 fonts and
           composite Type 0 fonts — splitting shown strings into character codes and giving each code's Unicode text
-          (from the ToUnicode map, else from the font's encoding and glyph names) and, for composite fonts, its CID
-          and glyph ID, without failing on malformed font data.
+          (from the ToUnicode map, else from the font's encoding and glyph names, consulting the built-in encodings,
+          charsets, and character maps of embedded font programs), its glyph ID in the embedded program, and, for
+          composite fonts, its CID, without failing on malformed font data.
         tags: [system]
         justification: |
           Text extraction, search, and rendering of existing documents all depend on turning the bytes a content
@@ -1045,9 +1046,12 @@ sections:
           - PdfKitCore-Fonts-DecodeUnicode
           - PdfKitCore-Fonts-Cids
           - PdfKitCore-Fonts-TolerantDecoding
+          - PdfKitCore-Fonts-EmbeddedEncodings
+          - PdfKitCore-Fonts-GlyphIds
         tests:
           - PdfKitCore_DecodeFonts_SavedDocument_TextDecodesThroughPageFonts
           - PdfKitCore_DecodeFonts_HandWrittenFonts_CMapDifferencesAndType3
+          - PdfKitCore_DecodeFonts_EmbeddedPrograms_GlyphsAndBuiltInEncodings
 
       - id: PdfKitCore-FontDetails
         title: >-

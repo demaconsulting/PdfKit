@@ -29,8 +29,17 @@ namespace DemaConsulting.PdfKit;
 ///         MacRomanEncoding, MacExpertEncoding, WinAnsiEncoding, or PDFDocEncoding), else the built-in encoding
 ///         PdfKit knows: StandardEncoding for nonsymbolic Type 1 and Type 3 fonts, the AFM encodings of Symbol and
 ///         ZapfDingbats, WinAnsiEncoding for nonsymbolic TrueType fonts — and the glyph name to text through the
-///         Adobe Glyph List and its naming conventions. Composite fonts have no Unicode text without a ToUnicode
-///         CMap, because CIDs are not text. The built-in encodings of embedded font programs are not consulted.
+///         Adobe Glyph List and its naming conventions. When the font embeds a Type 1 or CFF program, that
+///         program's built-in encoding replaces PdfKit's default as the base. A symbolic TrueType code whose glyph
+///         the program's Unicode character map also maps has that character as its text. Composite fonts have no
+///         Unicode text without a ToUnicode CMap, because CIDs are not text, except through the glyph names of a
+///         name-keyed CFF program.
+///     </para>
+///     <para>
+///         <b>Glyphs.</b> The embedded program is read as far as needed to select glyphs, never its outlines:
+///         composite TrueType fonts map CIDs through <c>/CIDToGIDMap</c>, CID-keyed CFF programs through their
+///         charset; simple TrueType fonts map codes through the program's character map by ISO 32000-2 §9.6.5.4,
+///         and simple fonts with a CFF program by glyph name through the charset.
 ///     </para>
 ///     <para>
 ///         <b>Widths.</b> Simple fonts take <c>/Widths</c> from <c>/FirstChar</c> to <c>/LastChar</c>, else the
@@ -238,8 +247,10 @@ public sealed partial class PdfDocumentFont
     ///     Gets the Unicode text a code shows.
     /// </summary>
     /// <remarks>
-    ///     The ToUnicode CMap first; then, for simple fonts, the text of the code's glyph name in the font's encoding.
-    ///     The text may be several characters (a ligature) or a surrogate pair.
+    ///     The ToUnicode CMap first; then, for simple fonts, the text of the code's glyph name in the font's encoding,
+    ///     else the Unicode value the embedded TrueType program's Unicode character map gives the code's glyph; for
+    ///     composite fonts with a name-keyed CFF program, the text of the glyph's charset name. The text may be several
+    ///     characters (a ligature) or a surrogate pair.
     /// </remarks>
     /// <param name="code">The code.</param>
     /// <returns>The text, never empty; or null when it is unknown.</returns>
@@ -250,7 +261,12 @@ public sealed partial class PdfDocumentFont
             return text;
         }
 
-        return IsComposite ? null : _simpleEncoding?.GetUnicode(code);
+        if (IsComposite)
+        {
+            return GetCompositeProgramUnicode(code);
+        }
+
+        return _simpleEncoding?.GetUnicode(code) ?? GetSimpleProgramUnicode(code);
     }
 
     /// <summary>
@@ -276,34 +292,49 @@ public sealed partial class PdfDocumentFont
     ///     Gets the glyph ID a code selects in the embedded font program.
     /// </summary>
     /// <remarks>
-    ///     For CIDFontType2 fonts the CID maps through <c>/CIDToGIDMap</c> (a stream of two-byte glyph IDs, or
-    ///     Identity, the default); CIDs beyond the end of the map stream select glyph 0. For CIDFontType0 fonts the
-    ///     CID is returned, which is the glyph ID of the CFF programs that are not CID-keyed; reading the charset of
-    ///     CID-keyed CFF programs, and the glyph IDs of simple fonts, need the font program and are not provided.
+    ///     <para>
+    ///         For CIDFontType2 fonts the CID maps through <c>/CIDToGIDMap</c> (a stream of two-byte glyph IDs, or
+    ///         Identity, the default); CIDs beyond the end of the map stream select glyph 0. For CIDFontType0 fonts a
+    ///         CID-keyed CFF program's charset gives the glyph of each CID (glyph 0 for CIDs it lacks); in a name-keyed
+    ///         CFF program, or without a program, the CID is the glyph ID.
+    ///     </para>
+    ///     <para>
+    ///         For simple fonts the embedded program decides: TrueType programs map the code through their character
+    ///         map by ISO 32000-2 §9.6.5.4 (by glyph name through the (3, 1) or (1, 0) subtable for nonsymbolic fonts,
+    ///         by byte through the (3, 0) subtable under 0xF000, 0xF100, or 0xF200, or the (1, 0) subtable, for
+    ///         symbolic fonts); CFF programs select the glyph whose charset name the code's glyph name is. Type 1
+    ///         programs select glyphs by name only, so they, Type 3 fonts, and fonts without a program have none.
+    ///     </para>
     /// </remarks>
     /// <param name="code">The code.</param>
-    /// <returns>The glyph ID, or null when it cannot be determined from the font dictionaries.</returns>
+    /// <returns>The glyph ID (0 for <c>.notdef</c>), or null when it cannot be determined.</returns>
     public int? GetGlyphId(int code)
     {
+        if (!IsComposite)
+        {
+            return GetSimpleGlyphId(code);
+        }
+
         if (GetCid(code) is not { } cid)
         {
             return null;
         }
 
-        if (_cidToGid is null)
+        if (_cidToGid is not null)
         {
-            return cid;
+            return cid < _cidToGid.Length ? _cidToGid[cid] : 0;
         }
 
-        return cid < _cidToGid.Length ? _cidToGid[cid] : 0;
+        return Kind == PdfDocumentFontKind.Type0CidFontType0 ? GetCidFontType0GlyphId(cid) : cid;
     }
 
     /// <summary>
-    ///     Gets the glyph name a code selects in a simple font's encoding.
+    ///     Gets the glyph name a code selects: in a simple font's encoding, or in the charset of a composite font's
+    ///     name-keyed CFF program.
     /// </summary>
     /// <param name="code">The code.</param>
-    /// <returns>The glyph name; null for composite fonts and undefined codes.</returns>
-    public string? GetGlyphName(int code) => IsComposite ? null : _simpleEncoding?.GetGlyphName(code);
+    /// <returns>The glyph name; null for undefined codes and composite fonts without a name-keyed CFF program.</returns>
+    public string? GetGlyphName(int code) => IsComposite ? GetCompositeGlyphName(code) : _simpleEncoding?.GetGlyphName(code);
 
     /// <summary>
     ///     Returns the font's kind and name, for diagnostics.

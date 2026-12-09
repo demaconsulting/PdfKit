@@ -35,7 +35,8 @@ consists of nine subsystems and one unit:
   font dictionaries documents refer to, completing an embedded font's subset, widths, and ToUnicode map when the
   document is saved; decodes the fonts of existing documents tolerantly into character codes, Unicode text (ToUnicode
   CMaps, encodings, and glyph names), CIDs, glyph IDs, widths, descriptors, Type 3 entries, and embedded program
-  streams
+  streams, consulting the embedded Type 1, CFF, TrueType, and OpenType programs for their built-in encodings,
+  charsets, and character maps
 - **Images Subsystem**: Creates images from JPEG data (embedded unchanged), gray, RGB, and palette PNG data that is
   not interlaced (its compressed image data embedded unchanged), and raw pixel buffers with optional separate alpha,
   maps their transparency to color key masks and soft masks, and adds the image XObjects documents refer to. It embeds
@@ -274,7 +275,8 @@ within the library, not segregated items.
 
 1. **Input**: a font dictionary of an existing document (for example from a page's `/Resources`) and the document
 2. **Load**: the type, name, ToUnicode CMap, encoding or encoding CMap, descendant CIDFont, glyph map, widths,
-   descriptor, and program stream are read; each defect becomes a warning and its default applies
+   descriptor, and program stream are read, and the program's built-in encoding, charset, or character map; each
+   defect becomes a warning and its default applies
 3. **Output**: for each shown string, its character codes, and for each code its Unicode text, CID, glyph ID, glyph
    name, and widths; the font's descriptor, Type 3 entries, and program bytes on request
 

@@ -5,9 +5,10 @@
 The `PdfDocumentFont` unit is verified with unit tests in `Fonts/PdfDocumentFontTests.cs`. Fonts are loaded from
 hand-built font dictionaries through the in-memory `TestObjectResolver` test double, which stands in for a document and
 can hold references and reference cycles; every entry and its expected effect is visible in the test. The CMap parser,
-the simple-font encodings, the standard encodings, and the standard fonts are documented dependencies used as they
-are; nothing is mocked. Expected values come from ISO 32000-2, the Adobe AFM files (Helvetica, Helvetica-Bold), and the
-Adobe Glyph List.
+the simple-font encodings, the standard encodings, the standard fonts, and the program readers (`Type1FontReader`,
+`CffFontReader`, `SfntReader`, `CmapTable`) are documented dependencies used as they are; embedded programs are built
+with the `SyntheticFontBuilder` test support class or written as PostScript text, and nothing is mocked. Expected values
+come from ISO 32000-2, the Adobe AFM files (Helvetica, Helvetica-Bold), and the Adobe Glyph List.
 
 #### Test Environment
 
@@ -26,6 +27,10 @@ N/A - standard test environment; all inputs are created in memory.
   follow `/W2` and `/DW2`.
 - The descriptor, the program (each `/FontFile` entry), the Type 3 entries, and the fallback font are reported.
 - Malformed entries are warnings, never exceptions; null arguments are refused.
+- Embedded Type 1 and CFF programs give the default base encoding and the program font matrix; simple TrueType fonts
+  select glyphs by the rules of ISO 32000-2 §9.6.5.4; CFF programs select glyphs by name and CID-keyed CFF charsets
+  map CIDs to glyphs; symbolic TrueType codes take their text from the program's Unicode subtable; malformed programs
+  are warnings, never exceptions.
 
 #### Test Scenarios
 
@@ -106,3 +111,36 @@ tested by `PdfDocumentFont_Load_MalformedEntries_RecordedAsWarnings`.
 
 **PdfDocumentFont_Load_NullArguments_Throw** (error path): a null dictionary and a null resolver are refused. This
 scenario is tested by `PdfDocumentFont_Load_NullArguments_Throw`.
+
+**PdfDocumentFont_GetUnicode_Type1ProgramBuiltInEncoding_IsBase**: a symbolic Type 1 font without `/Encoding` takes
+`alpha` and `beta` at 65 and 66 from its program (text α), a font with `/Differences [66 /B]` keeps `alpha` at 65 and
+gets B at 66, the program matrix [0.002 0 0 0.002 0 0] is reported beside the font matrix, and Type 1 programs give no
+glyph IDs. This scenario is tested by `PdfDocumentFont_GetUnicode_Type1ProgramBuiltInEncoding_IsBase`.
+
+**PdfDocumentFont_GetGlyphId_Type1CProgram_SelectsGlyphsByName**: a CFF program with `A` and `B` at built-in codes
+0x61 and 0x62 selects glyphs 1 and 2 for them (text A) and .notdef for 0x41; with WinAnsiEncoding, 0x41 and 0x42 select
+glyphs 1 and 2 by name and 0x43 .notdef; the CFF default matrix is reported. This scenario is tested by
+`PdfDocumentFont_GetGlyphId_Type1CProgram_SelectsGlyphsByName`.
+
+**PdfDocumentFont_GetGlyphId_SimpleTrueType_Iso32000Rules**: a nonsymbolic font selects A and Ä (0xC4) through (3, 1)
+and .notdef for C; `/Differences` renaming 0x41 `B` selects B; a symbolic font with a (3, 0) subtable selects V for
+0x41 through 0xF041; (1, 0) subtables select by byte for a symbolic font and by Mac OS Roman code (Ä at 0x80) for a
+nonsymbolic one; a symbolic font with only Unicode subtables selects Z by its code; a font without a program has no
+glyph IDs. This scenario is tested by `PdfDocumentFont_GetGlyphId_SimpleTrueType_Iso32000Rules`.
+
+**PdfDocumentFont_GetUnicode_SymbolicTrueType_ReverseUnicodeMap**: a symbolic code whose glyph only the (3, 0)
+subtable maps has no text; with a (3, 1) mapping of U+0056 to the same glyph its text is V. This scenario is tested by
+`PdfDocumentFont_GetUnicode_SymbolicTrueType_ReverseUnicodeMap`.
+
+**PdfDocumentFont_GetGlyphId_CidKeyedCff_CharsetMapsCids**: a CIDFontType0 font with a CID-keyed CFF program (bare, and
+as the `CFF ` table of an OpenType program) maps CIDs 101 and 102 to glyphs 2 and 3 and CID 5 to glyph 0, with no
+names or text. This scenario is tested by `PdfDocumentFont_GetGlyphId_CidKeyedCff_CharsetMapsCids`.
+
+**PdfDocumentFont_GetUnicode_NameKeyedCffComposite_GlyphNames**: a CIDFontType0 font with a name-keyed CFF program
+names CID 1 `A` (text A) and CID 2 `uni20AC` (text €), and CID 7 beyond the glyph count selects glyph 0 with no text.
+This scenario is tested by `PdfDocumentFont_GetUnicode_NameKeyedCffComposite_GlyphNames`.
+
+**PdfDocumentFont_Load_MalformedPrograms_NeverThrow** (error path): for every program key and `/FontFile3` subtype,
+garbage, empty data, and twelve truncations each of a CFF and a TrueType program load as simple and composite fonts
+whose lookups never throw, and a program stream with an unknown filter is reported as unreadable. This scenario is
+tested by `PdfDocumentFont_Load_MalformedPrograms_NeverThrow`.

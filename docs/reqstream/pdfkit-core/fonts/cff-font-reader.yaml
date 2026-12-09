@@ -1,0 +1,88 @@
+---
+# CffFontReader Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the CffFontReader unit of the Fonts subsystem: reading the Top DICT, charset, built-in
+#   encoding, and CID mapping of an embedded CFF font program, with the CFF standard strings
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        sections:
+          - title: CffFontReader Unit Requirements
+            requirements:
+              - id: PdfKitCore-CffFontReader-Index
+                title: >-
+                  The CffFontReader unit shall read a CFF version 1 program's header and its Name, Top DICT, and String
+                  INDEXes, reporting the font name, and shall name SIDs 0 to 390 by the 391 CFF standard strings and
+                  higher SIDs by the String INDEX.
+                justification: |
+                  Adobe Technical Note #5176 lays out every CFF program this way; glyph names are SIDs into these
+                  strings.
+                tests:
+                  - CffFontReader_StandardStrings_IndexedBySid
+                  - CffFontReader_Read_PredefinedCharsetAndStandardEncoding_MapsByName
+                  - CffFontReader_Read_CustomCharsetFormats_NameGlyphs
+
+              - id: PdfKitCore-CffFontReader-TopDict
+                title: >-
+                  The CffFontReader unit shall read the Top DICT's integer and real-number operands and its ROS,
+                  FontMatrix, charset, Encoding, and CharStrings entries, reporting whether the program is CID-keyed,
+                  its font matrix (six numbers), and its glyph count (the CharStrings INDEX count).
+                justification: |
+                  These entries decide how glyphs are found; real numbers carry the font matrix.
+                tests:
+                  - CffFontReader_Read_PredefinedCharsetAndStandardEncoding_MapsByName
+                  - CffFontReader_Read_FontMatrix_ReadsRealNumbers
+                  - CffFontReader_Read_CidKeyed_MapsCidsThroughCharset
+
+              - id: PdfKitCore-CffFontReader-Charset
+                title: >-
+                  The CffFontReader unit shall read the charset of a name-keyed program — the ISOAdobe charset or a
+                  custom charset in format 0, 1, or 2 — giving each glyph's name and finding glyphs by name, and shall
+                  report the predefined Expert and ExpertSubset charsets as unsupported with the names unknown.
+                justification: |
+                  A simple font with a CFF program selects the glyph whose charset name its code's glyph name is.
+                tests:
+                  - CffFontReader_Read_PredefinedCharsetAndStandardEncoding_MapsByName
+                  - CffFontReader_Read_CustomCharsetFormats_NameGlyphs
+                  - CffFontReader_Read_ExpertCharsetAndEncoding_Unsupported
+
+              - id: PdfKitCore-CffFontReader-Encoding
+                title: >-
+                  The CffFontReader unit shall read the built-in encoding of a name-keyed program — the Standard
+                  encoding, or a custom encoding in format 0 or 1 with supplements — giving each code its glyph and
+                  glyph name, and shall report the predefined Expert encoding as unsupported.
+                justification: |
+                  The program's built-in encoding is the base encoding of a font whose dictionary names none (ISO
+                  32000-2 §9.6.5.2), and selects glyphs directly when codes have no names.
+                tests:
+                  - CffFontReader_Read_PredefinedCharsetAndStandardEncoding_MapsByName
+                  - CffFontReader_Read_EncodingFormat0WithSupplements_MapsCodes
+                  - CffFontReader_Read_EncodingFormat1_MapsRanges
+                  - CffFontReader_Read_ExpertCharsetAndEncoding_Unsupported
+
+              - id: PdfKitCore-CffFontReader-CidKeyed
+                title: >-
+                  The CffFontReader unit shall read the charset of a CID-keyed program (whose Top DICT has ROS) as the
+                  CID of each glyph and find the glyph of a CID, glyph 0 for CIDs the charset lacks.
+                justification: |
+                  ISO 32000-2 §9.7.4.2: a CIDFontType0 font with a CID-keyed program selects glyphs through this
+                  charset, not by CID.
+                tests:
+                  - CffFontReader_Read_CidKeyed_MapsCidsThroughCharset
+
+              - id: PdfKitCore-CffFontReader-Limits
+                title: >-
+                  The CffFontReader unit shall never fail on malformed data: an unusable header, INDEX, or Top DICT
+                  makes the program unusable with a warning; a malformed matrix, charset, or encoding is ignored with a
+                  warning; and DICT operands (48 per operator), names (255 bytes), and all reads are bounded by the
+                  data.
+                justification: |
+                  Embedded programs come from untrusted files; a damaged program must not stop decoding or read
+                  outside its data.
+                tests:
+                  - CffFontReader_Read_MalformedParts_IgnoredWithWarnings
+                  - CffFontReader_Read_HostilePrograms_NeverThrow
+                  - CffFontReader_Read_Limits_OperandsAndNamesBounded
