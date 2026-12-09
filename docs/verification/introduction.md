@@ -155,8 +155,8 @@ tagged structure where it is usable and by geometry elsewhere, and is verified h
   - **ReadingOrderDetector (Unit)** — the reading order of blocks and figures, with its options
   - **HeaderFooterDetector (Unit)** — repeating headers, footers, page numbers, and artifacts as decorations
   - **StructureLayout (Unit)** — the layout of a page from the tagged structure
-  - **PdfLayoutAnalyzer (Unit)** — public facade: path selection, extraction, options, and the result model-
-    **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
+  - **PdfLayoutAnalyzer (Unit)** — public facade: path selection, extraction, options, and the result model
+- **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
     - **Context (Unit)** — command-line argument parser and I/O owner
