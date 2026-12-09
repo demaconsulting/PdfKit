@@ -234,6 +234,37 @@ public sealed class PdfStream : PdfObject
     }
 
     /// <summary>
+    ///     Decodes the data through every filter, charging each filter's output to a budget shared by several
+    ///     decodes, and refuses image filters.
+    /// </summary>
+    /// <param name="resolver">The resolver for indirect filter entries; may be null when there are no references.</param>
+    /// <param name="budget">The budget charged (see <see cref="FilterPipeline.Decode(PdfDictionary, ReadOnlyMemory{byte}, IPdfObjectResolver?, FilterPipeline.DecodeBudget)"/>).</param>
+    /// <returns>The fully decoded data.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when an entry needed for decoding is an indirect reference and <paramref name="resolver"/> is
+    ///     null.
+    /// </exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the filter entries, parameters, or data are malformed, or the output would exceed what the
+    ///     budget has left.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">
+    ///     Thrown when a filter is not one PdfKit knows, or the stream uses an image compression filter.
+    /// </exception>
+    internal ReadOnlyMemory<byte> DecodeCompletely(IPdfObjectResolver? resolver, FilterPipeline.DecodeBudget budget)
+    {
+        var result = FilterPipeline.Decode(Dictionary, EncodedData, resolver, budget);
+        if (!result.IsComplete)
+        {
+            throw new PdfUnsupportedFeatureException(
+                $"The stream uses the image filter /{result.RemainingFilters[0].Value}, which PdfKit does not " +
+                "decode; use Decode to obtain the partially decoded data.");
+        }
+
+        return result.Data;
+    }
+
+    /// <summary>
     ///     Returns a short summary of the stream, for diagnostics.
     /// </summary>
     /// <returns>The encoded data length, for example <c>stream (120 bytes)</c>.</returns>

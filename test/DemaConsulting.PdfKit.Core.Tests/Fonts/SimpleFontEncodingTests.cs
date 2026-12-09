@@ -92,6 +92,32 @@ public class SimpleFontEncodingTests
     }
 
     /// <summary>
+    ///     Proves that a /Differences glyph name longer than the limit is ignored with a warning, leaving the code its
+    ///     base name, while the codes after it are still counted and named.
+    /// </summary>
+    [Fact]
+    public void SimpleFontEncoding_Create_LongGlyphName_IgnoredWithWarning()
+    {
+        // Arrange: WinAnsi with a 256-character name at 65 and a 255-character name at 66
+        var tooLong = new string('g', SimpleFontEncoding.MaxGlyphNameLength + 1);
+        var atLimit = new string('h', SimpleFontEncoding.MaxGlyphNameLength);
+        var dictionary = new PdfDictionary
+        {
+            ["BaseEncoding"] = new PdfName("WinAnsiEncoding"),
+            ["Differences"] = new PdfArray([new PdfInteger(65), new PdfName(tooLong), new PdfName(atLimit)]),
+        };
+        var warnings = new List<string>();
+
+        // Act: build the encoding
+        var encoding = Create(dictionary, warnings);
+
+        // Assert: code 65 keeps its base name, code 66 takes the name at the limit, and one warning names the limit
+        Assert.Equal("A", encoding.GetGlyphName(65));
+        Assert.Equal(atLimit, encoding.GetGlyphName(66));
+        Assert.Contains("255", Assert.Single(warnings), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves that without an explicit base the caller's default is used, both for an absent /Encoding and for a
     ///     dictionary without /BaseEncoding, and that no default leaves codes undefined.
     /// </summary>

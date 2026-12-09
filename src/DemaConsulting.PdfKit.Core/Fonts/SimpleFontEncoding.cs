@@ -18,8 +18,9 @@ namespace DemaConsulting.PdfKit.Fonts;
 ///     </para>
 ///     <para>
 ///         <c>/Differences</c> holds integers and names: an integer sets the next code, each name renames that code
-///         and advances it. Codes outside 0 to 255, names before the first integer, and other element types are
-///         ignored with a warning. Each glyph name's Unicode text comes from <see cref="GlyphNames"/>.
+///         and advances it. Codes outside 0 to 255, names before the first integer, names longer than
+///         <see cref="MaxGlyphNameLength"/>, and other element types are ignored with a warning. Each glyph name's
+///         Unicode text comes from <see cref="GlyphNames"/>.
 ///     </para>
 ///     <para>
 ///         The encoding is computed once; instances are immutable and thread-safe.
@@ -51,6 +52,13 @@ internal sealed class SimpleFontEncoding
     ///     The name of PDFDocEncoding.
     /// </summary>
     public const string PdfDocEncodingName = "PDFDocEncoding";
+
+    /// <summary>
+    ///     The longest glyph name a <c>/Differences</c> array may give a code: 255 characters, the CFF limit. A
+    ///     longer name is ignored, so that every lookup by a code's glyph name, done for each glyph shown, stays
+    ///     short.
+    /// </summary>
+    public const int MaxGlyphNameLength = 255;
 
     /// <summary>
     ///     The <c>/BaseEncoding</c> key of an encoding dictionary.
@@ -254,6 +262,7 @@ internal sealed class SimpleFontEncoding
         int? code = null;
         var outOfRange = false;
         var malformed = false;
+        var tooLong = false;
         foreach (var element in differences)
         {
             switch (resolver.Resolve(element))
@@ -263,7 +272,11 @@ internal sealed class SimpleFontEncoding
                     break;
 
                 case PdfName name when code is { } current:
-                    if (current is >= 0 and < 256)
+                    if (name.Value.Length > MaxGlyphNameLength)
+                    {
+                        tooLong = true;
+                    }
+                    else if (current is >= 0 and < 256)
                     {
                         glyphNames[current] = name.Value;
                     }
@@ -279,6 +292,11 @@ internal sealed class SimpleFontEncoding
                     malformed = true;
                     break;
             }
+        }
+
+        if (tooLong)
+        {
+            warnings.Add($"The /Differences array holds glyph names longer than {MaxGlyphNameLength} characters; they are ignored.");
         }
 
         if (outOfRange)

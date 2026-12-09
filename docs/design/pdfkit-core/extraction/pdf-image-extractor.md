@@ -17,8 +17,12 @@ Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractor.cs`, 
 transformation (captured at construction), the drawn images in content order, the stack of the running contents'
 resource dictionaries, the image XObject streams (by identity) and object identifiers drawn, and the own resource
 dictionaries of the forms drawn, in the order first drawn (with a reference set of the same dictionaries, so checking
-whether a form's resources are known costs constant time however many form runs a fan-out of forms begins). The
-number of drawn images is bounded by the interpreter's `MaxImages` (100,000 by default).
+whether a form's resources are known costs constant time however many form runs a fan-out of forms begins), and the
+descriptions of the image dictionaries read so far, keyed by `DescriptionKey` (the dictionary and, for an inline image,
+the drawing resources, both by identity) to an `ImageDescription` (private record of the parameters below), so every
+draw of an image shares one description, its filter list included. The number of drawn images is bounded by the
+interpreter's `MaxImages` (100,000 by default); each `PdfPageImage` has a fixed size apart from the shared description
+and references to the event's data.
 
 `PdfPageImage` (public sealed class with an internal constructor taking the document's resolver and internal `init`
 accessors): `Source` (`PdfPageImageSource.XObject` or `Inline`), `ResourceName`, `ObjectId`, `Stream` (XObjects),
@@ -44,10 +48,12 @@ page's) resources.
 **PaintImage(e)**: creates the page image from the event (`CreateImage`) with the resources on top of the stack, and
 remembers an XObject's stream and object identifier.
 
-**CreateImage(dictionary, stream, data, resources, name, objectId, drawn)**: reads the parameters, resolving references
-without throwing (an unreadable entry is absent); the color space through `ReadColorSpace`; the filters as names (a name
-or the names of an array); and, for a drawn image, the placement, outline, bounds, display bounds (through
-`PdfDisplayRectangle.TryCreate`, null when out of range), location, and marked content.
+**CreateImage(dictionary, stream, data, resources, name, objectId, drawn)**: gets the image's description from the
+cache, or reads it once with `Describe`, and adds, for a drawn image, the placement, outline, bounds, display bounds
+(through `PdfDisplayRectangle.TryCreate`, null when out of range), location, and marked content. **Describe(dictionary,
+resources)** reads the parameters, resolving references without throwing (an unreadable entry is absent); the color
+space through `ReadColorSpace`; and the filters as names (a name or the names of an array, as written, even beyond the
+decoding limit of 16 filters, which `Decode` refuses).
 
 **ReadColorSpace(dictionary, resources)**: for an inline image whose `/ColorSpace` is a name other than a device space
 or `/Pattern`, the entry of the resources' `/ColorSpace` dictionary (absent: null with the name kept); otherwise the

@@ -9,7 +9,7 @@ package PdfKitCore_SimpleFontEncoding {
     private import PdfKitCore_PdfException::*;
 
     part def SimpleFontEncoding {
-        doc /* The encoding of a simple font read from a document: the glyph name and Unicode text of each single-byte code from /Encoding (a base encoding name, or /BaseEncoding and /Differences) over a default base encoding, with glyph names mapped to text by the Adobe Glyph List algorithm (suffixes, ligature components, uniXXXX, uXXXX) and optional producer conventions (gXX, cDD). */
+        doc /* The encoding of a simple font read from a document: the glyph name and Unicode text of each single-byte code from /Encoding (a base encoding name, or /BaseEncoding and /Differences) over a default base encoding, ignoring glyph names longer than 255 characters, with glyph names mapped to text by the Adobe Glyph List algorithm (suffixes, ligature components, uniXXXX, uXXXX) and optional producer conventions (gXX, cDD). */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

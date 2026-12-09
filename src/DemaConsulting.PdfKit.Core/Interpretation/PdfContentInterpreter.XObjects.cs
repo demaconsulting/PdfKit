@@ -33,7 +33,11 @@ public sealed partial class PdfContentInterpreter
         switch (TryResolve(stream.Dictionary.Get(PdfName.Subtype)))
         {
             case PdfName { Value: "Image" }:
-                PaintImage(stream, null, stream.Dictionary, name, objectId);
+                if (TryCountImage())
+                {
+                    PaintImage(stream, null, stream.Dictionary, name, objectId);
+                }
+
                 break;
 
             case PdfName { Value: "Form" }:
@@ -81,14 +85,39 @@ public sealed partial class PdfContentInterpreter
     /// <param name="stream">The form stream.</param>
     private void RunFormContent(PdfContentScope scope, PdfStream stream)
     {
-        var dictionary = stream.Dictionary;
-        var matrix = ReadMatrixEntry(dictionary.Get("Matrix"));
-        if (!TextPositioner.TryMultiply(matrix, _state.Transform, out var transform))
+        // The form's matrix, bounding box, resources, and group are read once per form in a run
+        if (!_forms.TryGetValue(stream, out var setup))
+        {
+            setup = ReadFormSetup(stream.Dictionary);
+            _forms[stream] = setup;
+        }
+
+        if (!TextPositioner.TryMultiply(setup.Matrix, _state.Transform, out var transform))
         {
             Report(PdfContentIssueKind.OperandMismatch, "The form matrix makes the transformation out of range; the form is not drawn.");
             return;
         }
 
+        RunNested(new NestedContent
+        {
+            Scope = scope,
+            Stream = stream,
+            Resources = setup.Resources ?? Frame.Resources,
+            Matrix = setup.Matrix,
+            Transform = transform,
+            BoundingBox = setup.BoundingBox,
+            Group = setup.Group,
+            ClipToBoundingBox = true,
+        });
+    }
+
+    /// <summary>
+    ///     Reads the drawing parameters of a form XObject.
+    /// </summary>
+    /// <param name="dictionary">The form's stream dictionary.</param>
+    /// <returns>The matrix, bounding box, own resources, and group.</returns>
+    private FormSetup ReadFormSetup(PdfDictionary dictionary)
+    {
         PdfRectangle? boundingBox = null;
         try
         {
@@ -99,17 +128,11 @@ public sealed partial class PdfContentInterpreter
             // An unreadable bounding box is treated as absent: the form is drawn without the clip
         }
 
-        RunNested(new NestedContent
-        {
-            Scope = scope,
-            Stream = stream,
-            Resources = TryResolve(dictionary.Get(PdfName.Resources)) as PdfDictionary ?? Frame.Resources,
-            Matrix = matrix,
-            Transform = transform,
-            BoundingBox = boundingBox,
-            Group = TryResolve(dictionary.Get("Group")) as PdfDictionary,
-            ClipToBoundingBox = true,
-        });
+        return new FormSetup(
+            ReadMatrixEntry(dictionary.Get("Matrix")),
+            boundingBox,
+            TryResolve(dictionary.Get(PdfName.Resources)) as PdfDictionary,
+            TryResolve(dictionary.Get("Group")) as PdfDictionary);
     }
 
     /// <summary>
@@ -187,8 +210,14 @@ public sealed partial class PdfContentInterpreter
     }
 
     /// <summary>
-    ///     Executes an inline image (<c>BI</c> … <c>ID</c> … <c>EI</c>): paints it with its expanded parameters.
+    ///     Executes an inline image (<c>BI</c> … <c>ID</c> … <c>EI</c>): counts it against the image limit, then paints
+    ///     it with its expanded parameters.
     /// </summary>
+    /// <remarks>
+    ///     The parameters are expanded once per operation in a run, their entries counted against the operation limit,
+    ///     and every later execution of the operation reports the same dictionary, so an inline image painted many
+    ///     times by a fan-out of forms costs the work and memory of its parameters once.
+    /// </remarks>
     /// <param name="operation">The inline image operation.</param>
     private void ExecuteInlineImage(PdfContentOperation operation)
     {
@@ -198,11 +227,28 @@ public sealed partial class PdfContentInterpreter
             return;
         }
 
-        PaintImage(null, operation, operation.GetExpandedInlineImageParameters(), null, null);
+        if (!TryCountImage())
+        {
+            return;
+        }
+
+        if (!_inlineImageParameters.TryGetValue(operation, out var parameters))
+        {
+            if (!TryCountWork(operation.InlineImageParameters!.Count))
+            {
+                return;
+            }
+
+            parameters = operation.GetExpandedInlineImageParameters();
+            _inlineImageParameters[operation] = parameters;
+        }
+
+        PaintImage(null, operation, parameters, null, null);
     }
 
     /// <summary>
-    ///     Reports an image painted in the unit square of user space, counting it against the image limit.
+    ///     Reports an image painted in the unit square of user space; the caller has counted it against the image
+    ///     limit.
     /// </summary>
     /// <param name="stream">The image XObject, or null for an inline image.</param>
     /// <param name="operation">The inline image operation, or null for an XObject.</param>
@@ -211,11 +257,6 @@ public sealed partial class PdfContentInterpreter
     /// <param name="objectId">The object identifier, or null.</param>
     private void PaintImage(PdfStream? stream, PdfContentOperation? operation, PdfDictionary dictionary, PdfName? name, PdfObjectId? objectId)
     {
-        if (!TryCountImage())
-        {
-            return;
-        }
-
         if (!PdfQuadrilateral.TryCreate(_state.Transform, 0, 0, 1, 1, out var quad))
         {
             Report(PdfContentIssueKind.OperandMismatch, "The image is placed out of range; it is not reported.");
@@ -261,6 +302,15 @@ public sealed partial class PdfContentInterpreter
         };
         _device.PaintShading(in shadingEvent);
     }
+
+    /// <summary>
+    ///     The drawing parameters of a form XObject, read once per form in a run.
+    /// </summary>
+    /// <param name="Matrix">The form matrix (identity when absent or malformed).</param>
+    /// <param name="BoundingBox">The bounding box, or null when absent or unreadable.</param>
+    /// <param name="Resources">The form's own resources, or null.</param>
+    /// <param name="Group">The transparency group dictionary, or null.</param>
+    private sealed record FormSetup(PdfMatrix Matrix, PdfRectangle? BoundingBox, PdfDictionary? Resources, PdfDictionary? Group);
 
     /// <summary>
     ///     What a nested run executes: the content stream, its scope, resources, and transformation.

@@ -75,21 +75,34 @@ sequence with a string `/ActualText`:
 its letters report the replacement and the span's number, and the plain text receives the replacement once, at the
 span's first extracted letter, or when the span ends if it extracted none.
 
-**Bounded output.** Hostile content can repeat text cheaply: a fan-out of forms repeats a leaf's glyphs, and with them
-the text of each glyph's mapping, and repeats empty marked-content spans whose replacement text is written each time.
-The output of extraction is bounded on three levels. The interpreter's `MaxGlyphs` (1,000,000) bounds the letters, and
-its `MaxImages` (100,000) the images listed. A ToUnicode mapping gives at most 256 UTF-16 code units per code
-(`CMap.MaxUnicodeLength`). The text extractor counts the text of every letter and every replacement text it reads
-against `MaxTextLength` (16,000,000 code units); when the next one would exceed it, it records no further letters or
-text and marks the result `IsTruncated`, which is also set when an interpreter limit stopped the run. With the defaults,
-one page's text extraction holds at most about 0.4 GB (about 0.3 GB of letters and 64 MB of text) and its image list at
-most about 150 MB, however the content repeats itself.
+**Bounded output.** Hostile content can repeat text and images cheaply: a fan-out of forms repeats a leaf's glyphs, and
+with them the text of each glyph's mapping, repeats empty marked-content spans whose replacement text is written each
+time, and repeats the draws of an image with a large dictionary. The output of extraction is bounded by counts and by
+per-item payloads:
+
+- The letters are counted by the interpreter's `MaxGlyphs` (1,000,000); each letter has a fixed size apart from its
+  text, which a ToUnicode mapping gives at most 256 UTF-16 code units per code (`CMap.MaxUnicodeLength`).
+- The text extractor counts the text of every letter and every replacement text it reads against `MaxTextLength`
+  (16,000,000 code units); when the next one would exceed it, it records no further letters or text, marks the result
+  `IsTruncated` (also set when an interpreter limit stopped the run), and asks the interpreter to stop the run
+  (`RequestStop`), since nothing more would be recorded. The outermost replacement-text sequence of every open
+  sequence is remembered when the sequence begins, so neither a sequence nor a glyph walks the stack of open
+  sequences.
+- The drawn images are counted by the interpreter's `MaxImages` (100,000). Each listed image has a fixed size apart
+  from its parameters, and the parameters of an image dictionary (with, for an inline image, the resources of the
+  drawing content) are read once and shared by all its draws, the filter list included; the interpreter likewise
+  expands an inline image's parameters once per operation in a run. So the image list grows with the number of draws,
+  not with the size of an image's dictionary times its draws.
+
+The parameters shared are bounded by the parsed content and the document's objects; a filter list longer than the
+decoding limit of 16 filters is listed as written and refused when decoded.
 
 **Images.** The image extractor keeps a stack of the resources of the running contents from the scope events (the
 page's, a form's own or else the invoking content's, a Type 3 font's or else the invoking content's), so an inline
-image's color space name resolves where it is drawn. Each image event becomes a `PdfPageImage` with its parameters read
-from the dictionary (references resolved, unreadable entries treated as absent) and its placement and bounds in both
-spaces; drawn XObjects are remembered by stream and object identifier. With `IncludeUndrawnImages`, `GetResult` then
+image's color space name resolves where it is drawn. Each image event becomes a `PdfPageImage` with its placement and
+bounds in both spaces and the parameters of its dictionary, read once per dictionary (and drawing resources, for an
+inline image) and shared by every draw (references resolved, unreadable entries treated as absent); drawn XObjects are
+remembered by stream and object identifier. With `IncludeUndrawnImages`, `GetResult` then
 walks the `/XObject` resources of the page and of the forms drawn (in the order first drawn, known forms tracked in a
 set so a form run costs constant time) and adds each image stream not drawn, once.
 

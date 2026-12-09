@@ -21,6 +21,8 @@ N/A - standard test environment.
 - Decoding stops before every image filter, reporting full names and parameters.
 - `Crypt` passes data through; unknown filters, malformed entries, and output beyond the limit of any decoding
   filter, including `ASCIIHexDecode`, are reported.
+- A chain of more than 16 filters is refused; a shared decoding budget is charged every filter's output and the length
+  of unfiltered data, and is spent by a refused expanding filter or unfiltered data beyond it.
 - Encoding applies the encodable filters (full or abbreviated names) so that decoding in `/Filter` order restores the
   data, and refuses every other filter and null input.
 - Removing crypt filters drops every `/Crypt` with the decode parameters at its position in every shape of entry,
@@ -120,6 +122,16 @@ malformed. This scenario is tested by `FilterPipeline_Decode_ParameterNotInteger
 **FilterPipeline_Decode_AsciiHexBeyondLimit_ThrowsPdfFormatException** (boundary): `ASCIIHexDecode` data of 22 digits
 (eleven bytes) with a limit of ten is refused, so the limit binds a filter that cannot expand its input. This scenario
 is tested by `FilterPipeline_Decode_AsciiHexBeyondLimit_ThrowsPdfFormatException`.
+
+**FilterPipeline_Decode_FilterChainBeyondLimit_ThrowsPdfFormatException** (boundary): a chain of 16 `Crypt` filters
+passes the data through, and a chain of 17 is refused with a message naming the count; `MaxFilters` is 16. This
+scenario is tested by `FilterPipeline_Decode_FilterChainBeyondLimit_ThrowsPdfFormatException`.
+
+**FilterPipeline_Decode_Budget_ChargesEveryFilterOutput** (boundary): decoding an `ASCIIHexDecode`-then-`FlateDecode`
+chain and 100 unfiltered bytes with one budget charges the hex output, the 1,000 Flate bytes, and the 100 bytes; with
+one byte too few left for the Flate output the decode is refused and the budget spent; unfiltered data longer than
+what is left is refused and spends the budget; a hex filter failing on a bad digit is charged its three input bytes
+only. This scenario is tested by `FilterPipeline_Decode_Budget_ChargesEveryFilterOutput`.
 
 **FilterPipeline_Encode_TwoFilterChain_DecodesThroughDictionary**: data encoded for `ASCII85Decode` then `FlateDecode`
 is ASCII base-85 text on the outside and decodes through a dictionary listing the same filters. This scenario is

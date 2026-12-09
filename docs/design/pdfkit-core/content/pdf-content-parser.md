@@ -20,7 +20,9 @@ Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.cs`,
 - `_content` (`ReadOnlyMemory<byte>`): the content, not copied.
 - `_lexer` (`Lexer`) over the content, and `_objects` (`ObjectParser`) over the same lexer, sharing `_budget`.
 - `_budget` (`ObjectParser.ValueBudget`): `ObjectParser.MaxParsedValues` (16 Mi units of about 50 bytes) for the
-  public constructor, any limit for the internal constructor used by tests.
+  public constructor, any limit for the internal constructor (used by tests, and by the content interpreter with what is
+  left of a run's parsed content limit). The internal `ValuesUsed` and `IsValueLimitExceeded` report the units charged
+  and whether reading stopped at the budget.
 - `_operands` (`Queue<PendingOperand>`): the operands since the last operator, each with its value, offset, and budget
   cost (a private readonly record struct).
 - `_issues` (`List<PdfContentIssue>`), exposed read-only as `Issues`, at most `MaxIssues` (1,000).

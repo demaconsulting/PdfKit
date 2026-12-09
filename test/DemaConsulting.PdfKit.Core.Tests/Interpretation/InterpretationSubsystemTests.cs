@@ -268,6 +268,80 @@ public class InterpretationSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that work proportional to an operand — the parameters of an inline image and a dash array — is done
+    ///     once per operation in a run however often a fan-out of forms executes it, and that a dash array beyond its
+    ///     limit is skipped, so a leaf drawn 1,000 times runs within the default limits.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_OperandFanOut_ReadOnceDefaultLimitsBound()
+    {
+        // Arrange: a leaf, drawn 1,000 times, that paints an inline image of 1,003 parameters, sets a dash array of
+        // 1,024 elements, and sets one of 2,000 elements
+        var entries = string.Concat(Enumerable.Range(0, 1000).Select(index => $"/K{index} {index} "));
+        using var document = OpenFanOut(
+            $"BI /W 1 /H 1 /IM true {entries}ID \u0080 EI [{string.Concat(Enumerable.Repeat("1 ", 1024))}] 0 d " +
+            $"[{string.Concat(Enumerable.Repeat("1 ", 2000))}] 0 d");
+        var device = new CountingDevice();
+        var limited = new CountingDevice();
+
+        // Act: interpret with the default options, and with an operation limit just below the work
+        new PdfContentInterpreter(device).Run(document.Pages[0]);
+        new PdfContentInterpreter(limited, new PdfInterpreterOptions { MaxOperations = 4110 + 1003 + 1024 - 1 }).Run(document.Pages[0]);
+
+        // Assert: every inline image painted, the long dash array skipped on each of the 1,000 runs, and no limit
+        // reached: the 4,110 operations plus the parameters and dash elements, each read once
+        Assert.Equal(1000, device.ImageCount);
+        Assert.Equal(4110, device.OperationCount);
+        Assert.Equal(1000, device.IssueKinds.Count);
+        Assert.All(device.IssueKinds, kind => Assert.Equal(PdfContentIssueKind.OperandMismatch, kind));
+        Assert.Equal(PdfContentIssueKind.OperationLimitReached, limited.IssueKinds[^1]);
+    }
+
+    /// <summary>
+    ///     Proves that the content of every stream a run decodes — the page's and every form's — is charged to the run's
+    ///     decoded and parsed content limits, so nested compressed forms beyond them and a page content bomb are skipped
+    ///     as unreadable while the content within them runs.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_CompressedContent_ContentLimitsBound()
+    {
+        // Arrange: a page drawing Flate form F1, which draws F2, which draws F3, each holding 1,000 moves (about 4,000
+        // value units each); and a page whose Flate content decodes to 100,000 spaces
+        var moves = string.Concat(Enumerable.Repeat("0 0 m ", 1000));
+        const string Form = "/Type /XObject /Subtype /Form /Filter /FlateDecode /Resources 9 0 R";
+        using var document = PdfDocument.Open(new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 10 0 R] /Count 2 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources 9 0 R >>")
+            .Stream(4, string.Empty, "/F1 Do"u8.ToArray())
+            .Stream(5, Form, TestEncoders.ZlibCompress(Encoding.Latin1.GetBytes("/F2 Do " + moves)))
+            .Stream(6, Form, TestEncoders.ZlibCompress(Encoding.Latin1.GetBytes("/F3 Do " + moves)))
+            .Stream(7, Form, TestEncoders.ZlibCompress(Encoding.Latin1.GetBytes(moves)))
+            .Object(9, "<< /XObject << /F1 5 0 R /F2 6 0 R /F3 7 0 R >> >>")
+            .Object(10, "<< /Type /Page /Parent 2 0 R /Contents 11 0 R >>")
+            .Stream(11, "/Filter /FlateDecode", TestEncoders.ZlibCompress(new byte[100_000].Select(_ => (byte)' ').ToArray()))
+            .ClassicXref("/Root 1 0 R")
+            .Build());
+        var nested = new CountingDevice();
+        var bomb = new CountingDevice();
+        var defaults = new CountingDevice();
+
+        // Act: interpret the first page with a parsed content limit of 10,000 units, the second with a decoded content
+        // limit of 50,000 bytes, and the first with the defaults
+        new PdfContentInterpreter(nested, new PdfInterpreterOptions { MaxContentValues = 10_000 }).Run(document.Pages[0]);
+        new PdfContentInterpreter(bomb, new PdfInterpreterOptions { MaxContentBytes = 50_000 }).Run(document.Pages[1]);
+        new PdfContentInterpreter(defaults).Run(document.Pages[0]);
+
+        // Assert: F1 and F2 ran, F3 did not fit and was skipped; the page content bomb was skipped; by default all ran
+        Assert.Equal(1 + 1001 + 1001, nested.OperationCount);
+        Assert.Equal([PdfContentIssueKind.UnreadableContent], nested.IssueKinds);
+        Assert.Equal(0, bomb.OperationCount);
+        Assert.Equal([PdfContentIssueKind.UnreadableContent], bomb.IssueKinds);
+        Assert.Equal(1 + 1001 + 1001 + 1000, defaults.OperationCount);
+        Assert.Empty(defaults.IssueKinds);
+    }
+
+    /// <summary>
     ///     Proves that the location of a reported glyph addresses the operation that showed it, so the operation can be
     ///     removed from the page's operations and the edited page interpreted again.
     /// </summary>

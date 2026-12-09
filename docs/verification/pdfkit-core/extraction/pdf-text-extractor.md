@@ -25,6 +25,8 @@ N/A - standard test environment; all inputs are created in memory.
   is not extracted, and replacement text inside a Type 3 procedure is ignored.
 - The text kept is bounded by the text length limit, counting letters and replacement texts; text beyond it and a run
   stopped by an interpreter limit mark the result truncated.
+- Once the text is truncated the extractor asks the interpreter to stop the run; replacement text nested deep in
+  marked content is found without walking the open sequences.
 - The extractor works with an interpreter of the caller's and refuses invalid arguments.
 
 #### Test Scenarios
@@ -91,6 +93,15 @@ replacement "XYZ" give ten replacements and the truncated mark at a text length 
 **PdfTextExtractor_Run_InterpreterLimitReached_Truncated** (boundary): an extractor run by an interpreter with a glyph
 limit of 3 over five glyphs gives "abc" and the truncated mark. This scenario is tested by
 `PdfTextExtractor_Run_InterpreterLimitReached_Truncated`.
+
+**PdfTextExtractor_Run_TextLengthLimit_StopsRun** (boundary): five glyphs followed by 1,000 unknown operators, run
+with an operation limit of 500, give "abc" truncated with the stop requested for a text length limit of 3 (the run
+ended before the operation limit), and "abcde" truncated by the operation limit without a stop request for the default
+text length limit. This scenario is tested by `PdfTextExtractor_Run_TextLengthLimit_StopsRun`.
+
+**PdfTextExtractor_Extract_DeepMarkedContent_OutermostSpanFound**: a glyph inside a span "XY" nested between 200 and
+100 sequences without replacement text extracts as "XY" with span 0, and a glyph after the span as itself, giving
+"XYb". This scenario is tested by `PdfTextExtractor_Extract_DeepMarkedContent_OutermostSpanFound`.
 
 **PdfTextExtractor_Constructor_InvalidArguments_Throw** (error path): a null page is refused by the constructor and by
 `Extract` (`ArgumentNullException`), a null unmapped text by the constructor (`ArgumentException`), and a negative

@@ -28,6 +28,9 @@ of the `SyntheticFontBuilder` test helper, and JPEG data from the `TestJpegBuild
 - A small hostile file that repeats long glyph text, a long replacement text, and an image through a fan-out of forms
   is extracted within the default limits: each letter's text cut to 256 characters, the text truncated at the default
   text length limit and marked, and the image list stopped at the default image limit.
+- A small hostile file that repeats an image XObject with a long filter chain and an inline image with many
+  parameters through a fan-out of forms is listed with the default limits, each image's parameters read once and
+  shared by all its draws, and the long chain refused when decoded.
 
 ### Test Scenarios
 
@@ -59,3 +62,10 @@ maps their code to 1,000 characters, holds an empty span with a 2,000-character 
 times. With the default options, every letter's text is 256 characters, the text is marked truncated with a length
 within 2,000 of `MaxTextLength` (16,000,000) and holds the replacement, and the image list holds exactly `MaxImages`
 (100,000) images. This scenario is tested by `ExtractionSubsystem_HostileRepeatedText_DefaultLimitsBound`.
+
+**ExtractionSubsystem_HostileImageFanOut_ParametersShared** (boundary): a hand-written page draws three levels of
+forms that each draw the next ten times (1,000 leaf runs); the leaf paints an image XObject whose `/Filter` names 1,000
+filters 50 times and an inline image of 1,003 parameters 50 times (49 of them through a second form). With the default
+options exactly `MaxImages` (100,000) images are listed, 50,000 of each source; the XObject draws share one filter list
+and decoding one is refused; the inline draws share the two parameter dictionaries of the two inline image operations,
+each of 1,003 entries. This scenario is tested by `ExtractionSubsystem_HostileImageFanOut_ParametersShared`.

@@ -145,6 +145,16 @@ public sealed partial class PdfContentParser
     public IReadOnlyList<PdfContentIssue> Issues { get; }
 
     /// <summary>
+    ///     Gets the value budget units charged for the operations read and kept so far.
+    /// </summary>
+    internal long ValuesUsed => _budget.Used;
+
+    /// <summary>
+    ///     Gets a value indicating whether reading stopped because the operations exceeded the value budget.
+    /// </summary>
+    internal bool IsValueLimitExceeded => _budget.IsExceeded;
+
+    /// <summary>
     ///     Parses content-stream data into an editable list of operations.
     /// </summary>
     /// <remarks>

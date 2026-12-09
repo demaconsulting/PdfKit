@@ -11,7 +11,7 @@ package PdfKitCore_PdfTextExtractor {
     private import PdfKitCore_PdfString::*;
 
     part def PdfTextExtractor {
-        doc /* The public text extraction device: turns every glyph the page and its forms show (not the glyphs inside Type 3 glyph procedures) into a letter with its decoded text, codes, font, sizes, origin and end point, glyph box in page space and bounds and baseline direction in display space, rendering mode, colors, marked content, replacement text span, and location, and builds the plain text in content order with an unmapped-character text and the outermost ActualText span written once in place of its letters, the text kept bounded by a text length limit and the result marked truncated when a limit cut it short; with its options and the immutable page text result. */
+        doc /* The public text extraction device: turns every glyph the page and its forms show (not the glyphs inside Type 3 glyph procedures) into a letter with its decoded text, codes, font, sizes, origin and end point, glyph box in page space and bounds and baseline direction in display space, rendering mode, colors, marked content, replacement text span, and location, and builds the plain text in content order with an unmapped-character text and the outermost ActualText span written once in place of its letters, the text kept bounded by a text length limit, the result marked truncated when a limit cut it short, and the run stopped once nothing more can be kept; with its options and the immutable page text result. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

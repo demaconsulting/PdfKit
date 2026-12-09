@@ -69,7 +69,10 @@ the parts and separators already kept, so no filter produces more than the page 
 which no filter limits, is checked against the room as well. As soon as the room is negative or a part does not fit,
 `PdfFormatException` is thrown and later parts are not decoded. A page that names one decompression bomb many times
 therefore holds at most the limit in decoded parts, plus the joined array of the same size, instead of one copy per
-reference. Returns a new array; empty for a blank page.
+reference. Returns a new array; empty for a blank page. The internal **GetContentData(budget)** decodes the parts
+the same way with `PdfStream.DecodeCompletely(resolver, budget)`, charging every filter's output to a
+`FilterPipeline.DecodeBudget` (the content interpreter's run budget) and limiting the joined size to the budget's limit;
+content held in one stream is returned as decoded, without the copy that joining needs.
 
 Peak memory while reading content is about two to three times the limit: the parts kept (up to the limit), the joined
 array (up to the limit), and the growing output buffer of the filter decoding the current part, which may be

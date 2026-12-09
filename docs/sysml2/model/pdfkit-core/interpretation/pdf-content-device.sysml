@@ -13,7 +13,7 @@ package PdfKitCore_PdfContentDevice {
     private import PdfKitCore_PdfStream::*;
 
     part def PdfContentDevice {
-        doc /* The public device base class whose event methods do nothing unless overridden, the immutable event values for content runs, glyphs, paths, clips, images, shadings, marked content, and operations, and the scope chain, location, and marked-content node that tell where each event comes from and what encloses it. */
+        doc /* The public device base class whose event methods do nothing unless overridden and which can ask the interpreter to stop the current run, the immutable event values for content runs, glyphs, paths, clips, images, shadings, marked content, and operations, and the scope chain, location, and marked-content node that tell where each event comes from and what encloses it. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

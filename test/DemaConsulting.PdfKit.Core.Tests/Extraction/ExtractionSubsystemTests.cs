@@ -203,4 +203,48 @@ public class ExtractionSubsystemTests
         // Assert: the image list stopped at the default image limit
         Assert.Equal(PdfInterpreterOptions.Default.MaxImages, images.Count);
     }
+
+    /// <summary>
+    ///     Proves that a small hostile file — a fan-out of forms whose leaf paints an image XObject with a long filter
+    ///     chain 50 times and an inline image with 1,003 parameters 50 times (through a second form for 49 of them) — is
+    ///     listed with the default limits, the parameters of each image read once and shared by all its draws, and the
+    ///     long chain refused when decoded.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_HostileImageFanOut_ParametersShared()
+    {
+        // Arrange: the page draws F1 ten times, F1 draws F2 ten times, F2 draws the leaf ten times (1,000 leaf runs);
+        // the leaf paints image 9, whose /Filter names 1,000 filters, and an inline image of 1,003 parameters, 50
+        // times each (100,000 images, the default limit)
+        var drawTen = (string name) => PdfTestFileBuilder.Latin1(string.Concat(Enumerable.Repeat($"/{name} Do ", 10)));
+        var entries = string.Concat(Enumerable.Range(0, 1000).Select(index => $"/K{index} {index} "));
+        var leaf = string.Concat(Enumerable.Repeat("/Im Do ", 50)) + $"BI /W 1 /H 1 /IM true {entries}ID \u0080 EI " +
+                   string.Concat(Enumerable.Repeat("/L2 Do ", 49));
+        const string Form = "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources 5 0 R";
+        using var document = ExtractionTestFile.Open(
+            drawTen("F1"),
+            "/XObject << /F1 6 0 R >>",
+            objects: builder => builder
+                .Object(5, "<< /XObject << /F1 6 0 R /F2 7 0 R /L 8 0 R /L2 10 0 R /Im 9 0 R >> >>")
+                .Stream(6, Form, drawTen("F2"))
+                .Stream(7, Form, drawTen("L"))
+                .Stream(8, Form, PdfTestFileBuilder.Latin1(leaf))
+                .Stream(9, $"/Type /XObject /Subtype /Image /Width 1 /Height 1 /ImageMask true /Filter [{string.Concat(Enumerable.Repeat("/AHx ", 1000))}]", PdfTestFileBuilder.Latin1("80>"))
+                .Stream(10, Form, PdfTestFileBuilder.Latin1($"BI /W 1 /H 1 /IM true {entries}ID \u0080 EI")));
+        var page = document.Pages[0];
+
+        // Act: list the images with the default options
+        var images = PdfImageExtractor.Extract(page);
+
+        // Assert: 50,000 draws of the XObject sharing one filter list, refused when decoded; 50,000 inline draws
+        // sharing the parameters of the two inline image operations
+        var xObjects = images.Where(image => image.Source == PdfPageImageSource.XObject).ToList();
+        var inline = images.Where(image => image.Source == PdfPageImageSource.Inline).ToList();
+        Assert.Equal(PdfInterpreterOptions.Default.MaxImages, images.Count);
+        Assert.Equal((50_000, 50_000), (xObjects.Count, inline.Count));
+        Assert.Single(xObjects.Select(image => image.Filters).Distinct(ReferenceEqualityComparer.Instance));
+        Assert.Throws<PdfFormatException>(() => xObjects[0].Decode());
+        Assert.Equal(2, inline.Select(image => image.Dictionary).Distinct(ReferenceEqualityComparer.Instance).Count());
+        Assert.All(inline, image => Assert.Equal(1003, image.Dictionary.Count));
+    }
 }

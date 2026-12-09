@@ -44,7 +44,9 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>Limits.</b> The text kept for a page — every letter's text and every replacement text read — is bounded
 ///         by <see cref="PdfTextExtractionOptions.MaxTextLength"/>: when the next letter or replacement would exceed
-///         it, no further letters or text are recorded and <see cref="PdfPageText.IsTruncated"/> is set. The number of
+///         it, no further letters or text are recorded, <see cref="PdfPageText.IsTruncated"/> is set, and the
+///         extractor asks the interpreter to stop the run (<see cref="PdfContentDevice.RequestStop"/>), since nothing
+///         more would be recorded. The number of
 ///         letters is bounded by the interpreter's <see cref="PdfInterpreterOptions.MaxGlyphs"/>; a run stopped by an
 ///         interpreter limit also sets <see cref="PdfPageText.IsTruncated"/>.
 ///     </para>
@@ -78,6 +80,12 @@ public sealed class PdfTextExtractor : PdfContentDevice
     ///     The plain text found so far.
     /// </summary>
     private readonly StringBuilder _text = new();
+
+    /// <summary>
+    ///     The open marked-content sequences whose begin event was received, each with the outermost sequence with
+    ///     replacement text that encloses it (itself included), or null when there is none.
+    /// </summary>
+    private readonly Dictionary<PdfMarkedContent, PdfMarkedContent?> _outermost = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     ///     The open outermost replacement-text span, or null.
@@ -181,11 +189,21 @@ public sealed class PdfTextExtractor : PdfContentDevice
     /// <param name="e">The event.</param>
     public override void BeginMarkedContent(in PdfMarkedContentEvent e)
     {
+        // Remember the outermost sequence with replacement text of the open sequence, so that neither this event nor
+        // the glyphs inside walk the whole stack of open sequences
+        if (e.MarkedContent is not { } node)
+        {
+            return;
+        }
+
+        var enclosing = FindOutermost(node.Parent);
+        var outermost = enclosing ?? (HasActualText(node) ? node : null);
+        _outermost[node] = outermost;
+
         // Marked content inside a Type 3 glyph procedure belongs to the glyph's drawing, whose glyphs are not
         // extracted; only the outermost sequence with replacement text opens a span: nested ones are covered by it
         // Once the text limit is reached nothing more is read
-        if (_truncated || IsInsideType3Glyph(e.Location.Scope) || _span is not null || e.MarkedContent is not { } node ||
-            !HasActualText(node) || FindOutermost(node.Parent) is not null)
+        if (_truncated || _span is not null || !ReferenceEquals(outermost, node) || IsInsideType3Glyph(e.Location.Scope))
         {
             return;
         }
@@ -200,6 +218,11 @@ public sealed class PdfTextExtractor : PdfContentDevice
     /// <param name="e">The event.</param>
     public override void EndMarkedContent(in PdfMarkedContentEvent e)
     {
+        if (e.MarkedContent is { } node)
+        {
+            _outermost.Remove(node);
+        }
+
         if (_span is null || !ReferenceEquals(e.MarkedContent, _span.Node))
         {
             return;
@@ -330,22 +353,15 @@ public sealed class PdfTextExtractor : PdfContentDevice
             return null;
         }
 
-        // The open span applies when its sequence encloses the glyph
-        if (_span is not null)
-        {
-            for (var node = markedContent; node is not null; node = node.Parent)
-            {
-                if (ReferenceEquals(node, _span.Node))
-                {
-                    return _span;
-                }
-            }
-        }
-
-        // Otherwise look for an enclosing sequence with replacement text
+        // The open span applies when its sequence is the outermost one with replacement text enclosing the glyph
         if (FindOutermost(markedContent) is not { } outermost)
         {
             return null;
+        }
+
+        if (_span is not null && ReferenceEquals(outermost, _span.Node))
+        {
+            return _span;
         }
 
         _span = OpenSpan(outermost);
@@ -373,17 +389,33 @@ public sealed class PdfTextExtractor : PdfContentDevice
             return true;
         }
 
+        // Nothing more will be recorded, so the run need not go on
         _truncated = true;
+        RequestStop();
         return false;
     }
 
     /// <summary>
     ///     Finds the outermost sequence with replacement text from a sequence up to the outermost open one.
     /// </summary>
+    /// <remarks>
+    ///     An open sequence whose begin event the extractor received is answered from what it remembered then; any
+    ///     other sequence is walked.
+    /// </remarks>
     /// <param name="markedContent">The innermost sequence to consider, or null.</param>
     /// <returns>The outermost sequence whose <c>/ActualText</c> is a string, or null when there is none.</returns>
     private PdfMarkedContent? FindOutermost(PdfMarkedContent? markedContent)
     {
+        if (markedContent is null)
+        {
+            return null;
+        }
+
+        if (_outermost.TryGetValue(markedContent, out var known))
+        {
+            return known;
+        }
+
         PdfMarkedContent? outermost = null;
         for (var node = markedContent; node is not null; node = node.Parent)
         {

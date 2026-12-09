@@ -11,7 +11,7 @@ package PdfKitCore_PdfImageExtractor {
     private import PdfKitCore_PdfStream::*;
 
     part def PdfImageExtractor {
-        doc /* The public image listing device: lists every image XObject and inline image drawn, once per draw in content order, with its resource name, object, dictionary, size, bits per component, color space (an inline resource name resolved through the resources of the drawing content), filters, parameters, masks, interpolation, encoded data, placement, outline and bounds in page and display space, location, and marked content, and optionally the image XObjects of the page's and drawn forms' resources never drawn; each image decodes its data through the general-purpose filters only. */
+        doc /* The public image listing device: lists every image XObject and inline image drawn, once per draw in content order, with its resource name, object, dictionary, size, bits per component, color space (an inline resource name resolved through the resources of the drawing content), filters, parameters, masks, interpolation, encoded data, placement, outline and bounds in page and display space, location, and marked content, and optionally the image XObjects of the page's and drawn forms' resources never drawn; the parameters of each image dictionary read once and shared by all its draws; each image decodes its data through the general-purpose filters only. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

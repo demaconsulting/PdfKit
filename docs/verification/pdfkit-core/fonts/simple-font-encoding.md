@@ -18,6 +18,7 @@ N/A - standard test environment; all inputs are created in memory.
 - Each base encoding name selects its encoding, with spot codes giving their Annex D glyph names and characters.
 - `/Differences` renames codes over the base, also through references; without an explicit base the default applies.
 - Malformed encodings fall back with one warning per kind of defect.
+- A `/Differences` glyph name longer than 255 characters is ignored with a warning; one of 255 is used.
 - Glyph names follow the Adobe Glyph List algorithm, the producer conventions only when allowed, and the ZapfDingbats
   list only for ZapfDingbats; characters map back to glyph names.
 
@@ -32,6 +33,10 @@ MacRomanEncoding 0x80 `Adieresis` and 0xDB `currency`, MacExpertEncoding 0x56 `f
 referenced `uni20AC`, and code 200 `a.sc`, then `u1F600` and `unknownglyph`, over WinAnsiEncoding give Α, ffi, €
 (through a reference), D unchanged, a, 😀, and a named code with no text. This scenario is tested by
 `SimpleFontEncoding_Create_Differences_RenameCodesOverBase`.
+
+**SimpleFontEncoding_Create_LongGlyphName_IgnoredWithWarning** (boundary): over WinAnsiEncoding, a 256-character name
+at code 65 is ignored (the code keeps `A`) with one warning naming the limit, and a 255-character name at code 66 is
+used. This scenario is tested by `SimpleFontEncoding_Create_LongGlyphName_IgnoredWithWarning`.
 
 **SimpleFontEncoding_Create_NoExplicitBase_UsesDefault**: an absent `/Encoding` and a dictionary of differences only use
 the default StandardEncoding; no default leaves codes undefined. This scenario is tested by

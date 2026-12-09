@@ -22,6 +22,8 @@ N/A - standard test environment; all inputs are created in memory.
   content's resources.
 - Soft masks, color-key and stencil masks, and stencil mask images are reported.
 - Images are listed per draw, in forms too, with marked content; undrawn images are listed only when asked.
+- The parameters of an image drawn many times, the filter list and an inline image's dictionary included, are read
+  once and shared by its draws.
 - A null page is refused.
 
 #### Test Scenarios
@@ -51,6 +53,11 @@ scenario is tested by `PdfImageExtractor_Extract_Masks_Reported`.
 **PdfImageExtractor_Extract_RepeatedAndFormImages_ListedPerDraw**: an image drawn twice on the page (once in `/Figure`
 with MCID 3) and once by a form is listed three times, the second with MCID 3 and its translation, the third at path
 [5, 1]. This scenario is tested by `PdfImageExtractor_Extract_RepeatedAndFormImages_ListedPerDraw`.
+
+**PdfImageExtractor_Extract_ImageFanOut_ParametersShared** (boundary): a form drawn ten times that draws an XObject
+whose `/Filter` names 20 filters and an inline image of 103 parameters ten times each lists 100 XObject draws sharing
+one filter list of 20 names (decoding refused) and 100 inline draws sharing ten parameter dictionaries, each 1 by 1 by
+1 bit. This scenario is tested by `PdfImageExtractor_Extract_ImageFanOut_ParametersShared`.
 
 **PdfImageExtractor_Extract_UndrawnImages_ListedOnlyWhenAsked** (boundary): with `/Im0` drawn, `/Im1` undrawn, a drawn
 form defining `/Im0` and an undrawn `/Im2`, and an undrawn form defining `/Im3`, only `/Im0` is listed by default and

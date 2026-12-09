@@ -741,12 +741,21 @@ page exactly 10,000 glyphs, the limit reported once, every begun content run end
 truncated. A third page draws two levels of forms that each draw the next ten times (100 leaf runs); the leaf paints an
 image XObject, an inline image, a shading, and a rectangle, shows ten glyphs of a font whose ToUnicode CMap maps their
 code to 300 characters, holds an empty span with a 300-character replacement, a stray parenthesis, and an unknown
-operator. It is interpreted with an image limit of 50, a shading limit of 20, a path segment limit of 30, an issue
-limit of 5, and the default options, and text-extracted with a text length limit of 10,000. Asserts exactly 50
-images, 20 shadings, and 30 path segments, each run stopped by one `OperationLimitReached` naming its limit with every
-begun content run ended; with the defaults the run completes, the syntax error and the font's defect reported once and
-the unknown operator 100 times; with the issue limit, six issues ending with `IssueLimitReached` while all 100 paths are
-painted; and the extracted letters' text cut to 256 characters, the text truncated within 300 of the limit and marked.
+operator. It is interpreted with an image limit of 50, a shading limit of 20, a path segment limit of 30, an issue limit
+of 5, and the default options, and text-extracted with a text length limit of 10,000. Asserts exactly 50 images, 20
+shadings, and 30 path segments, each run stopped by one `OperationLimitReached` naming its limit with every begun
+content run ended; with the defaults the run completes, the syntax error and the font's defect reported once and the
+unknown operator 100 times; with the issue limit, six issues ending with `IssueLimitReached` while all 100 paths are
+painted; and the extracted letters' text cut to 256 characters, the text truncated within 300 of the limit and marked. A
+fourth page draws two levels of forms that each draw the next ten times (100 leaf runs); the leaf paints an inline image
+of 203 parameters, sets a dash array of 1,024 elements and one of 1,025, applies a graphics state whose dash array has
+1,025 elements and whose line width is 2, strokes a line, draws a form by a 256-character name, draws a Flate form that
+draws another (each holding 3,000 moves), and draws a Flate form that decodes to 200,000 spaces. Interpreted with a
+parsed content limit of 20,000 units and a decoded content limit of 100,000 bytes, it gives 100 inline images sharing
+one parameter dictionary and 100 lines sharing one 1,024-element dash pattern at width 2; 201 operand mismatches (the
+long dash array and the long name on each run, the graphics state's long dash once); the first Flate form run 100 times,
+the second skipped 100 times naming `MaxContentValues` and the spaces form 100 times naming `MaxContentBytes`; and no
+limit stopping the run. Listed with the defaults, the 100 images share one dictionary.
 
 ### Extract Text: Standard and Embedded Fonts
 

@@ -16,8 +16,10 @@ Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs`, `
 `PdfTextExtractor` (public sealed class, a `PdfContentDevice`): the page, the options, the page's display
 transformation (captured at construction, so one extraction uses one transformation), the list of letters, the plain
 text builder, the open replacement-text span (`ActualTextSpan`: the marked-content node, the replacement text, the
-span number, and whether the replacement was written), the count of spans opened so far, the length of the text kept
-so far (letters' text and replacement texts read), and the truncated flag.
+span number, and whether the replacement was written), the open marked-content sequences whose begin event it received,
+each with the outermost sequence with replacement text enclosing it (itself included; a reference map, entries removed
+when the sequence ends), the count of spans opened so far, the length of the text kept so far (letters' text and
+replacement texts read), and the truncated flag.
 
 `PdfLetter` (public sealed record with internal constructor and internal `init` accessors): `Text` (null when unknown),
 `Code`, `Cid`, `GlyphId`, `GlyphName`, `Font` and the derived `FontName` (`/BaseFont`, subset tag kept), `FontSize`
@@ -53,20 +55,24 @@ of the display transformation, `atan2(dy, dx)` in degrees, negative angles plus 
 the span's replacement when the span exists, replacement text is applied, and it was not yet written; nothing more for
 the span's other letters; otherwise the letter's text or the unmapped-character text.
 
-**BeginMarkedContent(e)**: when the sequence is not inside a Type 3 glyph procedure (whose marked content belongs to the
-glyph's drawing and would otherwise add its replacement each time the glyph is drawn), no span is open, the sequence has
-a string `/ActualText`, and no enclosing sequence has one, opens a span (`OpenSpan`) with the next number; nothing once
-truncated. **EndMarkedContent(e)**: when the ending sequence is the open span's, writes the replacement if replacement
-text is applied, no letter wrote it, and the text is not truncated, and closes the span.
+**BeginMarkedContent(e)**: remembers the sequence's outermost sequence with replacement text (its parent's, else itself
+when it has a string `/ActualText`), so no event walks the stack of open sequences; then, when the sequence is not
+inside a Type 3 glyph procedure (whose marked content belongs to the glyph's drawing and would otherwise add its
+replacement each time the glyph is drawn), no span is open, and the sequence is its own outermost one, opens a span
+(`OpenSpan`) with the next number; nothing once truncated. **EndMarkedContent(e)**: forgets the sequence; when it is the
+open span's, writes the replacement if replacement text is applied, no letter wrote it, and the text is not truncated,
+and closes the span.
 
 **OpenSpan(node)** reads the replacement with `ReadActualText` and charges its length to `TryCountText`; null when it
 cannot be read or does not fit. **TryCountText(length)**: adds the length to the text kept when the total stays within
-`MaxTextLength`; otherwise sets the truncated flag and returns false. **HasActualText(node)** tells whether the
+`MaxTextLength`; otherwise sets the truncated flag, asks the interpreter to stop the run (`RequestStop`), and returns
+false. **HasActualText(node)** tells whether the
 `/ActualText` entry resolves to a string without decoding it, so searching enclosing sequences costs no decoding.
 
-**FindSpan(markedContent)**: the open span when its node encloses the glyph; otherwise the outermost enclosing
-sequence with replacement text (found with `HasActualText`) opens a span through `OpenSpan` (a defensive path for
-sequences that began without an event), or null.
+**FindSpan(markedContent)**: the outermost sequence with replacement text enclosing the glyph (`FindOutermost`): the
+open span when it is the span's node; otherwise a span opened through `OpenSpan` (a defensive path for sequences that
+began without an event), or null when there is none. **FindOutermost(node)** answers from the remembered sequences,
+and walks the parents with `HasActualText` only for a sequence whose begin event it did not receive.
 
 **ReadActualText(node)**: `/ActualText` of the property list, resolved through the page's resolver and decoded with
 `PdfString.ToText` (UTF-16BE with a byte order mark, UTF-8 with its mark, or PDFDocEncoding); null when absent, not a

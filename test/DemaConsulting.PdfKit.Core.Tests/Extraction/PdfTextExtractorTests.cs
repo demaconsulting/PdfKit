@@ -374,6 +374,56 @@ public class PdfTextExtractorTests
     }
 
     /// <summary>
+    ///     Proves that the extractor asks the interpreter to stop once the text length limit is reached, so a run of
+    ///     content that goes on long after it ends early, and that a run within the limit is not stopped.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Run_TextLengthLimit_StopsRun()
+    {
+        // Arrange: five glyphs followed by 1,000 unknown operators, and an extractor with a text limit of 3
+        using var document = OpenWithTestFont("BT /F1 10 Tf (abcde) Tj ET " + string.Concat(Enumerable.Repeat("foo ", 1000)));
+        var page = document.Pages[0];
+        var limited = new PdfTextExtractor(page, new PdfTextExtractionOptions { MaxTextLength = 3 });
+        var full = new PdfTextExtractor(page);
+
+        // Act: run the page into each with an interpreter whose operation limit the unknown operators would exceed
+        var options = new PdfInterpreterOptions { MaxOperations = 500 };
+        new PdfContentInterpreter(limited, options).Run(page);
+        new PdfContentInterpreter(full, options).Run(page);
+
+        // Assert: the limited extractor asked to stop, so the run ended before the operation limit (its result is
+        // truncated by the text limit alone); the other ran into the operation limit
+        Assert.True(limited.IsStopRequested);
+        Assert.Equal(("abc", true), (limited.GetResult().Text, limited.GetResult().IsTruncated));
+        Assert.False(full.IsStopRequested);
+        Assert.Equal(("abcde", true), (full.GetResult().Text, full.GetResult().IsTruncated));
+    }
+
+    /// <summary>
+    ///     Proves that replacement text deep inside nested marked content, and glyphs under it, find their outermost
+    ///     span, while sequences without replacement text nested deep do not open spans.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_DeepMarkedContent_OutermostSpanFound()
+    {
+        // Arrange: 200 sequences without replacement text, then a span with XY enclosing 100 more sequences and a
+        // glyph, then a glyph outside the span
+        var content = string.Concat(Enumerable.Repeat("/T BMC ", 200)) + "/Span <</ActualText (XY)>> BDC " +
+                      string.Concat(Enumerable.Repeat("/T BMC ", 100)) + "BT /F1 10 Tf (a) Tj ET " +
+                      string.Concat(Enumerable.Repeat("EMC ", 101)) + "BT /F1 10 Tf (b) Tj ET " +
+                      string.Concat(Enumerable.Repeat("EMC ", 200));
+        using var document = OpenWithTestFont(content);
+
+        // Act: extract the text
+        var text = PdfTextExtractor.Extract(document.Pages[0]);
+
+        // Assert: the first glyph is replaced by XY, the second is its own text
+        Assert.Equal("XYb", text.Text);
+        Assert.Equal(("XY", 0), (text.Letters[0].ActualText, text.Letters[0].ActualTextSpan));
+        Assert.Null(text.Letters[1].ActualText);
+    }
+
+    /// <summary>
     ///     Proves that the extractor refuses a null page, options whose unmapped-character text is null, and a negative
     ///     text length limit.
     /// </summary>

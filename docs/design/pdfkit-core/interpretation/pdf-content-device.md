@@ -16,9 +16,10 @@ Source files (all in `src/DemaConsulting.PdfKit.Core/Interpretation/`): `PdfCont
 
 #### Data Model
 
-`PdfContentDevice` (public abstract class) has no state; its methods `BeginContent`, `EndContent`, `ShowGlyph`,
-`PaintPath`, `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`, `MarkPoint`, and
-`Operation` take their events by `in` reference; `ReportIssue` takes a `PdfContentIssue`.
+`PdfContentDevice` (public abstract class) holds only a stop request: the internal `IsStopRequested`, set by the
+protected `RequestStop` and cleared by the internal `ClearStopRequest` when a run begins. Its methods `BeginContent`,
+`EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`,
+`MarkPoint`, and `Operation` take their events by `in` reference; `ReportIssue` takes a `PdfContentIssue`.
 
 The events are `readonly record struct`s with `init` properties (value equality; required reference members marked
 `required`). Each has `Location` (`PdfContentLocation`), `State` (`PdfGraphicsState`), and `MarkedContent`
@@ -49,6 +50,11 @@ reference; a scope's depth is its parent's plus one.
 
 #### Key Methods
 
+**RequestStop()** (protected): asks the interpreter to stop the current run; the interpreter checks the request
+whenever it counts an operation, a glyph, or any other run limit, then ends every open content run with its end events
+and returns without an issue. A device that has all it needs (the text extractor at its text length limit) calls it, so
+the rest of a hostile fan-out is not executed for nothing.
+
 **PdfContentScope.GetPath()**: walks the chain to the root, writing each scope's invoking index at its depth − 1; the
 root gives an empty array. **IsRunning(stream, objectId)** (internal): whether a stream is on the chain, by reference
 or by object identifier (a document may load the same object twice), used for cycle detection. **Count(kind)**
@@ -64,7 +70,8 @@ from the parent. **ToString()**: the tags from the outermost sequence.
 
 The device methods do nothing and throw nothing. Event values and scopes are not validated (the interpreter builds
 them); `PdfContentScope` and `PdfMarkedContent` cannot be created outside the library. A `/MCID` that is not an
-integer in the range of `int` is treated as absent.
+integer in the range of `int` is treated as absent. Scopes and marked-content nodes never change after creation, but
+the stop request does: a device belongs to one run at a time.
 
 #### Dependencies
 

@@ -169,41 +169,66 @@ public sealed partial class PdfContentInterpreter
     }
 
     /// <summary>
-    ///     Sets the dash pattern (<c>d</c>), reporting an array that does not hold only numbers.
+    ///     Sets the dash pattern (<c>d</c>), reporting an array that is too long or does not hold only numbers.
     /// </summary>
     /// <param name="array">The dash array.</param>
     /// <param name="phase">The dash phase.</param>
     private void SetDash(PdfArray array, double phase)
     {
+        if (array.Count > MaxDashLength)
+        {
+            Report(PdfContentIssueKind.OperandMismatch, $"The dash array of d has {array.Count} elements, more than {MaxDashLength}; the operation is skipped.");
+            return;
+        }
+
         if (TryReadDash(array, phase) is { } dash)
         {
             _state = _state with { Dash = dash };
             return;
         }
 
-        Report(PdfContentIssueKind.OperandMismatch, "The dash array of d holds values that are not numbers; the operation is skipped.");
+        if (!_stopped)
+        {
+            Report(PdfContentIssueKind.OperandMismatch, "The dash array of d holds values that are not numbers; the operation is skipped.");
+        }
     }
 
     /// <summary>
-    ///     Reads a dash pattern from an array of numbers.
+    ///     Reads a dash pattern from an array of numbers, once per array in a run: the elements are counted against
+    ///     the operation limit when first read, and the pattern is kept for later executions.
     /// </summary>
-    /// <param name="array">The array.</param>
+    /// <param name="array">The array, of at most <see cref="MaxDashLength"/> elements.</param>
     /// <param name="phase">The phase.</param>
-    /// <returns>The pattern, or null when an element is not a number.</returns>
+    /// <returns>The pattern, or null when an element is not a number or the run stopped.</returns>
     private PdfDashPattern? TryReadDash(PdfArray array, double phase)
     {
+        if (_dashPatterns.TryGetValue(array, out var cached) &&
+            (cached is null || BitConverter.DoubleToInt64Bits(cached.Phase) == BitConverter.DoubleToInt64Bits(phase)))
+        {
+            return cached;
+        }
+
+        // Reading the array is work proportional to its length, so it is counted like the elements of a TJ array
+        if (!TryCountWork(array.Count))
+        {
+            return null;
+        }
+
         var lengths = new List<double>(array.Count);
         foreach (var item in array)
         {
             if (TryResolve(item) is not PdfNumber number)
             {
+                _dashPatterns[array] = null;
                 return null;
             }
 
             lengths.Add(number.ToDouble());
         }
 
-        return new PdfDashPattern(lengths, phase);
+        var pattern = new PdfDashPattern(lengths, phase);
+        _dashPatterns[array] = pattern;
+        return pattern;
     }
 
     /// <summary>
@@ -212,7 +237,9 @@ public sealed partial class PdfContentInterpreter
     /// <remarks>
     ///     The tracked entries change the state (<c>/LW /LC /LJ /ML /D /RI /FL /Font /CA /ca /BM /SMask /AIS /TK /SA
     ///     /OP /op /OPM</c>); entries of the wrong type are ignored; the dictionary itself becomes
-    ///     <see cref="PdfGraphicsState.LastExtGState"/> so devices can read the entries not tracked.
+    ///     <see cref="PdfGraphicsState.LastExtGState"/> so devices can read the entries not tracked. The entries are
+    ///     read once per dictionary in a run (their defects reported then), so a dictionary applied many times by a
+    ///     fan-out of forms costs one state change each time.
     /// </remarks>
     /// <param name="name">The resource name.</param>
     private void ApplyExtGState(PdfName name)
@@ -222,149 +249,109 @@ public sealed partial class PdfContentInterpreter
             return;
         }
 
-        var state = _state with { LastExtGState = parameters };
-        state = ApplyLineParameters(parameters, state);
-        state = ApplyTransparencyParameters(parameters, state);
-        state = ApplyOverprintParameters(parameters, state);
-        _state = ApplyFontParameter(parameters, state);
+        if (!_extGStates.TryGetValue(parameters, out var effect))
+        {
+            effect = ReadExtGState(parameters);
+            _extGStates[parameters] = effect;
+        }
+
+        _state = effect.Apply(_state with { LastExtGState = parameters });
     }
 
     /// <summary>
-    ///     Applies the line style entries of a graphics state parameter dictionary.
+    ///     Reads the tracked entries of a graphics state parameter dictionary.
     /// </summary>
     /// <param name="parameters">The dictionary.</param>
-    /// <param name="state">The state to change.</param>
-    /// <returns>The changed state.</returns>
-    private PdfGraphicsState ApplyLineParameters(PdfDictionary parameters, PdfGraphicsState state)
+    /// <returns>The changes the dictionary makes.</returns>
+    private ExtGStateEffect ReadExtGState(PdfDictionary parameters)
     {
-        if (GetNumber(parameters, "LW") is { } width)
+        // The line style entries
+        var effect = new ExtGStateEffect
         {
-            state = state with { LineWidth = width };
-        }
+            LineWidth = GetNumber(parameters, "LW"),
+            LineCap = GetNumber(parameters, "LC") is (0 or 1 or 2) and { } cap ? (PdfLineCap)(int)cap : null,
+            LineJoin = GetNumber(parameters, "LJ") is (0 or 1 or 2) and { } join ? (PdfLineJoin)(int)join : null,
+            MiterLimit = GetNumber(parameters, "ML"),
+            Dash = ReadExtGStateDash(parameters),
+            RenderingIntent = TryResolve(parameters.Get("RI")) as PdfName,
+            Flatness = GetNumber(parameters, "FL"),
+        };
 
-        if (GetNumber(parameters, "LC") is (0 or 1 or 2) and { } cap)
+        // The transparency entries
+        effect = effect with
         {
-            state = state with { LineCap = (PdfLineCap)(int)cap };
-        }
-
-        if (GetNumber(parameters, "LJ") is (0 or 1 or 2) and { } join)
+            StrokeAlpha = GetNumber(parameters, "CA"),
+            FillAlpha = GetNumber(parameters, "ca"),
+            BlendMode = TryResolve(parameters.Get("BM")) is (PdfName or PdfArray) and var blendMode ? blendMode : null,
+            AlphaIsShape = GetBoolean(parameters, "AIS"),
+            TextKnockout = GetBoolean(parameters, "TK"),
+        };
+        effect = TryResolve(parameters.Get("SMask")) switch
         {
-            state = state with { LineJoin = (PdfLineJoin)(int)join };
-        }
+            PdfName { Value: "None" } => effect with { SetsSoftMask = true, SoftMask = null },
+            PdfDictionary softMask => effect with { SetsSoftMask = true, SoftMask = softMask },
+            _ => effect,
+        };
 
-        if (GetNumber(parameters, "ML") is { } miter)
-        {
-            state = state with { MiterLimit = miter };
-        }
-
-        if (TryResolve(parameters.Get("D")) is PdfArray { Count: 2 } dash &&
-            TryResolve(dash[0]) is PdfArray lengths && TryResolve(dash[1]) is PdfNumber phase &&
-            TryReadDash(lengths, phase.ToDouble()) is { } pattern)
-        {
-            state = state with { Dash = pattern };
-        }
-
-        if (TryResolve(parameters.Get("RI")) is PdfName intent)
-        {
-            state = state with { RenderingIntent = intent };
-        }
-
-        return GetNumber(parameters, "FL") is { } flatness ? state with { Flatness = flatness } : state;
-    }
-
-    /// <summary>
-    ///     Applies the transparency entries of a graphics state parameter dictionary.
-    /// </summary>
-    /// <param name="parameters">The dictionary.</param>
-    /// <param name="state">The state to change.</param>
-    /// <returns>The changed state.</returns>
-    private PdfGraphicsState ApplyTransparencyParameters(PdfDictionary parameters, PdfGraphicsState state)
-    {
-        if (GetNumber(parameters, "CA") is { } strokeAlpha)
-        {
-            state = state with { StrokeAlpha = strokeAlpha };
-        }
-
-        if (GetNumber(parameters, "ca") is { } fillAlpha)
-        {
-            state = state with { FillAlpha = fillAlpha };
-        }
-
-        if (TryResolve(parameters.Get("BM")) is (PdfName or PdfArray) and var blendMode)
-        {
-            state = state with { BlendMode = blendMode };
-        }
-
-        switch (TryResolve(parameters.Get("SMask")))
-        {
-            case PdfName { Value: "None" }:
-                state = state with { SoftMask = null };
-                break;
-
-            case PdfDictionary softMask:
-                state = state with { SoftMask = softMask };
-                break;
-        }
-
-        if (GetBoolean(parameters, "AIS") is { } alphaIsShape)
-        {
-            state = state with { AlphaIsShape = alphaIsShape };
-        }
-
-        return GetBoolean(parameters, "TK") is { } knockout ? state with { TextKnockout = knockout } : state;
-    }
-
-    /// <summary>
-    ///     Applies the overprint and stroke adjustment entries of a graphics state parameter dictionary.
-    /// </summary>
-    /// <remarks>
-    ///     <c>/OP</c> also sets the fill overprint when <c>/op</c> is absent (ISO 32000-2 Table 57).
-    /// </remarks>
-    /// <param name="parameters">The dictionary.</param>
-    /// <param name="state">The state to change.</param>
-    /// <returns>The changed state.</returns>
-    private PdfGraphicsState ApplyOverprintParameters(PdfDictionary parameters, PdfGraphicsState state)
-    {
-        if (GetBoolean(parameters, "SA") is { } strokeAdjustment)
-        {
-            state = state with { StrokeAdjustment = strokeAdjustment };
-        }
-
+        // The overprint and stroke adjustment entries: /OP also sets the fill overprint when /op is absent
+        // (ISO 32000-2 Table 57)
         var fillOverprint = GetBoolean(parameters, "op");
-        if (GetBoolean(parameters, "OP") is { } strokeOverprint)
+        var strokeOverprint = GetBoolean(parameters, "OP");
+        effect = effect with
         {
-            state = state with { StrokeOverprint = strokeOverprint, FillOverprint = fillOverprint ?? strokeOverprint };
-        }
-        else if (fillOverprint is { } fill)
-        {
-            state = state with { FillOverprint = fill };
-        }
+            StrokeAdjustment = GetBoolean(parameters, "SA"),
+            StrokeOverprint = strokeOverprint,
+            FillOverprint = fillOverprint ?? strokeOverprint,
+            OverprintMode = GetNumber(parameters, "OPM") is (0 or 1) and { } mode ? (int)mode : null,
+        };
 
-        return GetNumber(parameters, "OPM") is (0 or 1) and { } mode ? state with { OverprintMode = (int)mode } : state;
+        return ReadExtGStateFont(parameters, effect);
     }
 
     /// <summary>
-    ///     Applies the <c>/Font</c> entry of a graphics state parameter dictionary: an array of a font dictionary and
+    ///     Reads the <c>/D</c> entry of a graphics state parameter dictionary: an array of a dash array and a phase.
+    /// </summary>
+    /// <param name="parameters">The dictionary.</param>
+    /// <returns>The dash pattern, or null when the entry is absent, malformed, or too long.</returns>
+    private PdfDashPattern? ReadExtGStateDash(PdfDictionary parameters)
+    {
+        if (TryResolve(parameters.Get("D")) is not PdfArray { Count: 2 } dash ||
+            TryResolve(dash[0]) is not PdfArray lengths || TryResolve(dash[1]) is not PdfNumber phase)
+        {
+            return null;
+        }
+
+        if (lengths.Count > MaxDashLength)
+        {
+            Report(PdfContentIssueKind.OperandMismatch, $"The /D dash array of the graphics state has {lengths.Count} elements, more than {MaxDashLength}; it is ignored.");
+            return null;
+        }
+
+        return TryReadDash(lengths, phase.ToDouble());
+    }
+
+    /// <summary>
+    ///     Reads the <c>/Font</c> entry of a graphics state parameter dictionary: an array of a font dictionary and
     ///     a size.
     /// </summary>
     /// <param name="parameters">The dictionary.</param>
-    /// <param name="state">The state to change.</param>
-    /// <returns>The changed state.</returns>
-    private PdfGraphicsState ApplyFontParameter(PdfDictionary parameters, PdfGraphicsState state)
+    /// <param name="effect">The changes read so far.</param>
+    /// <returns>The changes, with the font when the entry is usable.</returns>
+    private ExtGStateEffect ReadExtGStateFont(PdfDictionary parameters, ExtGStateEffect effect)
     {
         if (TryResolve(parameters.Get("Font")) is not PdfArray { Count: 2 } font || TryResolve(font[1]) is not PdfNumber size)
         {
-            return state;
+            return effect;
         }
 
         var objectId = (font[0] as PdfReference)?.Id;
         if (TryResolve(font[0]) is not PdfDictionary dictionary)
         {
             Report(PdfContentIssueKind.FontError, "The /Font entry of the graphics state does not refer to a font dictionary; it is ignored.");
-            return state;
+            return effect;
         }
 
-        return state with { Font = GetFont(dictionary, objectId, null), FontSize = size.ToDouble(), FontResourceName = null };
+        return effect with { Font = GetFont(dictionary, objectId, null), FontSize = size.ToDouble() };
     }
 
     /// <summary>
@@ -487,4 +474,100 @@ public sealed partial class PdfContentInterpreter
     /// <returns>A new array.</returns>
     private static PdfObject[] Repeat(long value, int count) =>
         Enumerable.Range(0, Math.Min(count, OperatorTable.MaxColorComponents)).Select(_ => (PdfObject)new PdfInteger(value)).ToArray();
+
+    /// <summary>
+    ///     The changes a graphics state parameter dictionary makes: each tracked entry it holds, or null for an
+    ///     entry it does not hold (or holds with the wrong type).
+    /// </summary>
+    private sealed record ExtGStateEffect
+    {
+        /// <summary>Gets the <c>/LW</c> line width.</summary>
+        public double? LineWidth { get; init; }
+
+        /// <summary>Gets the <c>/LC</c> line cap.</summary>
+        public PdfLineCap? LineCap { get; init; }
+
+        /// <summary>Gets the <c>/LJ</c> line join.</summary>
+        public PdfLineJoin? LineJoin { get; init; }
+
+        /// <summary>Gets the <c>/ML</c> miter limit.</summary>
+        public double? MiterLimit { get; init; }
+
+        /// <summary>Gets the <c>/D</c> dash pattern.</summary>
+        public PdfDashPattern? Dash { get; init; }
+
+        /// <summary>Gets the <c>/RI</c> rendering intent.</summary>
+        public PdfName? RenderingIntent { get; init; }
+
+        /// <summary>Gets the <c>/FL</c> flatness.</summary>
+        public double? Flatness { get; init; }
+
+        /// <summary>Gets the <c>/CA</c> stroking alpha.</summary>
+        public double? StrokeAlpha { get; init; }
+
+        /// <summary>Gets the <c>/ca</c> nonstroking alpha.</summary>
+        public double? FillAlpha { get; init; }
+
+        /// <summary>Gets the <c>/BM</c> blend mode.</summary>
+        public PdfObject? BlendMode { get; init; }
+
+        /// <summary>Gets a value indicating whether <c>/SMask</c> sets the soft mask.</summary>
+        public bool SetsSoftMask { get; init; }
+
+        /// <summary>Gets the <c>/SMask</c> soft mask, or null for <c>/None</c>.</summary>
+        public PdfObject? SoftMask { get; init; }
+
+        /// <summary>Gets the <c>/AIS</c> alpha source flag.</summary>
+        public bool? AlphaIsShape { get; init; }
+
+        /// <summary>Gets the <c>/TK</c> text knockout flag.</summary>
+        public bool? TextKnockout { get; init; }
+
+        /// <summary>Gets the <c>/SA</c> stroke adjustment flag.</summary>
+        public bool? StrokeAdjustment { get; init; }
+
+        /// <summary>Gets the <c>/OP</c> stroking overprint flag.</summary>
+        public bool? StrokeOverprint { get; init; }
+
+        /// <summary>Gets the nonstroking overprint flag: <c>/op</c>, else <c>/OP</c>.</summary>
+        public bool? FillOverprint { get; init; }
+
+        /// <summary>Gets the <c>/OPM</c> overprint mode.</summary>
+        public int? OverprintMode { get; init; }
+
+        /// <summary>Gets the font of the <c>/Font</c> entry.</summary>
+        public PdfDocumentFont? Font { get; init; }
+
+        /// <summary>Gets the font size of the <c>/Font</c> entry.</summary>
+        public double? FontSize { get; init; }
+
+        /// <summary>
+        ///     Applies the changes to a graphics state.
+        /// </summary>
+        /// <param name="state">The state.</param>
+        /// <returns>The changed state.</returns>
+        public PdfGraphicsState Apply(PdfGraphicsState state) => state with
+        {
+            LineWidth = LineWidth ?? state.LineWidth,
+            LineCap = LineCap ?? state.LineCap,
+            LineJoin = LineJoin ?? state.LineJoin,
+            MiterLimit = MiterLimit ?? state.MiterLimit,
+            Dash = Dash ?? state.Dash,
+            RenderingIntent = RenderingIntent ?? state.RenderingIntent,
+            Flatness = Flatness ?? state.Flatness,
+            StrokeAlpha = StrokeAlpha ?? state.StrokeAlpha,
+            FillAlpha = FillAlpha ?? state.FillAlpha,
+            BlendMode = BlendMode ?? state.BlendMode,
+            SoftMask = SetsSoftMask ? SoftMask : state.SoftMask,
+            AlphaIsShape = AlphaIsShape ?? state.AlphaIsShape,
+            TextKnockout = TextKnockout ?? state.TextKnockout,
+            StrokeAdjustment = StrokeAdjustment ?? state.StrokeAdjustment,
+            StrokeOverprint = StrokeOverprint ?? state.StrokeOverprint,
+            FillOverprint = FillOverprint ?? state.FillOverprint,
+            OverprintMode = OverprintMode ?? state.OverprintMode,
+            Font = Font ?? state.Font,
+            FontSize = Font is null ? state.FontSize : FontSize ?? state.FontSize,
+            FontResourceName = Font is null ? state.FontResourceName : null,
+        };
+    }
 }

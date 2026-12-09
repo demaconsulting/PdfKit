@@ -26,13 +26,16 @@ sections:
               - id: PdfKitCore-SimpleFontEncoding-Differences
                 title: >-
                   The SimpleFontEncoding unit shall rename codes by the /Differences array over the base encoding, an
-                  integer setting the next code, and ignore with warnings names before any code, codes outside 0 to
-                  255, elements of other types, unknown base encoding names, and /Encoding values of other types.
+                  integer setting the next code, and ignore with warnings names before any code, names longer than 255
+                  characters, codes outside 0 to 255, elements of other types, unknown base encoding names, and
+                  /Encoding values of other types.
                 justification: |
-                  ISO 32000-2 §9.6.5.1 defines /Differences; malformed arrays must not stop decoding.
+                  ISO 32000-2 §9.6.5.1 defines /Differences; malformed arrays must not stop decoding, and a code's glyph
+                  name is looked up for every glyph shown, so a hostile name must not make each lookup long.
                 tests:
                   - SimpleFontEncoding_Create_Differences_RenameCodesOverBase
                   - SimpleFontEncoding_Create_MalformedEncoding_WarnsAndFallsBack
+                  - SimpleFontEncoding_Create_LongGlyphName_IgnoredWithWarning
 
               - id: PdfKitCore-SimpleFontEncoding-Defaults
                 title: >-

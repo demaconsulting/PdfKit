@@ -31,6 +31,12 @@ N/A - standard test environment; all inputs are created in memory.
 - Forms and Type 3 glyph procedures run with their matrices, clips, resources, and scopes; cycles and depth limits are
   refused; the operation limit (counting `TJ` array elements) and the glyph, image, shading, and path segment limits
   stop a fan-out; a stream's parser issues are reported once per run and the issue limit bounds the issues.
+- Work proportional to an operand is done once per run and shared: inline image parameters (after the image is
+  counted), dash arrays (elements counted), graphics state parameter dictionaries, resource lookups, and form
+  parameters; dash arrays over 1,024 elements and name operands over 255 characters are skipped with an issue.
+- The decoded bytes and parsed values of every stream of a run count against the content limits; a stream beyond them,
+  or that cannot be read, is skipped as unreadable on each execution without being decoded again.
+- A device's stop request ends the run without an issue, and the next run starts afresh.
 - Images, inline images, and shadings are reported as defined.
 - Arguments are checked; device exceptions propagate; the interpreter stays usable.
 
@@ -194,6 +200,39 @@ unknown operator, drawn 100 times, reports the two syntax errors once and the un
 are still painted; with an issue limit of 0 and an operation limit of 50 it reports `IssueLimitReached` and then
 `OperationLimitReached`. This scenario is tested by `PdfContentInterpreter_Run_IssueFanOut_ReportedOnceAndLimited`.
 
+**PdfContentInterpreter_Run_InlineImageFanOut_CountedFirstAndExpandedOnce** (boundary): a form painting ten inline
+images of 103 parameters, drawn ten times, gives 100 images sharing ten expanded dictionaries (one per operation) with
+full keys; with an image limit of 0 the run stops naming the image limit before any expansion is counted; the 110
+operations and 1,030 parameter entries read once stop the run at an operation limit of 1,139 and fit 1,140. This
+scenario is tested by `PdfContentInterpreter_Run_InlineImageFanOut_CountedFirstAndExpandedOnce`.
+
+**PdfContentInterpreter_Run_DashFanOut_ReadOnceCountedAndCapped** (boundary): a form setting five dash arrays of 100
+elements and stroking after each, drawn ten times, gives 50 paths sharing five patterns of 100 lengths; the 210
+operations and 500 elements read once stop the run at an operation limit of 709 and fit 710; a dash array of 1,025
+elements is skipped with an `OperandMismatch` issue naming its length and the line stays solid. This scenario is tested
+by `PdfContentInterpreter_Run_DashFanOut_ReadOnceCountedAndCapped`.
+
+**PdfContentInterpreter_Run_ExtGStateFanOut_ReadOnceDashCapped** (boundary): a graphics state with a dash and a line
+width and one with a 1,025-element dash and another width, applied in turn and again, give line widths 2, 3, 3, one
+dash pattern instance throughout (the long dash ignored), and one `OperandMismatch` issue when the long dictionary is
+first read. This scenario is tested by `PdfContentInterpreter_Run_ExtGStateFanOut_ReadOnceDashCapped`.
+
+**PdfContentInterpreter_Run_ContentLimits_StreamsBeyondSkipped** (boundary, error path): with a parsed content limit
+of 1,000 units, Flate forms N1 and N2 run on both draws while N3 (beyond the limit) is skipped on each draw with the
+same `UnreadableContent` message naming `MaxContentValues`, and a small form drawn afterwards is unreadable because the
+limit is spent; with a decoded content limit of 5,000 bytes, a Flate form of 10,000 spaces is skipped on both draws
+naming `MaxContentBytes`; a form whose `/Filter` names 17 filters is unreadable; the defaults are 268,435,456 bytes and
+8,388,608 units. This scenario is tested by `PdfContentInterpreter_Run_ContentLimits_StreamsBeyondSkipped`.
+
+**PdfContentInterpreter_Run_LongNameOperand_Skipped** (boundary): `Do` with a 256-character name is skipped with an
+`OperandMismatch` issue that does not repeat the name, and `Do` with a 255-character name is looked up and reported
+missing. This scenario is tested by `PdfContentInterpreter_Run_LongNameOperand_Skipped`.
+
+**PdfContentInterpreter_Run_DeviceRequestsStop_RunEnds** (boundary): a device that asks to stop at the 15th glyph of
+a form drawn ten times ends the run there with the page and both forms begun and ended and no issue; run again, the
+request is cleared and all 100 glyphs are shown. This scenario is tested by
+`PdfContentInterpreter_Run_DeviceRequestsStop_RunEnds`.
+
 **PdfContentInterpreter_Run_Images_XObjectAndInline**: an image mask XObject and an inline image are reported with
 their stream or operation, dictionary (expanded), name, identifier, data, placement, and outline; a PostScript XObject
 is ignored; a number and an unknown subtype are reported. This scenario is tested by
@@ -227,8 +266,8 @@ matrices applied and its location path [2]. This scenario is tested by
 `PdfContentInterpreter_RunForm_FormOnItsOwn_RootScope`.
 
 **PdfContentInterpreter_Arguments_Invalid_Throw** (error path): null devices, pages, operations, resolvers, and forms,
-negative limits (including negative glyph, image, shading, path segment, and issue limits), and operation lists holding
-null are refused; the default operation, glyph, image, shading, path segment, and issue limits are 50,000,000,
+negative limits (including negative glyph, image, shading, path segment, issue, and content limits), and operation lists
+holding null are refused; the default operation, glyph, image, shading, path segment, and issue limits are 50,000,000,
 1,000,000, 100,000, 100,000, 10,000,000, and 10,000. This scenario is tested by
 `PdfContentInterpreter_Arguments_Invalid_Throw`.
 

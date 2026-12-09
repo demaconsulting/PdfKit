@@ -210,11 +210,11 @@ The system exposes the following public API to external consumers:
 - **Interpretation**: `PdfContentInterpreter` (`Run` for a page, with or without an initial transformation, `RunForm`,
   `Run` for an operation list, `Options`), `PdfInterpreterOptions` (`SkipInvisibleText`, `InterpretType3Glyphs`,
   `ReportOperations`, `MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, `MaxGlyphs`, `MaxImages`,
-  `MaxShadings`, `MaxPathSegments`, `MaxIssues`),
-  `PdfContentDevice` (`BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`,
-  `BeginMarkedContent`, `EndMarkedContent`, `MarkPoint`, `Operation`, `ReportIssue`), the event values, scopes,
-  locations, marked content, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`, `PdfPathSegment`, and
-  `PdfPathSegmentKind`
+  `MaxShadings`, `MaxPathSegments`, `MaxIssues`, `MaxContentBytes`, `MaxContentValues`), `PdfContentDevice`
+  (`BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`,
+  `EndMarkedContent`, `MarkPoint`, `Operation`, `ReportIssue`, and the protected `RequestStop`), the event values,
+  scopes, locations, marked content, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`, `PdfPathSegment`,
+  and `PdfPathSegmentKind`
 - **Extraction**: `PdfTextExtractor` (`Extract`, `GetResult`, a content device), `PdfTextExtractionOptions`
   (`IncludeInvisibleText`, `UnmappedCharacter`, `ApplyActualText`), `PdfPageText` (`Letters`, `Text`), `PdfLetter`
   (text, codes, font, sizes, page-space and display-space geometry, rendering mode, colors, marked content, replacement
@@ -281,16 +281,18 @@ the identical bytes. The notice, the glyph lists, and the README are also packed
 N/A - PdfKitCore is a general-purpose library with no safety-critical behavior requiring segregation for risk control
 (IEC 62304 §5.3.3). Its security-relevant behavior is defensive reading of untrusted input: resource limits (nesting
 depth 64, page tree depth 64, object load depth 32, a stack check at every level of every recursive walk, decoded output
-512 MiB per filter, joined page content 512 MiB, cached object streams 512 MiB, object stream decoding 4 GiB per
-document, parsed values 16 Mi units per document and per parsed content, name tree lookups 32 levels deep and 1,048,576
-nodes, XML parsing without DTDs or external resources, 4,096 operands per content operation, 64-byte
-content operators, 1,000 recorded content issues, 8,388,608 entries per cross-reference section, the image data a PNG
-header implies 512 MiB per image, interpretation limits of 256 saved graphics states and marked-content sequences, 32
-nested form XObjects, 4 nested Type 3 glyphs, and 50,000,000 operations per run), visited sets for every chain, a
-loading guard against self-referencing objects, and the rule that only documented exception types escape. On output, the
-library never silently loses protection or data: encrypted documents are saved only as an explicitly requested decrypted
-copy, an incremental update writes the original bytes unchanged, and objects that cannot be written or read are reported
-rather than dropped. These are design measures within the library, not segregated items.
+512 MiB per filter and at most 16 filters per stream, joined page content 512 MiB, cached object streams 512 MiB, object
+stream decoding 4 GiB per document, parsed values 16 Mi units per document and per parsed content, name tree lookups 32
+levels deep and 1,048,576 nodes, XML parsing without DTDs or external resources, 4,096 operands per content operation,
+64-byte content operators, 1,000 recorded content issues, 8,388,608 entries per cross-reference section, the image data
+a PNG header implies 512 MiB per image, interpretation limits of 256 saved graphics states and marked-content sequences,
+32 nested form XObjects, 4 nested Type 3 glyphs, 50,000,000 operations, 1,000,000 glyphs, 100,000 images and shadings,
+10,000,000 path segments, 10,000 issues, 256 MiB of decoded content, and 8 Mi parsed content units per run, with work
+proportional to an operand done once per run), visited sets for every chain, a loading guard against self-referencing
+objects, and the rule that only documented exception types escape. On output, the library never silently loses
+protection or data: encrypted documents are saved only as an explicitly requested decrypted copy, an incremental update
+writes the original bytes unchanged, and objects that cannot be written or read are reported rather than dropped. These
+are design measures within the library, not segregated items.
 
 ## Data Flow
 

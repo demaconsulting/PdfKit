@@ -527,8 +527,8 @@ its text, and an empty span repeats its replacement text each time. `MaxTextLeng
 every replacement text read, in UTF-16 code units; when the next would exceed it, extraction records no further letters
 or text and sets `PdfPageText.IsTruncated`. `IsTruncated` is also set when an interpreter limit stopped the run (see
 [Interpreting Content with a Custom Device](#interpreting-content-with-a-custom-device)). The text a font maps one code
-to is cut to 256 code units. With the defaults, extracting one page holds at most about 0.4 GB (the letters, bounded by
-the interpreter's `MaxGlyphs`, and their text), far above what real pages need:
+to is cut to 256 code units, and the letters are counted by the interpreter's `MaxGlyphs`. Once the text is truncated,
+the extractor stops the run, since nothing more would be recorded. The defaults stay far above what real pages need:
 
 ```csharp
 var text = PdfTextExtractor.Extract(page);
@@ -542,7 +542,8 @@ if (text.IsTruncated)
 
 `PdfImageExtractor.Extract` lists the images a page draws, image XObjects and inline images, including those drawn by
 its form XObjects, in content order. An image drawn twice is listed twice; the interpreter's `MaxImages` (100,000 by
-default) bounds how many are listed:
+default) bounds how many are listed. The parameters of an image drawn many times are read once and shared by all its
+draws:
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -745,22 +746,31 @@ kilobytes, so every limit counts each time a form or a Type 3 glyph procedure ru
 | `MaxStateDepth` | 256 | Nested `q` operators and marked-content sequences |
 | `MaxFormDepth` | 32 | Nested forms |
 | `MaxType3Depth` | 4 | Nested Type 3 glyphs |
-| `MaxOperations` | 50,000,000 | Operations per run, each element of a `TJ` array counted |
-| `MaxGlyphs` | 1,000,000 | Glyphs shown per run (a text extractor keeps about 0.3 KB per letter) |
-| `MaxImages` | 100,000 | Image XObjects and inline images painted per run (0.4 KB to 1.5 KB each in a list) |
+| `MaxOperations` | 50,000,000 | Operations per run, counting `TJ` elements and dash and inline image entries read |
+| `MaxGlyphs` | 1,000,000 | Glyphs shown per run |
+| `MaxImages` | 100,000 | Image XObjects and inline images painted per run |
 | `MaxShadings` | 100,000 | Shadings painted by `sh` per run |
-| `MaxPathSegments` | 10,000,000 | Segments of the painted and clipping paths reported per run (about 72 bytes each) |
+| `MaxPathSegments` | 10,000,000 | Segments of the painted and clipping paths reported per run |
 | `MaxIssues` | 10,000 | Issues reported per run |
+| `MaxContentBytes` | 268,435,456 (256 MiB) | Bytes decoded per run from the content of the page, forms, and glyphs |
+| `MaxContentValues` | 8,388,608 | Parsed operations and operands kept per run, in units of about 50 bytes |
 
-A run that reaches one of the five run limits (`MaxOperations` to `MaxPathSegments`) stops and reports one
+A run that reaches one of the five counting limits (`MaxOperations` to `MaxPathSegments`) stops and reports one
 `OperationLimitReached` issue naming the limit. Past `MaxIssues`, one `IssueLimitReached` issue is reported and later
 issues are not, but the run continues; the issue of a stopped run is always reported. The problems the parser finds in
-a form are reported once per run, however often the form is drawn. Every other event is bounded by `MaxOperations` and
-carries a small payload, so the limits keep a run, and the devices that keep what they receive, within bounded time
-and memory while staying far above what real pages show. `SkipInvisibleText` leaves out glyphs in rendering mode
-3, `InterpretType3Glyphs` (`true` by default) runs the procedures of Type 3 glyphs, and `ReportOperations` (`true` by
-default) raises the `Operation` events. `Run` throws only for null arguments, a disposed document, and exceptions
-thrown by the device; a content stream that cannot be loaded or decoded is skipped and reported as `UnreadableContent`.
+a form are reported once per run, however often the form is drawn. A form or glyph procedure is decoded and parsed once
+per run; a content stream that would exceed `MaxContentBytes` or `MaxContentValues`, or that cannot be read, is skipped
+and reported as `UnreadableContent` each time it is drawn, and one that exceeds a limit uses up what is left of it.
+
+The limits bound how often things happen, and the interpreter keeps the work and the payload of each event small: work
+that grows with an operand (an inline image's parameters, a dash array, a graphics state dictionary, a resource lookup)
+is done once per run and shared, a dash array of more than 1,024 elements or a name operand of more than 255 characters
+makes the operation be skipped with an issue, and a stream's filter chain may name at most 16 filters. A device that has
+what it needs can end a run early by calling the protected `RequestStop` method. `SkipInvisibleText` leaves out glyphs
+in rendering mode 3, `InterpretType3Glyphs` (`true` by default) runs the procedures of Type 3 glyphs, and
+`ReportOperations` (`true` by default) raises the `Operation` events. `Run` throws only for null arguments, a disposed
+document, and exceptions thrown by the device; a content stream that cannot be loaded or decoded is skipped and reported
+as `UnreadableContent`.
 
 The interpreter decodes each font once and keeps it, so use one interpreter for the pages of one document. An
 interpreter is not thread-safe, and a device must not start another run on the interpreter that is calling it. To
@@ -2402,12 +2412,14 @@ problem found in content, with `PdfContentLocation? Location` when the interpret
 `public sealed record PdfInterpreterOptions`: `static Default`, `bool SkipInvisibleText`, `bool InterpretType3Glyphs`
 (`true`), `bool ReportOperations` (`true`), `int MaxStateDepth` (256), `int MaxFormDepth` (32), `int MaxType3Depth`
 (4), `long MaxOperations` (50,000,000), `long MaxGlyphs` (1,000,000), `long MaxImages` (100,000), `long MaxShadings`
-(100,000), `long MaxPathSegments` (10,000,000), and `int MaxIssues` (10,000).
+(100,000), `long MaxPathSegments` (10,000,000), `int MaxIssues` (10,000), `long MaxContentBytes` (268,435,456), and
+`long MaxContentValues` (8,388,608).
 
 ### PdfContentDevice and Its Events
 
-`public abstract class PdfContentDevice`: the receiver of the interpreter's events; every method is virtual and does
-nothing.
+`public abstract class PdfContentDevice`: the receiver of the interpreter's events; every event method is virtual and
+does nothing. `protected void RequestStop()` asks the interpreter to stop the current run before its next operation or
+glyph; every open content run still ends, no issue is reported, and the next run starts afresh.
 
 - `BeginContent(in PdfContentScopeEvent e)` and `EndContent(in PdfContentScopeEvent e)`: `Scope`, `Matrix`,
   `BoundingBox`, and `Group`.

@@ -32,9 +32,11 @@ namespace DemaConsulting.PdfKit.Filters;
 ///     <para>
 ///         Every decoding filter's output is limited to a maximum size (by default
 ///         <see cref="DefaultMaxOutputBytes"/>), and the limit is enforced before the output is allocated or
-///         written, so that a decompression bomb is reported instead of exhausting memory. Data that no filter
-///         changes (no <c>/Filter</c>, or only <c>Crypt</c>) is returned as given without any allocation, so a
-///         caller that bounds the final size of a stream checks the length of the result. The class is
+///         written, so that a decompression bomb is reported instead of exhausting memory. A <c>/Filter</c> array
+///         may name at most <see cref="MaxFilters"/> filters, so that a chain cannot multiply that work. Data that no
+///         filter changes (no <c>/Filter</c>, or only <c>Crypt</c>) is returned as given without any allocation, so a
+///         caller that bounds the final size of a stream checks the length of the result. A
+///         <see cref="DecodeBudget"/> lets a caller bound the output of many decodes together. The class is
 ///         stateless and thread-safe; it only reads the dictionary, which must not be modified concurrently.
 ///     </para>
 ///     <para>
@@ -57,6 +59,16 @@ internal static class FilterPipeline
     ///     well below the largest array .NET can allocate.
     /// </summary>
     public const long DefaultMaxOutputBytes = 512L * 1024 * 1024;
+
+    /// <summary>
+    ///     The largest number of filters a <c>/Filter</c> array may name: 16.
+    /// </summary>
+    /// <remarks>
+    ///     Real streams name one to three filters. Each filter may produce up to the output limit, so a long chain
+    ///     of filters that pass large data on (for example Flate data that decodes to more Flate data) would multiply
+    ///     the work of one decode by the length of the chain; a longer chain is reported as malformed.
+    /// </remarks>
+    public const int MaxFilters = 16;
 
     /// <summary>
     ///     The <c>/Predictor</c> parameter name.
@@ -162,13 +174,74 @@ internal static class FilterPipeline
         ArgumentNullException.ThrowIfNull(dictionary);
         ArgumentOutOfRangeException.ThrowIfNegative(maxOutputBytes);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(maxOutputBytes, Array.MaxLength);
+        return DecodeCore(dictionary, data, resolver, maxOutputBytes, null);
+    }
 
+    /// <summary>
+    ///     Decodes data through the filters named in a stream dictionary, charging every filter's output to a budget
+    ///     shared by several decodes.
+    /// </summary>
+    /// <remarks>
+    ///     Each filter may produce at most what the budget has left (and at most <see cref="DefaultMaxOutputBytes"/>),
+    ///     and its output is charged when it completes, so the budget bounds the work of all the decodes together,
+    ///     the outputs of the intermediate filters of a chain included. Data that no filter changes is charged its
+    ///     length and refused when it exceeds what is left. A Flate, LZW, or run-length filter that fails (they
+    ///     tolerate damaged data and fail only when their output would not fit, or when their predictor parameters
+    ///     are malformed) is charged everything the budget has left; another filter that fails is charged its input.
+    /// </remarks>
+    /// <param name="dictionary">The stream dictionary; must not be null.</param>
+    /// <param name="data">The encoded (already decrypted) stream data.</param>
+    /// <param name="resolver">The resolver for indirect entries; may be null when the entries hold no references.</param>
+    /// <param name="budget">The budget charged; must not be null.</param>
+    /// <returns>The decoded data, as <see cref="Decode(PdfDictionary, ReadOnlyMemory{byte}, IPdfObjectResolver?, long)"/> returns it.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="dictionary"/> or <paramref name="budget"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when an entry the pipeline needs is an indirect reference and <paramref name="resolver"/> is null.
+    /// </exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the entries or the data are malformed, or the output would exceed what the budget has left.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">
+    ///     Thrown when a filter that must be applied is not a filter PdfKit knows.
+    /// </exception>
+    public static PdfStreamDecodeResult Decode(
+        PdfDictionary dictionary,
+        ReadOnlyMemory<byte> data,
+        IPdfObjectResolver? resolver,
+        DecodeBudget budget)
+    {
+        ArgumentNullException.ThrowIfNull(dictionary);
+        ArgumentNullException.ThrowIfNull(budget);
+        return DecodeCore(dictionary, data, resolver, DefaultMaxOutputBytes, budget);
+    }
+
+    /// <summary>
+    ///     Decodes data through the filters named in a stream dictionary, with a limit on each filter's output and
+    ///     an optional budget for all of them.
+    /// </summary>
+    /// <param name="dictionary">The stream dictionary.</param>
+    /// <param name="data">The encoded data.</param>
+    /// <param name="resolver">The resolver for indirect entries; may be null.</param>
+    /// <param name="maxOutputBytes">The largest output any one decoding filter may produce.</param>
+    /// <param name="budget">The budget charged for every filter's output, or null for none.</param>
+    /// <returns>The decoded data.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when an entry is a reference and no resolver is given.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the entries or data are malformed or an output is too large.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a filter is not one PdfKit knows.</exception>
+    private static PdfStreamDecodeResult DecodeCore(
+        PdfDictionary dictionary,
+        ReadOnlyMemory<byte> data,
+        IPdfObjectResolver? resolver,
+        long maxOutputBytes,
+        DecodeBudget? budget)
+    {
         // Read the filter names and their aligned parameters
         var filters = ReadFilters(dictionary, resolver);
         var parms = ReadDecodeParms(dictionary, resolver, filters.Count);
 
         // Apply the filters in order, stopping before the first image filter
         var current = data;
+        var decoded = false;
         for (var i = 0; i < filters.Count; i++)
         {
             var name = filters[i];
@@ -183,10 +256,73 @@ internal static class FilterPipeline
                 return new PdfStreamDecodeResult(current, remainingNames, parms[i..]);
             }
 
-            current = ApplyFilter(filter.Kind, current, parms[i], resolver, maxOutputBytes);
+            if (budget is null || filter.Kind == FilterKind.Crypt)
+            {
+                current = ApplyFilter(filter.Kind, current, parms[i], resolver, maxOutputBytes);
+                continue;
+            }
+
+            current = ApplyCharged(filter.Kind, current, parms[i], resolver, Math.Min(maxOutputBytes, budget.Remaining), budget);
+            decoded = true;
+        }
+
+        // Data that no filter changed is charged as it is
+        if (budget is not null && !decoded)
+        {
+            if (current.Length > budget.Remaining)
+            {
+                var message = $"The stream data of {current.Length} bytes exceeds the {budget.Remaining} bytes the decoding budget has left.";
+                budget.Exhaust();
+                throw new PdfFormatException(message);
+            }
+
+            budget.Charge(current.Length);
         }
 
         return new PdfStreamDecodeResult(current, [], []);
+    }
+
+    /// <summary>
+    ///     Applies one non-image filter and charges its output, or its failure, to a budget.
+    /// </summary>
+    /// <param name="kind">The filter kind; not <see cref="FilterKind.Image"/> or <see cref="FilterKind.Crypt"/>.</param>
+    /// <param name="data">The filter's input.</param>
+    /// <param name="parms">The filter's parameters.</param>
+    /// <param name="resolver">The resolver for indirect parameter values; may be null.</param>
+    /// <param name="maxOutputBytes">The output limit: what the budget has left, at most the default limit.</param>
+    /// <param name="budget">The budget.</param>
+    /// <returns>The filter's output.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when a parameter is a reference and no resolver is given.</exception>
+    /// <exception cref="PdfFormatException">Thrown when a parameter or the data is malformed, or the output is too large.</exception>
+    private static ReadOnlyMemory<byte> ApplyCharged(
+        FilterKind kind,
+        ReadOnlyMemory<byte> data,
+        PdfObject parms,
+        IPdfObjectResolver? resolver,
+        long maxOutputBytes,
+        DecodeBudget budget)
+    {
+        try
+        {
+            var output = ApplyFilter(kind, data, parms, resolver, maxOutputBytes);
+            budget.Charge(output.Length);
+            return output;
+        }
+        catch (PdfFormatException)
+        {
+            // The expanding filters tolerate damage and fail when their output does not fit: what is left is spent.
+            // The other filters produce less than their input, which bounds the work they did
+            if (kind is FilterKind.Flate or FilterKind.Lzw or FilterKind.RunLength)
+            {
+                budget.Exhaust();
+            }
+            else
+            {
+                budget.Charge(data.Length);
+            }
+
+            throw;
+        }
     }
 
     /// <summary>
@@ -432,7 +568,10 @@ internal static class FilterPipeline
     /// <param name="resolver">The resolver for indirect values; may be null.</param>
     /// <returns>The filter names in order; empty when there is no filter.</returns>
     /// <exception cref="InvalidOperationException">Thrown when the entry is a reference and no resolver is given.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the entry is not a name, an array of names, or null.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the entry is not a name, an array of names, or null, or names more than <see cref="MaxFilters"/>
+    ///     filters.
+    /// </exception>
     private static List<PdfName> ReadFilters(PdfDictionary dictionary, IPdfObjectResolver? resolver)
     {
         var value = Resolve(dictionary.Get(PdfName.Filter), resolver, "/Filter");
@@ -445,6 +584,12 @@ internal static class FilterPipeline
                 return [name];
 
             case PdfArray array:
+                if (array.Count > MaxFilters)
+                {
+                    throw new PdfFormatException(
+                        $"The stream /Filter array names {array.Count} filters, more than the limit of {MaxFilters}.");
+                }
+
                 var names = new List<PdfName>(array.Count);
                 foreach (var item in array)
                 {
@@ -598,4 +743,51 @@ internal static class FilterPipeline
     /// <param name="Name">The full filter name.</param>
     /// <param name="Kind">The filter kind.</param>
     private readonly record struct FilterInfo(PdfName Name, FilterKind Kind);
+
+    /// <summary>
+    ///     A budget of decoded bytes shared by several decodes: every filter's output is charged to it.
+    /// </summary>
+    /// <remarks>
+    ///     Lets a caller that decodes many streams for one task (a content interpreter decoding the forms of a page)
+    ///     bound the work of all of them together. An instance is not thread-safe.
+    /// </remarks>
+    internal sealed class DecodeBudget
+    {
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="DecodeBudget"/> class with nothing charged.
+        /// </summary>
+        /// <param name="limit">The largest number of bytes that may be charged; not negative.</param>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="limit"/> is negative.</exception>
+        public DecodeBudget(long limit)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(limit);
+            Limit = limit;
+        }
+
+        /// <summary>
+        ///     Gets the largest number of bytes that may be charged.
+        /// </summary>
+        public long Limit { get; }
+
+        /// <summary>
+        ///     Gets the number of bytes charged.
+        /// </summary>
+        public long Used { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of bytes that may still be charged.
+        /// </summary>
+        public long Remaining => Limit - Used;
+
+        /// <summary>
+        ///     Charges bytes, at most up to the limit.
+        /// </summary>
+        /// <param name="bytes">The number of bytes; not negative.</param>
+        public void Charge(long bytes) => Used = Math.Min(Limit, Used + bytes);
+
+        /// <summary>
+        ///     Charges everything that is left, after a decode that needed more.
+        /// </summary>
+        public void Exhaust() => Used = Limit;
+    }
 }

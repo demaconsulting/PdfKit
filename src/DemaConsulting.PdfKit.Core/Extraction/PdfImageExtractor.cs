@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit;
@@ -29,8 +30,10 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>Boundary.</b> Pixels are never decoded and colors never converted; <see cref="PdfPageImage.Decode"/>
 ///         undoes only the general-purpose filters. The number of drawn images listed is bounded by the interpreter's
-///         <see cref="PdfInterpreterOptions.MaxImages"/>. An extractor belongs to one page and one run; it is not
-///         thread-safe.
+///         <see cref="PdfInterpreterOptions.MaxImages"/>, and the parameters of an image dictionary are read once and
+///         shared by every draw of the image (an inline image's expanded parameters are shared by every execution of
+///         its operation), so the list grows with the number of draws only. An extractor belongs to one page and one
+///         run; it is not thread-safe.
 ///     </para>
 /// </remarks>
 public sealed class PdfImageExtractor : PdfContentDevice
@@ -80,6 +83,12 @@ public sealed class PdfImageExtractor : PdfContentDevice
     ///     known (a fan-out of forms can begin millions of form runs).
     /// </summary>
     private readonly HashSet<PdfDictionary> _knownFormResources = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The parameters read from each image dictionary, keyed by the dictionary (and, for an inline image, the
+    ///     resources that define its color space names), so that an image drawn many times is read once.
+    /// </summary>
+    private readonly Dictionary<DescriptionKey, ImageDescription> _descriptions = [];
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfImageExtractor"/> class for a page.
@@ -259,9 +268,15 @@ public sealed class PdfImageExtractor : PdfContentDevice
         PdfObjectId? objectId,
         PdfImageEvent? drawn)
     {
-        // Read the image parameters, resolving references and an inline image's color space resource name
-        var isMask = Resolve(dictionary.Get("ImageMask")) is PdfBoolean { Value: true };
-        var (colorSpace, colorSpaceName) = ReadColorSpace(dictionary, stream is null ? resources : null);
+        // Read the image parameters once per image dictionary (and, for an inline image, the resources that define
+        // its color space names), so an image drawn many times shares one description
+        var key = new DescriptionKey(dictionary, stream is null ? resources : null);
+        if (!_descriptions.TryGetValue(key, out var description))
+        {
+            description = Describe(dictionary, key.Resources);
+            _descriptions.Add(key, description);
+        }
+
         var quad = drawn?.Quad;
         PdfDisplayRectangle? displayBounds = quad is { } outline && PdfDisplayRectangle.TryCreate(_display, outline, out var bounds) ? bounds : null;
         return new PdfPageImage(_page.Resolver)
@@ -271,17 +286,17 @@ public sealed class PdfImageExtractor : PdfContentDevice
             ObjectId = objectId,
             Stream = stream,
             Dictionary = dictionary,
-            Width = Math.Max(ReadInteger(Resolve(dictionary.Get("Width"))) ?? 0, 0),
-            Height = Math.Max(ReadInteger(Resolve(dictionary.Get("Height"))) ?? 0, 0),
-            BitsPerComponent = ReadInteger(Resolve(dictionary.Get("BitsPerComponent"))) ?? (isMask ? 1 : null),
-            ColorSpace = colorSpace,
-            ColorSpaceName = colorSpaceName,
-            Filters = ReadFilters(dictionary),
-            DecodeParms = Resolve(dictionary.Get("DecodeParms")),
-            IsImageMask = isMask,
-            SoftMask = Resolve(dictionary.Get("SMask")) as PdfStream,
-            Mask = Resolve(dictionary.Get("Mask")),
-            Interpolate = Resolve(dictionary.Get("Interpolate")) is PdfBoolean { Value: true },
+            Width = description.Width,
+            Height = description.Height,
+            BitsPerComponent = description.BitsPerComponent,
+            ColorSpace = description.ColorSpace,
+            ColorSpaceName = description.ColorSpaceName,
+            Filters = description.Filters,
+            DecodeParms = description.DecodeParms,
+            IsImageMask = description.IsImageMask,
+            SoftMask = description.SoftMask,
+            Mask = description.Mask,
+            Interpolate = description.Interpolate,
             EncodedData = data,
             IsDrawn = drawn is not null,
             Placement = drawn?.Placement,
@@ -290,6 +305,35 @@ public sealed class PdfImageExtractor : PdfContentDevice
             DisplayBounds = displayBounds,
             Location = drawn?.Location,
             MarkedContent = drawn?.MarkedContent,
+        };
+    }
+
+    /// <summary>
+    ///     Reads the parameters of an image dictionary.
+    /// </summary>
+    /// <param name="dictionary">The image dictionary (expanded for inline images).</param>
+    /// <param name="resources">
+    ///     The resources that define the color space names of an inline image, or null for an XObject.
+    /// </param>
+    /// <returns>The parameters.</returns>
+    private ImageDescription Describe(PdfDictionary dictionary, PdfDictionary? resources)
+    {
+        // Resolve references and an inline image's color space resource name
+        var isMask = Resolve(dictionary.Get("ImageMask")) is PdfBoolean { Value: true };
+        var (colorSpace, colorSpaceName) = ReadColorSpace(dictionary, resources);
+        return new ImageDescription
+        {
+            Width = Math.Max(ReadInteger(Resolve(dictionary.Get("Width"))) ?? 0, 0),
+            Height = Math.Max(ReadInteger(Resolve(dictionary.Get("Height"))) ?? 0, 0),
+            BitsPerComponent = ReadInteger(Resolve(dictionary.Get("BitsPerComponent"))) ?? (isMask ? 1 : null),
+            ColorSpace = colorSpace,
+            ColorSpaceName = colorSpaceName,
+            Filters = Array.AsReadOnly(ReadFilters(dictionary)),
+            DecodeParms = Resolve(dictionary.Get("DecodeParms")),
+            IsImageMask = isMask,
+            SoftMask = Resolve(dictionary.Get("SMask")) as PdfStream,
+            Mask = Resolve(dictionary.Get("Mask")),
+            Interpolate = Resolve(dictionary.Get("Interpolate")) is PdfBoolean { Value: true },
         };
     }
 
@@ -379,5 +423,90 @@ public sealed class PdfImageExtractor : PdfContentDevice
             // An object that cannot be read is treated as absent
             return null;
         }
+    }
+
+    /// <summary>
+    ///     The key of an image description: an image dictionary and, for an inline image, the resources of the content
+    ///     that draws it, both compared by identity.
+    /// </summary>
+    /// <param name="Dictionary">The image dictionary.</param>
+    /// <param name="Resources">The resources that define an inline image's color space names, or null.</param>
+    private readonly record struct DescriptionKey(PdfDictionary Dictionary, PdfDictionary? Resources)
+    {
+        /// <summary>
+        ///     Compares two keys by the identity of their dictionaries.
+        /// </summary>
+        /// <param name="other">The other key.</param>
+        /// <returns><see langword="true"/> when both keys hold the same dictionary instances.</returns>
+        public bool Equals(DescriptionKey other) =>
+            ReferenceEquals(Dictionary, other.Dictionary) && ReferenceEquals(Resources, other.Resources);
+
+        /// <summary>
+        ///     Gets a hash code from the identity of the dictionaries.
+        /// </summary>
+        /// <returns>The hash code.</returns>
+        public override int GetHashCode() =>
+            HashCode.Combine(RuntimeHelpers.GetHashCode(Dictionary), Resources is null ? 0 : RuntimeHelpers.GetHashCode(Resources));
+    }
+
+    /// <summary>
+    ///     The parameters read from an image dictionary, shared by every draw of the image.
+    /// </summary>
+    private sealed record ImageDescription
+    {
+        /// <summary>
+        ///     Gets the width in samples.
+        /// </summary>
+        public required int Width { get; init; }
+
+        /// <summary>
+        ///     Gets the height in samples.
+        /// </summary>
+        public required int Height { get; init; }
+
+        /// <summary>
+        ///     Gets the bits per component, or null.
+        /// </summary>
+        public required int? BitsPerComponent { get; init; }
+
+        /// <summary>
+        ///     Gets the resolved color space, or null.
+        /// </summary>
+        public required PdfObject? ColorSpace { get; init; }
+
+        /// <summary>
+        ///     Gets the color space family name, or null.
+        /// </summary>
+        public required PdfName? ColorSpaceName { get; init; }
+
+        /// <summary>
+        ///     Gets the filter names, in order.
+        /// </summary>
+        public required IReadOnlyList<PdfName> Filters { get; init; }
+
+        /// <summary>
+        ///     Gets the resolved decode parameters, or null.
+        /// </summary>
+        public required PdfObject? DecodeParms { get; init; }
+
+        /// <summary>
+        ///     Gets a value indicating whether the image is a stencil mask.
+        /// </summary>
+        public required bool IsImageMask { get; init; }
+
+        /// <summary>
+        ///     Gets the soft mask, or null.
+        /// </summary>
+        public required PdfStream? SoftMask { get; init; }
+
+        /// <summary>
+        ///     Gets the resolved mask, or null.
+        /// </summary>
+        public required PdfObject? Mask { get; init; }
+
+        /// <summary>
+        ///     Gets a value indicating whether the image is interpolated.
+        /// </summary>
+        public required bool Interpolate { get; init; }
     }
 }

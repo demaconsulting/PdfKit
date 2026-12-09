@@ -62,6 +62,18 @@ sections:
                 tests:
                   - PdfImageExtractor_Extract_RepeatedAndFormImages_ListedPerDraw
 
+              - id: PdfKitCore-PdfImageExtractor-SharedParameters
+                title: >-
+                  The PdfImageExtractor unit shall read the parameters of each image dictionary once — with, for an
+                  inline image, the resources of the content that draws it — and share them, the filter list included,
+                  among all the draws of the image.
+                justification: |
+                  A fan-out of forms can draw one image up to the image limit; reading a long filter list or a large
+                  inline dictionary for every draw would make the image list grow with the image's dictionary instead
+                  of with the number of draws.
+                tests:
+                  - PdfImageExtractor_Extract_ImageFanOut_ParametersShared
+
               - id: PdfKitCore-PdfImageExtractor-InlineImages
                 title: >-
                   The PdfImageExtractor unit shall list each inline image with its parameters expanded to full keys and

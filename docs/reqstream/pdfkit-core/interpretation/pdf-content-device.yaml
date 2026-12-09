@@ -51,3 +51,15 @@ sections:
                   enclosing sequence.
                 tests:
                   - PdfMarkedContent_Nesting_NearestMcidAndDepth
+
+              - id: PdfKitCore-PdfContentDevice-StopRequest
+                title: >-
+                  The PdfContentDevice unit shall let a device ask the interpreter to stop the current run, which then
+                  ends before the next operation or glyph, ending every open content run without an issue, the request
+                  being cleared when the next run begins.
+                justification: |
+                  A device that has all it needs, such as a text extractor at its text length limit, must not keep the
+                  interpreter working through the rest of a hostile fan-out until an interpreter limit stops it.
+                tests:
+                  - PdfContentInterpreter_Run_DeviceRequestsStop_RunEnds
+                  - PdfTextExtractor_Run_TextLengthLimit_StopsRun

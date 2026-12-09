@@ -1,3 +1,4 @@
+using System.Text;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 
@@ -1018,6 +1019,245 @@ public class PdfContentInterpreterTests
     }
 
     /// <summary>
+    ///     Proves that an inline image is counted against the image limit before its parameters are expanded, and that
+    ///     its parameters are expanded once per operation in a run, their entries counted as work, and shared by every
+    ///     paint of a fan-out of forms.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_InlineImageFanOut_CountedFirstAndExpandedOnce()
+    {
+        // Arrange: a form, drawn ten times, that paints ten inline images of 103 parameters each (110 operations and
+        // 1,030 parameter entries read once)
+        var world = new ContentTestWorld();
+        var entries = string.Concat(Enumerable.Range(0, 100).Select(index => $"/K{index} {index} "));
+        world.AddResource("XObject", "L1", ContentTestWorld.Stream(
+            "<< /Subtype /Form /BBox [0 0 1 1] >>", string.Concat(Enumerable.Repeat($"BI /W 1 /H 1 /IM true {entries}ID \u0080 EI ", 10))));
+        var content = string.Concat(Enumerable.Repeat("/L1 Do ", 10));
+
+        // Act: run with the defaults, with an image limit of 0 and room for the operations but not the expansion,
+        // and with an operation limit one short of and equal to the work
+        var device = world.Run(content);
+        var noImages = world.Run(content, new PdfInterpreterOptions { MaxImages = 0, MaxOperations = 50 });
+        var short1 = world.Run(content, new PdfInterpreterOptions { MaxOperations = 1_139 });
+        var exact = world.Run(content, new PdfInterpreterOptions { MaxOperations = 1_140 });
+
+        // Assert: 100 images sharing one expanded dictionary per operation (10), each with the full keys
+        Assert.Equal(100, device.Images.Count);
+        Assert.Equal(10, device.Images.Select(image => image.Dictionary).Distinct(ReferenceEqualityComparer.Instance).Count());
+        Assert.All(device.Images, image => Assert.Equal(103, image.Dictionary.Count));
+        Assert.NotNull(device.Images[0].Dictionary.Get("Width"));
+
+        // Assert: the image limit stopped the run before any expansion work was counted
+        Assert.Contains("0 images", Assert.Single(noImages.Issues).Message, StringComparison.Ordinal);
+
+        // Assert: the expansion counts against the operation limit once per operation
+        Assert.Equal([PdfContentIssueKind.OperationLimitReached], short1.IssueKinds);
+        Assert.Empty(exact.Issues);
+        Assert.Equal(100, exact.Images.Count);
+    }
+
+    /// <summary>
+    ///     Proves that a dash array is read once per array in a run, its elements counted as work, and its pattern
+    ///     shared by every execution, and that a dash array longer than the limit is skipped with an issue.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_DashFanOut_ReadOnceCountedAndCapped()
+    {
+        // Arrange: a form, drawn ten times, that sets five dash arrays of 100 elements, stroking a line after each
+        // (210 operations and 500 elements read once); and a dash array of 1,025 elements
+        var world = new ContentTestWorld();
+        var dash = $"[{string.Concat(Enumerable.Repeat("2 ", 100))}] 0 d 0 0 m 1 1 l S ";
+        world.AddResource("XObject", "L1", ContentTestWorld.Stream("<< /Subtype /Form >>", string.Concat(Enumerable.Repeat(dash, 5))));
+        var content = string.Concat(Enumerable.Repeat("/L1 Do ", 10));
+
+        // Act: run with the defaults, with an operation limit one short of and equal to the work, and the long array
+        var device = world.Run(content);
+        var short1 = world.Run(content, new PdfInterpreterOptions { MaxOperations = 709 });
+        var exact = world.Run(content, new PdfInterpreterOptions { MaxOperations = 710 });
+        var tooLong = world.Run($"[{string.Concat(Enumerable.Repeat("1 ", PdfContentInterpreter.MaxDashLength + 1))}] 0 d 0 0 m 1 1 l S");
+
+        // Assert: 50 paths, whose patterns are the five read, each of 100 lengths
+        Assert.Equal(50, device.Paths.Count);
+        Assert.Equal(5, device.Paths.Select(path => path.State.Dash).Distinct(ReferenceEqualityComparer.Instance).Count());
+        Assert.All(device.Paths, path => Assert.Equal(100, path.State.Dash.Lengths.Count));
+
+        // Assert: the elements count against the operation limit once per array
+        Assert.Equal([PdfContentIssueKind.OperationLimitReached], short1.IssueKinds);
+        Assert.Empty(exact.Issues);
+
+        // Assert: the long array is skipped with an issue, and the line stays solid
+        Assert.Contains("1025 elements", Assert.Single(tooLong.Issues, issue => issue.Kind == PdfContentIssueKind.OperandMismatch).Message, StringComparison.Ordinal);
+        Assert.True(Assert.Single(tooLong.Paths).State.Dash.IsSolid);
+    }
+
+    /// <summary>
+    ///     Proves that a graphics state parameter dictionary is read once per run, its dash pattern shared by every
+    ///     application, and that a <c>/D</c> dash array longer than the limit is ignored with one issue.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_ExtGStateFanOut_ReadOnceDashCapped()
+    {
+        // Arrange: a dictionary with a dash and a line width, and one with a long dash and another line width
+        var world = new ContentTestWorld();
+        world.AddResource("ExtGState", "G", ContentTestWorld.Dictionary("<< /D [[3 1] 0] /LW 2 >>"));
+        world.AddResource("ExtGState", "Long", ContentTestWorld.Dictionary(
+            $"<< /D [[{string.Concat(Enumerable.Repeat("1 ", PdfContentInterpreter.MaxDashLength + 1))}] 0] /LW 3 >>"));
+
+        // Act: apply each, then both again, stroking after each step
+        var device = world.Run("/G gs 0 0 m 1 1 l S /Long gs 0 0 m 1 1 l S /G gs /Long gs 0 0 m 1 1 l S");
+
+        // Assert: the dash of /G stays through /Long, whose line width applies; one pattern instance throughout
+        Assert.Equal([2.0, 3.0, 3.0], device.Paths.Select(path => path.State.LineWidth));
+        Assert.Equal([3.0, 1.0], device.Paths[0].State.Dash.Lengths);
+        Assert.Same(device.Paths[0].State.Dash, device.Paths[1].State.Dash);
+        Assert.Same(device.Paths[0].State.Dash, device.Paths[2].State.Dash);
+
+        // Assert: the long dash was reported once, when the dictionary was first read
+        var issue = Assert.Single(device.Issues);
+        Assert.Equal(PdfContentIssueKind.OperandMismatch, issue.Kind);
+        Assert.Contains("1025 elements", issue.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that the parsed content of every stream of a run is charged to the parsed content limit and the
+    ///     decoded bytes to the decoded content limit, so that nested compressed forms and a decompression bomb beyond
+    ///     them are skipped as unreadable, once each, and that a filter chain beyond its limit is unreadable.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_ContentLimits_StreamsBeyondSkipped()
+    {
+        // Arrange: Flate forms N1, N2, N3, each drawing the next and holding 100 moves (about 405 value units each),
+        // and a small form S; a Flate form B of 10,000 spaces; and a form C with a chain of 17 filters
+        var world = new ContentTestWorld();
+        var moves = string.Concat(Enumerable.Repeat("0 0 m ", 100));
+        world.AddResource("XObject", "N3", Flate($"{moves}"));
+        world.AddResource("XObject", "N2", Flate($"/N3 Do {moves}"));
+        world.AddResource("XObject", "N1", Flate($"/N2 Do {moves}"));
+        world.AddResource("XObject", "S", ContentTestWorld.Stream("<< /Subtype /Form >>", "0 0 m 1 1 l S"));
+        world.AddResource("XObject", "B", Flate(new string(' ', 10_000)));
+        world.AddResource("XObject", "C", new PdfStream(
+            ContentTestWorld.Dictionary($"<< /Subtype /Form /Filter [{string.Concat(Enumerable.Repeat("/AHx ", 17))}] >>"),
+            "3020>"u8.ToArray()));
+
+        // Act: draw N1 twice and S with a parsed content limit of 1,000 units; B with a decoded content limit of 5,000
+        // bytes; and C with the defaults
+        var values = world.Run("/N1 Do /N1 Do /S Do", new PdfInterpreterOptions { MaxContentValues = 1_000 });
+        var bytes = world.Run("/B Do /B Do", new PdfInterpreterOptions { MaxContentBytes = 5_000 });
+        var chain = world.Run("/C Do");
+
+        // Assert: N1 and N2 ran twice; N3 would exceed the limit, so it is skipped on each draw, and the spent limit
+        // leaves S unreadable too
+        Assert.Equal(2, values.ContentBegun.Count(begun => begun.Scope.ResourceName?.Value == "N2"));
+        Assert.DoesNotContain(values.ContentBegun, begun => begun.Scope.ResourceName?.Value is "N3" or "S");
+        var unreadable = values.Issues.Where(issue => issue.Kind == PdfContentIssueKind.UnreadableContent).ToList();
+        Assert.Equal(3, unreadable.Count);
+        Assert.Equal(unreadable[0].Message, unreadable[1].Message);
+        Assert.Contains("MaxContentValues", unreadable[0].Message, StringComparison.Ordinal);
+        Assert.Contains("MaxContentValues", unreadable[2].Message, StringComparison.Ordinal);
+
+        // Assert: B exceeds the decoded content limit, reported on each draw, naming the limit
+        var bomb = bytes.Issues.Where(issue => issue.Kind == PdfContentIssueKind.UnreadableContent).ToList();
+        Assert.Equal(2, bomb.Count);
+        Assert.Contains("MaxContentBytes", bomb[0].Message, StringComparison.Ordinal);
+
+        // Assert: the long filter chain is unreadable
+        Assert.Contains("17 filters", Assert.Single(chain.Issues).Message, StringComparison.Ordinal);
+        Assert.Equal((268_435_456L, 8_388_608L), (PdfInterpreterOptions.Default.MaxContentBytes, PdfInterpreterOptions.Default.MaxContentValues));
+
+        static PdfStream Flate(string content) =>
+            new(ContentTestWorld.Dictionary("<< /Subtype /Form /Filter /FlateDecode >>"), TestEncoders.ZlibCompress(Encoding.Latin1.GetBytes(content)));
+    }
+
+    /// <summary>
+    ///     Proves that an operation whose name operand is longer than the name limit is skipped with an issue, and that
+    ///     a name at the limit is used.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_LongNameOperand_Skipped()
+    {
+        // Arrange: a world without resources
+        var world = new ContentTestWorld();
+
+        // Act: draw an XObject named by 256 characters and one named by 255
+        var device = world.Run($"/{new string('A', PdfContentInterpreter.MaxNameLength + 1)} Do /{new string('B', PdfContentInterpreter.MaxNameLength)} Do");
+
+        // Assert: the long name is skipped as an operand mismatch, without the name in the message; the other is
+        // looked up and reported missing
+        Assert.Equal([PdfContentIssueKind.OperandMismatch, PdfContentIssueKind.MissingResource], device.IssueKinds);
+        Assert.DoesNotContain("AAAA", device.Issues[0].Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A device that asks the run to stop after a number of glyphs.
+    /// </summary>
+    /// <param name="glyphs">The number of glyphs after which to stop.</param>
+    private sealed class StoppingDevice(int glyphs) : PdfContentDevice
+    {
+        /// <summary>
+        ///     Gets the number of glyphs received.
+        /// </summary>
+        public int Glyphs { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of content runs begun.
+        /// </summary>
+        public int Begun { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of content runs ended.
+        /// </summary>
+        public int Ended { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of issues received.
+        /// </summary>
+        public int Issues { get; private set; }
+
+        /// <inheritdoc />
+        public override void BeginContent(in PdfContentScopeEvent e) => Begun++;
+
+        /// <inheritdoc />
+        public override void EndContent(in PdfContentScopeEvent e) => Ended++;
+
+        /// <inheritdoc />
+        public override void ReportIssue(PdfContentIssue issue) => Issues++;
+
+        /// <inheritdoc />
+        public override void ShowGlyph(in PdfGlyphEvent e)
+        {
+            if (++Glyphs == glyphs)
+            {
+                RequestStop();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Proves that a device that asks to stop ends the run before the next glyph or operation, with every content
+    ///     run ended and no issue, and that the next run starts afresh.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_DeviceRequestsStop_RunEnds()
+    {
+        // Arrange: a form, drawn ten times, that shows ten glyphs, and a device that stops after 15 glyphs
+        var world = WorldWithFont();
+        world.AddResource("XObject", "L1", ContentTestWorld.Stream("<< /Subtype /Form >>", "BT /F1 1 Tf (AAAAAAAAAA) Tj ET"));
+        var operations = PdfContentParser.Parse(Encoding.Latin1.GetBytes(string.Concat(Enumerable.Repeat("/L1 Do ", 10))));
+        var device = new StoppingDevice(15);
+        var interpreter = new PdfContentInterpreter(device);
+
+        // Act: run twice
+        interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity);
+        var first = (device.Glyphs, device.Begun, device.Ended, device.Issues);
+        interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity);
+
+        // Assert: the first run stopped at 15 glyphs within the second form, ending the page and both forms, without
+        // an issue; the second run started afresh and, the device not asking again, showed all 100 glyphs
+        Assert.Equal((15, 3, 3, 0), first);
+        Assert.Equal(115, device.Glyphs);
+    }
+
+    /// <summary>
     ///     Proves that an image XObject and an inline image are reported with their dictionaries, still-encoded data,
     ///     and placement, and that unusable XObjects are reported.
     /// </summary>
@@ -1280,6 +1520,8 @@ public class PdfContentInterpreterTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxShadings = -1 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxPathSegments = -1 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxIssues = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxContentBytes = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxContentValues = -1 }));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run((PdfPage)null!));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run(null!, null, resolver, PdfMatrix.Identity));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run([], null, null!, PdfMatrix.Identity));

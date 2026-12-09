@@ -417,8 +417,10 @@ public partial class PdfKitCoreTests
     ///     Proves that hostile content — forms nested 40 deep, a fan-out of forms worth a million operations, states and
     ///     marked content nested 300 deep, a self-showing Type 3 glyph, a fan-out of forms that multiplies one long
     ///     string into 100,000 glyphs, and a fan-out of forms whose leaf paints images, shadings, and paths, shows text
-    ///     whose code maps to 300 characters, repeats a long replacement text, and holds defects — is interpreted and
-    ///     extracted within the limits, with each limit reported, and never throws.
+    ///     whose code maps to 300 characters, repeats a long replacement text, and holds defects, and a fan-out of forms
+    ///     whose leaf repeats an inline image of many parameters, long dash arrays, a long name, and nested compressed
+    ///     forms and a decompression bomb beyond the content limits — is interpreted and extracted within the limits,
+    ///     operand work done once per operation, with each limit reported, and never throws.
     /// </summary>
     [Fact]
     public void PdfKitCore_InterpretationLimits_HostileFile_BoundedAndReported()
@@ -428,7 +430,7 @@ public partial class PdfKitCoreTests
         // sequences. On the second page, form G0 drawn ten times draws G1 ten times, which shows 1,000 glyphs
         var builder = new PdfTestFileBuilder()
             .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
-            .Object(2, "<< /Type /Pages /Kids [3 0 R 9 0 R 400 0 R] /Count 3 /MediaBox [0 0 200 200] >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 9 0 R 400 0 R 500 0 R] /Count 4 /MediaBox [0 0 200 200] >>")
             .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources 5 0 R >>")
             .Object(9, "<< /Type /Page /Parent 2 0 R /Contents 10 0 R /Resources << /XObject << /G0 300 0 R /G1 301 0 R >> " +
                        "/Font << /F 11 0 R >> >> >>")
@@ -473,6 +475,24 @@ public partial class PdfKitCoreTests
             .Stream(405, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ImageMask true", [0x80])
             .Object(406, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 407 0 R >>")
             .Stream(407, string.Empty, Encoding.Latin1.GetBytes(cmap));
+
+        // On the fourth page, form P0 drawn ten times draws P1 ten times (100 leaf runs), which paints an inline image
+        // of 203 parameters, sets a dash array of 1,024 elements and one of 1,025, applies a graphics state whose dash
+        // array has 1,025 elements, strokes a line, draws a form by a 256-character name, draws Flate form N1, which
+        // draws Flate form N2 (each holding 3,000 moves), and draws a Flate form B that decodes to 200,000 spaces
+        var parameters = string.Concat(Enumerable.Range(0, 200).Select(index => $"/K{index} {index} "));
+        var moves = string.Concat(Enumerable.Repeat("0 0 m ", 3000));
+        var longDash = string.Concat(Enumerable.Repeat("1 ", 1025));
+        var operandLeaf = $"BI /W 1 /H 1 /IM true {parameters}ID \u0080 EI [{string.Concat(Enumerable.Repeat("2 ", 1024))}] 0 d " +
+                          $"[{longDash}] 0 d /G gs 0 0 m 1 1 l S /{new string('A', 256)} Do /N1 Do /B Do";
+        builder.Object(500, "<< /Type /Page /Parent 2 0 R /Contents 501 0 R /Resources 502 0 R >>")
+            .Stream(501, string.Empty, Encoding.Latin1.GetBytes(string.Concat(Enumerable.Repeat("/P0 Do ", 10))))
+            .Object(502, $"<< /XObject << /P0 503 0 R /P1 504 0 R /N1 505 0 R /N2 506 0 R /B 507 0 R >> /ExtGState << /G << /D [[{longDash}] 0] /LW 2 >> >> >>")
+            .Stream(503, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources 502 0 R", Encoding.Latin1.GetBytes(string.Concat(Enumerable.Repeat("/P1 Do ", 10))))
+            .Stream(504, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources 502 0 R", Encoding.Latin1.GetBytes(operandLeaf))
+            .Stream(505, "/Type /XObject /Subtype /Form /Resources 502 0 R /Filter /FlateDecode", TestEncoders.ZlibCompress(Encoding.Latin1.GetBytes("/N2 Do " + moves)))
+            .Stream(506, "/Type /XObject /Subtype /Form /Resources 502 0 R /Filter /FlateDecode", TestEncoders.ZlibCompress(Encoding.Latin1.GetBytes(moves)))
+            .Stream(507, "/Type /XObject /Subtype /Form /Resources 502 0 R /Filter /FlateDecode", TestEncoders.ZlibCompress(Encoding.Latin1.GetBytes(new string(' ', 200_000))));
         using var document = PdfDocument.Open(builder.Stream(4, string.Empty, Encoding.Latin1.GetBytes(content)).ClassicXref("/Root 1 0 R").Build());
         var device = new RecordingContentDevice();
         var options = new PdfInterpreterOptions { MaxOperations = 100_000, MaxGlyphs = 10_000 };
@@ -541,6 +561,35 @@ public partial class PdfKitCoreTests
         Assert.All(limitedText.Letters, letter => Assert.Equal(new string('B', 256), letter.Text));
         Assert.True(limitedText.IsTruncated);
         Assert.InRange(limitedText.Text.Length, 10_000 - 300, 10_000);
+
+        // Act: on the fourth page, run with a parsed content limit of 20,000 value units and a decoded content limit
+        // of 100,000 bytes, and list the images with the defaults
+        var operandPage = document.Pages[3];
+        var byContent = Run(operandPage, new PdfInterpreterOptions { MaxContentValues = 20_000, MaxContentBytes = 100_000 });
+        var operandImages = PdfImageExtractor.Extract(operandPage);
+
+        // Assert: the 100 inline images share one parameter dictionary, and the 100 lines one dash pattern of 1,024
+        // lengths (the long dash arrays ignored) with the graphics state's line width
+        Assert.Equal(100, byContent.Images.Count);
+        Assert.Single(byContent.Images.Select(image => image.Dictionary).Distinct(ReferenceEqualityComparer.Instance));
+        Assert.Equal(100, byContent.Paths.Count);
+        Assert.Single(byContent.Paths.Select(path => path.State.Dash).Distinct(ReferenceEqualityComparer.Instance));
+        Assert.All(byContent.Paths, path => Assert.Equal((1024, 2.0), (path.State.Dash.Lengths.Count, path.State.LineWidth)));
+
+        // Assert: the long d array and the long name skipped on each run, the graphics state's long dash reported once
+        // when first read; N1 ran on each run, N2 did not fit the parsed content limit nor B the decoded content
+        // limit, each reported on each run; the run went to the end
+        Assert.Equal(201, byContent.IssueKinds.Count(kind => kind == PdfContentIssueKind.OperandMismatch));
+        var unreadable = byContent.Issues.Where(issue => issue.Kind == PdfContentIssueKind.UnreadableContent).ToList();
+        Assert.Equal(100, unreadable.Count(issue => issue.Message.Contains("MaxContentValues", StringComparison.Ordinal)));
+        Assert.Equal(100, unreadable.Count(issue => issue.Message.Contains("MaxContentBytes", StringComparison.Ordinal)));
+        Assert.Equal(100, byContent.ContentBegun.Count(begun => begun.Scope.ResourceName?.Value == "N1"));
+        Assert.DoesNotContain(byContent.ContentBegun, begun => begun.Scope.ResourceName?.Value is "N2" or "B");
+        Assert.DoesNotContain(PdfContentIssueKind.OperationLimitReached, byContent.IssueKinds);
+
+        // Assert: the image list shares the parameters of the one inline image operation among its 100 draws
+        Assert.Equal(100, operandImages.Count);
+        Assert.Single(operandImages.Select(image => image.Dictionary).Distinct(ReferenceEqualityComparer.Instance));
 
         static bool IsStop(PdfContentIssue issue) => issue.Kind == PdfContentIssueKind.OperationLimitReached;
 

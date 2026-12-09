@@ -17,11 +17,32 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         The interpreter calls the device on the thread that runs it, in content order. An exception thrown by a
 ///         device method stops the run and propagates to the caller of
-///         <see cref="PdfContentInterpreter.Run(PdfPage)"/>.
+///         <see cref="PdfContentInterpreter.Run(PdfPage)"/>. A device that has all it needs, for example because it
+///         reached a limit of its own, calls <see cref="RequestStop"/>: the run then stops before the next operation
+///         or glyph, ending every open content run, without an issue.
 ///     </para>
 /// </remarks>
 public abstract class PdfContentDevice
 {
+    /// <summary>
+    ///     Gets a value indicating whether the device asked the current run to stop.
+    /// </summary>
+    internal bool IsStopRequested { get; private set; }
+
+    /// <summary>
+    ///     Asks the interpreter to stop the current run before its next operation or glyph.
+    /// </summary>
+    /// <remarks>
+    ///     The run then ends every open content run (with their end events) and returns normally; no issue is
+    ///     reported. The request applies to the current run only: the next run starts afresh.
+    /// </remarks>
+    protected void RequestStop() => IsStopRequested = true;
+
+    /// <summary>
+    ///     Clears a stop request when a run begins.
+    /// </summary>
+    internal void ClearStopRequest() => IsStopRequested = false;
+
     /// <summary>
     ///     Called when a content run begins: the page or operation list a run starts with, a form XObject drawn by
     ///     <c>Do</c>, or a Type 3 glyph procedure.

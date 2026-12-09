@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using DemaConsulting.PdfKit.Interpretation;
 using DemaConsulting.PdfKit.Objects;
 
@@ -40,6 +41,17 @@ namespace DemaConsulting.PdfKit;
 public sealed partial class PdfContentInterpreter
 {
     /// <summary>
+    ///     The longest name operand an operation may use, in characters: 255, twice the 127-byte name limit of
+    ///     ISO 32000-1 Annex C. An operation with a longer name operand is skipped.
+    /// </summary>
+    internal const int MaxNameLength = 255;
+
+    /// <summary>
+    ///     The largest number of elements of a dash array: 1,024. A longer dash array is ignored.
+    /// </summary>
+    internal const int MaxDashLength = 1024;
+
+    /// <summary>
     ///     The device that receives the events.
     /// </summary>
     private readonly PdfContentDevice _device;
@@ -66,9 +78,48 @@ public sealed partial class PdfContentInterpreter
 
     /// <summary>
     ///     The parsed operations of the form XObjects and glyph procedures of the current run, keyed by stream, so a
-    ///     form drawn many times is parsed once.
+    ///     form drawn many times is parsed once; a stream that cannot be read is kept with the reason, so it is not
+    ///     decoded again.
     /// </summary>
     private readonly Dictionary<PdfStream, ParsedContent> _parsedStreams = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The expanded parameters of the inline images of the current run, keyed by operation, so an inline image
+    ///     painted many times is expanded once.
+    /// </summary>
+    private readonly Dictionary<PdfContentOperation, PdfDictionary> _inlineImageParameters = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The dash patterns read in the current run, keyed by dash array (null for an array that is not a pattern),
+    ///     so a dash array set many times is read once.
+    /// </summary>
+    private readonly Dictionary<PdfArray, PdfDashPattern?> _dashPatterns = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The changes of the graphics state parameter dictionaries applied in the current run, keyed by dictionary,
+    ///     so a dictionary applied many times is read once.
+    /// </summary>
+    private readonly Dictionary<PdfDictionary, ExtGStateEffect> _extGStates = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The named resources looked up in the current run, keyed by resource dictionary, category, and name.
+    /// </summary>
+    private readonly Dictionary<ResourceKey, ResourceEntry> _resources = [];
+
+    /// <summary>
+    ///     The drawing parameters of the form XObjects drawn in the current run, keyed by stream.
+    /// </summary>
+    private readonly Dictionary<PdfStream, FormSetup> _forms = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The budget of bytes the current run decodes from content streams.
+    /// </summary>
+    private Filters.FilterPipeline.DecodeBudget _contentBytes = new(0);
+
+    /// <summary>
+    ///     The value budget units of parsed content the current run holds.
+    /// </summary>
+    private long _contentValues;
 
     /// <summary>
     ///     The current graphics state.
@@ -148,7 +199,7 @@ public sealed partial class PdfContentInterpreter
         options ??= PdfInterpreterOptions.Default;
         if (options.MaxStateDepth < 0 || options.MaxFormDepth < 0 || options.MaxType3Depth < 0 || options.MaxOperations < 0 ||
             options.MaxGlyphs < 0 || options.MaxImages < 0 || options.MaxShadings < 0 || options.MaxPathSegments < 0 ||
-            options.MaxIssues < 0)
+            options.MaxIssues < 0 || options.MaxContentBytes < 0 || options.MaxContentValues < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The limits of the interpreter options must not be negative.");
         }
@@ -168,7 +219,10 @@ public sealed partial class PdfContentInterpreter
     /// <remarks>
     ///     The page's operations are <see cref="PdfPage.GetContentOperations()"/> (all content streams joined), so the
     ///     operation index of every event at the page level is an index into that list. The page's effective resources
-    ///     are used. Page space is the page's default user space (y up, crop box and rotation not applied).
+    ///     are used. Page space is the page's default user space (y up, crop box and rotation not applied). The page's
+    ///     content counts against <see cref="PdfInterpreterOptions.MaxContentBytes"/> and
+    ///     <see cref="PdfInterpreterOptions.MaxContentValues"/>; content beyond them is reported and runs as empty
+    ///     content.
     /// </remarks>
     /// <param name="page">The page; must not be null.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
@@ -191,22 +245,21 @@ public sealed partial class PdfContentInterpreter
         BeginRun();
         try
         {
-            // Read the page's operations; content that cannot be decoded is reported and runs as empty content
+            // Read the page's operations, charged to the run's content budgets; content that cannot be decoded or
+            // parsed is reported and runs as empty content
             var scope = new PdfContentScope(PdfContentScopeKind.Page, null, -1, null, page.ObjectId, null) { Page = page };
-            IReadOnlyList<PdfContentOperation> operations;
-            IReadOnlyList<PdfContentIssue> issues;
+            ParsedContent content;
             try
             {
-                operations = page.GetContentOperations(out issues);
+                content = ParseCharged(page.GetContentData(_contentBytes));
             }
             catch (PdfException ex)
             {
-                operations = [];
-                issues = [new PdfContentIssue(PdfContentIssueKind.UnreadableContent, $"The page content cannot be read and is skipped: {ex.Message}", -1, -1)];
+                content = new ParsedContent([], [new PdfContentIssue(PdfContentIssueKind.UnreadableContent, $"The page content cannot be read and is skipped: {ex.Message}{DescribeSpentBudget()}", -1, -1)]);
             }
 
             var group = TryGetEntry<PdfDictionary>(page.Dictionary, "Group", page.Resolver);
-            RunRoot(scope, new ParsedContent(operations, issues), page.Resources, page.Resolver, initialTransform, page.CropBox, group);
+            RunRoot(scope, content, page.Resources, page.Resolver, initialTransform, page.CropBox, group);
         }
         finally
         {
@@ -296,8 +349,16 @@ public sealed partial class PdfContentInterpreter
         }
 
         _running = true;
+        _device.ClearStopRequest();
         _savedStates.Clear();
         _parsedStreams.Clear();
+        _inlineImageParameters.Clear();
+        _dashPatterns.Clear();
+        _extGStates.Clear();
+        _resources.Clear();
+        _forms.Clear();
+        _contentBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxContentBytes);
+        _contentValues = 0;
         _state = PdfGraphicsState.Initial;
         _frame = null;
         _operationCount = 0;
@@ -319,6 +380,11 @@ public sealed partial class PdfContentInterpreter
     {
         _savedStates.Clear();
         _parsedStreams.Clear();
+        _inlineImageParameters.Clear();
+        _dashPatterns.Clear();
+        _extGStates.Clear();
+        _resources.Clear();
+        _forms.Clear();
         _frame = null;
         _running = false;
     }
@@ -449,7 +515,33 @@ public sealed partial class PdfContentInterpreter
                 break;
         }
 
+        // A long name would make every lookup and every report of the operation cost its length, on each execution
+        if (HasLongName(operation.Operands, start))
+        {
+            Report(PdfContentIssueKind.OperandMismatch, $"{operation.Operator} has a name operand longer than {MaxNameLength} characters; the operation is skipped.");
+            return;
+        }
+
         Execute(info.Family, operation, new Operands(operation.Operands, start));
+    }
+
+    /// <summary>
+    ///     Tells whether an operation uses a name operand longer than <see cref="MaxNameLength"/>.
+    /// </summary>
+    /// <param name="operands">All operands of the operation.</param>
+    /// <param name="start">The index of the first operand used; the signature bounds the number used.</param>
+    /// <returns><see langword="true"/> when a used operand is a name longer than the limit.</returns>
+    private static bool HasLongName(IReadOnlyList<PdfObject> operands, int start)
+    {
+        for (var index = start; index < operands.Count; index++)
+        {
+            if (operands[index] is PdfName { Value.Length: > MaxNameLength })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -457,8 +549,17 @@ public sealed partial class PdfContentInterpreter
     ///     stopping the run when the limit is exceeded.
     /// </summary>
     /// <returns><see langword="true"/> when the work may be done; <see langword="false"/> when the run stops.</returns>
-    private bool TryCountOperation() =>
-        TryCount(ref _operationCount, 1, _options.MaxOperations, "operations (counting TJ array elements) were executed");
+    private bool TryCountOperation() => TryCountWork(1);
+
+    /// <summary>
+    ///     Counts units of work against the operation limit, stopping the run when the limit is exceeded: an
+    ///     operation, an element of a <c>TJ</c> array, or the elements of a dash array or the entries of inline image
+    ///     parameters when they are first read in the run.
+    /// </summary>
+    /// <param name="amount">The number of units.</param>
+    /// <returns><see langword="true"/> when the work may be done; <see langword="false"/> when the run stops.</returns>
+    private bool TryCountWork(long amount) =>
+        TryCount(ref _operationCount, amount, _options.MaxOperations, "operations (counting the elements of TJ arrays, dash arrays, and inline image parameters) were executed");
 
     /// <summary>
     ///     Counts one shown glyph against the glyph limit, stopping the run when the limit is exceeded.
@@ -499,9 +600,15 @@ public sealed partial class PdfContentInterpreter
     /// <returns><see langword="true"/> when the work may be done; <see langword="false"/> when the run stops.</returns>
     private bool TryCount(ref long counter, long amount, long limit, string what)
     {
-        // Once stopped, nothing more is done or reported
+        // Once stopped, nothing more is done or reported; a device that asks to stop ends the run without an issue
         if (_stopped)
         {
+            return false;
+        }
+
+        if (_device.IsStopRequested)
+        {
+            _stopped = true;
             return false;
         }
 
@@ -688,33 +795,90 @@ public sealed partial class PdfContentInterpreter
     /// <summary>
     ///     Looks up a named resource of the running content, reporting a missing or unreadable one.
     /// </summary>
+    /// <remarks>
+    ///     A resource is looked up once per resource dictionary, category, and name in a run, so an operation that
+    ///     names a resource and runs many times costs one cache lookup each time; a missing resource is reported on
+    ///     each execution.
+    /// </remarks>
     /// <param name="category">The resource category, such as <c>Font</c> or <c>XObject</c>.</param>
     /// <param name="name">The resource name.</param>
     /// <param name="objectId">The identifier of the resource object when the entry is a reference; otherwise null.</param>
     /// <returns>The resource with its references resolved, or null when it is missing (an issue is reported).</returns>
     private PdfObject? LookupResource(string category, PdfName name, out PdfObjectId? objectId)
     {
-        objectId = null;
         var frame = Frame;
+        var key = new ResourceKey(frame.Resources, category, name);
+        if (!_resources.TryGetValue(key, out var resource))
+        {
+            resource = ReadResource(frame, category, name);
+            _resources[key] = resource;
+        }
+
+        objectId = resource.ObjectId;
+        if (resource.Value is not null)
+        {
+            return resource.Value;
+        }
+
+        Report(PdfContentIssueKind.MissingResource, resource.Problem!);
+        return null;
+    }
+
+    /// <summary>
+    ///     Reads a named resource of the running content.
+    /// </summary>
+    /// <param name="frame">The running content.</param>
+    /// <param name="category">The resource category.</param>
+    /// <param name="name">The resource name.</param>
+    /// <returns>The resource, or the reason it is missing.</returns>
+    private static ResourceEntry ReadResource(ExecutionFrame frame, string category, PdfName name)
+    {
         try
         {
             var entry = frame.Resources?.Get<PdfDictionary>(category, frame.Resolver)?.Get(name);
-            objectId = (entry as PdfReference)?.Id;
+            var objectId = (entry as PdfReference)?.Id;
             var value = frame.Resolver.Resolve(entry);
-            if (value is not PdfNull)
-            {
-                return value;
-            }
-
-            Report(PdfContentIssueKind.MissingResource, $"The resources define no {category} named {name}.");
+            return value is not PdfNull
+                ? new ResourceEntry(value, objectId, null)
+                : new ResourceEntry(null, objectId, $"The resources define no {category} named {name}.");
         }
         catch (PdfException ex)
         {
-            Report(PdfContentIssueKind.MissingResource, $"The {category} resource {name} cannot be read: {ex.Message}");
+            return new ResourceEntry(null, null, $"The {category} resource {name} cannot be read: {ex.Message}");
         }
-
-        return null;
     }
+
+    /// <summary>
+    ///     The key of a resource lookup: the resource dictionary (by identity), the category, and the name.
+    /// </summary>
+    /// <param name="Resources">The resource dictionary, or null.</param>
+    /// <param name="Category">The category.</param>
+    /// <param name="Name">The name.</param>
+    private readonly record struct ResourceKey(PdfDictionary? Resources, string Category, PdfName Name)
+    {
+        /// <summary>
+        ///     Compares two keys: the same dictionary instance, category, and name.
+        /// </summary>
+        /// <param name="other">The other key.</param>
+        /// <returns><see langword="true"/> when the keys are equal.</returns>
+        public bool Equals(ResourceKey other) =>
+            ReferenceEquals(Resources, other.Resources) && string.Equals(Category, other.Category, StringComparison.Ordinal) && Name.Equals(other.Name);
+
+        /// <summary>
+        ///     Gets a hash code from the dictionary's identity, the category, and the name.
+        /// </summary>
+        /// <returns>The hash code.</returns>
+        public override int GetHashCode() =>
+            HashCode.Combine(Resources is null ? 0 : RuntimeHelpers.GetHashCode(Resources), StringComparer.Ordinal.GetHashCode(Category), Name);
+    }
+
+    /// <summary>
+    ///     A resource looked up: its value, or the reason it is missing.
+    /// </summary>
+    /// <param name="Value">The resolved resource, or null when it is missing.</param>
+    /// <param name="ObjectId">The identifier of the resource object when the entry is a reference; otherwise null.</param>
+    /// <param name="Problem">The description of a missing resource, or null.</param>
+    private sealed record ResourceEntry(PdfObject? Value, PdfObjectId? ObjectId, string? Problem);
 
     /// <summary>
     ///     Gets the operations of a form XObject or glyph procedure, parsing the stream once per run.
@@ -726,21 +890,59 @@ public sealed partial class PdfContentInterpreter
     {
         if (_parsedStreams.TryGetValue(stream, out content!))
         {
-            return true;
+            if (content.Failure is null)
+            {
+                return true;
+            }
+
+            Report(PdfContentIssueKind.UnreadableContent, content.Failure);
+            return false;
         }
 
+        // Decode and parse once per run, charged to the run's content budgets; a failure is kept, so a stream drawn
+        // many times is not decoded again
         try
         {
-            var operations = PdfContentParser.Parse(stream.DecodeCompletely(Frame.Resolver, PdfStream.MaxDecodedBytes), out var issues);
-            content = new ParsedContent(operations, issues);
+            content = ParseCharged(stream.DecodeCompletely(Frame.Resolver, _contentBytes));
             _parsedStreams[stream] = content;
             return true;
         }
         catch (PdfException ex)
         {
-            Report(PdfContentIssueKind.UnreadableContent, $"The content stream cannot be read and is skipped: {ex.Message}");
+            var failure = $"The content stream cannot be read and is skipped: {ex.Message}{DescribeSpentBudget()}";
+            _parsedStreams[stream] = new ParsedContent([], []) { Failure = failure };
+            Report(PdfContentIssueKind.UnreadableContent, failure);
             content = new ParsedContent([], []);
             return false;
+        }
+    }
+
+    /// <summary>
+    ///     Parses decoded content, charging its parsed values to the run's parsed content budget.
+    /// </summary>
+    /// <param name="data">The decoded content.</param>
+    /// <returns>The operations and the parser's issues.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the operations exceed what the budget has left (which is then spent), or the calling thread
+    ///     runs out of stack space for nested operands.
+    /// </exception>
+    private ParsedContent ParseCharged(ReadOnlyMemory<byte> data)
+    {
+        var remaining = _options.MaxContentValues - _contentValues;
+        var parser = new PdfContentParser(data, remaining);
+        try
+        {
+            var operations = parser.ReadAll();
+            _contentValues += parser.ValuesUsed;
+            return new ParsedContent(operations, parser.Issues);
+        }
+        catch (PdfFormatException) when (parser.IsValueLimitExceeded)
+        {
+            // The content needs more than the run has left: what is left is spent, so later streams do not parse
+            // up to the limit again
+            _contentValues = _options.MaxContentValues;
+            throw new PdfFormatException(
+                $"Its operations need more than the {remaining} parsed value units left of the run's limit of {_options.MaxContentValues} (MaxContentValues).");
         }
     }
 
@@ -755,6 +957,27 @@ public sealed partial class PdfContentInterpreter
         ///     Gets or sets a value indicating whether the parser's issues have been reported in the current run.
         /// </summary>
         public bool IssuesReported { get; set; }
+
+        /// <summary>
+        ///     Gets the reason the stream cannot be read, or null when it was read.
+        /// </summary>
+        public string? Failure { get; init; }
+    }
+
+    /// <summary>
+    ///     Describes a spent content budget, for the issue of content that cannot be read.
+    /// </summary>
+    /// <returns>A sentence naming the spent limit, or an empty string when neither limit is spent.</returns>
+    private string DescribeSpentBudget()
+    {
+        if (_contentBytes.Remaining == 0)
+        {
+            return $" The run's limit of {_options.MaxContentBytes} decoded content bytes (MaxContentBytes) is spent.";
+        }
+
+        return _contentValues >= _options.MaxContentValues
+            ? $" The run's limit of {_options.MaxContentValues} parsed content value units (MaxContentValues) is spent."
+            : string.Empty;
     }
 
     /// <summary>

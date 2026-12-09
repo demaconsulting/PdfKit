@@ -99,6 +99,7 @@ sections:
                 tests:
                   - PdfTextExtractor_Extract_NestedActualText_OutermostReplacesOnce
                   - PdfTextExtractor_Extract_EmptyAndInvalidActualText_EndOrIgnored
+                  - PdfTextExtractor_Extract_DeepMarkedContent_OutermostSpanFound
 
               - id: PdfKitCore-PdfTextExtractor-ActualTextOption
                 title: >-
@@ -132,15 +133,17 @@ sections:
                 title: >-
                   The PdfTextExtractor unit shall count the text of every letter (or the unmapped-character text) and
                   every replacement text it reads against the text length limit (16,000,000 UTF-16 code units by
-                  default), record no further letters or text once the next would exceed it, and mark the page text
-                  truncated, also when the interpreter reports that it stopped a run at a limit.
+                  default), record no further letters or text once the next would exceed it, mark the page text
+                  truncated, also when the interpreter reports that it stopped a run at a limit, and ask the
+                  interpreter to stop the run once the text is truncated.
                 justification: |
-                  Repeated long text and repeated replacement text must not exhaust memory, and a caller must know
-                  when the text is incomplete.
+                  Repeated long text and repeated replacement text must not exhaust memory, a caller must know when the
+                  text is incomplete, and once nothing more can be recorded the rest of the run is wasted work.
                 tests:
                   - PdfTextExtractor_Extract_TextLengthLimit_TruncatedAndMarked
                   - PdfTextExtractor_Extract_RepeatedActualText_BoundedByTextLengthLimit
                   - PdfTextExtractor_Run_InterpreterLimitReached_Truncated
+                  - PdfTextExtractor_Run_TextLengthLimit_StopsRun
 
               - id: PdfKitCore-PdfTextExtractor-Arguments
                 title: >-

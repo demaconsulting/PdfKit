@@ -214,6 +214,39 @@ public class PdfImageExtractorTests
     }
 
     /// <summary>
+    ///     Proves that the parameters of an image drawn many times — an XObject with a long filter chain and an inline
+    ///     image with many parameters, each drawn by a fan-out of forms — are read once and shared by every draw.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_ImageFanOut_ParametersShared()
+    {
+        // Arrange: form 6, drawn ten times, draws an XObject whose /Filter names 20 filters and an inline image of 103
+        // parameters, ten times each
+        var entries = string.Concat(Enumerable.Range(0, 100).Select(index => $"/K{index} {index} "));
+        var leaf = string.Concat(Enumerable.Repeat($"/Im0 Do BI /W 1 /H 1 /IM true {entries}ID \u0080 EI ", 10));
+        using var document = ExtractionTestFile.Open(
+            string.Concat(Enumerable.Repeat("/Fm1 Do ", 10)),
+            "/XObject << /Fm1 6 0 R >>",
+            objects: builder => builder
+                .Stream(5, $"/Type /XObject /Subtype /Image /Width 1 /Height 1 /ImageMask true /Filter [{string.Concat(Enumerable.Repeat("/AHx ", 20))}]", PdfTestFileBuilder.Latin1("80>"))
+                .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /Im0 5 0 R >> >>", PdfTestFileBuilder.Latin1(leaf)));
+
+        // Act: list the images
+        var images = PdfImageExtractor.Extract(document.Pages[0]);
+
+        // Assert: 100 XObject draws sharing one filter list of 20 names, whose decoding is refused, and 100 inline
+        // draws sharing one parameter dictionary per inline image operation
+        var xObjects = images.Where(image => image.Source == PdfPageImageSource.XObject).ToList();
+        var inline = images.Where(image => image.Source == PdfPageImageSource.Inline).ToList();
+        Assert.Equal((100, 100), (xObjects.Count, inline.Count));
+        Assert.Single(xObjects.Select(image => image.Filters).Distinct(ReferenceEqualityComparer.Instance));
+        Assert.Equal(20, xObjects[0].Filters.Count);
+        Assert.Throws<PdfFormatException>(() => xObjects[0].Decode());
+        Assert.Equal(10, inline.Select(image => image.Dictionary).Distinct(ReferenceEqualityComparer.Instance).Count());
+        Assert.All(inline, image => Assert.Equal((1, 1, 1), (image.Width, image.Height, image.BitsPerComponent)));
+    }
+
+    /// <summary>
     ///     Proves that images the page's resources and its drawn forms' resources define but the content never draws
     ///     are listed after the drawn ones, once each and without placement, only when the options ask for them.
     /// </summary>

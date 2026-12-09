@@ -24,6 +24,8 @@ N/A - standard test environment.
 - PNG and TIFF predictors are reversed after compression.
 - Damaged data (bad checksum, truncation, missing markers) yields the data decoded before the damage.
 - A decompression bomb is reported as `PdfFormatException`.
+- A chain of more than 16 filters is refused, and a decoding budget shared by several decodes refuses the decode that
+  would exceed it and is spent.
 - Decoding stops before an image filter, returning the partial data, the filter's full name, and its parameters.
 - The Identity crypt filter passes data through.
 - Removing the crypt filters leaves filters and aligned parameters that still decode the data.
@@ -54,6 +56,11 @@ prefix of the content. This scenario is tested by
 **FiltersSubsystem_OutputLimit_DecompressionBomb_ThrowsPdfFormatException** (boundary): four megabytes of zeros with
 a one-megabyte limit are refused. This scenario is tested by
 `FiltersSubsystem_OutputLimit_DecompressionBomb_ThrowsPdfFormatException`.
+
+**FiltersSubsystem_ChainAndBudgetLimits_ManyDecodesBounded** (boundary): a chain of 17 Flate filters is refused; a
+Flate stream of one megabyte of zeros decodes three times with a shared budget of three megabytes, and the fourth
+decode is refused with the budget spent. This scenario is tested by
+`FiltersSubsystem_ChainAndBudgetLimits_ManyDecodesBounded`.
 
 **FiltersSubsystem_ImageFilters_FlateThenDct_StopsWithRemainingFilter**: JPEG bytes under Flate and the abbreviated
 `DCT` filter are returned with `DCTDecode` and its parameter dictionary remaining. This scenario is tested by

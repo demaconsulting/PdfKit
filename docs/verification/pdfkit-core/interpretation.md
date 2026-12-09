@@ -33,6 +33,10 @@ fonts of the `SyntheticFontBuilder` test helper.
   limit, from only a few thousand operations, with the limit reported once.
 - Fan-outs of forms that paint images or shadings stop at the default image and shading limits, and one that repeats
   defects reports the parser's issue once and the others up to the default issue limit, then the limit once.
+- A fan-out of forms that repeats an inline image of many parameters and long dash arrays runs within the default
+  limits, the parameters and the dash elements read once and the over-long dash array skipped on each run.
+- Nested compressed forms beyond the parsed content limit, and a page whose compressed content exceeds the decoded
+  content limit, are skipped as unreadable while the content within the limits runs.
 - The location of a glyph addresses the operation to remove from the page's operations.
 
 ### Test Scenarios
@@ -85,6 +89,20 @@ only counts, exactly `MaxImages` (100,000) images and `MaxShadings` (100,000) sh
 issue being `OperationLimitReached`; the defects give the syntax error once, then unknown operators up to `MaxIssues`
 (10,000) issues, then `IssueLimitReached`, while all 12,110 operations run. This scenario is tested by
 `InterpretationSubsystem_PaintAndIssueFanOut_DefaultLimitsBound`.
+
+**InterpretationSubsystem_OperandFanOut_ReadOnceDefaultLimitsBound** (boundary): a hand-written page draws three
+levels of forms that each draw the next ten times; the leaf paints an inline image of 1,003 parameters, sets a dash
+array of 1,024 elements, and sets one of 2,000. With the default options all 1,000 inline images are painted and all
+4,110 operations run, with exactly 1,000 `OperandMismatch` issues (the long dash array on each run) and no limit
+reached; an operation limit one below the operations plus the 1,003 parameters and 1,024 dash elements, each read once,
+stops the run. This scenario is tested by `InterpretationSubsystem_OperandFanOut_ReadOnceDefaultLimitsBound`.
+
+**InterpretationSubsystem_CompressedContent_ContentLimitsBound** (boundary): a hand-written page draws Flate form F1,
+which draws F2, which draws F3, each holding 1,000 moves; another page's Flate content decodes to 100,000 spaces. With a
+parsed content limit of 10,000 units F1 and F2 run (2,003 operations) and F3 is skipped with one `UnreadableContent`
+issue; with a decoded content limit of 50,000 bytes the second page's content is skipped with one `UnreadableContent`
+issue and no operation runs; with the defaults all 3,003 operations run without issues. This scenario is tested by
+`InterpretationSubsystem_CompressedContent_ContentLimitsBound`.
 
 **InterpretationSubsystem_Location_AddressesEditableOperation**: removing the operation at the location of glyph B
 from the page's operations and storing them leaves only A, at the same origin. This scenario is tested by

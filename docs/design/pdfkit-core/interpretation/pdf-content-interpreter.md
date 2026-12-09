@@ -33,12 +33,20 @@ procedures), `.XObjects.cs` (`Do`, forms, images, inline images, shadings, and n
 `OperationIndex`, `InText`, `PendingClip` (`PdfFillRule?`), `TextClip` (glyph quadrilaterals), `ExcessSaves`,
 `ExcessMarkedContent`, and `CompatibilityDepth`. `Operands` (private readonly struct) is the operand list after the
 operand rules with typed accessors; `ParsedContent` and `NestedContent` (private records) carry parsed operations (with
-an `IssuesReported` flag, so the parser's issues of a stream are reported once per run) and the parameters of a nested
-run; `GlyphCode` (private record struct) one code being shown.
+an `IssuesReported` flag, so the parser's issues of a stream are reported once per run, and the `Failure` of a stream
+that cannot be read, so it is not decoded again) and the parameters of a nested run; `GlyphCode` (private record
+struct) one code being shown. The per-run caches, all keyed by object identity and cleared when a run begins and ends,
+are `_parsedStreams` (stream → `ParsedContent`), `_inlineImageParameters` (inline image operation → expanded
+dictionary), `_dashPatterns` (dash array → `PdfDashPattern`), `_extGStates` (parameter dictionary → `ExtGStateEffect`,
+a private record of the tracked entries it holds, applied with one `with`), `_resources` (`ResourceKey` of resources,
+category, and name → `ResourceEntry` of the value or the reason it is missing), and `_forms` (form stream →
+`FormSetup` of matrix, bounding box, own resources, and group). `_contentBytes` (`FilterPipeline.DecodeBudget`) and
+`_contentValues` hold the run's content budgets. `MaxNameLength` (255) and `MaxDashLength` (1,024) are internal
+constants.
 
 `PdfInterpreterOptions` (public sealed record): `SkipInvisibleText`, `InterpretType3Glyphs`, `ReportOperations`,
 `MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`,
-`MaxPathSegments`, `MaxIssues`, and the static `Default`.
+`MaxPathSegments`, `MaxIssues`, `MaxContentBytes`, `MaxContentValues`, and the static `Default`.
 
 `OperatorTable` (internal static class) maps each of the 71 operators of ISO 32000-2 Table 50 (its 73 less `ID` and
 `EI`, with `BI` standing for a whole inline image) to an `OperatorInfo` record: its `OperatorFamily` and operand
@@ -54,9 +62,10 @@ run.
 
 #### Key Methods
 
-**Run(page[, initialTransform])**: creates a `Page` scope (with `Page` set), reads `page.GetContentOperations(out
-issues)` (a `PdfException` becomes one `UnreadableContent` issue and empty content), and runs the root with the page's
-resources, resolver (`PdfPage.Resolver`), crop box, and `/Group`.
+**Run(page[, initialTransform])**: creates a `Page` scope (with `Page` set), decodes the page's content with
+`PdfPage.GetContentData(budget)` (charged to `_contentBytes`; content held in one stream is not copied) and parses it
+with `ParseCharged` (a `PdfException` becomes one `UnreadableContent` issue and empty content), and runs the root with
+the page's resources, resolver (`PdfPage.Resolver`), crop box, and `/Group`.
 
 **RunForm(form, resolver, initialTransform)**: creates a root `Form` scope and a placeholder frame (no operations)
 holding the resolver, then `RunFormContent`.
@@ -69,20 +78,36 @@ reports `BeginContent`, runs the frame, and reports `EndContent`. `RunFrame` rep
 location on the content's first execution in the run, executes the operations until the end or the stop, ends marked
 content left open (reporting it unless the run stopped), and pops the frame's leftover saves. `Step` counts the
 operation with `TryCountOperation`, reports it to `Operation`, reports unknown operators outside compatibility sections,
-applies `OperatorTable.Check`, and calls `Execute`, which dispatches by family. `TryCountOperation`, `TryCountGlyph`,
-`TryCountImage`, `TryCountShading`, and `TryCountPathSegments` charge the run's counter of their limit through
-`TryCount`; beyond `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`, or `MaxPathSegments` it reports
-`OperationLimitReached` (naming the limit), sets the stopped flag that ends every loop of the run, and returns false;
-once stopped, it returns false without reporting. Every issue goes through `DeliverIssue`, which counts it against
-`MaxIssues`; beyond the limit it reports one `IssueLimitReached` (with the location of the first issue dropped) and
-drops the rest, except the stop of the run, which is always reported.
+applies `OperatorTable.Check`, skips with `OperandMismatch` an operation whose used name operand is longer than
+`MaxNameLength`, and calls `Execute`, which dispatches by family. `TryCountOperation` and `TryCountWork` (the elements
+of a dash array and the entries of inline image parameters when first read), `TryCountGlyph`, `TryCountImage`,
+`TryCountShading`, and `TryCountPathSegments` charge the run's counter of their limit through `TryCount`; beyond
+`MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`, or `MaxPathSegments` it reports `OperationLimitReached`
+(naming the limit), sets the stopped flag that ends every loop of the run, and returns false; once stopped, or when the
+device has asked to stop (`PdfContentDevice.IsStopRequested`, which sets the stopped flag without an issue), it returns
+false without reporting. Every issue goes through `DeliverIssue`, which counts it against `MaxIssues`; beyond the limit
+it reports one `IssueLimitReached` (with the location of the first issue dropped) and drops the rest, except the stop
+of the run, which is always reported.
+
+**Content**: `TryGetContent` returns a stream's cached `ParsedContent`, reports the kept `Failure` of a stream that
+could not be read, or decodes the stream with `PdfStream.DecodeCompletely(resolver, _contentBytes)` and parses it with
+`ParseCharged`, caching the result or the failure (message ending with the spent limit, if one is spent).
+`ParseCharged` parses with a `PdfContentParser` whose value budget is what is left of `MaxContentValues`, adds the
+parser's `ValuesUsed` on success, and on `IsValueLimitExceeded` spends the rest and throws a `PdfFormatException`
+naming the limit.
+
+**Resources**: `LookupResource` returns the cached `ResourceEntry` for the frame's resources, the category, and the
+name, or reads it once (`ReadResource`); a missing or unreadable resource is reported on each execution with the message
+formatted when it was read.
 
 **Graphics state**: `q` pushes (beyond `MaxStateDepth` it counts `ExcessSaves` and reports `StateDepthExceeded` once);
 `Q` decrements the excess count, or reports `UnbalancedRestore` at the frame's base, or pops. `cm` multiplies M × CTM
-with `TextPositioner.TryMultiply`. `J` and `j` accept 0, 1, and 2; `d` needs an array of numbers. `gs` looks up
-`/ExtGState` and applies the line entries, the transparency entries (`/SMask /None` clears the soft mask), the
-overprint entries (`/OP` also sets the fill flag when `/op` is absent), and `/Font` (a font dictionary and size, with
-no resource name), then keeps the dictionary as `LastExtGState`.
+with `TextPositioner.TryMultiply`. `J` and `j` accept 0, 1, and 2; `d` needs an array of at most `MaxDashLength`
+numbers, read once per array in a run (`TryReadDash` counts the elements with `TryCountWork` and caches the pattern).
+`gs` looks up `/ExtGState` and applies its `ExtGStateEffect`, read once per dictionary in a run (`ReadExtGState`): the
+line entries (a `/D` array of more than `MaxDashLength` elements is reported and ignored), the transparency entries
+(`/SMask /None` clears the soft mask), the overprint entries (`/OP` also sets the fill flag when `/op` is absent), and
+`/Font` (a font dictionary and size, with no resource name); the dictionary is kept as `LastExtGState`.
 
 **Colors**: `CS`/`cs` resolve the space (device spaces and `Pattern` by name, others through `/ColorSpace`) and set
 its initial color (0 per component of gray, RGB, Lab, indexed, and ICC-based spaces with `/N` from the profile;
@@ -114,15 +139,16 @@ font's first warning (with the count of the others) as a `FontError` when it is 
 `MaxType3Depth` is a `RecursionDepthExceeded`. The procedure runs as a `Type3Glyph` scope (resource name = glyph name,
 `Font` set) with CTM = font matrix × text rendering matrix and the font's `/Resources` (else the showing content's).
 
-**XObjects**: `Do` looks up `/XObject`; images are reported by `PaintImage` (dictionary, data, placement = CTM, outline
-of the unit square, `/ImageMask`); forms go to `DrawForm` (cycle and depth checks, then `RunFormContent`, which reads
-`/Matrix` (identity when malformed), `/BBox`, `/Group`, and `/Resources`, computes /Matrix × CTM, and runs the form);
-PostScript XObjects are ignored; other values are reported as `MissingResource`. `RunNested` parses the stream once
-per run (`TryGetContent`), saves the invoking state, reports `BeginContent`, reports the bounding box clip of forms,
-runs a frame whose base is the current stack depth and marked content, restores the invoking state, and reports
-`EndContent`. Inline images are reported with their expanded parameters; `sh` reports the shading resource. Every
-painted image (XObject or inline) is charged to `TryCountImage` before its event, and every shading found to
-`TryCountShading`.
+**XObjects**: `Do` looks up `/XObject`; images are charged to `TryCountImage` and reported by `PaintImage`
+(dictionary, data, placement = CTM, outline of the unit square, `/ImageMask`); forms go to `DrawForm` (cycle and depth
+checks, then `RunFormContent`, which reads the form's `FormSetup` once per run with `ReadFormSetup` — `/Matrix`
+(identity when malformed), `/BBox`, `/Group`, and `/Resources` — computes /Matrix × CTM, and runs the form);
+PostScript XObjects are ignored; other values are reported as `MissingResource`. `RunNested` gets the stream's content
+once per run (`TryGetContent`), saves the invoking state, reports `BeginContent`, reports the bounding box clip of
+forms, runs a frame whose base is the current stack depth and marked content, restores the invoking state, and reports
+`EndContent`. An inline image is charged to `TryCountImage` first; its parameters are then expanded once per operation
+in a run (the entries charged to `TryCountWork`) and the same dictionary reported for every execution. `sh` reports
+the shading resource, charged to `TryCountShading`.
 
 **Marked content**: `BMC`/`BDC` push a `PdfMarkedContent` node (property lists named by `BDC` resolved through
 `/Properties`; beyond `MaxStateDepth` counted and reported once); `EMC` ends the innermost node of the frame or
@@ -138,7 +164,8 @@ is disposed. Exceptions of the device propagate unchanged; the `finally` of each
 interpreter stays usable. Every content defect is handled locally and reported to `ReportIssue` as a
 `PdfContentIssue` with `Location`: operand mismatches, unknown operators, operators out of context, unbalanced
 restores and marked content, missing resources (`PdfException` from the resolver included), font defects,
-unreadable content streams (`PdfException` from decoding), cycles, depth limits, the run limits, and the issue limit.
+unreadable content streams (`PdfException` from decoding, streams beyond the content limits, and filter chains beyond
+16 filters), cycles, depth limits, the run limits, and the issue limit.
 Matrix products, transformed points, and glyph outlines that are not finite are refused with an `OperandMismatch` issue
 rather than thrown.
 
@@ -150,8 +177,9 @@ rather than thrown.
   procedures, issues, and inline image parameters; **PdfMatrix** and the graphics enumerations of
   **PdfContentBuilder** (Content subsystem) — matrices and state values.
 - **PdfDocumentFont** and **PdfStandardFont** (Fonts subsystem) — decoded fonts and standard font metrics.
-- **PdfPage** (Document subsystem) — page operations, resources, crop box, and resolver; `PdfRectangle` and
-  `PdfQuadrilateral`.
+- **PdfPage** (Document subsystem) — page content decoded with a budget, resources, crop box, and resolver;
+  `PdfRectangle` and `PdfQuadrilateral`.
+- **FilterPipeline** (Filters subsystem) — the `DecodeBudget` that bounds the bytes a run decodes from content streams.
 - **PdfObject**, **PdfName**, **PdfString**, **PdfArray**, **PdfDictionary**, and **PdfStream** (Objects subsystem) —
   operands, resources, and content streams.
 - **PdfException** — the exceptions of resolving and decoding, caught and reported.

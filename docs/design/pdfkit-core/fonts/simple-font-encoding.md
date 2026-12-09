@@ -27,8 +27,9 @@ Source files (in `src/DemaConsulting.PdfKit.Core/Fonts/`): `SimpleFontEncoding.c
 reported. The base is found by `FindBaseEncoding` (StandardEncoding, WinAnsiEncoding, MacRomanEncoding,
 MacExpertEncoding, PDFDocEncoding); an unknown name is reported and, like no name, gives `defaultBase`. The base's
 glyph names fill the table, and `/Differences` overrides them: an integer sets the next code (clamped to −1 … 256), a
-name sets the code and advances it; names out of range, names before any integer, and elements of other types are
-reported once each.
+name sets the code and advances it; names out of range, names before any integer, names longer than
+`MaxGlyphNameLength` (255 characters, the CFF limit; the code keeps its base name, so every per-glyph lookup by glyph
+name stays short), and elements of other types are reported once each.
 
 **GetGlyphName(code)** and **GetUnicode(code)**: table reads, null outside 0 to 255.
 

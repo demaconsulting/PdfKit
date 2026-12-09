@@ -421,10 +421,47 @@ public sealed class PdfPage
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, Array.MaxLength);
+        var parts = DecodeContentParts(maxBytes, (stream, room) => stream.DecodeCompletely(_resolver, room), out var length);
+        return JoinContent(parts, length);
+    }
 
+    /// <summary>
+    ///     Gets the page's decoded content, charging the output of every filter, and the length of unfiltered
+    ///     parts, to a decoding budget.
+    /// </summary>
+    /// <remarks>
+    ///     Content held in one stream is returned as decoded, without the copy that joining needs.
+    /// </remarks>
+    /// <param name="budget">The budget; its limit also limits the joined size.</param>
+    /// <returns>The decoded content; empty for a blank page.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when a content stream cannot be loaded or its filters or data are malformed, or the content
+    ///     exceeds what the budget has left.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
+    internal ReadOnlyMemory<byte> GetContentData(Filters.FilterPipeline.DecodeBudget budget)
+    {
+        var parts = DecodeContentParts(Math.Min(budget.Limit, Array.MaxLength), (stream, _) => stream.DecodeCompletely(_resolver, budget), out var length);
+        return parts.Count == 1 ? parts[0] : JoinContent(parts, length);
+    }
+
+    /// <summary>
+    ///     Decodes the page's content streams one at a time, each limited to the room left after the earlier parts
+    ///     and the line feeds that will separate them.
+    /// </summary>
+    /// <param name="maxBytes">The largest joined content accepted, separators included.</param>
+    /// <param name="decode">Decodes one part, given the room left for it.</param>
+    /// <param name="length">Receives the joined length, separators included.</param>
+    /// <returns>The decoded parts in order.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when a part cannot be decoded or the joined content is too large.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
+    private List<ReadOnlyMemory<byte>> DecodeContentParts(long maxBytes, Func<PdfStream, long, ReadOnlyMemory<byte>> decode, out long length)
+    {
         // Decode the parts one at a time, each limited to the room left after the earlier parts and separators
         var parts = new List<ReadOnlyMemory<byte>>();
-        var length = 0L;
+        length = 0L;
         foreach (var stream in GetContentStreams())
         {
             var separator = parts.Count > 0 ? 1 : 0;
@@ -435,7 +472,7 @@ public sealed class PdfPage
             }
 
             // Unfiltered data is not limited by the filters, so its length is checked as well
-            var part = stream.DecodeCompletely(_resolver, room);
+            var part = decode(stream, room);
             if (part.Length > room)
             {
                 throw ContentTooLarge(maxBytes);
@@ -445,7 +482,17 @@ public sealed class PdfPage
             length += separator + part.Length;
         }
 
-        // Join the parts with a line feed between consecutive parts
+        return parts;
+    }
+
+    /// <summary>
+    ///     Joins decoded content parts with a line feed between consecutive parts.
+    /// </summary>
+    /// <param name="parts">The parts.</param>
+    /// <param name="length">The joined length, separators included.</param>
+    /// <returns>A new array holding the joined content.</returns>
+    private static byte[] JoinContent(List<ReadOnlyMemory<byte>> parts, long length)
+    {
         var data = new byte[length];
         var position = 0;
         for (var index = 0; index < parts.Count; index++)

@@ -123,17 +123,21 @@ sections:
             title: >-
               The Extraction subsystem shall bound the text it keeps for a page by a configurable text length limit
               that counts every letter's text and every replacement text read, record no further letters or text
-              when the next would exceed it, and mark the result truncated, also when an interpretation limit stopped
-              the run.
+              when the next would exceed it, mark the result truncated, also when an interpretation limit stopped
+              the run, and stop the run once the text is truncated; and shall read the parameters of each image once
+              and share them among all its draws.
             justification: |
               A fan-out of forms repeats a leaf's glyphs, and the text of each, and repeats empty replacement-text
               spans whose text is written each time, so a small hostile file could otherwise make extraction run out
               of memory; the letters are bounded by the glyph limit and the images listed by the image limit of
-              interpretation, and the caller must learn that the result is incomplete.
+              interpretation, each image's description holding its parameters once however often it is drawn, and
+              the caller must learn that the result is incomplete.
             children:
               - PdfKitCore-PdfTextExtractor-TextLimit
+              - PdfKitCore-PdfImageExtractor-SharedParameters
             tests:
               - ExtractionSubsystem_HostileRepeatedText_DefaultLimitsBound
+              - ExtractionSubsystem_HostileImageFanOut_ParametersShared
 
           - id: PdfKitCore-Extraction-UndrawnImages
             title: >-

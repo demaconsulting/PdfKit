@@ -67,7 +67,9 @@ for the cached object streams, so the limits stay the same everywhere.
 **DecodeCompletely(resolver, maxOutputBytes)** (internal): delegates to `FilterPipeline.Decode` with the given output
 limit; when an image filter remains it throws `PdfUnsupportedFeatureException` naming that filter, otherwise it
 returns the decoded data without copying (unfiltered data is the encoded data itself). `PdfPage` uses it to decode each
-content stream within the room left by the page content limit.
+content stream within the room left by the page content limit. **DecodeCompletely(resolver, budget)** (internal) is the
+same with a `FilterPipeline.DecodeBudget` shared by several decodes, which every filter's output is charged to; the
+content interpreter and `PdfPage` use it for the content streams of a run.
 
 **ToString()**: returns the encoded data length (`stream (120 bytes)`).
 

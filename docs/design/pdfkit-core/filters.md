@@ -115,7 +115,10 @@ output limit and checks it before writing beyond it, never allocating more than 
 expand its input, but it still honors the limit so that a caller bounding the decoded size never sees a larger buffer
 allocated first. `Predictor` runs on the already bounded output of `FlateFilter` or `LzwFilter` and never produces more
 bytes than it receives. Data that no filter changes (no `/Filter`, or only `Crypt`) is returned as given without
-allocating, so a caller that bounds the final size of a stream checks the length of the result.
+allocating, so a caller that bounds the final size of a stream checks the length of the result. A `/Filter` array may
+name at most 16 filters (`FilterPipeline.MaxFilters`), so a chain cannot multiply the work of one decode, and a caller
+that decodes many streams for one task passes a `FilterPipeline.DecodeBudget`, which every filter output of all its
+decodes is charged to (the content interpreter bounds the content streams of a run this way).
 
 The following diagram shows the flow of data through the pipeline for a typical image stream:
 
