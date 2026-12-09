@@ -1,0 +1,232 @@
+# System Design
+
+This document provides the system-level design for PdfKitLayout, the `DemaConsulting.PdfKit.Layout` library.
+
+![PdfKitLayout Structure](PdfKitLayoutView.svg)
+
+## Architecture
+
+PdfKitLayout is the layout analysis library of PdfKit. It turns the positioned letters and drawn images PdfKitCore
+extracts from a page into the structure a reader sees: words, lines, and blocks (paragraphs, headings, captions),
+columns, figures, running headers, footers, and page numbers, and one reading order in which text blocks and figures
+follow each other as a person reads them. A page of a tagged document whose structure PdfKitCore reports usable is laid
+out from that structure instead, keeping its structure types; every other page is laid out by geometry, and each page
+states which path produced it. The system is built only on the public API of PdfKitCore and consists of nine units, all
+directly under the system:
+
+- **LayoutGeometry**: projects letters into the frame of their text direction (`LayoutGlyph`, `TextFrame`), finds font
+  styles and artifact sequences, and provides the robust statistics (median, weighted mode, two-means), the bounded
+  neighbor grid (`SpatialGrid`), font statistics, and the option checks the other units share
+- **WordGrouper**: groups glyphs into words at explicit spaces and at gaps large relative to the font size, keeping
+  ligatures, combining marks, and repeated (fake bold) glyphs with their words, and applying replacement text once
+- **LineGrouper**: groups words into lines of one direction, splitting rows at column gutters
+- **BlockSegmenter**: chains lines into blocks with a mutual unique-neighbor rule, splits paragraphs at spacing and
+  indentation, detects columns, and gives block text with line breaks, joined, or de-hyphenated; it owns the common item
+  model (`PdfLayoutItem`, `PdfLayoutBlock`) and the content-order key shared by text and images
+- **FigureDetector**: decides which drawn images are figures (not decorations, page or text backgrounds, artifacts, or
+  off the page) and keys them into the content order of the letters
+- **ReadingOrderDetector**: orders blocks and figures together with Allen's interval relations and a topological sort
+- **HeaderFooterDetector**: finds blocks repeating near the page edges across pages and turns artifact marked content
+  into decorations
+- **StructureLayout**: lays out a page from the tagged structure: logical elements become blocks and figures in logical
+  order with their structure types
+- **PdfLayoutAnalyzer**: the public facade; chooses the path per page, extracts what the geometry path needs, chains the
+  units, and reports the result
+
+The geometry path is a pipeline; the structure path reuses its grouping units for the text of each element and its
+ordering units for content the structure misses:
+
+```mermaid
+flowchart TD
+    Doc[PdfDocument] --> Analyzer[PdfLayoutAnalyzer]
+    Analyzer -->|tree usable, page usable| Structure[StructureLayout]
+    Analyzer -->|otherwise| Extract[PdfKitCore text and image extraction]
+    Extract --> Geometry[LayoutGeometry: glyphs per direction]
+    Geometry --> Words[WordGrouper]
+    Words --> Lines[LineGrouper]
+    Lines --> Blocks[BlockSegmenter: blocks and columns]
+    Blocks --> HeadersFooters[HeaderFooterDetector: across pages]
+    HeadersFooters --> Figures[FigureDetector]
+    Figures --> Order[ReadingOrderDetector]
+    Structure --> Words
+    Structure --> Order
+    Order --> Result[PdfLayoutDocument / PdfLayoutPage]
+    Structure --> Result
+```
+
+## External Interfaces
+
+The system exposes the following public API to external consumers (namespace `DemaConsulting.PdfKit.Layout`):
+
+- **PdfLayoutAnalyzer**: `Analyze(PdfDocument, PdfLayoutOptions?)`, `AnalyzePage(PdfDocument, int, PdfLayoutOptions?)`,
+  and `AnalyzeLetters(PdfPage, IReadOnlyList<PdfLetter>, IReadOnlyList<PdfPageImage>?, PdfLayoutOptions?)`
+- **Options**: `PdfLayoutOptions` (`Mode`, `PageIndexes`, `Text`, `Reading`, `IncludeImages`, `HonorArtifacts`,
+  `MaxLettersPerPage`, and the step options `Words`, `Lines`, `Blocks`, `Figures`, `ReadingOrder`, `HeadersFooters`),
+  `PdfLayoutMode` (`Automatic`, `Geometry`), `PdfWordOptions`, `PdfLineOptions`, `PdfBlockOptions`,
+  `PdfFigureOptions`, `PdfReadingOrderOptions`, `PdfHeaderFooterOptions`, and `PdfBlockTextOptions` (`LineBreaks`,
+  `Dehyphenate`)
+- **Results**: `PdfLayoutDocument` (`Pages`, `IsTagged`, `UsedStructure`, `BodyFontSize`, `IsTruncated`, `GetText`),
+  `PdfLayoutPage` (`PageIndex`, `Source`, `Width`, `Height`, `Items`, `Blocks`, `Figures`, `Decorations`, `Columns`,
+  `Coverage`, `BodyFontSize`, `IsTruncated`, `IsReadingOrderApproximate`, `GetText`), `PdfLayoutSource`
+  (`Structure`, `Geometry`), `PdfLayoutItem` (`Kind`, `DisplayBounds`, `ReadingIndex`, `ContentIndex`,
+  `StructureType`, `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind` (`Block`, `Figure`), `PdfLayoutBlock`
+  (`Lines`, `Letters`, `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`, `Column`), `PdfLayoutFigure` (`Image`,
+  `AlternateDescription`, `Text`, `Letters`), `PdfLayoutLine` (`Words`, `Letters`, `Text`, `DisplayBounds`,
+  `Rotation`, `Font`), `PdfLayoutWord` (`Letters`, `Text`, `DisplayBounds`, `Rotation`, `FontName`, `FontSize`,
+  `IsBold`, `IsItalic`), `PdfFontStatistics`, `PdfLayoutColumn` (`Index`, `DisplayBounds`), `PdfLayoutDecoration`
+  (`Kind`, `Block`, `IsArtifact`, `Score`, `Text`), and `PdfLayoutDecorationKind` (`Header`, `Footer`, `PageNumber`,
+  `Margin`, `Artifact`)
+
+| Interface | Direction | Format | Constraints |
+| --- | --- | --- | --- |
+| `PdfLayoutAnalyzer.Analyze` | Inbound | An open `PdfDocument` and options | Document not used concurrently |
+| `PdfLayoutAnalyzer.AnalyzePage` | Inbound | An open `PdfDocument`, a page index, and options | Index in range |
+| `PdfLayoutAnalyzer.AnalyzeLetters` | Inbound | A page with letters (and images) in content order | Not null |
+| `PdfLayoutDocument`, `PdfLayoutPage` | Outbound | Immutable result model in display space | Thread-safe to read |
+| Exceptions | Outbound | Argument exceptions and PdfKitCore's documented exceptions | Name the option |
+
+All geometry of the results is in display space (`PdfDisplayRectangle`: origin at the top-left of the page as shown,
+y down), so results are independent of page rotation. Letters and images in the results are the PdfKitCore
+`PdfLetter` and `PdfPageImage` instances, so a consumer can go back to fonts, colors, marked content, and image data.
+
+## Dependencies
+
+PdfKitLayout uses only the public API of the PdfKitCore system of this repository (documents and pages, text and
+image extraction, the structure tree and logical structure, and the object model's names), through a project
+reference that becomes a NuGet dependency on `DemaConsulting.PdfKit.Core` of the same version. PdfKitCore is neither an
+OTS item nor a Shared Package: it is a sibling system of the same repository and is shipped as its own package. Each
+unit's design names the PdfKitCore units it uses; in the SysML2 model they appear as dependencies on those units, never
+as parts of PdfKitLayout. PdfKitLayout has no runtime OTS items and no Shared Packages; it is implemented against the
+.NET Base Class Library, and its package references (analyzers, SourceLink, and SBOM generation) are private build-time
+assets. The OTS tools that build, test, and document it are described in *OTS Integration Design*.
+
+The algorithms are implemented from their published descriptions; no code of other PDF libraries (in particular
+PdfPig, whose pipeline DocDown uses today) was copied or ported.
+
+## Risk Control Measures
+
+N/A - PdfKitLayout is a general-purpose library with no safety-critical behavior requiring segregation for risk control
+(IEC 62304 §5.3.3). Its security-relevant behavior is bounded work on untrusted documents (see *Limits* below) and the
+rule that only documented argument exceptions and PdfKitCore's documented exceptions escape; content defects never
+throw. These are design measures within the library, not segregated items.
+
+## Data Flow
+
+**Geometry path (per page, `PdfLayoutAnalyzer` with the geometric units):**
+
+1. **Input**: the page's letters in content order (`PdfTextExtractor`) and drawn images (`PdfImageExtractor`), or the
+   letters and images a caller extracted
+2. **Projection**: the first `MaxLettersPerPage` letters become glyphs in the frame of their text direction with their
+   content index, font style, and artifact sequence
+3. **Artifacts**: glyphs inside `/Artifact` marked content become one decoration per sequence and leave the body
+4. **Grouping**: words (WordGrouper), lines (LineGrouper), and blocks (BlockSegmenter)
+5. **Repetition**: across the analyzed geometric pages, blocks repeating near the page edges become header, footer,
+   page number, or margin decorations (HeaderFooterDetector)
+6. **Columns and figures**: columns of the body blocks; figures among the images (FigureDetector)
+7. **Order**: blocks and figures in one reading order (ReadingOrderDetector), numbered
+8. **Output**: a `PdfLayoutPage` with source `Geometry`
+
+**Structure path (per page whose structure is usable, `StructureLayout`):**
+
+1. **Input**: the logical structure (PdfKitCore `PdfLogicalStructure`, read with artifacts) and the page
+2. **Walk**: logical elements with content on the page, in logical order, into pending blocks and figures
+3. **Projection**: all letters of the page put back into content order and projected
+4. **Items**: blocks (words and lines by geometry, lines in logical order) and figures with structure types, heading
+   levels, elements, and descriptions
+5. **Missed content**: unreferenced letters and images grouped, ordered by geometry, and appended
+6. **Output**: a `PdfLayoutPage` with source `Structure`, its artifacts as decorations, its coverage, and its columns
+
+## Design Constraints
+
+- **Robustness**: Untrusted input must never hang, exhaust memory, or raise undocumented exceptions; every limit that
+  cuts analysis short is reported on the page
+- **Determinism**: The same document and options give the same result: every sort ends with the content index, no
+  iteration depends on hash order, and nothing runs in parallel
+- **Scale independence**: Every distance threshold is a ratio of the local font size (of a glyph, line, or block, or the
+  page's body size), never an absolute number of points
+- **Completeness**: Every analyzed letter is in exactly one block, figure, or decoration
+- **Compliance**: All functionality must be traceable to requirements
+- **Quality**: Zero warnings, full test coverage, complete documentation
+- **Portability**: Compatible across supported .NET platforms
+
+### Algorithm Choices
+
+The geometric analysis follows the unsupervised, rule-based approach of Klampfl et al. (2014), which needs no training
+data and works on the positioned letters a PDF provides, adapted where noted:
+
+- **Words**: letters are merged into rows by baseline and the rows split at gaps above a threshold (Klampfl et al.
+  2014, merge and split), implemented as an O(n log n) sweep instead of clustering. The threshold is 0.2 em, or the
+  midpoint of an exact one-dimensional two-means split of the row's gaps when the row is loosely tracked.
+- **Lines**: words of one direction are merged by vertical overlap and split at gaps above 1 em (Klampfl et al. 2014,
+  split of inter-column spaces).
+- **Blocks**: lines are chained with a mutual unique-neighbor rule and split at paragraph spacing and indentation
+  (Klampfl et al. 2014, merge and split of lines); the unique-neighbor rule keeps chains inside a column, so no
+  separate column cut is needed.
+- **Columns**: the horizontal extents of the blocks that span no others are merged; spanning blocks belong to no
+  column.
+- **Reading order**: Allen (1983) interval relations on both axes with the column-wise BeforeInReading rule of Aiello et
+  al. (2002), the separator constraint of Breuel (2003), and the topological sort of Klampfl et al. (2014), using the
+  content order only to break ties so that the producer's drawing order never overrides the geometry; cycles are
+  broken by the fewest unread predecessors.
+- **Headers and footers**: the first five blocks from each page edge are scored against the neighboring pages by
+  geometric overlap times edit similarity with digits treated as equal, with parity for odd and even pages (Déjean and
+  Meunier 2006, as adapted by Klampfl et al. 2014).
+- **Structure first**: the tagged logical structure (ISO 32000-2, sections 14.7 and 14.8) is used where PdfKitCore
+  reports it usable for the page.
+Alternatives considered: the Docstrum method of O'Gorman (1993) groups components by their nearest-neighbor angles and
+distances, which suits skewed scans but needs per-page neighbor statistics and merges columns separated by narrow
+gutters; recursive XY-cut fails on layouts that are not Manhattan and on paragraph gaps aligned across columns. Chaining
+lines into blocks is simpler, bounded, and column-aware.
+
+**Images as reading-order regions (extension).** The published methods order text blocks only. PdfKitLayout extends
+them: drawn images that are content (FigureDetector) take part in the interval relations exactly like blocks, so an
+image is read between the paragraphs above and below it in its column, or between two bands of columns when it spans
+them, instead of being appended after the text of the page. Text and images share one content-order key, so the
+tie-breaker interleaves them as the content draws them. An item lying inside another on both axes (a label on a chart)
+is related to it by no rule, so overlaps cannot create cycles. This extension is beyond the cited papers and is
+verified by the system tests for figures.
+
+**Deviation: header and footer threshold.** Klampfl et al. (2014) use a score threshold of 0.25. With it, body
+paragraphs at the same position on consecutive pages were taken for headers: the median edit similarity of unrelated
+English 64-character prefixes is about 0.23, and with near-identical geometry the score of two unrelated paragraphs
+exceeds 0.25. PdfKitLayout's default is 0.5 (`PdfHeaderFooterOptions.Threshold`), which still finds running headers,
+footers, and page numbers (their score is close to 1).
+
+**De-hyphenation.** A hyphen at a line end before a lowercase continuation is removed only on request
+(`PdfBlockTextOptions.Dehyphenate`), because the rule also joins genuine compound words broken at their hyphen.
+
+### Limits
+
+| Limit | Default | Effect when reached |
+| --- | --- | --- |
+| `PdfLayoutOptions.MaxLettersPerPage` | 250 000 | The first letters in content order are analyzed; `IsTruncated` |
+| PdfKitCore extraction limits (text length; 1 000 000 glyphs per run) | PdfKitCore | Extraction stops; `IsTruncated` |
+| Neighbor candidates per grid query (`SpatialGrid`) | 64 | Degenerate pages stay near-linear |
+| `PdfReadingOrderOptions.MaxGraphItems` | 400 | Approximate order by rows; `IsReadingOrderApproximate` |
+| `PdfBlockOptions.MaxColumnBlocks` | 400 | No columns detected for the page |
+| `PdfHeaderFooterOptions.CandidatesPerEdge`, `MaxCompareLength` | 5, 64 | Bounded comparison work per page |
+| `PdfLogicalReadingOptions` limits | PdfKitCore | Tree limits and truncation of the structure path |
+
+Tests assert completion and the flags, never wall-clock time.
+
+### Platform Support
+
+The library targets the following frameworks, covering the supported modern .NET runtimes:
+
+| Target Framework | Runtime / Environment |
+| --- | --- |
+| `net8.0` | .NET 8 LTS |
+| `net9.0` | .NET 9 |
+| `net10.0` | .NET 10 LTS |
+| `net11.0` | .NET 11 |
+
+The library is supported on Windows, Linux, and macOS. Portability is achieved by restricting the implementation to
+Base Class Library APIs available across all target frameworks and to the public API of PdfKitCore.
+
+### Integration Patterns
+
+- **NuGet Packaging**: `DemaConsulting.PdfKit.Layout`, depending on `DemaConsulting.PdfKit.Core` of the same version
+- **Thread Safety**: Analysis loads document objects, so a document must not be analyzed from several threads at once;
+  results are immutable and safe to share
+- **Requirements Traceability**: All features linked to passing tests
+- **Review Management**: Systematic file review using ReviewMark patterns

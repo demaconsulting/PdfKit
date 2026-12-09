@@ -3,7 +3,7 @@
 The following diagram shows how an application uses the `DemaConsulting.PdfKit.Core` library and how a user or CI
 pipeline runs the `pdfkit` tool. Capabilities drawn dashed are planned and not yet available.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; layout and tagged writing, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; tagged writing and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
 
 ## Purpose
 
@@ -35,14 +35,17 @@ Today the packages provide:
   - **Tagged structure**: it reads the logical structure of tagged documents (the structure tree with its roles,
     attributes, and languages), links it to the letters, images, and annotations of each page, reports artifacts,
     gives the logical reading order with each element's text, and judges page by page whether the tags are usable.
+- `DemaConsulting.PdfKit.Layout`: the layout analysis library, built on the Core package. It groups the letters of a
+  page into words, lines, and paragraph blocks, detects columns, figures, and running headers, footers, and page
+  numbers, and orders blocks and figures together for reading, laying out each page from its tags where they are usable
+  and by geometry elsewhere.
 - `DemaConsulting.PdfKit.Tool`: the `pdfkit` command with the standard options, built-in help, and self-validation.
 
-Layout (grouping extracted letters into words and lines, and reading order for untagged pages), writing tagged PDF,
-digital signing, and the PDF commands of the tool are planned and are not available yet. PdfKit does not shape text: it
-embeds fonts and draws the glyphs it is given, and scripts that need shaping are shaped by the application (see
-*Embedded Fonts*). Until layout arrives, the application decides where text goes: the library measures text, and the
-application breaks it into lines (see *Text and Fonts*). PdfKit does not decode image pixels or render pages, and it
-does not include the predefined CJK character maps (see *Decoded Fonts*).
+Writing tagged PDF, digital signing, and the PDF commands of the tool are planned and are not available yet. PdfKit does
+not shape text: it embeds fonts and draws the glyphs it is given, and scripts that need shaping are shaped by the
+application (see *Embedded Fonts*). When writing, the application decides where text goes: the library measures text,
+and the application breaks it into lines (see *Text and Fonts*). PdfKit does not decode image pixels or render pages,
+and it does not include the predefined CJK character maps (see *Decoded Fonts*).
 
 ## Scope
 
@@ -53,6 +56,7 @@ This user guide covers:
 - Extracting the text and images of pages, editing the content operations of a page, and interpreting content with
   devices of the application's own
 - Reading the logical structure and reading order of tagged documents
+- Analyzing the layout of pages: words, lines, blocks, columns, figures, headers and footers, and reading order
 - Creating, editing, merging, and saving PDF documents with the library, including incremental updates
 - Drawing page content with the library: shapes, text and fonts, embedded TrueType and OpenType fonts and glyph runs,
   images, form XObjects, transparency, and marked content
@@ -90,6 +94,13 @@ dotnet add package DemaConsulting.PdfKit.Core
 
 The package targets .NET 8, 9, 10, and 11, so it runs on .NET 8 or later. It is tested on .NET 8 to 11 on Windows,
 Linux, and macOS.
+
+For layout analysis (see *Layout Analysis*), also install the layout library. It has the same targets and depends on
+the Core package of the same version:
+
+```bash
+dotnet add package DemaConsulting.PdfKit.Layout
+```
 
 ## Tool
 
@@ -417,8 +428,9 @@ Console.WriteLine($"display space: ({box.X:0.##}, {box.Y:0.##}), {box.Width:0.##
 
 The plain text joins the letters' text in the order the content shows them. Nothing is inserted or reordered: the two
 lines above run together as `HelloWorld`, and text that the content shows out of reading order stays out of order.
-Grouping letters into words and lines, and reading order, are planned with layout; until then the application groups
-the letters by their positions (see *Example 11: Finding Text on a Page*). A glyph whose text the font does not give is
+To group the letters into words, lines, and paragraphs in reading order, use the layout analysis library (see *Layout
+Analysis*); an application can also group the letters by their positions itself (see *Example 11: Finding Text on a
+Page*). A glyph whose text the font does not give is
 written as `PdfTextExtractionOptions.UnmappedCharacter`, U+FFFD by default.
 
 A letter is one character code shown by a text-showing operator, usually one character; a ligature glyph can show
@@ -1110,7 +1122,168 @@ foreach (var page in logical.Pages)
 
 The coverage counts (`PdfStructureCoverage`: letters and images referenced, artifacts, and unreferenced, and the
 references that found nothing) are exposed so you can apply your own rule. Set `IncludeArtifacts` to keep each page's
-artifacts and unreferenced content in the result.
+artifacts and unreferenced content in the result. The layout analyzer applies this verdict page by page on its own:
+it lays out a page from its tags when `PdfLogicalPage.IsUsable` is true and by geometry otherwise (see *Layout
+Analysis*).
+
+## Layout Analysis
+
+The text extractor gives letters in content order, which is the order the producer drew them, not the order a person
+reads them. The `DemaConsulting.PdfKit.Layout` package turns a page into what a reader sees: words, lines, paragraph
+blocks, columns, figures, running headers and footers, and one reading order for text and images together. Install it
+next to the Core package (see *Installation*); its types are in the `DemaConsulting.PdfKit.Layout` namespace.
+
+```csharp
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Layout;
+
+using var document = PdfDocument.Open("article.pdf");
+var layout = PdfLayoutAnalyzer.Analyze(document);
+foreach (var page in layout.Pages)
+{
+    Console.WriteLine($"Page {page.PageIndex + 1}: {page.Source}, {page.Blocks.Count} blocks, {page.Figures.Count} figures");
+    Console.WriteLine(page.GetText());
+}
+```
+
+`PdfLayoutAnalyzer` has three entry points:
+
+- `Analyze(document, options)` analyzes all pages, or the pages of `PdfLayoutOptions.PageIndexes` in that order, and
+  finds headers and footers by comparing each page with its neighbors.
+- `AnalyzePage(document, pageIndex, options)` analyzes one page on its own.
+- `AnalyzeLetters(page, letters, images, options)` analyzes letters and images you extracted yourself (see *Analyzing
+  Letters You Extracted*).
+
+The results are immutable and safe to share between threads; the analysis itself loads document objects, so do not
+analyze one document from several threads at once. Keep the document open while you use the images of the figures.
+
+### Words, Lines, and Blocks
+
+Each `PdfLayoutPage` lists its `Blocks`: paragraphs, headings, captions, and other groups of lines. A block has its
+`Lines` (top to bottom), each line its `Words` (along the line), and each word its `Letters`, the `PdfLetter` instances
+of the text extractor, so you can always go back to fonts, colors, and marked content. Every level has its `Text` and
+its `DisplayBounds` in display space (origin at the top-left corner of the page as shown, y down; see *Page Space and
+Display Space*).
+
+Words are split at spaces and at gaps that are large compared with the font size, so words positioned without space
+characters are found too, while loosely spaced letters, ligatures, accents drawn as separate marks, and letters drawn
+twice for a bold effect stay in their words. Lines never cross a column gutter, and blocks never join text of different
+sizes or directions, so a heading is its own block. A block's `Font` (`PdfFontStatistics`) gives the dominant
+`FontName`, `FontSize`, `IsBold`, and `IsItalic` of its letters, and `LineSpacing` the distance between its baselines;
+compare `Font.FontSize` with `PdfLayoutPage.BodyFontSize` or `PdfLayoutDocument.BodyFontSize` to tell headings from body
+text. Rotated and vertical text is grouped by its own direction (`Rotation`, in display degrees clockwise).
+
+### Columns and Reading Order
+
+`PdfLayoutPage.Items` is the page in reading order: blocks and figures in one sequence, told apart by
+`PdfLayoutItem.Kind` (`Block` or `Figure`). Columns are read top to bottom before the next column starts, and a title,
+a full-width paragraph, or a full-width figure between two bands of columns separates the bands, so the upper band is
+read before it and the lower band after it. The order depends on the geometry; the content order only breaks ties, so
+two files that draw the same page in different orders read the same. Each item's `ReadingIndex` is its position in
+`Items` and its `ContentIndex` its position in content order.
+
+`PdfLayoutPage.Columns` lists the columns found (`PdfLayoutColumn`: `Index` and `DisplayBounds`), and each block's
+`Column` is the index of the column it lies in, or null when it spans several columns.
+
+### Figures
+
+Images are first-class parts of the reading order: an image between two paragraphs is read between them, an image in
+the second column is read in that column, and a full-width image is read between the bands of columns it separates.
+Each `PdfLayoutFigure` has its `Image` (`PdfPageImage`, with its placement and data) and `DisplayBounds`. Images that
+are not content are left out: bullets, icons, and rules (smaller than twice the body font size), page backgrounds
+(more than 80 % of the page), backgrounds behind text (more than half covered by text), images marked as artifacts,
+and images outside the page. `PdfFigureOptions` changes these limits; `PdfLayoutOptions.IncludeImages = false` ignores
+images altogether.
+
+### Headers, Footers, and Page Numbers
+
+Running headers, footers, page numbers, and margin texts are kept out of `Items` and reported in
+`PdfLayoutPage.Decorations` (`PdfLayoutDecoration`: `Kind`, `Text`, `Block`, `IsArtifact`, and `Score`). They are
+found two ways:
+
+- **Artifacts**: text the producer marked as an `/Artifact` (`IsArtifact` is true). Its kind is `Header` or `Footer`
+  from the artifact's subtype, `PageNumber` when its text is a page number, and `Artifact` otherwise. Set
+  `PdfLayoutOptions.HonorArtifacts = false` to keep artifacts in the body.
+- **Repetition**: blocks near the page edges that repeat on the neighboring pages, at the same place with similar text
+  (digits count as equal, so "Page 3" repeats "Page 2"), including headers that alternate between odd and even pages.
+  Their kind is `PageNumber` for a page number ("3", "iv", "Page 3", "3 of 10", "- 3 -"), `Margin` beside the body,
+  and `Header` or `Footer` by position. Repetition needs at least two analyzed pages, so `AnalyzePage` finds only
+  artifacts; analyze consecutive pages for the best results.
+
+### Tagged Documents and Fallback
+
+With `PdfLayoutMode.Automatic` (the default), a page whose tags are usable (see *Deciding When to Fall Back to Layout
+Analysis*) is laid out from its structure: the items follow the logical order the producer declared, a paragraph,
+heading, list label or body, or table cell becomes one block, a figure, formula, or form field becomes one figure with
+its `AlternateDescription`, `Text`, and `Letters`, and every item carries its `StructureType` (the standard type, such
+as `H1`, `P`, `TD`, or `Figure`), `HeadingLevel`, and `StructureElement`. Text the tags miss is grouped by geometry and
+placed after the tagged items, and artifacts become decorations. Every other page is laid out by geometry, and its items
+have no structure type. `PdfLayoutPage.Source` (`Structure` or `Geometry`) says which path laid out each page,
+`PdfLayoutPage.Coverage` how much of its text the tags cover, and `PdfLayoutDocument.IsTagged` and `UsedStructure`
+whether the document claims tags and whether any page used them.
+
+```csharp
+var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions
+{
+    Reading = new PdfLogicalReadingOptions { MinimumCoverage = 0.95 }, // stricter tag verdict
+});
+foreach (var page in layout.Pages)
+{
+    Console.WriteLine($"page {page.PageIndex + 1}: {page.Source}");
+    foreach (var block in page.Blocks.Where(block => block.HeadingLevel is not null))
+    {
+        Console.WriteLine($"  H{block.HeadingLevel}: {block.Text}");
+    }
+}
+```
+
+Set `Mode = PdfLayoutMode.Geometry` to lay out every page by geometry, for example to compare both paths.
+
+### Block Text and Hyphenation
+
+`PdfLayoutBlock.Text` joins the lines of a block with line feeds, as drawn. `GetText(new PdfBlockTextOptions {
+LineBreaks = false })` joins them into one paragraph: lines are joined with a space, a soft hyphen at a line end is
+removed, and a word broken at a hyphen is joined without a space ("under-" and "standing" give "under-standing"). With
+`Dehyphenate = true`, the hyphen of a word broken before a lowercase continuation is also removed ("understanding"),
+while "well-" and "Known" stay "well-Known". De-hyphenation is off by default because it also joins compound words
+broken at their own hyphen. `PdfLayoutPage.GetText` and `PdfLayoutDocument.GetText` join the block texts with blank
+lines and take the same options.
+
+### Analyzing Letters You Extracted
+
+When you already extract a page, for example with your own text extraction options, pass the letters and images to
+`AnalyzeLetters` instead of extracting the page twice. The letters must be in content order, as `PdfTextExtractor`
+gives them; the result is the same as the geometry path of `Analyze` for that page, without repetition across pages:
+
+```csharp
+var page = document.Pages[0];
+var text = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { IncludeInvisibleText = false });
+var images = PdfImageExtractor.Extract(page);
+var layoutPage = PdfLayoutAnalyzer.AnalyzeLetters(page, text.Letters, images);
+```
+
+### Options and Limits
+
+`PdfLayoutOptions` holds the options of the analysis; every value has a documented default, so `null` or
+`PdfLayoutOptions.Default` works for most documents. Change a value with an object initializer or a `with` expression.
+Distances are ratios of the font size, so the same values work at any scale. Invalid values throw
+`ArgumentOutOfRangeException` naming the option.
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `Mode` | `Automatic` | Tags where usable, or `Geometry` for every page |
+| `PageIndexes` | null (all) | The pages to analyze, in result order |
+| `Text`, `Reading` | null | PdfKitCore text extraction and logical reading options |
+| `IncludeImages`, `HonorArtifacts` | true, true | Figures from images; artifacts as decorations |
+| `MaxLettersPerPage` | 250 000 | Letters analyzed per page |
+| `Words`, `Lines`, `Blocks` | defaults | Word gaps, line gutters, paragraph spacing, columns |
+| `Figures`, `ReadingOrder`, `HeadersFooters` | defaults | Figure limits, reading-order tolerance, repetition |
+
+The analysis is bounded on hostile or very large pages and reports when a limit cut it short:
+`PdfLayoutPage.IsTruncated` when more than `MaxLettersPerPage` letters were found (the first ones in content order are
+analyzed) or PdfKitCore's extraction limits stopped, and `IsReadingOrderApproximate` when a page has more items than
+`PdfReadingOrderOptions.MaxGraphItems` (400), which are then read by rows. The same document and options always give the
+same result.
 
 ## Creating a Document
 
@@ -2817,6 +2990,84 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 `public sealed record PdfLogicalReadingOptions`: `static Default`, `Structure`, `Content`, `int MaxTextLength`
 (16,000,000), `double MinimumCoverage` (0.9), and `bool IncludeArtifacts` (`false`).
 
+### PdfLayoutAnalyzer and PdfLayoutOptions
+
+Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`.
+
+`public static class PdfLayoutAnalyzer`: layout analysis.
+
+- `static PdfLayoutDocument Analyze(PdfDocument document, PdfLayoutOptions? options = null)`.
+- `static PdfLayoutPage AnalyzePage(PdfDocument document, int pageIndex, PdfLayoutOptions? options = null)`.
+- `static PdfLayoutPage AnalyzeLetters(PdfPage page, IReadOnlyList<PdfLetter> letters,
+  IReadOnlyList<PdfPageImage>? images = null, PdfLayoutOptions? options = null)`.
+- Throws `ArgumentNullException` for null arguments or step options, `ArgumentOutOfRangeException` for option values
+  out of range and invalid or repeated page indexes, and PdfKitCore's `ObjectDisposedException` and
+  `PdfFormatException`.
+
+`public sealed record PdfLayoutOptions`: `static Default`, `PdfLayoutMode Mode` (`Automatic`), `PageIndexes` (null),
+`PdfTextExtractionOptions? Text`, `PdfLogicalReadingOptions? Reading`, `bool IncludeImages` (`true`),
+`bool HonorArtifacts` (`true`), `int MaxLettersPerPage` (250,000), `Words`, `Lines`, `Blocks`, `Figures`,
+`ReadingOrder`, and `HeadersFooters`.
+
+`public enum PdfLayoutMode`: `Automatic` and `Geometry`. `public enum PdfLayoutSource`: `Structure` and `Geometry`.
+
+### PdfLayoutDocument and PdfLayoutPage
+
+`public sealed class PdfLayoutDocument`: `Pages`, `IsTagged`, `UsedStructure`, `double BodyFontSize`, `IsTruncated`,
+and `string GetText(PdfBlockTextOptions? options = null)`.
+
+`public sealed class PdfLayoutPage`: `PageIndex`, `Source`, `double Width` and `Height` (display size), `Items`,
+`Blocks`, `Figures`, `Decorations`, `Columns`, `PdfStructureCoverage? Coverage`, `double BodyFontSize`, `IsTruncated`,
+`IsReadingOrderApproximate`, and `string GetText(PdfBlockTextOptions? options = null)`.
+
+### PdfLayoutItem, PdfLayoutBlock, and PdfLayoutFigure
+
+`public abstract class PdfLayoutItem`: `PdfLayoutItemKind Kind` (`Block` or `Figure`), `DisplayBounds`,
+`int ReadingIndex`, `int ContentIndex`, `PdfName? StructureType`, `int? HeadingLevel`, and
+`PdfLogicalElement? StructureElement` (the last three null on pages laid out by geometry).
+
+`public sealed class PdfLayoutBlock : PdfLayoutItem`: `Lines`, `Letters`, `string Text` (lines joined with line
+feeds), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`, `double? LineSpacing`,
+`double Rotation`, and `int? Column`.
+
+`public sealed class PdfLayoutFigure : PdfLayoutItem`: `PdfPageImage? Image`, `string? AlternateDescription`,
+`string? Text`, and `Letters` (the last three from a tagged figure).
+
+`public sealed record PdfBlockTextOptions`: `static Default`, `bool LineBreaks` (`true`), and `bool Dehyphenate`
+(`false`).
+
+### PdfLayoutLine, PdfLayoutWord, and PdfFontStatistics
+
+`public sealed class PdfLayoutLine`: `Words`, `Letters`, `Text`, `DisplayBounds`, `Rotation`, and `Font`.
+
+`public sealed class PdfLayoutWord`: `Letters`, `Text`, `DisplayBounds`, `Rotation`, `FontName`, `FontSize`,
+`IsBold`, `IsItalic`, and `ContentIndex`.
+
+`public sealed record PdfFontStatistics(string FontName, double FontSize, double AverageFontSize, double BoldRatio,
+double ItalicRatio, int LetterCount)`: `static Empty`, `IsBold`, and `IsItalic` (more than half of the letters).
+
+### PdfLayoutDecoration and PdfLayoutColumn
+
+`public sealed class PdfLayoutDecoration`: `PdfLayoutDecorationKind Kind` (`Header`, `Footer`, `PageNumber`,
+`Margin`, or `Artifact`), `PdfLayoutBlock Block`, `bool IsArtifact`, `double Score`, and `string Text`.
+
+`public sealed record PdfLayoutColumn(int Index, PdfDisplayRectangle DisplayBounds)`.
+
+### Layout Step Options
+
+Each is a `public sealed record` with `static Default`; ratios are of the font size:
+
+- `PdfWordOptions`: `DirectionTolerance` (1 degree), `BaselineTolerance` (0.3), `WordGapRatio` (0.2),
+  `AdaptiveMinGaps` (4), `MinWordGapRatio` (0.1), `MaxWordGapRatio` (0.6), `RemoveDuplicates` (`true`),
+  `DuplicateTolerance` (0.1), `UnmappedCharacter` (U+FFFD), and `ApplyActualText` (`true`).
+- `PdfLineOptions`: `VerticalOverlap` (0.5) and `MaxWordGap` (1.0).
+- `PdfBlockOptions`: `MaxLineGap` (1.0), `MinHorizontalOverlap` (0.3), `FontSizeTolerance` (0.2), `ParagraphSpacing`
+  (0.5), `SplitAtIndent` (`true`), `IndentRatio` (1.0), `MinColumnGap` (1.0), and `MaxColumnBlocks` (400).
+- `PdfFigureOptions`: `MinSizeRatio` (2.0), `MaxPageAreaRatio` (0.8), and `MaxTextCoverage` (0.5).
+- `PdfReadingOrderOptions`: `Tolerance` (0.5) and `MaxGraphItems` (400).
+- `PdfHeaderFooterOptions`: `CandidatesPerEdge` (5), `Threshold` (0.5), `UseParity` (`true`), and `MaxCompareLength`
+  (64).
+
 ### Object Model
 
 The `DemaConsulting.PdfKit.Objects` namespace holds the PDF object types:
@@ -3341,6 +3592,66 @@ foreach (var element in logical.EnumerateElements())
 
 Paragraphs inside list items and table cells are printed as `P` elements too; a real converter tracks the parent of
 each element (`Parent`) and writes lists, tables, and links by their structure.
+
+## Example 13: PDF to Markdown Paragraphs
+
+Convert a document to Markdown paragraphs in reading order, with headings from the tags or, on untagged pages, from
+the font size, figures as image references, and headers, footers, and page numbers left out:
+
+```csharp
+using System.Text;
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Layout;
+
+using var document = PdfDocument.Open("article.pdf");
+var layout = PdfLayoutAnalyzer.Analyze(document);
+var markdown = new StringBuilder();
+var paragraph = new PdfBlockTextOptions { LineBreaks = false, Dehyphenate = true };
+foreach (var page in layout.Pages)
+{
+    foreach (var item in page.Items)
+    {
+        switch (item)
+        {
+            case PdfLayoutBlock block when block.HeadingLevel is { } level:
+                markdown.AppendLine($"{new string('#', level)} {block.GetText(paragraph)}");
+                break;
+            case PdfLayoutBlock block when block.StructureType is null && block.Font.FontSize >= layout.BodyFontSize * 1.4:
+                markdown.AppendLine($"# {block.GetText(paragraph)}");
+                break;
+            case PdfLayoutBlock block:
+                markdown.AppendLine(block.GetText(paragraph));
+                break;
+            case PdfLayoutFigure figure:
+                markdown.AppendLine($"![{figure.AlternateDescription ?? $"Figure on page {page.PageIndex + 1}"}](figure.png)");
+                break;
+        }
+
+        markdown.AppendLine();
+    }
+}
+
+Console.Write(markdown);
+```
+
+For the untagged two-page article of the README (a running header, a title, two columns with an image in the second,
+and page numbers), the output is:
+
+```text
+# Reading Order
+
+Columns are read top to bottom before the next column starts.
+
+Headers and page numbers are kept apart.
+
+Figures are placed where they appear.
+
+![Figure on page 1](figure.png)
+
+Tagged pages use their structure.
+
+Every letter lands in exactly one block or decoration.
+```
 
 # References
 

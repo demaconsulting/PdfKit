@@ -101,6 +101,16 @@ input-files:
   - docs/verification/pdfkit-core/structure/structure-role-map.md
   - docs/verification/pdfkit-core/structure/pdf-structure-content.md
   - docs/verification/pdfkit-core/structure/pdf-logical-structure.md
+  - docs/verification/pdfkit-layout.md
+  - docs/verification/pdfkit-layout/layout-geometry.md
+  - docs/verification/pdfkit-layout/word-grouper.md
+  - docs/verification/pdfkit-layout/line-grouper.md
+  - docs/verification/pdfkit-layout/block-segmenter.md
+  - docs/verification/pdfkit-layout/figure-detector.md
+  - docs/verification/pdfkit-layout/reading-order-detector.md
+  - docs/verification/pdfkit-layout/header-footer-detector.md
+  - docs/verification/pdfkit-layout/structure-layout.md
+  - docs/verification/pdfkit-layout/pdf-layout-analyzer.md
   - docs/verification/pdfkit-tool.md
   - docs/verification/pdfkit-tool/program.md
   - docs/verification/pdfkit-tool/cli.md

@@ -8,6 +8,7 @@
 [![Quality Gate][badge-quality]][link-quality]
 [![Security][badge-security]][link-security]
 [![NuGet Core][badge-nuget-core]][link-nuget-core]
+[![NuGet Layout][badge-nuget-layout]][link-nuget-layout]
 [![NuGet Tool][badge-nuget-tool]][link-nuget-tool]
 
 <!-- IMPORTANT: All links in this file must be absolute URLs.
@@ -26,14 +27,16 @@ manipulation.
 > transparency, and marked content. It reads existing content back as editable operations, interprets it with the
 > document's fonts decoded and reports what it draws to devices you write, extracts the text of a page as positioned
 > letters and as plain text in content order, lists the images a page draws, reads annotations and links, and reads the
-> logical structure of tagged documents in reading order. Layout analysis (grouping letters into words and lines, and
-> reading order for untagged pages), writing tagged PDF, and signing are planned. The `pdfkit` tool
+> logical structure of tagged documents in reading order. The companion layout library groups the letters of a page into
+> words, lines, and blocks, finds columns, figures, running headers, footers, and page numbers, and orders blocks and
+> figures for reading, using the tagged structure where it is usable. Writing tagged PDF and signing are planned. The
+> `pdfkit` tool
 > has its standard options, built-in help, and self-validation, but no PDF commands yet.
 
 The diagram below shows how an application calls the library and how a user or CI pipeline runs the `pdfkit` tool;
 dashed parts are planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; layout and tagged writing, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; tagged writing and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
 
 ## Features
 
@@ -116,7 +119,11 @@ Available today:
   figures, links) with role maps, attributes, and inherited languages; link each element to its letters, images, and
   annotations and back; report artifacts such as headers and page numbers; read the logical reading order with each
   element's text; and tell, page by page, whether the tags are good enough to use
-- 📦 **Two Packages**: `DemaConsulting.PdfKit.Core` (library) and `DemaConsulting.PdfKit.Tool` (`pdfkit` command)
+- 🧱 **Layout Analysis**: Group the letters of a page into words, lines, and paragraph blocks with their font
+  statistics; detect columns, figures, and running headers, footers, and page numbers; and read blocks and images in one
+  reading order, column by column, using the tagged structure first where it is usable (the
+  `DemaConsulting.PdfKit.Layout` package)- 📦 **Three Packages**: `DemaConsulting.PdfKit.Core` (library),
+  `DemaConsulting.PdfKit.Layout` (layout analysis library), and `DemaConsulting.PdfKit.Tool` (`pdfkit` command)
 - 🧭 **Standard Options**: `pdfkit` handles `--version`, `--help`, `--silent`, `--log`, and `--depth`
 - 💡 **Built-in Help**: `pdfkit help` serves help topics with runnable examples, searchable and as JSON
 - ✅ **Self-Validation**: `pdfkit --validate` proves the installed tool works and saves TRX or JUnit results
@@ -129,8 +136,7 @@ Available today:
 
 Planned (not available yet):
 
-- 🗺️ **Layout and Tagged Writing**: Grouping extracted letters into words and lines, reading order for untagged pages,
-  writing tagged, accessible documents with a structure tree, and automatic text and page layout
+- 🗺️ **Tagged Writing**: Writing tagged, accessible documents with a structure tree, and automatic text and page layout
 - 🔏 **Signing**: Digitally sign PDF files
 - 🛠️ **Tool Commands**: Command-line PDF manipulation with `pdfkit`
 
@@ -144,6 +150,13 @@ The library targets .NET 8 or later and is tested on .NET 8, 9, 10, and 11. Inst
 
 ```bash
 dotnet add package DemaConsulting.PdfKit.Core
+```
+
+For layout analysis (words, lines, blocks, columns, figures, headers and footers, and reading order), also install the
+layout library, which depends on the Core package of the same version:
+
+```bash
+dotnet add package DemaConsulting.PdfKit.Layout
 ```
 
 The tool requires the .NET 10 SDK or later. Install it globally using the .NET CLI:
@@ -278,10 +291,60 @@ HelloWorld
 'H' Helvetica 12 pt at (72, 83.38)
 ```
 
-The plain text follows the order of the content and inserts no spaces or line breaks: grouping letters into words and
-lines is left to the application, using the letters' positions, until layout arrives. The User Guide also shows how
-to [list images, edit content operations, write your own content device, and read XMP metadata and
-annotations][link-guide-extraction].
+The plain text follows the order of the content and inserts no spaces or line breaks. To get words, lines, paragraphs,
+and the reading order, analyze the layout with the `DemaConsulting.PdfKit.Layout` package:
+
+```csharp
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Layout;
+
+using var document = PdfDocument.Open("article.pdf");
+var layout = PdfLayoutAnalyzer.Analyze(document);
+foreach (var page in layout.Pages)
+{
+    Console.WriteLine($"Page {page.PageIndex + 1} ({page.Source}):");
+    foreach (var item in page.Items)
+    {
+        if (item is PdfLayoutBlock block)
+        {
+            Console.WriteLine($"  {block.GetText(new PdfBlockTextOptions { LineBreaks = false })}");
+        }
+        else if (item is PdfLayoutFigure figure)
+        {
+            Console.WriteLine($"  [figure {figure.DisplayBounds.Width:0} x {figure.DisplayBounds.Height:0}]");
+        }
+    }
+
+    foreach (var decoration in page.Decorations)
+    {
+        Console.WriteLine($"  ({decoration.Kind}: {decoration.Text})");
+    }
+}
+```
+
+For a two-page untagged article with a running header and page numbers, a title, two columns, and an image in the
+second column, the output is:
+
+```text
+Page 1 (Geometry):
+  Reading Order
+  Columns are read top to bottom before the next column starts.
+  Headers and page numbers are kept apart.
+  Figures are placed where they appear.
+  [figure 200 x 120]
+  Tagged pages use their structure.
+  (Header: Field Notes on PDF Layout)
+  (PageNumber: 1)
+Page 2 (Geometry):
+  Every letter lands in exactly one block or decoration.
+  (Header: Field Notes on PDF Layout)
+  (PageNumber: 2)
+```
+
+A tagged page whose structure is usable is laid out from its tags instead (`Source` is `Structure`), and each item
+carries its structure type, such as `H1`, `P`, or `Figure`. See [Layout Analysis][link-guide-layout] in the User Guide.
+The User Guide also shows how to [list images, edit content operations, write your own content device, and read XMP
+metadata and annotations][link-guide-extraction].
 
 Run the tool:
 
@@ -310,7 +373,7 @@ pdfkit --validate --results results.trx
 The [User Guide][link-guide] covers everything else:
 
 - [Library usage][link-guide-usage], [extracting text and images][link-guide-extraction],
-  [reading tagged structure][link-guide-structure],
+  [reading tagged structure][link-guide-structure], [layout analysis][link-guide-layout],
   [creating, editing, and saving documents][link-guide-writing], [writing page content][link-guide-content],
   [embedded fonts and glyph runs][link-guide-fonts], and the [API reference][link-guide-api]
 - [Command-line options][link-guide-options] and [built-in help][link-guide-help]
@@ -371,6 +434,7 @@ Open Sans and Source Sans 3 fonts under the SIL Open Font License 1.1; they are 
 [badge-quality]: https://sonarcloud.io/api/project_badges/measure?project=demaconsulting_PdfKit&metric=alert_status
 [badge-security]: https://sonarcloud.io/api/project_badges/measure?project=demaconsulting_PdfKit&metric=security_rating
 [badge-nuget-core]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.Core?style=plastic&label=PdfKit.Core
+[badge-nuget-layout]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.Layout?style=plastic&label=PdfKit.Layout
 [badge-nuget-tool]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.Tool?style=plastic&label=PdfKit.Tool
 
 <!-- Link References -->
@@ -382,6 +446,7 @@ Open Sans and Source Sans 3 fonts under the SIL Open Font License 1.1; they are 
 [link-quality]: https://sonarcloud.io/dashboard?id=demaconsulting_PdfKit
 [link-security]: https://sonarcloud.io/dashboard?id=demaconsulting_PdfKit
 [link-nuget-core]: https://www.nuget.org/packages/DemaConsulting.PdfKit.Core
+[link-nuget-layout]: https://www.nuget.org/packages/DemaConsulting.PdfKit.Layout
 [link-nuget-tool]: https://www.nuget.org/packages/DemaConsulting.PdfKit.Tool
 [link-continuous-compliance]: https://github.com/demaconsulting/ContinuousCompliance
 [link-contributing]: https://github.com/demaconsulting/PdfKit/blob/main/CONTRIBUTING.md
@@ -393,6 +458,7 @@ Open Sans and Source Sans 3 fonts under the SIL Open Font License 1.1; they are 
 [link-guide-fonts]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#embedded-fonts
 [link-guide-extraction]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#extracting-text
 [link-guide-structure]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#reading-tagged-structure
+[link-guide-layout]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#layout-analysis
 [link-agl]: https://github.com/adobe-type-tools/agl-aglfn
 [link-thirdparty]: https://github.com/demaconsulting/PdfKit/blob/main/src/DemaConsulting.PdfKit.Core/Fonts/thirdparty/README.md
 [link-guide-options]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#command-line-options

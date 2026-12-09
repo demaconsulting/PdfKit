@@ -12,7 +12,7 @@ validated the expected output at each stage, constitutes proof that the tool exe
 and, for the runtime OTS items that ship with the `pdfkit` tool, integration tests in the
 repository-level `test/OtsSoftwareTests/` project, one test file per item. That project references
 each package directly rather than through the tool, so the OTS evidence stays distinct from the
-tests of PdfKitTool. PdfKitCore has no runtime OTS items. Each item's individual verification document
+tests of PdfKitTool. PdfKitCore and PdfKitLayout have no runtime OTS items. Each item's individual verification document
 (`docs/verification/ots/{ots-name}.md` for runtime OTS items and
 `docs/verification/ots/tools/{tool-name}.md` for OTS tools) records the detailed approach and named
 test scenarios.

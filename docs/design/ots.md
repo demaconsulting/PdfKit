@@ -11,7 +11,9 @@ OTS items fall into two categories:
   exclusively against the .NET Base Class Library (including `System.Security.Cryptography` for
   MD5, SHA-2, and AES), and its package references
   (analyzers, SourceLink, and SBOM generation) are all private build-time assets that do not flow to
-  consumers. PdfKitTool ships the runtime OTS items listed below; its other package references
+  consumers. PdfKitLayout has none either: it is built only on PdfKitCore (a sibling system of this repository, not an
+  OTS item) and the .NET Base Class Library, with the same private build-time package references. PdfKitTool ships the
+  runtime OTS items listed below; its other package references
   (analyzers, SourceLink, SBOM generation, and Polyfill) are private build-time assets.
 - **OTS tools** build, test, document, and check the library and the tool but never ship. Each one
   provides a stage of the documentation, requirements-traceability, testing, linting, and

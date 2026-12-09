@@ -104,6 +104,16 @@ input-files:
   - docs/design/pdfkit-core/structure/structure-role-map.md
   - docs/design/pdfkit-core/structure/pdf-structure-content.md
   - docs/design/pdfkit-core/structure/pdf-logical-structure.md
+  - docs/design/pdfkit-layout.md
+  - docs/design/pdfkit-layout/layout-geometry.md
+  - docs/design/pdfkit-layout/word-grouper.md
+  - docs/design/pdfkit-layout/line-grouper.md
+  - docs/design/pdfkit-layout/block-segmenter.md
+  - docs/design/pdfkit-layout/figure-detector.md
+  - docs/design/pdfkit-layout/reading-order-detector.md
+  - docs/design/pdfkit-layout/header-footer-detector.md
+  - docs/design/pdfkit-layout/structure-layout.md
+  - docs/design/pdfkit-layout/pdf-layout-analyzer.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md

@@ -20,7 +20,7 @@ This document is intended for:
 
 ## Scope
 
-This document covers the detailed design of the two PdfKit systems and their constituent software items. PdfKitCore
+This document covers the detailed design of the three PdfKit systems and their constituent software items. PdfKitCore
 reads, creates, edits, merges, and saves PDF documents, including incremental updates, provides the 14 standard fonts
 and embedded TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped
 glyph runs that callers produce with their own shaping engine, creates images from JPEG, PNG, and pixel data, and builds
@@ -29,9 +29,11 @@ operations that it writes back, decodes the fonts of existing documents, interpr
 paths, clips, images, shadings, and marked content it draws to an application-provided device, and extracts the text of
 a page (positioned letters and plain text in content order) and the images it draws, reads and writes XMP metadata, and
 reads the annotations of pages with their links, and reads the logical structure of tagged documents (the structure
-tree linked to the pages' content, in logical reading order, with a usability verdict); layout (including grouping
-letters into words and lines, and reading order for untagged pages), writing tagged PDF, and signing are planned and not
-yet designed. PdfKit does not shape text (no OpenType `GSUB`, `GPOS`, or
+tree linked to the pages' content, in logical reading order, with a usability verdict); writing tagged PDF and signing
+are planned and not yet designed. PdfKitLayout, built on the public API of PdfKitCore, groups the letters of a page into
+words, lines, and blocks, detects columns, figures, and running headers, footers, and page numbers, and orders blocks
+and figures together for reading, laying out each page from the tagged structure where PdfKitCore reports it usable and
+by geometry elsewhere. PdfKit does not shape text (no OpenType `GSUB`, `GPOS`, or
 bidirectional processing), does not subset CFF outlines, does not decode image pixels or render pages, and does not
 include the predefined CJK character maps.
 PdfKitTool has its standard options, built-in help, and self-validation; its PDF commands are planned.
@@ -150,6 +152,17 @@ PdfKitTool has its standard options, built-in help, and self-validation; its PDF
     - **StructureRoleMap (Unit)** — role map and PDF 2.0 namespace resolution to standard types
     - **PdfStructureContent (Unit)** — public linking of the tree to one page's content, artifacts, and coverage
     - **PdfLogicalStructure (Unit)** — public logical reading order with element content, text, and usability
+- **PdfKitLayout (System)** — the `DemaConsulting.PdfKit.Layout` library package
+  - **LayoutGeometry (Unit)** — glyph projection into text-direction frames, font styles, artifact sequences, robust
+    statistics, the bounded neighbor grid, font statistics, and option checks
+  - **WordGrouper (Unit)** — words from glyphs, with their public model and options
+  - **LineGrouper (Unit)** — lines from words, with their public model and options
+  - **BlockSegmenter (Unit)** — blocks, columns, block text, and the common item model
+  - **FigureDetector (Unit)** — figures among the drawn images, with their public model and options
+  - **ReadingOrderDetector (Unit)** — the reading order of blocks and figures, with its options
+  - **HeaderFooterDetector (Unit)** — repeating headers, footers, page numbers, and artifacts as decorations
+  - **StructureLayout (Unit)** — the layout of a page from the tagged structure
+  - **PdfLayoutAnalyzer (Unit)** — public facade: path selection, extraction, options, and the result model
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -162,7 +175,7 @@ PdfKitTool has its standard options, built-in help, and self-validation; its PDF
 
 The following OTS items are also covered. HelpCards and TestResults are runtime OTS items that ship
 with the `pdfkit` tool; all the others are OTS tools that build, test, and document the library and
-the tool but never ship (PdfKitCore has no runtime OTS items):
+the tool but never ship (PdfKitCore and PdfKitLayout have no runtime OTS items):
 
 - **BuildMark** — build-notes documentation tool
 - **CanvasNet** — Pandoc-filter diagram rendering tool
@@ -209,20 +222,23 @@ parts of the `Toolchain` in `docs/sysml2/model/tools.sysml`, drawn in *OTS Integ
 PdfKitCore is structured as the `PdfException` unit plus the Document, Objects, Filters, Parsing, Security, Writing,
 Fonts, Images, Content, Interpretation, Extraction, and Structure subsystems. Applications use the Document subsystem,
 the object model, the fonts, the images, the content builder and parser, the content interpreter with their own devices,
-the text and image extractors, and the structure reader; the
-Parsing, Filters, and Security subsystems are internal, and so is the Writing subsystem apart from its save options and
-result types; they are reached through the Document subsystem (see *System Design*). The planned capabilities will add
-further subsystems. PdfKitTool is structured
-as the `Program` entry point plus the Cli, SelfTest, and Utilities subsystems. The tool project references the
-PdfKitCore project so that the library ships inside the tool package, but no tool unit uses a PdfKitCore type yet, so
-the model shows no dependency between the systems.
+the text and image extractors, and the structure reader; the Parsing, Filters, and Security subsystems are internal, and
+so is the Writing subsystem apart from its save options and result types; they are reached through the Document
+subsystem (see *System Design*). The planned capabilities will add further subsystems. PdfKitLayout is structured as
+nine units directly under the system: the public `PdfLayoutAnalyzer` facade, `StructureLayout` for tagged pages, and the
+geometric pipeline `LayoutGeometry`, `WordGrouper`, `LineGrouper`, `BlockSegmenter`, `FigureDetector`,
+`ReadingOrderDetector`, and `HeaderFooterDetector`. It depends only on the public API of PdfKitCore; its units name the
+PdfKitCore units they use as model dependencies, and PdfKitCore depends on nothing of PdfKitLayout. PdfKitTool is
+structured as the `Program` entry point plus the Cli, SelfTest, and Utilities subsystems. The tool project references
+the PdfKitCore project so that the library ships inside the tool package, but no tool unit uses a PdfKitCore type yet,
+so the model shows no dependency between the systems.
 
 The diagram below complements the structure view by showing the systems in their run-time context:
 how an application calls the library, how a user or CI pipeline runs the `pdfkit` tool, and which
 inputs, outputs, and dependencies they involve. Capabilities that are planned but not yet
 implemented are drawn dashed and labeled as planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; layout and tagged writing, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; tagged writing and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
 
 ## Folder Layout
 
@@ -298,6 +314,23 @@ src/
 │                                   PdfArtifact.cs, PdfStructureCoverage.cs, PdfLogicalStructure.cs,
 │                                   PdfLogicalElement.cs, PdfLogicalContent.cs, PdfLogicalContentKind.cs,
 │                                   PdfLogicalPage.cs, PdfLogicalReadingOptions.cs)
+├── DemaConsulting.PdfKit.Layout/ — PdfKitLayout library (one folder; units by file)
+│   ├── LayoutGeometry.cs         — LayoutGeometry unit (also LayoutGlyph.cs, TextFrame.cs, SpatialGrid.cs,
+│   │                               PdfFontStatistics.cs)
+│   ├── WordGrouper.cs            — WordGrouper unit (also PdfLayoutWord.cs, PdfWordOptions.cs)
+│   ├── LineGrouper.cs            — LineGrouper unit (also PdfLayoutLine.cs, PdfLineOptions.cs)
+│   ├── BlockSegmenter.cs         — BlockSegmenter unit (also BlockSegmenter.Columns.cs, LayoutContentKey.cs,
+│   │                               PdfLayoutItem.cs, PdfLayoutItemKind.cs, PdfLayoutBlock.cs, PdfLayoutColumn.cs,
+│   │                               PdfBlockOptions.cs, PdfBlockTextOptions.cs)
+│   ├── FigureDetector.cs         — FigureDetector unit (also FigureExclusion.cs, PdfLayoutFigure.cs,
+│   │                               PdfFigureOptions.cs)
+│   ├── ReadingOrderDetector.cs   — ReadingOrderDetector unit (also IntervalRelation.cs, IntervalRelations.cs,
+│   │                               PdfReadingOrderOptions.cs)
+│   ├── HeaderFooterDetector.cs   — HeaderFooterDetector unit (also HeaderFooterPage.cs, HeaderFooterResult.cs,
+│   │                               PdfLayoutDecoration.cs, PdfLayoutDecorationKind.cs, PdfHeaderFooterOptions.cs)
+│   ├── StructureLayout.cs        — StructureLayout unit (also StructurePage.cs, LayoutSettings.cs)
+│   └── PdfLayoutAnalyzer.cs      — PdfLayoutAnalyzer unit (also PdfLayoutOptions.cs, PdfLayoutMode.cs,
+│                                   PdfLayoutSource.cs, PdfLayoutDocument.cs, PdfLayoutPage.cs)
 └── DemaConsulting.PdfKit.Tool/   — PdfKitTool dotnet tool (command pdfkit)
     ├── Program.cs                — entry point and execution orchestrator
     ├── Cli/                      — command-line interface subsystem (Context.cs, HelpCommand.cs)
@@ -316,6 +349,11 @@ Content, Interpretation, and Structure units are `internal`, in `DemaConsulting.
 `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`, `.Interpretation`, and `.Structure`, so they can change
 without breaking consumers. As the planned capabilities are added, the library gains further subsystem folders.
 
+PdfKitLayout is one folder in the namespace `DemaConsulting.PdfKit.Layout`. Its facade, options, and result model are
+public; the algorithm units (`LayoutGeometry`, `WordGrouper`, `LineGrouper`, `BlockSegmenter`, `FigureDetector`,
+`ReadingOrderDetector`, `HeaderFooterDetector`, and `StructureLayout`) are `internal`, so the tunable algorithms can
+change without breaking consumers, and the test project reaches them through `InternalsVisibleTo`.
+
 ## Document Conventions
 
 Throughout this document:
@@ -330,11 +368,12 @@ Throughout this document:
 
 Each local software item has corresponding artifacts in parallel directory trees:
 
-- Requirements: `docs/reqstream/{system}/.../{item}.yaml` (kebab-case, `pdfkit-core` or `pdfkit-tool`)
+- Requirements: `docs/reqstream/{system}/.../{item}.yaml` (kebab-case, `pdfkit-core`, `pdfkit-layout`, or
+  `pdfkit-tool`)
 - Design docs: `docs/design/{system}/.../{item}.md` (kebab-case)
 - Verification design: `docs/verification/{system}/.../{item}.md` (kebab-case)
-- Source code: `src/DemaConsulting.PdfKit.{Core|Tool}/.../{Item}.cs` (PascalCase for C#)
-- Tests: `test/DemaConsulting.PdfKit.{Core|Tool}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
+- Source code: `src/DemaConsulting.PdfKit.{Core|Layout|Tool}/.../{Item}.cs` (PascalCase for C#)
+- Tests: `test/DemaConsulting.PdfKit.{Core|Layout|Tool}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
 - SysML2 model: `docs/sysml2/model/{system}/.../{item}.sysml` (kebab-case)
 
 OTS items have integration and usage documentation parallel to the system folders:
@@ -368,3 +407,16 @@ Review-sets: defined in `.reviewmark.yaml`
 - ITU-T Recommendation T.81 — Information technology — Digital compression and coding of continuous-tone still images
   (JPEG).
 - RFC 1950 — ZLIB Compressed Data Format Specification version 3.3.
+- Klampfl, S., Granitzer, M., Jack, K., and Kern, R. (2014) — Unsupervised document structure analysis of digital
+  scientific articles. International Journal on Digital Libraries 14(3–4), 83–99. The basis of the geometric layout
+  analysis (words, lines, blocks, reading order, and headers and footers).
+- Aiello, M., Monz, C., Todoran, L., and Worring, M. (2002) — Document understanding for a broad class of documents.
+  International Journal on Document Analysis and Recognition 5(1), 1–16. The column-wise reading-order rule.
+- Allen, J. F. (1983) — Maintaining knowledge about temporal intervals. Communications of the ACM 26(11), 832–843. The
+  thirteen interval relations of the reading order.
+- Breuel, T. M. (2003) — High performance document layout analysis. Proceedings of the Symposium on Document Image
+  Understanding Technology. The separator constraint of the reading order.
+- Déjean, H. and Meunier, J.-L. (2006) — A system for converting PDF documents into structured XML format. Document
+  Analysis Systems VII, Lecture Notes in Computer Science 3872, 129–140. Header and footer detection by repetition.
+- O'Gorman, L. (1993) — The document spectrum for page layout analysis. IEEE Transactions on Pattern Analysis and
+  Machine Intelligence 15(11), 1162–1173. The Docstrum method, considered and not chosen for block segmentation.
