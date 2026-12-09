@@ -9,13 +9,14 @@ This document provides the system-level design for PdfKitCore, the `DemaConsulti
 PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and digitally
 signing PDF files. Today it reads PDF documents at the structure level, creates and edits documents through the object
 model, edits, reorders, and merges pages, reads and writes XMP metadata, reads annotations and links, and saves
-documents in full or as incremental updates; tagged PDF and layout
-(including grouping letters into words and lines) and signing are planned. It also provides the 14 standard fonts with
+documents in full or as incremental updates; layout (including grouping letters into words and lines, and reading order
+for untagged pages), writing tagged PDF, and signing are planned. It also provides the 14 standard fonts with
 their Adobe metrics and embeds TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text,
 creates images from JPEG, PNG, and pixel data, builds the content of pages and form XObjects with a checked content
 builder, parses existing content into editable content operations that it writes back in the builder's syntax,
-interprets content, reporting what it draws to application-provided devices, and extracts the text and images of pages
-with devices of its own. The system consists of eleven subsystems and one unit:
+interprets content, reporting what it draws to application-provided devices, extracts the text and images of pages
+with devices of its own, and reads the logical structure of tagged documents. The system consists of twelve subsystems
+and one unit:
 
 - **Document Subsystem**: Opens or creates a document and presents its version, trailer, catalog, objects, revisions,
   pages, and document information; its internal object store loads, decrypts, and caches objects and repairs damaged
@@ -60,6 +61,11 @@ with devices of its own. The system consists of eleven subsystems and one unit:
   XObjects and inline images, once per draw, with placement, parameters, masks, and data decoded through the
   general-purpose filters only), optionally with the image resources never drawn; it decodes no pixels, converts no
   colors, and does not group letters into words or lines
+- **Structure Subsystem**: Reads the logical structure of tagged documents: the mark information, the structure tree
+  of elements in logical order with standard types resolved through the role maps, properties, inherited languages and
+  pages, and attributes; links the tree to each page's extracted letters, images, and annotations in both directions,
+  with artifacts, unreferenced content, and coverage; gives the logical reading order with element text; and judges
+  per page whether the structure is usable; bounded and cycle-safe against hostile trees, and read only
 - **PdfException Unit**: The exception types that report malformed input, wrong passwords, unsupported features, and
   fonts whose license forbids embedding
 
@@ -95,6 +101,11 @@ devices that an application runs on a page (`Document`) through a `PdfContentInt
 geometry to display space with `PdfPage.DisplayTransform`, read `/ActualText` strings and image dictionaries through
 the document, and decode image data through `PdfStream` (`Objects`, which uses `Filters`). No subsystem depends on
 `Extraction`, and `Document` offers no extraction shortcuts, so there is no cycle.
+The `Structure` subsystem sits on top of `Extraction`: `PdfStructureTree` reads the structure tree through the
+document's objects (with the `Document` subsystem's name and number tree readers and its page lookup), and
+`PdfStructureContent` runs the extractors on a page and matches their letters and images, by the marked content and
+content scopes the `Interpretation` subsystem reports, with the tree's references and the page's annotations.
+`PdfLogicalStructure` builds the reading order from both. No subsystem depends on `Structure`.
 Every subsystem produces and consumes `Objects` types and reports failures with `PdfException` types.
 
 ```mermaid
@@ -133,6 +144,11 @@ flowchart TD
     Extraction --> Interpretation
     Extraction --> Document
     Extraction --> Objects
+    App --> Structure
+    Structure --> Extraction
+    Structure --> Interpretation
+    Structure --> Document
+    Structure --> Objects
 ```
 
 Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`, `PdfDocumentInfo`, `PdfDate`,
@@ -150,13 +166,19 @@ interpretation types `PdfContentInterpreter`, `PdfInterpreterOptions`, `PdfConte
 `PdfContentLocation`, `PdfMarkedContent`, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`,
 `PdfPathSegment`, and `PdfPathSegmentKind`, `PdfQuadrilateral`, `PdfDisplayRectangle`, the extraction types
 `PdfTextExtractor`, `PdfLetter`, `PdfPageText`, `PdfTextExtractionOptions`, `PdfImageExtractor`, `PdfPageImage`,
-`PdfPageImageSource`, and `PdfImageExtractionOptions`, the annotation types `PdfAnnotation`, `PdfLinkAnnotation`,
+`PdfPageImageSource`, and `PdfImageExtractionOptions`, the structure types `PdfStructureTree`, `PdfMarkInfo`,
+`PdfStructureReadOptions`, `PdfStructureIssue`, `PdfStructureIssueKind`, `PdfStructureNode`, `PdfStructureElement`,
+`PdfMarkedContentReference`, `PdfObjectReference`, `PdfStructureAttribute`, `PdfStructureNamespace`,
+`PdfStructureContent`, `PdfStructureContentOptions`, `PdfArtifact`, `PdfStructureCoverage`, `PdfLogicalStructure`,
+`PdfLogicalElement`, `PdfLogicalContent`, `PdfLogicalContentKind`, `PdfLogicalPage`, and `PdfLogicalReadingOptions`,
+the annotation types `PdfAnnotation`, `PdfLinkAnnotation`,
 `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfAnnotationFlag`, `PdfAnnotationIssue`, `PdfAction`,
 `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`, `PdfDestination`, and
 `PdfDestinationKind`, and the exceptions)
 are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
-Filters, Security, Writing, Fonts, Images, Content, and Interpretation internals are in `DemaConsulting.PdfKit.Parsing`,
-`.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`, and `.Interpretation`, so they can change without
+Filters, Security, Writing, Fonts, Images, Content, Interpretation, and Structure internals are in
+`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`,
+`.Interpretation`, and `.Structure`, so they can change without
 breaking consumers.
 
 ## External Interfaces
@@ -222,6 +244,16 @@ The system exposes the following public API to external consumers:
   text, location), `PdfImageExtractor` (`Extract`, `GetResult`, a content device), `PdfImageExtractionOptions`
   (`IncludeUndrawnImages`), `PdfPageImage` (source, names, parameters, masks, data, `Decode`, placement, bounds,
   location), and `PdfPageImageSource`
+- **Structure**: `PdfStructureTree` (`Read`, `MarkInfo`, `IsPresent`, `IsTagged`, `Children`, `RoleMap`, `Namespaces`,
+  counts, `IsTruncated`, `Issues`, `IsUsable`, `EnumerateElements`, `GetStandardType`, `GetClassAttributes`,
+  `FindById`, `FindElement`), `PdfStructureReadOptions` (`MaxDepth`, `MaxNodes`), `PdfStructureElement` (types, kids,
+  properties, inherited values, attributes and typed standard attributes), `PdfMarkedContentReference`,
+  `PdfObjectReference`, `PdfStructureAttribute`, `PdfStructureNamespace`, `PdfStructureContent` (`Link`, content of
+  references and elements, text, reverse lookups, `Artifacts`, unreferenced content, `EmptyReferences`, `Coverage`),
+  `PdfArtifact`, `PdfStructureCoverage`, `PdfLogicalStructure` (`Read`, `ReadPage`, `Elements`, `Pages`, `Coverage`,
+  `IsTagged`, `IsUsable`, `IsTruncated`), `PdfLogicalElement` (types, `Children`, `Content`, `GetText`),
+  `PdfLogicalContent`, `PdfLogicalPage`, and `PdfLogicalReadingOptions` (`MaxTextLength`, `MinimumCoverage`,
+  `IncludeArtifacts`)
 - **Annotations and links**: `PdfAnnotation` (`Subtype`, `Dictionary`, `ObjectId`, `Index`, `Rectangle`,
   `DisplayRectangle`, `Contents`, `Name`, `ModifiedText`, `Modified`, `Flags`, `IsMarkup`, `Title`, `Subject`,
   `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`, `ReplyType`), `PdfLinkAnnotation` (`Action`, `Destination`,
@@ -353,6 +385,17 @@ are design measures within the library, not segregated items.
    names resolved through the resources of the drawing content
 4. **Output**: `PdfPageText` (letters and text) or the list of `PdfPageImage` (then the undrawn image resources when
    asked); `PdfPageImage.Decode` undoes the general-purpose filters on request
+
+**Structure path:**
+
+1. **Input**: a document (or one page) and the reading options
+2. **Read the tree**: `PdfStructureTree.Read` reads `/MarkInfo` and walks `/StructTreeRoot` within the depth and node
+   limits, building elements with their roles, properties, and attributes and indexing the content references by page
+3. **Link**: `PdfStructureContent.Link` extracts each page once (extraction path) and matches the letters and images,
+   by their innermost artifact or MCID sequence, and the annotations with the page's references
+4. **Order**: `PdfLogicalStructure` mirrors the tree, giving each element its content in kid order across pages
+5. **Output**: logical elements with types, content, and text by the substitution rules; per-page coverage,
+   artifacts, and unreferenced content; and the usability verdicts
 
 **Metadata and annotation path:**
 

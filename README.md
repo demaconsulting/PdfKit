@@ -25,14 +25,15 @@ manipulation.
 > OpenType fonts (subset to the glyphs used), shaped glyph runs, text measurement, JPEG and PNG images, form XObjects,
 > transparency, and marked content. It reads existing content back as editable operations, interprets it with the
 > document's fonts decoded and reports what it draws to devices you write, extracts the text of a page as positioned
-> letters and as plain text in content order, lists the images a page draws, and reads annotations and links. Layout
-> (grouping letters into words and lines, and reading order), tagged PDF, and signing are planned. The `pdfkit` tool
+> letters and as plain text in content order, lists the images a page draws, reads annotations and links, and reads the
+> logical structure of tagged documents in reading order. Layout analysis (grouping letters into words and lines, and
+> reading order for untagged pages), writing tagged PDF, and signing are planned. The `pdfkit` tool
 > has its standard options, built-in help, and self-validation, but no PDF commands yet.
 
 The diagram below shows how an application calls the library and how a user or CI pipeline runs the `pdfkit` tool;
 dashed parts are planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), and is built on the .NET Base Class Library; tagged PDF and layout, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; layout and tagged writing, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
 
 ## Features
 
@@ -111,6 +112,10 @@ Available today:
 - 🏞️ **Image Listing**: List the images a page draws, image XObjects and inline images, with their placement, size,
   color space, filters, and masks; their data is decoded through the general-purpose filters, and JPEG and other
   image data is handed back undecoded with its filter
+- ♿ **Tagged PDF Structure**: Read the structure tree of tagged documents (headings, paragraphs, lists, tables,
+  figures, links) with role maps, attributes, and inherited languages; link each element to its letters, images, and
+  annotations and back; report artifacts such as headers and page numbers; read the logical reading order with each
+  element's text; and tell, page by page, whether the tags are good enough to use
 - 📦 **Two Packages**: `DemaConsulting.PdfKit.Core` (library) and `DemaConsulting.PdfKit.Tool` (`pdfkit` command)
 - 🧭 **Standard Options**: `pdfkit` handles `--version`, `--help`, `--silent`, `--log`, and `--depth`
 - 💡 **Built-in Help**: `pdfkit help` serves help topics with runnable examples, searchable and as JSON
@@ -124,8 +129,8 @@ Available today:
 
 Planned (not available yet):
 
-- ♿ **Tagged PDF and Layout**: Tagged, accessible documents with a structure tree; grouping extracted letters into
-  words and lines in reading order; and automatic text and page layout
+- 🗺️ **Layout and Tagged Writing**: Grouping extracted letters into words and lines, reading order for untagged pages,
+  writing tagged, accessible documents with a structure tree, and automatic text and page layout
 - 🔏 **Signing**: Digitally sign PDF files
 - 🛠️ **Tool Commands**: Command-line PDF manipulation with `pdfkit`
 
@@ -305,6 +310,7 @@ pdfkit --validate --results results.trx
 The [User Guide][link-guide] covers everything else:
 
 - [Library usage][link-guide-usage], [extracting text and images][link-guide-extraction],
+  [reading tagged structure][link-guide-structure],
   [creating, editing, and saving documents][link-guide-writing], [writing page content][link-guide-content],
   [embedded fonts and glyph runs][link-guide-fonts], and the [API reference][link-guide-api]
 - [Command-line options][link-guide-options] and [built-in help][link-guide-help]
@@ -386,6 +392,7 @@ Open Sans and Source Sans 3 fonts under the SIL Open Font License 1.1; they are 
 [link-guide-content]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#writing-page-content
 [link-guide-fonts]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#embedded-fonts
 [link-guide-extraction]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#extracting-text
+[link-guide-structure]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#reading-tagged-structure
 [link-agl]: https://github.com/adobe-type-tools/agl-aglfn
 [link-thirdparty]: https://github.com/demaconsulting/PdfKit/blob/main/src/DemaConsulting.PdfKit.Core/Fonts/thirdparty/README.md
 [link-guide-options]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#command-line-options

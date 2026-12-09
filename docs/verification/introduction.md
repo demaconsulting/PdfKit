@@ -25,8 +25,9 @@ reads, creates, edits, merges, and saves PDF documents, provides the 14 standard
 OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped glyph runs, creates images
 from JPEG, PNG, and pixel data, builds page and form XObject content, parses and edits existing content, decodes the
 fonts of existing documents, interprets content for application devices, extracts the text and images of pages, reads
-and writes XMP metadata, and reads annotations and links, and these capabilities are verified here; the planned
-capabilities (tagged PDF and layout, and signing) and the planned PDF commands of PdfKitTool are not yet verified.
+and writes XMP metadata, reads annotations and links, and reads the logical structure of tagged documents, and these
+capabilities are verified here; the planned capabilities (layout, writing tagged PDF, and signing) and the planned PDF
+commands of PdfKitTool are not yet verified.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
@@ -47,6 +48,7 @@ capabilities (tagged PDF and layout, and signing) and the planned PDF commands o
     - **PdfAnnotation (Unit)** — typed, read-only annotations of a page: links, text markup, popups, and others
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
+    - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs
   - **Objects (Subsystem)** — the public PDF object model
     - **PdfObject (Unit)** — object hierarchy root, scalars, identifiers, references, and resolver
     - **PdfName (Unit)** — name objects with byte-exact value semantics
@@ -133,6 +135,14 @@ capabilities (tagged PDF and layout, and signing) and the planned PDF commands o
   - **Extraction (Subsystem)** — text and image extraction devices run by the interpreter
     - **PdfTextExtractor (Unit)** — public text extraction device, its letters, page text result, and options
     - **PdfImageExtractor (Unit)** — public image listing device, its page images, and options
+  - **Structure (Subsystem)** — reading the logical structure of tagged documents
+    - **PdfStructureTree (Unit)** — public entry point: mark information, bounded tree walk, lookups, usability, and
+      issues
+    - **PdfStructureElement (Unit)** — public structure elements, marked-content references, and object references
+    - **PdfStructureAttribute (Unit)** — public attribute objects, attribute classes, and standard attributes
+    - **StructureRoleMap (Unit)** — role map and PDF 2.0 namespace resolution to standard types
+    - **PdfStructureContent (Unit)** — public linking of the tree to one page's content, artifacts, and coverage
+    - **PdfLogicalStructure (Unit)** — public logical reading order with element content, text, and usability
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface

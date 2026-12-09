@@ -28,8 +28,10 @@ page and form XObject content with checked operators and shared resources, parse
 operations that it writes back, decodes the fonts of existing documents, interprets content, reporting the glyphs,
 paths, clips, images, shadings, and marked content it draws to an application-provided device, and extracts the text of
 a page (positioned letters and plain text in content order) and the images it draws, reads and writes XMP metadata, and
-reads the annotations of pages with their links; tagged PDF and layout (including grouping letters into words and
-lines) and signing are planned and not yet designed. PdfKit does not shape text (no OpenType `GSUB`, `GPOS`, or
+reads the annotations of pages with their links, and reads the logical structure of tagged documents (the structure
+tree linked to the pages' content, in logical reading order, with a usability verdict); layout (including grouping
+letters into words and lines, and reading order for untagged pages), writing tagged PDF, and signing are planned and not
+yet designed. PdfKit does not shape text (no OpenType `GSUB`, `GPOS`, or
 bidirectional processing), does not subset CFF outlines, does not decode image pixels or render pages, and does not
 include the predefined CJK character maps.
 PdfKitTool has its standard options, built-in help, and self-validation; its PDF commands are planned.
@@ -53,6 +55,7 @@ PdfKitTool has its standard options, built-in help, and self-validation; its PDF
     - **PdfAnnotation (Unit)** — typed, read-only annotations of a page: links, text markup, popups, and others
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
+    - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs
   - **Objects (Subsystem)** — the public PDF object model
     - **PdfObject (Unit)** — object hierarchy root, scalars, identifiers, references, and resolver
     - **PdfName (Unit)** — name objects with byte-exact value semantics
@@ -139,6 +142,14 @@ PdfKitTool has its standard options, built-in help, and self-validation; its PDF
   - **Extraction (Subsystem)** — text and image extraction devices run by the interpreter
     - **PdfTextExtractor (Unit)** — public text extraction device, its letters, page text result, and options
     - **PdfImageExtractor (Unit)** — public image listing device, its page images, and options
+  - **Structure (Subsystem)** — reading the logical structure of tagged documents
+    - **PdfStructureTree (Unit)** — public entry point: mark information, bounded tree walk, lookups, usability, and
+      issues
+    - **PdfStructureElement (Unit)** — public structure elements, marked-content references, and object references
+    - **PdfStructureAttribute (Unit)** — public attribute objects, attribute classes, and standard attributes
+    - **StructureRoleMap (Unit)** — role map and PDF 2.0 namespace resolution to standard types
+    - **PdfStructureContent (Unit)** — public linking of the tree to one page's content, artifacts, and coverage
+    - **PdfLogicalStructure (Unit)** — public logical reading order with element content, text, and usability
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -196,9 +207,9 @@ parts of the `Toolchain` in `docs/sysml2/model/tools.sysml`, drawn in *OTS Integ
 ![Software Structure](SoftwareStructureView.svg)
 
 PdfKitCore is structured as the `PdfException` unit plus the Document, Objects, Filters, Parsing, Security, Writing,
-Fonts, Images, Content, Interpretation, and Extraction subsystems. Applications use the Document subsystem, the object
-model, the fonts, the images, the content builder and parser, the content interpreter with their own devices, and the
-text and image extractors; the
+Fonts, Images, Content, Interpretation, Extraction, and Structure subsystems. Applications use the Document subsystem,
+the object model, the fonts, the images, the content builder and parser, the content interpreter with their own devices,
+the text and image extractors, and the structure reader; the
 Parsing, Filters, and Security subsystems are internal, and so is the Writing subsystem apart from its save options and
 result types; they are reached through the Document subsystem (see *System Design*). The planned capabilities will add
 further subsystems. PdfKitTool is structured
@@ -211,7 +222,7 @@ how an application calls the library, how a user or CI pipeline runs the `pdfkit
 inputs, outputs, and dependencies they involve. Capabilities that are planned but not yet
 implemented are drawn dashed and labeled as planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), and is built on the .NET Base Class Library; tagged PDF and layout, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; layout and tagged writing, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
 
 ## Folder Layout
 
@@ -231,7 +242,8 @@ src/
 │   │                               PageEditor.cs, PageContentTarget.cs, ObjectImporter.cs, PdfDocumentInfo.cs,
 │   │                               PdfDate.cs, PdfAnnotation.cs, PdfLinkAnnotation.cs, PdfTextMarkupAnnotation.cs,
 │   │                               PdfPopupAnnotation.cs, PdfAnnotationFlag.cs, PdfAnnotationIssue.cs,
-│   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, NameTreeReader.cs)
+│   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, NameTreeReader.cs,
+│   │                               NumberTreeReader.cs)
 │   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs,
 │   │                               PdfString.cs, PdfArray.cs, PdfDictionary.cs, PdfStream.cs, ...)
 │   ├── Filters/                  — Filters subsystem (FilterPipeline.cs and one file per filter)
@@ -274,9 +286,18 @@ src/
 │   │                               PdfContentLocation.cs, PdfMarkedContent.cs, PdfGraphicsState.cs,
 │   │                               PdfColorState.cs, PdfDashPattern.cs, PdfPath.cs, PdfPathSegment.cs,
 │   │                               PdfPathSegmentKind.cs, PathBuilder.cs, TextPositioner.cs)
-│   └── Extraction/               — Extraction subsystem (PdfTextExtractor.cs, PdfLetter.cs, PdfPageText.cs,
-│                                   PdfTextExtractionOptions.cs, PdfImageExtractor.cs, PdfPageImage.cs,
-│                                   PdfPageImageSource.cs, PdfImageExtractionOptions.cs)
+│   ├── Extraction/               — Extraction subsystem (PdfTextExtractor.cs, PdfLetter.cs, PdfPageText.cs,
+│   │                               PdfTextExtractionOptions.cs, PdfImageExtractor.cs, PdfPageImage.cs,
+│   │                               PdfPageImageSource.cs, PdfImageExtractionOptions.cs)
+│   └── Structure/                — Structure subsystem (PdfStructureTree.cs, StructureTreeReader.cs,
+│                                   ContentOwnerKey.cs, PdfMarkInfo.cs, PdfStructureReadOptions.cs,
+│                                   PdfStructureIssue.cs, PdfStructureIssueKind.cs, PdfStructureNode.cs,
+│                                   PdfStructureElement.cs, PdfMarkedContentReference.cs, PdfObjectReference.cs,
+│                                   PdfStructureAttribute.cs, StructureAttributeReader.cs, StructureRoleMap.cs,
+│                                   PdfStructureNamespace.cs, PdfStructureContent.cs, PdfStructureContentOptions.cs,
+│                                   PdfArtifact.cs, PdfStructureCoverage.cs, PdfLogicalStructure.cs,
+│                                   PdfLogicalElement.cs, PdfLogicalContent.cs, PdfLogicalContentKind.cs,
+│                                   PdfLogicalPage.cs, PdfLogicalReadingOptions.cs)
 └── DemaConsulting.PdfKit.Tool/   — PdfKitTool dotnet tool (command pdfkit)
     ├── Program.cs                — entry point and execution orchestrator
     ├── Cli/                      — command-line interface subsystem (Context.cs, HelpCommand.cs)
@@ -288,12 +309,12 @@ src/
 Namespaces do not follow every folder. The consumer-facing types of the `Document/` folder, the save options and result
 types of the `Writing/` folder, the font types of the `Fonts/` folder, the image types of the `Images/` folder, the
 content types of the `Content/` folder, the interpretation types of the `Interpretation/` folder, the extraction types
-of the `Extraction/` folder (all of which are public), and the exceptions are in the root namespace
-`DemaConsulting.PdfKit`, and the object model is in `DemaConsulting.PdfKit.Objects`. The Parsing, Filters, and Security
-subsystems and the other Writing, Fonts, Images, Content, and Interpretation units are `internal`, in
-`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`, and
-`.Interpretation`, so they can change without breaking consumers. As the planned capabilities are added, the library
-gains further subsystem folders.
+of the `Extraction/` folder (all of which are public), the public structure types of the `Structure/` folder, and the
+exceptions are in the root namespace `DemaConsulting.PdfKit`, and the object model is in
+`DemaConsulting.PdfKit.Objects`. The Parsing, Filters, and Security subsystems and the other Writing, Fonts, Images,
+Content, Interpretation, and Structure units are `internal`, in `DemaConsulting.PdfKit.Parsing`, `.Filters`,
+`.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`, `.Interpretation`, and `.Structure`, so they can change
+without breaking consumers. As the planned capabilities are added, the library gains further subsystem folders.
 
 ## Document Conventions
 
