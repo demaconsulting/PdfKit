@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Build Configuration: the target frameworks of PdfKitTool, the only system that ships these OTS items -->
+    <!-- Build Configuration: the target frameworks of PdfKitTool, and the newest two of PdfKitSigning, the systems
+         that ship these OTS items -->
     <OutputType>Exe</OutputType>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
@@ -51,6 +52,15 @@
   <ItemGroup>
     <PackageReference Include="DemaConsulting.HelpCards" Version="0.1.0" />
     <PackageReference Include="DemaConsulting.TestResults" Version="1.10.0" />
+  </ItemGroup>
+
+  <!-- System.Security.Cryptography.Pkcs, the runtime OTS item of PdfKitSigning: the versions must match
+       src/DemaConsulting.PdfKit.Signing for the same target framework (10.0 line on net10.0, 11.0 line on net11.0). -->
+  <ItemGroup Condition="'$(TargetFramework)' != 'net11.0'">
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
   </ItemGroup>
 
   <!-- Code Analysis Dependencies -->

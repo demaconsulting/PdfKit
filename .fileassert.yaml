@@ -184,6 +184,16 @@ tests:
           - query: "//*[local-name()='svg']"
             count: 1
 
+  - name: SysML2Tools_PdfKitSigningViewSvg
+    description: "PdfKitSigning View diagram was rendered by SysML2Tools"
+    tags: [design]
+    files:
+      - pattern: "docs/design/generated/PdfKitSigningView.svg"
+        count: 1
+        xml:
+          - query: "//*[local-name()='svg']"
+            count: 1
+
   - name: SysML2Tools_PdfKitToolViewSvg
     description: "PdfKitTool View diagram was rendered by SysML2Tools"
     tags: [design]
