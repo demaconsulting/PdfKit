@@ -464,4 +464,229 @@ public partial class PdfKitCoreTests
         Assert.Contains(PdfContentIssueKind.RecursiveForm, device.IssueKinds);
         Assert.Equal(PdfContentIssueKind.OperationLimitReached, device.IssueKinds.Last());
     }
+
+    /// <summary>
+    ///     Proves that the text of a saved document is extracted from standard fonts, an embedded TrueType subset, and
+    ///     an embedded CFF subset, as positioned letters and as plain text in content order.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ExtractText_BuiltDocument_StandardAndEmbeddedFonts()
+    {
+        // Arrange: Times "Total:", Open Sans "Gr\u00FC\u00DFe \u20AC5", and Source Sans 3 "fine" on one page, saved and reopened
+        var openSans = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        var sourceSans = PdfEmbeddedFont.Load(FontFixtures.SourceSans3());
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .BeginText().SetFont(PdfStandardFont.TimesRoman, 14).MoveText(72, 720).ShowText("Total:").EndText()
+            .BeginText().SetFont(openSans, 12).MoveText(72, 700).ShowText("Gr\u00FC\u00DFe \u20AC5").EndText()
+            .BeginText().SetFont(sourceSans, 10).MoveText(72, 680).ShowText("fine").EndText()
+            .Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Act: extract the text of the page
+        var text = PdfTextExtractor.Extract(document.Pages[0]);
+
+        // Assert: the plain text joins the three strings in content order without inserting anything
+        Assert.Equal("Total:Gr\u00FC\u00DFe \u20AC5fine", text.Text);
+        Assert.Equal(text.Text.Length, text.Letters.Count);
+
+        // Assert: each letter has its font, size, and a box on its baseline; display space has y downward
+        Assert.Equal(("Times-Roman", 14.0), (text.Letters[0].FontName, text.Letters[0].FontSize));
+        Assert.Contains("+OpenSans", text.Letters[6].FontName, StringComparison.Ordinal);
+        Assert.StartsWith("SourceSans3", text.Letters[^1].FontName, StringComparison.Ordinal);
+        Assert.All(text.Letters, letter => Assert.InRange(letter.Origin.Y, letter.Bounds.Bottom, letter.Bounds.Top));
+        Assert.Equal(792 - text.Letters[0].Bounds.Top, text.Letters[0].DisplayBounds.Y, 9);
+        Assert.True(text.Letters[1].Origin.X > text.Letters[0].Origin.X);
+    }
+
+    /// <summary>
+    ///     Proves that the text of PDF files written by another producer (the CanvasNet fixtures) is extracted: an
+    ///     embedded Type 1 program, standard fonts without programs, embedded TrueType fonts (simple and Identity-H
+    ///     with ToUnicode), and malformed content.
+    /// </summary>
+    /// <param name="fixture">The fixture file in <c>Fixtures/canvasnet/</c>.</param>
+    /// <param name="expected">The expected plain text.</param>
+    [Theory]
+    [InlineData("text-embedded-type1-font.pdf", "A")]
+    [InlineData("text-standard14-type1-no-fontfile.pdf", "A")]
+    [InlineData("standard14-font-fallback.pdf", "A")]
+    [InlineData("text-embedded-truetype-font.pdf", "HO")]
+    [InlineData("text-composite-truetype-identity-h.pdf", "HO")]
+    [InlineData("combined-vector-text-image.pdf", "HO")]
+    [InlineData("malformed-content-stream.pdf", "")]
+    public void PdfKitCore_ExtractText_OtherProducerFiles_TextExtracted(string fixture, string expected)
+    {
+        // Arrange: open the fixture
+        using var document = PdfDocument.Open(FixtureLoader.Load("canvasnet." + fixture));
+
+        // Act: extract the text of its page
+        var text = PdfTextExtractor.Extract(document.Pages[0]);
+
+        // Assert: the text, one letter per character, each with a box of positive height (fonts without /Widths
+        // give glyphs no width: widths are not read from font programs)
+        Assert.Equal(expected, text.Text);
+        Assert.Equal(expected.Length, text.Letters.Count);
+        Assert.All(text.Letters, letter => Assert.True(letter.Bounds.Height > 0));
+    }
+
+    /// <summary>
+    ///     Proves that the Identity-H fixture of another producer places its glyphs by its <c>/W</c> widths: "H" is
+    ///     0.7 em wide at 60 points from (10, 20).
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ExtractText_OtherProducerCompositeFont_PositionsFromWidths()
+    {
+        // Arrange: the Identity-H fixture, whose CID 1 ("H") has width 700
+        using var document = PdfDocument.Open(FixtureLoader.Load("canvasnet.text-composite-truetype-identity-h.pdf"));
+
+        // Act: extract the letters
+        var letters = PdfTextExtractor.Extract(document.Pages[0]).Letters;
+
+        // Assert: "H" at (10, 20), "O" 42 points to the right, both with their CIDs
+        Assert.Equal((10.0, 20.0), letters[0].Origin);
+        Assert.Equal(52, letters[1].Origin.X, 9);
+        Assert.Equal((1, 2), (letters[0].Cid!.Value, letters[1].Cid!.Value));
+    }
+
+    /// <summary>
+    ///     Proves the edit round trip: the location of an extracted letter finds its text-showing operation, which is
+    ///     removed from the page's operations; the edited page is stored, saved, and reopened, and extraction no longer
+    ///     shows that text.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ExtractText_RemoveLetterOperation_SavedAndReopenedWithoutIt()
+    {
+        // Arrange: a saved page showing "Keep" and "Drop" with two text-showing operations
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Keep").EndText()
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 680).ShowText("Drop").EndText()
+            .Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+        var page = document.Pages[0];
+        var letter = PdfTextExtractor.Extract(page).Letters.First(found => found.Text == "D");
+
+        // Act: remove the letter's operation, store the operations, save, and reopen
+        var operations = page.GetContentOperations();
+        var removed = operations[letter.Location.OperationIndex];
+        operations.RemoveAt(letter.Location.OperationIndex);
+        page.SetContent(operations);
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the removed operation showed the letter; the saved page shows only "Keep"
+        Assert.Equal(PdfContentScopeKind.Page, letter.Location.Scope.Kind);
+        Assert.Equal("Tj", removed.Operator);
+        Assert.Equal("Keep", PdfTextExtractor.Extract(saved.Pages[0]).Text);
+    }
+
+    /// <summary>
+    ///     Proves that replacement text is applied: a shaped glyph run with a ligature and a combining mark, and a
+    ///     hand-marked span around a hyphenated word, each give their replacement once, while every glyph keeps its own
+    ///     letter, text, and position.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ActualText_GlyphRunAndMarkedSpan_ReplacementTextOnce()
+    {
+        // Arrange: "office Å" shaped with Open Sans (the fi ligature, a combining ring), then "hy-" in a span whose
+        // replacement is "hy" (the hyphen is a line-break hyphen), saved and reopened
+        var font = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        const string Shaped = "office A\u030A";
+        int[] glyphIds = [.. new[] { 'o', 'f', '\uFB01', 'c', 'e', ' ', 'A', '\u030A' }.Select(character => GlyphId(font, character))];
+        var run = new PdfGlyphRun(glyphIds, Shaped, [0, 1, 2, 4, 5, 6, 7, 7], glyphIds.Select(font.GetAdvanceWidth).ToArray(), new PdfGlyphOffset[glyphIds.Length]);
+        var span = new PdfDictionary { ["ActualText"] = PdfString.FromText("hy") };
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.A4).BeginContent()
+            .BeginText().SetFont(font, 12).MoveText(72, 700).ShowGlyphs(run).EndText()
+            .BeginMarkedContent(new PdfName("Span"), span)
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 680).ShowText("hy-").EndText()
+            .EndMarkedContent()
+            .Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Act: extract the text, with and without applying replacement text
+        var text = PdfTextExtractor.Extract(document.Pages[0]);
+        var raw = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { ApplyActualText = false });
+
+        // Assert: each replacement once; one letter per glyph, in two spans, with the glyphs' own text kept
+        Assert.Equal(Shaped + "hy", text.Text);
+        Assert.Equal(glyphIds.Length + 3, text.Letters.Count);
+        Assert.Equal(Enumerable.Repeat(0, glyphIds.Length).Concat([1, 1, 1]), text.Letters.Select(letter => letter.ActualTextSpan!.Value));
+        Assert.Equal("fi", text.Letters[2].Text);
+        Assert.Equal("-", text.Letters[^1].Text);
+        Assert.EndsWith("hy-", raw.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that the images of a saved document and of another producer's files are listed with their placement,
+    ///     parameters, masks, and data: Flate-compressed samples decoded, a JPEG left as its JPEG bytes, and an undrawn
+    ///     image listed on request.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ExtractImages_BuiltAndOtherProducerFiles_PlacementAndData()
+    {
+        // Arrange: a saved page with an RGB PNG, transparent pixels, and a JPEG, and the image fixtures of another
+        // producer
+        var jpeg = TestJpegBuilder.Create(8, 8, 3);
+        var samples = TestPngWriter.CreatePattern(2, 2, 3, 8);
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .DrawImage(PdfImage.FromPng(TestPngWriter.Write(2, 2, 2, 8, samples)), 72, 600, 144, 144)
+            .DrawImage(PdfImage.FromPixels([255, 0, 0, 128], 1, 1, PdfPixelFormat.Rgba32), 250, 600, 10, 10)
+            .DrawImage(PdfImage.FromJpeg(jpeg), 300, 600, 80, 80)
+            .Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+        using var single = PdfDocument.Open(FixtureLoader.Load("canvasnet.image-xobject-devicergb-flate.pdf"));
+        using var combined = PdfDocument.Open(FixtureLoader.Load("canvasnet.combined-vector-text-image.pdf"));
+
+        // Act: list the images
+        var builtImages = PdfImageExtractor.Extract(document.Pages[0], new PdfImageExtractionOptions { IncludeUndrawnImages = true });
+        var singleImage = Assert.Single(PdfImageExtractor.Extract(single.Pages[0]));
+        var combinedImage = Assert.Single(PdfImageExtractor.Extract(combined.Pages[0]));
+
+        // Assert: the PNG's samples after its Flate filter and predictor, the soft mask of the transparent pixels,
+        // and the JPEG's bytes; nothing undrawn
+        Assert.Equal(3, builtImages.Count);
+        Assert.Equal(new PdfRectangle(72, 600, 216, 744), builtImages[0].Bounds);
+        Assert.Equal(samples, builtImages[0].Decode().Data.ToArray());
+        Assert.NotNull(builtImages[1].SoftMask);
+        Assert.Equal(jpeg, builtImages[2].Decode().Data.ToArray());
+        Assert.All(builtImages, image => Assert.True(image.IsDrawn));
+
+        // Assert: the fixtures' 2 by 2 RGB images where their content places them, decoded to 12 bytes of samples
+        Assert.Equal(new PdfRectangle(10, 10, 70, 70), singleImage.Bounds);
+        Assert.Equal(new PdfRectangle(100, 10, 160, 70), combinedImage.Bounds);
+        Assert.Equal((2, 2, 8, "DeviceRGB"), (singleImage.Width, singleImage.Height, singleImage.BitsPerComponent, singleImage.ColorSpaceName!.Value));
+        Assert.Equal(12, singleImage.Decode().Data.Length);
+        Assert.Equal(new PdfDisplayRectangle(10, 30, 60, 60), singleImage.DisplayBounds);
+    }
+
+    /// <summary>
+    ///     Proves that display space follows each page's crop box and rotation: the rotated fixture of another
+    ///     producer, and a saved page rotated 180 degrees whose letter is mapped from the top-left of the displayed page.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_DisplaySpace_RotatedPages_TopLeftOriginAfterRotation()
+    {
+        // Arrange: the 200 by 100 fixture rotated 90 degrees, and a saved page cropped and rotated 180 degrees
+        using var rotated = PdfDocument.Open(FixtureLoader.Load("canvasnet.path-construction-rotated-page.pdf"));
+        using var built = PdfDocument.Create();
+        var builtPage = built.AddPage(PdfPageSize.Letter);
+        builtPage.CropBox = new PdfRectangle(0, 0, 300, 400);
+        builtPage.Rotation = 180;
+        builtPage.BeginContent().BeginText().SetFont(PdfStandardFont.Courier, 10).MoveText(100, 300).ShowText("X").EndText().Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Act: read the display geometry and extract the letter
+        var fixturePage = rotated.Pages[0];
+        var letter = Assert.Single(PdfTextExtractor.Extract(document.Pages[0]).Letters);
+
+        // Assert: the fixture displays 100 wide and 200 tall, with the page-space origin at the top left
+        Assert.Equal((100.0, 200.0), (fixturePage.DisplayWidth, fixturePage.DisplayHeight));
+        Assert.Equal((0.0, 0.0), fixturePage.ToDisplay(0, 0));
+
+        // Assert: upside down, the letter's display box is mirrored in both axes and its baseline runs leftward
+        Assert.Equal(300 - letter.Bounds.Right, letter.DisplayBounds.X, 9);
+        Assert.Equal(letter.Bounds.Bottom, letter.DisplayBounds.Y, 9);
+        Assert.Equal(180, letter.Rotation, 9);
+    }
 }

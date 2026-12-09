@@ -14,13 +14,14 @@ package PdfKitCore_PdfPage {
     private import PdfKitCore_PdfMatrix::*;
 
     part def PdfPage {
-        doc /* One page with its dictionary, effective and settable geometry as normalized rectangles, resources, content streams decoded and joined in order within a 512 MiB limit, content that can be replaced, appended to, read and stored as an editable list of content operations, or built with a content builder (with the page content target that isolates appended content and gives the page its own resources), the page-space quadrilateral of a transformed rectangle with its corners in their own order, and the standard paper sizes. */
+        doc /* One page with its dictionary, effective and settable geometry as normalized rectangles, resources, content streams decoded and joined in order within a 512 MiB limit, content that can be replaced, appended to, read and stored as an editable list of content operations, or built with a content builder (with the page content target that isolates appended content and gives the page its own resources), the page-space quadrilateral of a transformed rectangle with its corners in their own order, the display transformation from page space to the top-left-origin space of the cropped and rotated page with the display size and the display rectangle of page-space shapes, and the standard paper sizes. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfRectangle.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfQuadrilateral.cs",
+                "src/DemaConsulting.PdfKit.Core/Document/PdfDisplayRectangle.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfPageSize.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PageContentTarget.cs"
             );
@@ -45,7 +46,7 @@ package PdfKitCore_PdfPage {
     dependency PdfPage to PdfContentParser;
     dependency PdfPage to PdfContentOperation;
 
-    // Transforms rectangles into quadrilaterals
+    // Transforms rectangles into quadrilaterals and page space into display space
     dependency PdfPage to PdfMatrix;
 
     // Keeps the ancestry the page tree walk recorded (PageTree imports PdfPage, so the qualified name is used here)

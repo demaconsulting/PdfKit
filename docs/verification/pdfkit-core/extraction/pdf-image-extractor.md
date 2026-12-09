@@ -1,0 +1,62 @@
+### PdfImageExtractor
+
+#### Verification Approach
+
+The `PdfImageExtractor` unit is verified with unit tests in `Extraction/PdfImageExtractorTests.cs`. Each test opens a
+hand-written one-page document from the `ExtractionTestFile` helper with the images, forms, and resources of its case;
+image data is compressed with the independent test encoders and JPEG data comes from the `TestJpegBuilder` helper. The
+extractor runs with its documented dependencies, the content interpreter, the page, and `PdfStream.Decode`; nothing is
+mocked.
+
+#### Test Environment
+
+N/A - standard test environment; all inputs are created in memory.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- Drawn image XObjects have their names, object, parameters, placement, bounds in both spaces, location, and data,
+  Flate-compressed samples decoding to the samples.
+- JPEG data decodes to the JPEG bytes with `DCTDecode` remaining, also behind Flate.
+- Inline images have expanded parameters and decoded data; their color space names resolve through the drawing
+  content's resources.
+- Soft masks, color-key and stencil masks, and stencil mask images are reported.
+- Images are listed per draw, in forms too, with marked content; undrawn images are listed only when asked.
+- A null page is refused.
+
+#### Test Scenarios
+
+**PdfImageExtractor_Extract_ImageXObject_PlacementParametersAndData**: a Flate-compressed 2 by 2 RGB image drawn 60 by
+40 at (10, 20) is listed with `/Im0`, object 5, size 2 by 2 by 8 bits, `/DeviceRGB`, `FlateDecode`, interpolation, its
+placement, bounds (10, 20)–(70, 60), display bounds (10, 732, 60, 40), operation 2, its stored data, and decoded
+samples. This scenario is tested by `PdfImageExtractor_Extract_ImageXObject_PlacementParametersAndData`.
+
+**PdfImageExtractor_Decode_JpegImages_JpegBytesLeftEncoded**: a `DCTDecode` image and a `[FlateDecode DCTDecode]` image
+both decode to the JPEG bytes with `DCTDecode` remaining. This scenario is tested by
+`PdfImageExtractor_Decode_JpegImages_JpegBytesLeftEncoded`.
+
+**PdfImageExtractor_Extract_InlineImage_ExpandedParametersAndData**: an ASCII hex inline image of 2 by 1 RGB samples
+drawn 20 by 10 is listed as inline with full keys, `/DeviceRGB`, `ASCIIHexDecode`, bounds (0, 0)–(20, 10), operation 2,
+and its six samples. This scenario is tested by `PdfImageExtractor_Extract_InlineImage_ExpandedParametersAndData`.
+
+**PdfImageExtractor_Extract_InlineColorSpaceNames_ResolvedThroughDrawingResources**: `/CS0` resolves to the page's
+`Indexed` space on the page and to the form's `CalGray` space inside the form; an undefined `/CS9` has no color space
+and keeps its name. This scenario is tested by
+`PdfImageExtractor_Extract_InlineColorSpaceNames_ResolvedThroughDrawingResources`.
+
+**PdfImageExtractor_Extract_Masks_Reported**: an image with a soft mask stream and a color-key array, an image with a
+stencil mask stream, and a stencil mask image without bits or color space (1 bit, no color space) are reported. This
+scenario is tested by `PdfImageExtractor_Extract_Masks_Reported`.
+
+**PdfImageExtractor_Extract_RepeatedAndFormImages_ListedPerDraw**: an image drawn twice on the page (once in `/Figure`
+with MCID 3) and once by a form is listed three times, the second with MCID 3 and its translation, the third at path
+[5, 1]. This scenario is tested by `PdfImageExtractor_Extract_RepeatedAndFormImages_ListedPerDraw`.
+
+**PdfImageExtractor_Extract_UndrawnImages_ListedOnlyWhenAsked** (boundary): with `/Im0` drawn, `/Im1` undrawn, a drawn
+form defining `/Im0` and an undrawn `/Im2`, and an undrawn form defining `/Im3`, only `/Im0` is listed by default and
+`/Im0`, `/Im1`, `/Im2` when asked, the undrawn ones without placement, bounds, location, or MCID, still decodable. This
+scenario is tested by `PdfImageExtractor_Extract_UndrawnImages_ListedOnlyWhenAsked`.
+
+**PdfImageExtractor_Constructor_NullPage_ThrowsArgumentNullException** (error path): a null page is refused by the
+constructor and by `Extract`. This scenario is tested by
+`PdfImageExtractor_Constructor_NullPage_ThrowsArgumentNullException`.

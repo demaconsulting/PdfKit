@@ -1,0 +1,79 @@
+### PdfTextExtractor
+
+![Extraction Structure](ExtractionView.svg)
+
+#### Purpose
+
+The `PdfTextExtractor` unit extracts the text of a page: one `PdfLetter` per glyph the page and the form XObjects it
+draws show, with everything known about it, and the plain text in content order, with marked-content replacement text
+(`/ActualText`) applied. It is a content device run by the content interpreter.
+
+Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs`, `PdfLetter.cs`, `PdfPageText.cs`, and
+`PdfTextExtractionOptions.cs`.
+
+#### Data Model
+
+`PdfTextExtractor` (public sealed class, a `PdfContentDevice`): the page, the options, the page's display
+transformation (captured at construction, so one extraction uses one transformation), the list of letters, the plain
+text builder, the open replacement-text span (`ActualTextSpan`: the marked-content node, the replacement text, the
+span number, and whether the replacement was written), and the count of spans opened so far.
+
+`PdfLetter` (public sealed record with internal constructor and internal `init` accessors): `Text` (null when unknown),
+`Code`, `Cid`, `GlyphId`, `GlyphName`, `Font` and the derived `FontName` (`/BaseFont`, subset tag kept), `FontSize`
+(`Tf`), `PointSize` (the length of the text rendering matrix's vertical axis), `Origin` and `EndPoint` (origin plus
+the glyph's displacement), `Quad` and `Bounds` (page space), `DisplayBounds` (display space; the default value when the
+mapped box is out of range), `Rotation` (baseline direction in display space, degrees clockwise, 0 to below 360),
+`RenderingMode` and the derived `IsInvisible`, `IsVertical`, `FillColor`, `StrokeColor`, `MarkedContent` with the
+derived `Mcid` (nearest) and `MarkedContentTags` (outermost first), `ActualText`, `ActualTextSpan`, `Location`, and
+`IndexInOperation`.
+
+`PdfPageText` (public sealed class): `Letters` (a copy) and `Text`. `PdfTextExtractionOptions` (public sealed record):
+`IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), and `Default`.
+
+Invariants: letters are in content order; the plain text holds each span's replacement at most once.
+
+#### Key Methods
+
+**Extract(page, options)**: creates an extractor, runs the page with a new `PdfContentInterpreter` (default options),
+and returns `GetResult()`. **GetResult()**: a new `PdfPageText` of a copy of the letters and the text so far.
+
+**ShowGlyph(e)**: returns for a glyph whose scope chain holds a Type 3 glyph scope (text drawn by a glyph procedure is
+part of the glyph) and for an invisible glyph when invisible text is excluded. Otherwise it finds the glyph's span,
+builds the letter (`PointSize = hypot(TRM.c, TRM.d)`; `EndPoint = Origin + Advance`; `DisplayBounds` with
+`PdfDisplayRectangle.TryCreate(display, Quad)`; `Rotation` from the baseline `(TRM.a, TRM.b)` mapped by the linear part
+of the display transformation, `atan2(dy, dx)` in degrees, negative angles plus 360), adds it, and appends to the text:
+the span's replacement when the span exists, replacement text is applied, and it was not yet written; nothing more for
+the span's other letters; otherwise the letter's text or the unmapped-character text.
+
+**BeginMarkedContent(e)**: when no span is open and the sequence has a string `/ActualText` and no enclosing sequence
+has one, opens a span with the next number. **EndMarkedContent(e)**: when the ending sequence is the open span's,
+writes the replacement if replacement text is applied and no letter wrote it, and closes the span.
+
+**FindSpan(markedContent)**: the open span when its node encloses the glyph; otherwise the outermost enclosing
+sequence with replacement text opens a span (a defensive path for sequences that began without an event), or null.
+
+**ReadActualText(node)**: `/ActualText` of the property list, resolved through the page's resolver and decoded with
+`PdfString.ToText` (UTF-16BE with a byte order mark, UTF-8 with its mark, or PDFDocEncoding); null when absent, not a
+string, or unreadable.
+
+#### Error Handling
+
+The constructor throws `ArgumentNullException` for a null page and `ArgumentException` for a null unmapped-character
+text. Content defects are the interpreter's (reported to `ReportIssue`, which the extractor ignores); unreadable
+`/ActualText` values are ignored; a glyph box whose display bounds are not finite gets the default display rectangle.
+`ObjectDisposedException` from the interpreter propagates.
+
+#### Dependencies
+
+- **PdfContentDevice** and **PdfContentInterpreter** (Interpretation subsystem) — the device base class, the glyph and
+  marked-content events, scopes, locations, and marked content; the interpreter that runs the page.
+- **PdfGraphicsState** (Interpretation subsystem) — the colors (`PdfColorState`) of the letters.
+- **PdfDocumentFont** (Fonts subsystem) — the letter's font.
+- **PdfPage** (Document subsystem) — the display transformation, the resolver, `PdfQuadrilateral`, `PdfRectangle`, and
+  `PdfDisplayRectangle`.
+- **PdfMatrix** (Content subsystem) — the text rendering and display matrices.
+- **PdfObject**, **PdfName**, and **PdfString** (Objects subsystem) — reading `/ActualText`.
+
+#### Callers
+
+- Applications — extract the text of pages.

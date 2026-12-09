@@ -149,4 +149,5 @@ because the caller asked for the data explicitly. The unit is immutable after lo
 - Applications — decode the fonts of page resources.
 - **PdfContentInterpreter** (Interpretation subsystem) — loads the fonts content selects (or `Fallback`), splits shown
   strings into codes, and reports each code's text, CID, glyph ID, glyph name, widths, and Type 3 glyph procedure.
-- The text extraction units of a later step of the roadmap.
+- **PdfTextExtractor** (Extraction subsystem) — letters carry the decoded font; **PdfImageExtractor** reads the
+  resources of Type 3 glyph procedures.

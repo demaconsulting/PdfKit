@@ -39,7 +39,7 @@ identity, the page's default user space (y up, crop box and rotation not applied
 **PdfContentInterpreter**: the public interpreter.
 
 - *Type*: Public sealed partial class with a public constructor taking a device and optional options.
-- *Role*: Provider, consumed by applications and by the extraction devices of later steps.
+- *Role*: Provider, consumed by applications and by the devices of the Extraction subsystem.
 - *Contract*: `Run(PdfPage)`, `Run(PdfPage, PdfMatrix)`, `RunForm(PdfStream, IPdfObjectResolver, PdfMatrix)`,
   `Run(IReadOnlyList<PdfContentOperation>, PdfDictionary?, IPdfObjectResolver, PdfMatrix)`, and `Options`.
 - *Constraints*: Not thread-safe; one run at a time (a run started from a device throws

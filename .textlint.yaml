@@ -131,6 +131,7 @@ words:
   - PLTE
   - Procs
   - PSMT
+  - pdfplumber
   - pypdf
   - runlength
   - SARIF
@@ -153,6 +154,9 @@ words:
   - Syside
   - thirdparty
   - Trise
+  - undrawn
+  - Undrawn
+  - unrotated
   - ttcf
   - unidirectionality
   - usecmap

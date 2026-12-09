@@ -27,8 +27,9 @@ consumer needs a single `using` directive for the common types. It contains nine
   ancestry.
 - **PdfPage** — one page: dictionary, settable geometry, resources, and content streams that can be replaced or appended
   to, read and stored as an editable list of content operations, or built with a content builder. `PdfRectangle`,
-  `PdfQuadrilateral` (a transformed rectangle with its corners), `PdfPageSize`, and the internal `PageContentTarget`
-  belong to this unit.
+  `PdfQuadrilateral` (a transformed rectangle with its corners), `PdfDisplayRectangle` (a rectangle in the page's
+  top-left-origin display space), `PdfPageSize`, and the internal `PageContentTarget` belong to this unit; the page also
+  gives its display transformation for its crop box and rotation.
 - **PageEditor** — the internal page tree editing: insertion, removal with pruning, moves with materialized inherited
   attributes, and count maintenance.
 - **ObjectImporter** — the internal deep copy of pages and the objects they use from another document.
@@ -37,8 +38,9 @@ consumer needs a single `using` directive for the common types. It contains nine
 - **PdfDate** — the parser and formatter of PDF date strings.
 
 Not covered here: the syntax of the saved file, which is the `Writing` subsystem's; the syntax of content operations,
-which is the `Content` subsystem's; interpreting content streams (text extraction and rendering) and signatures, which
-are later steps. The object model, revisions, stable object
+which is the `Content` subsystem's; interpreting content streams and extracting text and images, which are the
+`Interpretation` and `Extraction` subsystems' (they use the page, not the other way round); and signatures, a later
+step. The object model, revisions, stable object
 instances, and the positions reported by saves are already shaped for them.
 
 ### Interfaces
@@ -89,17 +91,19 @@ instances, and the positions reported by saves are already shaped for them.
   (`InvalidOperationException`) and encrypted documents, and full saves of encrypted documents without
   `RemoveEncryption` (`PdfUnsupportedFeatureException`).
 
-**PdfPage, PdfRectangle, PdfQuadrilateral, PdfDocumentInfo, PdfDate, and PdfRevision**: the values the document
-reports.
+**PdfPage, PdfRectangle, PdfQuadrilateral, PdfDisplayRectangle, PdfDocumentInfo, PdfDate, and PdfRevision**: the values
+the document reports.
 
-- *Type*: Public classes and structs with internal constructors (except `PdfRectangle`, `PdfQuadrilateral`, and the
-  static `PdfDate`).
+- *Type*: Public classes and structs with internal constructors (except `PdfRectangle`, `PdfQuadrilateral`,
+  `PdfDisplayRectangle`, and the static `PdfDate`).
 - *Role*: Provider, consumed by applications.
 - *Contract*: `PdfPage` exposes `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three
   settable), `Resources`, `GetContentStreams()`, `GetContentData()`, `GetContentOperations()` (also with
   `out IReadOnlyList<PdfContentIssue>`), `SetContent(ReadOnlySpan<byte>)`,
   `SetContent(IEnumerable<PdfContentOperation>)`, `AppendContent(ReadOnlySpan<byte>)`, and
-  `BeginContent(PdfContentPlacement)`; `PdfPageSize` provides `Letter`,
+  `BeginContent(PdfContentPlacement)`, `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, and `ToDisplay` (a point, a
+  `PdfRectangle`, or a `PdfQuadrilateral`); `PdfDisplayRectangle` exposes `X`, `Y`, `Width`, `Height`, `Right`, and
+  `Bottom`; `PdfPageSize` provides `Letter`,
   `Legal`, `A3`, `A4`, and `A5`; `PdfQuadrilateral` exposes its four corners, `FromRectangle`, and `GetBounds`;
   `PdfDocumentInfo` exposes the six text entries and the two dates, settable, and the
   dictionary; `PdfDate.TryParse` parses and `PdfDate.Format` writes a date string; `PdfRevision` exposes `Index`,

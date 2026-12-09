@@ -1,0 +1,113 @@
+---
+# PdfImageExtractor Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfImageExtractor unit of the Extraction subsystem: the image listing device, its
+#   page images, and its options
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Extraction Subsystem Requirements
+        sections:
+          - title: PdfImageExtractor Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfImageExtractor-XObjects
+                title: >-
+                  The PdfImageExtractor unit shall list each drawn image XObject with its resource name, object
+                  identifier, stream, and dictionary.
+                justification: |
+                  Applications identify images by name and object, for example to replace one or to skip duplicates.
+                tests:
+                  - PdfImageExtractor_Extract_ImageXObject_PlacementParametersAndData
+
+              - id: PdfKitCore-PdfImageExtractor-Placement
+                title: >-
+                  The PdfImageExtractor unit shall give each drawn image its placement matrix (the unit square to page
+                  space), outline and bounds in page space, bounds in the page's display space, location, and innermost
+                  marked content with its nearest marked-content identifier.
+                justification: |
+                  Where an image appears, how it is turned, and which structure element it belongs to are needed to
+                  place or describe it.
+                tests:
+                  - PdfImageExtractor_Extract_ImageXObject_PlacementParametersAndData
+                  - PdfImageExtractor_Extract_RepeatedAndFormImages_ListedPerDraw
+
+              - id: PdfKitCore-PdfImageExtractor-Parameters
+                title: >-
+                  The PdfImageExtractor unit shall give each image its width, height, bits per component (1 for a
+                  stencil mask that does not state it), resolved color space and its family name, filters, filter
+                  parameters, interpolation flag, and stencil mask flag.
+                justification: |
+                  These parameters are what an imaging library needs to interpret the samples.
+                tests:
+                  - PdfImageExtractor_Extract_ImageXObject_PlacementParametersAndData
+                  - PdfImageExtractor_Extract_Masks_Reported
+
+              - id: PdfKitCore-PdfImageExtractor-Masks
+                title: >-
+                  The PdfImageExtractor unit shall give each image its soft mask image and its mask, a stencil mask
+                  image or an array of color-key ranges.
+                justification: |
+                  Transparency of an image lives in its masks; without them a picture shows wrong.
+                tests:
+                  - PdfImageExtractor_Extract_Masks_Reported
+
+              - id: PdfKitCore-PdfImageExtractor-PerDraw
+                title: >-
+                  The PdfImageExtractor unit shall list an image once per draw, in content order, including the draws of
+                  the form XObjects the page draws, located in the form's scope.
+                justification: |
+                  Each draw is a separate appearance on the page with its own placement.
+                tests:
+                  - PdfImageExtractor_Extract_RepeatedAndFormImages_ListedPerDraw
+
+              - id: PdfKitCore-PdfImageExtractor-InlineImages
+                title: >-
+                  The PdfImageExtractor unit shall list each inline image with its parameters expanded to full keys and
+                  names, its data, and its location.
+                justification: |
+                  Inline images are images of the page; abbreviations are a storage detail.
+                tests:
+                  - PdfImageExtractor_Extract_InlineImage_ExpandedParametersAndData
+
+              - id: PdfKitCore-PdfImageExtractor-InlineColorSpaces
+                title: >-
+                  The PdfImageExtractor unit shall resolve an inline image's color space resource name through the
+                  /ColorSpace resources of the content that draws it (a form's own resources inside the form), keeping
+                  an undefined name without a color space.
+                justification: |
+                  An inline image's color space name only means something in the resources of its content.
+                tests:
+                  - PdfImageExtractor_Extract_InlineColorSpaceNames_ResolvedThroughDrawingResources
+
+              - id: PdfKitCore-PdfImageExtractor-Decode
+                title: >-
+                  The PdfImageExtractor unit shall give each image's stored data and decode it through its
+                  general-purpose filters only, stopping before an image compression filter and reporting the filters
+                  left to apply, so that a JPEG decodes to the JPEG file's bytes.
+                justification: |
+                  Raw samples and JPEG files are what imaging libraries read; pixel decoding is outside the boundary.
+                tests:
+                  - PdfImageExtractor_Extract_ImageXObject_PlacementParametersAndData
+                  - PdfImageExtractor_Decode_JpegImages_JpegBytesLeftEncoded
+                  - PdfImageExtractor_Extract_InlineImage_ExpandedParametersAndData
+
+              - id: PdfKitCore-PdfImageExtractor-UndrawnImages
+                title: >-
+                  The PdfImageExtractor unit shall, when the options ask, list after the drawn images the image XObjects
+                  of the page's resources and of the drawn form XObjects' resources that are never drawn, once each,
+                  marked as not drawn and without placement, bounds, or location.
+                justification: |
+                  An opt-in inventory of image resources finds hidden or unused pictures without changing the default
+                  list of what is visible.
+                tests:
+                  - PdfImageExtractor_Extract_UndrawnImages_ListedOnlyWhenAsked
+
+              - id: PdfKitCore-PdfImageExtractor-Arguments
+                title: >-
+                  The PdfImageExtractor unit shall refuse a null page.
+                justification: |
+                  Invalid arguments are programming errors that must surface immediately.
+                tests:
+                  - PdfImageExtractor_Constructor_NullPage_ThrowsArgumentNullException

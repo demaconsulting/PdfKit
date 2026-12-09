@@ -9,12 +9,15 @@ content, and lets applications set the geometry, replace or append content, load
 content operations and store the edited list, and build content with a content builder.
 It also contains `PdfRectangle`, the
 normalized rectangle used for the media box and crop box, `PdfQuadrilateral`, a page-space rectangle after a
-transformation that keeps its corners in their own order (the outline of a rotated glyph or placed image), and
-`PdfPageSize`, the common paper sizes. The content
+transformation that keeps its corners in their own order (the outline of a rotated glyph or placed image),
+`PdfDisplayRectangle`, a rectangle in the page's top-left-origin display space, and `PdfPageSize`, the common paper
+sizes. The page also gives its display transformation, which maps page space to the space of the page as a viewer shows
+it. The content
 concatenation logic was extracted from the CanvasNet content-stream reader (same owner, MIT).
 
 Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs`, `Document/PdfRectangle.cs`,
-`Document/PdfQuadrilateral.cs`, `Document/PdfPageSize.cs`, and `Document/PageContentTarget.cs`.
+`Document/PdfQuadrilateral.cs`, `Document/PdfDisplayRectangle.cs`, `Document/PdfPageSize.cs`, and
+`Document/PageContentTarget.cs`.
 
 #### Data Model
 
@@ -45,6 +48,10 @@ that `Left` ≤ `Right` and `Bottom` ≤ `Top`, and the derived `Width` and `Hei
 `PdfQuadrilateral` is a readonly record struct with the corners `BottomLeft`, `BottomRight`, `TopRight`, and `TopLeft`
 (`(double X, double Y)`), named after the rectangle they come from, before the transformation. It has value equality.
 Invariant: every coordinate is finite.
+
+`PdfDisplayRectangle` is a readonly record struct with `X` and `Y` (the top-left corner in display space, y growing
+downward), `Width`, and `Height`, and the derived `Right` and `Bottom`. It has value equality. Invariant: every value is
+finite and the size is not negative.
 
 #### Key Methods
 
@@ -143,6 +150,32 @@ than by their bytes, because bytes cannot prove that the content before them is 
 opened again from a file therefore wraps its content once more on its first append, so each editing session adds at
 most one level.
 
+**DisplayTransform**: computed on each read from the current crop box `(llx, lly, urx, ury)` and rotation, so it
+follows edits of either. Display space is the page as a viewer shows it: origin at the top-left corner of the visible
+(cropped, rotated) page, x to the right, y downward, in default user space units (`/UserUnit` is not applied). With the
+row-vector convention `[x y 1] × [a b c d e f]`:
+
+| `/Rotate` | Display X | Display Y | Matrix `[a b c d e f]` | Display size |
+| --- | --- | --- | --- | --- |
+| 0 | x − llx | ury − y | `[1 0 0 −1 −llx ury]` | w × h |
+| 90 | y − lly | x − llx | `[0 1 1 0 −lly −llx]` | h × w |
+| 180 | urx − x | y − lly | `[−1 0 0 1 urx −lly]` | w × h |
+| 270 | ury − y | urx − x | `[0 −1 −1 0 ury urx]` | h × w |
+
+`/Rotate` turns the page clockwise for display, so for 90 the crop box's lower-left corner is displayed at the top left,
+for 180 its lower-right corner, and for 270 its upper-right corner. **DisplayWidth** and **DisplayHeight** are the crop
+box's width and height, swapped for 90 and 270.
+
+**ToDisplay(x, y)**: the point mapped by `DisplayTransform`. **ToDisplay(rectangle)** and **ToDisplay(quadrilateral)**:
+the corners mapped by `DisplayTransform` and the smallest `PdfDisplayRectangle` that contains them (the exact image of
+a rectangle, because the transformation only swaps and mirrors axes); `ArgumentOutOfRangeException` when a mapped value
+is not finite.
+
+**PdfDisplayRectangle(x, y, width, height)**: throws `ArgumentOutOfRangeException` for a value that is not finite or a
+negative size. **FromPoints** (internal): the bounds of four points. **TryCreate(transform, quadrilateral, out
+rectangle)** (internal): the bounds of a quadrilateral mapped by a transformation, refusing (false) any value or size
+that is not finite, for extraction, which maps outlines computed from untrusted numbers.
+
 **PdfRectangle(left, bottom, right, top)**: orders each pair of coordinates; throws `ArgumentOutOfRangeException` for
 a coordinate that is not finite.
 
@@ -168,7 +201,8 @@ axis-aligned `PdfRectangle` of the four corners.
   content limit (512 MiB), or its operations exceed the parser's value budget; `PdfUnsupportedFeatureException` for an
   unknown or image filter. Malformed content operators never throw; they are returned as parser issues.
 - `ArgumentNullException` for null constructor arguments and `ArgumentOutOfRangeException` for non-finite
-  coordinates (of rectangles and quadrilaterals) and rotations that are not multiples of 90.
+  coordinates (of rectangles, quadrilaterals, and display rectangles, and of mapped display-space values), negative
+  display rectangle sizes, and rotations that are not multiples of 90.
 - `InvalidOperationException` from the content methods (including `BeginContent`) of a page without a tracker;
   `ObjectDisposedException` from them after the document is disposed (the tracker is closed), and from a builder's
   registration or `Finish`; `ArgumentOutOfRangeException` from `BeginContent` for an undefined placement.
@@ -186,7 +220,8 @@ document's own mutable objects. Not thread-safe.
 - **PdfContentBuilder**, **ResourceRegistry** (with `DocumentResourceCache`), and the `IContentTarget` contract
   (Content subsystem) — the builder `BeginContent` returns and the registry of the page's resources.
 - **PdfDictionary**, **PdfArray**, **PdfName**, and **PdfObject** — `/Contents`, rectangle arrays, and `/Rotate`.
-- **PdfMatrix** (Content subsystem) — the transformation of `PdfQuadrilateral.FromRectangle`.
+- **PdfMatrix** (Content subsystem) — the transformation of `PdfQuadrilateral.FromRectangle` and the display
+  transformation.
 - **PdfException** — `PdfFormatException`.
 
 #### Callers
@@ -200,3 +235,5 @@ document's own mutable objects. Not thread-safe.
 - **PdfContentInterpreter** (Interpretation subsystem) — runs a page's operations with its resources, crop box, and
   resolver (`Resolver`), and creates `PdfQuadrilateral` outlines of glyphs and images; **PdfContentDevice** and
   **PdfPath** carry rectangles and quadrilaterals in their events and bounds.
+- **PdfTextExtractor** and **PdfImageExtractor** (Extraction subsystem) — map letters and images to display space with
+  `DisplayTransform` and `PdfDisplayRectangle`, and read the page's resources and resolver.

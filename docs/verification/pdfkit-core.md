@@ -12,8 +12,8 @@ its information, and its objects report, or on the exception thrown. Saved outpu
 the library's own reader: the reading scenarios below establish that reader against independent fixtures, so a value
 that reads back equal was written correctly. The tests make no assumptions about internal implementation details, and no
 mocking or stubbing is used: the entire integrated system (Document, Objects, Parsing, Filters, Security, Writing,
-Fonts, Images, Content, and Interpretation subsystems and the PdfException unit) is exercised as a real caller would use
-it.
+Fonts, Images, Content, Interpretation, and Extraction subsystems and the PdfException unit) is exercised as a real
+caller would use it.
 
 System tests reside in `PdfKitCoreTests.cs` within the `DemaConsulting.PdfKit.Core.Tests` project. Their input files
 are:
@@ -50,6 +50,14 @@ are:
   and a hand-written hostile file (deeply nested and fanned-out forms, deep nesting of states and marked content, and a
   self-showing Type 3 glyph) are interpreted into a recording device or an application-style device; expected
   positions are computed by hand from ISO 32000-2 §8 and §9. The tests reside in `PdfKitCoreTests.Extraction.cs`.
+- **Extraction**: documents built and saved with the content builder (standard fonts, embedded TrueType and CFF subsets,
+  a shaped glyph run, a marked replacement-text span, PNG, pixel, and JPEG images, and cropped and rotated pages) and
+  the ten CanvasNet extraction fixtures under `Fixtures/canvasnet/` (files of another producer, MIT, see
+  `Fixtures/README.md`) are extracted with the text and image extractors; expected text is the text written or shown,
+  and expected positions and display-space bounds are computed by hand from the fonts' widths and the page geometry. The
+  tests reside in `PdfKitCoreTests.Extraction.cs`. Their results were also compared by hand with PyMuPDF, pdfplumber,
+  and pypdf outside the suite (identical text; identical horizontal positions; vertical extents differ only by each
+  tool's choice of font ascent and descent).
 
 Robustness is verified by opening every truncation of three fixtures and requiring that only PDF exceptions occur,
 and by timeouts on the tests whose input could make a careless reader loop.
@@ -723,3 +731,62 @@ a Type 3 glyph whose procedure shows itself, and draws six levels of forms that 
 operation limit of 100,000. Asserts no exception, 32 nested forms run, exactly 100,000 operations, every begun content
 run ended, the state and marked-content depth limits reported once each, the recursion depth and recursive form
 issues, and the operation limit reported last.
+
+### Extract Text: Standard and Embedded Fonts
+
+**Test**: `PdfKitCore_ExtractText_BuiltDocument_StandardAndEmbeddedFonts`
+
+Extracts a saved page showing Times-Roman "Total:", Open Sans text with U+00FC, U+00DF, and the euro sign, and
+Source Sans 3 "fine". Asserts the plain text joined in content order without anything inserted, one letter per
+character, the font names and size, every origin inside its glyph box, the display-space top of the first letter
+measured from the top of the page, and advancing origins.
+
+### Extract Text: Files of Another Producer
+
+**Test**: `PdfKitCore_ExtractText_OtherProducerFiles_TextExtracted`
+
+Extracts the CanvasNet fixtures with an embedded Type 1 program, standard fonts without programs (Type 1 and TrueType),
+simple and Identity-H TrueType fonts embedding Open Sans, combined vector, text, and image content, and malformed
+content. Asserts the plain text ("A", "HO", or empty), one letter per character, and glyph boxes of positive height.
+
+### Extract Text: Composite Font Positions from Widths
+
+**Test**: `PdfKitCore_ExtractText_OtherProducerCompositeFont_PositionsFromWidths`
+
+Extracts the Identity-H fixture and asserts "H" at (10, 20), "O" at x 52 (the `/W` width 700 at 60 points), and their
+CIDs 1 and 2.
+
+### Extract Text: Remove a Letter's Operation
+
+**Test**: `PdfKitCore_ExtractText_RemoveLetterOperation_SavedAndReopenedWithoutIt`
+
+Extracts a saved page showing "Keep" and "Drop", takes the location of the letter "D", removes the operation at its
+index from the page's operations, stores them, saves, and reopens. Asserts that the location is at the page level and
+names a `Tj`, and that the reopened page extracts as "Keep".
+
+### ActualText: Glyph Run and Marked Span
+
+**Test**: `PdfKitCore_ActualText_GlyphRunAndMarkedSpan_ReplacementTextOnce`
+
+Extracts a saved page with a shaped Open Sans glyph run ("office Å" with the fi ligature and a combining ring) and
+Helvetica "hy-" inside a span whose replacement is "hy". Asserts the plain text with each replacement once, one letter
+per glyph in two numbered spans, the ligature letter's own text "fi" and the hyphen kept on the letters, and the
+glyphs' own text when replacement text is not applied.
+
+### Extract Images: Built and Other Producer Files
+
+**Test**: `PdfKitCore_ExtractImages_BuiltAndOtherProducerFiles_PlacementAndData`
+
+Lists the images of a saved page with an RGB PNG, transparent pixels, and a JPEG (asking for undrawn images too), and
+of the CanvasNet image and combined fixtures. Asserts three drawn images, the PNG's bounds and its samples after the
+Flate filter and PNG predictor, the soft mask of the transparent pixels, the JPEG's exact bytes, and for the fixtures
+the bounds (10, 10)–(70, 70) and (100, 10)–(160, 70), the size, bits, and color space, 12 bytes of decoded samples, and
+the display bounds (10, 30, 60, 60).
+
+### Display Space: Rotated Pages
+
+**Test**: `PdfKitCore_DisplaySpace_RotatedPages_TopLeftOriginAfterRotation`
+
+Reads the display geometry of the CanvasNet page of 200 by 100 points rotated by 90 degrees (100 by 200 displayed, the
+page-space origin at the top left) and extracts a letter from a saved page cropped to 300 by 400 and rotated by 180
+degrees. Asserts the letter's display bounds mirrored in both axes and its baseline direction of 180 degrees.

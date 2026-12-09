@@ -20,6 +20,9 @@ N/A - standard test environment.
 - The page exposes the values it was created with.
 - A quadrilateral keeps the transformed corners of a rectangle in their own order with their bounds, and refuses
   coordinates that are not finite.
+- The display transformation of every rotation maps the crop box to the display rectangle from the origin, with the
+  displayed size swapped for quarter turns, follows edits of the geometry, and maps points, rectangles, and
+  quadrilaterals; display rectangles refuse invalid values.
 - Content streams are returned in order for a single stream and an indirect array, skipping non-streams; a blank page
   has none.
 - Content data is decoded and joined with a line feed between parts.
@@ -183,3 +186,22 @@ is tested by `PdfQuadrilateral_FromRectangle_RotatedCornersAndBounds`.
 **PdfQuadrilateral_NonFiniteCorners_ThrowArgumentOutOfRangeException** (error path): a NaN corner and an overflowing
 transformation are refused, and the internal form reports the overflow without throwing. This scenario is tested by
 `PdfQuadrilateral_NonFiniteCorners_ThrowArgumentOutOfRangeException`.
+
+**PdfPage_DisplayTransform_Rotations_CropBoxToTopLeftOrigin** (boundary): for rotations 0, 90, 180, and 270 of a 100 by
+300 crop box at (10, 20), the display transformation is the documented matrix, the displayed size is 100 by 300 (300 by
+100 for quarter turns), the crop box maps to the display rectangle from the origin, and the corner shown at the top left
+((10, 320), (10, 20), (110, 20), and (110, 320)) maps to the origin. This scenario is tested by
+`PdfPage_DisplayTransform_Rotations_CropBoxToTopLeftOrigin`.
+
+**PdfPage_ToDisplay_PointAndQuadrilateral_YDownBounds**: on an unrotated Letter page, (72, 720) maps to (72, 72), and a
+quadrilateral turned by 90 degrees at (100, 700) maps to the display rectangle (80, 82, 20, 10) with right edge 100 and
+bottom edge 92. This scenario is tested by `PdfPage_ToDisplay_PointAndQuadrilateral_YDownBounds`.
+
+**PdfPage_DisplayTransform_EditedGeometry_Recomputed**: after setting the crop box to (50, 0, 150, 100) and the rotation
+to 90, the transformation is `[0 1 1 0 0 −50]` and (50, 0) maps to the origin. This scenario is tested by
+`PdfPage_DisplayTransform_EditedGeometry_Recomputed`.
+
+**PdfDisplayRectangle_Values_ValidatedAndExposed** (error path, boundary): a display rectangle keeps its values, gives
+its right and bottom edges and its description, and refuses NaN and infinite values and negative sizes; the internal
+form refuses a quadrilateral whose width overflows. This scenario is tested by
+`PdfDisplayRectangle_Values_ValidatedAndExposed`.

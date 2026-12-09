@@ -8,12 +8,13 @@ This document provides the system-level design for PdfKitCore, the `DemaConsulti
 
 PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and digitally
 signing PDF files. Today it reads PDF documents at the structure level, creates and edits documents through the object
-model, edits, reorders, and merges pages, and saves documents in full or as incremental updates; text extraction,
-tagged PDF and layout, and signing are planned. It also provides the 14 standard fonts with their Adobe metrics and
-embeds TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text, creates images from
-JPEG, PNG, and pixel data, builds the content of pages and form XObjects with a checked content builder, parses
-existing content into editable content operations that it writes back in the builder's syntax, and interprets content,
-reporting what it draws to application-provided devices. The system consists of ten subsystems and one unit:
+model, edits, reorders, and merges pages, and saves documents in full or as incremental updates; tagged PDF and layout
+(including grouping letters into words and lines) and signing are planned. It also provides the 14 standard fonts with
+their Adobe metrics and embeds TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text,
+creates images from JPEG, PNG, and pixel data, builds the content of pages and form XObjects with a checked content
+builder, parses existing content into editable content operations that it writes back in the builder's syntax,
+interprets content, reporting what it draws to application-provided devices, and extracts the text and images of pages
+with devices of its own. The system consists of eleven subsystems and one unit:
 
 - **Document Subsystem**: Opens or creates a document and presents its version, trailer, catalog, objects, revisions,
   pages, and document information; its internal object store loads, decrypts, and caches objects and repairs damaged
@@ -51,6 +52,12 @@ reporting what it draws to application-provided devices. The system consists of 
   transparency parameters), runs form XObjects and Type 3 glyph procedures, and reports glyphs (with decoded text,
   codes, and page-space positions and boxes), paths, clips, images, shadings, marked content, and every raw operation
   to a device, each with its location; malformed content is reported, never thrown, and hostile content is bounded
+- **Extraction Subsystem**: Extracts the text of a page as positioned letters (decoded text, codes, font, sizes,
+  page-space and display-space geometry, rendering mode, colors, marked content, replacement text, and location) and as
+  plain text in content order with `/ActualText` applied once per span, and lists the images the page draws (image
+  XObjects and inline images, once per draw, with placement, parameters, masks, and data decoded through the
+  general-purpose filters only), optionally with the image resources never drawn; it decodes no pixels, converts no
+  colors, and does not group letters into words or lines
 - **PdfException Unit**: The exception types that report malformed input, wrong passwords, unsupported features, and
   fonts whose license forbids embedding
 
@@ -81,6 +88,11 @@ the interpreter reads the operations with the `Content` subsystem's parser (the 
 through the document, and computes positions with the `Content` subsystem's `PdfMatrix` and the `Document`
 subsystem's `PdfRectangle` and `PdfQuadrilateral`. No other subsystem depends on `Interpretation`; the only reference
 back is the optional location that `PdfContentIssue` (a `Content` type) carries when the interpreter reports it.
+The `Extraction` subsystem sits on top of `Interpretation`: its `PdfTextExtractor` and `PdfImageExtractor` are
+devices that an application runs on a page (`Document`) through a `PdfContentInterpreter`; they map page-space
+geometry to display space with `PdfPage.DisplayTransform`, read `/ActualText` strings and image dictionaries through
+the document, and decode image data through `PdfStream` (`Objects`, which uses `Filters`). No subsystem depends on
+`Extraction`, and `Document` offers no extraction shortcuts, so there is no cycle.
 Every subsystem produces and consumes `Objects` types and reports failures with `PdfException` types.
 
 ```mermaid
@@ -115,6 +127,10 @@ flowchart TD
     Interpretation --> Fonts
     Interpretation --> Document
     Interpretation --> Objects
+    App --> Extraction
+    Extraction --> Interpretation
+    Extraction --> Document
+    Extraction --> Objects
 ```
 
 Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`, `PdfDocumentInfo`, `PdfDate`,
@@ -130,7 +146,9 @@ interpretation types `PdfContentInterpreter`, `PdfInterpreterOptions`, `PdfConte
 `PdfContentScopeEvent`, `PdfGlyphEvent`, `PdfPathEvent`, `PdfClipEvent`, `PdfImageEvent`, `PdfShadingEvent`,
 `PdfMarkedContentEvent`, and `PdfOperationEvent`, `PdfClipKind`, `PdfContentScope`, `PdfContentScopeKind`,
 `PdfContentLocation`, `PdfMarkedContent`, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`,
-`PdfPathSegment`, and `PdfPathSegmentKind`, `PdfQuadrilateral`, and the exceptions)
+`PdfPathSegment`, and `PdfPathSegmentKind`, `PdfQuadrilateral`, `PdfDisplayRectangle`, the extraction types
+`PdfTextExtractor`, `PdfLetter`, `PdfPageText`, `PdfTextExtractionOptions`, `PdfImageExtractor`, `PdfPageImage`,
+`PdfPageImageSource`, and `PdfImageExtractionOptions`, and the exceptions)
 are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
 Filters, Security, Writing, Fonts, Images, Content, and Interpretation internals are in `DemaConsulting.PdfKit.Parsing`,
 `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`, and `.Interpretation`, so they can change without
@@ -151,12 +169,14 @@ The system exposes the following public API to external consumers:
 - **Saving**: `PdfSaveOptions` (`Mode`, `CrossReferenceFormat`, `UseObjectStreams`, `CompressStreams`,
   `RemoveEncryption`, `TrackedObjects`) and `PdfSaveResult` (`Length`, `StartOffset`, `CrossReferenceOffset`,
   `HasNewRevision`, `ObjectOffsets`, `ObjectIds`, `GetPositions`)
-- **PdfPage**: `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three settable),
-  `Resources`, `GetContentStreams()`, `GetContentData()`, `GetContentOperations` (two overloads), `SetContent` (bytes
-  or operations), `AppendContent`, and `BeginContent`
+- **PdfPage**: `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three settable), `Resources`,
+  `GetContentStreams()`, `GetContentData()`, `GetContentOperations` (two overloads), `SetContent` (bytes or operations),
+  `AppendContent`, `BeginContent`, `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, and `ToDisplay` (a point, a
+  rectangle, or a quadrilateral)
 - **PdfPageSize**: the `Letter`, `Legal`, `A3`, `A4`, and `A5` media boxes
-- **PdfDocumentInfo**, **PdfDate**, **PdfRectangle**, **PdfQuadrilateral**, and **PdfRevision**: document information
-  (settable), date parsing and formatting, rectangles, transformed rectangles, and revisions
+- **PdfDocumentInfo**, **PdfDate**, **PdfRectangle**, **PdfQuadrilateral**, **PdfDisplayRectangle**, and
+  **PdfRevision**: document information (settable), date parsing and formatting, rectangles, transformed rectangles,
+  display-space rectangles, and revisions
 - **Object model**: `PdfObject` and its derived types, `PdfObjectId`, `IPdfObjectResolver`, `PdfStream.Decode`,
   `PdfStream.Create`, `PdfString.FromText`, and `PdfStreamDecodeResult`
 - **Fonts**: `PdfFont` (`BaseFontName`, `Metrics`, `CanEncode`, `Encode`, `MeasureWidth`, `GetLineHeight`),
@@ -188,6 +208,12 @@ The system exposes the following public API to external consumers:
   `BeginMarkedContent`, `EndMarkedContent`, `MarkPoint`, `Operation`, `ReportIssue`), the event values, scopes,
   locations, marked content, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`, `PdfPathSegment`, and
   `PdfPathSegmentKind`
+- **Extraction**: `PdfTextExtractor` (`Extract`, `GetResult`, a content device), `PdfTextExtractionOptions`
+  (`IncludeInvisibleText`, `UnmappedCharacter`, `ApplyActualText`), `PdfPageText` (`Letters`, `Text`), `PdfLetter`
+  (text, codes, font, sizes, page-space and display-space geometry, rendering mode, colors, marked content, replacement
+  text, location), `PdfImageExtractor` (`Extract`, `GetResult`, a content device), `PdfImageExtractionOptions`
+  (`IncludeUndrawnImages`), `PdfPageImage` (source, names, parameters, masks, data, `Decode`, placement, bounds,
+  location), and `PdfPageImageSource`
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |
@@ -207,6 +233,8 @@ The system exposes the following public API to external consumers:
 | `PdfDocumentFont` lookups | Outbound | Codes, text, CIDs, glyph IDs, widths, descriptor, program | Thread-safe |
 | `PdfContentInterpreter` runs | Inbound | A page, a form XObject, or operations | Not thread-safe; bounded |
 | `PdfContentDevice` events | Outbound | Located drawing events and issues | In content order |
+| `PdfTextExtractor.Extract` | Outbound | Letters and content-order text of a page | Never throws for content |
+| `PdfImageExtractor.Extract` | Outbound | Images drawn by a page, data decoded on request | Never throws for content |
 | `PdfImage.FromJpeg`, `FromPng` | Inbound | JPEG or PNG bytes from an array, span, or stream | Checked on creation |
 | `PdfImage.FromPixels` | Inbound | Gray, RGB, or RGBA pixels; optional alpha buffer | Lengths must match size |
 | `PdfContentBuilder` methods | Inbound | Drawing calls with fonts, images, forms | Checked per call; not thread-safe |
@@ -289,6 +317,17 @@ rather than dropped. These are design measures within the library, not segregate
 4. **Output**: device events in content order — glyphs with code, text, CID, glyph ID, text rendering matrix, and
    page-space origin, advance, and box; painted and clipping paths in page space; images with still-encoded data and
    placement; shadings; marked content; and located issues
+
+**Extraction path:**
+
+1. **Input**: a page and the extraction options
+2. **Interpret**: the page runs through a `PdfContentInterpreter` into the text or image extractor, a device
+3. **Collect**: each glyph (outside Type 3 glyph procedures) becomes a letter with its geometry mapped to display space
+   by `PdfPage.DisplayTransform`, and its text (or the outermost `/ActualText` span's replacement, once) is appended to
+   the plain text; each image painted becomes a page image with its parameters and placement, inline color space
+   names resolved through the resources of the drawing content
+4. **Output**: `PdfPageText` (letters and text) or the list of `PdfPageImage` (then the undrawn image resources when
+   asked); `PdfPageImage.Decode` undoes the general-purpose filters on request
 
 **Editing path:**
 

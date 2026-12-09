@@ -485,3 +485,17 @@ sections:
               - PdfKitCore-PdfPage-Quadrilateral
             tests:
               - DocumentSubsystem_Quadrilateral_RotatedPageBox
+
+          - id: PdfKitCore-Document-DisplaySpace
+            title: >-
+              The Document subsystem shall give each page's transformation from page space to display space — the page
+              as displayed after its crop box and rotation, origin top-left, y downward — with its displayed width and
+              height, and map points, rectangles, and quadrilaterals into it.
+            justification: |
+              Extraction results and annotations are compared with screen and image coordinates, which see the page
+              cropped and rotated from its top-left corner.
+            children:
+              - PdfKitCore-PdfPage-DisplayTransform
+              - PdfKitCore-PdfPage-DisplayRectangle
+            tests:
+              - DocumentSubsystem_DisplaySpace_MixedRotations_EachPageFromTopLeft

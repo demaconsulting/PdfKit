@@ -90,6 +90,9 @@ input-files:
   - docs/design/pdfkit-core/interpretation/pdf-graphics-state.md
   - docs/design/pdfkit-core/interpretation/pdf-path.md
   - docs/design/pdfkit-core/interpretation/text-positioner.md
+  - docs/design/pdfkit-core/extraction.md
+  - docs/design/pdfkit-core/extraction/pdf-text-extractor.md
+  - docs/design/pdfkit-core/extraction/pdf-image-extractor.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md

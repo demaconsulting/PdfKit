@@ -1,0 +1,160 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Extraction;
+
+/// <summary>
+///     Subsystem tests for the Extraction subsystem: the text and image extractors working together on whole pages.
+/// </summary>
+/// <remarks>
+///     Pages are built with PdfKit's content builder, fonts, and images (Content, Fonts, and Images subsystems), saved,
+///     and reopened (Document subsystem), or written by the independent <see cref="PdfTestFileBuilder"/>; the content
+///     is run by the Interpretation subsystem. These are the subsystem's documented dependencies.
+/// </remarks>
+public class ExtractionSubsystemTests
+{
+    /// <summary>
+    ///     The precision, in decimal places, of position comparisons that involve font metrics.
+    /// </summary>
+    private const int Precision = 6;
+
+    /// <summary>
+    ///     Proves that a page with text in a standard font and an embedded subset font, a PNG image with transparency,
+    ///     and a JPEG image gives its letters, its plain text in content order without inserted spaces, and its images
+    ///     with their masks and data.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_BuiltPage_TextAndImages()
+    {
+        // Arrange: Helvetica "Hello", Open Sans "Gr\u00FC\u00DFe", a 2 by 1 RGBA image, and a JPEG, saved and reopened
+        var openSans = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        var jpeg = TestJpegBuilder.Create(4, 4, 3);
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Hello").EndText()
+            .BeginText().SetFont(openSans, 12).MoveText(72, 680).ShowText("Gr\u00FC\u00DFe").EndText()
+            .DrawImage(PdfImage.FromPixels([255, 0, 0, 255, 0, 0, 255, 128], 2, 1, PdfPixelFormat.Rgba32), 72, 500, 100, 50)
+            .DrawImage(PdfImage.FromJpeg(jpeg), 200, 500, 40, 40)
+            .Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+        var page = document.Pages[0];
+
+        // Act: extract the text and list the images
+        var text = PdfTextExtractor.Extract(page);
+        var images = PdfImageExtractor.Extract(page);
+
+        // Assert: the text in content order with no space between the two lines; Helvetica's H is 0.722 em wide
+        Assert.Equal("HelloGr\u00FC\u00DFe", text.Text);
+        Assert.Equal(10, text.Letters.Count);
+        Assert.Equal("Helvetica", text.Letters[0].FontName);
+        Assert.Equal(72 + (0.722 * 12), text.Letters[1].Origin.X, Precision);
+        Assert.EndsWith("+OpenSans-Regular", text.Letters[5].FontName, StringComparison.Ordinal);
+        Assert.NotNull(text.Letters[5].GlyphId);
+        Assert.Equal(680, text.Letters[5].Origin.Y, Precision);
+
+        // Assert: the transparent image's soft mask, and the JPEG's bytes with DCTDecode left to apply
+        Assert.Equal(2, images.Count);
+        Assert.Equal(new PdfRectangle(72, 500, 172, 550), images[0].Bounds);
+        Assert.NotNull(images[0].SoftMask);
+        Assert.Equal(["DCTDecode"], images[1].Filters.Select(filter => filter.Value));
+        Assert.Equal(jpeg, images[1].Decode().Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that a shaped glyph run whose glyphs do not map back to its text extracts as the run's text once,
+    ///     while each glyph keeps its own letter, position, and the run's replacement text.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_GlyphRunWithActualText_ReplacementOnce()
+    {
+        // Arrange: "AV" as one ligature glyph, then "A" with a combining dieresis as two glyphs, saved and reopened
+        const string Shaped = "AVA\u0308";
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+        var run = new PdfGlyphRun(
+            [SyntheticFontBuilder.ZGlyph, SyntheticFontBuilder.AGlyph, SyntheticFontBuilder.DieresisGlyph],
+            Shaped,
+            [0, 2, 2],
+            [550, 600, 0],
+            [default, default, new PdfGlyphOffset(-450, 80)]);
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.A4).BeginContent()
+            .BeginText().SetFont(font, 12).MoveText(72, 700).ShowGlyphs(run).EndText().Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Act: extract the text
+        var text = PdfTextExtractor.Extract(document.Pages[0]);
+
+        // Assert: the run's text once; three letters, all in one replacement span, advancing along the baseline
+        Assert.Equal(Shaped, text.Text);
+        Assert.Equal(3, text.Letters.Count);
+        Assert.All(text.Letters, letter => Assert.Equal((Shaped, 0), (letter.ActualText, letter.ActualTextSpan!.Value)));
+        Assert.Equal(72 + (0.55 * 12), text.Letters[1].Origin.X, Precision);
+    }
+
+    /// <summary>
+    ///     Proves that letters and images on a rotated, cropped page report display-space bounds and directions
+    ///     consistent with the page's display transformation.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_RotatedCroppedPage_DisplaySpaceConsistent()
+    {
+        // Arrange: a page rotated 270 degrees with an offset crop box, showing text and an image
+        using var built = PdfDocument.Create();
+        var builtPage = built.AddPage(PdfPageSize.Letter);
+        builtPage.CropBox = new PdfRectangle(50, 100, 550, 700);
+        builtPage.Rotation = 270;
+        builtPage.BeginContent()
+            .BeginText().SetFont(PdfStandardFont.Courier, 10).MoveText(100, 600).ShowText("R").EndText()
+            .DrawImage(PdfImage.FromPixels([0, 0, 0], 1, 1, PdfPixelFormat.Rgb24), 300, 200, 60, 30)
+            .Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+        var page = document.Pages[0];
+
+        // Act: extract the text and list the images
+        var letter = Assert.Single(PdfTextExtractor.Extract(page).Letters);
+        var image = Assert.Single(PdfImageExtractor.Extract(page));
+
+        // Assert: upright text runs up the display (270 degrees); bounds are the display images of page-space bounds:
+        // display x = 700 - y and display y = 550 - x
+        Assert.Equal(270, letter.Rotation, Precision);
+        Assert.Equal(page.ToDisplay(letter.Quad), letter.DisplayBounds);
+        Assert.Equal(new PdfDisplayRectangle(470, 190, 30, 60), image.DisplayBounds);
+        Assert.Equal((600.0, 500.0), (page.DisplayWidth, page.DisplayHeight));
+    }
+
+    /// <summary>
+    ///     Proves that text and images inside a form drawn twice are extracted at each draw in the form's scope, that
+    ///     invisible text and inline images of another producer's content are extracted, and that an undrawn image is
+    ///     listed on request.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw()
+    {
+        // Arrange: a form with text and an image, drawn twice; invisible text; an inline image; an undrawn image
+        var form = PdfTestFileBuilder.Latin1("BT /F1 10 Tf (f) Tj ET q 10 0 0 10 0 0 cm /Im0 Do Q");
+        var content = "/Fm1 Do 1 0 0 1 100 0 cm /Fm1 Do BT /F1 10 Tf 3 Tr (i) Tj ET BI /W 1 /H 1 /CS /G /BPC 8 ID \u0080 EI";
+        using var document = ExtractionTestFile.Open(
+            content,
+            "/Font << /F1 5 0 R >> /XObject << /Fm1 6 0 R /Im1 8 0 R >>",
+            objects: builder => builder
+                .Object(5, ExtractionTestFile.TestFont())
+                .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 50 50] /Resources << /Font << /F1 5 0 R >> /XObject << /Im0 7 0 R >> >>", form)
+                .Stream(7, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", [0x40])
+                .Stream(8, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", [0x80]));
+        var page = document.Pages[0];
+
+        // Act: extract the text and list every image
+        var text = PdfTextExtractor.Extract(page);
+        var images = PdfImageExtractor.Extract(page, new PdfImageExtractionOptions { IncludeUndrawnImages = true });
+
+        // Assert: the form's text twice and the invisible text; the form's image twice, the inline image, and the
+        // undrawn image
+        Assert.Equal("ffi", text.Text);
+        Assert.Equal([PdfContentScopeKind.Form, PdfContentScopeKind.Form, PdfContentScopeKind.Page], text.Letters.Select(letter => letter.Location.Scope.Kind));
+        Assert.True(text.Letters[2].IsInvisible);
+        Assert.Equal(100, text.Letters[1].Origin.X - text.Letters[0].Origin.X, Precision);
+        Assert.Equal(
+            [(PdfPageImageSource.XObject, true), (PdfPageImageSource.XObject, true), (PdfPageImageSource.Inline, true), (PdfPageImageSource.XObject, false)],
+            images.Select(image => (image.Source, image.IsDrawn)));
+        Assert.Equal("Im1", images[3].ResourceName!.Value);
+    }
+}

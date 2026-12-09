@@ -141,4 +141,5 @@ rather than thrown.
 #### Callers
 
 - Applications — run pages, forms, and operation lists with their own devices.
-- The extraction devices of a later step (text and image extraction) — will run pages through the interpreter.
+- **PdfTextExtractor** and **PdfImageExtractor** (Extraction subsystem) — run pages through the interpreter in their
+  `Extract` methods.

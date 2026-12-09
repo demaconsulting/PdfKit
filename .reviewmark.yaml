@@ -594,6 +594,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs"                  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRectangle.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfQuadrilateral.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDisplayRectangle.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPageSize.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PageContentTarget.cs"        # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageTests.cs"      # unit tests
@@ -1395,6 +1396,54 @@ reviews:
       - "docs/verification/pdfkit-core/interpretation/text-positioner.md"     # unit verification
       - "src/DemaConsulting.PdfKit.Core/Interpretation/TextPositioner.cs"     # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/TextPositionerTests.cs"  # unit tests
+
+  # PdfKitCore-Extraction Review (one per subsystem)
+  - id: PdfKitCore-Extraction
+    title: Review that PdfKitCore Extraction Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/extraction.yaml"                        # subsystem requirements
+      - "docs/design/pdfkit-core/extraction.md"                             # subsystem design
+      - "docs/verification/pdfkit-core/extraction.md"                       # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/ExtractionSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Extraction-PdfTextExtractor Review (one per unit)
+  - id: PdfKitCore-Extraction-PdfTextExtractor
+    title: Review that PdfKitCore Extraction PdfTextExtractor Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/extraction.md"
+      - "docs/reqstream/pdfkit-core/extraction.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/extraction/pdf-text-extractor.yaml"     # unit requirements
+      - "docs/design/pdfkit-core/extraction/pdf-text-extractor.md"          # unit design
+      - "docs/verification/pdfkit-core/extraction/pdf-text-extractor.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfLetter.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageText.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractionOptions.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorTests.cs"  # unit tests
+
+  # PdfKitCore-Extraction-PdfImageExtractor Review (one per unit)
+  - id: PdfKitCore-Extraction-PdfImageExtractor
+    title: Review that PdfKitCore Extraction PdfImageExtractor Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/extraction.md"
+      - "docs/reqstream/pdfkit-core/extraction.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/extraction/pdf-image-extractor.yaml"    # unit requirements
+      - "docs/design/pdfkit-core/extraction/pdf-image-extractor.md"         # unit design
+      - "docs/verification/pdfkit-core/extraction/pdf-image-extractor.md"   # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractor.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImage.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImageSource.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractionOptions.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorTests.cs"  # unit tests
 
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture

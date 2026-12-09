@@ -1127,3 +1127,74 @@ sections:
           - PdfKitCore-Interpretation-Limits
         tests:
           - PdfKitCore_InterpretationLimits_HostileFile_BoundedAndReported
+
+      - id: PdfKitCore-ExtractText
+        title: >-
+          The library shall extract the text of a page as positioned letters — for each glyph the page and the form
+          XObjects it draws show, its Unicode text, character code, font name and size, glyph box in page space and
+          bounds in display space, rendering mode, colors, marked-content identifier and tags, and the location of the
+          operation that shows it — and as plain text that concatenates the letters in content order without
+          inserting spaces, line breaks, or reordering.
+        tags: [system]
+        justification: |
+          Search, indexing, document conversion, and redaction need the text of a page and where each glyph is; the
+          location lets an application edit the operation it found. Grouping letters into words and lines is a layout
+          decision left to the application, so extraction reports what the content shows and nothing more.
+        children:
+          - PdfKitCore-Extraction-Letters
+          - PdfKitCore-Extraction-ContentOrderText
+          - PdfKitCore-Extraction-InvisibleText
+        tests:
+          - PdfKitCore_ExtractText_BuiltDocument_StandardAndEmbeddedFonts
+          - PdfKitCore_ExtractText_OtherProducerFiles_TextExtracted
+          - PdfKitCore_ExtractText_OtherProducerCompositeFont_PositionsFromWidths
+          - PdfKitCore_ExtractText_RemoveLetterOperation_SavedAndReopenedWithoutIt
+
+      - id: PdfKitCore-ActualText
+        title: >-
+          The library shall apply the replacement text of marked content (/ActualText) when extracting text: the plain
+          text holds the replacement of the outermost such sequence once in place of the glyphs it encloses, while each
+          glyph keeps its own letter, text, and position and reports the replacement text it belongs to.
+        tags: [system]
+        justification: |
+          Ligatures, hyphenation, and shaped glyph runs (including PdfKit's own) show glyphs whose text is not the
+          text they stand for (ISO 32000-2 §14.9.4); extraction must give the intended text without losing the glyph
+          positions.
+        children:
+          - PdfKitCore-Extraction-ActualText
+        tests:
+          - PdfKitCore_ActualText_GlyphRunAndMarkedSpan_ReplacementTextOnce
+
+      - id: PdfKitCore-ExtractImages
+        title: >-
+          The library shall list the images a page draws — every image XObject and inline image, once per draw, with
+          its placement, bounds in page and display space, size, bits per component, color space, filters, masks, and
+          stored data — and give each image's data decoded through the general-purpose filters only, leaving JPEG,
+          JPEG 2000, CCITT fax, and JBIG2 data encoded; on request, the image resources that the page never draws are
+          listed too.
+        tags: [system]
+        justification: |
+          Document conversion and analysis need the pictures of a page, where they are, and their data in a form an
+          imaging library can read (a JPEG as its file); decoding pixels and converting colors are left to such a
+          library, so the PDF library stays small.
+        children:
+          - PdfKitCore-Extraction-DrawnImages
+          - PdfKitCore-Extraction-InlineImages
+          - PdfKitCore-Extraction-ImageData
+          - PdfKitCore-Extraction-UndrawnImages
+        tests:
+          - PdfKitCore_ExtractImages_BuiltAndOtherProducerFiles_PlacementAndData
+
+      - id: PdfKitCore-DisplaySpace
+        title: >-
+          The library shall map page-space positions to the display space of a page — the page as a viewer shows it
+          after its crop box and rotation, with the origin at the top-left corner, x to the right, and y downward — and
+          give the page's displayed width and height.
+        tags: [system]
+        justification: |
+          Screen, image, and other tools' coordinates are top-left based and see the page cropped and rotated;
+          extraction results must be comparable with them without each application repeating the transformation.
+        children:
+          - PdfKitCore-Document-DisplaySpace
+        tests:
+          - PdfKitCore_DisplaySpace_RotatedPages_TopLeftOriginAfterRotation

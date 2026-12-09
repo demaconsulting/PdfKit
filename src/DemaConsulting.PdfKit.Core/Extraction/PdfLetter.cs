@@ -1,0 +1,205 @@
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit;
+
+/// <summary>
+///     One glyph of a page found by text extraction: its decoded text, font, position, box, colors, marked content,
+///     replacement text, and the operation that shows it.
+/// </summary>
+/// <remarks>
+///     <para>
+///         A letter is one character code shown by a text-showing operator — usually one character, but a ligature
+///         glyph can show several and a combining mark may show none — positioned as the content places it. Letters
+///         are reported one at a time in content order; extraction does not group them into words or lines.
+///     </para>
+///     <para>
+///         <b>Coordinates.</b> <see cref="Origin"/>, <see cref="EndPoint"/>, <see cref="Quad"/>, and
+///         <see cref="Bounds"/> are in page space: the page's default user space, y upward, crop box and rotation not
+///         applied. <see cref="DisplayBounds"/> and <see cref="Rotation"/> are in display space: the page as a viewer
+///         shows it, origin top-left, y downward, after the crop box and <c>/Rotate</c>
+///         (<see cref="PdfPage.DisplayTransform"/>). The glyph box is estimated from the font's metrics: horizontally
+///         from the origin to the glyph's width, vertically from the font's descent to its ascent.
+///     </para>
+///     <para>
+///         <b>Replacement text.</b> When the glyph lies inside a marked-content sequence with an <c>/ActualText</c>
+///         entry (ISO 32000-2 §14.9.4), <see cref="ActualText"/> holds the outermost such sequence's replacement text
+///         and <see cref="ActualTextSpan"/> numbers that sequence; <see cref="Text"/> is still the glyph's own text.
+///     </para>
+///     <para>
+///         Letters are created only by <see cref="PdfTextExtractor"/>. An immutable record, safe to keep after the
+///         extraction; the font, colors, and marked content it refers to belong to the document.
+///     </para>
+/// </remarks>
+public sealed record PdfLetter
+{
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="PdfLetter"/> class.
+    /// </summary>
+    internal PdfLetter()
+    {
+    }
+
+    /// <summary>
+    ///     Gets the Unicode text the glyph shows, or null when the font does not say (no ToUnicode map, encoding, or
+    ///     glyph name gives it). May hold several characters (a ligature) or be empty (a glyph mapped to no text).
+    /// </summary>
+    public string? Text { get; internal init; }
+
+    /// <summary>
+    ///     Gets the character code shown.
+    /// </summary>
+    public int Code { get; internal init; }
+
+    /// <summary>
+    ///     Gets the CID of the code for composite fonts, or null.
+    /// </summary>
+    public int? Cid { get; internal init; }
+
+    /// <summary>
+    ///     Gets the glyph ID in the embedded font program, or null when it cannot be determined.
+    /// </summary>
+    public int? GlyphId { get; internal init; }
+
+    /// <summary>
+    ///     Gets the glyph name, or null.
+    /// </summary>
+    public string? GlyphName { get; internal init; }
+
+    /// <summary>
+    ///     Gets the font the glyph is shown in.
+    /// </summary>
+    public PdfDocumentFont Font { get; internal init; } = PdfDocumentFont.Fallback;
+
+    /// <summary>
+    ///     Gets the font's <c>/BaseFont</c> name, subset tag included (for example <c>ABCDEF+OpenSans-Regular</c>).
+    /// </summary>
+    public string FontName => Font.BaseFontName;
+
+    /// <summary>
+    ///     Gets the font size the text state sets (<c>Tf</c>), in unscaled text space units.
+    /// </summary>
+    public double FontSize { get; internal init; }
+
+    /// <summary>
+    ///     Gets the size of the glyph on the page: the font size scaled by the text and graphics transformations (the
+    ///     length of the text rendering matrix's vertical axis), in page space units.
+    /// </summary>
+    public double PointSize { get; internal init; }
+
+    /// <summary>
+    ///     Gets the glyph's origin in page space: where the text matrix places it, text rise included.
+    /// </summary>
+    public (double X, double Y) Origin { get; internal init; }
+
+    /// <summary>
+    ///     Gets the point in page space where the next glyph's origin would be without <c>TJ</c> adjustments: the
+    ///     origin plus the glyph's displacement, character and word spacing and horizontal scaling included.
+    /// </summary>
+    public (double X, double Y) EndPoint { get; internal init; }
+
+    /// <summary>
+    ///     Gets the glyph box in page space, its corners in the glyph's own orientation.
+    /// </summary>
+    public PdfQuadrilateral Quad { get; internal init; }
+
+    /// <summary>
+    ///     Gets the axis-aligned bounds of <see cref="Quad"/> in page space.
+    /// </summary>
+    public PdfRectangle Bounds { get; internal init; }
+
+    /// <summary>
+    ///     Gets the axis-aligned bounds of <see cref="Quad"/> in display space (origin top-left, y downward).
+    /// </summary>
+    public PdfDisplayRectangle DisplayBounds { get; internal init; }
+
+    /// <summary>
+    ///     Gets the direction of the glyph's baseline in display space, in degrees clockwise from the display x axis,
+    ///     from 0 (inclusive) to 360 (exclusive): 0 for upright text on an unrotated page, 90 for text running
+    ///     downward.
+    /// </summary>
+    public double Rotation { get; internal init; }
+
+    /// <summary>
+    ///     Gets the text rendering mode the glyph is shown with.
+    /// </summary>
+    public PdfTextRenderingMode RenderingMode { get; internal init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the glyph is invisible (rendering mode 3).
+    /// </summary>
+    public bool IsInvisible => RenderingMode == PdfTextRenderingMode.Invisible;
+
+    /// <summary>
+    ///     Gets a value indicating whether the font writes vertically.
+    /// </summary>
+    public bool IsVertical { get; internal init; }
+
+    /// <summary>
+    ///     Gets the fill color in effect, as the content states it.
+    /// </summary>
+    public PdfColorState FillColor { get; internal init; } = PdfColorState.Initial;
+
+    /// <summary>
+    ///     Gets the stroke color in effect, as the content states it.
+    /// </summary>
+    public PdfColorState StrokeColor { get; internal init; } = PdfColorState.Initial;
+
+    /// <summary>
+    ///     Gets the innermost marked-content sequence the glyph lies in, or null.
+    /// </summary>
+    public PdfMarkedContent? MarkedContent { get; internal init; }
+
+    /// <summary>
+    ///     Gets the marked-content identifier (<c>/MCID</c>) of the innermost enclosing sequence that has one, which
+    ///     links the glyph to the structure tree; null when none has.
+    /// </summary>
+    public int? Mcid => MarkedContent?.NearestMcid;
+
+    /// <summary>
+    ///     Gets the tags of the marked-content sequences the glyph lies in, from the outermost to the innermost (for
+    ///     example <c>/P</c>, <c>/Span</c>); empty when none.
+    /// </summary>
+    public IReadOnlyList<PdfName> MarkedContentTags
+    {
+        get
+        {
+            var tags = new PdfName[MarkedContent?.Depth ?? 0];
+            for (var node = MarkedContent; node is not null; node = node.Parent)
+            {
+                tags[node.Depth - 1] = node.Tag;
+            }
+
+            return tags;
+        }
+    }
+
+    /// <summary>
+    ///     Gets the replacement text of the outermost enclosing marked-content sequence with an <c>/ActualText</c>
+    ///     entry, or null when the glyph lies in none.
+    /// </summary>
+    public string? ActualText { get; internal init; }
+
+    /// <summary>
+    ///     Gets the zero-based number of that sequence among the replacement-text sequences of the extraction, so that
+    ///     the letters of one span can be told apart from those of the next; null when <see cref="ActualText"/> is null.
+    /// </summary>
+    public int? ActualTextSpan { get; internal init; }
+
+    /// <summary>
+    ///     Gets where the text-showing operation is: for glyphs on the page itself, its index in
+    ///     <see cref="PdfPage.GetContentOperations()"/>; for glyphs in a form XObject, the form's scope and the index
+    ///     in its operations.
+    /// </summary>
+    public PdfContentLocation Location { get; internal init; }
+
+    /// <summary>
+    ///     Gets the zero-based index of the glyph among the glyphs of its operation.
+    /// </summary>
+    public int IndexInOperation { get; internal init; }
+
+    /// <summary>
+    ///     Describes the letter, for diagnostics.
+    /// </summary>
+    /// <returns>The text and the page-space bounds, for example <c>'A' [72 698.2 80.7 709.6]</c>.</returns>
+    public override string ToString() => $"'{Text}' {Bounds}";
+}

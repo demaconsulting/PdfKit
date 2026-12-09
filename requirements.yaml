@@ -90,6 +90,9 @@ includes:
   - docs/reqstream/pdfkit-core/interpretation/pdf-graphics-state.yaml
   - docs/reqstream/pdfkit-core/interpretation/pdf-path.yaml
   - docs/reqstream/pdfkit-core/interpretation/text-positioner.yaml
+  - docs/reqstream/pdfkit-core/extraction.yaml
+  - docs/reqstream/pdfkit-core/extraction/pdf-text-extractor.yaml
+  - docs/reqstream/pdfkit-core/extraction/pdf-image-extractor.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml

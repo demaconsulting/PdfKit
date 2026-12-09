@@ -25,6 +25,8 @@ afterwards; otherwise N/A - standard test environment.
 - All subsystem tests pass with zero failures on every target framework.
 - A page's crop box mapped by a rotation is described by a quadrilateral that keeps its corners in order, with the
   rotated box as its bounds.
+- Every page of a file with mixed boxes and rotations, one of them cropped and rotated by editing and saved, maps its
+  crop box to the display rectangle from the origin with its displayed size.
 - Content built on a page is appended isolated in `q` and `Q` or replaces the old content, gives a page that inherits
   its resources its own resources without changing the inherited ones, and a form created by the document is saved once
   for every page that paints it.
@@ -219,3 +221,9 @@ tested by `DocumentSubsystem_CompleteFontsOnSave_FullIncrementalAndImport_WriteC
 **DocumentSubsystem_Quadrilateral_RotatedPageBox**: a 200 by 100 page's crop box turned by 90 degrees keeps its
 corners in order at (0, 0), (0, 200), (-100, 200), and (-100, 0), with bounds (-100, 0) to (0, 200). This scenario is
 tested by `DocumentSubsystem_Quadrilateral_RotatedPageBox`.
+
+**DocumentSubsystem_DisplaySpace_MixedRotations_EachPageFromTopLeft**: every page of the mixed media box and rotation
+fixture, its first page cropped to (10, 20, 110, 220) and rotated by 270 degrees, saved, and reopened, has the displayed
+width and height of its crop box (swapped for quarter turns) and maps the crop box to the display rectangle from the
+origin; the edited page shows its upper-right crop corner at the origin. This scenario is tested by
+`DocumentSubsystem_DisplaySpace_MixedRotations_EachPageFromTopLeft`.

@@ -234,6 +234,105 @@ public sealed class PdfPage
     internal IPdfObjectResolver Resolver => _resolver;
 
     /// <summary>
+    ///     Gets the transformation from page space to display space: the space of the page as a viewer shows it, after
+    ///     the crop box and <c>/Rotate</c> are applied, with the origin at the top-left corner of the visible page, x to
+    ///     the right, and y downward.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Page space is the page's default user space (y upward), in which content interpretation reports glyphs,
+    ///         paths, and images. With the crop box <c>(llx, lly, urx, ury)</c> and PDF's row-vector convention
+    ///         <c>[x y 1] × [a b c d e f]</c>, the matrix is:
+    ///     </para>
+    ///     <list type="table">
+    ///         <listheader>
+    ///             <term><c>/Rotate</c></term>
+    ///             <description>Display point (X, Y) and matrix</description>
+    ///         </listheader>
+    ///         <item>
+    ///             <term>0</term>
+    ///             <description>(x − llx, ury − y), <c>[1 0 0 −1 −llx ury]</c></description>
+    ///         </item>
+    ///         <item>
+    ///             <term>90</term>
+    ///             <description>(y − lly, x − llx), <c>[0 1 1 0 −lly −llx]</c></description>
+    ///         </item>
+    ///         <item>
+    ///             <term>180</term>
+    ///             <description>(urx − x, y − lly), <c>[−1 0 0 1 urx −lly]</c></description>
+    ///         </item>
+    ///         <item>
+    ///             <term>270</term>
+    ///             <description>(ury − y, urx − x), <c>[0 −1 −1 0 ury urx]</c></description>
+    ///         </item>
+    ///     </list>
+    ///     <para>
+    ///         The visible page then spans 0 to <see cref="DisplayWidth"/> and 0 to <see cref="DisplayHeight"/>;
+    ///         content outside the crop box has coordinates outside that range. Units are default user space units
+    ///         (<c>/UserUnit</c> is not applied). The value is computed from the current <see cref="CropBox"/> and
+    ///         <see cref="Rotation"/>, so it follows edits of either.
+    ///     </para>
+    /// </remarks>
+    public PdfMatrix DisplayTransform
+    {
+        get
+        {
+            var box = _cropBox;
+            return _rotation switch
+            {
+                90 => new PdfMatrix(0, 1, 1, 0, -box.Bottom, -box.Left),
+                180 => new PdfMatrix(-1, 0, 0, 1, box.Right, -box.Bottom),
+                270 => new PdfMatrix(0, -1, -1, 0, box.Top, box.Right),
+                _ => new PdfMatrix(1, 0, 0, -1, -box.Left, box.Top),
+            };
+        }
+    }
+
+    /// <summary>
+    ///     Gets the width of the page as displayed: the crop box width, or its height when the page is rotated by 90 or
+    ///     270 degrees.
+    /// </summary>
+    public double DisplayWidth => _rotation is 90 or 270 ? _cropBox.Height : _cropBox.Width;
+
+    /// <summary>
+    ///     Gets the height of the page as displayed: the crop box height, or its width when the page is rotated by 90
+    ///     or 270 degrees.
+    /// </summary>
+    public double DisplayHeight => _rotation is 90 or 270 ? _cropBox.Width : _cropBox.Height;
+
+    /// <summary>
+    ///     Maps a point from page space to display space with <see cref="DisplayTransform"/>.
+    /// </summary>
+    /// <param name="x">The x coordinate in page space.</param>
+    /// <param name="y">The y coordinate in page space.</param>
+    /// <returns>The point in display space (origin top-left, y downward).</returns>
+    public (double X, double Y) ToDisplay(double x, double y) => DisplayTransform.Transform(x, y);
+
+    /// <summary>
+    ///     Maps a page-space rectangle to display space with <see cref="DisplayTransform"/>.
+    /// </summary>
+    /// <remarks>
+    ///     The display transformation only swaps and mirrors axes, so the result is the exact image of the rectangle.
+    /// </remarks>
+    /// <param name="rectangle">The rectangle in page space.</param>
+    /// <returns>The rectangle in display space.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a transformed coordinate is not finite.</exception>
+    public PdfDisplayRectangle ToDisplay(PdfRectangle rectangle) =>
+        ToDisplay(PdfQuadrilateral.FromRectangle(rectangle, PdfMatrix.Identity));
+
+    /// <summary>
+    ///     Maps a page-space quadrilateral, such as a rotated glyph box or a placed image's outline, to display space
+    ///     and returns its axis-aligned bounds there.
+    /// </summary>
+    /// <param name="quadrilateral">The quadrilateral in page space.</param>
+    /// <returns>The smallest display rectangle that contains the transformed corners.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a transformed coordinate is not finite.</exception>
+    public PdfDisplayRectangle ToDisplay(PdfQuadrilateral quadrilateral) =>
+        PdfDisplayRectangle.TryCreate(DisplayTransform, quadrilateral, out var rectangle)
+            ? rectangle
+            : throw new ArgumentOutOfRangeException(nameof(quadrilateral), "The quadrilateral in display space has a coordinate that is not finite.");
+
+    /// <summary>
     ///     Gets the page's content streams in order.
     /// </summary>
     /// <remarks>

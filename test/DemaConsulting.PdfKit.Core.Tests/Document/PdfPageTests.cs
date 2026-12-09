@@ -912,6 +912,109 @@ public class PdfPageTests
     }
 
     /// <summary>
+    ///     Proves that the display transformation of each rotation with an offset crop box is the documented matrix,
+    ///     maps the crop box to the top-left-origin display rectangle of the displayed size, and puts the corner the
+    ///     viewer shows at the top left at the origin.
+    /// </summary>
+    /// <param name="rotation">The page rotation.</param>
+    /// <param name="a">The expected matrix element a.</param>
+    /// <param name="b">The expected matrix element b.</param>
+    /// <param name="c">The expected matrix element c.</param>
+    /// <param name="d">The expected matrix element d.</param>
+    /// <param name="e">The expected matrix element e.</param>
+    /// <param name="f">The expected matrix element f.</param>
+    /// <param name="topLeftX">The page-space x of the corner displayed at the top left.</param>
+    /// <param name="topLeftY">The page-space y of the corner displayed at the top left.</param>
+    [Theory]
+    [InlineData(0, 1, 0, 0, -1, -10, 320, 10, 320)]
+    [InlineData(90, 0, 1, 1, 0, -20, -10, 10, 20)]
+    [InlineData(180, -1, 0, 0, 1, 110, -20, 110, 20)]
+    [InlineData(270, 0, -1, -1, 0, 320, 110, 110, 320)]
+    public void PdfPage_DisplayTransform_Rotations_CropBoxToTopLeftOrigin(
+        int rotation, double a, double b, double c, double d, double e, double f, double topLeftX, double topLeftY)
+    {
+        // Arrange: a 100 by 300 crop box at (10, 20) inside a larger media box, rotated
+        var crop = new PdfRectangle(10, 20, 110, 320);
+        var page = new PdfPage(new TestObjectResolver(), 0, null, [], new PdfRectangle(0, 0, 500, 500), crop, rotation, []);
+
+        // Act: read the transformation, the displayed size, and the crop box and its corner in display space
+        var transform = page.DisplayTransform;
+        var displayed = page.ToDisplay(crop);
+        var origin = page.ToDisplay(topLeftX, topLeftY);
+
+        // Assert: the documented matrix; quarter turns swap the displayed width and height
+        Assert.Equal(new PdfMatrix(a, b, c, d, e, f), transform);
+        var swapped = rotation is 90 or 270;
+        Assert.Equal(swapped ? 300 : 100, page.DisplayWidth);
+        Assert.Equal(swapped ? 100 : 300, page.DisplayHeight);
+        Assert.Equal(new PdfDisplayRectangle(0, 0, page.DisplayWidth, page.DisplayHeight), displayed);
+        Assert.Equal((0.0, 0.0), origin);
+    }
+
+    /// <summary>
+    ///     Proves that a point near the top of an unrotated page maps near the top of the display, and that a page-space
+    ///     quadrilateral maps to the bounds of its transformed corners.
+    /// </summary>
+    [Fact]
+    public void PdfPage_ToDisplay_PointAndQuadrilateral_YDownBounds()
+    {
+        // Arrange: an unrotated Letter page and a glyph-sized quadrilateral rotated a quarter turn at (100, 700)
+        var box = new PdfRectangle(0, 0, 612, 792);
+        var page = new PdfPage(new TestObjectResolver(), 0, null, [], box, box, 0, []);
+        var quad = PdfQuadrilateral.FromRectangle(new PdfRectangle(0, 0, 10, 20), PdfMatrix.Rotation(90).Multiply(PdfMatrix.Translation(100, 700)));
+
+        // Act: map a point and the quadrilateral
+        var point = page.ToDisplay(72, 720);
+        var bounds = page.ToDisplay(quad);
+
+        // Assert: y is measured down from the top; the quadrilateral spans x 80 to 100 and page y 700 to 710
+        Assert.Equal((72.0, 72.0), point);
+        Assert.Equal(new PdfDisplayRectangle(80, 82, 20, 10), bounds);
+        Assert.Equal(100, bounds.Right);
+        Assert.Equal(92, bounds.Bottom);
+    }
+
+    /// <summary>
+    ///     Proves that a page's display transformation follows edits of its crop box and rotation.
+    /// </summary>
+    [Fact]
+    public void PdfPage_DisplayTransform_EditedGeometry_Recomputed()
+    {
+        // Arrange: an unrotated page
+        var box = new PdfRectangle(0, 0, 200, 100);
+        var page = new PdfPage(new TestObjectResolver(), 0, null, [], box, box, 0, []);
+
+        // Act: crop and rotate it
+        page.CropBox = new PdfRectangle(50, 0, 150, 100);
+        page.Rotation = 90;
+
+        // Assert: the transformation uses the new crop box and rotation
+        Assert.Equal(new PdfMatrix(0, 1, 1, 0, 0, -50), page.DisplayTransform);
+        Assert.Equal((0.0, 0.0), page.ToDisplay(50, 0));
+    }
+
+    /// <summary>
+    ///     Proves that a display rectangle keeps its values, computes its far edges, and refuses values that are not
+    ///     finite and negative sizes.
+    /// </summary>
+    [Fact]
+    public void PdfDisplayRectangle_Values_ValidatedAndExposed()
+    {
+        // Arrange / Act: a valid rectangle
+        var rectangle = new PdfDisplayRectangle(1.5, 2, 3, 4);
+
+        // Assert: the values, the far edges, and the diagnostic text; invalid values are refused
+        Assert.Equal((1.5, 2.0, 3.0, 4.0), (rectangle.X, rectangle.Y, rectangle.Width, rectangle.Height));
+        Assert.Equal((4.5, 6.0), (rectangle.Right, rectangle.Bottom));
+        Assert.Equal("{1.5 2 3 4}", rectangle.ToString());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfDisplayRectangle(double.NaN, 0, 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfDisplayRectangle(0, double.PositiveInfinity, 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfDisplayRectangle(0, 0, -1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfDisplayRectangle(0, 0, 1, double.NaN));
+        Assert.False(PdfDisplayRectangle.TryCreate(PdfMatrix.Identity, new PdfQuadrilateral((-1e308, 0), (1e308, 0), (1e308, 1), (-1e308, 1)), out _));
+    }
+
+    /// <summary>
     ///     A resolver that behaves like a disposed document: every request throws.
     /// </summary>
     private sealed class DisposedResolver : IPdfObjectResolver

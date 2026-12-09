@@ -23,9 +23,10 @@ This document is intended for:
 This document covers the verification design for the two PdfKit systems and their constituent software items. PdfKitCore
 reads, creates, edits, merges, and saves PDF documents, provides the 14 standard fonts and embedded TrueType and
 OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped glyph runs, creates images
-from JPEG, PNG, and pixel data, and builds page and form XObject content, and these capabilities are verified here; the
-planned capabilities (text extraction, tagged PDF and layout, and signing) and the planned PDF commands of PdfKitTool
-are not yet verified.
+from JPEG, PNG, and pixel data, builds page and form XObject content, parses and edits existing content, decodes the
+fonts of existing documents, interprets content for application devices, and extracts the text and images of pages,
+and these capabilities are verified here; the planned capabilities (tagged PDF and layout, and signing) and the planned
+PDF commands of PdfKitTool are not yet verified.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
@@ -37,7 +38,8 @@ are not yet verified.
     - **ObjectStore (Unit)** — internal engine: cross-reference loading, decryption, caching, repair
     - **ChangeTracker (Unit)** — added and replaced objects, number allocation, and detection of edited objects
     - **PageTree (Unit)** — page tree walk with inherited attributes and ancestry
-    - **PdfPage (Unit)** — one page: settable geometry, resources, content, and content building; standard page sizes
+    - **PdfPage (Unit)** — one page: settable geometry, resources, content, content operations, and content building;
+      standard page sizes; page-space quadrilaterals; the display transformation and display-space rectangles
     - **PageEditor (Unit)** — page insertion, removal, and moves with count maintenance
     - **ObjectImporter (Unit)** — deep copy of pages and their objects from another document
     - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
@@ -77,26 +79,34 @@ are not yet verified.
     - **PdfSaveOptions (Unit)** — public save options
     - **PdfSaveResult (Unit)** — public report of what a save wrote
   - **Fonts (Subsystem)** — the standard 14 fonts, embedded TrueType and OpenType fonts, text encoding, text
-    measurement, and the font programs and font dictionaries documents embed
+    measurement, the font programs and font dictionaries documents embed, and the decoding of the fonts of existing
+    documents
     - **PdfFont (Unit)** — public font abstraction: encoding, measurement, line height, and per-document resources
     - **PdfStandardFont (Unit)** — the 14 standard fonts with Adobe metrics, kerning, and font dictionaries
     - **AfmParser (Unit)** — Adobe Font Metrics file reader
-    - **StandardEncodings (Unit)** — WinAnsiEncoding, the Symbol and ZapfDingbats encodings, and the embedded font
-      data
-    - **SfntReader (Unit)** — TrueType and OpenType font and collection reader: tables, metrics, names, and kerning
-    - **CmapTable (Unit)** — Unicode character map of a font face
+    - **StandardEncodings (Unit)** — WinAnsiEncoding, StandardEncoding, MacRomanEncoding, MacExpertEncoding, the
+      Symbol and ZapfDingbats encodings, and the embedded font data
+    - **SfntReader (Unit)** — TrueType and OpenType font and collection reader: tables, metrics, names, and kerning,
+      and the lenient table directory of embedded programs
+    - **CmapTable (Unit)** — character map of a font face: Unicode lookup, exact subtables, and reverse lookup
     - **TrueTypeSubsetter (Unit)** — glyph data validation, TrueType subsets, whole-face font programs, and the sfnt
       writer
     - **ToUnicodeCMapWriter (Unit)** — ToUnicode CMaps that map glyph codes back to text
     - **PdfEmbeddedFont (Unit)** — public embedded TrueType or OpenType font: loading, embedding permissions, glyph ID
       codes, and the composite font completed with a subset when a document is saved
+    - **PdfDocumentFont (Unit)** — public decoded font of an existing document: codes, Unicode text, CIDs, glyph IDs,
+      widths, descriptor, Type 3 entries, and font program
+    - **CMapParser (Unit)** — tolerant reader of embedded encoding and ToUnicode CMaps, and the Identity CMaps
+    - **SimpleFontEncoding (Unit)** — simple-font encodings with differences, and glyph names to Unicode text
+    - **Type1FontReader (Unit)** — font name, font matrix, and built-in encoding from a Type 1 program's cleartext
+    - **CffFontReader (Unit)** — charset, built-in encoding, CID-keyed glyph mapping, and font matrix of a CFF program
   - **Images (Subsystem)** — images from JPEG, PNG, and pixel data, with their masks and image XObjects
     - **PdfImage (Unit)** — public image: factories, properties, and the image XObject added to a document
     - **JpegReader (Unit)** — JPEG frame header and Adobe marker reader for unchanged embedding
     - **PngReader (Unit)** — PNG chunk reader that passes gray, RGB, and palette image data through undecoded
     - **RawImageEncoder (Unit)** — pixel and alpha buffer checks, alpha separation, and sample compression
   - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, transparency, and glyph
-    runs
+    runs, and the parsing and writing of content operations
     - **PdfContentBuilder (Unit)** — public checked, fluent builder of content-stream operators, with colors and text
       items
     - **PdfMatrix (Unit)** — public transformation matrix
@@ -105,7 +115,21 @@ are not yet verified.
     - **PdfExtGState (Unit)** — public opacity and blend mode parameter sets
     - **PdfFormXObject (Unit)** — public form XObjects with optional transparency groups
     - **PdfGlyphRun (Unit)** — public shaped glyph runs with advances, offsets, and cluster text, and their layout
-
+    - **PdfContentOperation (Unit)** — public content operation (operator and operands, or inline image) and the
+      serializer of operation lists
+    - **PdfContentParser (Unit)** — public tolerant parser of content into operations, with the issues it records
+  - **Interpretation (Subsystem)** — execution of content operations with a device-independent graphics state, and
+    the events it reports to devices
+    - **PdfContentInterpreter (Unit)** — public interpreter of pages, form XObjects, and operation lists, with its
+      options and operator table
+    - **PdfContentDevice (Unit)** — public device base class, the event values, and the scope, location, and
+      marked-content types they carry
+    - **PdfGraphicsState (Unit)** — public immutable graphics state, with its color state and dash pattern
+    - **PdfPath (Unit)** — public paths in page space and their segments, with the internal path builder
+    - **TextPositioner (Unit)** — text matrices and the text arithmetic of ISO 32000-2 §9.4
+  - **Extraction (Subsystem)** — text and image extraction devices run by the interpreter
+    - **PdfTextExtractor (Unit)** — public text extraction device, its letters, page text result, and options
+    - **PdfImageExtractor (Unit)** — public image listing device, its page images, and options
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface

@@ -1,0 +1,212 @@
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit;
+
+/// <summary>
+///     One image of a page found by <see cref="PdfImageExtractor"/>: an image XObject or inline image with its
+///     placement, its image parameters, and its data.
+/// </summary>
+/// <remarks>
+///     <para>
+///         <b>Placement.</b> An image fills the unit square of the user space in effect when it is drawn;
+///         <see cref="Placement"/> is that space's transformation (the CTM), which maps the unit square to page space,
+///         <see cref="Quad"/> is the image's outline in page space (the image's bottom-left corner at
+///         <see cref="PdfQuadrilateral.BottomLeft"/>, so rotation and mirroring are visible), <see cref="Bounds"/> its
+///         axis-aligned bounds in page space, and <see cref="DisplayBounds"/> its bounds in display space (origin
+///         top-left, y downward, after the crop box and <c>/Rotate</c>). An image drawn twice is listed twice. An
+///         image the content does not draw (listed only with
+///         <see cref="PdfImageExtractionOptions.IncludeUndrawnImages"/>) has <see cref="IsDrawn"/> false and no
+///         placement, location, or marked content.
+///     </para>
+///     <para>
+///         <b>Data.</b> <see cref="EncodedData"/> is the data as stored (after decryption), with its filters still
+///         applied. <see cref="Decode"/> undoes the general-purpose filters only (Flate, LZW, ASCII hex, ASCII 85, run
+///         length, with predictors) and stops before an image compression filter: a JPEG (<c>DCTDecode</c>) comes back
+///         as the JPEG file's bytes, and JPEG 2000, CCITT fax, and JBIG2 data stay encoded, with the filters left to
+///         apply in the result. Pixels are never decoded and colors never converted.
+///     </para>
+///     <para>
+///         Created only by <see cref="PdfImageExtractor"/>. Immutable; the objects it refers to belong to the document,
+///         so <see cref="Decode"/> needs the document to be open. Not thread-safe while the document is being changed.
+///     </para>
+/// </remarks>
+public sealed class PdfPageImage
+{
+    /// <summary>
+    ///     The document that resolves the references of the image dictionary.
+    /// </summary>
+    private readonly IPdfObjectResolver _resolver;
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="PdfPageImage"/> class.
+    /// </summary>
+    /// <param name="resolver">The document of the image.</param>
+    internal PdfPageImage(IPdfObjectResolver resolver)
+    {
+        _resolver = resolver;
+    }
+
+    /// <summary>
+    ///     Gets where the image is stored: an image XObject or an inline image.
+    /// </summary>
+    public PdfPageImageSource Source { get; internal init; }
+
+    /// <summary>
+    ///     Gets the XObject resource name the content draws the image by, or null for an inline image.
+    /// </summary>
+    public PdfName? ResourceName { get; internal init; }
+
+    /// <summary>
+    ///     Gets the identifier of the image XObject, or null for an inline image or a direct stream.
+    /// </summary>
+    public PdfObjectId? ObjectId { get; internal init; }
+
+    /// <summary>
+    ///     Gets the image XObject stream, or null for an inline image.
+    /// </summary>
+    public PdfStream? Stream { get; internal init; }
+
+    /// <summary>
+    ///     Gets the image dictionary: the XObject's stream dictionary, or the inline image's parameters with every
+    ///     abbreviation expanded to its full key and name.
+    /// </summary>
+    public PdfDictionary Dictionary { get; internal init; } = [];
+
+    /// <summary>
+    ///     Gets the width in samples (<c>/Width</c>), or 0 when the dictionary does not give a positive integer.
+    /// </summary>
+    public int Width { get; internal init; }
+
+    /// <summary>
+    ///     Gets the height in samples (<c>/Height</c>), or 0 when the dictionary does not give a positive integer.
+    /// </summary>
+    public int Height { get; internal init; }
+
+    /// <summary>
+    ///     Gets the bits per color component (<c>/BitsPerComponent</c>); 1 for a stencil mask that does not state it;
+    ///     null when absent otherwise (as for JPEG 2000 data, which carries its own).
+    /// </summary>
+    public int? BitsPerComponent { get; internal init; }
+
+    /// <summary>
+    ///     Gets the color space with its top-level reference resolved: a name such as <c>/DeviceRGB</c> or an array
+    ///     such as <c>[/ICCBased 7 0 R]</c> or <c>[/Indexed /DeviceRGB 255 …]</c>. An inline image's color space
+    ///     given by a resource name is resolved through the <c>/ColorSpace</c> resources of the content that draws it.
+    ///     Null when absent (stencil masks, JPEG 2000) or when a resource name is not defined.
+    /// </summary>
+    public PdfObject? ColorSpace { get; internal init; }
+
+    /// <summary>
+    ///     Gets the color space family: <see cref="ColorSpace"/> itself when it is a name, or the first element of the
+    ///     array (such as <c>/ICCBased</c> or <c>/Indexed</c>); for an inline image resource name that is not defined,
+    ///     the name as written; null when there is no color space.
+    /// </summary>
+    public PdfName? ColorSpaceName { get; internal init; }
+
+    /// <summary>
+    ///     Gets the filters of the data in the order they are applied when decoding (<c>/Filter</c>); empty for
+    ///     unfiltered data.
+    /// </summary>
+    public IReadOnlyList<PdfName> Filters { get; internal init; } = [];
+
+    /// <summary>
+    ///     Gets the filter parameters (<c>/DecodeParms</c>, a dictionary or an array of them) with the top-level
+    ///     reference resolved, or null.
+    /// </summary>
+    public PdfObject? DecodeParms { get; internal init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the image is a stencil mask (<c>/ImageMask true</c>) that paints the fill
+    ///     color where its samples allow.
+    /// </summary>
+    public bool IsImageMask { get; internal init; }
+
+    /// <summary>
+    ///     Gets the soft mask image XObject (<c>/SMask</c>) that gives the image's transparency, or null.
+    /// </summary>
+    public PdfStream? SoftMask { get; internal init; }
+
+    /// <summary>
+    ///     Gets the mask (<c>/Mask</c>) with its top-level reference resolved: a stencil mask image stream, or an array
+    ///     of color-key ranges; null when absent.
+    /// </summary>
+    public PdfObject? Mask { get; internal init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the image asks to be interpolated when scaled (<c>/Interpolate true</c>).
+    /// </summary>
+    public bool Interpolate { get; internal init; }
+
+    /// <summary>
+    ///     Gets the image data as stored, with its filters still applied.
+    /// </summary>
+    public ReadOnlyMemory<byte> EncodedData { get; internal init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the content draws the image (false only for images listed by
+    ///     <see cref="PdfImageExtractionOptions.IncludeUndrawnImages"/>).
+    /// </summary>
+    public bool IsDrawn { get; internal init; }
+
+    /// <summary>
+    ///     Gets the matrix that maps the unit square (the image) to page space, or null when the image is not drawn.
+    /// </summary>
+    public PdfMatrix? Placement { get; internal init; }
+
+    /// <summary>
+    ///     Gets the image's outline in page space, or null when the image is not drawn.
+    /// </summary>
+    public PdfQuadrilateral? Quad { get; internal init; }
+
+    /// <summary>
+    ///     Gets the axis-aligned bounds of the image in page space, or null when the image is not drawn.
+    /// </summary>
+    public PdfRectangle? Bounds { get; internal init; }
+
+    /// <summary>
+    ///     Gets the axis-aligned bounds of the image in display space (origin top-left, y downward), or null when the
+    ///     image is not drawn or the bounds are out of range.
+    /// </summary>
+    public PdfDisplayRectangle? DisplayBounds { get; internal init; }
+
+    /// <summary>
+    ///     Gets where the <c>Do</c> or inline image operation is, or null when the image is not drawn: for the page
+    ///     itself, its index in <see cref="PdfPage.GetContentOperations()"/>.
+    /// </summary>
+    public PdfContentLocation? Location { get; internal init; }
+
+    /// <summary>
+    ///     Gets the innermost marked-content sequence the image is drawn in, or null.
+    /// </summary>
+    public PdfMarkedContent? MarkedContent { get; internal init; }
+
+    /// <summary>
+    ///     Gets the marked-content identifier (<c>/MCID</c>) of the innermost enclosing sequence that has one, or null.
+    /// </summary>
+    public int? Mcid => MarkedContent?.NearestMcid;
+
+    /// <summary>
+    ///     Decodes the image data through its general-purpose filters, stopping before the first image compression
+    ///     filter.
+    /// </summary>
+    /// <remarks>
+    ///     The result holds the decoded data and the filters left to apply: none for unfiltered or Flate-compressed
+    ///     samples (the data are then the raw samples), <c>DCTDecode</c> for a JPEG (the data are then the JPEG file),
+    ///     and likewise <c>JPXDecode</c>, <c>CCITTFaxDecode</c>, and <c>JBIG2Decode</c>. Every call decodes afresh.
+    /// </remarks>
+    /// <returns>The decoded data and the remaining filters.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the filter entries or parameters are malformed, the data is not valid for a filter, or the
+    ///     decoded data exceeds the size limit.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a filter that must be applied is unknown.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
+    public PdfStreamDecodeResult Decode() => (Stream ?? new PdfStream(Dictionary, EncodedData)).Decode(_resolver);
+
+    /// <summary>
+    ///     Describes the image, for diagnostics.
+    /// </summary>
+    /// <returns>For example <c>XObject /Im0 640x480 /DeviceRGB</c>.</returns>
+    public override string ToString() =>
+        $"{Source} {ResourceName?.ToString() ?? string.Empty} {Width}x{Height} {ColorSpaceName?.ToString() ?? string.Empty}".Replace("  ", " ", StringComparison.Ordinal).Trim();
+}

@@ -988,6 +988,34 @@ public class DocumentSubsystemTests
         Assert.Equal([(0.0, 0.0), (0.0, 200.0), (-100.0, 200.0), (-100.0, 0.0)], new[] { quad.BottomLeft, quad.BottomRight, quad.TopRight, quad.TopLeft });
         Assert.Equal(new PdfRectangle(-100, 0, 0, 200), quad.GetBounds());
     }
+
+    /// <summary>
+    ///     Proves that the pages of a multi-page file with inherited and differing media boxes and rotations each map
+    ///     their own crop box to a top-left-origin display rectangle of their displayed size, after a save and reopen.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_DisplaySpace_MixedRotations_EachPageFromTopLeft()
+    {
+        // Arrange: the fixture with three pages of different boxes and rotations, one page rotated and cropped by
+        // editing, saved and reopened
+        using var original = PdfDocument.Open(FixtureLoader.Load("multi-page-mixed-mediabox-rotate.pdf"));
+        original.Pages[0].CropBox = new PdfRectangle(10, 20, 110, 220);
+        original.Pages[0].Rotation = 270;
+        using var document = PdfDocument.Open(original.ToArray());
+
+        // Act / Assert: every page's crop box fills its display from the top-left corner, quarter turns swapping
+        // the displayed width and height
+        foreach (var page in document.Pages)
+        {
+            var swapped = page.Rotation is 90 or 270;
+            Assert.Equal(swapped ? page.CropBox.Height : page.CropBox.Width, page.DisplayWidth);
+            Assert.Equal(swapped ? page.CropBox.Width : page.CropBox.Height, page.DisplayHeight);
+            Assert.Equal(new PdfDisplayRectangle(0, 0, page.DisplayWidth, page.DisplayHeight), page.ToDisplay(page.CropBox));
+        }
+
+        // Assert: the edited page shows its upper-right crop corner at the top left
+        Assert.Equal((0.0, 0.0), document.Pages[0].ToDisplay(110, 220));
+    }
     /// <summary>
     ///     Proves that pages imported from an encrypted document hold no crypt filter in the target, before and
     ///     after an incremental update of an unencrypted document, and that their content still decodes.

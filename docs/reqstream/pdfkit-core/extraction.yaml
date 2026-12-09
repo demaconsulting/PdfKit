@@ -1,0 +1,133 @@
+---
+# Extraction Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfKitCore Extraction subsystem: extracting the positioned letters, the content-order
+#   text, and the images of a page with content devices
+# - Subsystem requirements describe the extraction behavior as a whole and list the unit requirements that decompose
+#   them
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Extraction Subsystem Requirements
+        requirements:
+          - id: PdfKitCore-Extraction-Letters
+            title: >-
+              The Extraction subsystem shall give one letter for each glyph shown by a page and the form XObjects it
+              draws, in content order, with its decoded text, codes, font, sizes, position and glyph box in page space,
+              bounds and baseline direction in display space, rendering mode, colors, marked content, and the location
+              of its operation.
+            justification: |
+              Letters are what search, highlighting, layout analysis, and editing work on; each needs its text, its
+              place on the page in both coordinate conventions, and the way back to its operation.
+            children:
+              - PdfKitCore-PdfTextExtractor-Letters
+              - PdfKitCore-PdfTextExtractor-Geometry
+              - PdfKitCore-PdfTextExtractor-State
+              - PdfKitCore-PdfTextExtractor-Locations
+              - PdfKitCore-PdfTextExtractor-Type3Glyphs
+              - PdfKitCore-PdfTextExtractor-Device
+              - PdfKitCore-PdfTextExtractor-Arguments
+            tests:
+              - ExtractionSubsystem_BuiltPage_TextAndImages
+              - ExtractionSubsystem_RotatedCroppedPage_DisplaySpaceConsistent
+              - ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw
+
+          - id: PdfKitCore-Extraction-ContentOrderText
+            title: >-
+              The Extraction subsystem shall give the plain text of a page as the letters' text concatenated in content
+              order, with a configurable text for glyphs whose text is unknown, inserting no spaces or line breaks and
+              reordering nothing.
+            justification: |
+              A simple, predictable text is the basis for search and for the word and line grouping of later layout
+              analysis, which must not be preempted by guesses here.
+            children:
+              - PdfKitCore-PdfTextExtractor-PlainText
+              - PdfKitCore-PdfTextExtractor-UnmappedCharacters
+            tests:
+              - ExtractionSubsystem_BuiltPage_TextAndImages
+
+          - id: PdfKitCore-Extraction-ActualText
+            title: >-
+              The Extraction subsystem shall write the replacement text of the outermost marked-content sequence with
+              /ActualText once in place of the glyphs it encloses (or where it ends when it encloses none), unless
+              asked not to, while its letters keep their own text and report the replacement and its span.
+            justification: |
+              The replacement stands for all enclosed content (ISO 32000-2 §14.9.4); glyph runs and ligatures give the
+              right text only through it, and their positions are still needed.
+            children:
+              - PdfKitCore-PdfTextExtractor-ActualText
+              - PdfKitCore-PdfTextExtractor-ActualTextOption
+            tests:
+              - ExtractionSubsystem_GlyphRunWithActualText_ReplacementOnce
+
+          - id: PdfKitCore-Extraction-InvisibleText
+            title: >-
+              The Extraction subsystem shall extract invisible text (rendering mode 3) and flag its letters, and leave
+              it out when asked.
+            justification: |
+              The text layer of a scanned page is invisible text and is usually what an application wants to search;
+              some applications want only what is visible.
+            children:
+              - PdfKitCore-PdfTextExtractor-InvisibleText
+            tests:
+              - ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw
+
+          - id: PdfKitCore-Extraction-DrawnImages
+            title: >-
+              The Extraction subsystem shall list each image XObject a page and its form XObjects draw, once per draw in
+              content order, with its resource name, object, dictionary, size, bits per component, color space, filters,
+              masks, placement, bounds in page and display space, location, and marked content.
+            justification: |
+              Applications need every picture where it appears, with what an imaging library needs to read it.
+            children:
+              - PdfKitCore-PdfImageExtractor-XObjects
+              - PdfKitCore-PdfImageExtractor-Placement
+              - PdfKitCore-PdfImageExtractor-Parameters
+              - PdfKitCore-PdfImageExtractor-Masks
+              - PdfKitCore-PdfImageExtractor-PerDraw
+              - PdfKitCore-PdfImageExtractor-Arguments
+            tests:
+              - ExtractionSubsystem_BuiltPage_TextAndImages
+              - ExtractionSubsystem_RotatedCroppedPage_DisplaySpaceConsistent
+              - ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw
+
+          - id: PdfKitCore-Extraction-InlineImages
+            title: >-
+              The Extraction subsystem shall list inline images with their parameters expanded to full keys and names
+              and their color space names resolved through the resources of the content that draws them.
+            justification: |
+              Inline images are images of the page like any other; their abbreviations and resource names must not
+              leak to the application.
+            children:
+              - PdfKitCore-PdfImageExtractor-InlineImages
+              - PdfKitCore-PdfImageExtractor-InlineColorSpaces
+            tests:
+              - ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw
+
+          - id: PdfKitCore-Extraction-ImageData
+            title: >-
+              The Extraction subsystem shall give each image's stored data and its data decoded through the
+              general-purpose filters only, stopping before an image compression filter so that a JPEG comes back as
+              the JPEG file.
+            justification: |
+              Raw samples and JPEG files are what imaging libraries read; decoding pixels is outside the library's
+              boundary.
+            children:
+              - PdfKitCore-PdfImageExtractor-Decode
+            tests:
+              - ExtractionSubsystem_BuiltPage_TextAndImages
+
+          - id: PdfKitCore-Extraction-UndrawnImages
+            title: >-
+              The Extraction subsystem shall, when asked, list after the drawn images the image XObjects of the page's
+              resources and of the resources of the form XObjects it draws that are never drawn, once each and without
+              placement.
+            justification: |
+              An inventory of a page's image resources finds pictures that the content hides or no longer uses, while
+              the default list stays what is visible.
+            children:
+              - PdfKitCore-PdfImageExtractor-UndrawnImages
+            tests:
+              - ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw

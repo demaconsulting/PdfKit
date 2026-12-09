@@ -80,4 +80,6 @@ integer in the range of `int` is treated as absent.
 
 - **PdfContentInterpreter** — creates the scopes, locations, marked-content nodes, and events, and calls the device.
 - **PdfContentIssue** (Content subsystem) — carries a `PdfContentLocation` when the interpreter reports it.
+- **PdfTextExtractor** and **PdfImageExtractor** (Extraction subsystem) — derive from the device and read the glyph,
+  image, marked-content, and scope events.
 - Applications — derive devices and read the events.
