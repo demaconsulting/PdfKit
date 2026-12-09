@@ -30,12 +30,15 @@ sections:
               - id: PdfKitCore-NumberTreeReader-Limits
                 title: >-
                   The NumberTreeReader unit shall read each node at most once, follow the tree at most 32 levels below
-                  the root, and read at most 1,048,576 nodes and pairs (or a smaller budget given by its caller),
-                  reporting when the budget ended the read, so that cyclic, deep, and huge trees end.
+                  the root, and read at most 1,048,576 tree entries (the root, each kid entry, and each pair, each
+                  charged before it is resolved) or a smaller budget given by its caller, reporting when the budget
+                  ended the read, so that cyclic, deep, and huge trees end.
                 justification: |
                   Hostile trees must not exhaust the stack, memory, or time of the reader, and the caller must know
-                  when a tree was not read completely.
+                  when a tree was not read completely; charging every kid entry, including repeated references and
+                  entries that are not nodes, keeps a huge /Kids array within the budget.
                 tests:
                   - NumberTreeReader_ReadAll_Cycle_Terminates
                   - NumberTreeReader_ReadAll_DepthLimit_DeeperLeavesIgnored
                   - NumberTreeReader_ReadAll_NodeBudget_StopsAndReportsTruncation
+                  - NumberTreeReader_ReadAll_ManyDuplicateKids_BudgetStopsAndReportsTruncation

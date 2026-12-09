@@ -215,6 +215,11 @@ public sealed class PdfStructureElement : PdfStructureNode
     ///     each <c>/TH</c> element, which <see cref="PdfStructureTree.FindById(ReadOnlySpan{byte})"/> finds; empty when
     ///     absent.
     /// </summary>
+    /// <remarks>
+    ///     Each identifier entry counts against <see cref="PdfStructureReadOptions.MaxNodes"/> (once per array
+    ///     object), so the list may be cut short when the node limit ran out while it was read; the tree's
+    ///     <see cref="PdfStructureTree.IsTruncated"/> is then <see langword="true"/>.
+    /// </remarks>
     public IReadOnlyList<PdfString> TableHeaders { get; internal set; } = [];
 
     /// <summary>

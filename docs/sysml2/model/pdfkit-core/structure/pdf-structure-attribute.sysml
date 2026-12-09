@@ -11,7 +11,7 @@ package PdfKitCore_PdfStructureAttribute {
     private import PdfKitCore_PdfStream::*;
 
     part def PdfStructureAttribute {
-        doc /* The public attribute object of a structure element with its owner, namespace, dictionary, revision, and class, and the internal reader of an element's own attribute objects (a dictionary, a stream, or an array with revision numbers), its class names, and the classes of the class map, each class read once within the node budget, shared, attached once per element however often named, and its standard attributes indexed by owner and key, and of the standard table, list, and layout attributes with their defaults, malformed values reported once per element. */
+        doc /* The public attribute object of a structure element with its owner, namespace, dictionary, revision, and class, and the internal reader of an element's own attribute objects (a dictionary, a stream, or an array with revision numbers), its class names, and the classes of the class map, each class read once within the node budget, shared, attached once per element however often named, and its standard attributes indexed by owner and key, and of the standard table, list, and layout attributes with their defaults (each header cell identifier entry charged to the node budget, once per array), malformed values reported once per element. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

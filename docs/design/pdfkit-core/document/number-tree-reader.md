@@ -16,8 +16,10 @@ Source file: `src/DemaConsulting.PdfKit.Core/Document/NumberTreeReader.cs`.
 #### Data Model
 
 A static class without state. Constants: `MaxDepth` = 32 (levels below the root that are followed) and `MaxNodes` =
-1,048,576 (nodes and pairs read per tree). The result is a read-only map from the integer key (`long`) to the value as
-written (references unresolved, so a value is loaded only when it is looked up).
+1,048,576 (tree entries read per tree: the root, each `/Kids` entry, and each pair). The walk holds one
+`NameTreeReader.KidsFrame` per level (a `/Kids` array, the depth of its kids, and the index of the next entry), so at
+most `MaxDepth` frames however long the arrays are. The result is a read-only map from the integer key (`long`) to the
+value as written (references unresolved, so a value is loaded only when it is looked up).
 
 #### Key Methods
 
@@ -27,11 +29,13 @@ tests prove the bound with small budgets.
 
 1. Resolve the root tolerantly (with `NameTreeReader.TryResolve`); anything but a dictionary means there is no tree
    and gives an empty map.
-2. Walk depth first in kid order with an explicit stack. Each node is read once (a reference-identity set) and costs
-   one unit of the budget. Its `/Nums` pairs are read in order, each costing one unit: a key that resolves to an
-   integer is added unless already present (the first value wins); other keys and an odd last element are skipped.
-   Its `/Kids` are pushed in reverse order when the node is above `MaxDepth`; kids that are not dictionaries are
-   skipped. `/Limits` is not used, so wrong limits cannot hide a key.
+2. Charge the root one unit and read its own `/Nums` pairs, then walk depth first in kid order with an explicit stack
+   of lazy kids frames. Each `/Kids` entry is charged one unit **before** it is resolved, so repeated references and
+   entries that are not dictionaries cost their unit too and a huge `/Kids` array is never materialized. An entry that
+   resolves to a node not yet read (a reference-identity set) has its `/Nums` pairs read in order, each costing one
+   unit: a key that resolves to an integer is added unless already present (the first value wins); other keys and an
+   odd last element are skipped. When the node is above `MaxDepth` a frame for its `/Kids` is pushed, so its kids are
+   read next. `/Limits` is not used, so wrong limits cannot hide a key.
 3. When the budget is spent the read stops and `isTruncated` is set; the map holds what was read.
 
 #### Error Handling
@@ -44,7 +48,8 @@ thread-safe for a resolver that is safe on the calling thread.
 #### Dependencies
 
 - **Objects subsystem** — `PdfDictionary`, `PdfArray`, `PdfInteger`, `IPdfObjectResolver`.
-- **NameTreeReader** — the tolerant resolution shared by the readers of document structure.
+- **NameTreeReader** — the tolerant resolution and the lazy kids frame (`KidsFrame`) shared by the readers of document
+  structure.
 
 #### Callers
 

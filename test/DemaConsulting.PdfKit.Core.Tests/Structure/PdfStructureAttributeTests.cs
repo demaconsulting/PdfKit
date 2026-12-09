@@ -236,4 +236,35 @@ public class PdfStructureAttributeTests
         Assert.Equal(100_000, paragraph.Classes.Count);
         Assert.Equal(10, paragraph.Attributes.Count);
     }
+
+    /// <summary>
+    ///     Proves that the header cell identifiers of <c>/Headers</c> count against the node limit: a long array read
+    ///     with a small limit is cut short, the read ends and is reported as truncated, while the default limit reads
+    ///     every identifier.
+    /// </summary>
+    [Fact]
+    public void PdfStructureAttribute_Read_LongHeaders_ChargedToNodeLimit()
+    {
+        // Arrange: a TD whose /Headers names 100 header cells, followed by a P
+        var headers = string.Join(' ', Enumerable.Range(0, 100).Select(index => $"(h{index})"));
+        using var document = TaggedTestFile.Open(
+            $"/StructTreeRoot << /K [<< /S /TD /A << /O /Table /Headers [{headers}] >> >> << /S /P >>] >>",
+            1);
+
+        // Act: read with a limit of 10 nodes (the TD and its attribute object cost 2, leaving 8 identifiers), and with
+        // the default limit
+        var limited = PdfStructureTree.Read(document, new PdfStructureReadOptions { MaxNodes = 10 });
+        var complete = PdfStructureTree.Read(document);
+
+        // Assert: the limit cut the identifiers short, ended the read before the P, and was reported once
+        Assert.True(limited.IsTruncated);
+        Assert.Single(limited.Issues, issue => issue.Kind == PdfStructureIssueKind.NodeLimitReached);
+        var cell = Assert.Single(limited.Children);
+        Assert.Equal(Enumerable.Range(0, 8).Select(index => $"h{index}"), cell.TableHeaders.Select(id => id.ToText()));
+
+        // Assert: the default limit reads every identifier and both elements
+        Assert.False(complete.IsTruncated);
+        Assert.Equal(2, complete.Children.Count);
+        Assert.Equal(100, complete.Children[0].TableHeaders.Count);
+    }
 }

@@ -18,9 +18,11 @@ namespace DemaConsulting.PdfKit;
 ///         valid <c>/Limits</c> admit the key (a child without valid limits is always searched), and when that finds
 ///         nothing and some child was skipped because of its limits, searches the whole tree once more ignoring them.
 ///         Every node is visited at most once per pass (cycles end), the tree is followed at most
-///         <see cref="MaxDepth"/> levels below the root, and at most <see cref="MaxNodes"/> nodes are visited in
-///         total, so hostile trees cannot exhaust the stack or the time of the caller. A child that cannot be loaded
-///         is skipped. The search uses an explicit stack, not recursion.
+///         <see cref="MaxDepth"/> levels below the root, and at most <see cref="MaxNodes"/> tree entries (the root and
+///         each <c>/Kids</c> entry, whether or not it leads to a new node) are examined in total, each charged before
+///         it is resolved, so hostile trees (including huge <c>/Kids</c> arrays of one repeated reference) cannot
+///         exhaust the stack, the memory, or the time of the caller. A child that cannot be loaded is skipped. The
+///         search walks the <c>/Kids</c> arrays lazily with an explicit stack of one frame per level, not recursion.
 ///     </para>
 ///     <para>
 ///         The reader is stateless and thread-safe; the resolver it is given must be safe for the calling thread.
@@ -34,7 +36,8 @@ internal static class NameTreeReader
     internal const int MaxDepth = 32;
 
     /// <summary>
-    ///     The largest number of nodes visited by one lookup, over both passes.
+    ///     The largest number of tree entries (the root and each <c>/Kids</c> entry) examined by one lookup, over both
+    ///     passes.
     /// </summary>
     internal const int MaxNodes = 1_048_576;
 
@@ -56,7 +59,7 @@ internal static class NameTreeReader
     /// <param name="resolver">The resolver for indirect nodes, keys, and values; must not be null.</param>
     /// <returns>
     ///     The value of the first pair whose key equals <paramref name="key"/>, resolved; <see langword="null"/> when
-    ///     the tree is absent, has no such key, or the limits stop the search first.
+    ///     the tree is absent, has no such key, or the depth or entry limits stop the search first.
     /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="key"/> or <paramref name="resolver"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
@@ -64,7 +67,7 @@ internal static class NameTreeReader
         Find(root, key, resolver, MaxNodes);
 
     /// <summary>
-    ///     Finds the value of a key in a name tree, visiting at most a given number of nodes.
+    ///     Finds the value of a key in a name tree, examining at most a given number of tree entries.
     /// </summary>
     /// <remarks>
     ///     The overload behind <see cref="Find(PdfObject?, byte[], IPdfObjectResolver)"/>, which passes
@@ -73,7 +76,10 @@ internal static class NameTreeReader
     /// <param name="root">The root node of the tree, or a reference to it; may be null when the tree is absent.</param>
     /// <param name="key">The key as bytes; must not be null.</param>
     /// <param name="resolver">The resolver for indirect nodes, keys, and values; must not be null.</param>
-    /// <param name="maxNodes">The largest number of nodes visited over both passes; at least 1.</param>
+    /// <param name="maxNodes">
+    ///     The largest number of tree entries (the root and each <c>/Kids</c> entry) examined over both passes; at
+    ///     least 1.
+    /// </param>
     /// <returns>The value found, or <see langword="null"/>.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="key"/> or <paramref name="resolver"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxNodes"/> is less than 1.</exception>
@@ -104,11 +110,17 @@ internal static class NameTreeReader
     /// <summary>
     ///     Searches a tree depth first, in kid order.
     /// </summary>
+    /// <remarks>
+    ///     The <c>/Kids</c> arrays are walked lazily with one <see cref="KidsFrame"/> per level, and each kid entry is
+    ///     charged to the budget before it is resolved, so a huge <c>/Kids</c> array (for example one reference repeated
+    ///     millions of times) costs at most the remaining budget in time and one frame in memory. A kid entry that is
+    ///     not a dictionary, is already visited, or is excluded by its limits has still cost its unit.
+    /// </remarks>
     /// <param name="root">The root node.</param>
     /// <param name="key">The key.</param>
     /// <param name="resolver">The resolver.</param>
     /// <param name="useLimits">Whether children whose valid limits exclude the key are skipped.</param>
-    /// <param name="budget">The node budget shared by both passes.</param>
+    /// <param name="budget">The entry budget shared by both passes (the root and each kid entry cost one unit).</param>
     /// <param name="pruned">Set when a child was skipped because of its limits.</param>
     /// <returns>The value found, or <see langword="null"/>.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
@@ -121,44 +133,64 @@ internal static class NameTreeReader
         out bool pruned)
     {
         pruned = false;
-        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        var stack = new Stack<(PdfDictionary Node, int Depth)>();
-        stack.Push((root, 0));
-        while (stack.Count > 0 && budget.Visited < budget.Limit)
+
+        // The root costs one entry and answers directly when it holds the key itself
+        if (!budget.TryCharge())
         {
-            // Visit each node once, so shared nodes and cycles cost nothing more
-            var (node, depth) = stack.Pop();
-            if (!visited.Add(node))
+            return null;
+        }
+
+        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance) { root };
+        if (FindInLeaf(root, key, resolver) is { } rootValue)
+        {
+            return rootValue;
+        }
+
+        // Depth first in kid order over lazy frames: one frame per level, never one stack slot per kid entry
+        var stack = new Stack<KidsFrame>();
+        if (KidsFrame.Of(root, 0, resolver) is { } rootFrame)
+        {
+            stack.Push(rootFrame);
+        }
+
+        while (stack.Count > 0)
+        {
+            // A frame whose entries are done ends its node
+            var frame = stack.Peek();
+            if (frame.Next >= frame.Kids.Count)
+            {
+                stack.Pop();
+                continue;
+            }
+
+            // Every kid entry costs one unit before it is resolved, so duplicates, entries that are not dictionaries,
+            // and kids excluded by their limits all count against the budget
+            if (!budget.TryCharge())
+            {
+                return null;
+            }
+
+            var raw = frame.Kids[frame.Next++];
+            if (TryResolve(raw, resolver) is not PdfDictionary kid || !visited.Add(kid))
             {
                 continue;
             }
 
-            budget.Visited++;
+            if (useLimits && Excludes(kid, key, resolver))
+            {
+                pruned = true;
+                continue;
+            }
 
-            // A leaf (or a root holding pairs itself) answers directly
-            if (FindInLeaf(node, key, resolver) is { } value)
+            // A leaf answers directly; an intermediate node's kids are searched next, in order
+            if (FindInLeaf(kid, key, resolver) is { } value)
             {
                 return value;
             }
 
-            // Children are pushed in reverse so they are searched in kid order
-            if (depth < MaxDepth && TryResolve(node.Get(PdfName.Kids), resolver) is PdfArray kids)
+            if (KidsFrame.Of(kid, frame.Depth, resolver) is { } kidFrame)
             {
-                for (var index = kids.Count - 1; index >= 0; index--)
-                {
-                    if (TryResolve(kids[index], resolver) is not PdfDictionary kid)
-                    {
-                        continue;
-                    }
-
-                    if (useLimits && Excludes(kid, key, resolver))
-                    {
-                        pruned = true;
-                        continue;
-                    }
-
-                    stack.Push((kid, depth + 1));
-                }
+                stack.Push(kidFrame);
             }
         }
 
@@ -256,19 +288,82 @@ internal static class NameTreeReader
     }
 
     /// <summary>
-    ///     The count of nodes visited by one lookup, shared by its passes, and its limit.
+    ///     The count of tree entries (the root and each kid entry) examined by one lookup, shared by its passes, and
+    ///     its limit.
     /// </summary>
-    /// <param name="limit">The largest number of nodes the lookup may visit.</param>
+    /// <param name="limit">The largest number of entries the lookup may examine.</param>
     private sealed class SearchBudget(int limit)
     {
         /// <summary>
-        ///     Gets the largest number of nodes the lookup may visit.
+        ///     Gets the largest number of entries the lookup may examine.
         /// </summary>
         public int Limit { get; } = limit;
 
         /// <summary>
-        ///     Gets or sets the number of nodes visited so far.
+        ///     Gets the number of entries examined so far.
         /// </summary>
-        public int Visited { get; set; }
+        public int Visited { get; private set; }
+
+        /// <summary>
+        ///     Charges one entry to the budget before it is examined.
+        /// </summary>
+        /// <returns>
+        ///     <see langword="true"/> when the budget had an entry left (now used); <see langword="false"/> when it is
+        ///     spent, in which case the lookup must stop.
+        /// </returns>
+        public bool TryCharge()
+        {
+            if (Visited >= Limit)
+            {
+                return false;
+            }
+
+            Visited++;
+            return true;
+        }
+    }
+
+    /// <summary>
+    ///     One level of a lazy walk over a name or number tree: the <c>/Kids</c> array of a node and the position of
+    ///     its next kid entry.
+    /// </summary>
+    /// <remarks>
+    ///     Shared by <see cref="NameTreeReader"/> and <see cref="NumberTreeReader"/> so that both walk <c>/Kids</c>
+    ///     arrays the same way: the entries are read one at a time, each charged to the walker's budget before it is
+    ///     resolved, instead of every entry being resolved and pushed first. A walk holds at most one frame per level,
+    ///     so at most <see cref="MaxDepth"/> frames, however long the arrays are. Not thread-safe; owned by one walk.
+    /// </remarks>
+    /// <param name="kids">The resolved <c>/Kids</c> array.</param>
+    /// <param name="depth">The level below the root of the kids in the array (1 for the kids of the root).</param>
+    internal sealed class KidsFrame(PdfArray kids, int depth)
+    {
+        /// <summary>
+        ///     Gets the resolved <c>/Kids</c> array.
+        /// </summary>
+        public PdfArray Kids { get; } = kids;
+
+        /// <summary>
+        ///     Gets the level below the root of the kids in the array (1 for the kids of the root).
+        /// </summary>
+        public int Depth { get; } = depth;
+
+        /// <summary>
+        ///     Gets or sets the index of the next kid entry to read.
+        /// </summary>
+        public int Next { get; set; }
+
+        /// <summary>
+        ///     Creates the frame of a node's kids, when the node has kids within the depth limit.
+        /// </summary>
+        /// <param name="node">The node.</param>
+        /// <param name="depth">The level of the node below the root (0 for the root).</param>
+        /// <param name="resolver">The resolver for an indirect <c>/Kids</c> array.</param>
+        /// <returns>
+        ///     The frame; <see langword="null"/> when the node is at <see cref="MaxDepth"/> or deeper (its kids are
+        ///     ignored), or its <c>/Kids</c> is missing, cannot be loaded, or is not an array.
+        /// </returns>
+        /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
+        public static KidsFrame? Of(PdfDictionary node, int depth, IPdfObjectResolver resolver) =>
+            depth < MaxDepth && TryResolve(node.Get(PdfName.Kids), resolver) is PdfArray kids ? new KidsFrame(kids, depth + 1) : null;
     }
 }

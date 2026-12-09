@@ -15,12 +15,12 @@ namespace DemaConsulting.PdfKit.Structure;
 ///         them.
 ///     </para>
 ///     <para>
-///         Every own attribute object, class name, and class attribute object costs one node of the read's budget;
-///         the attribute objects of a class are read once, when the class is first used, shared by every element that
-///         names it (once however often it is named), and their standard attributes indexed by (owner, key), so a
-///         hostile class map cannot multiply the work by the number of elements or classes. Entries that are
-///         not attribute objects, class names, or revision numbers are reported as
-///         <see cref="PdfStructureIssueKind.InvalidAttribute"/> and skipped.
+///         Every own attribute object, class name, class attribute object, and <c>/Headers</c> identifier entry (once
+///         per array object) costs one node of the read's budget; the attribute objects of a class are read once,
+///         when the class is first used, shared by every element that names it (once however often it is named), and
+///         their standard attributes indexed by (owner, key), so a hostile class map cannot multiply the work by the
+///         number of elements or classes. Entries that are not attribute objects, class names, or revision numbers
+///         are reported as <see cref="PdfStructureIssueKind.InvalidAttribute"/> and skipped.
 ///     </para>
 ///     <para>
 ///         Part of the <see cref="PdfStructureAttribute"/> unit; stateless (the state of a read is in the
@@ -115,7 +115,10 @@ internal static class StructureAttributeReader
     /// </summary>
     /// <param name="element">The element being read.</param>
     /// <param name="reader">The read, for resolution, the node budget, issues, and the class map.</param>
-    /// <returns><see langword="false"/> when the node budget ran out.</returns>
+    /// <returns>
+    ///     <see langword="false"/> when the node budget ran out (in the attribute objects, the class names, or the
+    ///     <c>/Headers</c> identifiers), so the walk must end.
+    /// </returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     internal static bool Read(PdfStructureElement element, StructureTreeReader reader)
     {
@@ -135,7 +138,7 @@ internal static class StructureAttributeReader
         // The standard attributes, only when the element has any attributes at all
         if (element.OwnAttributes.Count > 0 || element.ClassList.Count > 0)
         {
-            ReadStandard(element, reader);
+            return ReadStandard(element, reader);
         }
 
         return true;
@@ -288,24 +291,33 @@ internal static class StructureAttributeReader
     ///     Reads the standard table, list, and layout attributes of an element, using their defaults for absent and
     ///     malformed values and reporting malformed ones once for the element.
     /// </summary>
+    /// <remarks>
+    ///     Every <c>/Headers</c> identifier entry costs a node (once per array object, see
+    ///     <see cref="StructureTreeReader.ReadHeaders"/>); the other standard attributes are single values and cost
+    ///     nothing. When the budget runs out inside <c>/Headers</c>, the identifiers read so far are kept and the other
+    ///     attributes are still read, so the element is consistent, but the walk must end.
+    /// </remarks>
     /// <param name="element">The element.</param>
     /// <param name="reader">The read.</param>
+    /// <returns><see langword="false"/> when the node budget ran out while reading <c>/Headers</c>.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private static void ReadStandard(PdfStructureElement element, StructureTreeReader reader)
+    private static bool ReadStandard(PdfStructureElement element, StructureTreeReader reader)
     {
         var invalid = new List<string>();
+        var complete = true;
         element.RowSpan = ReadSpan(element, RowSpanKey, invalid);
         element.ColSpan = ReadSpan(element, ColSpanKey, invalid);
 
-        // Header cell identifiers: an array of byte strings
+        // Header cell identifiers: an array of byte strings, each entry charged to the node budget
         switch (element.GetAttribute(PdfStructureElement.TableOwner, HeadersKey))
         {
             case null:
                 break;
 
             case PdfArray headers:
-                var (ids, malformed) = reader.ReadHeaders(headers);
+                var (ids, malformed, cut) = reader.ReadHeaders(headers);
                 element.TableHeaders = ids;
+                complete = !cut;
                 if (malformed)
                 {
                     invalid.Add("Headers");
@@ -372,6 +384,8 @@ internal static class StructureAttributeReader
                 element.ObjectId,
                 $"Malformed standard attributes ({string.Join(", ", invalid.Distinct(StringComparer.Ordinal))}) of {element.Type}; their defaults are used.");
         }
+
+        return complete;
     }
 
     /// <summary>

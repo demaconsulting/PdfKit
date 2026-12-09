@@ -19,6 +19,8 @@ N/A - standard test environment.
 - Classes follow the own attributes, are shared between elements, and drop revision numbers from the class names.
 - Class attribute objects count against the node limit, a class named again adds its attribute objects once, and
   attribute objects with many keys do not multiply the class index.
+- Header cell identifier entries of `/Headers` count against the node limit (once per array object); a cut list is
+  kept and the cut is reported as a node limit issue with the tree truncated.
 - Own attributes take precedence over class attributes; classes are searched in order.
 - The typed table, list, and layout attributes give their values and defaults; malformed values use the defaults with
   one issue per element.
@@ -56,3 +58,9 @@ a node limit issue, the following element not read), yet keeps the first class's
 the standard ones; a class used by no element is read on request after the walk; an element naming a class of 10
 attribute objects 100,000 times keeps the 100,000 names but lists the 10 objects once. This scenario is tested by
 `PdfStructureAttribute_Read_HostileSharedClasses_Bounded`.
+
+**PdfStructureAttribute_Read_LongHeaders_ChargedToNodeLimit** (boundary): a table cell whose `/Headers` names 100
+header cells, followed by a paragraph, read with a node limit of 10 keeps the first 8 identifiers (the cell and its
+attribute object cost 2), is truncated with one node limit issue, and does not read the paragraph; the default limit
+reads all 100 identifiers and both elements untruncated. This scenario is tested by
+`PdfStructureAttribute_Read_LongHeaders_ChargedToNodeLimit`.

@@ -41,11 +41,13 @@ which classes index) and their default values (`/None` and `/Inline`), and the v
    are `InvalidAttribute` issues.
 3. When the element has own attributes or classes, the standard attributes are read with `GetAttribute`: `/Table`
    `/RowSpan` and `/ColSpan` (integers of at least 1, else 1), `/Headers` (an array of strings, read once per array
-   object; other entries dropped), `/Scope` (`/Row`, `/Column`, or `/Both`), `/Summary` (a string); `/List`
-   `/ListNumbering` (a name, else `/None`); `/Layout` `/Placement` (a name, else `/Inline`) and `/BBox` (four numbers).
-   Every malformed value falls back to its default and one `InvalidAttribute` issue names them all.
+   object through the tree reader's `ReadHeaders`, each entry costing one node before it is resolved; other entries
+   dropped; when the budget runs out part way, the identifiers read so far are kept and cached, and the walk ends),
+   `/Scope` (`/Row`, `/Column`, or `/Both`), `/Summary` (a string); `/List` `/ListNumbering` (a name, else `/None`);
+   `/Layout` `/Placement` (a name, else `/Inline`) and `/BBox` (four numbers). Every malformed value falls back to its
+   default and one `InvalidAttribute` issue names them all.
 
-Returns false when the node budget ran out, which ends the walk.
+Returns false when the node budget ran out (in `/A`, `/C`, or `/Headers`), which ends the walk.
 
 **ReadClass(name, value, reader)**: reads a class map value like `/A`, each entry costing one node during the walk,
 with revision 0; null when it has no attribute object. Charging matters because many classes may name one huge array:
@@ -57,9 +59,11 @@ Never throws for malformed attributes: entries that are not attribute objects or
 reported, malformed standard values use their defaults and are reported once per element, and values that cannot be
 loaded are absent. `Get` throws `ArgumentNullException` for a null key; `ObjectDisposedException` propagates.
 
-Work is bounded by the tree's node limit: own attribute objects, class names, and class attribute objects each cost a
-node, classes are read once and attached once per element, and the class index costs a fixed amount per attribute
-object, so neither shared arrays nor repeated class names nor attribute objects with many keys multiply the work.
+Work is bounded by the tree's node limit: own attribute objects, class names, class attribute objects, and `/Headers`
+identifier entries (once per array object) each cost a node, classes are read once and attached once per element, and
+the class index costs a fixed amount per attribute object, so neither shared arrays nor repeated class names nor
+attribute objects with many keys nor long header arrays multiply the work. The other standard attributes are single
+values (`/BBox` must have exactly four entries).
 
 #### Dependencies
 

@@ -979,10 +979,12 @@ foreach (var element in logical.EnumerateElements())
 Reading never throws for malformed or hostile structure: damaged parts are skipped and reported in
 `PdfStructureTree.Issues`, each a `PdfStructureIssue` with its `Kind`, `ObjectId`, and `Message`. Cycles are cut,
 elements listed under several parents are read once, nesting deeper than 256 levels and trees of more than 1,048,576
-nodes (kids, attribute objects, and class names) are cut (`IsTruncated`; see `PdfStructureReadOptions`), role-map
-chains stop after 32 mappings, and content referenced many times is held once, so a hostile file costs bounded time and
-memory. The parent tree is read on the first reverse lookup within the same node limit; when the limit cuts it short, a
-`NodeLimitReached` issue is added to `Issues` then.
+nodes (kids, attribute objects, class names, and table header identifiers) are cut (`IsTruncated`; see
+`PdfStructureReadOptions`), role-map chains stop after 32 mappings, and content referenced many times is held once, so
+a hostile file costs bounded time and memory. In a truncated tree, the `TableHeaders` of the cell being read when the
+limit ran out, and the `GetClassAttributes` of a class first read then, may be cut short. The parent tree is read on
+the first reverse lookup within the same node limit; when the limit cuts it short, a `NodeLimitReached` issue is added
+to `Issues` then.
 
 ### Structure Elements, Roles, and Attributes
 

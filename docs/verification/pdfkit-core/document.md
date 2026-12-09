@@ -258,5 +258,5 @@ scenario is tested by `DocumentSubsystem_Links_HandWrittenFile_ActionsAndDestina
 
 **DocumentSubsystem_NumberTrees_HandWrittenTree_LookupBounded** (boundary): the `/PageLabels` tree of a hand-written
 file, a root with two kids (the second listed twice and listing the root again), gives keys 0, 3, and 9 with key 3's
-style `/D` read through the document; a budget of two nodes and pairs gives fewer keys and reports truncation. This
+style `/D` read through the document; a budget of two tree entries gives fewer keys and reports truncation. This
 scenario is tested by `DocumentSubsystem_NumberTrees_HandWrittenTree_LookupBounded`.

@@ -6,7 +6,7 @@ package PdfKitCore_NumberTreeReader {
     private import PdfKitCore_PdfDictionary::*;
 
     part def NumberTreeReader {
-        doc /* Reads every key and value pair of a PDF number tree once into a map, in kid order with the first value of a repeated key kept and the limits ignored, reading each node once, at most 32 levels deep and 1,048,576 nodes and pairs (or a caller's budget), reporting truncation and skipping damaged nodes and keys that are not integers. */
+        doc /* Reads every key and value pair of a PDF number tree once into a map, in kid order with the first value of a repeated key kept and the limits ignored, reading each node once, at most 32 levels deep and 1,048,576 tree entries (the root, each kid entry charged before it is resolved, and each pair; or a caller's budget), reporting truncation and skipping damaged nodes and keys that are not integers. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Document/NumberTreeReader.cs");

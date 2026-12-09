@@ -1308,7 +1308,7 @@ public class DocumentSubsystemTests
         using var document = PdfDocument.Open(data);
         var root = document.Catalog.Get("PageLabels");
 
-        // Act: read the whole tree, and again with a budget of two nodes and pairs
+        // Act: read the whole tree, and again with a budget of two tree entries (the root and its first kid entry)
         var labels = NumberTreeReader.ReadAll(root, document, out var truncated);
         var bounded = NumberTreeReader.ReadAll(root, document, 2, out var boundedTruncated);
 

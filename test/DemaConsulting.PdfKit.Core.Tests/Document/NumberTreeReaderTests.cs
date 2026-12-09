@@ -125,13 +125,13 @@ public class NumberTreeReaderTests
     }
 
     /// <summary>
-    ///     Proves that the budget counts nodes and pairs, stops the read, and reports truncation; that the default is
-    ///     1,048,576; and that a zero budget is refused.
+    ///     Proves that the budget counts the root, each kid entry, and each pair, stops the read, and reports
+    ///     truncation; that the default is 1,048,576; and that a zero budget is refused.
     /// </summary>
     [Fact]
     public void NumberTreeReader_ReadAll_NodeBudget_StopsAndReportsTruncation()
     {
-        // Arrange: a root with two leaves of two pairs each (3 nodes and 4 pairs)
+        // Arrange: a root with two leaves of two pairs each (the root, 2 kid entries, and 4 pairs: 7 entries)
         var resolver = new TestObjectResolver();
         var root = new PdfDictionary { [PdfName.Kids] = new PdfArray([Leaf((0, "a"), (1, "b")), Leaf((2, "c"), (3, "d"))]) };
 
@@ -146,6 +146,43 @@ public class NumberTreeReaderTests
         Assert.Equal(4, exactRead.Count);
         Assert.Equal(1_048_576, NumberTreeReader.MaxNodes);
         Assert.Throws<ArgumentOutOfRangeException>(() => NumberTreeReader.ReadAll(root, resolver, 0, out _));
+    }
+
+    /// <summary>
+    ///     Proves that every kid entry is charged to the budget before it is read, so a huge <c>/Kids</c> array of one
+    ///     repeated reference and of entries that are not dictionaries cannot be walked for free: a small budget ends
+    ///     the read with truncation reported, while the default budget reads the whole tree.
+    /// </summary>
+    [Fact]
+    public void NumberTreeReader_ReadAll_ManyDuplicateKids_BudgetStopsAndReportsTruncation()
+    {
+        // Arrange: a root whose kids are one leaf repeated 10,000 times, 10,000 integers, and a last leaf with key 2
+        const int Repeats = 10_000;
+        var resolver = new TestObjectResolver();
+        var leaf = resolver.Add(5, Leaf((1, "one")));
+        var kids = new PdfArray();
+        for (var index = 0; index < Repeats; index++)
+        {
+            kids.Add(leaf);
+        }
+
+        for (var index = 0; index < Repeats; index++)
+        {
+            kids.Add(new PdfInteger(0));
+        }
+
+        kids.Add(Leaf((2, "two")));
+        var root = new PdfDictionary { [PdfName.Kids] = kids };
+
+        // Act: read with a budget of 100 entries, and with the default budget
+        var limited = NumberTreeReader.ReadAll(root, resolver, 100, out var limitedTruncated);
+        var complete = NumberTreeReader.ReadAll(root, resolver, out var completeTruncated);
+
+        // Assert: the small budget ends the read before the last leaf and says so; the default reads every key
+        Assert.True(limitedTruncated);
+        Assert.Equal([1L], limited.Keys);
+        Assert.False(completeTruncated);
+        Assert.Equal([1L, 2L], complete.Keys.Order());
     }
 
     /// <summary>

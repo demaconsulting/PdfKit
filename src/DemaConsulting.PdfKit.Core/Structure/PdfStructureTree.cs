@@ -313,6 +313,12 @@ public sealed class PdfStructureTree
     /// <summary>
     ///     Gets the attribute objects of an attribute class of the class map (<c>/ClassMap</c>).
     /// </summary>
+    /// <remarks>
+    ///     A class is read once and the result is kept. A class first read during the walk when the node limit
+    ///     (<see cref="PdfStructureReadOptions.MaxNodes"/>) ran out stays cut short: it holds only the attribute objects
+    ///     read before the limit was reached, and later calls return that cut list too. This only happens in a tree
+    ///     whose <see cref="IsTruncated"/> is <see langword="true"/>; a class first used after the walk is read in full.
+    /// </remarks>
     /// <param name="className">The class name; must not be null.</param>
     /// <returns>The class's attribute objects in order; empty when the class map does not define the class.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="className"/> is null.</exception>
@@ -511,7 +517,7 @@ public sealed class PdfStructureTree
                 _reader?.Report(
                     PdfStructureIssueKind.NodeLimitReached,
                     null,
-                    $"The parent tree has more than {_options.MaxNodes} nodes and pairs; the rest is not read, so reverse lookups beyond it find nothing.");
+                    $"The parent tree has more than {_options.MaxNodes} entries (kid entries and pairs); the rest is not read, so reverse lookups beyond it find nothing.");
             }
         }
 

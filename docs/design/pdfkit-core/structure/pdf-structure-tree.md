@@ -61,8 +61,9 @@ is reported as `UnresolvedObject`), and classify it:
    `DepthExceeded` (truncating) when deeper than `MaxDepth`; otherwise built with its type (`/NonStruct` and
    `MissingType` when `/S` is not a name), namespace, standard type (a `RoleMapCycle` issue once per type and
    namespace), page, identifier, title, language, effective language, alternate description, replacement text, and
-   expansion; joined to its parent; its attributes read by `StructureAttributeReader` (which may also end the walk);
-   and pushed as a new frame;
+   expansion; joined to its parent; its attributes read by `StructureAttributeReader` (own attribute objects, class
+   names, class attribute objects, and `/Headers` identifier entries each charged a node, so this may also end the
+   walk); and pushed as a new frame;
 5. anything else: `InvalidKid`.
 
 Each content reference is added to its parent and to its page's list; one without a page is a `MissingPage` issue. A
@@ -73,7 +74,9 @@ Each content reference is added to its parent and to its page's list; one withou
 **GetStandardType(type, ns)**: the role map's memoized resolution; without a tree, a standard type resolves to itself.
 
 **GetClassAttributes(className)**: the class read by the reader (once), or empty. A class first read here, after the
-walk, is read on request without charging the node budget.
+walk, is read on request without charging the node budget. A class first read during the walk when the node limit ran
+out stays cut short (only the attribute objects read before the limit), and later calls return that cut list; this
+only happens in a tree whose `IsTruncated` is true.
 
 **FindById(id)**: `NameTreeReader.Find` in `/IDTree`, then the element of the dictionary found (string identifiers as
 Latin-1 bytes).

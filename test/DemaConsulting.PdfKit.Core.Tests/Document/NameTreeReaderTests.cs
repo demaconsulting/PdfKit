@@ -126,12 +126,12 @@ public class NameTreeReaderTests
     }
 
     /// <summary>
-    ///     Proves that the number of visited nodes is bounded.
+    ///     Proves that the number of examined tree entries (the root and each kid entry) is bounded.
     /// </summary>
     [Fact]
     public void NameTreeReader_Find_NodeBudget_StopsSearch()
     {
-        // Arrange: a root with four kids, the key in the last
+        // Arrange: a root with four kids, the key in the last (the root and 4 kid entries: 5 entries)
         var resolver = new TestObjectResolver();
         var kids = new PdfArray();
         for (var index = 0; index < 4; index++)
@@ -141,7 +141,7 @@ public class NameTreeReaderTests
 
         var root = new PdfDictionary { [PdfName.Kids] = kids };
 
-        // Act: look up the last key with room for the root and three kids, then for all five nodes
+        // Act: look up the last key with room for the root and three kid entries, then for the root and all four
         var limited = NameTreeReader.Find(root, Bytes("k3"), resolver, 4);
         var enough = NameTreeReader.Find(root, Bytes("k3"), resolver, 5);
 
@@ -150,6 +150,36 @@ public class NameTreeReaderTests
         Assert.NotNull(enough);
         Assert.Equal(1_048_576, NameTreeReader.MaxNodes);
         Assert.Throws<ArgumentOutOfRangeException>(() => NameTreeReader.Find(root, Bytes("k3"), resolver, 0));
+    }
+
+    /// <summary>
+    ///     Proves that every kid entry is charged to the budget before it is read, so a huge <c>/Kids</c> array of one
+    ///     repeated reference cannot be searched for free: a small budget stops the lookup, while the default budget
+    ///     finds the key behind the repeats.
+    /// </summary>
+    [Fact]
+    public void NameTreeReader_Find_ManyDuplicateKids_BudgetStopsSearch()
+    {
+        // Arrange: a root whose kids are one leaf without the key repeated 10,000 times, then a leaf holding it
+        const int Repeats = 10_000;
+        var resolver = new TestObjectResolver();
+        var leaf = resolver.Add(5, new PdfDictionary { ["Names"] = new PdfArray([Key("other"), new PdfInteger(0)]) });
+        var kids = new PdfArray();
+        for (var index = 0; index < Repeats; index++)
+        {
+            kids.Add(leaf);
+        }
+
+        kids.Add(new PdfDictionary { ["Names"] = new PdfArray([Key("k"), new PdfInteger(7)]) });
+        var root = new PdfDictionary { [PdfName.Kids] = kids };
+
+        // Act: look up the key with a budget of 100 entries, and with the default budget
+        var limited = NameTreeReader.Find(root, Bytes("k"), resolver, 100);
+        var complete = NameTreeReader.Find(root, Bytes("k"), resolver);
+
+        // Assert: the small budget stops the lookup; the default finds the value
+        Assert.Null(limited);
+        Assert.Equal(7L, Assert.IsType<PdfInteger>(complete).Value);
     }
 
     /// <summary>

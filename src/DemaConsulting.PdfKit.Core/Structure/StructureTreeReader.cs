@@ -17,9 +17,10 @@ namespace DemaConsulting.PdfKit.Structure;
 ///     <para>
 ///         Element dictionaries are tracked by identity: one on the current chain of ancestors is a cycle
 ///         (<see cref="PdfStructureIssueKind.CyclicElement"/>), and one already read elsewhere is shared
-///         (<see cref="PdfStructureIssueKind.SharedElement"/>); both are skipped so the result is a tree. Every kid and
-///         every own attribute object, class name, and class attribute object costs one node of
-///         <see cref="PdfStructureReadOptions.MaxNodes"/>, and elements deeper than
+///         (<see cref="PdfStructureIssueKind.SharedElement"/>); both are skipped so the result is a tree. Every kid,
+///         every own attribute object, class name, and class attribute object, and every <c>/Headers</c> identifier
+///         entry (once per array object) costs one node of <see cref="PdfStructureReadOptions.MaxNodes"/>, each
+///         charged before it is resolved, and elements deeper than
 ///         <see cref="PdfStructureReadOptions.MaxDepth"/> are skipped with their subtrees. A class first used after the
 ///         walk (looked up by the caller) is read on request without a charge. At most <see cref="MaxIssues"/> issues
 ///         are kept.
@@ -203,9 +204,10 @@ internal sealed class StructureTreeReader
     private readonly Dictionary<PdfString, string> _texts = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    ///     The header identifiers read from each <c>/Headers</c> array, by identity.
+    ///     The header identifiers read from each <c>/Headers</c> array, by identity, and whether the node budget cut
+    ///     the array short.
     /// </summary>
-    private readonly Dictionary<PdfArray, (IReadOnlyList<PdfString> Ids, bool Malformed)> _headers = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<PdfArray, (IReadOnlyList<PdfString> Ids, bool Malformed, bool Cut)> _headers = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     ///     The role-map cycles already reported.
@@ -475,17 +477,36 @@ internal sealed class StructureTreeReader
     /// <summary>
     ///     Reads the header cell identifiers of a <c>/Headers</c> array, once per array object.
     /// </summary>
+    /// <remarks>
+    ///     Every entry costs one node of the walk's budget before it is resolved (through <see cref="TryCharge"/>),
+    ///     so a long array, or many distinct long arrays, cannot cost work outside
+    ///     <see cref="PdfStructureReadOptions.MaxNodes"/>; an array shared by many cells is charged once, when first
+    ///     read. When the budget runs out part way the identifiers read so far are kept (and cached, so a later use of
+    ///     the same array gets the same cut list) and the result says so; <see cref="TryCharge"/> has then reported
+    ///     <see cref="PdfStructureIssueKind.NodeLimitReached"/> and marked the read truncated.
+    /// </remarks>
     /// <param name="headers">The array.</param>
-    /// <returns>The identifiers, and whether some entry was not a string.</returns>
+    /// <returns>
+    ///     The identifiers, whether some entry read was not a string, and whether the node budget ran out before the
+    ///     whole array was read.
+    /// </returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    internal (IReadOnlyList<PdfString> Ids, bool Malformed) ReadHeaders(PdfArray headers)
+    internal (IReadOnlyList<PdfString> Ids, bool Malformed, bool Cut) ReadHeaders(PdfArray headers)
     {
         if (!_headers.TryGetValue(headers, out var result))
         {
             var ids = new List<PdfString>();
             var malformed = false;
+            var cut = false;
             foreach (var header in headers)
             {
+                // Every entry costs a node before it is resolved; when the budget is spent the rest is not read
+                if (!TryCharge())
+                {
+                    cut = true;
+                    break;
+                }
+
                 if (NameTreeReader.TryResolve(header, _document) is PdfString id)
                 {
                     ids.Add(id);
@@ -496,7 +517,7 @@ internal sealed class StructureTreeReader
                 }
             }
 
-            result = (ids.AsReadOnly(), malformed);
+            result = (ids.AsReadOnly(), malformed, cut);
             _headers[headers] = result;
         }
 

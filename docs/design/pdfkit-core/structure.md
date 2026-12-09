@@ -197,14 +197,14 @@ never substituted, nothing is inserted between elements, artifacts never contrib
 
 | Input | Bound |
 | --- | --- |
-| Kids, own and class attribute objects, class names | `MaxNodes` (1,048,576) nodes in total |
+| Kids, attribute objects, class names, header identifiers | `MaxNodes` (1,048,576) nodes in total |
 | Nesting | `MaxDepth` (256) levels; deeper subtrees skipped |
 | Cycles and shared elements | each element dictionary read once |
 | Role map chains | 32 mappings, memoized per type and namespace |
 | Class attributes | read once per class, shared; added once per element however often named |
 | Class attribute lookups | standard attributes indexed per class, a fixed cost per attribute object |
-| Shared strings and header arrays | decoded once per object |
-| Parent tree | read once, `MaxNodes` nodes and pairs; a cut reported |
+| Shared strings and header arrays | read once per object (each header identifier a node) |
+| Parent tree | read once, `MaxNodes` entries (root, kid entries, pairs); a cut reported |
 | Issues | at most 1,024 kept |
 | Page content | the extractors' limits; each letter and image classified once (memoized per sequence) |
 | References to one sequence | one shared list; only the first reference contributes to aggregates |

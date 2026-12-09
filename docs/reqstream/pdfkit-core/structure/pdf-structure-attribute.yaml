@@ -52,13 +52,16 @@ sections:
                 title: >-
                   The PdfStructureAttribute unit shall give the standard attributes of each element with their default
                   values: the table row and column spans (1), header cell identifiers (none), header scope, and
-                  summary; the list numbering (/None); and the layout placement (/Inline) and bounding box.
+                  summary; the list numbering (/None); and the layout placement (/Inline) and bounding box; charging
+                  each header cell identifier entry to the node limit, once per array object.
                 justification: |
                   Converting tables and lists needs the spans, headers, and numbering; their defaults apply when the
-                  attributes are absent (ISO 32000-2 §14.8.5).
+                  attributes are absent (ISO 32000-2 §14.8.5). A hostile /Headers array must not cost work beyond the
+                  node limit.
                 tests:
                   - PdfStructureAttribute_Table_RowSpanColSpanHeadersScopeSummary
                   - PdfStructureAttribute_ListAndLayout_NumberingPlacementBBox
+                  - PdfStructureAttribute_Read_LongHeaders_ChargedToNodeLimit
 
               - id: PdfKitCore-PdfStructureAttribute-Damaged
                 title: >-

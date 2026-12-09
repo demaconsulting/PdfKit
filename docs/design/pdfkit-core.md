@@ -316,18 +316,18 @@ N/A - PdfKitCore is a general-purpose library with no safety-critical behavior r
 depth 64, page tree depth 64, object load depth 32, a stack check at every level of every recursive walk, decoded output
 512 MiB per filter and at most 16 filters per stream, joined page content 512 MiB, cached object streams 512 MiB, object
 stream decoding 4 GiB per document, parsed values 16 Mi units per document and per parsed content, name tree lookups 32
-levels deep and 1,048,576 nodes, XML parsing without DTDs or external resources, 4,096 operands per content operation,
-64-byte content operators, 1,000 recorded content issues, 8,388,608 entries per cross-reference section, the image data
-a PNG header implies 512 MiB per image, interpretation limits of 256 saved graphics states and marked-content sequences,
-32 nested form XObjects, 4 nested Type 3 glyphs, 50,000,000 operations, 1,000,000 glyphs, 100,000 images and shadings,
-10,000,000 path segments, 10,000 issues, 256 MiB of decoded content, 8 Mi parsed content units, and 256 MiB of decoded
-font streams per run, with work proportional to an operand done once per run and a font stream several fonts share
-decoded once, font streams of 64 MiB per program, 16 MiB per CMap, and 1 MiB per CIDToGIDMap, and CMap blocks read
-entry by entry), visited sets for every chain, a loading guard against self-referencing
-objects, and the rule that only documented exception types escape. On output, the library never silently loses
-protection or data: encrypted documents are saved only as an explicitly requested decrypted copy, an incremental update
-writes the original bytes unchanged, and objects that cannot be written or read are reported rather than dropped. These
-are design measures within the library, not segregated items.
+levels deep and 1,048,576 tree entries, XML parsing without DTDs or external resources, 4,096 operands per content
+operation, 64-byte content operators, 1,000 recorded content issues, 8,388,608 entries per cross-reference section, the
+image data a PNG header implies 512 MiB per image, interpretation limits of 256 saved graphics states and marked-content
+sequences, 32 nested form XObjects, 4 nested Type 3 glyphs, 50,000,000 operations, 1,000,000 glyphs, 100,000 images and
+shadings, 10,000,000 path segments, 10,000 issues, 256 MiB of decoded content, 8 Mi parsed content units, and 256 MiB of
+decoded font streams per run, with work proportional to an operand done once per run and a font stream several fonts
+share decoded once, font streams of 64 MiB per program, 16 MiB per CMap, and 1 MiB per CIDToGIDMap, and CMap blocks read
+entry by entry), visited sets for every chain, a loading guard against self-referencing objects, and the rule that only
+documented exception types escape. On output, the library never silently loses protection or data: encrypted documents
+are saved only as an explicitly requested decrypted copy, an incremental update writes the original bytes unchanged, and
+objects that cannot be written or read are reported rather than dropped. These are design measures within the library,
+not segregated items.
 
 ## Data Flow
 
