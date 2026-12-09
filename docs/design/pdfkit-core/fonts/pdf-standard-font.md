@@ -95,3 +95,5 @@ again.
 - **Applications** — select fonts and encode and measure text.
 - **The content building code** — through the `PdfFont` extension points.
 - **PdfDocumentFont** — the name lookup, the built-in encodings, and the widths by glyph name.
+- **PdfContentInterpreter** (Interpretation subsystem) — `Get(name).Metrics` (ascent and descent) for the glyph boxes of
+  standard fonts without a font descriptor.

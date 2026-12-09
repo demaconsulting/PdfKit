@@ -86,4 +86,6 @@ shared operand objects.
 - **PdfContentParser** — creates the operations it reads and expands inline image parameters.
 - **ContentWriter** — writes operations in `Operation`.
 - **PdfPage** (Document subsystem) — `SetContent(IEnumerable<PdfContentOperation>)` serializes edited lists.
+- **PdfContentInterpreter** (Interpretation subsystem) — executes operations and expands inline image parameters for
+  image events.
 - Applications — create and edit operations.

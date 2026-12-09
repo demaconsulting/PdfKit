@@ -18,6 +18,8 @@ N/A - standard test environment.
 
 - All unit tests pass with zero failures on every target framework.
 - The page exposes the values it was created with.
+- A quadrilateral keeps the transformed corners of a rectangle in their own order with their bounds, and refuses
+  coordinates that are not finite.
 - Content streams are returned in order for a single stream and an indirect array, skipping non-streams; a blank page
   has none.
 - Content data is decoded and joined with a line feed between parts.
@@ -173,3 +175,11 @@ the other page keeps its reference and content. This scenario is tested by
 second page that share an indirect `/Contents` array with a third page gives each its own content, while the shared
 array keeps one part and the third page's content is unchanged. This scenario is tested by
 `PdfPage_PrependContent_SharedContentsArray_OtherPageUnchanged`.
+
+**PdfQuadrilateral_FromRectangle_RotatedCornersAndBounds**: a 4 by 2 rectangle at (1, 1) turned by 90 degrees and moved
+by (10, 0) has corners (9, 1), (9, 5), (7, 5), and (7, 1), bounds (7, 1) to (9, 5), and its description. This scenario
+is tested by `PdfQuadrilateral_FromRectangle_RotatedCornersAndBounds`.
+
+**PdfQuadrilateral_NonFiniteCorners_ThrowArgumentOutOfRangeException** (error path): a NaN corner and an overflowing
+transformation are refused, and the internal form reports the overflow without throwing. This scenario is tested by
+`PdfQuadrilateral_NonFiniteCorners_ThrowArgumentOutOfRangeException`.

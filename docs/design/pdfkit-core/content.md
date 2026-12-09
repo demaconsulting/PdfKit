@@ -34,8 +34,8 @@ The subsystem lives in the `Content/` source folder. Its consumer-facing types a
 
 The subsystem does not know pages or documents: a page target (`PageContentTarget`, a part of the PdfPage unit of the
 Document subsystem) and the form's own target implement `IContentTarget`, and the per-document cache receives the
-document's "add object" callback. It parses existing content into operations but does not interpret them (graphics
-state, fonts, and positions are a later step), shape text (glyph substitution,
+document's "add object" callback. It parses existing content into operations but does not interpret them (the
+Interpretation subsystem executes them with their graphics state, fonts, and positions), shape text (glyph substitution,
 glyph positioning, and bidirectional reordering are the caller's), build font programs (the Fonts subsystem does,
 when the cache completes the document's fonts), or raise the document version for features that need a later one
 (transparency needs PDF 1.4, embedded OpenType font programs PDF 1.6).

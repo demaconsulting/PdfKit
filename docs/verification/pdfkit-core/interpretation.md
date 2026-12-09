@@ -1,0 +1,73 @@
+## Interpretation
+
+### Verification Approach
+
+The `Interpretation` subsystem is verified with integration tests in `Interpretation/InterpretationSubsystemTests.cs`.
+Each test drives the subsystem through its public interface, `PdfContentInterpreter` with a device, with the real units
+(PdfContentInterpreter, PdfContentDevice, PdfGraphicsState, PdfPath, and TextPositioner); nothing is mocked. The
+`RecordingContentDevice` test double records every event in its own list and as a line in an ordered log, so tests can
+check both the events and their order. Pages are built with the *Content* subsystem's builder, saved, and reopened with
+the *Document* subsystem, or written by the independent `PdfTestFileBuilder`; fonts are decoded by the *Fonts*
+subsystem. These are the subsystem's documented dependencies and are used as they are.
+
+### Test Environment
+
+N/A - standard test environment; all inputs are created in memory, with the Open Sans font fixture and the synthetic
+fonts of the `SyntheticFontBuilder` test helper.
+
+### Acceptance Criteria
+
+- All subsystem tests pass with zero failures on every target framework.
+- Standard font text decodes with page-space origins from the AFM widths and boxes from the AFM ascender and descender,
+  located at the page's `Tj` operation.
+- Embedded font text decodes through its ToUnicode map with CIDs and glyph IDs, and a shaped glyph run's glyphs are
+  inside marked content carrying its replacement text.
+- Forms run at each placement with their clip and the page's color and alpha; images are placed in page space; marked
+  content carries its MCID.
+- Shadings, inline images, and Type 3 glyph procedures of foreign content are reported in content order and page space.
+- Invisible text is flagged, or skipped on request.
+- A device overriding only the glyph event receives the glyphs and nothing fails.
+- Hostile content (1,000 saves, a self-drawing form, a missing font, short operands, a stray token, an unknown
+  operator, an extra `EMC`, an extra `Q`) is interpreted without an exception, with every defect reported.
+- The location of a glyph addresses the operation to remove from the page's operations.
+
+### Test Scenarios
+
+**InterpretationSubsystem_StandardFontPage_GlyphsDecodedAndPositioned**: "Hi" in 12-point Helvetica at (72, 700) gives
+glyphs at x 72 and 72 + 0.722 × 12, boxes from 700 − 0.207 × 12 to 700 + 0.718 × 12, the standard font Helvetica, a
+page scope, and a location at the `Tj` of the page's operations. This scenario is tested by
+`InterpretationSubsystem_StandardFontPage_GlyphsDecodedAndPositioned`.
+
+**InterpretationSubsystem_EmbeddedFontPage_UnicodeGlyphIdsAndActualText**: Open Sans "Hi" decodes to H and i with
+two-byte codes, CIDs, and glyph IDs; the glyphs of a shaped glyph run whose glyphs do not map back are inside marked
+content whose properties hold `/ActualText`; marked content is balanced; no issues. This scenario is tested by
+`InterpretationSubsystem_EmbeddedFontPage_UnicodeGlyphIdsAndActualText`.
+
+**InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace**: a form drawn at (100, 100) and (200, 100) runs
+twice with those translations, filled at (100, 100) to (110, 110) and clipped at (200, 100) to (210, 110), with fill
+alpha 0.5 and red fill color; the image's outline is (50, 50) to (70, 60) with width 2; the marked rectangle has MCID 7.
+This scenario is tested by `InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace`.
+
+**InterpretationSubsystem_ForeignContent_ShadingInlineImageAndType3**: a hand-written page reports a shading, an
+inline image with its expanded color space in a 10 by 10 box at (50, 50), and a Type 3 glyph whose procedure's square is
+scaled by the CTM and font size to (50, 50) to (100, 100), in that order, with no issues. This scenario is tested by
+`InterpretationSubsystem_ForeignContent_ShadingInlineImageAndType3`.
+
+**InterpretationSubsystem_InvisibleTextLayer_FlaggedOrSkipped**: "Seen" and invisible "Hidden" give all ten glyphs
+with six flagged invisible, or only "Seen" when invisible text is skipped. This scenario is tested by
+`InterpretationSubsystem_InvisibleTextLayer_FlaggedOrSkipped`.
+
+**InterpretationSubsystem_CustomDevice_OnlyOverriddenEventsReceived**: a device overriding only the glyph event
+receives the three glyphs of a page that also has marked content, a clip, and an image, without an exception. This
+scenario is tested by `InterpretationSubsystem_CustomDevice_OnlyOverriddenEventsReceived`.
+
+**InterpretationSubsystem_HostileContent_ReportedNeverThrows** (error path, boundary): a hand-written page with 1,000
+saves, a self-drawing form, a missing font, `re` with three operands, a stray `]`, an unknown operator, an extra `EMC`,
+and 1,001 restores is interpreted without an exception; the unknown operator is passed through; the form runs once and
+the text uses the fallback font; the issues are, in order, the stray token, the state depth, the recursive form, the
+missing font, the operand mismatch, the unknown operator, the unbalanced marked content, and the unbalanced restore.
+This scenario is tested by `InterpretationSubsystem_HostileContent_ReportedNeverThrows`.
+
+**InterpretationSubsystem_Location_AddressesEditableOperation**: removing the operation at the location of glyph B
+from the page's operations and storing them leaves only A, at the same origin. This scenario is tested by
+`InterpretationSubsystem_Location_AddressesEditableOperation`.

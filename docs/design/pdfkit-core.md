@@ -11,9 +11,9 @@ signing PDF files. Today it reads PDF documents at the structure level, creates 
 model, edits, reorders, and merges pages, and saves documents in full or as incremental updates; text extraction,
 tagged PDF and layout, and signing are planned. It also provides the 14 standard fonts with their Adobe metrics and
 embeds TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text, creates images from
-JPEG, PNG, and pixel data, builds the content of pages and form XObjects with a checked content builder, and parses
-existing content into editable content operations that it writes back in the builder's syntax. The system
-consists of nine subsystems and one unit:
+JPEG, PNG, and pixel data, builds the content of pages and form XObjects with a checked content builder, parses
+existing content into editable content operations that it writes back in the builder's syntax, and interprets content,
+reporting what it draws to application-provided devices. The system consists of ten subsystems and one unit:
 
 - **Document Subsystem**: Opens or creates a document and presents its version, trailer, catalog, objects, revisions,
   pages, and document information; its internal object store loads, decrypts, and caches objects and repairs damaged
@@ -46,6 +46,11 @@ consists of nine subsystems and one unit:
   path, text, image, form, transparency, and marked-content operators, names their resources uniquely per page or form,
   and adds each font, image, and graphics state to a document once, completing the document's fonts on request; parses
   existing content tolerantly into content operations (inline images included) and serializes edited operations
+- **Interpretation Subsystem**: Executes the content operations of a page, a form XObject, or an operation list with a
+  device-independent graphics state (transformation, line style, colors as stated, text state and matrices,
+  transparency parameters), runs form XObjects and Type 3 glyph procedures, and reports glyphs (with decoded text,
+  codes, and page-space positions and boxes), paths, clips, images, shadings, marked content, and every raw operation
+  to a device, each with its location; malformed content is reported, never thrown, and hostile content is bounded
 - **PdfException Unit**: The exception types that report malformed input, wrong passwords, unsupported features, and
   fonts whose license forbids embedding
 
@@ -69,8 +74,14 @@ parser, and `PdfPage.SetContent` stores an edited operation list serialized by t
 every save, and before its pages are imported elsewhere, the `Document` subsystem asks the `Content` subsystem's
 per-document cache to complete the document's fonts, so that embedded fonts write their font programs for the glyphs
 shown so far. The `Content` subsystem never depends on `Document`, which it reaches only through an internal content
-target interface (and the `PdfRectangle` type). Every subsystem produces and consumes `Objects` types and reports
-failures with `PdfException` types.
+target interface (and the `PdfRectangle` type). The `Interpretation` subsystem sits on top: applications hand a
+`PdfContentInterpreter` a page (`Document`), a form XObject stream, or an operation list, and a device of their own;
+the interpreter reads the operations with the `Content` subsystem's parser (the page's through
+`PdfPage.GetContentOperations`), decodes fonts with the `Fonts` subsystem's `PdfDocumentFont`, resolves resources
+through the document, and computes positions with the `Content` subsystem's `PdfMatrix` and the `Document`
+subsystem's `PdfRectangle` and `PdfQuadrilateral`. No other subsystem depends on `Interpretation`; the only reference
+back is the optional location that `PdfContentIssue` (a `Content` type) carries when the interpreter reports it.
+Every subsystem produces and consumes `Objects` types and reports failures with `PdfException` types.
 
 ```mermaid
 flowchart TD
@@ -99,6 +110,11 @@ flowchart TD
     Content --> Writing
     Content --> Parsing
     Content --> Objects
+    App --> Interpretation
+    Interpretation --> Content
+    Interpretation --> Fonts
+    Interpretation --> Document
+    Interpretation --> Objects
 ```
 
 Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`, `PdfDocumentInfo`, `PdfDate`,
@@ -109,11 +125,16 @@ Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`,
 `PdfPixelFormat`, and `PdfImageColorSpace`, the content types `PdfContentBuilder`, `PdfMatrix`, `PdfColor`,
 `PdfColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`, `PdfTextItem`,
 `PdfContentPlacement`, `PdfExtGState`, `PdfBlendMode`, `PdfFormXObject`, `PdfTransparencyGroup`, `PdfGlyphRun`,
-`PdfGlyphOffset`, `PdfContentOperation`, `PdfContentParser`, `PdfContentIssue`, and `PdfContentIssueKind`, and the
-exceptions)
+`PdfGlyphOffset`, `PdfContentOperation`, `PdfContentParser`, `PdfContentIssue`, and `PdfContentIssueKind`, the
+interpretation types `PdfContentInterpreter`, `PdfInterpreterOptions`, `PdfContentDevice`, the events
+`PdfContentScopeEvent`, `PdfGlyphEvent`, `PdfPathEvent`, `PdfClipEvent`, `PdfImageEvent`, `PdfShadingEvent`,
+`PdfMarkedContentEvent`, and `PdfOperationEvent`, `PdfClipKind`, `PdfContentScope`, `PdfContentScopeKind`,
+`PdfContentLocation`, `PdfMarkedContent`, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`,
+`PdfPathSegment`, and `PdfPathSegmentKind`, `PdfQuadrilateral`, and the exceptions)
 are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
-Filters, Security, Writing, Fonts, Images, and Content internals are in `DemaConsulting.PdfKit.Parsing`, `.Filters`,
-`.Security`, `.Writing`, `.Fonts`, `.Images`, and `.Content`, so they can change without breaking consumers.
+Filters, Security, Writing, Fonts, Images, Content, and Interpretation internals are in `DemaConsulting.PdfKit.Parsing`,
+`.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`, and `.Interpretation`, so they can change without
+breaking consumers.
 
 ## External Interfaces
 
@@ -134,8 +155,8 @@ The system exposes the following public API to external consumers:
   `Resources`, `GetContentStreams()`, `GetContentData()`, `GetContentOperations` (two overloads), `SetContent` (bytes
   or operations), `AppendContent`, and `BeginContent`
 - **PdfPageSize**: the `Letter`, `Legal`, `A3`, `A4`, and `A5` media boxes
-- **PdfDocumentInfo**, **PdfDate**, **PdfRectangle**, and **PdfRevision**: document information (settable), date
-  parsing and formatting, rectangles, and revisions
+- **PdfDocumentInfo**, **PdfDate**, **PdfRectangle**, **PdfQuadrilateral**, and **PdfRevision**: document information
+  (settable), date parsing and formatting, rectangles, transformed rectangles, and revisions
 - **Object model**: `PdfObject` and its derived types, `PdfObjectId`, `IPdfObjectResolver`, `PdfStream.Decode`,
   `PdfStream.Create`, `PdfString.FromText`, and `PdfStreamDecodeResult`
 - **Fonts**: `PdfFont` (`BaseFontName`, `Metrics`, `CanEncode`, `Encode`, `MeasureWidth`, `GetLineHeight`),
@@ -159,7 +180,14 @@ The system exposes the following public API to external consumers:
   `PdfTextRenderingMode`, `PdfContentPlacement`, and `PdfBlendMode`; `PdfContentParser` (`ReadOperations`, `Issues`,
   and the static `Parse` overloads), `PdfContentOperation` (`Operator`, `Operands`, `IsInlineImage`,
   `InlineImageParameters`, `InlineImageData`, `GetExpandedInlineImageParameters`, `Offset`, `CreateInlineImage`,
-  `Serialize`), `PdfContentIssue`, and `PdfContentIssueKind`
+  `Serialize`), `PdfContentIssue` (with `Location`), and `PdfContentIssueKind`
+- **Interpretation**: `PdfContentInterpreter` (`Run` for a page, with or without an initial transformation, `RunForm`,
+  `Run` for an operation list, `Options`), `PdfInterpreterOptions` (`SkipInvisibleText`, `InterpretType3Glyphs`,
+  `ReportOperations`, `MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`), `PdfContentDevice`
+  (`BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`,
+  `BeginMarkedContent`, `EndMarkedContent`, `MarkPoint`, `Operation`, `ReportIssue`), the event values, scopes,
+  locations, marked content, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`, `PdfPathSegment`, and
+  `PdfPathSegmentKind`
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |
@@ -177,6 +205,8 @@ The system exposes the following public API to external consumers:
 | `PdfEmbeddedFont.Load` | Inbound | TrueType or OpenType font or collection bytes, stream, or file | Copied; checked |
 | `PdfDocumentFont.Load` | Inbound | A font dictionary of a document and its resolver | Never throws for font data |
 | `PdfDocumentFont` lookups | Outbound | Codes, text, CIDs, glyph IDs, widths, descriptor, program | Thread-safe |
+| `PdfContentInterpreter` runs | Inbound | A page, a form XObject, or operations | Not thread-safe; bounded |
+| `PdfContentDevice` events | Outbound | Located drawing events and issues | In content order |
 | `PdfImage.FromJpeg`, `FromPng` | Inbound | JPEG or PNG bytes from an array, span, or stream | Checked on creation |
 | `PdfImage.FromPixels` | Inbound | Gray, RGB, or RGBA pixels; optional alpha buffer | Lengths must match size |
 | `PdfContentBuilder` methods | Inbound | Drawing calls with fonts, images, forms | Checked per call; not thread-safe |
@@ -207,11 +237,12 @@ depth 64, page tree depth 64, object load depth 32, a stack check at every level
 512 MiB per filter, joined page content 512 MiB, cached object streams 512 MiB, object stream decoding 4 GiB per
 document, parsed values 16 Mi units per document and per parsed content, 4,096 operands per content operation, 64-byte
 content operators, 1,000 recorded content issues, 8,388,608 entries per cross-reference section, the image data a PNG
-header implies 512 MiB per image), visited sets for every chain, a loading guard against self-referencing objects, and
-the rule that only documented exception types escape. On output, the library never silently loses protection or data:
-encrypted documents are saved only as an explicitly requested decrypted copy, an incremental update writes the original
-bytes unchanged, and objects that cannot be written or read are reported rather than dropped. These are design measures
-within the library, not segregated items.
+header implies 512 MiB per image, interpretation limits of 256 saved graphics states and marked-content sequences, 32
+nested form XObjects, 4 nested Type 3 glyphs, and 50,000,000 operations per run), visited sets for every chain, a
+loading guard against self-referencing objects, and the rule that only documented exception types escape. On output, the
+library never silently loses protection or data: encrypted documents are saved only as an explicitly requested decrypted
+copy, an incremental update writes the original bytes unchanged, and objects that cannot be written or read are reported
+rather than dropped. These are design measures within the library, not segregated items.
 
 ## Data Flow
 
@@ -246,6 +277,18 @@ within the library, not segregated items.
 3. **Edit**: the application changes the list of operations
 4. **Output**: `PdfContentOperation.Serialize` writes the operations in the builder's syntax, and
    `PdfPage.SetContent(operations)` stores them as the page's one new content stream
+
+**Interpretation path:**
+
+1. **Input**: a page, a form XObject, or an operation list with resources, an initial transformation, and a device
+2. **Read**: the page's or form's operations are parsed (the parser's issues are reported with their locations); fonts
+   are decoded once per interpreter
+3. **Execute**: each operation is passed to the device, its operands checked, and its operator executed against the
+   graphics state, text matrices, current path, and marked-content stack; forms and Type 3 glyph procedures run nested
+   with their own scope, resources, and transformation, within the depth and operation limits
+4. **Output**: device events in content order — glyphs with code, text, CID, glyph ID, text rendering matrix, and
+   page-space origin, advance, and box; painted and clipping paths in page space; images with still-encoded data and
+   placement; shadings; marked content; and located issues
 
 **Editing path:**
 

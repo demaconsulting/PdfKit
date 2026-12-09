@@ -69,7 +69,7 @@ public enum PdfContentIssueKind
     UnbalancedRestore,
 
     /// <summary>
-    ///     Graphics states saved deeper than the interpretation limit.
+    ///     Graphics states saved, or marked-content sequences nested, deeper than the interpretation limit.
     /// </summary>
     StateDepthExceeded,
 
@@ -103,4 +103,10 @@ public enum PdfContentIssueKind
     ///     More operations executed in one run than the interpretation limit.
     /// </summary>
     OperationLimitReached,
+
+    /// <summary>
+    ///     A content stream (the page content, a form XObject, or a Type 3 glyph procedure) that cannot be loaded or
+    ///     decoded; its content is skipped.
+    /// </summary>
+    UnreadableContent,
 }

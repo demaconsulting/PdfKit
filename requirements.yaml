@@ -84,6 +84,12 @@ includes:
   - docs/reqstream/pdfkit-core/content/pdf-glyph-run.yaml
   - docs/reqstream/pdfkit-core/content/pdf-content-operation.yaml
   - docs/reqstream/pdfkit-core/content/pdf-content-parser.yaml
+  - docs/reqstream/pdfkit-core/interpretation.yaml
+  - docs/reqstream/pdfkit-core/interpretation/pdf-content-interpreter.yaml
+  - docs/reqstream/pdfkit-core/interpretation/pdf-content-device.yaml
+  - docs/reqstream/pdfkit-core/interpretation/pdf-graphics-state.yaml
+  - docs/reqstream/pdfkit-core/interpretation/pdf-path.yaml
+  - docs/reqstream/pdfkit-core/interpretation/text-positioner.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml

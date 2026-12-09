@@ -28,9 +28,13 @@ Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.cs`,
   operation), and `_operandsDropped` (whether `TooManyOperands` was reported for the pending operation).
 
 `PdfContentIssue` is a public sealed positional record (`Kind`, `Message`, `Offset` with -1 for none,
-`OperationIndex` with -1 for none). `PdfContentIssueKind` is a public enumeration of 17 kinds; the parser reports
-`SyntaxError`, `UnexpectedToken`, `OperandsWithoutOperator`, `TooManyOperands`, `OperatorTooLong`, and
-`InlineImageEndNotFound`, and the others are reserved for defects found when content is interpreted.
+`OperationIndex` with -1 for none) with the init-only `Location` (`PdfContentLocation?` of the Interpretation
+subsystem's PdfContentDevice unit), which the parser leaves null and content interpretation sets when it reports the
+issue. `PdfContentIssueKind` is a public enumeration of 18 kinds; the parser reports `SyntaxError`, `UnexpectedToken`,
+`OperandsWithoutOperator`, `TooManyOperands`, `OperatorTooLong`, and `InlineImageEndNotFound`, and the others
+(`UnknownOperator`, `OperandMismatch`, `OperatorOutOfContext`, `UnbalancedRestore`, `StateDepthExceeded`,
+`UnbalancedMarkedContent`, `MissingResource`, `FontError`, `RecursiveForm`, `RecursionDepthExceeded`,
+`OperationLimitReached`, and `UnreadableContent`) describe defects found when content is interpreted.
 
 The private `InlineImageEnd` record struct holds where inline image data starts and ends, where reading continues,
 and whether `EI` was found; the private `EndScanMode` enumeration (`Plain`, `Ascii`, `JpegEnd`) selects how the byte
@@ -122,4 +126,5 @@ unchanging content.
 
 - **PdfPage** (Document subsystem) — `GetContentOperations` parses the joined content.
 - Applications — parse page content, form XObjects, and other content streams.
-- Later steps that interpret content (graphics state, text, images) read operations through it.
+- **PdfContentInterpreter** (Interpretation subsystem) — parses form XObjects and Type 3 glyph procedures, and reports
+  the issues of every parsed content with their `Location`.

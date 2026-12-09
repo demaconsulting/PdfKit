@@ -1068,3 +1068,62 @@ sections:
         tests:
           - PdfKitCore_FontDetails_SavedDocument_ReportsDescriptorProgramAndWidths
           - PdfKitCore_DecodeFonts_HandWrittenFonts_CMapDifferencesAndType3
+
+      - id: PdfKitCore-InterpretContent
+        title: >-
+          The library shall interpret the content of a page, a form XObject, or a list of content operations, tracking
+          the graphics state, and report what the content draws — each glyph with its code, decoded text, CID, glyph
+          ID, and position and box in page space, each painted or clipping path, image, and shading, the form XObjects
+          and Type 3 glyph procedures it runs, and its marked content — without converting colors, evaluating
+          shadings, decoding image data, reading glyph outlines, or grouping glyphs into words or lines.
+        tags: [system]
+        justification: |
+          Text extraction, image listing, rendering, redaction, and content analysis all need the content executed by
+          the rules of ISO 32000-2 §8 and §9 once, in one engine; leaving colors, pixels, and outlines to the consumer
+          keeps the engine small and lets each consumer apply its own color management and rendering.
+        children:
+          - PdfKitCore-Interpretation-GraphicsState
+          - PdfKitCore-Interpretation-Colors
+          - PdfKitCore-Interpretation-Paths
+          - PdfKitCore-Interpretation-Text
+          - PdfKitCore-Interpretation-InvisibleText
+          - PdfKitCore-Interpretation-MarkedContent
+          - PdfKitCore-Interpretation-FormXObjects
+          - PdfKitCore-Interpretation-Images
+          - PdfKitCore-Interpretation-Type3Glyphs
+          - PdfKitCore-Interpretation-Locations
+          - PdfKitCore-Document-Quadrilaterals
+        tests:
+          - PdfKitCore_InterpretContent_ForeignFile_EventsInPageSpace
+
+      - id: PdfKitCore-ContentDevices
+        title: >-
+          The library shall deliver the events of content interpretation to an application-provided device that
+          handles only the events it needs, pass every operation (including operators the library does not know)
+          through to it before execution, and give every event the location of its operation, so that the operation
+          can be found in the page's editable operations.
+        tags: [system]
+        justification: |
+          Each consumer (text extractor, image lister, renderer) needs different events; an extensible device lets
+          them share the interpreter, and locations let applications edit the content they found.
+        children:
+          - PdfKitCore-Interpretation-Devices
+          - PdfKitCore-Interpretation-Locations
+        tests:
+          - PdfKitCore_ContentDevices_CustomDevice_ReceivesOnlyOverriddenEvents
+
+      - id: PdfKitCore-InterpretationLimits
+        title: >-
+          The library shall interpret malformed or hostile content without failing, reporting each defect with its
+          location, and shall bound saved graphics states, marked-content nesting, form XObject and Type 3 glyph
+          nesting, self-drawing content, and the total number of operations executed.
+        tags: [system]
+        justification: |
+          Content in real files is often damaged and may be crafted to exhaust a reader (forms drawing each other in
+          a fan-out multiply the work exponentially); a library that serves untrusted documents must stay within
+          bounded time and memory and still show what it can.
+        children:
+          - PdfKitCore-Interpretation-Tolerance
+          - PdfKitCore-Interpretation-Limits
+        tests:
+          - PdfKitCore_InterpretationLimits_HostileFile_BoundedAndReported

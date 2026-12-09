@@ -300,4 +300,168 @@ public partial class PdfKitCoreTests
         Assert.Empty(embedded.Warnings);
         Assert.Empty(courier.Warnings);
     }
+
+    /// <summary>
+    ///     Proves that a saved page from another producer is interpreted end to end: text in a form inside optional
+    ///     content, a Type 3 glyph and its procedure, an inline image with transparency, and a filled path, each in page
+    ///     space with its location.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_InterpretContent_ForeignFile_EventsInPageSpace()
+    {
+        // Arrange: a file whose page draws a scaled form with Courier text inside optional content, a Type 3 glyph,
+        // a half-transparent inline image, and a red square
+        const string Content =
+            "/OC /MC0 BDC q 2 0 0 2 0 0 cm /Fm Do Q EMC BT /T3 20 Tf 10 150 Td (a) Tj ET " +
+            "/G1 gs BI /W 1 /H 1 /CS /RGB /BPC 8 ID abc\nEI 1 0 0 rg 0 0 10 10 re f";
+        using var document = PdfDocument.Open(new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /T3 6 0 R /F1 9 0 R >> " +
+                       "/XObject << /Fm 5 0 R >> /Properties << /MC0 8 0 R >> /ExtGState << /G1 << /ca 0.5 >> >> >> >>")
+            .Stream(4, string.Empty, Encoding.Latin1.GetBytes(Content))
+            .Stream(5, "/Type /XObject /Subtype /Form /BBox [0 0 50 50]", "BT /F1 10 Tf 5 5 Td (Hi) Tj ET"u8.ToArray())
+            .Object(6, "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << /a 7 0 R >> " +
+                       "/Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1] >>")
+            .Stream(7, string.Empty, "1 0 d0 0 0 1 1 re f"u8.ToArray())
+            .Object(8, "<< /Type /OCG /Name (Layer) >>")
+            .Object(9, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build());
+        var device = new RecordingContentDevice();
+
+        // Act: interpret the page
+        new PdfContentInterpreter(device).Run(document.Pages[0]);
+
+        // Assert: the form's text, doubled, inside the optional content group, located in the form drawn by operation 3
+        Assert.Equal("Hia", device.Text);
+        Assert.Equal([(10.0, 10.0), (22.0, 10.0)], device.Glyphs.Take(2).Select(glyph => glyph.Origin));
+        Assert.Equal("Layer", device.Glyphs[0].MarkedContent?.Properties?.Get<PdfString>("Name")?.ToText());
+        Assert.Equal([3, 3], device.Glyphs[0].Location.GetPath());
+
+        // Assert: the Type 3 glyph and its procedure's square, 20 units at (10, 150)
+        Assert.True(device.Glyphs[2].IsType3);
+        Assert.Equal(new PdfRectangle(10, 150, 30, 170), device.Paths[0].Path.GetBounds());
+        Assert.Equal(PdfContentScopeKind.Type3Glyph, device.Paths[0].Location.Scope.Kind);
+
+        // Assert: the inline image with its expanded color space and alpha, and the red square
+        var image = Assert.Single(device.Images);
+        Assert.Equal(new PdfName("DeviceRGB"), image.Dictionary["ColorSpace"]);
+        Assert.Equal("abc"u8.ToArray(), image.EncodedData.ToArray());
+        Assert.Equal(0.5, image.State.FillAlpha);
+        Assert.Equal("/DeviceRGB 1 0 0", device.Paths[1].State.FillColor.ToString());
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     A device that only collects the text of glyphs and the operators passed through.
+    /// </summary>
+    private sealed class TextAndOperatorDevice : PdfContentDevice
+    {
+        /// <summary>
+        ///     Gets the text of the glyphs shown.
+        /// </summary>
+        public StringBuilder Text { get; } = new();
+
+        /// <summary>
+        ///     Gets the operators passed through, with their locations' paths.
+        /// </summary>
+        public List<string> Operators { get; } = [];
+
+        /// <inheritdoc />
+        public override void ShowGlyph(in PdfGlyphEvent e) => Text.Append(e.Unicode);
+
+        /// <inheritdoc />
+        public override void Operation(in PdfOperationEvent e) =>
+            Operators.Add($"{e.Operation.Operator}@{string.Join('.', e.Location.GetPath())}");
+    }
+
+    /// <summary>
+    ///     Proves that an application device overrides only the events it needs and receives every operation, known or
+    ///     not, with its location, including the operations of a form.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ContentDevices_CustomDevice_ReceivesOnlyOverriddenEvents()
+    {
+        // Arrange: a saved page with text, a form with a line, and a custom operator added by editing
+        using var built = PdfDocument.Create();
+        var form = built.CreateFormXObject(new PdfRectangle(0, 0, 100, 10));
+        form.BeginContent().MoveTo(0, 5).LineTo(100, 5).Stroke().Finish();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Hello").EndText()
+            .DrawForm(form)
+            .Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+        var page = document.Pages[0];
+        var operations = page.GetContentOperations();
+        operations.Add(new PdfContentOperation("myOp", new PdfInteger(1)));
+        page.SetContent(operations);
+        var device = new TextAndOperatorDevice();
+
+        // Act: interpret the page
+        new PdfContentInterpreter(device).Run(page);
+
+        // Assert: the text, and every operation in order with its path (the form's under the Do)
+        Assert.Equal("Hello", device.Text.ToString());
+        var doIndex = operations.FindIndex(operation => operation.Operator == "Do");
+        Assert.Equal(
+            operations.Select((operation, index) => $"{operation.Operator}@{index}")
+                .Take(doIndex + 1)
+                .Concat([$"m@{doIndex}.0", $"l@{doIndex}.1", $"S@{doIndex}.2"])
+                .Concat(operations.Select((operation, index) => $"{operation.Operator}@{index}").Skip(doIndex + 1)),
+            device.Operators);
+        Assert.EndsWith("myOp@" + (operations.Count - 1), device.Operators[^1], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that hostile content — forms nested 40 deep, a fan-out of forms worth a million operations, states and
+    ///     marked content nested 300 deep, and a self-showing Type 3 glyph — is interpreted within the limits, with each
+    ///     limit reported, and never throws.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_InterpretationLimits_HostileFile_BoundedAndReported()
+    {
+        // Arrange: forms D0 to D39 each drawing the next; forms W0 to W5 each drawing the next ten times; a Type 3
+        // font whose glyph shows itself; content that nests 300 states and 300 marked-content sequences
+        var builder = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources 5 0 R >>");
+        var forms = string.Join(' ', Enumerable.Range(0, 40).Select(index => $"/D{index} {100 + index} 0 R")) + " " +
+                       string.Join(' ', Enumerable.Range(0, 6).Select(index => $"/W{index} {200 + index} 0 R"));
+        builder.Object(5, $"<< /XObject << {forms} >> /Font << /T3 6 0 R >> >>")
+            .Object(6, "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << /a 7 0 R >> " +
+                       "/Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1] /Resources 5 0 R >>")
+            .Stream(7, string.Empty, "1 0 d0 BT /T3 1 Tf (a) Tj ET"u8.ToArray());
+        for (var index = 0; index < 40; index++)
+        {
+            var next = index < 39 ? $"/D{index + 1} Do" : "0 0 m S";
+            builder.Stream(100 + index, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources 5 0 R", Encoding.Latin1.GetBytes(next));
+        }
+
+        for (var index = 0; index < 6; index++)
+        {
+            var next = index < 5 ? string.Concat(Enumerable.Repeat($"/W{index + 1} Do ", 10)) : "0 0 m S";
+            builder.Stream(200 + index, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources 5 0 R", Encoding.Latin1.GetBytes(next));
+        }
+
+        var content = string.Concat(Enumerable.Repeat("q /A BMC ", 300)) + "/D0 Do BT /T3 10 Tf (a) Tj ET /W0 Do " +
+                      string.Concat(Enumerable.Repeat("EMC Q ", 300));
+        using var document = PdfDocument.Open(builder.Stream(4, string.Empty, Encoding.Latin1.GetBytes(content)).ClassicXref("/Root 1 0 R").Build());
+        var device = new RecordingContentDevice();
+
+        // Act: interpret the page with an operation limit of 100,000
+        var exception = Record.Exception(() =>
+            new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxOperations = 100_000 }).Run(document.Pages[0]));
+
+        // Assert: no exception; 32 nested forms ran; the fan-out stopped at the limit; every limit was reported
+        Assert.Null(exception);
+        Assert.Equal(32, device.ContentBegun.Count(begun => begun.Scope.ResourceName?.Value.StartsWith('D') == true));
+        Assert.Equal(100_000, device.Operations.Count);
+        Assert.Equal(device.ContentBegun.Count, device.ContentEnded.Count);
+        Assert.Equal(2, device.IssueKinds.Count(kind => kind == PdfContentIssueKind.StateDepthExceeded));
+        Assert.Contains(PdfContentIssueKind.RecursionDepthExceeded, device.IssueKinds);
+        Assert.Contains(PdfContentIssueKind.RecursiveForm, device.IssueKinds);
+        Assert.Equal(PdfContentIssueKind.OperationLimitReached, device.IssueKinds.Last());
+    }
 }

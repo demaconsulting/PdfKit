@@ -1,0 +1,331 @@
+using System.Text;
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Interpretation;
+
+/// <summary>
+///     Subsystem tests for the Interpretation subsystem: the interpreter, device, graphics state, path, and text
+///     positioning units working together on whole pages.
+/// </summary>
+/// <remarks>
+///     Pages are built with PdfKit's content builder (Content subsystem), saved, and reopened (Document subsystem), or
+///     written by the independent <see cref="PdfTestFileBuilder"/>; the Interpretation subsystem's public interface
+///     runs them into a <see cref="RecordingContentDevice"/>. Fonts are decoded by the Fonts subsystem. These are the
+///     subsystem's documented dependencies.
+/// </remarks>
+public class InterpretationSubsystemTests
+{
+    /// <summary>
+    ///     The precision, in decimal places, of position comparisons that involve font metrics.
+    /// </summary>
+    private const int Precision = 6;
+
+    /// <summary>
+    ///     Saves a document and opens the saved bytes.
+    /// </summary>
+    /// <param name="document">The document to save.</param>
+    /// <returns>The reopened document.</returns>
+    private static PdfDocument SaveAndOpen(PdfDocument document) => PdfDocument.Open(document.ToArray());
+
+    /// <summary>
+    ///     Runs a page into a new recording device.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <returns>The device.</returns>
+    private static RecordingContentDevice Run(PdfPage page)
+    {
+        var device = new RecordingContentDevice();
+        new PdfContentInterpreter(device).Run(page);
+        return device;
+    }
+
+    /// <summary>
+    ///     Proves that text in a standard font is decoded and positioned with the font's AFM widths and metrics.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_StandardFontPage_GlyphsDecodedAndPositioned()
+    {
+        // Arrange: a saved page showing "Hi" in 12 point Helvetica at (72, 700)
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Hi").EndText()
+            .Finish();
+        using var document = SaveAndOpen(built);
+        var page = document.Pages[0];
+
+        // Act: interpret the page
+        var device = Run(page);
+
+        // Assert: the text, H's AFM width of 722, and a box from Helvetica's descender (-207) to ascender (718)
+        Assert.Equal("Hi", device.Text);
+        var first = device.Glyphs[0];
+        Assert.Equal(PdfStandardFontName.Helvetica, first.Font.StandardFont);
+        Assert.Equal((72.0, 700.0), first.Origin);
+        Assert.Equal(72 + (0.722 * 12), device.Glyphs[1].Origin.X, Precision);
+        Assert.Equal(700 - (0.207 * 12), first.Bounds.Bottom, Precision);
+        Assert.Equal(700 + (0.718 * 12), first.Bounds.Top, Precision);
+
+        // Assert: the location addresses the Tj of the page's operations
+        Assert.Equal(PdfContentScopeKind.Page, first.Location.Scope.Kind);
+        Assert.Equal("Tj", page.GetContentOperations()[first.Location.OperationIndex].Operator);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that text in an embedded font decodes through its ToUnicode map with CIDs and glyph IDs, and that a
+    ///     shaped glyph run's replacement text is reported as the marked content around its glyphs.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_EmbeddedFontPage_UnicodeGlyphIdsAndActualText()
+    {
+        // Arrange: a saved page with Open Sans text and a shaped glyph run whose glyphs do not map back to its text
+        const string Shaped = "AVA\u0308\U0001F600";
+        var openSans = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        var shapedFont = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+        var run = new PdfGlyphRun(
+            [SyntheticFontBuilder.ZGlyph, SyntheticFontBuilder.AGlyph, SyntheticFontBuilder.DieresisGlyph, SyntheticFontBuilder.SmileGlyph],
+            Shaped,
+            [0, 2, 2, 4],
+            [550, 600, 0, 900],
+            [default, default, new PdfGlyphOffset(-450, 80), default]);
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.A4).BeginContent()
+            .BeginText().SetFont(openSans, 12).MoveText(72, 700).ShowText("Hi")
+            .SetFont(shapedFont, 12).MoveText(0, -20).ShowGlyphs(run).EndText()
+            .Finish();
+        using var document = SaveAndOpen(built);
+
+        // Act: interpret the page
+        var device = Run(document.Pages[0]);
+
+        // Assert: the embedded font's glyphs decode to text, with CIDs and glyph IDs
+        Assert.Equal(["H", "i"], device.Glyphs.Take(2).Select(glyph => glyph.Unicode));
+        Assert.All(device.Glyphs.Take(2), glyph => Assert.True(glyph.Cid is not null && glyph.GlyphId is > 0 && glyph.CodeLength == 2));
+
+        // Assert: the glyphs of the run are inside marked content that carries the replacement text
+        var spans = device.MarkedContentBegun.Where(begun => begun.Properties?.ContainsKey("ActualText") == true).ToList();
+        Assert.NotEmpty(spans);
+        Assert.Contains(device.Glyphs.Skip(2), glyph => glyph.MarkedContent?.Properties?.ContainsKey("ActualText") == true);
+        Assert.Equal(device.MarkedContentBegun.Count, device.MarkedContentEnded.Count);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that forms, images, colors, transparency, and marked content of a built page are reported in page
+    ///     space with the graphics state in effect.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace()
+    {
+        // Arrange: a page that fills a form twice in half-transparent red, draws an image, and marks a rectangle
+        using var built = PdfDocument.Create();
+        var form = built.CreateFormXObject(new PdfRectangle(0, 0, 10, 10));
+        form.BeginContent().Rectangle(0, 0, 10, 10).Fill().Finish();
+        var image = PdfImage.FromPixels([0, 85, 170, 255], 2, 2, PdfPixelFormat.Gray8);
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .SetGraphicsState(new PdfExtGState { FillAlpha = 0.5 })
+            .SetFillColor(PdfColor.FromRgb(1, 0, 0))
+            .DrawForm(form, 100, 100)
+            .DrawForm(form, 200, 100)
+            .DrawImage(image, 50, 50, 20, 10)
+            .BeginMarkedContent(new PdfName("P"), 7).Rectangle(0, 0, 1, 1).Fill().EndMarkedContent()
+            .Finish();
+        using var document = SaveAndOpen(built);
+
+        // Act: interpret the page
+        var device = Run(document.Pages[0]);
+
+        // Assert: the form ran twice, clipped and filled at each placement, with the page's color and alpha
+        var forms = device.ContentBegun.Where(begun => begun.Scope.Kind == PdfContentScopeKind.Form).ToList();
+        Assert.Equal(2, forms.Count);
+        Assert.Equal([(100.0, 100.0), (200.0, 100.0)], forms.Select(begun => (begun.State.Transform.E, begun.State.Transform.F)));
+        Assert.Equal(new PdfRectangle(100, 100, 110, 110), device.Paths[0].Path.GetBounds());
+        Assert.Equal(new PdfRectangle(200, 100, 210, 110), device.Clips[1].Path.GetBounds());
+        Assert.All(device.Paths, path => Assert.Equal(0.5, path.State.FillAlpha));
+        Assert.Equal("/DeviceRGB 1 0 0", device.Paths[0].State.FillColor.ToString());
+
+        // Assert: the image's outline and dictionary, and the marked rectangle's MCID
+        var painted = Assert.Single(device.Images);
+        Assert.Equal(new PdfRectangle(50, 50, 70, 60), painted.Quad.GetBounds());
+        Assert.Equal(2, painted.Dictionary.Get<PdfInteger>("Width")?.Value);
+        Assert.Equal(7, device.Paths[^1].MarkedContent?.Mcid);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that hostile and damaged content is interpreted around its defects without throwing, with each defect
+    ///     reported.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_HostileContent_ReportedNeverThrows()
+    {
+        // Arrange: a file whose content saves 1,000 states, draws a self-drawing form, uses a missing font, has a
+        // short re, a stray bracket, an unknown operator, an EMC too many, and one Q too many
+        var content = string.Concat(Enumerable.Repeat("q ", 1000)) +
+                      "/Fm Do BT /F9 12 Tf (x) Tj ET 1 2 3 re ] xyz EMC " +
+                      string.Concat(Enumerable.Repeat("Q ", 1001));
+        using var document = PdfDocument.Open(new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /Fm 5 0 R >> >> >>")
+            .Stream(4, string.Empty, Encoding.Latin1.GetBytes(content))
+            .Stream(5, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]", "/Fm Do 0 0 m 5 5 l S"u8.ToArray())
+            .ClassicXref("/Root 1 0 R")
+            .Build());
+
+        // Act: interpret the page
+        var device = new RecordingContentDevice();
+        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0]));
+
+        // Assert: no exception; the unknown operator was passed through; the form ran once; the text used the
+        // fallback font; every defect reported
+        Assert.Null(exception);
+        Assert.Contains(device.Operations, operation => operation.Operation.Operator == "xyz" && !operation.IsKnown);
+        Assert.Single(device.Paths);
+        Assert.Equal("x", device.Text);
+        Assert.Equal(
+            [
+                PdfContentIssueKind.UnexpectedToken,
+                PdfContentIssueKind.StateDepthExceeded,
+                PdfContentIssueKind.RecursiveForm,
+                PdfContentIssueKind.MissingResource,
+                PdfContentIssueKind.OperandMismatch,
+                PdfContentIssueKind.UnknownOperator,
+                PdfContentIssueKind.UnbalancedMarkedContent,
+                PdfContentIssueKind.UnbalancedRestore,
+            ],
+            device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that the location of a reported glyph addresses the operation that showed it, so the operation can be
+    ///     removed from the page's operations and the edited page interpreted again.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_Location_AddressesEditableOperation()
+    {
+        // Arrange: a page that shows "A" and "B" with two operations
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("A").ShowText("B").EndText()
+            .Finish();
+        using var document = SaveAndOpen(built);
+        var page = document.Pages[0];
+        var before = Run(page);
+
+        // Act: remove the operation that showed B, store the edited operations, and interpret again
+        var operations = page.GetContentOperations();
+        operations.RemoveAt(before.Glyphs.Single(glyph => glyph.Unicode == "B").Location.OperationIndex);
+        page.SetContent(operations);
+        var after = Run(page);
+
+        // Assert: only A remains, at the same position
+        Assert.Equal("AB", before.Text);
+        Assert.Equal("A", after.Text);
+        Assert.Equal(before.Glyphs[0].Origin, after.Glyphs[0].Origin);
+    }
+
+    /// <summary>
+    ///     Proves that content from another producer with a shading, an inline image, and a Type 3 glyph is reported:
+    ///     the shading as defined, the image with expanded parameters, and the glyph's procedure in page space.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_ForeignContent_ShadingInlineImageAndType3()
+    {
+        // Arrange: a file whose page paints a shading, an inline image, and a Type 3 glyph whose procedure fills a square
+        const string Content = "/Sh1 sh 10 0 0 10 50 50 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \u0080\nEI BT /T3 5 Tf (a) Tj ET";
+        using var document = PdfDocument.Open(new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /T3 5 0 R >> " +
+                       "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 1 0] >> >> >> >>")
+            .Stream(4, string.Empty, Encoding.Latin1.GetBytes(Content))
+            .Object(5, "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << /a 6 0 R >> " +
+                       "/Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1] >>")
+            .Stream(6, string.Empty, "1 0 d0 0 0 1 1 re f"u8.ToArray())
+            .ClassicXref("/Root 1 0 R")
+            .Build());
+
+        // Act: interpret the page
+        var device = Run(document.Pages[0]);
+
+        // Assert: the shading, the image in its 10 by 10 box, and the glyph's square scaled by the CTM and font size
+        Assert.Equal("Sh1", Assert.Single(device.Shadings).ResourceName.Value);
+        var image = Assert.Single(device.Images);
+        Assert.Equal(new PdfName("DeviceGray"), image.Dictionary["ColorSpace"]);
+        Assert.Equal(new PdfRectangle(50, 50, 60, 60), image.Quad.GetBounds());
+        Assert.True(device.Glyphs[0].IsType3);
+        Assert.Equal(new PdfRectangle(50, 50, 100, 100), device.Paths[0].Path.GetBounds());
+        Assert.Equal(["begin Page", "shading Sh1", "image inline", "glyph 97", "begin Type3Glyph", "path f", "end Type3Glyph", "end Page"], device.Log);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that the invisible text layer of a page (rendering mode 3) is reported flagged, or skipped when the
+    ///     options ask for it.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_InvisibleTextLayer_FlaggedOrSkipped()
+    {
+        // Arrange: a saved page with visible text and an invisible text layer
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Seen")
+            .SetTextRenderingMode(PdfTextRenderingMode.Invisible).ShowText("Hidden").EndText()
+            .Finish();
+        using var document = SaveAndOpen(built);
+        var flagged = new RecordingContentDevice();
+        var skipped = new RecordingContentDevice();
+
+        // Act: interpret with the default options and with invisible text skipped
+        new PdfContentInterpreter(flagged).Run(document.Pages[0]);
+        new PdfContentInterpreter(skipped, new PdfInterpreterOptions { SkipInvisibleText = true }).Run(document.Pages[0]);
+
+        // Assert: all text with the invisible glyphs flagged, or only the visible text
+        Assert.Equal("SeenHidden", flagged.Text);
+        Assert.Equal(6, flagged.Glyphs.Count(glyph => glyph.IsInvisible));
+        Assert.Equal("Seen", skipped.Text);
+    }
+
+    /// <summary>
+    ///     A device that overrides only the glyph event.
+    /// </summary>
+    private sealed class GlyphCountingDevice : PdfContentDevice
+    {
+        /// <summary>
+        ///     Gets the number of glyphs received.
+        /// </summary>
+        public int Glyphs { get; private set; }
+
+        /// <inheritdoc />
+        public override void ShowGlyph(in PdfGlyphEvent e) => Glyphs++;
+    }
+
+    /// <summary>
+    ///     Proves that a device overriding only the events it needs receives them, while every other event is ignored
+    ///     by the base class.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_CustomDevice_OnlyOverriddenEventsReceived()
+    {
+        // Arrange: a saved page with text, paths, an image, and marked content
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .BeginMarkedContent(new PdfName("P"), 0)
+            .BeginText().SetFont(PdfStandardFont.Courier, 10).MoveText(10, 10).ShowText("abc").EndText()
+            .EndMarkedContent()
+            .Rectangle(0, 0, 5, 5).Clip().EndPath()
+            .DrawImage(PdfImage.FromPixels([0], 1, 1, PdfPixelFormat.Gray8), 0, 0, 1, 1)
+            .Finish();
+        using var document = SaveAndOpen(built);
+        var device = new GlyphCountingDevice();
+
+        // Act: interpret the page
+        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0]));
+
+        // Assert: the three glyphs arrived; the other events were ignored without error
+        Assert.Null(exception);
+        Assert.Equal(3, device.Glyphs);
+    }
+}

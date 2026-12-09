@@ -971,6 +971,24 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that a page's crop box, mapped by a rotation, is described by a quadrilateral that keeps the box's
+    ///     corners, with the rotated box as its bounds.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Quadrilateral_RotatedPageBox()
+    {
+        // Arrange: a 200 by 100 page
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(new PdfRectangle(0, 0, 200, 100));
+
+        // Act: map the crop box by a quarter turn
+        var quad = PdfQuadrilateral.FromRectangle(page.CropBox, PdfMatrix.Rotation(90));
+
+        // Assert: the box's corners in order, now standing upright left of the origin
+        Assert.Equal([(0.0, 0.0), (0.0, 200.0), (-100.0, 200.0), (-100.0, 0.0)], new[] { quad.BottomLeft, quad.BottomRight, quad.TopRight, quad.TopLeft });
+        Assert.Equal(new PdfRectangle(-100, 0, 0, 200), quad.GetBounds());
+    }
+    /// <summary>
     ///     Proves that pages imported from an encrypted document hold no crypt filter in the target, before and
     ///     after an incremental update of an unencrypted document, and that their content still decodes.
     /// </summary>

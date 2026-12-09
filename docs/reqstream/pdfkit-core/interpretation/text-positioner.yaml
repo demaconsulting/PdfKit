@@ -1,0 +1,67 @@
+---
+# TextPositioner Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the TextPositioner unit of the Interpretation subsystem: the text matrices and the text
+#   arithmetic of ISO 32000-2 §9.4
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Interpretation Subsystem Requirements
+        sections:
+          - title: TextPositioner Unit Requirements
+            requirements:
+              - id: PdfKitCore-TextPositioner-TextMatrix
+                title: >-
+                  The TextPositioner unit shall keep the text matrix and text line matrix, set both for Tm, move the
+                  line from the line matrix by [1 0 0 1 tx ty] × Tlm for Td, TD, and T*, move only the text matrix for
+                  glyph advances, and reset both for BT.
+                justification: |
+                  ISO 32000-2 §9.4.2 defines the matrices; a new line starts from the line matrix, not the text matrix.
+                tests:
+                  - TextPositioner_MoveLine_FromLineMatrix_TextAndLineMatricesUpdated
+
+              - id: PdfKitCore-TextPositioner-Displacement
+                title: >-
+                  The TextPositioner unit shall compute the horizontal displacement after a glyph as (w0 × Tfs + Tc +
+                  Tw) × Th, with Tw only when word spacing applies.
+                justification: |
+                  ISO 32000-2 §9.4.4 defines the displacement; horizontal scaling scales the whole advance.
+                tests:
+                  - TextPositioner_GetGlyphDisplacement_Horizontal_SpacingAndScalingApplied
+
+              - id: PdfKitCore-TextPositioner-Vertical
+                title: >-
+                  The TextPositioner unit shall compute the vertical displacement after a glyph as w1 × Tfs + Tc + Tw,
+                  without horizontal scaling.
+                justification: |
+                  Vertical writing moves along the y axis (ISO 32000-2 §9.4.4).
+                tests:
+                  - TextPositioner_GetGlyphDisplacement_Vertical_MovesDownWithoutScaling
+
+              - id: PdfKitCore-TextPositioner-Adjustments
+                title: >-
+                  The TextPositioner unit shall compute the displacement of a TJ number n as −n / 1000 × Tfs × Th
+                  horizontally and −n / 1000 × Tfs vertically.
+                justification: |
+                  TJ numbers are thousandths of text space subtracted from the position (ISO 32000-2 §9.4.3).
+                tests:
+                  - TextPositioner_GetAdjustment_TjNumbers_SubtractedInThousandths
+
+              - id: PdfKitCore-TextPositioner-RenderingMatrix
+                title: >-
+                  The TextPositioner unit shall compute the text rendering matrix [Tfs × Th 0 0 Tfs 0 Trise] × Tm × CTM.
+                justification: |
+                  The text rendering matrix places every glyph (ISO 32000-2 §9.4.4), including text rise.
+                tests:
+                  - TextPositioner_TryGetRenderingMatrix_RiseScalingAndCtm_Combined
+
+              - id: PdfKitCore-TextPositioner-OutOfRange
+                title: >-
+                  The TextPositioner unit shall refuse, without throwing and without changing the matrices, every
+                  matrix result whose elements are not finite.
+                justification: |
+                  Hostile operands must not stop interpretation or poison later positions.
+                tests:
+                  - TextPositioner_OutOfRange_RefusedAndUnchanged

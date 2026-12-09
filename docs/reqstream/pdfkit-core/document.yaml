@@ -472,3 +472,16 @@ sections:
               - PdfKitCore-PdfPage-SetContentOperations
             tests:
               - DocumentSubsystem_ContentOperations_EditedList_SavedIncrementally
+
+          - id: PdfKitCore-Document-Quadrilaterals
+            title: >-
+              The Document subsystem shall describe a page-space rectangle after a transformation that may rotate,
+              skew, or mirror it as a quadrilateral that keeps the rectangle's corners in their own order and gives
+              their axis-aligned bounds.
+            justification: |
+              Rotated glyphs and placed images are not axis-aligned on the page; consumers such as text extraction and
+              highlighting need their true outline as well as their bounding box.
+            children:
+              - PdfKitCore-PdfPage-Quadrilateral
+            tests:
+              - DocumentSubsystem_Quadrilateral_RotatedPageBox

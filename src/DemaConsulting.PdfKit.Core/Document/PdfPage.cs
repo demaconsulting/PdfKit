@@ -225,6 +225,15 @@ public sealed class PdfPage
     internal DocumentResourceCache? ResourceCache { get; set; }
 
     /// <summary>
+    ///     Gets the resolver that loads the page's objects: the document that owns the page.
+    /// </summary>
+    /// <remarks>
+    ///     Content interpretation follows the references of the page's resources (fonts, XObjects, graphics states)
+    ///     through it.
+    /// </remarks>
+    internal IPdfObjectResolver Resolver => _resolver;
+
+    /// <summary>
     ///     Gets the page's content streams in order.
     /// </summary>
     /// <remarks>

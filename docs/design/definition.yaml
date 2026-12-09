@@ -84,6 +84,12 @@ input-files:
   - docs/design/pdfkit-core/content/pdf-glyph-run.md
   - docs/design/pdfkit-core/content/pdf-content-operation.md
   - docs/design/pdfkit-core/content/pdf-content-parser.md
+  - docs/design/pdfkit-core/interpretation.md
+  - docs/design/pdfkit-core/interpretation/pdf-content-interpreter.md
+  - docs/design/pdfkit-core/interpretation/pdf-content-device.md
+  - docs/design/pdfkit-core/interpretation/pdf-graphics-state.md
+  - docs/design/pdfkit-core/interpretation/pdf-path.md
+  - docs/design/pdfkit-core/interpretation/text-positioner.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md

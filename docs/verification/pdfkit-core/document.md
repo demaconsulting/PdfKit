@@ -23,6 +23,8 @@ afterwards; otherwise N/A - standard test environment.
 ### Acceptance Criteria
 
 - All subsystem tests pass with zero failures on every target framework.
+- A page's crop box mapped by a rotation is described by a quadrilateral that keeps its corners in order, with the
+  rotated box as its bounds.
 - Content built on a page is appended isolated in `q` and `Q` or replaces the old content, gives a page that inherits
   its resources its own resources without changing the inherited ones, and a form created by the document is saved once
   for every page that paints it.
@@ -213,3 +215,7 @@ This scenario is tested by `DocumentSubsystem_CreateForms_FormPaintedOnTwoPages_
 drawn on a created page and on a page of an opened fixture; the full save, the incremental save, and the copy imported
 into another document each hold a font program that is the subset of the glyphs shown with it. This scenario is
 tested by `DocumentSubsystem_CompleteFontsOnSave_FullIncrementalAndImport_WriteCompletedFonts`.
+
+**DocumentSubsystem_Quadrilateral_RotatedPageBox**: a 200 by 100 page's crop box turned by 90 degrees keeps its
+corners in order at (0, 0), (0, 200), (-100, 200), and (-100, 0), with bounds (-100, 0) to (0, 200). This scenario is
+tested by `DocumentSubsystem_Quadrilateral_RotatedPageBox`.

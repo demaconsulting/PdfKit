@@ -5,7 +5,8 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit.Core.Tests.Document;
 
 /// <summary>
-///     Unit tests for the PdfPage unit: <see cref="PdfPage"/> and <see cref="PdfRectangle"/>.
+///     Unit tests for the PdfPage unit: <see cref="PdfPage"/>, <see cref="PdfRectangle"/>, and
+///     <see cref="PdfQuadrilateral"/>.
 /// </summary>
 /// <remarks>
 ///     Pages are constructed directly with objects supplied by the in-memory <see cref="TestObjectResolver"/>, so
@@ -868,6 +869,46 @@ public class PdfPageTests
 
         var box = new PdfRectangle(0, 0, 612, 792);
         return new PdfPage(resolver, 0, null, dictionary, box, box, 0, new PdfDictionary());
+    }
+
+    /// <summary>
+    ///     Proves that a quadrilateral keeps the corners of a transformed rectangle in its own orientation and gives
+    ///     their axis-aligned bounds.
+    /// </summary>
+    [Fact]
+    public void PdfQuadrilateral_FromRectangle_RotatedCornersAndBounds()
+    {
+        // Arrange: a 4 by 2 rectangle at (1, 1) and a quarter turn moved by (10, 0)
+        var rectangle = new PdfRectangle(1, 1, 5, 3);
+        var transform = PdfMatrix.Rotation(90).Multiply(PdfMatrix.Translation(10, 0));
+
+        // Act: transform it
+        var quad = PdfQuadrilateral.FromRectangle(rectangle, transform);
+
+        // Assert: (x, y) becomes (10 - y, x); the corners keep their names; the bounds contain all four
+        Assert.Equal((9.0, 1.0), quad.BottomLeft);
+        Assert.Equal((9.0, 5.0), quad.BottomRight);
+        Assert.Equal((7.0, 5.0), quad.TopRight);
+        Assert.Equal((7.0, 1.0), quad.TopLeft);
+        Assert.Equal(new PdfRectangle(7, 1, 9, 5), quad.GetBounds());
+        Assert.Equal("[(9, 1) (9, 5) (7, 5) (7, 1)]", quad.ToString());
+    }
+
+    /// <summary>
+    ///     Proves that a quadrilateral refuses corners that are not finite numbers.
+    /// </summary>
+    [Fact]
+    public void PdfQuadrilateral_NonFiniteCorners_ThrowArgumentOutOfRangeException()
+    {
+        // Arrange: a finite corner and a transformation that overflows
+        var origin = (0.0, 0.0);
+        var huge = new PdfMatrix(1e300, 0, 0, 1e300, 0, 0);
+
+        // Act / Assert: a NaN corner and an overflowing transformation are refused; the internal form reports it
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfQuadrilateral(origin, origin, (double.NaN, 0.0), origin));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfQuadrilateral.FromRectangle(new PdfRectangle(0, 0, 1e300, 1e300), huge));
+        Assert.False(PdfQuadrilateral.TryCreate(huge, 0, 0, 1e300, 1e300, out var quad));
+        Assert.Equal(default, quad);
     }
 
     /// <summary>

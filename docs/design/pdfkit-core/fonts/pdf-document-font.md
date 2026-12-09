@@ -147,4 +147,6 @@ because the caller asked for the data explicitly. The unit is immutable after lo
 #### Callers
 
 - Applications — decode the fonts of page resources.
-- The content interpretation and text extraction units of later steps of the roadmap.
+- **PdfContentInterpreter** (Interpretation subsystem) — loads the fonts content selects (or `Fallback`), splits shown
+  strings into codes, and reports each code's text, CID, glyph ID, glyph name, widths, and Type 3 glyph procedure.
+- The text extraction units of a later step of the roadmap.

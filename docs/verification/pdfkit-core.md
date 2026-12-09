@@ -12,7 +12,8 @@ its information, and its objects report, or on the exception thrown. Saved outpu
 the library's own reader: the reading scenarios below establish that reader against independent fixtures, so a value
 that reads back equal was written correctly. The tests make no assumptions about internal implementation details, and no
 mocking or stubbing is used: the entire integrated system (Document, Objects, Parsing, Filters, Security, Writing,
-Fonts, Images, and Content subsystems and the PdfException unit) is exercised as a real caller would use it.
+Fonts, Images, Content, and Interpretation subsystems and the PdfException unit) is exercised as a real caller would use
+it.
 
 System tests reside in `PdfKitCoreTests.cs` within the `DemaConsulting.PdfKit.Core.Tests` project. Their input files
 are:
@@ -44,6 +45,11 @@ are:
   `PdfTestFileBuilder`, have their page fonts loaded with `PdfDocumentFont` and their shown strings decoded through the
   page's own content operations; the expected text is the text written, and the tests reside in
   `PdfKitCoreTests.Extraction.cs`.
+- **Content interpretation**: a hand-written file from `PdfTestFileBuilder` with a form, a Type 3 font, optional
+  content, and an inline image, a document built and saved with the content builder and edited with a custom operator,
+  and a hand-written hostile file (deeply nested and fanned-out forms, deep nesting of states and marked content, and a
+  self-showing Type 3 glyph) are interpreted into a recording device or an application-style device; expected
+  positions are computed by hand from ISO 32000-2 §8 and §9. The tests reside in `PdfKitCoreTests.Extraction.cs`.
 
 Robustness is verified by opening every truncation of three fixtures and requiring that only PDF exceptions occur,
 and by timeouts on the tests whose input could make a careless reader loop.
@@ -688,3 +694,32 @@ text), the TrueType glyph ID, the CFF glyphs of CIDs 101 and 5, and no warnings.
 Shows text with Open Sans and Courier on a saved page and reopens it. Asserts the embedded font's kind, subset-tagged
 name, descriptor font name, TrueType program (its sfnt version), glyph ID, and width, Courier's standard font and AFM
 width, no program for Courier, and no warnings for either font.
+
+### Interpret Content: Foreign File Events in Page Space
+
+**Test**: `PdfKitCore_InterpretContent_ForeignFile_EventsInPageSpace`
+
+Interprets a hand-written page that draws a form scaled by 2 with Courier text inside an optional content group named
+by `/Properties`, a Type 3 glyph whose procedure fills a square, a half-transparent inline image, and a red square.
+Asserts the text and page-space origins of the form's glyphs (Courier's AFM width doubled), their optional content
+properties and location path (operation 3 of the form drawn by operation 3), the Type 3 glyph and its procedure's
+square at (10, 150) to (30, 170) in a Type 3 glyph scope, the inline image's expanded color space, data, and fill alpha,
+the square's fill color, and no issues.
+
+### Content Devices: Custom Device Receives Only Overridden Events
+
+**Test**: `PdfKitCore_ContentDevices_CustomDevice_ReceivesOnlyOverriddenEvents`
+
+Interprets a saved page with Helvetica text and a form, edited to end with a custom operator, through a device that
+overrides only the glyph and operation events. Asserts the text and every operation in content order with its location
+path, the form's operations under the index of its `Do`, and the custom operator passed through last.
+
+### Interpretation Limits: Hostile File Bounded and Reported
+
+**Test**: `PdfKitCore_InterpretationLimits_HostileFile_BoundedAndReported`
+
+Interprets a hand-written page that nests 300 states and 300 marked-content sequences, draws a chain of 40 forms, shows
+a Type 3 glyph whose procedure shows itself, and draws six levels of forms that each draw the next ten times, with an
+operation limit of 100,000. Asserts no exception, 32 nested forms run, exactly 100,000 operations, every begun content
+run ended, the state and marked-content depth limits reported once each, the recursion depth and recursive form
+issues, and the operation limit reported last.

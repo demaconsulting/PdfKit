@@ -1,0 +1,252 @@
+---
+# PdfContentInterpreter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfContentInterpreter unit of the Interpretation subsystem: the interpreter that
+#   executes content operations, its options, and its operator table
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Interpretation Subsystem Requirements
+        sections:
+          - title: PdfContentInterpreter Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfContentInterpreter-Run
+                title: >-
+                  The PdfContentInterpreter unit shall run the operations of a page (all its content streams joined,
+                  with its resources, crop box, and transparency group), of a form XObject on its own, or of a given
+                  operation list with given resources, under an initial transformation, reporting the beginning and
+                  end of each content run.
+                justification: |
+                  Consumers interpret whole pages, single forms, and edited or synthetic operation lists; operation
+                  indexes of a page must match the page's editable operations.
+                tests:
+                  - PdfContentInterpreter_Run_Page_PageScopeAndInitialTransform
+                  - PdfContentInterpreter_RunForm_FormOnItsOwn_RootScope
+                  - PdfContentInterpreter_Run_Operations_EventsInOrderWithLocations
+
+              - id: PdfKitCore-PdfContentInterpreter-GraphicsState
+                title: >-
+                  The PdfContentInterpreter unit shall save and restore the graphics state with q and Q, concatenate
+                  cm matrices to the transformation, and set the line width, cap, join, miter limit, dash pattern,
+                  rendering intent, and flatness, refusing cap and join values other than 0, 1, and 2, dash arrays
+                  of other than numbers, and matrices whose product is not finite.
+                justification: |
+                  These operators (ISO 32000-2 §8.4.4) define the state every later operation depends on.
+                tests:
+                  - PdfContentInterpreter_Run_SaveRestore_StateRestoredUnderflowIgnored
+                  - PdfContentInterpreter_Run_Concatenate_MatrixTimesCtm
+                  - PdfContentInterpreter_Run_LineStyle_StateSetInvalidSkipped
+
+              - id: PdfKitCore-PdfContentInterpreter-ExtGState
+                title: >-
+                  The PdfContentInterpreter unit shall apply a graphics state parameter dictionary named by gs — line
+                  width, cap, join, miter limit, dash, rendering intent, flatness, font, stroke and fill alpha, blend
+                  mode, soft mask, alpha source, text knockout, stroke adjustment, overprint (the stroke flag also
+                  setting the fill flag when that is absent), and overprint mode — and keep the dictionary in the
+                  state.
+                justification: |
+                  Transparency and overprint are set only through graphics state parameter dictionaries (ISO 32000-2
+                  §8.4.5); entries the state does not track must stay reachable.
+                tests:
+                  - PdfContentInterpreter_Run_ExtGState_TrackedEntriesApplied
+
+              - id: PdfKitCore-PdfContentInterpreter-Colors
+                title: >-
+                  The PdfContentInterpreter unit shall set the color space with CS and cs (resolving names other than
+                  the device spaces and Pattern through the resources) together with the initial color of the space,
+                  replace the components with SC, sc, SCN, and scn (keeping a pattern name), and set device spaces and
+                  components with G, g, RG, rg, K, and k.
+                justification: |
+                  Colors are passed through as the content states them (ISO 32000-2 §8.6.8); the initial color of a
+                  space is defined by the standard.
+                tests:
+                  - PdfContentInterpreter_Run_Colors_PassedThroughWithInitialValues
+
+              - id: PdfKitCore-PdfContentInterpreter-Paths
+                title: >-
+                  The PdfContentInterpreter unit shall build paths with m, l, c, v, y, h, and re in page space (a line
+                  or curve without a current point beginning a subpath at its end point), and report the path at S, s,
+                  f, F, f*, B, B*, b, and b* with its fill, stroke, close, and fill rule, reporting nothing for n and
+                  for painting without a path.
+                justification: |
+                  Path construction and painting (ISO 32000-2 §8.5) produce all vector graphics.
+                tests:
+                  - PdfContentInterpreter_Run_PathConstruction_SegmentsInPageSpace
+                  - PdfContentInterpreter_Run_PathPainting_EachOperatorReported
+
+              - id: PdfKitCore-PdfContentInterpreter-Clipping
+                title: >-
+                  The PdfContentInterpreter unit shall report the clip marked by W or W* with its fill rule after the
+                  next painting operator, and the glyph boxes of text shown in a clipping rendering mode as a text clip
+                  at ET.
+                justification: |
+                  The clip takes effect after the path is painted (ISO 32000-2 §8.5.4) and clipping text at the end of
+                  its text object (§9.3.6).
+                tests:
+                  - PdfContentInterpreter_Run_Clipping_AppliedAtNextPaintingOperator
+                  - PdfContentInterpreter_Run_TextClip_ReportedAtEndOfText
+
+              - id: PdfKitCore-PdfContentInterpreter-Text
+                title: >-
+                  The PdfContentInterpreter unit shall execute the text object, text state, text positioning, and
+                  text-showing operators, splitting each string into codes with the font and reporting each glyph
+                  with its decoded values, text rendering matrix, origin, advance (character spacing, word spacing only
+                  for the single-byte code 32, and horizontal scaling included), and box from the font's metrics, for
+                  horizontal and vertical writing.
+                justification: |
+                  Glyph positions follow ISO 32000-2 §9.4; word spacing applies only to single-byte code 32 (§9.3.3).
+                tests:
+                  - PdfContentInterpreter_Run_ShowText_GlyphsPositioned
+                  - PdfContentInterpreter_Run_TextSpacing_CharacterWordAndScaling
+                  - PdfContentInterpreter_Run_TextLines_LeadingAndQuoteOperators
+                  - PdfContentInterpreter_Run_TextMatrixAdjustmentsAndRise_Applied
+                  - PdfContentInterpreter_Run_CompositeFont_NoWordSpacingForTwoByteCodes
+                  - PdfContentInterpreter_Run_VerticalFont_MovesDownWithShiftedBoxes
+
+              - id: PdfKitCore-PdfContentInterpreter-Fonts
+                title: >-
+                  The PdfContentInterpreter unit shall decode the fonts the content selects once per interpreter,
+                  reporting a font's defects when it is loaded, and use the fallback font with an issue for a missing
+                  font, a font resource that is not a font dictionary, and text shown before any font is selected.
+                justification: |
+                  Decoding a font with its program is costly and pages of a document share fonts; text with an
+                  unusable font must still decode and advance plausibly.
+                tests:
+                  - PdfContentInterpreter_Run_FontCache_LoadedOncePerInterpreter
+                  - PdfContentInterpreter_Run_MissingFont_FallbackUsed
+
+              - id: PdfKitCore-PdfContentInterpreter-InvisibleText
+                title: >-
+                  The PdfContentInterpreter unit shall report glyphs shown in rendering mode 3 as invisible, or, when
+                  the options ask to skip invisible text, not report them while still advancing over them.
+                justification: |
+                  Skipped invisible text must not move the visible text that follows it.
+                tests:
+                  - PdfContentInterpreter_Run_InvisibleText_FlaggedOrSkipped
+
+              - id: PdfKitCore-PdfContentInterpreter-MarkedContent
+                title: >-
+                  The PdfContentInterpreter unit shall report BMC, BDC, and EMC as the beginning and end of nested
+                  sequences and MP and DP as points, resolving a named property list through the resources, and
+                  report an EMC without a beginning and a sequence left open at the end of its content, which it ends
+                  there.
+                justification: |
+                  Marked content must stay balanced for consumers even when the content is not (ISO 32000-2 §14.6).
+                tests:
+                  - PdfContentInterpreter_Run_MarkedContent_NestedWithProperties
+                  - PdfContentInterpreter_Run_UnbalancedMarkedContent_ReportedAndClosed
+
+              - id: PdfKitCore-PdfContentInterpreter-Forms
+                title: >-
+                  The PdfContentInterpreter unit shall run a form XObject drawn by Do with the transformation /Matrix ×
+                  CTM, a clip to its /BBox, its /Resources or else the invoking content's, and the invoking marked
+                  content, in a scope of its own, and restore the invoking graphics state afterwards.
+                justification: |
+                  Form XObjects are drawn by these rules (ISO 32000-2 §8.10.1); a form must not change the content that
+                  draws it.
+                tests:
+                  - PdfContentInterpreter_Run_FormXObject_MatrixBoundingBoxAndScope
+                  - PdfContentInterpreter_Run_FormXObject_OwnOrInvokingResources
+
+              - id: PdfKitCore-PdfContentInterpreter-Recursion
+                title: >-
+                  The PdfContentInterpreter unit shall refuse, with an issue, a form XObject or Type 3 glyph procedure
+                  that is already running, and forms or Type 3 glyphs nested deeper than the configured limits.
+                justification: |
+                  Self-drawing content would never end; deep nesting exhausts the stack.
+                tests:
+                  - PdfContentInterpreter_Run_FormCycle_ReportedNotRepeated
+                  - PdfContentInterpreter_Run_FormDepthLimit_DeeperFormsSkipped
+                  - PdfContentInterpreter_Run_Type3Recursion_CycleAndDepthBounded
+
+              - id: PdfKitCore-PdfContentInterpreter-Images
+                title: >-
+                  The PdfContentInterpreter unit shall report an image XObject drawn by Do and an inline image with
+                  their dictionary (expanded for inline images), resource name, object identifier, still-encoded data,
+                  placement, and outline, ignore PostScript XObjects, and report XObjects that are not streams or are
+                  neither images nor forms.
+                justification: |
+                  An image fills the unit square of user space (ISO 32000-2 §8.9.4); its data is left to the consumer.
+                tests:
+                  - PdfContentInterpreter_Run_Images_XObjectAndInline
+
+              - id: PdfKitCore-PdfContentInterpreter-Shadings
+                title: >-
+                  The PdfContentInterpreter unit shall report the shading sh paints as the resources define it, and a
+                  missing shading as an issue.
+                justification: |
+                  Shadings are passed through for renderers; their functions are not evaluated.
+                tests:
+                  - PdfContentInterpreter_Run_Shading_ReportedWithResource
+
+              - id: PdfKitCore-PdfContentInterpreter-Type3
+                title: >-
+                  The PdfContentInterpreter unit shall run the glyph procedure of a Type 3 glyph after its glyph event,
+                  with CTM = font matrix × text rendering matrix and the font's resources (else the showing content's),
+                  unless the options turn this off or the rendering mode paints nothing, report a code without a
+                  procedure, and report d0 and d1 outside a glyph procedure.
+                justification: |
+                  Type 3 glyph procedures are content in glyph space (ISO 32000-2 §9.6.4).
+                tests:
+                  - PdfContentInterpreter_Run_Type3Glyph_ProcedureRunWithFontMatrix
+                  - PdfContentInterpreter_Run_Type3Options_ProceduresSkipped
+
+              - id: PdfKitCore-PdfContentInterpreter-Passthrough
+                title: >-
+                  The PdfContentInterpreter unit shall pass every operation to the device before executing it, marked
+                  as known or unknown, and report unknown operators except inside a BX/EX compatibility section, and
+                  EX without BX.
+                justification: |
+                  Devices may handle extensions; compatibility sections declare that unknown operators are expected
+                  (ISO 32000-2 §8.2).
+                tests:
+                  - PdfContentInterpreter_Run_Operations_EventsInOrderWithLocations
+                  - PdfContentInterpreter_Run_CompatibilitySection_UnknownOperatorsSilent
+
+              - id: PdfKitCore-PdfContentInterpreter-OperandRules
+                title: >-
+                  The PdfContentInterpreter unit shall execute an operation with more operands than its operator takes
+                  using the last ones, skip an operation with too few or mistyped operands, and execute text
+                  positioning and showing operators outside a text object, reporting each case, as well as ET without
+                  BT and a nested BT.
+                justification: |
+                  Mainstream readers follow these rules for damaged content; consumers need to see the repairs.
+                tests:
+                  - PdfContentInterpreter_Run_OperandRules_ExtraIgnoredMissingSkipped
+                  - PdfContentInterpreter_Run_TextOutsideTextObject_ExecutedAndReported
+
+              - id: PdfKitCore-PdfContentInterpreter-Limits
+                title: >-
+                  The PdfContentInterpreter unit shall count saves and marked-content sequences beyond the depth limit
+                  without storing them, so that their ends stay balanced, report each limit once per run, and stop a
+                  run that executes more operations than the limit, ending every open content run.
+                justification: |
+                  Hostile content may nest without end or fan out exponentially through forms.
+                tests:
+                  - PdfContentInterpreter_Run_StateDepthLimit_CountedAndReportedOnce
+                  - PdfContentInterpreter_Run_MarkedContentDepthLimit_CountedAndReportedOnce
+                  - PdfContentInterpreter_Run_OperationLimit_FanOutStopped
+
+              - id: PdfKitCore-PdfContentInterpreter-Issues
+                title: >-
+                  The PdfContentInterpreter unit shall report every defect, including the parser's issues and content
+                  streams that cannot be decoded (which are skipped), as an issue with the location of its operation in
+                  the content that holds it.
+                justification: |
+                  A located issue lets the caller find and judge the defective operation.
+                tests:
+                  - PdfContentInterpreter_Run_ContentDefects_ReportedWithLocation
+                  - PdfContentInterpreter_Run_Operations_EventsInOrderWithLocations
+
+              - id: PdfKitCore-PdfContentInterpreter-Arguments
+                title: >-
+                  The PdfContentInterpreter unit shall refuse null arguments, negative limits, and operation lists
+                  holding null, refuse a run started while it is running, and pass on exceptions of the device while
+                  remaining usable for later runs.
+                justification: |
+                  Programming errors must surface immediately; a device's failure is the caller's to handle.
+                tests:
+                  - PdfContentInterpreter_Arguments_Invalid_Throw
+                  - PdfContentInterpreter_Run_DeviceExceptions_PropagateAndInterpreterReusable

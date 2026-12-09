@@ -8,11 +8,13 @@ The `PdfPage` unit represents one page of a document: its dictionary, its effect
 content, and lets applications set the geometry, replace or append content, load the content as an editable list of
 content operations and store the edited list, and build content with a content builder.
 It also contains `PdfRectangle`, the
-normalized rectangle used for the media box and crop box, and `PdfPageSize`, the common paper sizes. The content
+normalized rectangle used for the media box and crop box, `PdfQuadrilateral`, a page-space rectangle after a
+transformation that keeps its corners in their own order (the outline of a rotated glyph or placed image), and
+`PdfPageSize`, the common paper sizes. The content
 concatenation logic was extracted from the CanvasNet content-stream reader (same owner, MIT).
 
 Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs`, `Document/PdfRectangle.cs`,
-`Document/PdfPageSize.cs`, and `Document/PageContentTarget.cs`.
+`Document/PdfQuadrilateral.cs`, `Document/PdfPageSize.cs`, and `Document/PageContentTarget.cs`.
 
 #### Data Model
 
@@ -24,8 +26,9 @@ also keeps the crop box declared for the page before it was limited to the media
 the owning document's `ChangeTracker`, set by `PdfDocument` when it builds the page list (null for a page outside a
 document), and the internal `ResourceCache`, the owning document's `DocumentResourceCache`, set with the tracker.
 `Resources` has a private setter: it starts as the effective (possibly inherited or detached) dictionary and becomes
-the page's own dictionary once `EnsureOwnResources` has run. Invariant: `CropBox` is the declared crop box limited to
-`MediaBox`, or `MediaBox`.
+the page's own dictionary once `EnsureOwnResources` has run. The internal `Resolver` property exposes the resolver to
+content interpretation, which follows the references of the page's resources. Invariant: `CropBox` is the declared
+crop box limited to `MediaBox`, or `MediaBox`.
 
 `PageContentTarget` is an internal sealed class implementing `IContentTarget` (Content subsystem) for one builder: it
 holds the page, the placement, the cache, and the `ResourceRegistry` over the page's own resources, created on first
@@ -38,6 +41,10 @@ thread-safe and needs no cleanup.
 
 `PdfRectangle` is a readonly record struct with `Left`, `Bottom`, `Right`, and `Top`, normalized on construction so
 that `Left` ≤ `Right` and `Bottom` ≤ `Top`, and the derived `Width` and `Height`. It has value equality.
+
+`PdfQuadrilateral` is a readonly record struct with the corners `BottomLeft`, `BottomRight`, `TopRight`, and `TopLeft`
+(`(double X, double Y)`), named after the rectangle they come from, before the transformation. It has value equality.
+Invariant: every coordinate is finite.
 
 #### Key Methods
 
@@ -147,6 +154,13 @@ possibly indirect.
 
 **PdfRectangle.Intersect(other)** (internal): the overlap, or null when the rectangles share no region.
 
+**PdfQuadrilateral(bottomLeft, bottomRight, topRight, topLeft)**: keeps the corners; throws
+`ArgumentOutOfRangeException` for a coordinate that is not finite. **FromRectangle(rectangle, transform)**: the
+rectangle's corners transformed; throws `ArgumentOutOfRangeException` when a result is not finite.
+**TryCreate(transform, left, bottom, right, top, out quadrilateral)** (internal): the same from the edges without
+throwing, for content interpretation, which computes outlines from untrusted numbers. **GetBounds()**: the
+axis-aligned `PdfRectangle` of the four corners.
+
 #### Error Handling
 
 - `ObjectDisposedException` from the content methods once the document is disposed (the resolver refuses).
@@ -154,7 +168,7 @@ possibly indirect.
   content limit (512 MiB), or its operations exceed the parser's value budget; `PdfUnsupportedFeatureException` for an
   unknown or image filter. Malformed content operators never throw; they are returned as parser issues.
 - `ArgumentNullException` for null constructor arguments and `ArgumentOutOfRangeException` for non-finite
-  coordinates and rotations that are not multiples of 90.
+  coordinates (of rectangles and quadrilaterals) and rotations that are not multiples of 90.
 - `InvalidOperationException` from the content methods (including `BeginContent`) of a page without a tracker;
   `ObjectDisposedException` from them after the document is disposed (the tracker is closed), and from a builder's
   registration or `Finish`; `ArgumentOutOfRangeException` from `BeginContent` for an undefined placement.
@@ -172,6 +186,7 @@ document's own mutable objects. Not thread-safe.
 - **PdfContentBuilder**, **ResourceRegistry** (with `DocumentResourceCache`), and the `IContentTarget` contract
   (Content subsystem) — the builder `BeginContent` returns and the registry of the page's resources.
 - **PdfDictionary**, **PdfArray**, **PdfName**, and **PdfObject** — `/Contents`, rectangle arrays, and `/Rotate`.
+- **PdfMatrix** (Content subsystem) — the transformation of `PdfQuadrilateral.FromRectangle`.
 - **PdfException** — `PdfFormatException`.
 
 #### Callers
@@ -182,3 +197,6 @@ document's own mutable objects. Not thread-safe.
 - **PdfContentBuilder** (Content subsystem) — through `PageContentTarget`, registers resources and stores content.
 - **PdfFont** and **PdfFormXObject** (Fonts and Content subsystems) — use `PdfRectangle` for bounding boxes.
 - **PageEditor** and **ObjectImporter** — read the pages' dictionaries and ancestors, and write rectangles.
+- **PdfContentInterpreter** (Interpretation subsystem) — runs a page's operations with its resources, crop box, and
+  resolver (`Resolver`), and creates `PdfQuadrilateral` outlines of glyphs and images; **PdfContentDevice** and
+  **PdfPath** carry rectangles and quadrilaterals in their events and bounds.

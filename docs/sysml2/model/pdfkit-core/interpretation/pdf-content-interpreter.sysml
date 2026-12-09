@@ -1,0 +1,75 @@
+package PdfKitCore_PdfContentInterpreter {
+    private import SoftwareItemMetadata::*;
+    private import PdfKitCore_PdfContentDevice::*;
+    private import PdfKitCore_PdfGraphicsState::*;
+    private import PdfKitCore_PdfPath::*;
+    private import PdfKitCore_TextPositioner::*;
+    private import PdfKitCore_PdfContentParser::*;
+    private import PdfKitCore_PdfContentOperation::*;
+    private import PdfKitCore_PdfMatrix::*;
+    private import PdfKitCore_PdfContentBuilder::*;
+    private import PdfKitCore_PdfDocumentFont::*;
+    private import PdfKitCore_PdfStandardFont::*;
+    private import PdfKitCore_PdfPage::*;
+    private import PdfKitCore_PdfObject::*;
+    private import PdfKitCore_PdfName::*;
+    private import PdfKitCore_PdfString::*;
+    private import PdfKitCore_PdfArray::*;
+    private import PdfKitCore_PdfDictionary::*;
+    private import PdfKitCore_PdfStream::*;
+    private import PdfKitCore_PdfException::*;
+
+    part def PdfContentInterpreter {
+        doc /* The public interpreter of pages, form XObjects, and operation lists: executes every operator family of ISO 32000-2 against the graphics state, text matrices, current path, and marked-content stack, applies fixed operand rules to malformed content, decodes fonts once per interpreter, runs form XObjects and Type 3 glyph procedures in scopes of their own within depth, cycle, and operation limits, and reports located events and issues to a device; with its options and operator table. */
+
+        metadata info : SoftwareInfo {
+            sourceFiles = (
+                "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.cs",
+                "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.GraphicsState.cs",
+                "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.Paths.cs",
+                "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.Text.cs",
+                "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.XObjects.cs",
+                "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.MarkedContent.cs",
+                "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterOptions.cs",
+                "src/DemaConsulting.PdfKit.Core/Interpretation/OperatorTable.cs"
+            );
+            testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentInterpreterTests.cs");
+            designFiles = ("docs/design/pdfkit-core/interpretation/pdf-content-interpreter.md");
+            verificationFiles = ("docs/verification/pdfkit-core/interpretation/pdf-content-interpreter.md");
+            requirementFiles = ("docs/reqstream/pdfkit-core/interpretation/pdf-content-interpreter.yaml");
+        }
+    }
+
+    // Reports every event and issue to the device, with scopes, locations, and marked-content nodes
+    dependency PdfContentInterpreter to PdfContentDevice;
+
+    // Keeps the graphics state, builds paths in page space, and computes text positions and matrix products
+    dependency PdfContentInterpreter to PdfGraphicsState;
+    dependency PdfContentInterpreter to PdfPath;
+    dependency PdfContentInterpreter to TextPositioner;
+
+    // Parses form XObjects and Type 3 glyph procedures, reads operations and inline image parameters, and reports
+    // the parser's issues; uses matrices and the graphics state enumerations
+    dependency PdfContentInterpreter to PdfContentParser;
+    dependency PdfContentInterpreter to PdfContentOperation;
+    dependency PdfContentInterpreter to PdfMatrix;
+    dependency PdfContentInterpreter to PdfContentBuilder;
+
+    // Decodes the fonts content selects, and reads standard font metrics for glyph boxes
+    dependency PdfContentInterpreter to PdfDocumentFont;
+    dependency PdfContentInterpreter to PdfStandardFont;
+
+    // Runs a page's operations with its resources, crop box, and resolver, and builds quadrilaterals and rectangles
+    dependency PdfContentInterpreter to PdfPage;
+
+    // Reads operands, resources, and content streams
+    dependency PdfContentInterpreter to PdfObject;
+    dependency PdfContentInterpreter to PdfName;
+    dependency PdfContentInterpreter to PdfString;
+    dependency PdfContentInterpreter to PdfArray;
+    dependency PdfContentInterpreter to PdfDictionary;
+    dependency PdfContentInterpreter to PdfStream;
+
+    // Catches the exceptions of resolving and decoding and reports them as issues
+    dependency PdfContentInterpreter to PdfException;
+}

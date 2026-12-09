@@ -61,6 +61,10 @@ package PdfKitDesignViews {
         expose ContentSubsystem;
     }
 
+    view InterpretationView {
+        expose InterpretationSubsystem;
+    }
+
     view CliView {
         expose CliSubsystem;
     }

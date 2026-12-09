@@ -81,6 +81,12 @@ input-files:
   - docs/verification/pdfkit-core/content/pdf-glyph-run.md
   - docs/verification/pdfkit-core/content/pdf-content-operation.md
   - docs/verification/pdfkit-core/content/pdf-content-parser.md
+  - docs/verification/pdfkit-core/interpretation.md
+  - docs/verification/pdfkit-core/interpretation/pdf-content-interpreter.md
+  - docs/verification/pdfkit-core/interpretation/pdf-content-device.md
+  - docs/verification/pdfkit-core/interpretation/pdf-graphics-state.md
+  - docs/verification/pdfkit-core/interpretation/pdf-path.md
+  - docs/verification/pdfkit-core/interpretation/text-positioner.md
   - docs/verification/pdfkit-tool.md
   - docs/verification/pdfkit-tool/program.md
   - docs/verification/pdfkit-tool/cli.md

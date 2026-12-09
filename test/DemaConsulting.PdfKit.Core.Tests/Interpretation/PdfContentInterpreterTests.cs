@@ -1,0 +1,1160 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Interpretation;
+
+/// <summary>
+///     Unit tests for the PdfContentInterpreter unit (PdfContentInterpreter, PdfInterpreterOptions, and the internal
+///     OperatorTable).
+/// </summary>
+/// <remarks>
+///     <para>
+///         Content is written as content-stream text and run through <see cref="ContentTestWorld"/>, whose resources
+///         and objects are hand-built in PDF syntax; the events are recorded by <see cref="RecordingContentDevice"/>.
+///         Every expected position is computed by hand from ISO 32000-2 §8.3 and §9.4 and written out in the test.
+///     </para>
+///     <para>
+///         The content parser, the decoded fonts, the graphics state, path, and text positioner units, and the page
+///         and document types are documented dependencies and are used as they are.
+///     </para>
+/// </remarks>
+public class PdfContentInterpreterTests
+{
+    /// <summary>
+    ///     The precision, in decimal places, of position comparisons that involve inexact products.
+    /// </summary>
+    private const int Precision = 9;
+
+    /// <summary>
+    ///     Creates a test world whose resources hold the test font (every code 0.5 em wide) as <c>/F1</c>.
+    /// </summary>
+    /// <returns>The world.</returns>
+    private static ContentTestWorld WorldWithFont()
+    {
+        var world = new ContentTestWorld();
+        world.AddResource("Font", "F1", ContentTestWorld.TestFont());
+        return world;
+    }
+
+    /// <summary>
+    ///     Lists every point of a path's segments in order.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <returns>The points.</returns>
+    private static List<(double X, double Y)> Points(PdfPath path) =>
+        path.Segments.SelectMany(segment => Enumerable.Range(0, segment.PointCount).Select(segment.GetPoint)).ToList();
+
+    /// <summary>
+    ///     Asserts that a point equals the expected point to <see cref="Precision"/> decimal places.
+    /// </summary>
+    /// <param name="expectedX">The expected x coordinate.</param>
+    /// <param name="expectedY">The expected y coordinate.</param>
+    /// <param name="actual">The point.</param>
+    private static void AssertPoint(double expectedX, double expectedY, (double X, double Y) actual)
+    {
+        Assert.Equal(expectedX, actual.X, Precision);
+        Assert.Equal(expectedY, actual.Y, Precision);
+    }
+
+    /// <summary>
+    ///     Creates a reference-free operation of numbers.
+    /// </summary>
+    /// <param name="operator">The operator.</param>
+    /// <param name="values">The operands.</param>
+    /// <returns>The operation.</returns>
+    private static PdfContentOperation Numbers(string @operator, params double[] values) =>
+        new(@operator, values.Select(value => (PdfObject)new PdfReal(value)).ToArray());
+
+    /// <summary>
+    ///     Proves that an operation list runs as one scope, every operation is passed through before it executes with
+    ///     its location, and unknown operators are reported.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Operations_EventsInOrderWithLocations()
+    {
+        // Arrange: content that moves, strokes a line, and uses an unknown operator
+        var world = new ContentTestWorld();
+
+        // Act: run it
+        var device = world.Run("q 1 0 0 1 5 5 cm 0 0 m 10 0 l S Q xyz");
+
+        // Assert: one operations scope; seven operations passed through, the last one unknown
+        Assert.Equal(["begin Operations", "path s", "issue UnknownOperator", "end Operations"], device.Log);
+        Assert.Equal(PdfContentScopeKind.Operations, device.ContentBegun[0].Scope.Kind);
+        Assert.Equal(-1, device.ContentBegun[0].Location.OperationIndex);
+        Assert.Equal(["q", "cm", "m", "l", "S", "Q", "xyz"], device.Operations.Select(operation => operation.Operation.Operator));
+        Assert.Equal([true, true, true, true, true, true, false], device.Operations.Select(operation => operation.IsKnown));
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6], device.Operations.Select(operation => operation.Location.OperationIndex));
+
+        // Assert: the path is in page space at the stroking operator; the issue names the unknown operation
+        Assert.Equal([(5.0, 5.0), (15.0, 5.0)], Points(device.Paths[0].Path));
+        Assert.Equal(4, device.Paths[0].Location.OperationIndex);
+        var issue = Assert.Single(device.Issues);
+        Assert.Equal(PdfContentIssueKind.UnknownOperator, issue.Kind);
+        Assert.Equal(6, issue.OperationIndex);
+        Assert.Equal(6, issue.Location?.OperationIndex);
+        Assert.Same(device.ContentBegun[0].Scope, issue.Location?.Scope);
+        Assert.True(issue.Offset > 0);
+    }
+
+    /// <summary>
+    ///     Proves that operators the interpreter does not know are not reported inside a compatibility section, and
+    ///     that <c>EX</c> without <c>BX</c> is.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_CompatibilitySection_UnknownOperatorsSilent()
+    {
+        // Arrange: nested compatibility sections with unknown operators, and one EX too many
+        var world = new ContentTestWorld();
+
+        // Act: run it
+        var device = world.Run("BX xyz BX abc EX def EX EX ghi");
+
+        // Assert: only the extra EX and the unknown operator after the sections are reported
+        Assert.Equal([PdfContentIssueKind.OperatorOutOfContext, PdfContentIssueKind.UnknownOperator], device.IssueKinds);
+        Assert.Equal([7, 8], device.Issues.Select(issue => issue.OperationIndex));
+        Assert.Equal(4, device.Operations.Count(operation => !operation.IsKnown));
+    }
+
+    /// <summary>
+    ///     Proves the operand rules: extra operands are ignored with the last ones used, and too few or mistyped
+    ///     operands skip the operation; each case is reported.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_OperandRules_ExtraIgnoredMissingSkipped()
+    {
+        // Arrange: cm with seven numbers, cm with one, w with a name
+        var world = new ContentTestWorld();
+
+        // Act: run them, then stroke a line
+        var device = world.Run("1 2 0 0 2 0 0 cm 5 cm /A w 0 0 m 1 1 l S");
+
+        // Assert: the last six cm operands doubled the scale; the others were skipped
+        Assert.Equal([(0.0, 0.0), (2.0, 2.0)], Points(device.Paths[0].Path));
+        Assert.Equal(1.0, device.Paths[0].State.LineWidth);
+        Assert.Equal(Enumerable.Repeat(PdfContentIssueKind.OperandMismatch, 3), device.IssueKinds);
+        Assert.Equal([0, 1, 2], device.Issues.Select(issue => issue.OperationIndex));
+    }
+
+    /// <summary>
+    ///     Proves that <c>q</c> and <c>Q</c> save and restore the graphics state, and that a <c>Q</c> without a
+    ///     <c>q</c> is reported and ignored.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SaveRestore_StateRestoredUnderflowIgnored()
+    {
+        // Arrange: nested saves with line widths, and one restore too many
+        var world = new ContentTestWorld();
+
+        // Act: run it
+        var device = world.Run("2 w q 5 w q 7 w Q 0 0 m 1 1 l S Q 0 0 m 1 1 l S Q 0 0 m S");
+
+        // Assert: each restore brings back the saved width; the extra Q changes nothing
+        Assert.Equal([5.0, 2.0, 2.0], device.Paths.Select(path => path.State.LineWidth));
+        Assert.Equal([PdfContentIssueKind.UnbalancedRestore], device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that saves beyond the depth limit are counted but not stored, so their restores stay balanced, and the
+    ///     limit is reported once.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_StateDepthLimit_CountedAndReportedOnce()
+    {
+        // Arrange: a depth limit of 1 and three nested saves
+        var world = new ContentTestWorld();
+        var options = new PdfInterpreterOptions { MaxStateDepth = 1 };
+
+        // Act: run it
+        var device = world.Run("q q q 7 w Q 0 0 m S Q 0 0 m S Q 0 0 m S", options);
+
+        // Assert: the restores of the excess saves keep the state; the stored save restores width 1
+        Assert.Equal([7.0, 7.0, 1.0], device.Paths.Select(path => path.State.LineWidth));
+        Assert.Equal([PdfContentIssueKind.StateDepthExceeded], device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that <c>cm</c> concatenates M × CTM and that a product out of range is reported and skipped.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Concatenate_MatrixTimesCtm()
+    {
+        // Arrange: two cm operations, and two huge scaling matrices whose product overflows
+        var world = new ContentTestWorld();
+        var huge = new List<PdfContentOperation>
+        {
+            Numbers("cm", 1e300, 0, 0, 1e300, 0, 0),
+            Numbers("cm", 1e300, 0, 0, 1e300, 0, 0),
+            Numbers("m", 0, 0),
+            new("S"),
+        };
+
+        // Act: run both
+        var device = world.Run("2 0 0 3 10 20 cm 1 0 0 1 5 5 cm 0 0 m 1 1 l S");
+        var overflow = world.Run(huge);
+
+        // Assert: [1 0 0 1 5 5] × [2 0 0 3 10 20] = [2 0 0 3 20 35]
+        Assert.Equal(new PdfMatrix(2, 0, 0, 3, 20, 35), device.Paths[0].State.Transform);
+        Assert.Equal([(20.0, 35.0), (22.0, 38.0)], Points(device.Paths[0].Path));
+
+        // Assert: the overflowing cm is skipped with an issue
+        var issue = Assert.Single(overflow.Issues);
+        Assert.Equal((PdfContentIssueKind.OperandMismatch, 1), (issue.Kind, issue.OperationIndex));
+        Assert.Equal(new PdfMatrix(1e300, 0, 0, 1e300, 0, 0), overflow.Paths[0].State.Transform);
+    }
+
+    /// <summary>
+    ///     Proves that the line style operators set the state and that invalid styles and dash arrays are reported and
+    ///     skipped.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_LineStyle_StateSetInvalidSkipped()
+    {
+        // Arrange: every line style operator, then invalid cap, join, and dash operands
+        var world = new ContentTestWorld();
+
+        // Act: run them
+        var device = world.Run("3 w 1 J 2 j 4 M [3 2] 1 d /Perceptual ri 5 i 9 J 0.5 j [(x)] 0 d 0 0 m S");
+
+        // Assert: the valid values are in the state; the invalid ones are reported
+        var state = device.Paths[0].State;
+        Assert.Equal(3.0, state.LineWidth);
+        Assert.Equal(PdfLineCap.Round, state.LineCap);
+        Assert.Equal(PdfLineJoin.Bevel, state.LineJoin);
+        Assert.Equal(4.0, state.MiterLimit);
+        Assert.Equal(new PdfDashPattern([3, 2], 1), state.Dash);
+        Assert.Equal("Perceptual", state.RenderingIntent.Value);
+        Assert.Equal(5.0, state.Flatness);
+        Assert.Equal(Enumerable.Repeat(PdfContentIssueKind.OperandMismatch, 3), device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that <c>gs</c> applies every tracked entry of a graphics state parameter dictionary, keeps the
+    ///     dictionary, and reports a missing one.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_ExtGState_TrackedEntriesApplied()
+    {
+        // Arrange: a parameter dictionary with every tracked entry, including a font, and one with a soft mask
+        var world = new ContentTestWorld();
+        var font = world.Add(ContentTestWorld.TestFont());
+        var parameters = ContentTestWorld.Dictionary(
+            "<< /Type /ExtGState /LW 4 /LC 1 /LJ 2 /ML 3 /D [[2 1] 5] /RI /Saturation /FL 2 /CA 0.5 /ca 0.25 " +
+            $"/BM /Multiply /SMask /None /AIS true /TK false /SA true /OP true /OPM 1 /Font [{font.Id.Number} 0 R 9] >>");
+        world.AddResource("ExtGState", "GS1", parameters);
+        world.AddResource("ExtGState", "GS3", ContentTestWorld.Dictionary("<< /SMask << /S /Luminosity >> /OP true /op false /BM [/Screen] >>"));
+
+        // Act: apply the first, a missing one, then the second
+        var device = world.Run("/GS1 gs /GS2 gs 0 0 m S BT (A) Tj ET /GS3 gs 0 0 m S");
+
+        // Assert: every tracked entry of the first dictionary, which is kept
+        var state = device.Paths[0].State;
+        Assert.Same(parameters, state.LastExtGState);
+        Assert.Equal((4.0, PdfLineCap.Round, PdfLineJoin.Bevel, 3.0), (state.LineWidth, state.LineCap, state.LineJoin, state.MiterLimit));
+        Assert.Equal(new PdfDashPattern([2, 1], 5), state.Dash);
+        Assert.Equal(("Saturation", 2.0), (state.RenderingIntent.Value, state.Flatness));
+        Assert.Equal((0.5, 0.25, new PdfName("Multiply")), (state.StrokeAlpha, state.FillAlpha, (PdfName)state.BlendMode));
+        Assert.Null(state.SoftMask);
+        Assert.Equal((true, false, true), (state.AlphaIsShape, state.TextKnockout, state.StrokeAdjustment));
+        Assert.Equal((true, true, 1), (state.StrokeOverprint, state.FillOverprint, state.OverprintMode));
+        Assert.Equal(("TestFont", 9.0), (state.Font?.BaseFontName, state.FontSize));
+        Assert.Null(state.FontResourceName);
+        Assert.Equal("A", device.Glyphs[0].Unicode);
+
+        // Assert: the second dictionary's soft mask, separate fill overprint, and blend mode array; the missing one
+        var second = device.Paths[1].State;
+        Assert.IsType<PdfDictionary>(second.SoftMask);
+        Assert.Equal((true, false), (second.StrokeOverprint, second.FillOverprint));
+        Assert.IsType<PdfArray>(second.BlendMode);
+        Assert.Equal(4.0, second.LineWidth);
+        Assert.Equal([PdfContentIssueKind.MissingResource], device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that the color space operators resolve the space and set its initial color, the color operators
+    ///     replace the components (with a pattern name), and the device color operators set both.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Colors_PassedThroughWithInitialValues()
+    {
+        // Arrange: ICC-based, Separation, DeviceN, Pattern, and Indexed color space resources
+        var world = new ContentTestWorld();
+        var profile = world.Add(ContentTestWorld.Stream("<< /N 3 >>", string.Empty));
+        world.AddResource("ColorSpace", "CS0", ContentTestWorld.Parse($"[/ICCBased {profile.Id.Number} 0 R]"));
+        world.AddResource("ColorSpace", "CS1", ContentTestWorld.Parse("[/Separation /Spot /DeviceCMYK << >>]"));
+        world.AddResource("ColorSpace", "CS2", ContentTestWorld.Parse("[/DeviceN [/A /B] /DeviceCMYK << >>]"));
+        world.AddResource("ColorSpace", "CS3", ContentTestWorld.Parse("[/Pattern /DeviceRGB]"));
+        world.AddResource("ColorSpace", "CS4", ContentTestWorld.Parse("[/Indexed /DeviceRGB 1 <000000FFFFFF>]"));
+
+        // Act: select each space and paint
+        var device = world.Run(
+            "/CS0 cs 0 0 m f /CS1 CS 0 0 m S /CS2 cs 0 0 m f /DeviceCMYK cs 0 0 m f /CS4 cs 0 0 m f " +
+            "/Pattern cs /P1 scn 0 0 m f /CS3 cs 0.1 0.2 0.3 /P2 scn 0 0 m f 0.1 0.2 0.3 rg 0.5 G 0 0 m B " +
+            "1 0 0 1 k 0.2 SC 0 0 m B /Missing cs 0 0 m f 1 2 3 4 5 sc 0 0 m f sc");
+
+        // Assert: the initial colors of each space, the components set, and the device colors
+        Assert.Equal(
+            ["/CS0 0 0 0", "/CS0 0 0 0", "/CS2 1 1", "/DeviceCMYK 0 0 0 1", "/CS4 0", "/Pattern /P1", "/CS3 0.1 0.2 0.3 /P2", "/DeviceRGB 0.1 0.2 0.3", "/DeviceCMYK 1 0 0 1", "/Missing", "/Missing 2 3 4 5"],
+            device.Paths.Select(path => path.State.FillColor.ToString()));
+        Assert.Equal("/CS1 1", device.Paths[1].State.StrokeColor.ToString());
+        Assert.Equal(["/DeviceGray 0.5", "/DeviceGray 0.2"], device.Paths.Skip(7).Take(2).Select(path => path.State.StrokeColor.ToString()));
+        Assert.IsType<PdfArray>(device.Paths[0].State.FillColor.ColorSpace);
+        Assert.Equal("P1", device.Paths[5].State.FillColor.PatternName?.Value);
+        Assert.Equal(new PdfName("Pattern"), device.Paths[5].State.FillColor.ColorSpace);
+        Assert.Null(device.Paths[9].State.FillColor.ColorSpace);
+
+        // Assert: the missing space, five sc operands (the last four used), and sc without operands
+        Assert.Equal(
+            [PdfContentIssueKind.MissingResource, PdfContentIssueKind.OperandMismatch, PdfContentIssueKind.OperandMismatch],
+            device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that path construction builds page-space segments with the implied control points of <c>v</c> and
+    ///     <c>y</c>, and that a line without a current point begins a subpath with an issue.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_PathConstruction_SegmentsInPageSpace()
+    {
+        // Arrange: every construction operator under a translation, and a line without a current point
+        var world = new ContentTestWorld();
+
+        // Act: run them
+        var device = world.Run("1 0 0 1 1 1 cm 10 20 m 30 20 l 40 40 50 50 60 20 c 70 70 80 80 v 90 90 100 100 y h 1 2 3 4 re S 5 5 l S");
+
+        // Assert: the segments, v starting at the current point and y ending at its control point
+        var path = device.Paths[0].Path;
+        Assert.Equal(
+            [PdfPathSegmentKind.MoveTo, PdfPathSegmentKind.LineTo, PdfPathSegmentKind.CurveTo, PdfPathSegmentKind.CurveTo, PdfPathSegmentKind.CurveTo, PdfPathSegmentKind.ClosePath, PdfPathSegmentKind.Rectangle],
+            path.Segments.Select(segment => segment.Kind));
+        Assert.Equal(
+            [(11.0, 21.0), (31.0, 21.0), (41.0, 41.0), (51.0, 51.0), (61.0, 21.0), (61.0, 21.0), (71.0, 71.0), (81.0, 81.0), (91.0, 91.0), (101.0, 101.0), (101.0, 101.0), (2.0, 3.0), (5.0, 3.0), (5.0, 7.0), (2.0, 7.0)],
+            Points(path));
+
+        // Assert: the line without a current point became a move
+        Assert.Equal([PdfPathSegmentKind.MoveTo], device.Paths[1].Path.Segments.Select(segment => segment.Kind));
+        Assert.Equal([PdfContentIssueKind.OperatorOutOfContext], device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves what each painting operator reports: fill, stroke, close, and fill rule; <c>n</c> and painting an
+    ///     empty path report nothing.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_PathPainting_EachOperatorReported()
+    {
+        // Arrange: the same line painted with every operator, then painting with no path
+        var world = new ContentTestWorld();
+        var operators = new[] { "S", "s", "f", "F", "f*", "B", "B*", "b", "b*", "n" };
+
+        // Act: run them
+        var device = world.Run(string.Join(' ', operators.Select(op => $"0 0 m 1 1 l {op}")) + " f");
+
+        // Assert: nine events with the expected fill, stroke, close, and rule
+        Assert.Equal(
+            [
+                (false, true, false, PdfFillRule.NonZeroWinding),
+                (false, true, true, PdfFillRule.NonZeroWinding),
+                (true, false, false, PdfFillRule.NonZeroWinding),
+                (true, false, false, PdfFillRule.NonZeroWinding),
+                (true, false, false, PdfFillRule.EvenOdd),
+                (true, true, false, PdfFillRule.NonZeroWinding),
+                (true, true, false, PdfFillRule.EvenOdd),
+                (true, true, true, PdfFillRule.NonZeroWinding),
+                (true, true, true, PdfFillRule.EvenOdd),
+            ],
+            device.Paths.Select(path => (path.Fill, path.Stroke, path.Close, path.FillRule)));
+        Assert.Equal(
+            [2, 3, 2, 2, 2, 2, 2, 3, 3],
+            device.Paths.Select(path => path.Path.Segments.Count));
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that <c>W</c> and <c>W*</c> are applied at the next painting operator, after the path is painted.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Clipping_AppliedAtNextPaintingOperator()
+    {
+        // Arrange: a rectangle clip ended with n, and an even-odd clip ended with a fill
+        var world = new ContentTestWorld();
+
+        // Act: run them
+        var device = world.Run("0 0 10 10 re W n 0 0 m 5 5 l W* f");
+
+        // Assert: the clip events follow the painting, with their rules and paths
+        Assert.Equal(["begin Operations", "clip Path", "path f", "clip Path", "end Operations"], device.Log);
+        Assert.Equal([PdfFillRule.NonZeroWinding, PdfFillRule.EvenOdd], device.Clips.Select(clip => clip.FillRule));
+        Assert.Equal(PdfPathSegmentKind.Rectangle, device.Clips[0].Path.Segments[0].Kind);
+        Assert.Equal(PdfClipKind.Path, device.Clips[1].Kind);
+        Assert.Equal(6, device.Clips[1].Location.OperationIndex);
+    }
+
+    /// <summary>
+    ///     Proves glyph positions with <c>Td</c>: origin, advance, box, text rendering matrix, and the decoded code.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_ShowText_GlyphsPositioned()
+    {
+        // Arrange: the test font, 0.5 em wide with ascent 0.8 and descent -0.2
+        var world = WorldWithFont();
+
+        // Act: show two glyphs at (100, 200) in 10 point
+        var device = world.Run("BT /F1 10 Tf 100 200 Td (AB) Tj ET");
+
+        // Assert: the glyphs advance by 5, with boxes from the descent to the ascent
+        Assert.Equal("AB", device.Text);
+        var first = device.Glyphs[0];
+        Assert.Equal((65, 1, "A", 10.0, 0.5), (first.Code, first.CodeLength, first.GlyphName, first.FontSize, first.Width));
+        Assert.Equal(new PdfMatrix(10, 0, 0, 10, 100, 200), first.TextRenderingMatrix);
+        Assert.Equal((100.0, 200.0), first.Origin);
+        Assert.Equal((5.0, 0.0), first.Advance);
+        Assert.Equal(new PdfRectangle(100, 198, 105, 208), first.Bounds);
+        Assert.Equal((100.0, 198.0), first.Quad.BottomLeft);
+        Assert.Equal((105.0, 208.0), first.Quad.TopRight);
+        Assert.Equal((105.0, 200.0), device.Glyphs[1].Origin);
+        Assert.Equal([0, 1], device.Glyphs.Select(glyph => glyph.IndexInOperation));
+        Assert.Equal(3, first.Location.OperationIndex);
+        Assert.Equal("F1", first.State.FontResourceName?.Value);
+        Assert.False(first.IsVertical || first.IsType3 || first.IsInvisible);
+        Assert.Null(first.Cid);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves character spacing, word spacing (only for the single-byte code 32), and horizontal scaling.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_TextSpacing_CharacterWordAndScaling()
+    {
+        // Arrange: the test font
+        var world = WorldWithFont();
+
+        // Act: show "A B" with Tc 2, Tw 3, and Tz 50
+        var device = world.Run("BT /F1 10 Tf 2 Tc 3 Tw 50 Tz (A B) Tj ET");
+
+        // Assert: A advances (5 + 2) × 0.5, the space (5 + 2 + 3) × 0.5; the box is half as wide
+        Assert.Equal([0.0, 3.5, 8.5], device.Glyphs.Select(glyph => glyph.Origin.X));
+        Assert.Equal([(3.5, 0.0), (5.0, 0.0), (3.5, 0.0)], device.Glyphs.Select(glyph => glyph.Advance));
+        Assert.Equal(2.5, device.Glyphs[0].Bounds.Right);
+        Assert.Equal(new PdfMatrix(5, 0, 0, 10, 0, 0), device.Glyphs[0].TextRenderingMatrix);
+    }
+
+    /// <summary>
+    ///     Proves the line operators: <c>TL</c>, <c>T*</c>, <c>TD</c> (which sets the leading), <c>'</c>, and
+    ///     <c>"</c> (which sets word and character spacing).
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_TextLines_LeadingAndQuoteOperators()
+    {
+        // Arrange: the test font
+        var world = WorldWithFont();
+
+        // Act: lines with T*, TD, ', and "
+        var device = world.Run("BT /F1 10 Tf 12 TL 0 100 Td (A) Tj T* (B) Tj 0 -20 TD (C) Tj (D) ' 1 2 (E) \" ET");
+
+        // Assert: each line starts at x 0, moving down by the leading (12, then 20 after TD)
+        Assert.Equal("ABCDE", device.Text);
+        Assert.Equal([(0.0, 100.0), (0.0, 88.0), (0.0, 68.0), (0.0, 48.0), (0.0, 28.0)], device.Glyphs.Select(glyph => glyph.Origin));
+        Assert.Equal((1.0, 2.0, 20.0), (device.Glyphs[4].State.WordSpacing, device.Glyphs[4].State.CharacterSpacing, device.Glyphs[4].State.Leading));
+    }
+
+    /// <summary>
+    ///     Proves <c>Tm</c>, the adjustments of a <c>TJ</c> array, and the text rise.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_TextMatrixAdjustmentsAndRise_Applied()
+    {
+        // Arrange: the test font
+        var world = WorldWithFont();
+
+        // Act: TJ with a backward and a forward adjustment, then text raised by 5, then a scaled text matrix
+        var device = world.Run("BT /F1 10 Tf 1 0 0 1 50 60 Tm [(A) -1000 (B) 500 (C)] TJ 5 Ts (D) Tj 2 0 0 2 0 0 Tm 0 Ts (AB) Tj ET");
+
+        // Assert: A at 50; B after 5 + 10; C after 5 - 5; D raised by 5
+        Assert.Equal([(50.0, 60.0), (65.0, 60.0), (65.0, 60.0), (70.0, 65.0)], device.Glyphs.Take(4).Select(glyph => glyph.Origin));
+        Assert.Equal([0, 1, 2], device.Glyphs.Take(3).Select(glyph => glyph.IndexInOperation));
+        Assert.Equal(65.0, device.Glyphs[3].TextRenderingMatrix.F);
+
+        // Assert: under a text matrix scaled by 2, glyphs are twice as far apart
+        Assert.Equal([(0.0, 0.0), (10.0, 0.0)], device.Glyphs.Skip(4).Select(glyph => glyph.Origin));
+        Assert.Equal((10.0, 0.0), device.Glyphs[4].Advance);
+    }
+
+    /// <summary>
+    ///     Proves that word spacing does not apply to a two-byte code 32 of a composite font, and that composite glyphs
+    ///     report their CID and glyph ID.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_CompositeFont_NoWordSpacingForTwoByteCodes()
+    {
+        // Arrange: an Identity-H Type 0 font with default width 1000
+        var world = new ContentTestWorld();
+        world.AddResource("Font", "F2", ContentTestWorld.Dictionary(
+            "<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding /Identity-H " +
+            "/DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Test /DW 1000 /CIDToGIDMap /Identity " +
+            "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>] >>"));
+
+        // Act: show two codes 0x0020 with word spacing 5
+        var device = world.Run("BT /F2 10 Tf 5 Tw <00200020> Tj ET");
+
+        // Assert: the second glyph is 10 to the right, without word spacing
+        Assert.Equal([0.0, 10.0], device.Glyphs.Select(glyph => glyph.Origin.X));
+        Assert.Equal((32, 2, 32, 32), (device.Glyphs[0].Code, device.Glyphs[0].CodeLength, device.Glyphs[0].Cid, device.Glyphs[0].GlyphId));
+    }
+
+    /// <summary>
+    ///     Proves vertical writing: glyphs move down by w1, and their boxes hang from the vertical origin by the
+    ///     position vector.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_VerticalFont_MovesDownWithShiftedBoxes()
+    {
+        // Arrange: an Identity-V Type 0 font with default widths (1000) and vertical metrics ([880 -1000])
+        var world = new ContentTestWorld();
+        world.AddResource("Font", "V1", ContentTestWorld.Dictionary(
+            "<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding /Identity-V " +
+            "/DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Test " +
+            "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>] >>"));
+
+        // Act: show two glyphs at (100, 200) in 10 point
+        var device = world.Run("BT /V1 10 Tf 100 200 Td <00010002> Tj ET");
+
+        // Assert: the second glyph is 10 lower; the box is centered on x and hangs 0.88 em below the origin
+        Assert.True(device.Glyphs[0].IsVertical);
+        Assert.Equal([(100.0, 200.0), (100.0, 190.0)], device.Glyphs.Select(glyph => glyph.Origin));
+        Assert.Equal((0.0, -10.0), device.Glyphs[0].Advance);
+        var bounds = device.Glyphs[0].Bounds;
+        Assert.Equal(95.0, bounds.Left, Precision);
+        Assert.Equal(105.0, bounds.Right, Precision);
+        Assert.Equal(189.2, bounds.Bottom, Precision);
+        Assert.Equal(199.2, bounds.Top, Precision);
+    }
+
+    /// <summary>
+    ///     Proves that text operators outside a text object execute and are reported, as are <c>ET</c> without
+    ///     <c>BT</c> and nested <c>BT</c>.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_TextOutsideTextObject_ExecutedAndReported()
+    {
+        // Arrange: the test font
+        var world = WorldWithFont();
+
+        // Act: show text and move before any BT, end a text object that is not open, nest BT
+        var device = world.Run("/F1 10 Tf (A) Tj 5 5 Td (B) Tj ET BT BT ET");
+
+        // Assert: the glyphs are shown at the identity text matrix, moved by Td; four context issues
+        Assert.Equal([(0.0, 0.0), (5.0, 5.0)], device.Glyphs.Select(glyph => glyph.Origin));
+        Assert.Equal(Enumerable.Repeat(PdfContentIssueKind.OperatorOutOfContext, 5), device.IssueKinds);
+        Assert.Equal([1, 2, 3, 4, 6], device.Issues.Select(issue => issue.OperationIndex));
+    }
+
+    /// <summary>
+    ///     Proves that a missing font, a font resource that is not a dictionary, and text before any <c>Tf</c> use the
+    ///     fallback font with an issue.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_MissingFont_FallbackUsed()
+    {
+        // Arrange: a font resource that is a number
+        var world = new ContentTestWorld();
+        world.AddResource("Font", "Bad", new PdfInteger(5));
+
+        // Act: show text with no font, a missing font, and the bad font
+        var device = world.Run("BT (A) Tj /F9 10 Tf (B) Tj /Bad 10 Tf (C) Tj ET");
+
+        // Assert: the fallback font decodes every glyph
+        Assert.Equal("ABC", device.Text);
+        Assert.All(device.Glyphs, glyph => Assert.Same(PdfDocumentFont.Fallback, glyph.Font));
+        Assert.Equal([PdfContentIssueKind.FontError, PdfContentIssueKind.MissingResource, PdfContentIssueKind.FontError], device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that decoded fonts are cached by the interpreter across operations and runs, for indirect and direct
+    ///     font dictionaries, and that a font's defects are reported once, when it is loaded.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_FontCache_LoadedOncePerInterpreter()
+    {
+        // Arrange: an indirect font, a direct font, and a Type 3 font without glyph procedures (a defect)
+        var world = WorldWithFont();
+        ((PdfDictionary)world.Resources["Font"])["F2"] = ContentTestWorld.TestFont(250);
+        world.AddResource("Font", "Bad", ContentTestWorld.Dictionary("<< /Type /Font /Subtype /Type3 /FontMatrix [0.001 0 0 0.001 0 0] >>"));
+        var device = new RecordingContentDevice();
+        var interpreter = new PdfContentInterpreter(device, new PdfInterpreterOptions { InterpretType3Glyphs = false });
+        var operations = PdfContentParser.Parse("BT /F1 10 Tf (A) Tj /F2 10 Tf (B) Tj /Bad 10 Tf (C) Tj /Bad 10 Tf (D) Tj ET"u8.ToArray());
+
+        // Act: run the same content twice with one interpreter
+        interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity);
+        interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity);
+
+        // Assert: the same decoded font instances in both runs; the defective font reported once
+        Assert.Equal(8, device.Glyphs.Count);
+        Assert.Same(device.Glyphs[0].Font, device.Glyphs[4].Font);
+        Assert.Same(device.Glyphs[1].Font, device.Glyphs[5].Font);
+        Assert.Same(device.Glyphs[2].Font, device.Glyphs[7].Font);
+        Assert.Equal(0.25, device.Glyphs[1].Width);
+        Assert.Equal([PdfContentIssueKind.FontError], device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that invisible glyphs (rendering mode 3) are reported flagged by default and skipped (but still
+    ///     advanced over) when the options ask for it.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_InvisibleText_FlaggedOrSkipped()
+    {
+        // Arrange: an invisible glyph followed by a visible one
+        var world = WorldWithFont();
+        const string Content = "BT /F1 10 Tf 3 Tr (A) Tj 0 Tr (B) Tj ET";
+
+        // Act: run with the default options and with invisible text skipped
+        var flagged = world.Run(Content);
+        var skipped = world.Run(Content, new PdfInterpreterOptions { SkipInvisibleText = true });
+
+        // Assert: flagged reports both; skipped reports only B, still placed after A
+        Assert.Equal([true, false], flagged.Glyphs.Select(glyph => glyph.IsInvisible));
+        Assert.Equal(PdfTextRenderingMode.Invisible, flagged.Glyphs[0].RenderingMode);
+        var visible = Assert.Single(skipped.Glyphs);
+        Assert.Equal(("B", 5.0), (visible.Unicode, visible.Origin.X));
+    }
+
+    /// <summary>
+    ///     Proves that text in a clipping rendering mode is reported as a text clip of its glyph boxes at <c>ET</c>, and
+    ///     that a rendering mode out of range is reported.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_TextClip_ReportedAtEndOfText()
+    {
+        // Arrange: the test font
+        var world = WorldWithFont();
+
+        // Act: show a glyph in clip mode 7, with an invalid mode before it
+        var device = world.Run("BT /F1 10 Tf 9 Tr 7 Tr (A) Tj ET");
+
+        // Assert: the glyph, then the clip of its box at ET
+        Assert.Equal(["begin Operations", "issue OperandMismatch", "glyph 65", "clip Text", "end Operations"], device.Log);
+        var clip = device.Clips[0];
+        Assert.Equal(PdfClipKind.Text, clip.Kind);
+        Assert.Equal([(0.0, -2.0), (5.0, -2.0), (5.0, 8.0), (0.0, 8.0)], Points(clip.Path));
+        Assert.Equal(5, clip.Location.OperationIndex);
+    }
+
+    /// <summary>
+    ///     Proves marked content: sequences nest, property lists are inline or resolved from <c>/Properties</c>, glyphs
+    ///     carry the innermost sequence and nearest MCID, and marked points are reported.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_MarkedContent_NestedWithProperties()
+    {
+        // Arrange: a property list resource and the test font
+        var world = WorldWithFont();
+        var properties = ContentTestWorld.Dictionary("<< /Type /OCG /Name (Layer) >>");
+        world.AddResource("Properties", "MC0", properties);
+
+        // Act: P with MCID 3 around Span around text; OC by name; X with a missing name; points
+        var device = world.Run(
+            "/P <</MCID 3>> BDC /Span BMC BT /F1 10 Tf (A) Tj ET EMC /OC /MC0 BDC /X /MC9 BDC EMC EMC /Pt MP /Pt2 <</MCID 9>> DP EMC");
+
+        // Assert: the sequences begin and end in order
+        Assert.Equal(["P", "Span", "OC", "X"], device.MarkedContentBegun.Select(begun => begun.Tag.Value));
+        Assert.Equal(["Span", "X", "OC", "P"], device.MarkedContentEnded.Select(ended => ended.Tag.Value));
+        Assert.Equal(3, device.MarkedContentBegun[0].Mcid);
+        Assert.Same(properties, device.MarkedContentBegun[2].Properties);
+        Assert.Equal("MC0", device.MarkedContentBegun[2].PropertiesName?.Value);
+        Assert.Null(device.MarkedContentBegun[3].Properties);
+
+        // Assert: the glyph is inside Span inside P
+        var glyph = device.Glyphs[0];
+        Assert.Equal("Span", glyph.MarkedContent?.Tag.Value);
+        Assert.Equal(3, glyph.MarkedContent?.NearestMcid);
+        Assert.Equal("P", glyph.MarkedContent?.Parent?.Tag.Value);
+
+        // Assert: the points, inside P, and the missing property list
+        Assert.Equal(["Pt", "Pt2"], device.MarkedPoints.Select(point => point.Tag.Value));
+        Assert.Equal(9, device.MarkedPoints[1].Mcid);
+        Assert.Equal("P", device.MarkedPoints[0].MarkedContent?.Tag.Value);
+        Assert.Equal([PdfContentIssueKind.MissingResource], device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that an <c>EMC</c> without a beginning is reported and ignored, and a sequence left open is reported
+    ///     and ended at the end of its content.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_UnbalancedMarkedContent_ReportedAndClosed()
+    {
+        // Arrange: an EMC first, and a BMC never ended
+        var world = new ContentTestWorld();
+
+        // Act: run it
+        var device = world.Run("EMC /A BMC");
+
+        // Assert: both are reported; the open sequence ends at the end of the content
+        Assert.Equal(["begin Operations", "issue UnbalancedMarkedContent", "bmc A", "issue UnbalancedMarkedContent", "emc A", "end Operations"], device.Log);
+        Assert.Equal(-1, device.MarkedContentEnded[0].Location.OperationIndex);
+    }
+
+    /// <summary>
+    ///     Proves that marked content nested beyond the depth limit is counted but not tracked, and reported once.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_MarkedContentDepthLimit_CountedAndReportedOnce()
+    {
+        // Arrange: a depth limit of 1 and two nested sequences
+        var world = new ContentTestWorld();
+
+        // Act: run it
+        var device = world.Run("/A BMC /B BMC /C BMC EMC EMC EMC", new PdfInterpreterOptions { MaxStateDepth = 1 });
+
+        // Assert: only the outer sequence is tracked; the EMCs stay balanced
+        Assert.Equal(["A"], device.MarkedContentBegun.Select(begun => begun.Tag.Value));
+        Assert.Equal(["A"], device.MarkedContentEnded.Select(ended => ended.Tag.Value));
+        Assert.Equal([PdfContentIssueKind.StateDepthExceeded], device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that a form XObject runs with CTM = <c>/Matrix</c> × CTM, is clipped to its <c>/BBox</c>, has its own
+    ///     scope and locations, and cannot change the invoking graphics state.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_FormXObject_MatrixBoundingBoxAndScope()
+    {
+        // Arrange: a form scaled by 2 at (10, 10) with bounding box 5 by 5, whose content saves without restoring
+        var world = new ContentTestWorld();
+        var form = world.AddResource("XObject", "Fm1", ContentTestWorld.Stream(
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 5 5] /Matrix [2 0 0 2 10 10] >>",
+            "q 3 w 0 0 m 1 1 l S"));
+
+        // Act: draw it moved by 100, then stroke on the page
+        var device = world.Run("q 1 0 0 1 100 0 cm /Fm1 Do Q 0 0 m 1 1 l S");
+
+        // Assert: the form's scope, matrix, and bounding box
+        Assert.Equal(["begin Operations", "begin Form", "clip FormBoundingBox", "path s", "end Form", "path s", "end Operations"], device.Log);
+        var begun = device.ContentBegun[1];
+        Assert.Equal(("Fm1", form.Id, 2), (begun.Scope.ResourceName?.Value, begun.Scope.ObjectId, begun.Scope.InvokingOperationIndex));
+        Assert.Same(device.ContentBegun[0].Scope, begun.Scope.Parent);
+        Assert.Equal(new PdfMatrix(2, 0, 0, 2, 10, 10), begun.Matrix);
+        Assert.Equal(new PdfRectangle(0, 0, 5, 5), begun.BoundingBox);
+        Assert.Equal(new PdfMatrix(2, 0, 0, 2, 110, 10), begun.State.Transform);
+
+        // Assert: the clip is the bounding box in page space, at the Do
+        Assert.Equal([(110.0, 10.0), (120.0, 10.0), (120.0, 20.0), (110.0, 20.0)], Points(device.Clips[0].Path));
+        Assert.Equal(2, device.Clips[0].Location.OperationIndex);
+
+        // Assert: the form's path in page space, located inside the form; the page state is unchanged afterwards
+        Assert.Equal([(110.0, 10.0), (112.0, 12.0)], Points(device.Paths[0].Path));
+        Assert.Equal([2, 4], device.Paths[0].Location.GetPath());
+        Assert.Equal(3.0, device.Paths[0].State.LineWidth);
+        Assert.Equal([(0.0, 0.0), (1.0, 1.0)], Points(device.Paths[1].Path));
+        Assert.Equal(1.0, device.Paths[1].State.LineWidth);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a form uses its own resources, or the invoking content's when it has none, and inherits the
+    ///     invoking marked content.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_FormXObject_OwnOrInvokingResources()
+    {
+        // Arrange: a form with its own font F2, and a form without resources that uses F1 of the page
+        var world = WorldWithFont();
+        var formResources = new PdfDictionary();
+        world.AddResource(formResources, "Font", "F2", ContentTestWorld.TestFont(250));
+        var own = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 100 100] >>", "BT /F2 10 Tf (A) Tj ET");
+        own.Dictionary[PdfName.Resources] = formResources;
+        world.AddResource("XObject", "Own", own);
+        world.AddResource("XObject", "Inherit", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 100 100] >>", "BT /F1 10 Tf (B) Tj ET"));
+
+        // Act: draw both inside marked content
+        var device = world.Run("/P <</MCID 1>> BDC /Own Do /Inherit Do EMC");
+
+        // Assert: each form found its font; both glyphs are inside the page's marked content
+        Assert.Equal("AB", device.Text);
+        Assert.Equal([0.25, 0.5], device.Glyphs.Select(glyph => glyph.Width));
+        Assert.All(device.Glyphs, glyph => Assert.Equal(1, glyph.MarkedContent?.Mcid));
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a form that draws itself, directly or through another form, is reported and not drawn again.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_FormCycle_ReportedNotRepeated()
+    {
+        // Arrange: Self draws itself; A draws B, which draws A
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "Self", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "/Self Do"));
+        world.AddResource("XObject", "A", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "/B Do"));
+        world.AddResource("XObject", "B", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "/A Do"));
+
+        // Act: draw both
+        var device = world.Run("/Self Do /A Do");
+
+        // Assert: Self ran once, A and B once each, with two cycle issues
+        Assert.Equal(["Self", "A", "B"], device.ContentBegun.Skip(1).Select(begun => begun.Scope.ResourceName?.Value));
+        Assert.Equal([PdfContentIssueKind.RecursiveForm, PdfContentIssueKind.RecursiveForm], device.IssueKinds);
+        Assert.Equal(device.ContentBegun.Count, device.ContentEnded.Count);
+    }
+
+    /// <summary>
+    ///     Proves that forms nested deeper than the limit are not drawn.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_FormDepthLimit_DeeperFormsSkipped()
+    {
+        // Arrange: a chain of three forms and a limit of two
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "F1", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "/F2 Do"));
+        world.AddResource("XObject", "F2", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "/F3 Do"));
+        world.AddResource("XObject", "F3", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "0 0 m S"));
+
+        // Act: draw the first
+        var device = world.Run("/F1 Do", new PdfInterpreterOptions { MaxFormDepth = 2 });
+
+        // Assert: F1 and F2 ran; F3 was refused
+        Assert.Equal(["F1", "F2"], device.ContentBegun.Skip(1).Select(begun => begun.Scope.ResourceName?.Value));
+        Assert.Empty(device.Paths);
+        Assert.Equal([PdfContentIssueKind.RecursionDepthExceeded], device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that the operation limit stops a fan-out of forms (each drawing the next ten times) with one issue,
+    ///     ending every open content run.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_OperationLimit_FanOutStopped()
+    {
+        // Arrange: four levels of forms, each drawing the next ten times (10,000 paths), and a limit of 500 operations
+        var world = new ContentTestWorld();
+        var drawTen = (string name) => string.Concat(Enumerable.Repeat($"/{name} Do ", 10));
+        world.AddResource("XObject", "L1", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", drawTen("L2")));
+        world.AddResource("XObject", "L2", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", drawTen("L3")));
+        world.AddResource("XObject", "L3", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", drawTen("L4")));
+        world.AddResource("XObject", "L4", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "0 0 m S"));
+
+        // Act: draw the top level ten times
+        var device = world.Run(drawTen("L1"), new PdfInterpreterOptions { MaxOperations = 500 });
+
+        // Assert: 500 operations ran, the limit was reported once, and every begun run ended
+        Assert.Equal(500, device.Operations.Count);
+        Assert.Equal([PdfContentIssueKind.OperationLimitReached], device.IssueKinds);
+        Assert.Equal(device.ContentBegun.Count, device.ContentEnded.Count);
+    }
+
+    /// <summary>
+    ///     Proves that an image XObject and an inline image are reported with their dictionaries, still-encoded data,
+    ///     and placement, and that unusable XObjects are reported.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Images_XObjectAndInline()
+    {
+        // Arrange: an image mask XObject, a PostScript XObject, a number, and an XObject of unknown subtype
+        var world = new ContentTestWorld();
+        var image = ContentTestWorld.Stream("<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ImageMask true >>", "\u0080");
+        var reference = world.AddResource("XObject", "Im1", image);
+        world.AddResource("XObject", "PS1", ContentTestWorld.Stream("<< /Subtype /PS >>", "0 0 m"));
+        world.AddResource("XObject", "Num", new PdfInteger(1));
+        world.AddResource("XObject", "Odd", ContentTestWorld.Stream("<< /Subtype /Foo >>", string.Empty));
+
+        // Act: draw the image and an inline image in a 100 by 50 box at (10, 20), then the unusable XObjects
+        var device = world.Run("100 0 0 50 10 20 cm /Im1 Do BI /W 2 /H 1 /CS /G /BPC 8 /F /AHx ID 00FF>\nEI /PS1 Do /Num Do /Odd Do");
+
+        // Assert: the XObject with its stream, name, identifier, data, and placement
+        var xobject = device.Images[0];
+        Assert.Same(image, xobject.Stream);
+        Assert.Null(xobject.Operation);
+        Assert.Equal(("Im1", reference.Id, true), (xobject.ResourceName?.Value, xobject.ObjectId, xobject.IsImageMask));
+        Assert.Equal([0x80], xobject.EncodedData.ToArray());
+        Assert.Equal(new PdfMatrix(100, 0, 0, 50, 10, 20), xobject.Placement);
+        Assert.Equal((10.0, 20.0), xobject.Quad.BottomLeft);
+        Assert.Equal((110.0, 70.0), xobject.Quad.TopRight);
+        Assert.Equal(1, xobject.Location.OperationIndex);
+
+        // Assert: the inline image with its expanded parameters and still-encoded data
+        var inline = device.Images[1];
+        Assert.Null(inline.Stream);
+        Assert.NotNull(inline.Operation);
+        Assert.Equal(new PdfName("DeviceGray"), inline.Dictionary["ColorSpace"]);
+        Assert.Equal(new PdfName("ASCIIHexDecode"), inline.Dictionary["Filter"]);
+        Assert.Equal("00FF>"u8.ToArray(), inline.EncodedData.ToArray());
+        Assert.False(inline.IsImageMask);
+        Assert.Null(inline.ResourceName);
+
+        // Assert: the PostScript XObject is ignored silently; the others are reported
+        Assert.Equal(2, device.Images.Count);
+        Assert.Equal([PdfContentIssueKind.MissingResource, PdfContentIssueKind.MissingResource], device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that <c>sh</c> reports the shading as the resources define it, and a missing one as an issue.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Shading_ReportedWithResource()
+    {
+        // Arrange: an axial shading resource
+        var world = new ContentTestWorld();
+        var shading = ContentTestWorld.Dictionary("<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 1 0] >>");
+        world.AddResource("Shading", "Sh1", shading);
+
+        // Act: paint it and a missing one
+        var device = world.Run("/Sh1 sh /Sh9 sh");
+
+        // Assert: the shading event and the issue
+        var painted = Assert.Single(device.Shadings);
+        Assert.Same(shading, painted.Shading);
+        Assert.Equal("Sh1", painted.ResourceName.Value);
+        Assert.Equal([PdfContentIssueKind.MissingResource], device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Creates a Type 3 font with glyphs <c>a</c> (code 97, 500 wide) and <c>b</c> (code 98, 600 wide), whose
+    ///     glyph procedures are given, with font matrix [0.001 0 0 0.001 0 0] and bounding box [0 0 500 500].
+    /// </summary>
+    /// <param name="world">The world that stores the procedures.</param>
+    /// <param name="procedureA">The content of glyph <c>a</c>.</param>
+    /// <param name="procedureB">The content of glyph <c>b</c>.</param>
+    /// <returns>The font dictionary.</returns>
+    private static PdfDictionary Type3Font(ContentTestWorld world, string procedureA, string procedureB)
+    {
+        var a = world.Add(ContentTestWorld.Stream("<< >>", procedureA));
+        var b = world.Add(ContentTestWorld.Stream("<< >>", procedureB));
+        return ContentTestWorld.Dictionary(
+            "<< /Type /Font /Subtype /Type3 /FontMatrix [0.001 0 0 0.001 0 0] /FontBBox [0 0 500 500] " +
+            $"/CharProcs << /a {a.Id.Number} 0 R /b {b.Id.Number} 0 R >> /Encoding << /Type /Encoding /Differences [97 /a /b] >> " +
+            "/FirstChar 97 /LastChar 98 /Widths [500 600] >>");
+    }
+
+    /// <summary>
+    ///     Proves that a Type 3 glyph is reported, then its procedure runs with CTM = font matrix × text rendering
+    ///     matrix in its own scope.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Type3Glyph_ProcedureRunWithFontMatrix()
+    {
+        // Arrange: a Type 3 font whose glyph a fills a 500 by 500 square
+        var world = new ContentTestWorld();
+        world.AddResource("Font", "T3", Type3Font(world, "500 0 d0 0 0 500 500 re f", "600 0 d0"));
+
+        // Act: show a at (100, 100) in 10 point, then b
+        var device = world.Run("BT /T3 10 Tf 100 100 Td (ab) Tj ET");
+
+        // Assert: the glyph event, then the procedure's scope and its square, 5 by 5 at (100, 100)
+        Assert.Equal(["begin Operations", "glyph 97", "begin Type3Glyph", "path f", "end Type3Glyph", "glyph 98", "begin Type3Glyph", "end Type3Glyph", "end Operations"], device.Log);
+        var glyph = device.Glyphs[0];
+        Assert.True(glyph.IsType3);
+        Assert.Equal(("a", 0.5), (glyph.GlyphName, glyph.Width));
+        Assert.Equal(100.0, glyph.Bounds.Bottom, Precision);
+        Assert.Equal(105.0, glyph.Bounds.Top, Precision);
+        Assert.Equal(105.0, device.Glyphs[1].Origin.X, Precision);
+        var scope = device.ContentBegun[1].Scope;
+        Assert.Equal((PdfContentScopeKind.Type3Glyph, "a", 3), (scope.Kind, scope.ResourceName?.Value, scope.InvokingOperationIndex));
+        Assert.Same(glyph.Font, scope.Font);
+        Assert.Equal(0.01, device.ContentBegun[1].Matrix.A, Precision);
+        Assert.Equal(new PdfRectangle(0, 0, 500, 500), device.ContentBegun[1].BoundingBox);
+        var points = Points(device.Paths[0].Path);
+        AssertPoint(100, 100, points[0]);
+        AssertPoint(105, 105, points[2]);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a Type 3 glyph procedure that shows itself is not run again, and that nesting beyond the limit
+    ///     is refused.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Type3Recursion_CycleAndDepthBounded()
+    {
+        // Arrange: glyph a shows a again (a cycle); glyph b shows a (one level of nesting)
+        var world = new ContentTestWorld();
+        var fontResources = new PdfDictionary();
+        var font = Type3Font(world, "0 0 d0 BT /T3 1 Tf (a) Tj ET", "0 0 d0 BT /T3 1 Tf (a) Tj ET");
+        font[PdfName.Resources] = fontResources;
+        var reference = world.AddResource("Font", "T3", font);
+        fontResources["Font"] = new PdfDictionary { ["T3"] = reference };
+
+        // Act: show a; show b with a nesting limit of 1
+        var cycle = world.Run("BT /T3 10 Tf (a) Tj ET");
+        var deep = world.Run("BT /T3 10 Tf (b) Tj ET", new PdfInterpreterOptions { MaxType3Depth = 1 });
+
+        // Assert: the inner a is shown but its procedure does not run again
+        Assert.Equal(2, cycle.Glyphs.Count);
+        Assert.Equal([PdfContentIssueKind.RecursiveForm], cycle.IssueKinds);
+        Assert.Equal(PdfContentScopeKind.Type3Glyph, cycle.Issues[0].Location?.Scope.Kind);
+
+        // Assert: b's procedure runs, and the a it shows is not interpreted
+        Assert.Equal(2, deep.Glyphs.Count);
+        Assert.Equal([PdfContentIssueKind.RecursionDepthExceeded], deep.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that Type 3 glyph procedures are not run when the options turn them off or the glyph paints nothing,
+    ///     that a code without a procedure is reported, and that <c>d0</c> outside a glyph procedure is reported.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Type3Options_ProceduresSkipped()
+    {
+        // Arrange: the Type 3 font
+        var world = new ContentTestWorld();
+        world.AddResource("Font", "T3", Type3Font(world, "0 0 m S", "0 0 m S"));
+
+        // Act: with interpretation off; invisible; a code without a glyph; d0 on the page
+        var off = world.Run("BT /T3 10 Tf (a) Tj ET", new PdfInterpreterOptions { InterpretType3Glyphs = false });
+        var invisible = world.Run("BT /T3 10 Tf 3 Tr (a) Tj 7 Tr (b) Tj ET");
+        var missing = world.Run("BT /T3 10 Tf (c) Tj ET 0 0 d0");
+
+        // Assert: glyphs reported without procedures; the missing glyph and d0 reported
+        Assert.Single(off.Glyphs);
+        Assert.Single(off.ContentBegun);
+        Assert.Equal(2, invisible.Glyphs.Count);
+        Assert.Empty(invisible.Paths);
+        Assert.Single(missing.Glyphs);
+        Assert.Equal([PdfContentIssueKind.FontError, PdfContentIssueKind.OperatorOutOfContext], missing.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that the parser's issues are reported with their location, and that a form whose content cannot be
+    ///     decoded is reported and skipped.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_ContentDefects_ReportedWithLocation()
+    {
+        // Arrange: content with a stray parenthesis, and a form with an unknown filter
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "Bad", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] /Filter /NoSuchFilter >>", "xx"));
+        var form = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "q ) Q");
+        world.AddResource("XObject", "Fm", form);
+
+        // Act: run the page, which draws both forms
+        var device = world.Run("/Bad Do /Fm Do");
+
+        // Assert: the unreadable form is skipped; the form's syntax error is located in the form
+        Assert.Equal([PdfContentIssueKind.UnreadableContent, PdfContentIssueKind.SyntaxError], device.IssueKinds);
+        Assert.Equal(0, device.Issues[0].Location?.OperationIndex);
+        Assert.Equal(PdfContentScopeKind.Form, device.Issues[1].Location?.Scope.Kind);
+        Assert.Equal(device.Issues[1].OperationIndex, device.Issues[1].Location?.OperationIndex);
+        Assert.Equal(["Fm"], device.ContentBegun.Skip(1).Select(begun => begun.Scope.ResourceName?.Value));
+    }
+
+    /// <summary>
+    ///     Proves that a page runs in its own scope with its crop box, object identifier, and operation indexes into
+    ///     <see cref="PdfPage.GetContentOperations()"/>, under an initial transformation.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Page_PageScopeAndInitialTransform()
+    {
+        // Arrange: a document with a page that fills a rectangle
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(new PdfRectangle(0, 0, 200, 100));
+        page.BeginContent().Rectangle(10, 10, 20, 20).Fill().Finish();
+        var device = new RecordingContentDevice();
+
+        // Act: run the page scaled by 2
+        new PdfContentInterpreter(device).Run(page, PdfMatrix.Scaling(2, 2));
+
+        // Assert: the page scope and the scaled rectangle
+        var begun = device.ContentBegun[0];
+        Assert.Equal(PdfContentScopeKind.Page, begun.Scope.Kind);
+        Assert.Same(page, begun.Scope.Page);
+        Assert.Equal(page.ObjectId, begun.Scope.ObjectId);
+        Assert.Equal(page.CropBox, begun.BoundingBox);
+        Assert.Equal(PdfMatrix.Scaling(2, 2), begun.Matrix);
+        Assert.Equal([(20.0, 20.0), (60.0, 20.0), (60.0, 60.0), (20.0, 60.0)], Points(device.Paths[0].Path));
+        Assert.Equal("re", page.GetContentOperations()[device.Paths[0].Location.OperationIndex - 1].Operator);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a form XObject can be run on its own as the root scope, with its matrix and bounding box clip.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_RunForm_FormOnItsOwn_RootScope()
+    {
+        // Arrange: a form with a matrix and a bounding box
+        var world = new ContentTestWorld();
+        var form = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 10 10] /Matrix [1 0 0 1 5 5] >>", "0 0 m 1 1 l S");
+        var device = new RecordingContentDevice();
+
+        // Act: run it with an initial translation
+        new PdfContentInterpreter(device).RunForm(form, world.Resolver, PdfMatrix.Translation(100, 0));
+
+        // Assert: the form is the root, clipped, and its path transformed by both matrices
+        Assert.Equal(["begin Form", "clip FormBoundingBox", "path s", "end Form"], device.Log);
+        Assert.Null(device.ContentBegun[0].Scope.Parent);
+        Assert.Same(form, device.ContentBegun[0].Scope.Stream);
+        Assert.Equal([(105.0, 5.0), (106.0, 6.0)], Points(device.Paths[0].Path));
+        Assert.Equal([2], device.Paths[0].Location.GetPath());
+    }
+
+    /// <summary>
+    ///     Proves the argument checks of the constructor and the run methods.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Arguments_Invalid_Throw()
+    {
+        // Arrange: a device, an interpreter, and a resolver
+        var device = new RecordingContentDevice();
+        var interpreter = new PdfContentInterpreter(device);
+        var resolver = new TestObjectResolver();
+
+        // Act / Assert: null and negative arguments are refused
+        Assert.Throws<ArgumentNullException>(() => new PdfContentInterpreter(null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxFormDepth = -1 }));
+        Assert.Throws<ArgumentNullException>(() => interpreter.Run((PdfPage)null!));
+        Assert.Throws<ArgumentNullException>(() => interpreter.Run(null!, null, resolver, PdfMatrix.Identity));
+        Assert.Throws<ArgumentNullException>(() => interpreter.Run([], null, null!, PdfMatrix.Identity));
+        Assert.Throws<ArgumentException>(() => interpreter.Run([null!], null, resolver, PdfMatrix.Identity));
+        Assert.Throws<ArgumentNullException>(() => interpreter.RunForm(null!, resolver, PdfMatrix.Identity));
+        Assert.Throws<ArgumentNullException>(() => interpreter.RunForm(new PdfStream([], ReadOnlyMemory<byte>.Empty), null!, PdfMatrix.Identity));
+        Assert.Same(PdfInterpreterOptions.Default, interpreter.Options);
+    }
+
+    /// <summary>
+    ///     A device that throws from its glyph event, or starts another run of its interpreter.
+    /// </summary>
+    private sealed class MisbehavingDevice : PdfContentDevice
+    {
+        /// <summary>
+        ///     Gets or sets the interpreter to run again from the glyph event, or null to throw instead.
+        /// </summary>
+        public PdfContentInterpreter? Interpreter { get; set; }
+
+        /// <inheritdoc />
+        public override void ShowGlyph(in PdfGlyphEvent e)
+        {
+            if (Interpreter is null)
+            {
+                throw new InvalidDataException("device failure");
+            }
+
+            Interpreter.Run([], null, new TestObjectResolver(), PdfMatrix.Identity);
+        }
+    }
+
+    /// <summary>
+    ///     Proves that exceptions of a device propagate, a device cannot start a nested run, and the interpreter stays
+    ///     usable afterwards.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_DeviceExceptions_PropagateAndInterpreterReusable()
+    {
+        // Arrange: a throwing device and a re-entering device, and content that shows a glyph
+        var world = WorldWithFont();
+        var operations = PdfContentParser.Parse("BT /F1 10 Tf (A) Tj ET"u8.ToArray());
+        var throwing = new MisbehavingDevice();
+        var throwingInterpreter = new PdfContentInterpreter(throwing);
+        var reentering = new MisbehavingDevice();
+        var reenteringInterpreter = new PdfContentInterpreter(reentering);
+        reentering.Interpreter = reenteringInterpreter;
+
+        // Act / Assert: the device's exception propagates; a nested run is refused
+        Assert.Throws<InvalidDataException>(() => throwingInterpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity));
+        Assert.Throws<InvalidOperationException>(() => reenteringInterpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity));
+
+        // Act / Assert: after the failure, the interpreter runs again
+        var exception = Record.Exception(() => throwingInterpreter.Run([], world.Resources, world.Resolver, PdfMatrix.Identity));
+        Assert.Null(exception);
+    }
+}

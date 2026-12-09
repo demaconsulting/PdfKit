@@ -3,7 +3,7 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfPage unit of the Document subsystem: one page with its dictionary, effective
-#   geometry (PdfRectangle), resources, and content streams
+#   geometry (PdfRectangle), resources, and content streams, and the page-space quadrilateral (PdfQuadrilateral)
 
 sections:
   - title: PdfKitCore Requirements
@@ -200,3 +200,15 @@ sections:
                 tests:
                   - PdfPage_SetContent_Operations_StoredAsSerializedStream
                   - PdfPage_SetContent_OperationsNoDocument_ThrowsInvalidOperationException
+
+              - id: PdfKitCore-PdfPage-Quadrilateral
+                title: >-
+                  The PdfPage unit shall provide a quadrilateral value of four named corners that refuses coordinates
+                  that are not finite, creates the image of a rectangle under a transformation (refusing a result that
+                  is not finite), and computes the axis-aligned bounds of its corners.
+                justification: |
+                  Glyph boxes and image outlines in page space keep their orientation only as four corners; values that
+                  are not finite cannot describe a region.
+                tests:
+                  - PdfQuadrilateral_FromRectangle_RotatedCornersAndBounds
+                  - PdfQuadrilateral_NonFiniteCorners_ThrowArgumentOutOfRangeException
