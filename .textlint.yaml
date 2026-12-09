@@ -208,3 +208,10 @@ overrides:
       - docs/verification/pdfkit-core/fonts/*.md
     ignoreRegExpList:
       - /`[A-Za-z0-9_.]+`/
+  # Fixture file names join PDF terms with hyphens (such as the CID font type, font file, and device RGB terms in the
+  # fixtures of other producers); they are identifiers, not words
+  - filename:
+      - test/DemaConsulting.PdfKit.Core.Tests/**
+      - docs/verification/**
+    ignoreRegExpList:
+      - /[a-z0-9]+(-[a-z0-9]+)+\.pdf/
