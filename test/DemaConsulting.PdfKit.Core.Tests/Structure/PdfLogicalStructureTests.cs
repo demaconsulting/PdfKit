@@ -190,6 +190,38 @@ public class PdfLogicalStructureTests
     }
 
     /// <summary>
+    ///     Proves that a page whose references all find no content is not usable even though it has no unreferenced
+    ///     text (its text coverage is 1), that a page without references or text stays usable, and that the whole is
+    ///     judged by the same rule over the pages read.
+    /// </summary>
+    [Fact]
+    public void PdfLogicalStructure_IsUsable_AllReferencesEmpty_NotUsable()
+    {
+        // Arrange: page 1 holds only a page number artifact but its element references MCID 0; page 2 is fully
+        // tagged; page 3 is blank and unreferenced
+        const string Root = "/StructTreeRoot << /K [101 0 R 102 0 R] >>";
+        Action<PdfTestFileBuilder> objects = builder => builder
+            .Object(101, $"<< /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >>")
+            .Object(102, $"<< /S /P /Pg {TaggedTestFile.PageRef(1)} /K 0 >>");
+        const string ArtifactOnly = "/Artifact BMC BT /F1 12 Tf 72 40 Td (1) Tj ET EMC\n";
+        using var document = TaggedTestFile.Open(Root, [ArtifactOnly, TaggedTestFile.Tagged("P", 0, "Hello"), string.Empty], objects);
+        using var single = TaggedTestFile.Open($"/StructTreeRoot << /K << /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >> >>", [ArtifactOnly]);
+
+        // Act: read both documents
+        var structure = PdfLogicalStructure.Read(document);
+        var singleStructure = PdfLogicalStructure.Read(single);
+
+        // Assert: the page with only empty references is not usable despite full text coverage; the others are
+        Assert.Equal(1.0, structure.Pages[0].Coverage.TextCoverage);
+        Assert.Equal((1, 1), (structure.Pages[0].Coverage.ReferenceCount, structure.Pages[0].Coverage.EmptyReferenceCount));
+        Assert.Equal([false, true, true], structure.Pages.Select(page => page.IsUsable));
+        Assert.True(structure.IsUsable);
+        Assert.True(singleStructure.Tree.IsUsable);
+        Assert.False(singleStructure.IsUsable);
+        Assert.False(Assert.Single(singleStructure.Pages).IsUsable);
+    }
+
+    /// <summary>
     ///     Proves that artifacts and unreferenced content are kept per page only when requested.
     /// </summary>
     [Fact]

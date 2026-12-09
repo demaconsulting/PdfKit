@@ -190,7 +190,8 @@ public sealed class PdfStructureTree
     public bool IsTruncated { get; }
 
     /// <summary>
-    ///     Gets the defects found while reading, at most 1,024 (later ones are dropped).
+    ///     Gets the defects found while reading, at most 1,024 (later ones are dropped). A node limit cut of the parent
+    ///     tree is added when a reverse lookup first reads it.
     /// </summary>
     public IReadOnlyList<PdfStructureIssue> Issues { get; }
 
@@ -501,8 +502,19 @@ public sealed class PdfStructureTree
             return null;
         }
 
-        // The parent tree is read once, bounded like the tree, the first time a lookup needs it
-        _parentTree ??= NumberTreeReader.ReadAll(Dictionary.Get(ParentTreeKey), Document, _options.MaxNodes, out _);
+        // The parent tree is read once, bounded like the tree, the first time a lookup needs it; a cut is reported
+        if (_parentTree is null)
+        {
+            _parentTree = NumberTreeReader.ReadAll(Dictionary.Get(ParentTreeKey), Document, _options.MaxNodes, out var truncated);
+            if (truncated)
+            {
+                _reader?.Report(
+                    PdfStructureIssueKind.NodeLimitReached,
+                    null,
+                    $"The parent tree has more than {_options.MaxNodes} nodes and pairs; the rest is not read, so reverse lookups beyond it find nothing.");
+            }
+        }
+
         return _parentTree.TryGetValue(key.Value, out var value) ? NameTreeReader.TryResolve(value, Document) : null;
     }
 

@@ -4,7 +4,9 @@
 
 The `PdfStructureAttribute` unit is verified with unit tests in `Structure/PdfStructureAttributeTests.cs`. Attributes
 are created by reading hand-written tagged documents (`TaggedTestFile`) with `PdfStructureTree`, their only producer;
-documents are opened with the *Document* subsystem. Nothing is mocked.
+documents are opened with the *Document* subsystem. Nothing is mocked. The hostile classes are small hand-written
+files (1,000 classes sharing one array of 10,000 references to one attribute object with 10,000 extra keys, and one
+class named 100,000 times); the test asserts results, never timing.
 
 #### Test Environment
 
@@ -15,6 +17,8 @@ N/A - standard test environment.
 - All unit tests pass with zero failures on every target framework.
 - Own attribute objects are read from dictionaries, streams, and arrays with revisions, with owners and namespaces.
 - Classes follow the own attributes, are shared between elements, and drop revision numbers from the class names.
+- Class attribute objects count against the node limit, a class named again adds its attribute objects once, and
+  attribute objects with many keys do not multiply the class index.
 - Own attributes take precedence over class attributes; classes are searched in order.
 - The typed table, list, and layout attributes give their values and defaults; malformed values use the defaults with
   one issue per element.
@@ -45,3 +49,10 @@ bounding box, and the defaults `/None` and `/Inline`. This scenario is tested by
 are skipped and reported; spans of 0 and a string, a header that is not a string, an invalid scope, a numeric summary,
 numbering, and placement, and a two-number box use the defaults (the valid header kept) with one issue naming them
 all. This scenario is tested by `PdfStructureAttribute_Read_DamagedEntries_DefaultsAndIssue`.
+
+**PdfStructureAttribute_Read_HostileSharedClasses_Bounded** (boundary): an element naming 1,000 classes that share one
+array of 10,000 references to one attribute object with 10,000 extra keys is cut by the default node limit (truncated,
+a node limit issue, the following element not read), yet keeps the first class's `/RowSpan 2` and finds a key beyond
+the standard ones; a class used by no element is read on request after the walk; an element naming a class of 10
+attribute objects 100,000 times keeps the 100,000 names but lists the 10 objects once. This scenario is tested by
+`PdfStructureAttribute_Read_HostileSharedClasses_Bounded`.

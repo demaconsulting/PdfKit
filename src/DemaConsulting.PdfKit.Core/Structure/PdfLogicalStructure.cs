@@ -20,9 +20,10 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>When to fall back.</b> <see cref="IsTagged"/> tells whether the document claims to be tagged;
 ///         <see cref="IsUsable"/> and <see cref="PdfLogicalPage.IsUsable"/> tell whether the structure is worth using:
-///         the tree must be usable (<see cref="PdfStructureTree.IsUsable"/>) and reference at least
-///         <see cref="PdfLogicalReadingOptions.MinimumCoverage"/> of the non-artifact text. A consumer falls back to
-///         layout analysis for the pages, or the document, where it is not.
+///         the tree must be usable (<see cref="PdfStructureTree.IsUsable"/>), reference at least
+///         <see cref="PdfLogicalReadingOptions.MinimumCoverage"/> of the non-artifact text, and, when it has references
+///         to the pages, find content for at least one of them. A consumer falls back to layout analysis for the pages,
+///         or the document, where it is not.
 ///     </para>
 ///     <para>
 ///         <b>Bounded work.</b> Each page is extracted once, whatever order the tree visits pages in; content is held
@@ -55,7 +56,7 @@ public sealed class PdfLogicalStructure
         Pages = pages;
         Coverage = pages.Aggregate(default(PdfStructureCoverage), (sum, page) => sum + page.Coverage);
         IsTruncated = tree.IsTruncated || pages.Any(page => page.IsTruncated);
-        IsUsable = tree.IsUsable && Coverage.TextCoverage >= options.MinimumCoverage;
+        IsUsable = tree.IsUsable && PdfLogicalPage.IsCovered(Coverage, options.MinimumCoverage);
     }
 
     /// <summary>
@@ -85,8 +86,9 @@ public sealed class PdfLogicalStructure
     public bool IsTagged => Tree.IsTagged;
 
     /// <summary>
-    ///     Gets a value indicating whether the structure is usable for the pages read together: the tree is usable and
-    ///     references at least <see cref="PdfLogicalReadingOptions.MinimumCoverage"/> of their non-artifact text.
+    ///     Gets a value indicating whether the structure is usable for the pages read together: the tree is usable,
+    ///     references at least <see cref="PdfLogicalReadingOptions.MinimumCoverage"/> of their non-artifact text, and,
+    ///     when it has references to them, at least one of them found content.
     /// </summary>
     public bool IsUsable { get; }
 

@@ -51,12 +51,15 @@ sections:
                 title: >-
                   The PdfStructureTree unit shall find the element that owns a marked-content sequence of a page or form
                   XObject, an annotation, an extracted letter, or an extracted image through the parent tree, and find
-                  none when the parent tree, the key, or the entry is missing or of the wrong kind.
+                  none when the parent tree, the key, or the entry is missing or of the wrong kind, reading the parent
+                  tree once within the node limit and reporting a node limit issue when the limit cuts it short.
                 justification: |
-                  Going from content back to its structure element needs the parent tree (ISO 32000-2 §14.7.5.4).
+                  Going from content back to its structure element needs the parent tree (ISO 32000-2 §14.7.5.4); a
+                  hostile parent tree must not exhaust the reader, and callers must know when lookups may miss.
                 tests:
                   - PdfStructureTree_FindElement_ParentTree_PageFormAndAnnotation
                   - PdfStructureTree_FindElement_MissingParentTree_ReturnsNull
+                  - PdfStructureTree_FindElement_ParentTreeOverNodeLimit_Reported
 
               - id: PdfKitCore-PdfStructureTree-Usability
                 title: >-

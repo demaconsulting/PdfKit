@@ -20,7 +20,7 @@ public sealed class PdfLogicalPage
         PageIndex = content.Page.Index;
         Coverage = content.Coverage;
         IsTruncated = content.Text.IsTruncated;
-        IsUsable = treeUsable && Coverage.TextCoverage >= options.MinimumCoverage;
+        IsUsable = treeUsable && IsCovered(Coverage, options.MinimumCoverage);
         if (options.IncludeArtifacts)
         {
             Artifacts = content.Artifacts;
@@ -42,9 +42,10 @@ public sealed class PdfLogicalPage
 
     /// <summary>
     ///     Gets a value indicating whether the structure is usable for this page: the tree is usable
-    ///     (<see cref="PdfStructureTree.IsUsable"/>) and it references at least
-    ///     <see cref="PdfLogicalReadingOptions.MinimumCoverage"/> of the page's non-artifact text. When it is not, a
-    ///     consumer falls back to layout analysis for the page.
+    ///     (<see cref="PdfStructureTree.IsUsable"/>), it references at least
+    ///     <see cref="PdfLogicalReadingOptions.MinimumCoverage"/> of the page's non-artifact text, and, when it has
+    ///     references to the page, at least one of them found content. When it is not, a consumer falls back to layout
+    ///     analysis for the page.
     /// </summary>
     public bool IsUsable { get; }
 
@@ -81,4 +82,19 @@ public sealed class PdfLogicalPage
     /// <returns>The page number and the text coverage, for example <c>page 1 coverage 0.95</c>.</returns>
     public override string ToString() =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"page {PageIndex + 1} coverage {Coverage.TextCoverage:0.##}");
+
+    /// <summary>
+    ///     Determines whether a coverage describes its content well enough to use the structure.
+    /// </summary>
+    /// <remarks>
+    ///     The text coverage must reach the threshold, and references that all found nothing (a page, or pages, with
+    ///     no non-artifact text, such as image-only pages, whose coverage is 1) do not count as describing the
+    ///     content.
+    /// </remarks>
+    /// <param name="coverage">The coverage of a page or the pages read.</param>
+    /// <param name="minimumCoverage">The text coverage threshold.</param>
+    /// <returns><see langword="true"/> when the coverage reaches the threshold and some reference found content or there are none.</returns>
+    internal static bool IsCovered(PdfStructureCoverage coverage, double minimumCoverage) =>
+        coverage.TextCoverage >= minimumCoverage &&
+        (coverage.ReferenceCount == 0 || coverage.EmptyReferenceCount < coverage.ReferenceCount);
 }

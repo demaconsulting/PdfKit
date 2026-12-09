@@ -19,7 +19,7 @@ N/A - standard test environment.
 - Elements are read in order with parents, positions, and depths, from arrays and single kids, and enumerated in tree
   order.
 - Identifiers are found through the ID tree; page, form, annotation, and letter content through the parent tree;
-  missing or malformed parent trees give nothing.
+  missing or malformed parent trees give nothing; a parent tree cut by the node limit is reported.
 - The usability verdict holds for good, suspect, empty, and truncated trees.
 - Cycles, shared elements, deep nesting, node budgets, and damaged kids are cut, skipped, and reported with their kind.
 - Invalid arguments and a disposed document are refused.
@@ -51,6 +51,12 @@ nothing. This scenario is tested by `PdfStructureTree_FindElement_ParentTree_Pag
 **PdfStructureTree_FindElement_MissingParentTree_ReturnsNull** (error path): without a parent tree, and with an
 element where an array is expected and an array where an element is expected, nothing is found. This scenario is
 tested by `PdfStructureTree_FindElement_MissingParentTree_ReturnsNull`.
+
+**PdfStructureTree_FindElement_ParentTreeOverNodeLimit_Reported** (boundary): a parent tree of 1,003 pairs read with
+a limit of 9 nodes (exactly the tree's kids, so the tree is not truncated) still answers the page's lookups, and one
+node limit issue naming the parent tree appears when the first lookup reads it, not before and not again; with the
+default limit nothing is reported. This scenario is tested by
+`PdfStructureTree_FindElement_ParentTreeOverNodeLimit_Reported`.
 
 **PdfStructureTree_IsUsable_SuspectsNoReferencesTruncated_False**: a good tree is usable; with `/Suspects true`,
 without content references, or read with one node it is not. This scenario is tested by

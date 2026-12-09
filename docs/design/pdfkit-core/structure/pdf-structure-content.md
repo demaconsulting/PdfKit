@@ -32,8 +32,11 @@ replacement spans written, by page and span number.
 `PdfStructureContentOptions` (public sealed record): `Text` and `Images` extraction options (null for the defaults);
 `Default`.
 
-`PdfArtifact` (public sealed class): `Sequence`, `Type`, `Subtype`, `BoundingBox`, `Attached`, `Letters`, `Images`, and
-`Text` (computed at creation).
+`PdfArtifact` (public sealed class): `Sequence`, `Type`, `Subtype`, `BoundingBox`, `Attached` (the distinct edges
+`/Top`, `/Bottom`, `/Left`, `/Right` among the first 16 entries of `/Attached`, in the order first written, at most 4),
+`Letters`, `Images`, and `Text` (computed at creation). The edges of each `/Attached` array are read once per link and
+shared by every artifact whose property list names that array (a cache by array identity in the constructor of
+`PdfStructureContent`).
 
 `PdfStructureCoverage` (public record struct): the letter, image, reference, and empty reference counts, `TextCoverage`
 (referenced over referenced plus unreferenced letters; 1 when both are 0), and `+`. Invariants: letters = referenced +
@@ -61,7 +64,8 @@ Linking:
 4. *Results.* The elements with content on the page are marked (each found reference's ancestors, stopping at the
    first already marked). Letters and images that are neither artifacts nor owned (by key, by image identifier, or by
    their form) are unreferenced; annotations no reference owns are unreferenced; references that found nothing are
-   empty. Artifacts are built in content order (sorted by path). The coverage counts follow.
+   empty. Artifacts are built in content order (sorted by path), each `/Attached` array read once. The coverage counts
+   follow.
 
 **GetLetters / GetImages (reference)**: the shared lists of the reference's key (for marked-content references on this
 page) or of the content it owns (object references). **GetAnnotation**: the owned annotation.
@@ -87,7 +91,11 @@ throws `ArgumentException`, and invalid text options throw the extractor's `Argu
 Work is bounded by the extraction limits and the tree's node limit: grouping costs the letters and images once
 (classification memoized per sequence and scope); matching costs the references once each (dictionary lookups); a
 fan-out of references to one sequence shares one list; element aggregates cost the subtree and the content returned;
-text is cut at the length limit.
+text is cut at the length limit. Artifact properties cost a fixed amount per artifact: `/Type`, `/Subtype`, and `/BBox`
+are single values, and `/Attached` is read once per array object and at most 16 entries, stopping when all four edges
+are found, so thousands of artifacts sharing one huge `/Attached` array (through one named property list or through
+separate inline property lists naming one indirect array) cost no more than small arrays; entries that are not edges
+are skipped.
 
 #### Dependencies
 

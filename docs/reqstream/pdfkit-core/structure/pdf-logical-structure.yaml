@@ -69,14 +69,17 @@ sections:
 
               - id: PdfKitCore-PdfLogicalStructure-Usability
                 title: >-
-                  The PdfLogicalStructure unit shall judge each page usable when the tree is usable and references at
-                  least the minimum share (0.9 by default) of the page's non-artifact text, and the whole by the same
-                  rule over the summed coverage of the pages read.
+                  The PdfLogicalStructure unit shall judge each page usable when the tree is usable, references at least
+                  the minimum share (0.9 by default) of the page's non-artifact text, and, when it has references to the
+                  page, found content for at least one of them, and the whole by the same rule over the summed coverage
+                  of the pages read.
                 justification: |
                   Consumers fall back to layout analysis for the pages, or the documents, the structure does not
-                  describe.
+                  describe; a page without real text (an image-only page) whose references all found nothing is not
+                  described either.
                 tests:
                   - PdfLogicalStructure_IsUsable_CoverageThresholdPerPageAndDocument
+                  - PdfLogicalStructure_IsUsable_AllReferencesEmpty_NotUsable
 
               - id: PdfKitCore-PdfLogicalStructure-Arguments
                 title: >-

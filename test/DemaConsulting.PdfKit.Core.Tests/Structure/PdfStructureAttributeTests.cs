@@ -187,4 +187,53 @@ public class PdfStructureAttributeTests
         Assert.Equal(3, issues.Count);
         Assert.Contains(issues, issue => issue.Message.Contains("RowSpan, ColSpan, Headers, Scope, Summary, ListNumbering, Placement, BBox", StringComparison.Ordinal));
     }
+
+    /// <summary>
+    ///     Proves that hostile classes are bounded: many classes sharing one huge array of one attribute object with
+    ///     many keys are charged to the node limit and indexed without the keys, and a class named many times by one
+    ///     element contributes its attribute objects once; a class first used after the read is still read.
+    /// </summary>
+    [Fact]
+    public void PdfStructureAttribute_Read_HostileSharedClasses_Bounded()
+    {
+        // Arrange: 1,000 classes naming one array of 10,000 references to one attribute object with 10,000 extra keys,
+        // an element naming every class, and a class Late named by no element
+        const int Classes = 1_000;
+        const int Entries = 10_000;
+        var classMap = string.Join(' ', Enumerable.Range(0, Classes).Select(index => $"/C{index} 150 0 R"));
+        var names = string.Join(' ', Enumerable.Range(0, Classes).Select(index => $"/C{index}"));
+        var keys = string.Join(' ', Enumerable.Range(0, Entries).Select(index => $"/K{index} 0"));
+        using var shared = TaggedTestFile.Open(
+            $"/StructTreeRoot << /ClassMap << {classMap} /Late << /O /List /ListNumbering /Disc >> >> /K [<< /S /TD /C [{names}] >> << /S /P >>] >>",
+            1,
+            builder => builder
+                .Object(150, $"[{string.Join(' ', Enumerable.Repeat("151 0 R", Entries))}]")
+                .Object(151, $"<< /O /Table /RowSpan 2 {keys} >>"));
+
+        // Arrange: one class of 10 attribute objects named 100,000 times by one element
+        using var repeated = TaggedTestFile.Open(
+            $"/StructTreeRoot << /ClassMap << /Wide [{string.Join(' ', Enumerable.Repeat("<< /O /Layout /Width 1 >>", 10))}] >> " +
+            $"/K << /S /P /C [{string.Join(' ', Enumerable.Repeat("/Wide", 100_000))}] >> >>",
+            1);
+
+        // Act: read both trees
+        var sharedTree = PdfStructureTree.Read(shared);
+        var repeatedTree = PdfStructureTree.Read(repeated);
+
+        // Assert: the node limit cut the shared classes short and was reported; the first class still applies
+        var cell = sharedTree.Children[0];
+        Assert.True(sharedTree.IsTruncated);
+        Assert.Contains(sharedTree.Issues, issue => issue.Kind == PdfStructureIssueKind.NodeLimitReached);
+        Assert.Single(sharedTree.Children);
+        Assert.Equal(2L, Assert.IsType<PdfInteger>(cell.GetAttribute(new PdfName("Table"), new PdfName("RowSpan"))).Value);
+        Assert.InRange(cell.Attributes.Count, Entries, PdfStructureReadOptions.Default.MaxNodes);
+        Assert.Equal(0L, Assert.IsType<PdfInteger>(cell.GetAttribute(new PdfName("Table"), new PdfName("K9999"))).Value);
+        Assert.Equal("Disc", Assert.IsType<PdfName>(Assert.Single(sharedTree.GetClassAttributes(new PdfName("Late"))).Get(new PdfName("ListNumbering"))).Value);
+
+        // Assert: the repeated class's names are kept as written, its attribute objects listed once
+        var paragraph = Assert.Single(repeatedTree.Children);
+        Assert.False(repeatedTree.IsTruncated);
+        Assert.Equal(100_000, paragraph.Classes.Count);
+        Assert.Equal(10, paragraph.Attributes.Count);
+    }
 }

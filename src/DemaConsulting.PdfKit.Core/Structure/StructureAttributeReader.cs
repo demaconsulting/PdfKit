@@ -15,9 +15,10 @@ namespace DemaConsulting.PdfKit.Structure;
 ///         them.
 ///     </para>
 ///     <para>
-///         Every own attribute object and class name costs one node of the read's budget; the attribute objects of a
-///         class are read once, when the class is first used, shared by every element that names it, and indexed by
-///         (owner, key), so a hostile class map cannot multiply the work by the number of elements. Entries that are
+///         Every own attribute object, class name, and class attribute object costs one node of the read's budget;
+///         the attribute objects of a class are read once, when the class is first used, shared by every element that
+///         names it (once however often it is named), and their standard attributes indexed by (owner, key), so a
+///         hostile class map cannot multiply the work by the number of elements or classes. Entries that are
 ///         not attribute objects, class names, or revision numbers are reported as
 ///         <see cref="PdfStructureIssueKind.InvalidAttribute"/> and skipped.
 ///     </para>
@@ -99,6 +100,12 @@ internal static class StructureAttributeReader
     private static readonly PdfName BBoxKey = new("BBox");
 
     /// <summary>
+    ///     The standard attributes read for every element with attributes, which classes index.
+    /// </summary>
+    internal static readonly HashSet<PdfName> StandardKeys =
+        [RowSpanKey, ColSpanKey, HeadersKey, ScopeKey, SummaryKey, ListNumberingKey, PlacementKey, BBoxKey];
+
+    /// <summary>
     ///     The valid values of a header cell's scope.
     /// </summary>
     private static readonly HashSet<PdfName> Scopes = [new("Row"), new("Column"), new("Both")];
@@ -173,7 +180,7 @@ internal static class StructureAttributeReader
         {
             if (AttributeDictionary(value) is { } single)
             {
-                if (className is null && !reader.TryCharge())
+                if (!reader.TryCharge())
                 {
                     return false;
                 }
@@ -188,11 +195,12 @@ internal static class StructureAttributeReader
             return true;
         }
 
-        // An array of attribute objects, each optionally followed by its revision number; own entries each cost a node
+        // An array of attribute objects, each optionally followed by its revision number; every entry costs a node, so
+        // classes sharing one huge array cannot multiply the work
         var index = 0;
         while (index < array.Count)
         {
-            if (className is null && !reader.TryCharge())
+            if (!reader.TryCharge())
             {
                 return false;
             }
@@ -231,6 +239,7 @@ internal static class StructureAttributeReader
     private static bool ReadClasses(PdfStructureElement element, PdfObject? value, StructureTreeReader reader)
     {
         var names = new List<PdfName>();
+        HashSet<StructureClass>? added = null;
         IReadOnlyList<PdfObject> entries = value switch
         {
             PdfArray array => array,
@@ -249,8 +258,9 @@ internal static class StructureAttributeReader
             switch (reader.Resolve(entry, element.ObjectId))
             {
                 case PdfName name:
+                    // A class named again adds nothing: its attribute objects are listed once
                     names.Add(name);
-                    if (reader.GetClass(name) is { } @class)
+                    if (reader.GetClass(name) is { } @class && (added ??= new HashSet<StructureClass>(ReferenceEqualityComparer.Instance)).Add(@class))
                     {
                         element.ClassList.Add(@class);
                     }
@@ -445,19 +455,21 @@ internal static class StructureAttributeReader
 
 /// <summary>
 ///     An attribute class of the class map: its attribute objects, shared by every element that names the class, and
-///     an index of the first attribute object of each owner that defines each key.
+///     an index of the first attribute object of each owner that defines each standard attribute.
 /// </summary>
 /// <remarks>
-///     Part of the <see cref="PdfStructureAttribute"/> unit. The index is built once when the class is first used, so
-///     that looking up an attribute through a class costs the same however many attribute objects the class has.
-///     Immutable once built.
+///     Part of the <see cref="PdfStructureAttribute"/> unit. The index is built once when the class is first used, by
+///     looking up each standard attribute (<see cref="StructureAttributeReader.StandardKeys"/>) in each attribute
+///     object, so it costs a fixed amount per attribute object however many keys the objects have; reading the
+///     standard attributes of every element naming the class then costs the same however many attribute objects the
+///     class has. Other keys are found by scanning the attribute objects. Immutable once built.
 /// </remarks>
 internal sealed class StructureClass
 {
     /// <summary>
-    ///     The first attribute object of each (owner, key).
+    ///     The first attribute object of each (owner, standard key).
     /// </summary>
-    private readonly Dictionary<(PdfName? Owner, PdfName Key), PdfStructureAttribute> _index = [];
+    private readonly Dictionary<(PdfName Owner, PdfName Key), PdfStructureAttribute> _index = [];
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="StructureClass"/> class.
@@ -470,9 +482,14 @@ internal sealed class StructureClass
         Attributes = attributes.AsReadOnly();
         foreach (var attribute in attributes)
         {
-            foreach (var key in attribute.Dictionary.Keys)
+            if (attribute.Owner is not { } owner)
             {
-                _index.TryAdd((attribute.Owner, key), attribute);
+                continue;
+            }
+
+            foreach (var key in StructureAttributeReader.StandardKeys.Where(attribute.Dictionary.ContainsKey))
+            {
+                _index.TryAdd((owner, key), attribute);
             }
         }
     }
@@ -493,5 +510,21 @@ internal sealed class StructureClass
     /// <param name="owner">The owner.</param>
     /// <param name="key">The key.</param>
     /// <returns>The attribute object, or null.</returns>
-    internal PdfStructureAttribute? Find(PdfName owner, PdfName key) => _index.GetValueOrDefault((owner, key));
+    internal PdfStructureAttribute? Find(PdfName owner, PdfName key)
+    {
+        if (StructureAttributeReader.StandardKeys.Contains(key))
+        {
+            return _index.GetValueOrDefault((owner, key));
+        }
+
+        foreach (var attribute in Attributes)
+        {
+            if (attribute.Owner == owner && attribute.Dictionary.ContainsKey(key))
+            {
+                return attribute;
+            }
+        }
+
+        return null;
+    }
 }

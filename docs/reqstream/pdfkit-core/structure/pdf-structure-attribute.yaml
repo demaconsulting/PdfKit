@@ -28,12 +28,15 @@ sections:
                 title: >-
                   The PdfStructureAttribute unit shall read an element's class names, with revision numbers dropped, and
                   add the attribute objects the class map defines for each class after the element's own, reading each
-                  class once and sharing its attributes among the elements that name it.
+                  class once, charging its attribute objects to the node limit, sharing its attributes among the
+                  elements that name it, and adding them once to an element that names the class more than once.
                 justification: |
                   Attribute classes let many elements share attributes (ISO 32000-2 §14.7.6.2); a class shared by every
-                  element must not multiply the work.
+                  element, a huge attribute array shared by many classes, or a class named many times must not multiply
+                  the work.
                 tests:
                   - PdfStructureAttribute_Read_ClassMap_ExpandedAfterOwn
+                  - PdfStructureAttribute_Read_HostileSharedClasses_Bounded
 
               - id: PdfKitCore-PdfStructureAttribute-Precedence
                 title: >-

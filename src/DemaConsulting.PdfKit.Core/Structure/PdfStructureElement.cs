@@ -190,7 +190,7 @@ public sealed class PdfStructureElement : PdfStructureNode
 
     /// <summary>
     ///     Gets the attribute objects: the element's own (<c>/A</c>) in order, then those of each class in
-    ///     <see cref="Classes"/> that the class map defines.
+    ///     <see cref="Classes"/> that the class map defines, a class named more than once only at its first name.
     /// </summary>
     /// <remarks>
     ///     The list is a view over the element's own attributes and the classes' shared lists, so it costs nothing to
@@ -268,7 +268,8 @@ public sealed class PdfStructureElement : PdfStructureNode
     /// <remarks>
     ///     The first attribute object of the owner that defines the key wins, so own attributes take precedence over
     ///     class attributes (ISO 32000-2 §14.7.6.2). Costs the number of the element's own attribute objects and
-    ///     classes; class lookups are indexed.
+    ///     classes for the standard attributes, whose class lookups are indexed; another key also costs the classes'
+    ///     attribute objects.
     /// </remarks>
     /// <param name="owner">The owner, such as <c>/Table</c>; must not be null.</param>
     /// <param name="key">The attribute name, such as <c>/RowSpan</c>; must not be null.</param>

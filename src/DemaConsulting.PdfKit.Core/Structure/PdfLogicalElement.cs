@@ -183,6 +183,7 @@ public sealed class PdfLogicalElement
         isTruncated = text.IsTruncated;
         return text.ToString();
     }
+
     /// <summary>
     ///     Describes the element, for diagnostics.
     /// </summary>

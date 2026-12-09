@@ -23,7 +23,8 @@ public enum PdfStructureIssueKind
     DepthExceeded,
 
     /// <summary>
-    ///     The tree has more nodes than <see cref="PdfStructureReadOptions.MaxNodes"/>; the read stopped there.
+    ///     The tree, or its parent tree when first read for a reverse lookup, has more nodes than
+    ///     <see cref="PdfStructureReadOptions.MaxNodes"/>; the read stopped there.
     /// </summary>
     NodeLimitReached,
 

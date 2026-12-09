@@ -241,6 +241,44 @@ public class PdfStructureContentTests
     }
 
     /// <summary>
+    ///     Proves that a huge <c>/Attached</c> array shared by thousands of artifacts gives each artifact only the
+    ///     distinct valid edges among the first entries, so the artifacts cost the same whatever the array's length.
+    /// </summary>
+    [Fact]
+    public void PdfStructureContent_Artifacts_SharedHugeAttached_Bounded()
+    {
+        // Arrange: 2,000 artifacts, each with its own inline property list naming one indirect /Attached array of
+        // 100,000 entries that starts with a duplicate, a non-edge, and a number, and ends with an edge never read;
+        // and one artifact whose array lists all four edges before more entries
+        const int Artifacts = 2_000;
+        const int Entries = 100_000;
+        var shared = "/Left /Left /Middle 7 /Top " + string.Join(' ', Enumerable.Repeat("/Top", Entries)) + " /Bottom";
+        var content = new System.Text.StringBuilder("BT /F1 12 Tf 72 700 Td\n");
+        for (var index = 0; index < Artifacts; index++)
+        {
+            content.Append("/Artifact << /Type /Pagination /Attached 150 0 R >> BDC (x) Tj EMC\n");
+        }
+
+        content.Append("/Artifact << /Attached [/Right /Bottom /Right /Top /Left /Bottom] >> BDC (y) Tj EMC\nET\n");
+        content.Append(TaggedTestFile.Tagged("P", 0, "Body"));
+        using var document = Open(
+            "<< /S /P /Pg {page0} /K 0 >>",
+            content.ToString(),
+            builder => builder.Object(150, $"[{shared}]"));
+        var tree = PdfStructureTree.Read(document);
+
+        // Act: link the page
+        var linked = PdfStructureContent.Link(tree, document.Pages[0]);
+
+        // Assert: every shared-array artifact has Left and Top only; the last has the four edges once each
+        Assert.Equal(Artifacts + 1, linked.Artifacts.Count);
+        Assert.All(linked.Artifacts.Take(Artifacts), artifact => Assert.Equal(["Left", "Top"], artifact.Attached.Select(edge => edge.Value)));
+        Assert.All(linked.Artifacts.Take(Artifacts), artifact => Assert.Equal("x", artifact.Text));
+        Assert.Equal(["Right", "Bottom", "Top", "Left"], linked.Artifacts[^1].Attached.Select(edge => edge.Value));
+        Assert.Equal("Body", linked.GetText(tree.Children[0]));
+    }
+
+    /// <summary>
     ///     Proves that the innermost of an artifact and an MCID sequence decides: an artifact inside tagged content is
     ///     an artifact, and tagged content inside an artifact is tagged.
     /// </summary>

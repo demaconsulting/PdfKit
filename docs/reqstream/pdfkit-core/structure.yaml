@@ -169,7 +169,8 @@ sections:
             title: >-
               The Structure subsystem shall judge whether a structure tree is usable (present, not flagged as suspect,
               with elements and content references, and read completely) and measure how much of each page's text it
-              references, judging each page and the whole usable when the share reaches a configurable minimum.
+              references, judging each page and the whole usable when the share reaches a configurable minimum and,
+              when it has references to the pages, at least one of them found content.
             justification: |
               Consumers choose between the structure tree and layout analysis and need a documented verdict to do so.
             children:

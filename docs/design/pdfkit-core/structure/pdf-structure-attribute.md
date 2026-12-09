@@ -20,10 +20,13 @@ object in `/A`; 0 when absent and for class attributes, whose revisions belong t
 `ClassName` (null for own attributes), and the resolver for `Get`.
 
 `StructureClass` (internal sealed class): the class name, its attribute objects in order, and an index from (owner,
-key) to the first attribute object of that owner defining the key, built once.
+standard key) to the first attribute object of that owner defining the key, built once by looking up each of the 8
+standard attributes in each attribute object (a fixed cost per object, however many keys it has). Other keys are found
+by scanning the attribute objects in order.
 
-`StructureAttributeReader` (internal static class): stateless; the names of the standard attributes and their default
-values (`/None` and `/Inline`), and the valid scopes (`/Row`, `/Column`, `/Both`).
+`StructureAttributeReader` (internal static class): stateless; the names of the standard attributes (`StandardKeys`,
+which classes index) and their default values (`/None` and `/Inline`), and the valid scopes (`/Row`, `/Column`,
+`/Both`).
 
 #### Key Methods
 
@@ -33,8 +36,9 @@ values (`/None` and `/Inline`), and the valid scopes (`/Row`, `/Column`, `/Both`
 
 1. `/A`: a dictionary or stream is one object; an array is read entry by entry, each entry costing one node, an
    object followed by a non-negative integer taking it as its revision; other entries are `InvalidAttribute` issues.
-2. `/C`: a name or an array, each entry costing one node; names are kept (revisions dropped) and each class the class
-   map defines is attached (read once through the tree reader's cache); other entries are `InvalidAttribute` issues.
+2. `/C`: a name or an array, each entry costing one node; names are kept as written (revisions dropped) and each class
+   the class map defines is attached once, at its first name (read once through the tree reader's cache); other entries
+   are `InvalidAttribute` issues.
 3. When the element has own attributes or classes, the standard attributes are read with `GetAttribute`: `/Table`
    `/RowSpan` and `/ColSpan` (integers of at least 1, else 1), `/Headers` (an array of strings, read once per array
    object; other entries dropped), `/Scope` (`/Row`, `/Column`, or `/Both`), `/Summary` (a string); `/List`
@@ -43,14 +47,19 @@ values (`/None` and `/Inline`), and the valid scopes (`/Row`, `/Column`, `/Both`
 
 Returns false when the node budget ran out, which ends the walk.
 
-**ReadClass(name, value, reader)**: reads a class map value like `/A` without charging nodes (each class is read once
-and bounded by the class map's size) and with revision 0; null when it has no attribute object.
+**ReadClass(name, value, reader)**: reads a class map value like `/A`, each entry costing one node during the walk,
+with revision 0; null when it has no attribute object. Charging matters because many classes may name one huge array:
+each class is read once, but distinct classes would otherwise multiply the array's length.
 
 #### Error Handling
 
 Never throws for malformed attributes: entries that are not attribute objects or class names are skipped and
 reported, malformed standard values use their defaults and are reported once per element, and values that cannot be
 loaded are absent. `Get` throws `ArgumentNullException` for a null key; `ObjectDisposedException` propagates.
+
+Work is bounded by the tree's node limit: own attribute objects, class names, and class attribute objects each cost a
+node, classes are read once and attached once per element, and the class index costs a fixed amount per attribute
+object, so neither shared arrays nor repeated class names nor attribute objects with many keys multiply the work.
 
 #### Dependencies
 

@@ -979,8 +979,10 @@ foreach (var element in logical.EnumerateElements())
 Reading never throws for malformed or hostile structure: damaged parts are skipped and reported in
 `PdfStructureTree.Issues`, each a `PdfStructureIssue` with its `Kind`, `ObjectId`, and `Message`. Cycles are cut,
 elements listed under several parents are read once, nesting deeper than 256 levels and trees of more than 1,048,576
-nodes are cut (`IsTruncated`; see `PdfStructureReadOptions`), role-map chains stop after 32 mappings, and content
-referenced many times is held once, so a hostile file costs bounded time and memory.
+nodes (kids, attribute objects, and class names) are cut (`IsTruncated`; see `PdfStructureReadOptions`), role-map
+chains stop after 32 mappings, and content referenced many times is held once, so a hostile file costs bounded time and
+memory. The parent tree is read on the first reverse lookup within the same node limit; when the limit cuts it short, a
+`NodeLimitReached` issue is added to `Issues` then.
 
 ### Structure Elements, Roles, and Attributes
 
@@ -1053,8 +1055,10 @@ the page extraction does not run them; they are listed in `EmptyReferences`.
 Content that is not part of the document's logical content, such as running headers, page numbers, and watermarks, is
 marked as an artifact. `Artifacts` lists them in content order, each a `PdfArtifact` with its `Type` (for example
 `/Pagination`), `Subtype` (`/Header`, `/Footer`, `/PageNum`, `/Watermark`, ...), `BoundingBox`, `Attached` edges,
-`Letters`, `Images`, and `Text`. Content that is neither linked nor an artifact is reported in `UnreferencedLetters`,
-`UnreferencedImages`, and `UnreferencedAnnotations`.
+`Letters`, `Images`, and `Text`. `Attached` holds each of `/Top`, `/Bottom`, `/Left`, and `/Right` at most once, as
+found among the first 16 entries of the artifact's `/Attached` array; other entries are ignored. Content that is
+neither linked nor an artifact is reported in `UnreferencedLetters`, `UnreferencedImages`, and
+`UnreferencedAnnotations`.
 
 ### Logical Reading Order
 
@@ -1085,8 +1089,10 @@ documented, deliberately simple verdict:
 
 - `PdfStructureTree.IsUsable`: the tree is present, `/Suspects` is not true, it has elements and content references,
   and it was read completely. `IsTagged` (the document claims to be tagged) is reported separately and not required.
-- `PdfLogicalPage.IsUsable`: the tree is usable and references at least `MinimumCoverage` (0.9 by default) of the
-  page's non-artifact text (`Coverage.TextCoverage`).
+- `PdfLogicalPage.IsUsable`: the tree is usable, references at least `MinimumCoverage` (0.9 by default) of the
+  page's non-artifact text (`Coverage.TextCoverage`), and, when it has references to the page, at least one of them
+  found content. The last condition matters for pages without real text, such as image-only pages, whose text
+  coverage is always 1.
 - `PdfLogicalStructure.IsUsable`: the same over all pages read together.
 
 ```csharp

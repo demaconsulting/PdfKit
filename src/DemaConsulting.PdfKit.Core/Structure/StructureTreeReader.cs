@@ -18,10 +18,11 @@ namespace DemaConsulting.PdfKit.Structure;
 ///         Element dictionaries are tracked by identity: one on the current chain of ancestors is a cycle
 ///         (<see cref="PdfStructureIssueKind.CyclicElement"/>), and one already read elsewhere is shared
 ///         (<see cref="PdfStructureIssueKind.SharedElement"/>); both are skipped so the result is a tree. Every kid and
-///         every own attribute object and class name costs one node of
+///         every own attribute object, class name, and class attribute object costs one node of
 ///         <see cref="PdfStructureReadOptions.MaxNodes"/>, and elements deeper than
-///         <see cref="PdfStructureReadOptions.MaxDepth"/> are skipped with their subtrees. At most
-///         <see cref="MaxIssues"/> issues are kept.
+///         <see cref="PdfStructureReadOptions.MaxDepth"/> are skipped with their subtrees. A class first used after the
+///         walk (looked up by the caller) is read on request without a charge. At most <see cref="MaxIssues"/> issues
+///         are kept.
 ///     </para>
 ///     <para>
 ///         Inherited values (page and language) are computed when each node is built, from its parent, so every node
@@ -217,6 +218,11 @@ internal sealed class StructureTreeReader
     private int _budget;
 
     /// <summary>
+    ///     Whether the walk is running, so nodes are charged to the budget.
+    /// </summary>
+    private bool _walking;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="StructureTreeReader"/> class.
     /// </summary>
     /// <param name="document">The document.</param>
@@ -283,6 +289,23 @@ internal sealed class StructureTreeReader
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     internal void Walk()
     {
+        _walking = true;
+        try
+        {
+            WalkKids();
+        }
+        finally
+        {
+            _walking = false;
+        }
+    }
+
+    /// <summary>
+    ///     Walks the kids, depth first, until the tree or the budget is exhausted.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private void WalkKids()
+    {
         var path = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         var stack = new Stack<Frame>();
         stack.Push(new Frame(null, KidsOf(_root, null)));
@@ -323,14 +346,19 @@ internal sealed class StructureTreeReader
     }
 
     /// <summary>
-    ///     Charges one node to the budget.
+    ///     Charges one node to the budget while the walk runs.
     /// </summary>
     /// <returns>
-    ///     <see langword="true"/> when the budget had a node left; otherwise <see langword="false"/>, after reporting
-    ///     the limit (once) and marking the read truncated.
+    ///     <see langword="true"/> when the budget had a node left or the walk is over (a class read on request);
+    ///     otherwise <see langword="false"/>, after reporting the limit (once) and marking the read truncated.
     /// </returns>
     internal bool TryCharge()
     {
+        if (!_walking)
+        {
+            return true;
+        }
+
         if (_budget > 0)
         {
             _budget--;

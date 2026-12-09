@@ -139,9 +139,10 @@ public sealed class PdfStructureContent
         UnreferencedImages = unreferencedImages;
         UnreferencedAnnotations = annotations.Where(annotation => !_annotationOwners.ContainsKey(annotation)).ToList().AsReadOnly();
         EmptyReferences = empty.AsReadOnly();
+        var attachedCache = new Dictionary<PdfArray, IReadOnlyList<PdfName>>(ReferenceEqualityComparer.Instance);
         Artifacts = artifacts
             .OrderBy(pair => pair.Key, PathComparer.Instance)
-            .Select(pair => new PdfArtifact(pair.Value.Sequence, pair.Value.Letters.AsReadOnly(), pair.Value.Images.AsReadOnly(), tree.Document, rules))
+            .Select(pair => new PdfArtifact(pair.Value.Sequence, pair.Value.Letters.AsReadOnly(), pair.Value.Images.AsReadOnly(), tree.Document, rules, attachedCache))
             .ToList()
             .AsReadOnly();
         var artifactLetters = Artifacts.Sum(artifact => artifact.Letters.Count);

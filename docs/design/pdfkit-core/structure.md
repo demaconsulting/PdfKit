@@ -148,11 +148,11 @@ searches the own objects first, then the classes in order. The standard attribut
 attributes, with their defaults, and one `InvalidAttribute` issue names every malformed one.
 
 **Reverse lookups.** The parent tree is read once, on the first lookup, with `NumberTreeReader` (bounded by the node
-limit); a page's or form's `/StructParents` key gives an array indexed by MCID, an annotation's `/StructParent` key an
-element. The ID tree is searched with `NameTreeReader`. Both map element dictionaries back to the elements read by
-identity, so elements not reached by the walk are not returned. A letter's or image's element is found from the
-innermost enclosing marked-content sequence that is an `/Artifact` (no element) or has an MCID in a page or form content
-stream (`ContentOwnerKey`).
+limit, a cut reported as a `NodeLimitReached` issue); a page's or form's `/StructParents` key gives an array indexed by
+MCID, an annotation's `/StructParent` key an element. The ID tree is searched with `NameTreeReader`. Both map element
+dictionaries back to the elements read by identity, so elements not reached by the walk are not returned. A letter's or
+image's element is found from the innermost enclosing marked-content sequence that is an `/Artifact` (no element) or has
+an MCID in a page or form content stream (`ContentOwnerKey`).
 
 **Content linking.** `PdfStructureContent.Link` extracts the page (two interpreter passes) and matches its content with
 the tree's references to the page, which the tree indexed by page while it was read:
@@ -197,16 +197,18 @@ never substituted, nothing is inserted between elements, artifacts never contrib
 
 | Input | Bound |
 | --- | --- |
-| Kids of all elements, own attribute objects, class names | `MaxNodes` (1,048,576) nodes in total |
+| Kids, own and class attribute objects, class names | `MaxNodes` (1,048,576) nodes in total |
 | Nesting | `MaxDepth` (256) levels; deeper subtrees skipped |
 | Cycles and shared elements | each element dictionary read once |
 | Role map chains | 32 mappings, memoized per type and namespace |
-| Class attributes | read once per class, shared and indexed |
+| Class attributes | read once per class, shared; added once per element however often named |
+| Class attribute lookups | standard attributes indexed per class, a fixed cost per attribute object |
 | Shared strings and header arrays | decoded once per object |
-| Parent tree | read once, `MaxNodes` nodes and pairs |
+| Parent tree | read once, `MaxNodes` nodes and pairs; a cut reported |
 | Issues | at most 1,024 kept |
 | Page content | the extractors' limits; each letter and image classified once (memoized per sequence) |
 | References to one sequence | one shared list; only the first reference contributes to aggregates |
+| Artifact `/Attached` arrays | read once per array per page; at most 16 entries, 4 distinct edges kept |
 | Element text | cut at the text length limit |
 | Logical reading | each page extracted once in page order; items grow with references plus content |
 
@@ -214,6 +216,8 @@ never substituted, nothing is inserted between elements, artifacts never contrib
 one content reference, and it was not truncated. `IsTagged` (present and `/Marked true`) is reported separately and not
 required, because some producers omit `/MarkInfo`. Per page, `PdfStructureCoverage.TextCoverage` gives the share of the
 page's non-artifact letters that the tree references; a page is usable (`PdfLogicalPage.IsUsable`) when the tree is
-usable and that share is at least `MinimumCoverage` (0.9 by default), and the whole (`PdfLogicalStructure.IsUsable`) by
-the same rule over the pages' summed coverage. A consumer falls back to layout analysis where it is not. The rule is a
+usable, that share is at least `MinimumCoverage` (0.9 by default), and, when the tree has references to the page, at
+least one of them found content; the whole (`PdfLogicalStructure.IsUsable`) by the same rule over the pages' summed
+coverage. The last condition catches pages without real text (image-only or artifact-only pages, whose coverage is 1)
+whose references all miss. A consumer falls back to layout analysis where it is not. The rule is a
 deliberately simple heuristic; the counts are exposed so callers can apply their own.

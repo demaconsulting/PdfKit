@@ -6,8 +6,8 @@ The `PdfStructureContent` unit is verified with unit tests in `Structure/PdfStru
 written by hand with the `TaggedTestFile` helper (a test font, a 1 by 1 image XObject, a form XObject, and a link
 annotation available to every page), opened with the *Document* subsystem, their tree read with `PdfStructureTree`, and
 their content extracted by the *Extraction* subsystem. These are the unit's documented dependencies; nothing is mocked.
-The hostile fan-out is a small file whose element lists the same MCID 100,000 times; the test asserts results, never
-timing.
+The hostile fan-out is a small file whose element lists the same MCID 100,000 times, and the hostile artifacts are
+2,000 artifacts sharing one 100,000-entry `/Attached` array; the tests assert results, never timing.
 
 #### Test Environment
 
@@ -21,6 +21,8 @@ N/A - standard test environment.
 - Object references link annotations, image XObjects, and forms.
 - Letters, images, and annotations find their elements forward, then through the parent tree; artifacts find none.
 - Artifacts are listed in content order with their properties; the innermost artifact or MCID decides.
+- An artifact's attached edges are the distinct valid edges among the first 16 `/Attached` entries, however long the
+  array and however many artifacts share it.
 - Unreferenced content, empty references, and coverage counts are exact.
 - The text rules hold, including replacement text, spans, and the length limit.
 - Caller results are used as given; a fan-out of references shares one list; invalid arguments are refused.
@@ -60,6 +62,12 @@ scenario is tested by `PdfStructureContent_Artifacts_TypeSubtypeBBoxAttached`.
 **PdfStructureContent_Artifacts_InnermostOfArtifactAndMcidDecides** (boundary): "A" in an MCID, "B" in an artifact
 inside it, "C" in an MCID inside an artifact give "A", the artifact "B", and "C". This scenario is tested by
 `PdfStructureContent_Artifacts_InnermostOfArtifactAndMcidDecides`.
+
+**PdfStructureContent_Artifacts_SharedHugeAttached_Bounded** (boundary): 2,000 artifacts, each with its own inline
+property list naming one indirect `/Attached` array of 100,000 entries (starting `/Left /Left /Middle 7 /Top` and
+ending with `/Bottom`), each give the edges `Left` and `Top` only and their text "x"; an artifact whose array lists
+`/Right /Bottom /Right /Top /Left /Bottom` gives the four edges once each in that order; the tagged paragraph is still
+"Body". This scenario is tested by `PdfStructureContent_Artifacts_SharedHugeAttached_Bounded`.
 
 **PdfStructureContent_Unreferenced_LettersImagesAnnotationsAndEmptyReferences** (error path): "B" (an MCID nobody
 references) and "C" (no marked content), the image, and the annotation are unreferenced; MCID 5 and an object reference

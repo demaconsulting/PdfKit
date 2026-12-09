@@ -35,8 +35,8 @@ Invariants: `IsPresent` equals `Dictionary is not null`; `IsTagged` implies `IsP
 issues (at most `MaxIssues` = 1,024), the root's elements, the element of each element dictionary (by identity), the
 content references of each page index in tree order, the classes read (by name), the namespaces (by dictionary
 identity), the decoded text of each string object (by identity), the header identifiers of each `/Headers` array (by
-identity), the role-map cycles reported, the remaining node budget, the content reference count, the truncation flag,
-and the `StructureRoleMap`.
+identity), the role-map cycles reported, the remaining node budget, whether the walk is running (only then are nodes
+charged), the content reference count, the truncation flag, and the `StructureRoleMap`.
 
 `ContentOwnerKey` (internal record struct): the form's object identifier (or the form stream when it has none; both
 null for the page's content) and the MCID. `ContentOwner` (internal record struct): the deciding key or `/Artifact`
@@ -72,14 +72,17 @@ Each content reference is added to its parent and to its page's list; one withou
 
 **GetStandardType(type, ns)**: the role map's memoized resolution; without a tree, a standard type resolves to itself.
 
-**GetClassAttributes(className)**: the class read by the reader (once), or empty.
+**GetClassAttributes(className)**: the class read by the reader (once), or empty. A class first read here, after the
+walk, is read on request without charging the node budget.
 
 **FindById(id)**: `NameTreeReader.Find` in `/IDTree`, then the element of the dictionary found (string identifiers as
 Latin-1 bytes).
 
 **FindElement(page | form, mcid)**: the parent tree value of the dictionary's `/StructParents`, an array; its entry at
 the MCID, resolved, mapped to the element read. **FindElement(annotation)**: the value of `/StructParent`, an element
-dictionary. The parent tree is read once with `NumberTreeReader.ReadAll` and the node limit. **FindElement(letter |
+dictionary. The parent tree is read once with `NumberTreeReader.ReadAll` and the node limit; when the limit cuts it
+short, a `NodeLimitReached` issue is added to `Issues` (the tree's `IsTruncated` describes the walk and is not
+changed). **FindElement(letter |
 image)**: `ContentOwnerKey.Classify` of the marked content walks outward to the first `/Artifact` sequence (no element)
 or sequence with an MCID in a page or form scope, then looks up the page (the scope's page) or form (the scope's
 stream).

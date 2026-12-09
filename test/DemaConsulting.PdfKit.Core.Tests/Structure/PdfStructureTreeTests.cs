@@ -224,6 +224,39 @@ public class PdfStructureTreeTests
     }
 
     /// <summary>
+    ///     Proves that a parent tree larger than the node limit is read only up to the limit, and that the cut is
+    ///     reported as a node limit issue when a reverse lookup first reads it.
+    /// </summary>
+    [Fact]
+    public void PdfStructureTree_FindElement_ParentTreeOverNodeLimit_Reported()
+    {
+        // Arrange: the parent tree document with 1,000 more pairs after its own, read with a limit of 9 nodes, which
+        // the tree's 9 kids use up exactly
+        var filler = string.Join(' ', Enumerable.Range(3, 1_000).Select(key => $"{key} 102 0 R"));
+        using var document = OpenParentTreeDocument($"/ParentTree << /Nums [0 [102 0 R 103 0 R] 1 [104 0 R] 2 105 0 R {filler}] >>");
+        var tree = PdfStructureTree.Read(document, new PdfStructureReadOptions { MaxNodes = 9 });
+        var before = tree.Issues.Count;
+
+        // Act: look up the page's first MCID, which reads the parent tree
+        var first = tree.FindElement(document.Pages[0], 0);
+
+        // Assert: the tree complete, the lookup answered, the parent tree's cut reported once on first read
+        Assert.False(tree.IsTruncated);
+        Assert.Equal(0, before);
+        Assert.Equal(new PdfObjectId(102, 0), first?.ObjectId);
+        var issue = Assert.Single(tree.Issues);
+        Assert.Equal(PdfStructureIssueKind.NodeLimitReached, issue.Kind);
+        Assert.Contains("parent tree", issue.Message, StringComparison.Ordinal);
+        Assert.NotNull(tree.FindElement(document.Pages[0], 1));
+        Assert.Single(tree.Issues);
+
+        // Assert: with the default limit the whole parent tree is read and nothing is reported
+        var unlimited = PdfStructureTree.Read(document);
+        Assert.NotNull(unlimited.FindElement(document.Pages[0], 0));
+        Assert.Empty(unlimited.Issues);
+    }
+
+    /// <summary>
     ///     Proves the usability verdict: usable for a complete tree with content references, not usable when the mark
     ///     information says suspects, when no content is referenced, or when the read was truncated.
     /// </summary>

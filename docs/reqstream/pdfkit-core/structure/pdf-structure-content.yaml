@@ -59,13 +59,16 @@ sections:
               - id: PdfKitCore-PdfStructureContent-Artifacts
                 title: >-
                   The PdfStructureContent unit shall give the page's artifacts, one per artifact sequence in content
-                  order, each with its type, subtype, bounding box, attached edges, letters, images, and text.
+                  order, each with its type, subtype, bounding box, attached edges (the distinct page edges among the
+                  first 16 entries of /Attached, each array read once per page), letters, images, and text.
                 justification: |
                   Running headers, page numbers, and watermarks are marked as artifacts (ISO 32000-2 §14.8.2.2) and
-                  must be told apart from real content.
+                  must be told apart from real content; a huge /Attached array shared by many artifacts must not
+                  multiply the work or memory.
                 tests:
                   - PdfStructureContent_Artifacts_TypeSubtypeBBoxAttached
                   - PdfStructureContent_Artifacts_InnermostOfArtifactAndMcidDecides
+                  - PdfStructureContent_Artifacts_SharedHugeAttached_Bounded
 
               - id: PdfKitCore-PdfStructureContent-Unreferenced
                 title: >-

@@ -22,6 +22,11 @@ namespace DemaConsulting.PdfKit;
 public sealed class PdfArtifact
 {
     /// <summary>
+    ///     The number of <c>/Attached</c> entries read: four edges with room for duplicates and damaged entries.
+    /// </summary>
+    internal const int MaxAttachedEntries = 16;
+
+    /// <summary>
     ///     The entry naming the page edges the artifact is attached to.
     /// </summary>
     private static readonly PdfName AttachedKey = new("Attached");
@@ -32,6 +37,11 @@ public sealed class PdfArtifact
     private static readonly PdfName BBoxKey = new("BBox");
 
     /// <summary>
+    ///     The page edges an artifact can be attached to.
+    /// </summary>
+    private static readonly HashSet<PdfName> Edges = [new("Top"), new("Bottom"), new("Left"), new("Right")];
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfArtifact"/> class.
     /// </summary>
     /// <param name="sequence">The <c>/Artifact</c> sequence.</param>
@@ -39,13 +49,18 @@ public sealed class PdfArtifact
     /// <param name="images">The drawn images inside it, in content order.</param>
     /// <param name="resolver">The resolver for the property list's entries.</param>
     /// <param name="rules">The rules for the artifact's text.</param>
+    /// <param name="attachedCache">
+    ///     The edges read from each <c>/Attached</c> array of the page, by array identity, shared by the page's
+    ///     artifacts so that an array is read once however many artifacts name it.
+    /// </param>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     internal PdfArtifact(
         PdfMarkedContent sequence,
         IReadOnlyList<PdfLetter> letters,
         IReadOnlyList<PdfPageImage> images,
         IPdfObjectResolver resolver,
-        StructureTextRules rules)
+        StructureTextRules rules,
+        Dictionary<PdfArray, IReadOnlyList<PdfName>> attachedCache)
     {
         Sequence = sequence;
         Letters = letters;
@@ -54,9 +69,20 @@ public sealed class PdfArtifact
         Type = NameTreeReader.TryResolve(properties?.Get(PdfName.Type), resolver) as PdfName;
         Subtype = NameTreeReader.TryResolve(properties?.Get(PdfName.Subtype), resolver) as PdfName;
         BoundingBox = properties?.Get(BBoxKey) is { } box && PdfRectangle.TryRead(box, resolver, out var rectangle) ? rectangle : null;
-        Attached = NameTreeReader.TryResolve(properties?.Get(AttachedKey), resolver) is PdfArray attached
-            ? attached.Select(edge => NameTreeReader.TryResolve(edge, resolver)).OfType<PdfName>().ToList().AsReadOnly()
-            : [];
+        if (NameTreeReader.TryResolve(properties?.Get(AttachedKey), resolver) is PdfArray attached)
+        {
+            if (!attachedCache.TryGetValue(attached, out var edges))
+            {
+                edges = ReadAttached(attached, resolver);
+                attachedCache[attached] = edges;
+            }
+
+            Attached = edges;
+        }
+        else
+        {
+            Attached = [];
+        }
 
         // The text, with each replacement-text span written once
         var text = new StructureTextBuilder(rules.MaxTextLength);
@@ -88,8 +114,12 @@ public sealed class PdfArtifact
 
     /// <summary>
     ///     Gets the page edges the artifact is attached to (<c>/Attached</c>: <c>/Top</c>, <c>/Bottom</c>,
-    ///     <c>/Left</c>, <c>/Right</c>); empty when not declared.
+    ///     <c>/Left</c>, <c>/Right</c>), each once in the order first written; empty when not declared.
     /// </summary>
+    /// <remarks>
+    ///     Only the first 16 entries of the array are read, so a hostile array cannot make reading the page's
+    ///     artifacts slow; entries that are not one of the four edges are skipped.
+    /// </remarks>
     public IReadOnlyList<PdfName> Attached { get; }
 
     /// <summary>
@@ -113,4 +143,27 @@ public sealed class PdfArtifact
     /// </summary>
     /// <returns>The type, subtype, and text, for example <c>/Pagination /Header 'Page 1'</c>.</returns>
     public override string ToString() => $"{Type?.ToString() ?? "/Artifact"} {Subtype?.ToString() ?? string.Empty} '{Text}'".Replace("  ", " ", StringComparison.Ordinal);
+
+    /// <summary>
+    ///     Reads the edges of an <c>/Attached</c> array: the distinct valid edges among its first
+    ///     <see cref="MaxAttachedEntries"/> entries, stopping when all four are found.
+    /// </summary>
+    /// <param name="attached">The resolved array.</param>
+    /// <param name="resolver">The resolver for its entries.</param>
+    /// <returns>The edges in the order first written; at most four.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private static IReadOnlyList<PdfName> ReadAttached(PdfArray attached, IPdfObjectResolver resolver)
+    {
+        var edges = new List<PdfName>(Edges.Count);
+        var count = Math.Min(attached.Count, MaxAttachedEntries);
+        for (var index = 0; index < count && edges.Count < Edges.Count; index++)
+        {
+            if (NameTreeReader.TryResolve(attached[index], resolver) is PdfName edge && Edges.Contains(edge) && !edges.Contains(edge))
+            {
+                edges.Add(edge);
+            }
+        }
+
+        return edges.AsReadOnly();
+    }
 }
