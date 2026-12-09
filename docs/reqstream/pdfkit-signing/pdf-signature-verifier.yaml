@@ -1,0 +1,69 @@
+---
+# PdfSignatureVerifier Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfSignatureVerifier unit of the PdfKitSigning system: the verification facade and its
+#   result model
+
+sections:
+  - title: PdfKitSigning Requirements
+    sections:
+      - title: PdfSignatureVerifier Unit Requirements
+        requirements:
+          - id: PdfKitSigning-PdfSignatureVerifier-Enumerate
+            title: >-
+              The PdfSignatureVerifier unit shall report every signed signature field of a document, in field order, as
+              an approval signature, the certification signature, or a document timestamp, together with the number of
+              revisions and whether the document is encrypted, and report no signatures for empty signature fields.
+            justification: |
+              Applications show and audit every signature of a document, including document timestamps.
+            tests:
+              - PdfSignatureVerifier_Verify_UnsignedDocument_NoSignatures
+              - PdfSignatureVerifier_Verify_Timestamps_ReportAuthorityAndChain
+
+          - id: PdfKitSigning-PdfSignatureVerifier-Inputs
+            title: >-
+              The PdfSignatureVerifier unit shall verify a file in memory or read from a stream, and shall throw only
+              for invalid options, a null stream, data that is not a PDF document, or a wrong password.
+            justification: |
+              Hostile signature content is reported as issues; only problems the caller must handle are thrown.
+            tests:
+              - PdfSignatureVerifier_Verify_StreamAndArguments_SameResultOrThrows
+
+          - id: PdfKitSigning-PdfSignatureVerifier-Unsupported
+            title: >-
+              The PdfSignatureVerifier unit shall report a signature whose encoding is not adbe.pkcs7.detached,
+              ETSI.CAdES.detached, or ETSI.RFC3161 as unsupported and not intact.
+            justification: |
+              Obsolete encodings (adbe.pkcs7.sha1, adbe.x509.rsa_sha1) cannot be checked by this library.
+            tests:
+              - PdfSignatureVerifier_Verify_UnsupportedSubFilter_Reported
+
+          - id: PdfKitSigning-PdfSignatureVerifier-ContentsMismatch
+            title: >-
+              The PdfSignatureVerifier unit shall report a signature whose direct /Contents string differs from the
+              bytes its byte range excludes.
+            justification: |
+              A byte range that points at another signature's contents would otherwise verify the wrong signature.
+            tests:
+              - PdfSignatureVerifier_Verify_ByteRangeOfOtherSignature_ContentsMismatch
+
+          - id: PdfKitSigning-PdfSignatureVerifier-ChangeOptions
+            title: >-
+              The PdfSignatureVerifier unit shall skip the analysis of later revisions when asked, and report an
+              analysis stopped by its limits as incomplete and the signature as not intact.
+            justification: |
+              Callers that only need integrity can avoid the analysis; an incomplete analysis cannot vouch for the
+              changes.
+            tests:
+              - PdfSignatureVerifier_Verify_ChangeAnalysisOptions_OffOrIncomplete
+
+          - id: PdfKitSigning-PdfSignatureVerifier-Timestamps
+            title: >-
+              The PdfSignatureVerifier unit shall report the time, authority, validity, and chain (under the timestamp
+              chain policy, or the signer chain policy when none is given) of signature timestamps and document
+              timestamps.
+            justification: |
+              Timestamps prove when a signature or document existed; their authority must be trusted separately.
+            tests:
+              - PdfSignatureVerifier_Verify_Timestamps_ReportAuthorityAndChain

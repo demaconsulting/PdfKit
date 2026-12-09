@@ -125,6 +125,8 @@ includes:
   - docs/reqstream/pdfkit-signing/signature-field-builder.yaml
   - docs/reqstream/pdfkit-signing/signature-appearance-builder.yaml
   - docs/reqstream/pdfkit-signing/pdf-document-signer.yaml
+  - docs/reqstream/pdfkit-signing/revision-change-analyzer.yaml
+  - docs/reqstream/pdfkit-signing/pdf-signature-verifier.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml
   - docs/reqstream/pdfkit-tool/cli.yaml

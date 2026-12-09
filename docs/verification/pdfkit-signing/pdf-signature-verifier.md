@@ -1,0 +1,45 @@
+## PdfSignatureVerifier
+
+### Verification Approach
+
+`PdfSignatureVerifier` is verified with unit tests in `PdfSignatureVerifierTests.cs`. Inputs are files signed by the
+library (the signer is test infrastructure, not a dependency of the unit), the encrypted pyHanko fixture, and copies
+changed in place to carry a defect; timestamps come from the in-process test authority, and trust from a chain policy
+with the test root. The other verification units run for real, as the facade's documented dependencies.
+
+### Test Environment
+
+N/A - standard test environment; certificates are created in memory, the fixtures are embedded, and no network is used.
+
+### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- Signatures and timestamps are enumerated and reported as specified; only caller problems throw.
+- Unsupported encodings, contents mismatches, and incomplete analyses are reported and not intact.
+
+### Test Scenarios
+
+**PdfSignatureVerifier_Verify_UnsignedDocument_NoSignatures**: a form with an empty signature field has no signatures,
+one revision, no encryption, and no issues. This scenario is tested by
+`PdfSignatureVerifier_Verify_UnsignedDocument_NoSignatures`.
+
+**PdfSignatureVerifier_Verify_StreamAndArguments_SameResultOrThrows** (error path): a stream gives one intact signature;
+a 10-byte contents limit, a null stream, text that is not a PDF, and a wrong password throw. This scenario is tested by
+`PdfSignatureVerifier_Verify_StreamAndArguments_SameResultOrThrows`.
+
+**PdfSignatureVerifier_Verify_UnsupportedSubFilter_Reported** (error path): an encoding renamed to an unsupported name
+is reported unsupported and not intact. This scenario is tested by
+`PdfSignatureVerifier_Verify_UnsupportedSubFilter_Reported`.
+
+**PdfSignatureVerifier_Verify_ByteRangeOfOtherSignature_ContentsMismatch** (error path): a second signature whose byte
+range is replaced by the first one's is reported with a contents mismatch. This scenario is tested by
+`PdfSignatureVerifier_Verify_ByteRangeOfOtherSignature_ContentsMismatch`.
+
+**PdfSignatureVerifier_Verify_ChangeAnalysisOptions_OffOrIncomplete** (boundary): without analysis there are no later
+revisions and the signature is intact; with a limit of one revision the analysis is incomplete and the signature not
+intact. This scenario is tested by `PdfSignatureVerifier_Verify_ChangeAnalysisOptions_OffOrIncomplete`.
+
+**PdfSignatureVerifier_Verify_Timestamps_ReportAuthorityAndChain**: a signature timestamp and a document timestamp
+report the authority and a valid chain under the timestamp chain policy, while the signer chain is not evaluated; the
+document timestamp is intact with the authority as signer. This scenario is tested by
+`PdfSignatureVerifier_Verify_Timestamps_ReportAuthorityAndChain`.

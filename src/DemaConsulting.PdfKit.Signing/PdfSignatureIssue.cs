@@ -1,0 +1,86 @@
+namespace DemaConsulting.PdfKit.Signing;
+
+/// <summary>
+///     The kinds of problem signature verification reports.
+/// </summary>
+public enum PdfSignatureIssueKind
+{
+    /// <summary>
+    ///     A signature field or signature dictionary is malformed (for example a missing or invalid entry).
+    /// </summary>
+    MalformedSignature,
+
+    /// <summary>
+    ///     The <c>/ByteRange</c> is malformed, does not cover exactly the file except the <c>/Contents</c> string, or does
+    ///     not end at a revision boundary.
+    /// </summary>
+    InvalidByteRange,
+
+    /// <summary>
+    ///     The <c>/Contents</c> of the signature dictionary differs from the bytes the byte range excludes.
+    /// </summary>
+    ContentsMismatch,
+
+    /// <summary>
+    ///     The signature contents are not a decodable CMS SignedData with exactly one signer, or the timestamp token
+    ///     does not decode.
+    /// </summary>
+    MalformedCms,
+
+    /// <summary>
+    ///     The signature encoding (<c>/SubFilter</c>) or an algorithm is not supported, so the signature cannot be
+    ///     checked.
+    /// </summary>
+    Unsupported,
+
+    /// <summary>
+    ///     The signature uses a weak algorithm (SHA-1).
+    /// </summary>
+    WeakAlgorithm,
+
+    /// <summary>
+    ///     The digest of the signed bytes differs from the signed message digest: the document was changed.
+    /// </summary>
+    DigestMismatch,
+
+    /// <summary>
+    ///     The CMS signature does not verify with the signer certificate, or the signer certificate is missing.
+    /// </summary>
+    InvalidSignature,
+
+    /// <summary>
+    ///     A PAdES signature does not bind its signer certificate with a signing-certificate attribute, or the attribute
+    ///     names another certificate.
+    /// </summary>
+    SigningCertificateNotBound,
+
+    /// <summary>
+    ///     A timestamp does not cover the signature or document, or its signature does not verify.
+    /// </summary>
+    InvalidTimestamp,
+
+    /// <summary>
+    ///     The certificate chain does not validate under the caller's chain policy.
+    /// </summary>
+    UntrustedCertificate,
+
+    /// <summary>
+    ///     A later revision made changes that the certification or a field lock does not permit.
+    /// </summary>
+    DisallowedChanges,
+
+    /// <summary>
+    ///     The later revisions could not be analyzed completely (a limit was reached or a revision could not be read).
+    /// </summary>
+    ChangeAnalysisIncomplete,
+}
+
+/// <summary>
+///     A problem found while verifying a signature or reading the signatures of a document.
+/// </summary>
+/// <remarks>
+///     Immutable and thread-safe.
+/// </remarks>
+/// <param name="Kind">The kind of problem.</param>
+/// <param name="Message">A description for people.</param>
+public sealed record PdfSignatureIssue(PdfSignatureIssueKind Kind, string Message);

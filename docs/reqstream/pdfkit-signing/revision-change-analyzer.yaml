@@ -1,0 +1,62 @@
+---
+# RevisionChangeAnalyzer Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the RevisionChangeAnalyzer unit of the PdfKitSigning system: determining what the
+#   incremental updates after a signature changed and classifying the changes
+
+sections:
+  - title: PdfKitSigning Requirements
+    sections:
+      - title: RevisionChangeAnalyzer Unit Requirements
+        requirements:
+          - id: PdfKitSigning-RevisionChangeAnalyzer-Classification
+            title: >-
+              The RevisionChangeAnalyzer unit shall classify an update as signatures when it adds or signs signature
+              fields, as document security when it adds a document timestamp, as form filling when it changes the
+              values of other fields, as annotations when it adds or changes annotations other than widgets, and as
+              other changes when it changes page content, document information, adds other fields, adds objects nothing
+              changed refers to, or deletes objects.
+            justification: |
+              The DocMDP permission levels (ISO 32000-2 §12.8.2.2) are defined by these kinds of change; a verifier must
+              tell a later approval from a change to signed content.
+            tests:
+              - RevisionChangeAnalyzer_AnalyzeRevision_UpdateKinds_Classified
+
+          - id: PdfKitSigning-RevisionChangeAnalyzer-Objects
+            title: >-
+              The RevisionChangeAnalyzer unit shall report the objects an update added, the existing objects it changed,
+              the objects it deleted, the signature fields it added or signed, and the other fields whose values or
+              appearances it changed.
+            justification: |
+              Reviewers and audit trails need to know exactly what a later revision did.
+            tests:
+              - RevisionChangeAnalyzer_AnalyzeRevision_SignatureAndFill_ListsObjectsAndFields
+
+          - id: PdfKitSigning-RevisionChangeAnalyzer-IdenticalRewrite
+            title: >-
+              The RevisionChangeAnalyzer unit shall not report an object that an update rewrote without changing it.
+            justification: |
+              Some writers rewrite unchanged objects; reporting them would raise false alarms on valid workflows.
+            tests:
+              - RevisionChangeAnalyzer_AnalyzeRevision_IdenticalRewrite_Ignored
+
+          - id: PdfKitSigning-RevisionChangeAnalyzer-Limits
+            title: >-
+              The RevisionChangeAnalyzer unit shall analyze at most the configured number of revisions and objects per
+              revision, reporting the rest as truncated other changes, and share the analysis of a revision between the
+              signatures of a document.
+            justification: |
+              Hostile documents can hold very many revisions and objects; the analysis must stay bounded.
+            tests:
+              - RevisionChangeAnalyzer_Analyze_Limits_TruncatedAndCached
+
+          - id: PdfKitSigning-RevisionChangeAnalyzer-Comparison
+            title: >-
+              The RevisionChangeAnalyzer unit shall compare objects structurally (dictionaries by key, arrays by
+              element, streams by dictionary and encoded data, numbers and strings by value, references by identity),
+              treating values nested deeper than 64 levels as different.
+            justification: |
+              Separately parsed revisions produce separate objects; only a structural comparison finds real changes.
+            tests:
+              - RevisionChangeAnalyzer_DeepEquals_Values_ComparedStructurally

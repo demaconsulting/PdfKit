@@ -1,0 +1,76 @@
+## RevisionChangeAnalyzer
+
+![PdfKitSigning Structure](PdfKitSigningView.svg)
+
+### Purpose
+
+The `RevisionChangeAnalyzer` unit determines what each incremental update after a signature changed and classifies the
+changes by the kinds that the DocMDP permission levels distinguish (ISO 32000-2 §12.8.2.2): document security,
+signatures, form filling, annotations, and other changes. It also provides the public result types of the analysis.
+
+Source files: `src/DemaConsulting.PdfKit.Signing/RevisionChangeAnalyzer.cs`, `PdfRevisionChanges.cs`, and
+`PdfModificationLevel.cs`.
+
+### Data Model
+
+`PdfModificationLevel` (public enum, ordered): `None`, `DocumentSecurity`, `Signatures`, `FormFilling`, `Annotations`,
+`Other`.
+
+`PdfRevisionChanges` (public sealed class, immutable): `RevisionIndex`, `AddedObjects`, `ModifiedObjects`,
+`FreedObjectNumbers`, `Level`, `AddedSignatureFields`, `ChangedFields`, and `IsTruncated`.
+
+The analyzer is a static class with a private `ClassificationContext` per revision that maps the identities of the new
+revision's fields and widgets (from the SignatureFieldReader unit), pages, indirect annotation arrays, catalog,
+interactive form and its field array, permissions, and document security store. `MaxDepth` (64) bounds comparisons and
+reference walks.
+
+### Key Methods
+
+**Analyze(data, revisions, coveredIndex, password, maxRevisions, maxObjects, cache)**: analyzes each revision after the
+covered one, oldest first, reusing the cache shared by the signatures of a document; past `maxRevisions` one truncated
+entry stands for the rest.
+
+**AnalyzeRevision(data, revisions, index, password, maxObjects)**: opens the file twice, ending at the previous and at
+this revision's `EndOffset`; a missing boundary, a repaired slice, more than `maxObjects` defined objects, or a
+`PdfException` gives a truncated result. For every object in `PdfRevision.DefinedObjects` (skipping cross-reference and
+object streams): absent before means added, a structural difference means modified, otherwise ignored. Freed numbers
+that held an object are deleted objects.
+
+Classification by role in the new revision:
+
+1. The catalog may only change `/AcroForm` (a new form, or an indirect form judged by the form rule), `/Perms` (added,
+   not changed), and `/DSS`, `/Version`, and `/Extensions` (document security).
+2. The interactive form may change `/Fields` (only appended items, judged by the list rule), `/SigFlags` (signatures),
+   and `/DR` or `/NeedAppearances` (form filling).
+3. Field arrays and annotation arrays may only append items and remove annotations other than widgets: signature fields
+   and widgets are signatures (document security for document timestamps), annotations are annotations, and anything
+   else is other. Direct items that cannot be tracked by identity must be unchanged.
+4. Pages may only change `/Annots` (list rule).
+5. A new signature field is signatures (document security for a document timestamp); an existing signature field may
+   gain `/V` once and change `/AP`; another field may change `/V`, `/AS`, and `/AP` (form filling, its name recorded);
+   any other field change, and any new non-signature field, is other.
+6. A new `/Sig` or `/DocTimeStamp` dictionary is signatures or document security; changing an existing one is other;
+   added or changed annotations other than widgets are annotations.
+
+Classified changes then pass their class to the added objects they refer to, transitively (appearance streams, fonts,
+font programs, images). Remaining changes (added objects nothing changed refers to, changed objects without a role) and
+deletions are other. The revision's level is the highest class.
+
+**DeepEquals(left, right, depth)**: references by identity, names, strings by bytes, integers and reals by exact value
+(bit pattern for reals), booleans, null, arrays element by element, dictionaries by key set and values, and streams by
+encoded data and dictionary except `/Length`; deeper than 64 levels is different.
+
+### Error Handling
+
+Never throws for document content: unreadable or unbounded revisions become truncated results classified as other.
+
+### Dependencies
+
+- **SignatureFieldReader** — the fields and widgets of the new revision and the form names.
+- PdfKitCore: `PdfDocument` (opening the revision slices, `Revisions`, `GetObject`, `Pages`, `Catalog`), `PdfRevision`
+  (`DefinedObjects`, `FreedObjectNumbers`), and the object model (`PdfObject`, `PdfDictionary`, `PdfArray`,
+  `PdfStream`).
+
+### Callers
+
+- The PdfSignatureVerifier unit analyzes the revisions after each signature.

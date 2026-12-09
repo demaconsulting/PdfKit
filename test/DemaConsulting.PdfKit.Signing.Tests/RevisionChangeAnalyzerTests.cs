@@ -1,0 +1,167 @@
+using DemaConsulting.PdfKit.Objects;
+using DemaConsulting.PdfKit.Signing.Tests.TestSupport;
+
+namespace DemaConsulting.PdfKit.Signing.Tests;
+
+/// <summary>
+///     Unit tests for the RevisionChangeAnalyzer unit: comparing later revisions with earlier ones and classifying the
+///     changes.
+/// </summary>
+/// <remarks>
+///     The revisions are incremental updates made with the PdfKitCore API (a documented dependency), laid out like the
+///     updates of signers, form fillers, annotators, and editors; no cryptography is involved.
+/// </remarks>
+public class RevisionChangeAnalyzerTests
+{
+    /// <summary>
+    ///     Proves that each kind of update is classified by its role: a signature field, a document timestamp, a field
+    ///     value, an annotation, page content, document information, and an unreferenced new object.
+    /// </summary>
+    /// <param name="update">The kind of update.</param>
+    /// <param name="expected">The expected classification.</param>
+    [Theory]
+    [InlineData("Signature", PdfModificationLevel.Signatures)]
+    [InlineData("SecondSignature", PdfModificationLevel.Signatures)]
+    [InlineData("DocumentTimestamp", PdfModificationLevel.DocumentSecurity)]
+    [InlineData("FieldValue", PdfModificationLevel.FormFilling)]
+    [InlineData("Annotation", PdfModificationLevel.Annotations)]
+    [InlineData("Content", PdfModificationLevel.Other)]
+    [InlineData("Information", PdfModificationLevel.Other)]
+    [InlineData("Orphan", PdfModificationLevel.Other)]
+    [InlineData("NewTextField", PdfModificationLevel.Other)]
+    public void RevisionChangeAnalyzer_AnalyzeRevision_UpdateKinds_Classified(string update, PdfModificationLevel expected)
+    {
+        // Arrange: the form document, then one update of the kind
+        var form = SigningTestDocuments.FormDocument();
+        var pdf = update switch
+        {
+            "Signature" => SigningTestDocuments.AddSignatureField(form, "First"),
+            "SecondSignature" => SigningTestDocuments.AddSignatureField(SigningTestDocuments.AddSignatureField(form, "First"), "Second"),
+            "DocumentTimestamp" => SigningTestDocuments.AddSignatureField(form, "Stamp", documentTimestamp: true),
+            "FieldValue" => SigningTestDocuments.FillField(form, "Comment", "final"),
+            "Annotation" => SigningTestDocuments.AddAnnotation(form),
+            "Content" => SigningTestDocuments.ChangeContent(form),
+            "Information" => SigningTestDocuments.Update(form, document => document.Info.Title = "Changed"),
+            "Orphan" => SigningTestDocuments.Update(form, document => document.AddObject(PdfString.FromText("unreferenced"))),
+            _ => SigningTestDocuments.Update(form, document =>
+            {
+                var field = document.AddObject(new PdfDictionary { ["FT"] = new PdfName("Tx"), ["T"] = PdfString.FromText("Added") });
+                SignatureFieldReader.GetAcroForm(document)!.Get<PdfArray>("Fields", document)!.Add(field);
+            }),
+        };
+        using var document = PdfDocument.Open(pdf);
+
+        // Act: analyze the last revision
+        var changes = RevisionChangeAnalyzer.AnalyzeRevision(pdf, document.Revisions, document.Revisions.Count - 1, null, 10_000);
+
+        // Assert: the classification, with the analysis complete
+        Assert.Equal(expected, changes.Level);
+        Assert.False(changes.IsTruncated);
+        Assert.Equal(document.Revisions.Count - 1, changes.RevisionIndex);
+    }
+
+    /// <summary>
+    ///     Proves that the added and modified objects, the added signature fields, and the changed fields are listed.
+    /// </summary>
+    [Fact]
+    public void RevisionChangeAnalyzer_AnalyzeRevision_SignatureAndFill_ListsObjectsAndFields()
+    {
+        // Arrange: a field value change and a signature field
+        var form = SigningTestDocuments.FormDocument();
+        var filled = SigningTestDocuments.FillField(form, "Comment", "final");
+        var signed = SigningTestDocuments.AddSignatureField(form, "Approver");
+        using var filledDocument = PdfDocument.Open(filled);
+        using var signedDocument = PdfDocument.Open(signed);
+
+        // Act: analyze both updates
+        var fill = RevisionChangeAnalyzer.AnalyzeRevision(filled, filledDocument.Revisions, 1, null, 10_000);
+        var signature = RevisionChangeAnalyzer.AnalyzeRevision(signed, signedDocument.Revisions, 1, null, 10_000);
+
+        // Assert: one modified field object and its name; two added objects, the modified containers, and the field
+        Assert.Single(fill.ModifiedObjects);
+        Assert.Empty(fill.AddedObjects);
+        Assert.Equal(["Comment"], fill.ChangedFields);
+        Assert.Equal(2, signature.AddedObjects.Count);
+        Assert.NotEmpty(signature.ModifiedObjects);
+        Assert.Equal(["Approver"], signature.AddedSignatureFields);
+        Assert.Empty(signature.FreedObjectNumbers);
+    }
+
+    /// <summary>
+    ///     Proves that an update that rewrites an object without changing it is not a change.
+    /// </summary>
+    [Fact]
+    public void RevisionChangeAnalyzer_AnalyzeRevision_IdenticalRewrite_Ignored()
+    {
+        // Arrange: an update that sets the catalog's type to the same value, rewriting the catalog
+        var form = SigningTestDocuments.FormDocument();
+        var pdf = SigningTestDocuments.Update(form, document => document.Catalog[PdfName.Type] = new PdfName("Catalog"));
+        using var document = PdfDocument.Open(pdf);
+
+        // Act: analyze
+        var changes = RevisionChangeAnalyzer.AnalyzeRevision(pdf, document.Revisions, 1, null, 10_000);
+
+        // Assert: a revision exists, but nothing changed
+        Assert.Equal(2, document.Revisions.Count);
+        Assert.Equal(PdfModificationLevel.None, changes.Level);
+        Assert.Empty(changes.ModifiedObjects);
+    }
+
+    /// <summary>
+    ///     Proves that the revision and object limits truncate the analysis as other changes, and that results are
+    ///     shared through the cache.
+    /// </summary>
+    [Fact]
+    public void RevisionChangeAnalyzer_Analyze_Limits_TruncatedAndCached()
+    {
+        // Arrange: three signature updates after the original
+        var pdf = SigningTestDocuments.FormDocument();
+        foreach (var name in new[] { "A", "B", "C" })
+        {
+            pdf = SigningTestDocuments.AddSignatureField(pdf, name);
+        }
+
+        using var document = PdfDocument.Open(pdf);
+        var cache = new Dictionary<int, PdfRevisionChanges>();
+
+        // Act: analyze after revision 0 with at most two revisions, then one revision with an object limit of 1
+        var limited = RevisionChangeAnalyzer.Analyze(pdf, document.Revisions, 0, null, 2, 10_000, cache);
+        var objects = RevisionChangeAnalyzer.AnalyzeRevision(pdf, document.Revisions, 1, null, 1);
+
+        // Assert: two analyzed revisions and a truncated rest; the object limit truncates too
+        Assert.Equal(3, limited.Count);
+        Assert.Equal([PdfModificationLevel.Signatures, PdfModificationLevel.Signatures], limited.Take(2).Select(change => change.Level));
+        Assert.True(limited[2].IsTruncated);
+        Assert.Equal(PdfModificationLevel.Other, limited[2].Level);
+        Assert.Equal(2, cache.Count);
+        Assert.True(objects.IsTruncated);
+    }
+
+    /// <summary>
+    ///     Proves that values are compared structurally: equal values of separate instances match, and any difference in
+    ///     type, entry, element, or stream data does not.
+    /// </summary>
+    [Fact]
+    public void RevisionChangeAnalyzer_DeepEquals_Values_ComparedStructurally()
+    {
+        // Arrange: pairs of equal and different values
+        PdfDictionary Make(string text, long number) => new()
+        {
+            ["A"] = new PdfArray([new PdfInteger(number), new PdfReal(1.5), PdfString.FromText(text), new PdfReference(4, 0)]),
+            ["B"] = PdfBoolean.True,
+            ["C"] = PdfNull.Instance,
+        };
+        var stream = PdfStream.Create([1, 2, 3], null, new PdfDictionary());
+        var sameStream = PdfStream.Create([1, 2, 3], null, new PdfDictionary());
+        var otherStream = PdfStream.Create([1, 2, 4], null, new PdfDictionary());
+
+        // Act / Assert: equal and different pairs
+        Assert.True(RevisionChangeAnalyzer.DeepEquals(Make("x", 1), Make("x", 1), 0));
+        Assert.False(RevisionChangeAnalyzer.DeepEquals(Make("x", 1), Make("y", 1), 0));
+        Assert.False(RevisionChangeAnalyzer.DeepEquals(Make("x", 1), Make("x", 2), 0));
+        Assert.False(RevisionChangeAnalyzer.DeepEquals(new PdfInteger(1), new PdfReal(1), 0));
+        Assert.True(RevisionChangeAnalyzer.DeepEquals(stream, sameStream, 0));
+        Assert.False(RevisionChangeAnalyzer.DeepEquals(stream, otherStream, 0));
+        Assert.False(RevisionChangeAnalyzer.DeepEquals(Make("x", 1), Make("x", 1), 65));
+    }
+}

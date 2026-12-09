@@ -1,0 +1,40 @@
+## RevisionChangeAnalyzer
+
+### Verification Approach
+
+`RevisionChangeAnalyzer` is verified with unit tests in `RevisionChangeAnalyzerTests.cs`. The revisions are incremental
+updates made with the PdfKitCore API (a documented dependency) by the test support, laid out like the updates of
+signers, timestamp services, form fillers, annotators, and editors, without any cryptography. Fields are read with the
+SignatureFieldReader unit. Nothing is mocked.
+
+### Test Environment
+
+N/A - standard test environment.
+
+### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- Every kind of update is classified as specified, with its objects and fields listed.
+- Identical rewrites are ignored; limits truncate as other changes; comparisons are structural.
+
+### Test Scenarios
+
+**RevisionChangeAnalyzer_AnalyzeRevision_UpdateKinds_Classified**: on the form document, a signature field and a second
+one are signatures, a document timestamp is document security, a field value is form filling, a sticky note is
+annotations, and page content, document information, an unreferenced object, and a new text field are other changes.
+This scenario is tested by `RevisionChangeAnalyzer_AnalyzeRevision_UpdateKinds_Classified`.
+
+**RevisionChangeAnalyzer_AnalyzeRevision_SignatureAndFill_ListsObjectsAndFields**: a field value change lists one
+modified object and the field name; a signature field lists two added objects, the modified containers, and the field.
+This scenario is tested by `RevisionChangeAnalyzer_AnalyzeRevision_SignatureAndFill_ListsObjectsAndFields`.
+
+**RevisionChangeAnalyzer_AnalyzeRevision_IdenticalRewrite_Ignored** (boundary): rewriting the catalog unchanged gives no
+change. This scenario is tested by `RevisionChangeAnalyzer_AnalyzeRevision_IdenticalRewrite_Ignored`.
+
+**RevisionChangeAnalyzer_Analyze_Limits_TruncatedAndCached** (boundary): with three later revisions and a limit of two,
+two are analyzed and cached and the third is a truncated other change; a limit of one object truncates a revision. This
+scenario is tested by `RevisionChangeAnalyzer_Analyze_Limits_TruncatedAndCached`.
+
+**RevisionChangeAnalyzer_DeepEquals_Values_ComparedStructurally**: separate but equal dictionaries and streams match;
+a different string, integer, number type, or stream byte does not; nesting past the limit is different. This scenario
+is tested by `RevisionChangeAnalyzer_DeepEquals_Values_ComparedStructurally`.

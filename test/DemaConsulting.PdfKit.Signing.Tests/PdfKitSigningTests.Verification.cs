@@ -1,0 +1,222 @@
+using System.Security.Cryptography.Pkcs;
+using System.Text;
+using DemaConsulting.PdfKit.Signing.Tests.TestSupport;
+
+namespace DemaConsulting.PdfKit.Signing.Tests;
+
+/// <summary>
+///     System tests for PdfKitSigning: integrity, trust, later changes, encrypted and independently signed documents,
+///     and hostile signatures.
+/// </summary>
+public partial class PdfKitSigningTests
+{
+    /// <summary>
+    ///     Proves that changing one signed byte is reported as a digest mismatch and breaks the signature.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfKitSigning_Verify_TamperedByte_ReportsDigestMismatch()
+    {
+        // Arrange: a signed document whose header version digit is changed afterwards
+        var signed = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.SimpleDocument(), TestCertificates.Signer(), cancellationToken: TestContext.Current.CancellationToken);
+        signed[7] = (byte)(signed[7] == '7' ? '6' : '7');
+
+        // Act: verify
+        var signature = Assert.Single(PdfSignatureVerifier.Verify(signed).Signatures);
+
+        // Assert: the byte range is still valid, but the digest and signature are not
+        Assert.True(signature.IsByteRangeValid);
+        Assert.False(signature.IsDigestValid);
+        Assert.False(signature.IsSignatureValid);
+        Assert.False(signature.IsIntact);
+        Assert.Contains(signature.Issues, issue => issue.Kind == PdfSignatureIssueKind.DigestMismatch);
+    }
+
+    /// <summary>
+    ///     Proves that a later incremental update that changes page content is reported as an other modification that is
+    ///     not permitted, while the signature itself still verifies over the revision it covers.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfKitSigning_Verify_LaterContentChange_ReportedAsOtherModification()
+    {
+        // Arrange: a signed document whose page content is changed in a later update
+        var signed = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.SimpleDocument(), TestCertificates.Signer(), cancellationToken: TestContext.Current.CancellationToken);
+        var changed = SigningTestDocuments.ChangeContent(signed);
+
+        // Act: verify
+        var signature = Assert.Single(PdfSignatureVerifier.Verify(changed).Signatures);
+
+        // Assert: digest and signature still valid over revision 1; the later revision is an unpermitted other change
+        Assert.True(signature.IsDigestValid);
+        Assert.True(signature.IsSignatureValid);
+        Assert.False(signature.CoversWholeFile);
+        var change = Assert.Single(signature.LaterRevisions);
+        Assert.Equal(2, change.RevisionIndex);
+        Assert.Equal(PdfModificationLevel.Other, change.Level);
+        Assert.NotEmpty(change.ModifiedObjects);
+        Assert.False(signature.AreChangesPermitted);
+        Assert.False(signature.IsIntact);
+    }
+
+    /// <summary>
+    ///     Proves that the signer chain is validated only under the caller's policy: trusted under the test root,
+    ///     untrusted under an unrelated root, and not evaluated without a policy.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfKitSigning_Verify_ChainPolicy_TrustedRootValidatesUntrustedFails()
+    {
+        // Arrange: a document signed by a leaf of the test hierarchy
+        var signed = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.SimpleDocument(), TestCertificates.Signer(TestCertificates.EcP521), cancellationToken: TestContext.Current.CancellationToken);
+
+        // Act: verify without a policy, trusting the test root, and trusting another root
+        var untrusted = Assert.Single(PdfSignatureVerifier.Verify(signed).Signatures);
+        var trusted = Assert.Single(PdfSignatureVerifier.Verify(
+            signed, new PdfVerificationOptions { ChainPolicy = TestCertificates.TrustPolicy() }).Signatures);
+        var other = Assert.Single(PdfSignatureVerifier.Verify(
+            signed, new PdfVerificationOptions { ChainPolicy = TestCertificates.TrustPolicy(TestCertificates.OtherRoot) }).Signatures);
+
+        // Assert: intact in every case; trusted only under the test root, with the full chain
+        Assert.True(untrusted.IsIntact);
+        Assert.Null(untrusted.Chain);
+        Assert.False(untrusted.IsTrusted);
+        Assert.True(trusted.IsTrusted);
+        Assert.Equal(
+            [TestCertificates.EcP521.Thumbprint, TestCertificates.Intermediate.Thumbprint, TestCertificates.Root.Thumbprint],
+            trusted.Chain!.Elements.Select(element => element.Thumbprint));
+        Assert.False(other.IsTrusted);
+        Assert.False(other.Chain!.IsValid);
+        Assert.Contains(other.Issues, issue => issue.Kind == PdfSignatureIssueKind.UntrustedCertificate);
+    }
+
+    /// <summary>
+    ///     Proves that a signature in an encrypted document, made by an independent implementation, verifies from the
+    ///     raw file bytes.
+    /// </summary>
+    [Fact]
+    public void PdfKitSigning_Verify_EncryptedSignedFixture_VerifiesSignature()
+    {
+        // Arrange: the pyHanko-signed AES-256 fixture (empty user password)
+        var pdf = Fixtures.Load("pyhanko-encrypted-signed.pdf");
+
+        // Act: verify
+        var verification = PdfSignatureVerifier.Verify(pdf);
+
+        // Assert: encrypted, with one intact PAdES signature and its reason decrypted
+        Assert.True(verification.IsEncrypted);
+        var signature = Assert.Single(verification.Signatures);
+        Assert.True(signature.IsIntact, string.Join("; ", signature.Issues.Select(issue => issue.Message)));
+        Assert.Equal("Fixture", signature.Reason);
+        Assert.Equal("ETSI.CAdES.detached", signature.SubFilter);
+    }
+
+    /// <summary>
+    ///     Proves that a signature made by an independent implementation (pyHanko) verifies and chains to its root.
+    /// </summary>
+    [Fact]
+    public void PdfKitSigning_Verify_PyHankoSignedFixture_VerifiesSignature()
+    {
+        // Arrange: the pyHanko-signed fixture and its root
+        var pdf = Fixtures.Load("pyhanko-signed.pdf");
+        var root = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(Fixtures.Load("pyhanko-root.cer"));
+
+        // Act: verify trusting the fixture root
+        var signature = Assert.Single(PdfSignatureVerifier.Verify(
+            pdf, new PdfVerificationOptions { ChainPolicy = TestCertificates.TrustPolicy(root) }).Signatures);
+
+        // Assert: intact and trusted, from the expected signer and field
+        Assert.True(signature.IsTrusted, string.Join("; ", signature.Issues.Select(issue => issue.Message)));
+        Assert.Equal("PyHankoSignature", signature.FieldName);
+        Assert.Equal("CN=PyHanko Fixture Signer", signature.SignerCertificate!.Subject);
+        Assert.True(signature.IsSigningCertificateBound);
+    }
+
+    /// <summary>
+    ///     Proves that hostile signatures (malformed, out-of-file, or overlapping byte ranges, a gap that is not the
+    ///     contents string, a signature dictionary that cannot be parsed, contents larger than the limit, malformed CMS,
+    ///     and a CMS with two signers) are reported as issues without throwing.
+    /// </summary>
+    /// <param name="attack">The kind of hostile change.</param>
+    /// <param name="expected">The issue kind expected.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData("NotArray", PdfSignatureIssueKind.InvalidByteRange)]
+    [InlineData("Negative", PdfSignatureIssueKind.InvalidByteRange)]
+    [InlineData("Overlapping", PdfSignatureIssueKind.InvalidByteRange)]
+    [InlineData("OutOfFile", PdfSignatureIssueKind.InvalidByteRange)]
+    [InlineData("GapNotContents", PdfSignatureIssueKind.InvalidByteRange)]
+    [InlineData("NonHexGap", PdfSignatureIssueKind.MalformedSignature)]
+    [InlineData("HugeContents", PdfSignatureIssueKind.InvalidByteRange)]
+    [InlineData("MalformedCms", PdfSignatureIssueKind.MalformedCms)]
+    [InlineData("TwoSigners", PdfSignatureIssueKind.MalformedCms)]
+    public async Task PdfKitSigning_Verify_HostileInputs_ReportsIssuesWithoutThrowing(string attack, PdfSignatureIssueKind expected)
+    {
+        // Arrange: a signed document changed in place to carry the hostile value
+        var signed = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.SimpleDocument(), TestCertificates.Signer(), cancellationToken: TestContext.Current.CancellationToken);
+        var range = Assert.Single(PdfSignatureVerifier.Verify(signed).Signatures).ByteRange;
+        var options = new PdfVerificationOptions();
+        switch (attack)
+        {
+            case "NotArray": ReplaceByteRange(signed, range, "5"); break;
+            case "Negative": ReplaceByteRange(signed, range, $"[0 -1 {range[2]} {range[3]}]"); break;
+            case "Overlapping": ReplaceByteRange(signed, range, $"[0 {range[2]} {range[1]} {range[3]}]"); break;
+            case "OutOfFile": ReplaceByteRange(signed, range, $"[0 {range[1]} {range[2]} {range[3] + 1000}]"); break;
+            case "GapNotContents": ReplaceByteRange(signed, range, $"[0 {range[1] - 10} {range[2]} {range[3]}]"); break;
+            case "NonHexGap": signed[range[1] + 3] = (byte)'Z'; break;
+            case "HugeContents": options = new PdfVerificationOptions { MaxSignatureContentsSize = 1024 }; break;
+            case "MalformedCms": WriteGap(signed, range, [0x30, 0x03, 0x02, 0x01, 0x07]); break;
+            default: WriteGap(signed, range, TwoSignerCms()); break;
+        }
+
+        // Act: verify the hostile file
+        var verification = PdfSignatureVerifier.Verify(signed, options);
+
+        // Assert: reported, not intact, never thrown
+        var signature = Assert.Single(verification.Signatures);
+        Assert.False(signature.IsIntact);
+        Assert.Contains(signature.Issues, issue => issue.Kind == expected);
+    }
+
+    /// <summary>
+    ///     Overwrites the written byte range array with other text of the same length.
+    /// </summary>
+    /// <param name="file">The signed file.</param>
+    /// <param name="range">The byte range values as written.</param>
+    /// <param name="replacement">The replacement text (shorter than the array).</param>
+    private static void ReplaceByteRange(byte[] file, IReadOnlyList<long> range, string replacement)
+    {
+        var written = Encoding.ASCII.GetBytes($"[0 {range[1]} {range[2]} {range[3]}");
+        var offset = file.AsSpan().IndexOf(written);
+        var end = Array.IndexOf(file, (byte)']', offset);
+        Encoding.ASCII.GetBytes(replacement.PadRight(end - offset + 1)).CopyTo(file, offset);
+    }
+
+    /// <summary>
+    ///     Overwrites the signature contents in the gap with other bytes, zero padded.
+    /// </summary>
+    /// <param name="file">The signed file.</param>
+    /// <param name="range">The byte range values.</param>
+    /// <param name="contents">The new contents.</param>
+    private static void WriteGap(byte[] file, IReadOnlyList<long> range, byte[] contents)
+    {
+        var hex = Convert.ToHexString(contents).PadRight((int)(range[2] - range[1] - 2), '0');
+        Encoding.ASCII.GetBytes(hex).CopyTo(file, range[1] + 1);
+    }
+
+    /// <summary>
+    ///     Creates a detached CMS signature with two signers.
+    /// </summary>
+    /// <returns>The encoded CMS.</returns>
+    private static byte[] TwoSignerCms()
+    {
+        var cms = new SignedCms(new ContentInfo([1, 2, 3]), detached: true);
+        cms.ComputeSignature(new CmsSigner(TestCertificates.Rsa2048));
+        cms.ComputeSignature(new CmsSigner(TestCertificates.EcP256));
+        return cms.Encode();
+    }
+}

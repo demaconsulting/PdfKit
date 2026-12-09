@@ -8,6 +8,8 @@ package PdfKitSigning {
     public import PdfKitSigning_SignatureFieldBuilder::*;
     public import PdfKitSigning_SignatureAppearanceBuilder::*;
     public import PdfKitSigning_PdfDocumentSigner::*;
+    public import PdfKitSigning_RevisionChangeAnalyzer::*;
+    public import PdfKitSigning_PdfSignatureVerifier::*;
     private import SoftwareItemMetadata::*;
     private import OtsDependencies::*;
 
@@ -27,7 +29,12 @@ package PdfKitSigning {
         doc /* The PdfKitSigning library system as a whole. */
 
         metadata info : SoftwareInfo {
-            testFiles = ("test/DemaConsulting.PdfKit.Signing.Tests/PdfKitSigningTests.cs");
+            testFiles = (
+                "test/DemaConsulting.PdfKit.Signing.Tests/PdfKitSigningTests.cs",
+                "test/DemaConsulting.PdfKit.Signing.Tests/PdfKitSigningTests.Workflow.cs",
+                "test/DemaConsulting.PdfKit.Signing.Tests/PdfKitSigningTests.Verification.cs",
+                "test/DemaConsulting.PdfKit.Signing.Tests/PdfKitSigningTests.Timestamps.cs"
+            );
             designFiles = ("docs/design/pdfkit-signing.md");
             verificationFiles = ("docs/verification/pdfkit-signing.md");
             requirementFiles = ("docs/reqstream/pdfkit-signing.yaml");
@@ -42,6 +49,8 @@ package PdfKitSigning {
         part fieldBuilder : SignatureFieldBuilder;
         part appearanceBuilder : SignatureAppearanceBuilder;
         part documentSigner : PdfDocumentSigner;
+        part changeAnalyzer : RevisionChangeAnalyzer;
+        part signatureVerifier : PdfSignatureVerifier;
         part cryptographyPkcs : CryptographyPkcs;
     }
 }

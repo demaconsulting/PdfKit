@@ -62,6 +62,12 @@
     </PackageReference>
   </ItemGroup>
 
+  <!-- Cross-implementation fixtures signed by pyHanko with throwaway keys (see Fixtures/README.md); public
+       certificates only, embedded so the tests do not depend on the working directory -->
+  <ItemGroup>
+    <EmbeddedResource Include="Fixtures/*.pdf;Fixtures/*.cer" />
+  </ItemGroup>
+
   <!-- Project References: the signing library under test, and PdfKitCore directly because the tests build the
        documents they sign, and inspect the signed files, with its document, content, and extraction API -->
   <ItemGroup>
