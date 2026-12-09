@@ -120,6 +120,11 @@ includes:
   - docs/reqstream/pdfkit-signing/cms-signature-builder.yaml
   - docs/reqstream/pdfkit-signing/cms-signature-reader.yaml
   - docs/reqstream/pdfkit-signing/pdf-http-timestamp-client.yaml
+  - docs/reqstream/pdfkit-signing/signature-byte-range.yaml
+  - docs/reqstream/pdfkit-signing/signature-field-reader.yaml
+  - docs/reqstream/pdfkit-signing/signature-field-builder.yaml
+  - docs/reqstream/pdfkit-signing/signature-appearance-builder.yaml
+  - docs/reqstream/pdfkit-signing/pdf-document-signer.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml
   - docs/reqstream/pdfkit-tool/cli.yaml

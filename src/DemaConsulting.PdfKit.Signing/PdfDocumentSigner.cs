@@ -1,0 +1,598 @@
+using System.Security.Cryptography.X509Certificates;
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Signing;
+
+/// <summary>
+///     Signs PDF documents and adds document timestamps by incremental update, so that the signed bytes and every
+///     earlier signature stay intact.
+/// </summary>
+/// <remarks>
+///     <para>
+///         Each operation appends one incremental update (ISO 32000-2 §7.5.6) holding the signature field and widget,
+///         the signature (or document timestamp) dictionary, and the form changes, then signs it: the update is saved
+///         with a zero-filled <c>/Contents</c> placeholder and a placeholder <c>/ByteRange</c>, the byte range is
+///         written around the placeholder, the covered bytes are digested, the CMS signature (or RFC 3161 token) is
+///         produced, and it is written into the placeholder. Several signers sign the same document one after another
+///         by signing the output of the previous signer; each signature covers the revision it was added in.
+///     </para>
+///     <para>
+///         The document is never changed: a document opened from a file is first saved as is (its pending edits, if
+///         any, become their own update before the signature's), and a created document is saved in full first. The
+///         finished file is written to the output only after it is complete, so nothing is written on failure. The
+///         space reserved for the signature is estimated from the certificates, key, and timestamp reservation; when
+///         the real signature is larger, the update is built once more with the required size, calling the signer
+///         (and the authority) a second time.
+///     </para>
+///     <para>
+///         Encrypted documents cannot be signed, because writing encryption is not supported, and repaired documents
+///         cannot be updated incrementally. A certification signature must be the first signature, and no approval
+///         signature can be added to a document certified with <see cref="PdfCertificationLevel.NoChanges"/>.
+///     </para>
+///     <para>
+///         The methods are stateless and safe to call concurrently for different documents; a
+///         <see cref="PdfDocument"/> itself is not thread-safe and must not be used by another thread during a call.
+///     </para>
+/// </remarks>
+public static class PdfDocumentSigner
+{
+    /// <summary>
+    ///     The bytes added to an estimate or a measured size before it is rounded.
+    /// </summary>
+    private const int Margin = 512;
+
+    /// <summary>
+    ///     The granularity of reservations, in bytes.
+    /// </summary>
+    private const int Granularity = 1024;
+
+    /// <summary>
+    ///     Signs a document and writes the signed file to a stream.
+    /// </summary>
+    /// <param name="document">The document to sign; not changed. Must not be encrypted or repaired.</param>
+    /// <param name="output">The writable stream that receives the complete signed file; left open.</param>
+    /// <param name="signer">The signer; must not be null.</param>
+    /// <param name="options">The signature options; null for the defaults.</param>
+    /// <param name="cancellationToken">Cancels the operation, including the signer and timestamp calls.</param>
+    /// <returns>What was written.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/>, <paramref name="output"/>, or <paramref name="signer"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the stream is not writable, the options are invalid, the signer has no certificate, a new field
+    ///     name is invalid, or an appearance rectangle is missing for a new visible field or given for an existing one.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the page index is outside the document.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document is encrypted.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the document was repaired.</exception>
+    /// <exception cref="PdfSigningException">
+    ///     Thrown when the document's permissions forbid the signature, the field cannot be used, the appearance text
+    ///     cannot be shown, the reserved space is too small, or the signer or authority fails or returns an unusable
+    ///     value (the cause is the inner exception).
+    /// </exception>
+    /// <exception cref="PdfFormatException">Thrown when an object of the document cannot be read.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
+    /// <exception cref="IOException">Thrown when writing to the stream fails.</exception>
+    public static async Task<PdfSigningResult> SignAsync(
+        PdfDocument document,
+        Stream output,
+        IPdfSigner signer,
+        PdfSignatureOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        CheckOutput(output);
+        var (file, result) = await SignCoreAsync(Snapshot(document), signer, options, cancellationToken).ConfigureAwait(false);
+        await output.WriteAsync(file, cancellationToken).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <summary>
+    ///     Signs a PDF file held in memory and returns the signed file.
+    /// </summary>
+    /// <param name="pdf">The PDF file; not changed. Must not be encrypted or need repair.</param>
+    /// <param name="signer">The signer; must not be null.</param>
+    /// <param name="options">The signature options; null for the defaults.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The signed file: the original bytes followed by the signature's incremental update.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="signer"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown as described for the document overload.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the page index is outside the document.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the data is not a readable PDF file.</exception>
+    /// <exception cref="PdfPasswordException">Thrown when the file is encrypted with a user password.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the file is encrypted.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the file needs repair.</exception>
+    /// <exception cref="PdfSigningException">Thrown as described for the document overload.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
+    public static async Task<byte[]> SignAsync(
+        ReadOnlyMemory<byte> pdf,
+        IPdfSigner signer,
+        PdfSignatureOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        var (file, _) = await SignCoreAsync(pdf.ToArray(), signer, options, cancellationToken).ConfigureAwait(false);
+        return file;
+    }
+
+    /// <summary>
+    ///     Adds a document timestamp to a document and writes the timestamped file to a stream.
+    /// </summary>
+    /// <param name="document">The document; not changed. Must not be encrypted or repaired.</param>
+    /// <param name="output">The writable stream that receives the complete file; left open.</param>
+    /// <param name="client">The time-stamping authority; must not be null.</param>
+    /// <param name="options">The timestamp options; null for the defaults.</param>
+    /// <param name="cancellationToken">Cancels the operation, including the timestamp request.</param>
+    /// <returns>What was written.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/>, <paramref name="output"/>, or <paramref name="client"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when the stream is not writable or the options or field name are invalid.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document is encrypted.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the document was repaired.</exception>
+    /// <exception cref="PdfSigningException">
+    ///     Thrown when the field cannot be used, the reserved space is too small, or the authority fails or returns an
+    ///     unusable token.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
+    /// <exception cref="IOException">Thrown when writing to the stream fails.</exception>
+    public static async Task<PdfSigningResult> AddDocumentTimestampAsync(
+        PdfDocument document,
+        Stream output,
+        IPdfTimestampClient client,
+        PdfDocumentTimestampOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        CheckOutput(output);
+        var (file, result) = await TimestampCoreAsync(Snapshot(document), client, options, cancellationToken).ConfigureAwait(false);
+        await output.WriteAsync(file, cancellationToken).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <summary>
+    ///     Adds a document timestamp to a PDF file held in memory and returns the timestamped file.
+    /// </summary>
+    /// <param name="pdf">The PDF file; not changed.</param>
+    /// <param name="client">The time-stamping authority; must not be null.</param>
+    /// <param name="options">The timestamp options; null for the defaults.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The timestamped file.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="client"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when the options or field name are invalid.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the data is not a readable PDF file.</exception>
+    /// <exception cref="PdfPasswordException">Thrown when the file is encrypted with a user password.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the file is encrypted.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the file needs repair.</exception>
+    /// <exception cref="PdfSigningException">Thrown as described for the document overload.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
+    public static async Task<byte[]> AddDocumentTimestampAsync(
+        ReadOnlyMemory<byte> pdf,
+        IPdfTimestampClient client,
+        PdfDocumentTimestampOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        var (file, _) = await TimestampCoreAsync(pdf.ToArray(), client, options, cancellationToken).ConfigureAwait(false);
+        return file;
+    }
+
+    /// <summary>
+    ///     Signs file bytes.
+    /// </summary>
+    /// <param name="original">The file to sign.</param>
+    /// <param name="signer">The signer.</param>
+    /// <param name="options">The options, or null.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The signed file and the result.</returns>
+    private static Task<(byte[] File, PdfSigningResult Result)> SignCoreAsync(
+        byte[] original,
+        IPdfSigner signer,
+        PdfSignatureOptions? options,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(signer);
+        options ??= new PdfSignatureOptions();
+        options.Validate();
+        var certificate = signer.Certificate ?? throw new ArgumentException("The signer has no certificate.", nameof(signer));
+        if (signer.CertificateChain is null || !Enum.IsDefined(signer.SignatureAlgorithm))
+        {
+            throw new ArgumentException("The signer has no certificate chain list or an undefined algorithm.", nameof(signer));
+        }
+
+        // The signing time has the resolution of a PDF date
+        var now = options.SigningTime ?? DateTimeOffset.UtcNow;
+        var signingTime = new DateTimeOffset(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), now.Offset);
+        var signerName = options.SignerName ?? certificate.GetNameInfo(X509NameType.SimpleName, false);
+        var estimate = CmsSignatureBuilder.EstimateSize(signer, options.DigestAlgorithm, options.TimestampClient?.EstimatedTokenSize ?? 0);
+
+        return RunAsync(
+            original,
+            options.ContentsSize,
+            estimate,
+            options.DigestAlgorithm,
+            document => PrepareSignature(document, options, certificate, signerName, signingTime),
+            async (digest, token) =>
+            {
+                var cms = await ProduceAsync(
+                    () => CmsSignatureBuilder.BuildAsync(
+                        signer,
+                        options.DigestAlgorithm,
+                        digest,
+                        options.SubFilter == PdfSubFilter.Pkcs7Detached ? signingTime : null,
+                        options.TimestampClient,
+                        token)).ConfigureAwait(false);
+                return (cms.Encoded, signingTime, cms.TimestampTime);
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
+    ///     Adds a document timestamp to file bytes.
+    /// </summary>
+    /// <param name="original">The file.</param>
+    /// <param name="client">The authority.</param>
+    /// <param name="options">The options, or null.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The timestamped file and the result.</returns>
+    private static Task<(byte[] File, PdfSigningResult Result)> TimestampCoreAsync(
+        byte[] original,
+        IPdfTimestampClient client,
+        PdfDocumentTimestampOptions? options,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        options ??= new PdfDocumentTimestampOptions();
+        options.Validate();
+        var algorithm = options.DigestAlgorithm;
+
+        return RunAsync(
+            original,
+            options.ContentsSize,
+            client.EstimatedTokenSize,
+            algorithm,
+            document => PrepareTimestamp(document, options),
+            async (digest, token) =>
+            {
+                // The token's imprint must be the digest of the covered bytes, and it must verify
+                var received = await ProduceAsync(() => client.GetTimestampTokenAsync(digest, algorithm, token)).ConfigureAwait(false);
+                var check = TimestampToken.Check(
+                    received ?? [],
+                    name => name == algorithm.ToHashAlgorithmName() ? digest : []);
+                if (!check.IsDecoded || !check.IsImprintValid || !check.IsSignatureValid || check.Time is null)
+                {
+                    throw new PdfSigningException(
+                        "The time-stamping authority returned a token that is malformed, does not cover the document, or does not verify.");
+                }
+
+                return (check.Encoded, check.Time.Value, check.Time);
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
+    ///     Builds, patches, and signs the update, building it once more with a larger reservation when needed.
+    /// </summary>
+    /// <param name="original">The file to update.</param>
+    /// <param name="explicitSize">The caller's reservation, or null to use the estimate.</param>
+    /// <param name="estimate">The estimated size of the signature contents.</param>
+    /// <param name="algorithm">The digest algorithm of the covered bytes.</param>
+    /// <param name="prepare">Adds the signature objects to a fresh document and returns its placeholders.</param>
+    /// <param name="produce">Produces the signature contents for the digest of the covered bytes.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The finished file and the result.</returns>
+    private static async Task<(byte[] File, PdfSigningResult Result)> RunAsync(
+        byte[] original,
+        int? explicitSize,
+        int estimate,
+        PdfDigestAlgorithm algorithm,
+        Func<PdfDocument, PreparedSignature> prepare,
+        Func<byte[], CancellationToken, Task<(byte[] Value, DateTimeOffset SigningTime, DateTimeOffset? TimestampTime)>> produce,
+        CancellationToken cancellationToken)
+    {
+        var size = explicitSize ?? Reserve(estimate + (estimate / 10));
+        var retried = false;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // A fresh document for each attempt, so a retry starts from the unchanged file
+            byte[] file;
+            PdfByteRange contentsRange;
+            long[] byteRange;
+            string fieldName;
+            using (var document = OpenForUpdate(original))
+            {
+                var prepared = prepare(document);
+                (file, contentsRange, byteRange) = SaveWithPlaceholders(document, prepared, size);
+                fieldName = prepared.FieldName;
+            }
+
+            // Sign the covered bytes; use the result when it fits the reservation
+            var digest = SignatureByteRange.Digest(file, byteRange, algorithm.ToHashAlgorithmName());
+            var (value, signingTime, timestampTime) = await produce(digest, cancellationToken).ConfigureAwait(false);
+            var capacity = SignatureByteRange.Capacity(contentsRange);
+            if (value.Length <= capacity)
+            {
+                SignatureByteRange.WriteContents(file, contentsRange, value);
+                return (file, new PdfSigningResult(fieldName, byteRange, capacity, value.Length, file.LongLength, signingTime, timestampTime));
+            }
+
+            // An explicit reservation, or a second attempt, that is too small is an error
+            if (explicitSize is not null || retried || value.Length > PdfSignatureOptions.MaxContentsSize)
+            {
+                throw new PdfSigningException(
+                    $"The signature needs {value.Length} bytes but only {capacity} bytes were reserved; reserve at least {Reserve(value.Length)} bytes.");
+            }
+
+            size = Reserve(value.Length);
+            retried = true;
+        }
+    }
+
+    /// <summary>
+    ///     Saves the update with the placeholders and writes the byte range.
+    /// </summary>
+    /// <param name="document">The document holding the signature objects.</param>
+    /// <param name="prepared">The placeholders.</param>
+    /// <param name="size">The reservation in bytes.</param>
+    /// <returns>The file, the written range of the contents placeholder, and the byte range values.</returns>
+    private static (byte[] File, PdfByteRange Contents, long[] ByteRange) SaveWithPlaceholders(
+        PdfDocument document,
+        PreparedSignature prepared,
+        int size)
+    {
+        // The placeholders are written directly into the signature dictionary, so their positions are reported
+        var contents = SignatureByteRange.CreateContentsPlaceholder(size);
+        var byteRange = SignatureByteRange.CreateByteRangePlaceholder();
+        prepared.Signature[PdfName.Contents] = contents;
+        prepared.Signature[SignatureNames.ByteRange] = byteRange;
+
+        using var buffer = new MemoryStream();
+        var saved = document.Save(
+            buffer,
+            new PdfSaveOptions { Mode = PdfSaveMode.Incremental, TrackedObjects = [contents, byteRange] });
+        var file = buffer.ToArray();
+        var contentsRanges = saved.GetPositions(contents);
+        var byteRangeRanges = saved.GetPositions(byteRange);
+        if (contentsRanges.Count != 1 || byteRangeRanges.Count != 1)
+        {
+            throw new PdfSigningException("The signature placeholders were not written exactly once.");
+        }
+
+        var values = SignatureByteRange.Patch(file, contentsRanges[0], byteRangeRanges[0]);
+        return (file, contentsRanges[0], values);
+    }
+
+    /// <summary>
+    ///     Adds the signature dictionary, field, appearance, and permissions of an approval or certification signature.
+    /// </summary>
+    /// <param name="document">The document to update.</param>
+    /// <param name="options">The options.</param>
+    /// <param name="certificate">The signer certificate.</param>
+    /// <param name="signerName">The printed signer name.</param>
+    /// <param name="signingTime">The signing time.</param>
+    /// <returns>The signature dictionary and field name.</returns>
+    private static PreparedSignature PrepareSignature(
+        PdfDocument document,
+        PdfSignatureOptions options,
+        X509Certificate2 certificate,
+        string signerName,
+        DateTimeOffset signingTime)
+    {
+        // The document's permissions must allow another signature
+        var fields = SignatureFieldReader.ReadFields(document, out _);
+        var certification = SignatureFieldReader.GetDocMdpSignature(document, out _) is { } docMdp
+            ? SignatureFieldReader.GetCertificationLevel(document, docMdp) ?? PdfCertificationLevel.FormFilling
+            : (PdfCertificationLevel?)null;
+        if (certification == PdfCertificationLevel.NoChanges)
+        {
+            throw new PdfSigningException("The document is certified with no changes permitted; it cannot be signed again.");
+        }
+
+        if (options.Certification is not null &&
+            (certification is not null || fields.Any(field => field.IsSignature && field.ValueDictionary is not null)))
+        {
+            throw new PdfSigningException("Only the first signature of a document can certify it.");
+        }
+
+        // The field, which a visible appearance needs a rectangle for
+        var target = SignatureFieldBuilder.Resolve(
+            document, fields, options.FieldName, "Signature", options.PageIndex, options.Appearance?.Rectangle);
+        if (options.Appearance is not null && (target.Rectangle.Width == 0 || target.Rectangle.Height == 0))
+        {
+            throw target.Existing is null
+                ? new ArgumentException("A visible signature needs an appearance rectangle.", nameof(options))
+                : new PdfSigningException($"The signature field \"{target.FullName}\" has no area to show an appearance in.");
+        }
+
+        // The signature dictionary with its descriptive entries
+        var signature = new PdfDictionary
+        {
+            [PdfName.Type] = SignatureNames.Sig,
+            [SignatureNames.Filter] = SignatureNames.AdobePpkLite,
+            [SignatureNames.SubFilter] = options.SubFilter == PdfSubFilter.Pkcs7Detached
+                ? SignatureNames.Pkcs7Detached
+                : SignatureNames.CadesDetached,
+            [SignatureNames.M] = PdfString.FromText(PdfDate.Format(signingTime)),
+            [SignatureNames.Name] = PdfString.FromText(signerName),
+        };
+        AddText(signature, SignatureNames.Reason, options.Reason);
+        AddText(signature, SignatureNames.Location, options.Location);
+        AddText(signature, SignatureNames.ContactInfo, options.ContactInfo);
+        var signatureReference = document.AddObject(signature);
+
+        // Permissions: certification, and the requested lock or the field's own lock
+        if (options.Certification is { } level)
+        {
+            SignatureFieldBuilder.Certify(document, signature, signatureReference, level);
+        }
+
+        if ((options.FieldLock ?? target.FieldLock) is { } fieldLock)
+        {
+            SignatureFieldBuilder.AddFieldLock(signature, fieldLock);
+        }
+
+        // The appearance and the field
+        PdfReference appearance;
+        if (options.Appearance is null)
+        {
+            appearance = SignatureAppearanceBuilder.BuildInvisible(document);
+        }
+        else
+        {
+            var (width, height) = SignatureAppearanceBuilder.DisplayedSize(target.Rectangle, target.Rotation);
+            var context = new PdfSignatureAppearanceContext(
+                width, height, signerName, signingTime, options.Reason, options.Location, certificate);
+            appearance = SignatureAppearanceBuilder.Build(document, target.Rectangle, target.Rotation, options.Appearance, context);
+        }
+
+        SignatureFieldBuilder.Apply(document, target, signatureReference, appearance, options.FieldLock);
+        return new PreparedSignature(signature, target.FullName);
+    }
+
+    /// <summary>
+    ///     Adds the document timestamp dictionary and its invisible field without an appearance.
+    /// </summary>
+    /// <param name="document">The document to update.</param>
+    /// <param name="options">The options.</param>
+    /// <returns>The timestamp dictionary and field name.</returns>
+    private static PreparedSignature PrepareTimestamp(PdfDocument document, PdfDocumentTimestampOptions options)
+    {
+        var fields = SignatureFieldReader.ReadFields(document, out _);
+        var target = SignatureFieldBuilder.Resolve(document, fields, options.FieldName, "Timestamp", 0, null);
+        var timestamp = new PdfDictionary
+        {
+            [PdfName.Type] = SignatureNames.DocTimeStamp,
+            [SignatureNames.Filter] = SignatureNames.AdobePpkLite,
+            [SignatureNames.SubFilter] = SignatureNames.Rfc3161,
+        };
+        var reference = document.AddObject(timestamp);
+        // No appearance: ISO 32000-2 recommends none for document timestamps, and validators classify a timestamp
+        // field without one as a long-term validation update
+        SignatureFieldBuilder.Apply(document, target, reference, null, null);
+        return new PreparedSignature(timestamp, target.FullName);
+    }
+
+    /// <summary>
+    ///     Calls the signer or the authority, wrapping its failures.
+    /// </summary>
+    /// <typeparam name="T">The result type.</typeparam>
+    /// <param name="call">The call.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="PdfSigningException">Thrown for every failure except cancellation.</exception>
+    private static async Task<T> ProduceAsync<T>(Func<Task<T>> call)
+    {
+        try
+        {
+            return await call().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not PdfSigningException)
+        {
+            throw new PdfSigningException("The signer or time-stamping authority failed: " + ex.Message, ex);
+        }
+    }
+
+    /// <summary>
+    ///     Saves a document as it is, for signing: an opened document incrementally (keeping its bytes), a created one
+    ///     in full.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <returns>The file to sign.</returns>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document is encrypted.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the document was repaired.</exception>
+    private static byte[] Snapshot(PdfDocument document)
+    {
+        CheckDocument(document);
+        return document.Revisions.Count == 0
+            ? document.ToArray()
+            : document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+    }
+
+    /// <summary>
+    ///     Opens file bytes for an update and checks that it can be signed.
+    /// </summary>
+    /// <param name="data">The file.</param>
+    /// <returns>The document; dispose it.</returns>
+    private static PdfDocument OpenForUpdate(byte[] data)
+    {
+        var document = PdfDocument.Open(data);
+        try
+        {
+            CheckDocument(document);
+            if (document.Revisions.Count == 0)
+            {
+                throw new InvalidOperationException("The document needs repair; save it in full and open the saved file before signing.");
+            }
+
+            return document;
+        }
+        catch
+        {
+            document.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    ///     Refuses documents that cannot be updated incrementally.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document is encrypted.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the document was repaired.</exception>
+    private static void CheckDocument(PdfDocument document)
+    {
+        if (document.IsEncrypted)
+        {
+            throw new PdfUnsupportedFeatureException(
+                "Signing encrypted documents is not supported, because writing encryption is not supported.");
+        }
+
+        if (document.IsRepaired)
+        {
+            throw new InvalidOperationException(
+                "A repaired document cannot be signed, because its offsets are not reliable; save it in full and open the saved file first.");
+        }
+    }
+
+    /// <summary>
+    ///     Checks the output stream.
+    /// </summary>
+    /// <param name="output">The stream.</param>
+    private static void CheckOutput(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        if (!output.CanWrite)
+        {
+            throw new ArgumentException("The output stream must be writable.", nameof(output));
+        }
+    }
+
+    /// <summary>
+    ///     Adds a text entry when it has a value.
+    /// </summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <param name="key">The entry name.</param>
+    /// <param name="value">The text, or null.</param>
+    private static void AddText(PdfDictionary dictionary, PdfName key, string? value)
+    {
+        if (!string.IsNullOrEmpty(value))
+        {
+            dictionary[key] = PdfString.FromText(value);
+        }
+    }
+
+    /// <summary>
+    ///     Rounds a size plus the margin up to the granularity, within the limits.
+    /// </summary>
+    /// <param name="size">The size.</param>
+    /// <returns>The reservation.</returns>
+    private static int Reserve(long size)
+    {
+        var rounded = (size + Margin + Granularity - 1) / Granularity * Granularity;
+        return (int)Math.Clamp(rounded, PdfSignatureOptions.MinContentsSize, PdfSignatureOptions.MaxContentsSize);
+    }
+
+    /// <summary>
+    ///     The signature (or timestamp) dictionary added to a document, which receives the placeholders, and its field.
+    /// </summary>
+    /// <param name="Signature">The dictionary.</param>
+    /// <param name="FieldName">The fully qualified field name.</param>
+    private sealed record PreparedSignature(PdfDictionary Signature, string FieldName);
+}

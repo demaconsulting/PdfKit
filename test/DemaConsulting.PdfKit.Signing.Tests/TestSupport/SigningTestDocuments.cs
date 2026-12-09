@@ -1,0 +1,240 @@
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Signing.Tests.TestSupport;
+
+/// <summary>
+///     Builds the PDF documents the signing tests sign, and the later changes they make to signed files, with the
+///     PdfKitCore API.
+/// </summary>
+/// <remarks>
+///     Every document is generated in memory: simple text pages (optionally rotated), a form with a text field and an
+///     empty signature field, and incremental updates that fill a field, add an annotation, or change page content.
+///     Stateless and thread-safe.
+/// </remarks>
+internal static class SigningTestDocuments
+{
+    /// <summary>
+    ///     The page size of the test documents (US Letter).
+    /// </summary>
+    public static readonly PdfRectangle PageSize = new(0, 0, 612, 792);
+
+    /// <summary>
+    ///     The rectangle of the empty signature field of <see cref="FormDocument"/>.
+    /// </summary>
+    public static readonly PdfRectangle ApprovalRectangle = new(72, 100, 322, 170);
+
+    /// <summary>
+    ///     Creates a document of text pages, saved in full.
+    /// </summary>
+    /// <param name="pages">The number of pages.</param>
+    /// <param name="rotation">The page rotation.</param>
+    /// <returns>The file.</returns>
+    public static byte[] SimpleDocument(int pages = 1, int rotation = 0)
+    {
+        using var document = PdfDocument.Create();
+        for (var index = 0; index < pages; index++)
+        {
+            var page = document.AddPage(PageSize);
+            if (rotation != 0)
+            {
+                page.Dictionary[PdfName.Rotate] = new PdfInteger(rotation);
+            }
+
+            var builder = page.BeginContent();
+            builder.BeginText()
+                .SetFont(PdfStandardFont.Helvetica, 12)
+                .MoveText(72, 720)
+                .ShowText($"Attestation report, page {index + 1}")
+                .EndText();
+            builder.Finish();
+        }
+
+        return document.ToArray();
+    }
+
+    /// <summary>
+    ///     Creates a one-page form with a text field <c>Comment</c> (value "draft") and an empty signature field
+    ///     <c>Approval</c>, saved in full.
+    /// </summary>
+    /// <param name="approvalLock">A lock dictionary to put on the signature field, or null.</param>
+    /// <returns>The file.</returns>
+    public static byte[] FormDocument(PdfFieldLock? approvalLock = null)
+    {
+        using var document = PdfDocument.Create();
+        document.AddPage(PageSize);
+        using (var reopened = PdfDocument.Open(document.ToArray()))
+        {
+            // Build the form on the reopened file, so the page is an indirect object with an identity
+            var target = reopened.Pages[0];
+            var pageReference = new PdfReference(target.ObjectId!.Value);
+            var comment = reopened.AddObject(new PdfDictionary
+            {
+                [PdfName.Type] = new PdfName("Annot"),
+                [PdfName.Subtype] = new PdfName("Widget"),
+                ["FT"] = new PdfName("Tx"),
+                ["T"] = PdfString.FromText("Comment"),
+                ["V"] = PdfString.FromText("draft"),
+                ["Rect"] = new PdfArray([new PdfInteger(72), new PdfInteger(600), new PdfInteger(300), new PdfInteger(620)]),
+                [PdfName.P] = pageReference,
+                ["F"] = new PdfInteger(4),
+            });
+            var approval = new PdfDictionary
+            {
+                [PdfName.Type] = new PdfName("Annot"),
+                [PdfName.Subtype] = new PdfName("Widget"),
+                ["FT"] = new PdfName("Sig"),
+                ["T"] = PdfString.FromText("Approval"),
+                ["Rect"] = new PdfArray([
+                    new PdfInteger((long)ApprovalRectangle.Left), new PdfInteger((long)ApprovalRectangle.Bottom),
+                    new PdfInteger((long)ApprovalRectangle.Right), new PdfInteger((long)ApprovalRectangle.Top),
+                ]),
+                [PdfName.P] = pageReference,
+                ["F"] = new PdfInteger(132),
+            };
+            if (approvalLock is not null)
+            {
+                approval["Lock"] = new PdfDictionary
+                {
+                    [PdfName.Type] = new PdfName("SigFieldLock"),
+                    ["Action"] = new PdfName("Include"),
+                    ["Fields"] = new PdfArray(approvalLock.Fields.Select(name => (PdfObject)PdfString.FromText(name))),
+                };
+            }
+
+            var approvalReference = reopened.AddObject(approval);
+            reopened.Catalog["AcroForm"] = reopened.AddObject(new PdfDictionary
+            {
+                ["Fields"] = new PdfArray([comment, approvalReference]),
+            });
+            target.Dictionary[PdfName.Annots] = new PdfArray([comment, approvalReference]);
+            return reopened.ToArray();
+        }
+    }
+
+    /// <summary>
+    ///     Appends an update that sets the value of a text field.
+    /// </summary>
+    /// <param name="pdf">The file.</param>
+    /// <param name="fieldName">The field's partial name.</param>
+    /// <param name="value">The new value.</param>
+    /// <returns>The updated file.</returns>
+    public static byte[] FillField(byte[] pdf, string fieldName, string value)
+    {
+        using var document = PdfDocument.Open(pdf);
+        var form = document.Resolve<PdfDictionary>(document.Catalog["AcroForm"])!;
+        var field = form.Get<PdfArray>("Fields", document)!
+            .Select(item => document.Resolve<PdfDictionary>(item)!)
+            .First(item => item.Get<PdfString>("T", document)?.ToText() == fieldName);
+        field["V"] = PdfString.FromText(value);
+        return document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+    }
+
+    /// <summary>
+    ///     Appends an update that adds a text (sticky note) annotation to the first page.
+    /// </summary>
+    /// <param name="pdf">The file.</param>
+    /// <returns>The updated file.</returns>
+    public static byte[] AddAnnotation(byte[] pdf)
+    {
+        using var document = PdfDocument.Open(pdf);
+        var page = document.Pages[0];
+        var note = document.AddObject(new PdfDictionary
+        {
+            [PdfName.Type] = new PdfName("Annot"),
+            [PdfName.Subtype] = new PdfName("Text"),
+            ["Rect"] = new PdfArray([new PdfInteger(400), new PdfInteger(700), new PdfInteger(420), new PdfInteger(720)]),
+            [PdfName.Contents] = PdfString.FromText("Reviewer note"),
+        });
+        if (page.Dictionary.Get<PdfArray>(PdfName.Annots, document) is { } annotations)
+        {
+            annotations.Add(note);
+        }
+        else
+        {
+            page.Dictionary[PdfName.Annots] = new PdfArray([note]);
+        }
+
+        return document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+    }
+
+    /// <summary>
+    ///     Appends an update that adds text to the content of the first page.
+    /// </summary>
+    /// <param name="pdf">The file.</param>
+    /// <returns>The updated file.</returns>
+    public static byte[] ChangeContent(byte[] pdf)
+    {
+        using var document = PdfDocument.Open(pdf);
+        var builder = document.Pages[0].BeginContent();
+        builder.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 650).ShowText("Changed after signing").EndText();
+        builder.Finish();
+        return document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+    }
+
+    /// <summary>
+    ///     Appends an update that adds an invisible signature field with an unsigned signature (or document timestamp)
+    ///     dictionary, laid out like a signing update, without any cryptography.
+    /// </summary>
+    /// <param name="pdf">The file.</param>
+    /// <param name="fieldName">The new field name.</param>
+    /// <param name="documentTimestamp">Whether the value is a document timestamp.</param>
+    /// <returns>The updated file.</returns>
+    public static byte[] AddSignatureField(byte[] pdf, string fieldName, bool documentTimestamp = false)
+    {
+        using var document = PdfDocument.Open(pdf);
+        var page = document.Pages[0];
+        var value = document.AddObject(new PdfDictionary
+        {
+            [PdfName.Type] = new PdfName(documentTimestamp ? "DocTimeStamp" : "Sig"),
+            ["Filter"] = new PdfName("Adobe.PPKLite"),
+        });
+        var widget = document.AddObject(new PdfDictionary
+        {
+            [PdfName.Type] = new PdfName("Annot"),
+            [PdfName.Subtype] = new PdfName("Widget"),
+            ["FT"] = new PdfName("Sig"),
+            ["T"] = PdfString.FromText(fieldName),
+            ["V"] = value,
+            ["Rect"] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(0), new PdfInteger(0)]),
+            [PdfName.P] = new PdfReference(page.ObjectId!.Value),
+        });
+
+        // The form, created when missing, and the page's annotations
+        if (document.Catalog.Get<PdfDictionary>("AcroForm", document) is { } form)
+        {
+            form.Get<PdfArray>("Fields", document)!.Add(widget);
+        }
+        else
+        {
+            document.Catalog["AcroForm"] = document.AddObject(new PdfDictionary
+            {
+                ["Fields"] = new PdfArray([widget]),
+                ["SigFlags"] = new PdfInteger(3),
+            });
+        }
+
+        if (page.Dictionary.Get<PdfArray>(PdfName.Annots, document) is { } annotations)
+        {
+            annotations.Add(widget);
+        }
+        else
+        {
+            page.Dictionary[PdfName.Annots] = new PdfArray([widget]);
+        }
+
+        return document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+    }
+
+    /// <summary>
+    ///     Appends an update made by a callback on the opened file.
+    /// </summary>
+    /// <param name="pdf">The file.</param>
+    /// <param name="edit">The edit.</param>
+    /// <returns>The updated file.</returns>
+    public static byte[] Update(byte[] pdf, Action<PdfDocument> edit)
+    {
+        using var document = PdfDocument.Open(pdf);
+        edit(document);
+        return document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+    }
+}

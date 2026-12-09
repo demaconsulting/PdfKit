@@ -1,0 +1,42 @@
+---
+# SignatureFieldReader Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the SignatureFieldReader unit of the PdfKitSigning system: reading the form fields and the
+#   signature permissions of a document
+
+sections:
+  - title: PdfKitSigning Requirements
+    sections:
+      - title: SignatureFieldReader Unit Requirements
+        requirements:
+          - id: PdfKitSigning-SignatureFieldReader-Fields
+            title: >-
+              The SignatureFieldReader unit shall report every terminal form field with its fully qualified name, its
+              field type and value inherited from ancestors, its value dictionary, and its widgets.
+            justification: |
+              Signatures are the values of signature fields; signers fill and name fields, and verifiers find them.
+            tests:
+              - SignatureFieldReader_ReadFields_NestedFields_QualifiedNamesAndInheritedType
+
+          - id: PdfKitSigning-SignatureFieldReader-Bounded
+            title: >-
+              The SignatureFieldReader unit shall walk a field tree that contains itself without hanging, report a tree
+              deeper than 64 levels or larger than 10 000 fields as truncated, and report no fields for a document
+              without a form.
+            justification: |
+              Field trees come from untrusted files and must not exhaust time or memory.
+            tests:
+              - SignatureFieldReader_ReadFields_CyclicOrDeepOrMissing_Bounded
+
+          - id: PdfKitSigning-SignatureFieldReader-Permissions
+            title: >-
+              The SignatureFieldReader unit shall read the certification signature named by the catalog's permissions,
+              the certification level of a signature's DocMDP transform (form filling when unstated), the field lock of
+              its FieldMDP transform, and field lock dictionaries with their action and fields.
+            justification: |
+              The signer refuses signatures that a certification forbids and honors field locks; the verifier judges
+              later changes by them.
+            tests:
+              - SignatureFieldReader_GetDocMdpSignatureAndFieldLock_CertifiedDocument_ReadsPermissions
+              - SignatureFieldReader_ReadLock_Actions_DecodedWithDefaults

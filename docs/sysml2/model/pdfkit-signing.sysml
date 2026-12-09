@@ -3,6 +3,11 @@ package PdfKitSigning {
     public import PdfKitSigning_CmsSignatureBuilder::*;
     public import PdfKitSigning_CmsSignatureReader::*;
     public import PdfKitSigning_PdfHttpTimestampClient::*;
+    public import PdfKitSigning_SignatureByteRange::*;
+    public import PdfKitSigning_SignatureFieldReader::*;
+    public import PdfKitSigning_SignatureFieldBuilder::*;
+    public import PdfKitSigning_SignatureAppearanceBuilder::*;
+    public import PdfKitSigning_PdfDocumentSigner::*;
     private import SoftwareItemMetadata::*;
     private import OtsDependencies::*;
 
@@ -32,6 +37,11 @@ package PdfKitSigning {
         part cmsSignatureBuilder : CmsSignatureBuilder;
         part cmsSignatureReader : CmsSignatureReader;
         part httpTimestampClient : PdfHttpTimestampClient;
+        part byteRange : SignatureByteRange;
+        part fieldReader : SignatureFieldReader;
+        part fieldBuilder : SignatureFieldBuilder;
+        part appearanceBuilder : SignatureAppearanceBuilder;
+        part documentSigner : PdfDocumentSigner;
         part cryptographyPkcs : CryptographyPkcs;
     }
 }

@@ -1,0 +1,184 @@
+using DemaConsulting.PdfKit.Objects;
+using DemaConsulting.PdfKit.Signing.Tests.TestSupport;
+
+namespace DemaConsulting.PdfKit.Signing.Tests;
+
+/// <summary>
+///     Unit tests for the PdfDocumentSigner unit: the signing facade, its options, results, and field locks.
+/// </summary>
+/// <remarks>
+///     The external signer and the time-stamping authority are the in-process test doubles, which record their calls;
+///     results are read back with PdfKitCore.
+/// </remarks>
+public class PdfDocumentSignerTests
+{
+    /// <summary>
+    ///     Proves that invalid options and arguments are refused before any key operation.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_SignAsync_InvalidOptions_ThrowsBeforeSigning()
+    {
+        // Arrange: a document, a counting signer, and invalid option sets
+        var pdf = SigningTestDocuments.SimpleDocument();
+        var signer = new AsyncTestSigner(TestCertificates.Rsa2048);
+        var token = TestContext.Current.CancellationToken;
+        PdfSignatureOptions[] invalid =
+        [
+            new() { SubFilter = (PdfSubFilter)9 },
+            new() { DigestAlgorithm = (PdfDigestAlgorithm)9 },
+            new() { PageIndex = -1 },
+            new() { ContentsSize = 10 },
+            new() { FieldLock = new PdfFieldLock { Action = PdfFieldLockAction.Include } },
+            new() { Appearance = new PdfSignatureAppearance { Rectangle = new PdfRectangle(0, 0, 0.5, 10) } },
+            new() { Appearance = new PdfSignatureAppearance { Rectangle = new PdfRectangle(0, 0, 100, 50), FontSize = 100 } },
+            new() { Appearance = new PdfSignatureAppearance() },
+        ];
+
+        // Act / Assert: each is refused, without a signature
+        foreach (var options in invalid)
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => PdfDocumentSigner.SignAsync(pdf, signer, options, token));
+        }
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => PdfDocumentSigner.SignAsync(pdf, null!, null, token));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => PdfDocumentSigner.SignAsync(pdf, signer, new PdfSignatureOptions { PageIndex = 3 }, token));
+        using var document = PdfDocument.Open(pdf);
+        await Assert.ThrowsAsync<ArgumentException>(() => PdfDocumentSigner.SignAsync(document, new MemoryStream([], writable: false), signer, null, token));
+        Assert.Equal(0, signer.Calls);
+    }
+
+    /// <summary>
+    ///     Proves that cancellation stops signing, and that a signer failure is wrapped and nothing is written.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_SignAsync_CanceledOrSignerFails_NothingWritten()
+    {
+        // Arrange: a canceled token, a failing signer, and an output stream
+        using var document = PdfDocument.Open(SigningTestDocuments.SimpleDocument());
+        using var output = new MemoryStream();
+        using var canceled = new CancellationTokenSource();
+        await canceled.CancelAsync();
+        var failing = new AsyncTestSigner(TestCertificates.Rsa2048, TestSignerBehavior.Throws);
+
+        // Act: sign with each
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => PdfDocumentSigner.SignAsync(document, output, new AsyncTestSigner(TestCertificates.Rsa2048), null, canceled.Token));
+        var exception = await Assert.ThrowsAsync<PdfSigningException>(
+            () => PdfDocumentSigner.SignAsync(document, output, failing, null, TestContext.Current.CancellationToken));
+
+        // Assert: the cause is kept and the output is empty
+        Assert.IsType<System.Security.Cryptography.CryptographicException>(exception.InnerException);
+        Assert.Equal(0, output.Length);
+    }
+
+    /// <summary>
+    ///     Proves that the signature dictionary holds its entries, the result describes what was written, and pending
+    ///     edits of the document are saved as their own revision before the signature.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_SignAsync_PendingEdits_SavedAsOwnRevisionWithResult()
+    {
+        // Arrange: an opened document with a pending edit
+        using var document = PdfDocument.Open(SigningTestDocuments.SimpleDocument());
+        document.Info.Title = "Edited before signing";
+        using var output = new MemoryStream();
+        var time = new DateTimeOffset(2026, 3, 3, 3, 3, 3, 500, TimeSpan.Zero);
+
+        // Act: sign with a reason and a time with milliseconds
+        var result = await PdfDocumentSigner.SignAsync(
+            document, output, TestCertificates.Signer(), new PdfSignatureOptions { Reason = "Approved", SigningTime = time }, TestContext.Current.CancellationToken);
+        using var signed = PdfDocument.Open(output.ToArray());
+        var field = SignatureFieldReader.ReadFields(signed, out _).Single();
+        var signature = field.ValueDictionary!;
+
+        // Assert: three revisions, the dictionary entries, and the result
+        Assert.Equal(3, signed.Revisions.Count);
+        Assert.Equal("Edited before signing", signed.Info.Title);
+        Assert.Equal(new PdfName("Sig"), signature[PdfName.Type]);
+        Assert.Equal(new PdfName("Adobe.PPKLite"), signature["Filter"]);
+        Assert.Equal(new PdfName("ETSI.CAdES.detached"), signature["SubFilter"]);
+        Assert.Equal("Alice Approver", signature.Get<PdfString>("Name")!.ToText());
+        Assert.Equal("Approved", signature.Get<PdfString>("Reason")!.ToText());
+        Assert.Equal("Signature1", result.FieldName);
+        Assert.Equal(new DateTimeOffset(2026, 3, 3, 3, 3, 3, TimeSpan.Zero), result.SigningTime);
+        Assert.Equal(output.Length, result.Length);
+        Assert.Equal(signature.Get<PdfArray>("ByteRange")!.Select(item => ((PdfInteger)item).Value), result.ByteRange);
+        Assert.True(result.SignatureSize <= result.ContentsSize);
+        Assert.Null(result.TimestampTime);
+    }
+
+    /// <summary>
+    ///     Proves that certification is refused after another signature, and that the lock of an existing field is
+    ///     applied when no lock is given.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_SignAsync_PermissionRules_EnforcedAndLocksApplied()
+    {
+        // Arrange: a signed document, and a form whose approval field locks the comment field
+        var token = TestContext.Current.CancellationToken;
+        var signed = await PdfDocumentSigner.SignAsync(SigningTestDocuments.SimpleDocument(), TestCertificates.Signer(), null, token);
+        var form = SigningTestDocuments.FormDocument(new PdfFieldLock { Action = PdfFieldLockAction.Include, Fields = ["Comment"] });
+
+        // Act: certify the signed document, and sign the locked field
+        await Assert.ThrowsAsync<PdfSigningException>(() => PdfDocumentSigner.SignAsync(
+            signed, TestCertificates.Signer(), new PdfSignatureOptions { Certification = PdfCertificationLevel.FormFilling }, token));
+        var locked = await PdfDocumentSigner.SignAsync(form, TestCertificates.Signer(), new PdfSignatureOptions { FieldName = "Approval" }, token);
+        using var document = PdfDocument.Open(locked);
+        var signature = SignatureFieldReader.ReadFields(document, out _).Single(field => field.FullName == "Approval").ValueDictionary!;
+
+        // Assert: the field's lock became the signature's FieldMDP lock
+        Assert.Equal(["Comment"], SignatureFieldReader.GetFieldLock(document, signature)!.Fields);
+    }
+
+    /// <summary>
+    ///     Proves that a document timestamp with a token that does not cover the document is refused, and that a valid
+    ///     one reports the authority's time.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_AddDocumentTimestampAsync_TokenChecked()
+    {
+        // Arrange: a document, a wrong and a correct authority
+        var pdf = SigningTestDocuments.SimpleDocument();
+        var token = TestContext.Current.CancellationToken;
+        var authority = new TestTimestampAuthority();
+        using var document = PdfDocument.Open(pdf);
+        using var output = new MemoryStream();
+
+        // Act: timestamp with both
+        await Assert.ThrowsAsync<PdfSigningException>(() => PdfDocumentSigner.AddDocumentTimestampAsync(
+            pdf, new TestTimestampAuthority { Fault = TestTimestampFault.WrongImprint }, null, token));
+        var result = await PdfDocumentSigner.AddDocumentTimestampAsync(document, output, authority, new PdfDocumentTimestampOptions { FieldName = "Stamp" }, token);
+
+        // Assert: the authority's time and the field name
+        Assert.Equal(authority.Time, result.SigningTime);
+        Assert.Equal(authority.Time, result.TimestampTime);
+        Assert.Equal("Stamp", result.FieldName);
+        await Assert.ThrowsAsync<ArgumentException>(() => PdfDocumentSigner.AddDocumentTimestampAsync(
+            pdf, authority, new PdfDocumentTimestampOptions { ContentsSize = 1 }, token));
+    }
+
+    /// <summary>
+    ///     Proves that a field lock locks the listed fields, their descendants, all fields, or all but the listed ones.
+    /// </summary>
+    [Fact]
+    public void PdfFieldLock_Locks_ActionsAndAncestors()
+    {
+        // Arrange: one lock of each action
+        var include = new PdfFieldLock { Action = PdfFieldLockAction.Include, Fields = ["form.total"] };
+        var exclude = new PdfFieldLock { Action = PdfFieldLockAction.Exclude, Fields = ["notes"] };
+        var all = new PdfFieldLock();
+
+        // Act / Assert: which fields each lock protects
+        Assert.True(include.Locks("form.total"));
+        Assert.True(include.Locks("form.total.cents"));
+        Assert.False(include.Locks("form.totals"));
+        Assert.False(exclude.Locks("notes"));
+        Assert.True(exclude.Locks("total"));
+        Assert.True(all.Locks("anything"));
+    }
+}

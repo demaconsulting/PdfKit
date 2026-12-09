@@ -1,0 +1,65 @@
+---
+# SignatureByteRange Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the SignatureByteRange unit of the PdfKitSigning system: the /ByteRange and /Contents
+#   placeholders, their patching, the digest of the signed bytes, and the checks of an untrusted byte range
+
+sections:
+  - title: PdfKitSigning Requirements
+    sections:
+      - title: SignatureByteRange Unit Requirements
+        requirements:
+          - id: PdfKitSigning-SignatureByteRange-Placeholders
+            title: >-
+              The SignatureByteRange unit shall create fixed-length /Contents and /ByteRange placeholders and, from
+              their written positions, write the byte range covering the whole file except the /Contents string and the
+              signature contents in place without changing the file length, refusing contents larger than the
+              reservation.
+            justification: |
+              The signature covers every byte except its own value, which is only known after the bytes around it are
+              fixed (ISO 32000-2 §12.8.1); patching in place keeps all offsets valid.
+            tests:
+              - SignatureByteRange_Patch_SavedPlaceholders_CoversAllButContents
+
+          - id: PdfKitSigning-SignatureByteRange-Digest
+            title: >-
+              The SignatureByteRange unit shall compute the digest of, and extract, the bytes a byte range covers.
+            justification: |
+              Signing and verification digest exactly the covered bytes.
+            tests:
+              - SignatureByteRange_Digest_TwoRanges_MatchesConcatenation
+
+          - id: PdfKitSigning-SignatureByteRange-Check
+            title: >-
+              The SignatureByteRange unit shall accept a byte range of four non-negative integers starting at 0 whose
+              gap is exactly one hexadecimal string of bounded size inside the file and whose end is a revision
+              boundary, report the covered revision and whether the whole file is covered, and return the signature
+              contents read from the raw gap bytes, trimmed to their encoded length.
+            justification: |
+              A signature is only meaningful when it covers a whole revision except its contents; reading the raw gap
+              works for encrypted documents too.
+            tests:
+              - SignatureByteRange_Check_SignedFile_FindsRevisionAndContents
+              - SignatureByteRange_Check_GapNotContentsOrTooLarge_Invalid
+
+          - id: PdfKitSigning-SignatureByteRange-Malformed
+            title: >-
+              The SignatureByteRange unit shall report malformed byte ranges (not an array of four non-negative
+              integers, not starting at 0, overlapping, outside the file, an empty gap, or a gap that is not a
+              hexadecimal string or exceeds the size limit) as invalid with a description, without throwing.
+            justification: |
+              Byte ranges come from untrusted files and must be checked before any byte is read.
+            tests:
+              - SignatureByteRange_Check_MalformedValues_Invalid
+              - SignatureByteRange_Check_GapNotContentsOrTooLarge_Invalid
+
+          - id: PdfKitSigning-SignatureByteRange-RevisionBoundary
+            title: >-
+              The SignatureByteRange unit shall accept a byte range that ends at a revision's end with or without the
+              end-of-line after %%EOF, and report one that ends elsewhere as invalid.
+            justification: |
+              Writers differ in whether the signed bytes include the final end-of-line; any other end leaves bytes of a
+              revision unsigned.
+            tests:
+              - SignatureByteRange_Check_RevisionBoundary_WithAndWithoutEndOfLine

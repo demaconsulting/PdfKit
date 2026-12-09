@@ -1,0 +1,69 @@
+---
+# PdfDocumentSigner Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfDocumentSigner unit of the PdfKitSigning system: the signing facade with its
+#   options, results, field locks, and exception
+
+sections:
+  - title: PdfKitSigning Requirements
+    sections:
+      - title: PdfDocumentSigner Unit Requirements
+        requirements:
+          - id: PdfKitSigning-PdfDocumentSigner-Options
+            title: >-
+              The PdfDocumentSigner unit shall refuse undefined option values, a negative or out-of-range page index, an
+              invalid field lock, an appearance without a usable rectangle or font size, a reservation outside 1024
+              bytes to 4 MiB, a null signer, and an output stream that cannot be written, before any key operation.
+            justification: |
+              Invalid requests must fail early, without using a remote key or a hardware token.
+            tests:
+              - PdfDocumentSigner_SignAsync_InvalidOptions_ThrowsBeforeSigning
+
+          - id: PdfKitSigning-PdfDocumentSigner-Failures
+            title: >-
+              The PdfDocumentSigner unit shall stop on cancellation and report a failure of the signer or the
+              time-stamping authority as a signing exception with the cause, writing nothing to the output.
+            justification: |
+              A failed signature must never leave a partial file, and callers need the underlying cause.
+            tests:
+              - PdfDocumentSigner_SignAsync_CanceledOrSignerFails_NothingWritten
+
+          - id: PdfKitSigning-PdfDocumentSigner-Update
+            title: >-
+              The PdfDocumentSigner unit shall write the signature dictionary with its filter, encoding, signing time
+              (whole seconds), signer name, and descriptive entries, save pending edits of an opened document as their
+              own revision before the signature's, leave the document unchanged, and report the field name, byte range,
+              reserved and used sizes, file length, and times.
+            justification: |
+              The document object belongs to the caller; the result lets applications record what was signed.
+            tests:
+              - PdfDocumentSigner_SignAsync_PendingEdits_SavedAsOwnRevisionWithResult
+
+          - id: PdfKitSigning-PdfDocumentSigner-Permissions
+            title: >-
+              The PdfDocumentSigner unit shall refuse a certification when the document already has a signature and
+              apply the lock of an existing signature field when no lock is requested.
+            justification: |
+              Only the first signature may certify a document (ISO 32000-2 §12.8.2.2); a prepared field lock expresses
+              the workflow's intent.
+            tests:
+              - PdfDocumentSigner_SignAsync_PermissionRules_EnforcedAndLocksApplied
+
+          - id: PdfKitSigning-PdfDocumentSigner-DocumentTimestamp
+            title: >-
+              The PdfDocumentSigner unit shall add a document timestamp only with a token that covers the document's
+              signed bytes and verifies, reporting the authority's time.
+            justification: |
+              A document timestamp is evidence of time only when its token is valid for the document.
+            tests:
+              - PdfDocumentSigner_AddDocumentTimestampAsync_TokenChecked
+
+          - id: PdfKitSigning-PdfDocumentSigner-FieldLock
+            title: >-
+              The PdfDocumentSigner unit shall define field locks that protect the listed fields and their descendants,
+              every field, or every field except the listed ones.
+            justification: |
+              Callers state which field values a signature protects; verifiers apply the same rule.
+            tests:
+              - PdfFieldLock_Locks_ActionsAndAncestors
