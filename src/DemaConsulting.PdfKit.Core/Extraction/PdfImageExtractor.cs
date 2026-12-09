@@ -28,7 +28,8 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 ///     <para>
 ///         <b>Boundary.</b> Pixels are never decoded and colors never converted; <see cref="PdfPageImage.Decode"/>
-///         undoes only the general-purpose filters. An extractor belongs to one page and one run; it is not
+///         undoes only the general-purpose filters. The number of drawn images listed is bounded by the interpreter's
+///         <see cref="PdfInterpreterOptions.MaxImages"/>. An extractor belongs to one page and one run; it is not
 ///         thread-safe.
 ///     </para>
 /// </remarks>
@@ -73,6 +74,12 @@ public sealed class PdfImageExtractor : PdfContentDevice
     ///     The own resource dictionaries of the form XObjects drawn so far, in the order first drawn.
     /// </summary>
     private readonly List<PdfDictionary> _formResources = [];
+
+    /// <summary>
+    ///     The own resource dictionaries of the form XObjects drawn so far, for a constant-time check of whether one is
+    ///     known (a fan-out of forms can begin millions of form runs).
+    /// </summary>
+    private readonly HashSet<PdfDictionary> _knownFormResources = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfImageExtractor"/> class for a page.
@@ -151,7 +158,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
             case PdfContentScopeKind.Form:
                 // A form uses its own resources, else those of the content that draws it
                 var own = scope.Stream is { } stream ? Resolve(stream.Dictionary.Get(PdfName.Resources)) as PdfDictionary : null;
-                if (own is not null && !_formResources.Any(known => ReferenceEquals(known, own)))
+                if (own is not null && _knownFormResources.Add(own))
                 {
                     _formResources.Add(own);
                 }

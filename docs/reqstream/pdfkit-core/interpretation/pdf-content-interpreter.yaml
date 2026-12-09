@@ -221,17 +221,35 @@ sections:
                 title: >-
                   The PdfContentInterpreter unit shall count saves and marked-content sequences beyond the depth limit
                   without storing them, so that their ends stay balanced, report each limit once per run, and stop a
-                  run that executes more operations (counting each element of a TJ array) or shows more glyphs than
-                  the limits, ending every open content run.
+                  run that executes more operations (counting each element of a TJ array), shows more glyphs, paints
+                  more images (XObject and inline) or shadings, or reports more path segments (painted paths and
+                  clipping paths, form bounding boxes and text clips included) than the limits, reporting the limit
+                  reached once and ending every open content run.
                 justification: |
                   Hostile content may nest without end or fan out exponentially through forms; a form that shows a
-                  long string multiplies glyphs, and the memory devices keep for them, far beyond its operations.
+                  long string, paints images or shadings, or paints a long path multiplies those events, and the
+                  memory devices keep for them, far beyond its operations.
                 tests:
                   - PdfContentInterpreter_Run_StateDepthLimit_CountedAndReportedOnce
                   - PdfContentInterpreter_Run_MarkedContentDepthLimit_CountedAndReportedOnce
                   - PdfContentInterpreter_Run_OperationLimit_FanOutStopped
                   - PdfContentInterpreter_Run_GlyphFanOut_Stopped
                   - PdfContentInterpreter_Run_TextArrayElements_CountedAgainstLimits
+                  - PdfContentInterpreter_Run_ImageFanOut_Stopped
+                  - PdfContentInterpreter_Run_ShadingFanOut_Stopped
+                  - PdfContentInterpreter_Run_PathSegmentFanOut_Stopped
+
+              - id: PdfKitCore-PdfContentInterpreter-IssueLimit
+                title: >-
+                  The PdfContentInterpreter unit shall report the parser's issues of a content stream once per run,
+                  however often the stream runs, report at most the issue limit of issues per run followed by one
+                  issue of the limit, and still report the stop of a run past that limit.
+                justification: |
+                  A fan-out of forms would otherwise repeat each issue of its leaf millions of times, so a device that
+                  records issues would exhaust memory and the run would take unbounded time, while the caller must
+                  still learn that a run stopped incomplete.
+                tests:
+                  - PdfContentInterpreter_Run_IssueFanOut_ReportedOnceAndLimited
 
               - id: PdfKitCore-PdfContentInterpreter-Issues
                 title: >-

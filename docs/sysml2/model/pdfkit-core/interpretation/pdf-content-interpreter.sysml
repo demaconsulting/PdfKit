@@ -20,7 +20,7 @@ package PdfKitCore_PdfContentInterpreter {
     private import PdfKitCore_PdfException::*;
 
     part def PdfContentInterpreter {
-        doc /* The public interpreter of pages, form XObjects, and operation lists: executes every operator family of ISO 32000-2 against the graphics state, text matrices, current path, and marked-content stack, applies fixed operand rules to malformed content, decodes fonts once per interpreter, runs form XObjects and Type 3 glyph procedures in scopes of their own within depth, cycle, and operation limits, and reports located events and issues to a device; with its options and operator table. */
+        doc /* The public interpreter of pages, form XObjects, and operation lists: executes every operator family of ISO 32000-2 against the graphics state, text matrices, current path, and marked-content stack, applies fixed operand rules to malformed content, decodes fonts once per interpreter, runs form XObjects and Type 3 glyph procedures in scopes of their own within depth, cycle, and run limits (operations, glyphs, images, shadings, and path segments), and reports located events and issues to a device, the issues bounded in number and the parser's issues of a stream reported once per run; with its options and operator table. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

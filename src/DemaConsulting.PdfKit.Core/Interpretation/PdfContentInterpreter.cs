@@ -91,7 +91,32 @@ public sealed partial class PdfContentInterpreter
     private long _glyphCount;
 
     /// <summary>
-    ///     Whether the current run stopped at the operation or glyph limit.
+    ///     The number of images painted in the current run.
+    /// </summary>
+    private long _imageCount;
+
+    /// <summary>
+    ///     The number of shadings painted in the current run.
+    /// </summary>
+    private long _shadingCount;
+
+    /// <summary>
+    ///     The number of path segments reported in the current run.
+    /// </summary>
+    private long _pathSegmentCount;
+
+    /// <summary>
+    ///     The number of issues reported in the current run.
+    /// </summary>
+    private int _issueCount;
+
+    /// <summary>
+    ///     Whether the issue limit has been reported in the current run.
+    /// </summary>
+    private bool _issueLimitReported;
+
+    /// <summary>
+    ///     Whether the current run stopped at a run limit (operations, glyphs, images, shadings, or path segments).
     /// </summary>
     private bool _stopped;
 
@@ -122,7 +147,8 @@ public sealed partial class PdfContentInterpreter
         ArgumentNullException.ThrowIfNull(device);
         options ??= PdfInterpreterOptions.Default;
         if (options.MaxStateDepth < 0 || options.MaxFormDepth < 0 || options.MaxType3Depth < 0 || options.MaxOperations < 0 ||
-            options.MaxGlyphs < 0)
+            options.MaxGlyphs < 0 || options.MaxImages < 0 || options.MaxShadings < 0 || options.MaxPathSegments < 0 ||
+            options.MaxIssues < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The limits of the interpreter options must not be negative.");
         }
@@ -276,6 +302,11 @@ public sealed partial class PdfContentInterpreter
         _frame = null;
         _operationCount = 0;
         _glyphCount = 0;
+        _imageCount = 0;
+        _shadingCount = 0;
+        _pathSegmentCount = 0;
+        _issueCount = 0;
+        _issueLimitReported = false;
         _stopped = false;
         _stateDepthReported = false;
         _markedContentDepthReported = false;
@@ -323,7 +354,7 @@ public sealed partial class PdfContentInterpreter
             State = _state,
         };
         _device.BeginContent(in scopeEvent);
-        RunFrame(frame, content.Issues);
+        RunFrame(frame, content);
         _device.EndContent(scopeEvent with { State = _state });
     }
 
@@ -331,16 +362,23 @@ public sealed partial class PdfContentInterpreter
     ///     Runs the operations of one content stream, then closes what the content left open.
     /// </summary>
     /// <param name="frame">The content stream's execution state.</param>
-    /// <param name="parserIssues">The issues found parsing the content, reported first.</param>
-    private void RunFrame(ExecutionFrame frame, IReadOnlyList<PdfContentIssue> parserIssues)
+    /// <param name="content">
+    ///     The parsed content, whose parser issues are reported first, on the content's first execution in the run only.
+    /// </param>
+    private void RunFrame(ExecutionFrame frame, ParsedContent content)
     {
         var outer = _frame;
         _frame = frame;
 
-        // The parser's issues belong to this content; give them their location
-        foreach (var issue in parserIssues)
+        // The parser's issues belong to this content; give them their location. A form drawn many times reports them
+        // once, so that a fan-out of forms cannot multiply them
+        if (!content.IssuesReported)
         {
-            _device.ReportIssue(issue with { Location = new PdfContentLocation(frame.Scope, issue.OperationIndex) });
+            content.IssuesReported = true;
+            foreach (var issue in content.Issues)
+            {
+                DeliverIssue(issue with { Location = new PdfContentLocation(frame.Scope, issue.OperationIndex) });
+            }
         }
 
         for (var index = 0; index < frame.Operations.Count && !_stopped; index++)
@@ -419,33 +457,63 @@ public sealed partial class PdfContentInterpreter
     ///     stopping the run when the limit is exceeded.
     /// </summary>
     /// <returns><see langword="true"/> when the work may be done; <see langword="false"/> when the run stops.</returns>
-    private bool TryCountOperation()
-    {
-        if (++_operationCount <= _options.MaxOperations)
-        {
-            return true;
-        }
-
-        Report(
-            PdfContentIssueKind.OperationLimitReached,
-            $"More than {_options.MaxOperations} operations (counting TJ array elements) were executed; the run stops here.");
-        _stopped = true;
-        return false;
-    }
+    private bool TryCountOperation() =>
+        TryCount(ref _operationCount, 1, _options.MaxOperations, "operations (counting TJ array elements) were executed");
 
     /// <summary>
     ///     Counts one shown glyph against the glyph limit, stopping the run when the limit is exceeded.
     /// </summary>
     /// <returns><see langword="true"/> when the glyph may be shown; <see langword="false"/> when the run stops.</returns>
-    private bool TryCountGlyph()
+    private bool TryCountGlyph() => TryCount(ref _glyphCount, 1, _options.MaxGlyphs, "glyphs were shown");
+
+    /// <summary>
+    ///     Counts one painted image (XObject or inline) against the image limit, stopping the run when the limit is
+    ///     exceeded.
+    /// </summary>
+    /// <returns><see langword="true"/> when the image may be painted; <see langword="false"/> when the run stops.</returns>
+    private bool TryCountImage() => TryCount(ref _imageCount, 1, _options.MaxImages, "images were painted");
+
+    /// <summary>
+    ///     Counts one painted shading against the shading limit, stopping the run when the limit is exceeded.
+    /// </summary>
+    /// <returns><see langword="true"/> when the shading may be painted; <see langword="false"/> when the run stops.</returns>
+    private bool TryCountShading() => TryCount(ref _shadingCount, 1, _options.MaxShadings, "shadings were painted");
+
+    /// <summary>
+    ///     Counts the segments of a path about to be reported (painted or clipped) against the path segment limit,
+    ///     stopping the run when the limit is exceeded.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <returns><see langword="true"/> when the path may be reported; <see langword="false"/> when the run stops.</returns>
+    private bool TryCountPathSegments(PdfPath path) =>
+        TryCount(ref _pathSegmentCount, path.Segments.Count, _options.MaxPathSegments, "path segments were reported");
+
+    /// <summary>
+    ///     Counts work against a run limit, stopping the run, with one issue naming the limit, when the limit is
+    ///     exceeded.
+    /// </summary>
+    /// <param name="counter">The counter of the limit.</param>
+    /// <param name="amount">The amount of work to count.</param>
+    /// <param name="limit">The limit.</param>
+    /// <param name="what">What is counted, as the end of the sentence "More than <i>limit</i> …".</param>
+    /// <returns><see langword="true"/> when the work may be done; <see langword="false"/> when the run stops.</returns>
+    private bool TryCount(ref long counter, long amount, long limit, string what)
     {
-        if (++_glyphCount <= _options.MaxGlyphs)
+        // Once stopped, nothing more is done or reported
+        if (_stopped)
+        {
+            return false;
+        }
+
+        counter += amount;
+        if (counter <= limit)
         {
             return true;
         }
 
-        Report(PdfContentIssueKind.OperationLimitReached, $"More than {_options.MaxGlyphs} glyphs were shown; the run stops here.");
+        // The stop is reported even past the issue limit, so the caller always learns that the run is incomplete
         _stopped = true;
+        DeliverIssue(CreateIssue(PdfContentIssueKind.OperationLimitReached, $"More than {limit} {what}; the run stops here."), always: true);
         return false;
     }
 
@@ -536,12 +604,46 @@ public sealed partial class PdfContentInterpreter
     /// </summary>
     /// <param name="kind">The kind of defect.</param>
     /// <param name="message">The description and how it was handled.</param>
-    private void Report(PdfContentIssueKind kind, string message)
+    private void Report(PdfContentIssueKind kind, string message) => DeliverIssue(CreateIssue(kind, message));
+
+    /// <summary>
+    ///     Creates an issue located at the operation being executed.
+    /// </summary>
+    /// <param name="kind">The kind of defect.</param>
+    /// <param name="message">The description and how it was handled.</param>
+    /// <returns>The issue.</returns>
+    private PdfContentIssue CreateIssue(PdfContentIssueKind kind, string message)
     {
         var frame = Frame;
         var index = frame.OperationIndex;
         var offset = index >= 0 && index < frame.Operations.Count ? frame.Operations[index].Offset : -1;
-        _device.ReportIssue(new PdfContentIssue(kind, message, offset, index) { Location = new PdfContentLocation(frame.Scope, index) });
+        return new PdfContentIssue(kind, message, offset, index) { Location = new PdfContentLocation(frame.Scope, index) };
+    }
+
+    /// <summary>
+    ///     Passes an issue to the device, counting it against the issue limit: past the limit, the limit is reported
+    ///     once and later issues are dropped.
+    /// </summary>
+    /// <param name="issue">The located issue.</param>
+    /// <param name="always">Whether the issue is passed on even past the limit (the stop of the run).</param>
+    private void DeliverIssue(PdfContentIssue issue, bool always = false)
+    {
+        if (always || _issueCount < _options.MaxIssues)
+        {
+            _issueCount++;
+            _device.ReportIssue(issue);
+            return;
+        }
+
+        if (!_issueLimitReported)
+        {
+            _issueLimitReported = true;
+            _device.ReportIssue(issue with
+            {
+                Kind = PdfContentIssueKind.IssueLimitReached,
+                Message = $"More than {_options.MaxIssues} issues were found; later issues are not reported.",
+            });
+        }
     }
 
     /// <summary>
@@ -647,7 +749,13 @@ public sealed partial class PdfContentInterpreter
     /// </summary>
     /// <param name="Operations">The operations.</param>
     /// <param name="Issues">The parser's issues, without locations.</param>
-    private sealed record ParsedContent(IReadOnlyList<PdfContentOperation> Operations, IReadOnlyList<PdfContentIssue> Issues);
+    private sealed record ParsedContent(IReadOnlyList<PdfContentOperation> Operations, IReadOnlyList<PdfContentIssue> Issues)
+    {
+        /// <summary>
+        ///     Gets or sets a value indicating whether the parser's issues have been reported in the current run.
+        /// </summary>
+        public bool IssuesReported { get; set; }
+    }
 
     /// <summary>
     ///     The operands of an operation that the operand rules selected.

@@ -36,13 +36,13 @@ structure tree is not applied (marked-content `/ActualText` is).
 - *Role*: Provider, consumed by applications.
 - *Contract*: `Extract(PdfPage, PdfTextExtractionOptions?)` returns a `PdfPageText`; the constructor
   `PdfTextExtractor(PdfPage, PdfTextExtractionOptions?)` and `GetResult()` let a caller run the page itself.
-  `PdfPageText` has `Letters` (read-only list of `PdfLetter`) and `Text`. `PdfLetter` is an immutable record of the
-  letter's text, codes, font, sizes, geometry, rendering mode, colors, marked content, replacement text, and location.
-  `PdfTextExtractionOptions` has `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), and `ApplyActualText`
-  (true).
-- *Constraints*: Never throws for malformed content (what can be read is extracted); `ArgumentNullException` and
-  `ArgumentException` for invalid arguments, `ObjectDisposedException` when the document is disposed. One extractor per
-  page and run; not thread-safe.
+  `PdfPageText` has `Letters` (read-only list of `PdfLetter`), `Text`, and `IsTruncated`. `PdfLetter` is an immutable
+  record of the letter's text, codes, font, sizes, geometry, rendering mode, colors, marked content, replacement text,
+  and location. `PdfTextExtractionOptions` has `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD),
+  `ApplyActualText` (true), and `MaxTextLength` (16,000,000).
+- *Constraints*: Never throws for malformed content (what can be read is extracted); `ArgumentNullException`,
+  `ArgumentException`, and `ArgumentOutOfRangeException` for invalid arguments, `ObjectDisposedException` when the
+  document is disposed. One extractor per page and run; not thread-safe.
 
 **PdfImageExtractor**: the image listing device.
 
@@ -75,13 +75,23 @@ sequence with a string `/ActualText`:
 its letters report the replacement and the span's number, and the plain text receives the replacement once, at the
 span's first extracted letter, or when the span ends if it extracted none.
 
+**Bounded output.** Hostile content can repeat text cheaply: a fan-out of forms repeats a leaf's glyphs, and with them
+the text of each glyph's mapping, and repeats empty marked-content spans whose replacement text is written each time.
+The output of extraction is bounded on three levels. The interpreter's `MaxGlyphs` (1,000,000) bounds the letters, and
+its `MaxImages` (100,000) the images listed. A ToUnicode mapping gives at most 256 UTF-16 code units per code
+(`CMap.MaxUnicodeLength`). The text extractor counts the text of every letter and every replacement text it reads
+against `MaxTextLength` (16,000,000 code units); when the next one would exceed it, it records no further letters or
+text and marks the result `IsTruncated`, which is also set when an interpreter limit stopped the run. With the defaults,
+one page's text extraction holds at most about 0.4 GB (about 0.3 GB of letters and 64 MB of text) and its image list at
+most about 150 MB, however the content repeats itself.
+
 **Images.** The image extractor keeps a stack of the resources of the running contents from the scope events (the
 page's, a form's own or else the invoking content's, a Type 3 font's or else the invoking content's), so an inline
 image's color space name resolves where it is drawn. Each image event becomes a `PdfPageImage` with its parameters read
 from the dictionary (references resolved, unreadable entries treated as absent) and its placement and bounds in both
 spaces; drawn XObjects are remembered by stream and object identifier. With `IncludeUndrawnImages`, `GetResult` then
-walks the `/XObject` resources of the page and of the forms drawn (in the order first drawn) and adds each image stream
-not drawn, once.
+walks the `/XObject` resources of the page and of the forms drawn (in the order first drawn, known forms tracked in a
+set so a form run costs constant time) and adds each image stream not drawn, once.
 
 ```mermaid
 flowchart LR

@@ -80,13 +80,16 @@ sections:
 
               - id: PdfKitCore-CMapParser-Limits
                 title: >-
-                  The CMapParser unit shall ignore ranges spanning more than 65,536 codes and keep at most 1,048,576
-                  mappings per CMap, reporting both.
+                  The CMapParser unit shall ignore ranges spanning more than 65,536 codes, keep at most 1,048,576
+                  mappings per CMap, and cut the Unicode text of a code to at most 256 UTF-16 code units, reporting
+                  each.
                 justification: |
-                  Hostile CMaps could otherwise exhaust memory and time with a few bytes.
+                  Hostile CMaps could otherwise exhaust memory and time with a few bytes; a glyph mapped to a long text
+                  multiplies that text every time content shows the glyph.
                 tests:
                   - CMapParser_Parse_OversizedRange_IgnoredWithWarning
                   - CMapParser_Parse_TooManyMappings_StopsAtLimit
+                  - CMapParser_Parse_LongUnicodeDestination_CutWithWarning
 
               - id: PdfKitCore-CMapParser-Tolerance
                 title: >-

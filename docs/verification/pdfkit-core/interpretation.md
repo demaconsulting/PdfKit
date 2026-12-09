@@ -31,6 +31,8 @@ fonts of the `SyntheticFontBuilder` test helper.
   operator, an extra `EMC`, an extra `Q`) is interpreted without an exception, with every defect reported.
 - A fan-out of forms that multiplies one long string into more glyphs than the default glyph limit stops at that
   limit, from only a few thousand operations, with the limit reported once.
+- Fan-outs of forms that paint images or shadings stop at the default image and shading limits, and one that repeats
+  defects reports the parser's issue once and the others up to the default issue limit, then the limit once.
 - The location of a glyph addresses the operation to remove from the page's operations.
 
 ### Test Scenarios
@@ -72,9 +74,17 @@ This scenario is tested by `InterpretationSubsystem_HostileContent_ReportedNever
 
 **InterpretationSubsystem_GlyphFanOut_DefaultLimitStopsRun** (boundary): a hand-written page draws three levels of
 forms that each draw the next ten times, the leaf showing 3,000 glyphs (3,000,000 glyphs from about 5,000 operations);
-with the default options, into a device that only counts, exactly `MaxGlyphs` (2,000,000) glyphs are shown, the only
+with the default options, into a device that only counts, exactly `MaxGlyphs` (1,000,000) glyphs are shown, the only
 issue is `OperationLimitReached`, and fewer than 5,000 operations run. This scenario is tested by
 `InterpretationSubsystem_GlyphFanOut_DefaultLimitStopsRun`.
+
+**InterpretationSubsystem_PaintAndIssueFanOut_DefaultLimitsBound** (boundary): three hand-written pages draw three
+levels of forms that each draw the next ten times (1,000 leaf runs); the leaves paint an image 101 times, paint a
+shading 101 times, and hold a stray parenthesis and 11 unknown operators. With the default options, into a device that
+only counts, exactly `MaxImages` (100,000) images and `MaxShadings` (100,000) shadings are painted, each run's only
+issue being `OperationLimitReached`; the defects give the syntax error once, then unknown operators up to `MaxIssues`
+(10,000) issues, then `IssueLimitReached`, while all 12,110 operations run. This scenario is tested by
+`InterpretationSubsystem_PaintAndIssueFanOut_DefaultLimitsBound`.
 
 **InterpretationSubsystem_Location_AddressesEditableOperation**: removing the operation at the location of glyph B
 from the page's operations and storing them leaves only A, at the same origin. This scenario is tested by

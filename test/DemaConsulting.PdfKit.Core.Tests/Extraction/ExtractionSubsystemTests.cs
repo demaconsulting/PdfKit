@@ -157,4 +157,50 @@ public class ExtractionSubsystemTests
             images.Select(image => (image.Source, image.IsDrawn)));
         Assert.Equal("Im1", images[3].ResourceName!.Value);
     }
+
+    /// <summary>
+    ///     Proves that a small hostile file — a fan-out of forms whose leaf shows text through a ToUnicode CMap mapping
+    ///     each code to 1,000 characters, gives a long replacement text with no letters, and paints an image — is
+    ///     extracted with the default limits: each letter's text cut to 256 characters, the text bounded by the default
+    ///     text length limit and marked truncated, and the image list bounded by the default image limit.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_HostileRepeatedText_DefaultLimitsBound()
+    {
+        // Arrange: the page draws F1 ten times, F1 draws F2 ten times, F2 draws the leaf ten times (1,000 leaf runs);
+        // the leaf shows 100 glyphs whose code maps to 1,000 Bs, an empty span with 2,000 Xs, and paints an image 101
+        // times (101,000 images)
+        var drawTen = (string name) => PdfTestFileBuilder.Latin1(string.Concat(Enumerable.Repeat($"/{name} Do ", 10)));
+        var cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> " +
+                   $"endcodespacerange 1 beginbfchar <41> <{string.Concat(Enumerable.Repeat("0042", 1_000))}> endbfchar endcmap end end";
+        var leaf = $"BT /F 1 Tf ({new string('A', 100)}) Tj ET /Span /P0 BDC EMC " + string.Concat(Enumerable.Repeat("/Im Do ", 101));
+        const string Form = "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources 5 0 R";
+        using var document = ExtractionTestFile.Open(
+            drawTen("F1"),
+            "/XObject << /F1 6 0 R >> /Font << /F 10 0 R >>",
+            objects: builder => builder
+                .Object(5, $"<< /XObject << /F1 6 0 R /F2 7 0 R /L 8 0 R /Im 9 0 R >> /Font << /F 10 0 R >> " +
+                           $"/Properties << /P0 << /ActualText ({new string('X', 2_000)}) >> >> >>")
+                .Stream(6, Form, drawTen("F2"))
+                .Stream(7, Form, drawTen("L"))
+                .Stream(8, Form, PdfTestFileBuilder.Latin1(leaf))
+                .Stream(9, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ImageMask true", [0x80])
+                .Object(10, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 11 0 R >>")
+                .Stream(11, string.Empty, PdfTestFileBuilder.Latin1(cmap)));
+        var page = document.Pages[0];
+
+        // Act: extract the text and list the images with the default options
+        var text = PdfTextExtractor.Extract(page);
+        var images = PdfImageExtractor.Extract(page);
+
+        // Assert: every letter's text cut to 256 Bs; the text truncated near the default limit of 16,000,000
+        var limit = PdfTextExtractionOptions.Default.MaxTextLength;
+        Assert.True(text.IsTruncated);
+        Assert.All(text.Letters, letter => Assert.Equal(256, letter.Text!.Length));
+        Assert.InRange(text.Text.Length, limit - 2_000, limit);
+        Assert.Contains(new string('X', 2_000), text.Text, StringComparison.Ordinal);
+
+        // Assert: the image list stopped at the default image limit
+        Assert.Equal(PdfInterpreterOptions.Default.MaxImages, images.Count);
+    }
 }

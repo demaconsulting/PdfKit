@@ -737,7 +737,16 @@ operation limit of 100,000. A second page draws two levels of forms that each dr
 1,000 glyphs (100,000 glyphs), interpreted and text-extracted with a glyph limit of 10,000. Asserts no exception, 32
 nested forms run, exactly 100,000 operations, every begun content run ended, the state and marked-content depth limits
 reported once each, the recursion depth and recursive form issues, and the operation limit reported last; on the second
-page exactly 10,000 glyphs, the limit reported once, every begun content run ended, and 10,000 extracted letters.
+page exactly 10,000 glyphs, the limit reported once, every begun content run ended, and 10,000 extracted letters marked
+truncated. A third page draws two levels of forms that each draw the next ten times (100 leaf runs); the leaf paints an
+image XObject, an inline image, a shading, and a rectangle, shows ten glyphs of a font whose ToUnicode CMap maps their
+code to 300 characters, holds an empty span with a 300-character replacement, a stray parenthesis, and an unknown
+operator. It is interpreted with an image limit of 50, a shading limit of 20, a path segment limit of 30, an issue
+limit of 5, and the default options, and text-extracted with a text length limit of 10,000. Asserts exactly 50
+images, 20 shadings, and 30 path segments, each run stopped by one `OperationLimitReached` naming its limit with every
+begun content run ended; with the defaults the run completes, the syntax error and the font's defect reported once and
+the unknown operator 100 times; with the issue limit, six issues ending with `IssueLimitReached` while all 100 paths are
+painted; and the extracted letters' text cut to 256 characters, the text truncated within 300 of the limit and marked.
 
 ### Extract Text: Standard and Embedded Fonts
 

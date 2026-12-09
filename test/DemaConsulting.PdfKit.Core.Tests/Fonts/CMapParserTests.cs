@@ -263,6 +263,38 @@ public class CMapParserTests
     }
 
     /// <summary>
+    ///     Proves that a destination longer than 256 UTF-16 code units is cut to 256 (or 255, not to split a surrogate
+    ///     pair) with a warning, in a bfchar, an array bfrange, and a string bfrange, and that a range whose
+    ///     incremented text would grow past the limit maps nothing for those codes.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_LongUnicodeDestination_CutWithWarning()
+    {
+        // Arrange: a bfchar of 300 Bs; a bfchar of 255 Bs, a surrogate pair, and more; an array bfrange of 300 Cs;
+        // a string bfrange from 255 Ds and U+FFFF, whose second code would end in a surrogate pair (257 code units)
+        var bs = string.Concat(Enumerable.Repeat("0042", 300));
+        var split = string.Concat(Enumerable.Repeat("0042", 255)) + "D83DDE00" + "0042";
+        var cs = string.Concat(Enumerable.Repeat("0043", 300));
+        var ds = string.Concat(Enumerable.Repeat("0044", 255)) + "FFFF";
+        var cmap = Parse(Wrap(
+            $"2 beginbfchar <01> <{bs}> <02> <{split}> endbfchar " +
+            $"2 beginbfrange <03> <03> [<{cs}>] <04> <05> <{ds}> endbfrange"));
+
+        // Act: look the codes up
+        var texts = Enumerable.Range(1, 5).Select(code => cmap.GetUnicode(code)).ToList();
+
+        // Assert: each text cut to the limit (the surrogate pair dropped whole); the incremented code unmapped; each
+        // long destination reported
+        Assert.Equal(256, CMap.MaxUnicodeLength);
+        Assert.Equal(new string('B', 256), texts[0]);
+        Assert.Equal(new string('B', 255), texts[1]);
+        Assert.Equal(new string('C', 256), texts[2]);
+        Assert.Equal(new string('D', 255) + "\uFFFF", texts[3]);
+        Assert.Null(texts[4]);
+        Assert.Equal(3, cmap.Warnings.Count(warning => warning.Contains("only the first 256", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
     ///     Proves that no more than 1,048,576 mappings are kept and that the limit is reported.
     /// </summary>
     [Fact]

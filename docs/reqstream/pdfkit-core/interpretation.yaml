@@ -202,14 +202,19 @@ sections:
           - id: PdfKitCore-Interpretation-Limits
             title: >-
               The Interpretation subsystem shall bound the graphics states saved, marked-content nesting, form XObject
-              and Type 3 glyph nesting, and the total operations executed and glyphs shown in a run, refuse content
-              that draws itself, and report each limit reached.
+              and Type 3 glyph nesting, the total operations executed, glyphs shown, images and shadings painted, and
+              path segments reported in a run, and the issues reported in a run, refuse content that draws itself,
+              and report each limit reached.
             justification: |
-              Hostile content can nest or fan out without end; the limits keep interpretation within bounded time and
-              memory, also for the devices that keep something for every glyph.
+              Hostile content can nest or fan out without end, and a fan-out of forms multiplies every event of its
+              leaf. Every event the interpreter reports is bounded in number by one of the run limits and in size by
+              its payload (path segments are counted, image data and property lists are referenced, not copied), so
+              interpretation stays within bounded time and memory, also for the devices that keep what they receive.
             children:
               - PdfKitCore-PdfContentInterpreter-Limits
+              - PdfKitCore-PdfContentInterpreter-IssueLimit
               - PdfKitCore-PdfContentInterpreter-Recursion
             tests:
               - InterpretationSubsystem_HostileContent_ReportedNeverThrows
               - InterpretationSubsystem_GlyphFanOut_DefaultLimitStopsRun
+              - InterpretationSubsystem_PaintAndIssueFanOut_DefaultLimitsBound

@@ -21,7 +21,8 @@ N/A - standard test environment; all inputs are created in memory.
 - bfchar and bfrange give texts with surrogate pairs, ligatures, single bytes, glyph names, incremented ranges, and
   arrays; empty destinations map nothing.
 - usecmap, CMapName, and WMode are read; a parent supplies what the child lacks and the child wins.
-- Oversized ranges and mappings beyond the limit are refused and reported; malformed data never throws.
+- Oversized ranges and mappings beyond the limit are refused and reported; texts longer than 256 UTF-16 code units are
+  cut and reported; malformed data never throws.
 
 #### Test Scenarios
 
@@ -66,6 +67,12 @@ naming 65536 and the next range is kept. This scenario is tested by
 **CMapParser_Parse_ReversedBfRange_IgnoredWithWarning** (error path): a reversed `bfrange` with an array destination
 and one with a string destination map nothing and are each reported as reversed, while the valid range after them is
 kept. This scenario is tested by `CMapParser_Parse_ReversedBfRange_IgnoredWithWarning`.
+
+**CMapParser_Parse_LongUnicodeDestination_CutWithWarning** (boundary): a 300-character bfchar destination, a bfchar
+destination whose 256th code unit begins a surrogate pair, and a 300-character array bfrange destination give 256, 255,
+and 256 characters, each with a warning; a string bfrange starting from 255 characters and U+FFFF maps its first code
+and leaves the second, whose last character would become a surrogate pair (257 code units), unmapped. This scenario is
+tested by `CMapParser_Parse_LongUnicodeDestination_CutWithWarning`.
 
 **CMapParser_Parse_TooManyMappings_StopsAtLimit** (boundary): of 17 ranges of 65,536 codes, 16 are kept (1,048,576
 mappings) and the 17th is refused with a warning. This scenario is tested by

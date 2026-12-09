@@ -42,6 +42,13 @@ namespace DemaConsulting.PdfKit;
 ///         not applied.
 ///     </para>
 ///     <para>
+///         <b>Limits.</b> The text kept for a page — every letter's text and every replacement text read — is bounded
+///         by <see cref="PdfTextExtractionOptions.MaxTextLength"/>: when the next letter or replacement would exceed
+///         it, no further letters or text are recorded and <see cref="PdfPageText.IsTruncated"/> is set. The number of
+///         letters is bounded by the interpreter's <see cref="PdfInterpreterOptions.MaxGlyphs"/>; a run stopped by an
+///         interpreter limit also sets <see cref="PdfPageText.IsTruncated"/>.
+///     </para>
+///     <para>
 ///         An extractor belongs to one page and one run; it is not thread-safe.
 ///     </para>
 /// </remarks>
@@ -83,6 +90,16 @@ public sealed class PdfTextExtractor : PdfContentDevice
     private int _spanCount;
 
     /// <summary>
+    ///     The number of UTF-16 code units of text kept so far: the letters' text and the replacement texts read.
+    /// </summary>
+    private long _textLength;
+
+    /// <summary>
+    ///     Whether the text is incomplete because a limit was reached.
+    /// </summary>
+    private bool _truncated;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfTextExtractor"/> class for a page.
     /// </summary>
     /// <param name="page">The page whose content will be run into the extractor; must not be null.</param>
@@ -91,6 +108,9 @@ public sealed class PdfTextExtractor : PdfContentDevice
     /// <exception cref="ArgumentException">
     ///     Thrown when <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> of <paramref name="options"/> is null.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> of <paramref name="options"/> is negative.
+    /// </exception>
     public PdfTextExtractor(PdfPage page, PdfTextExtractionOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(page);
@@ -98,6 +118,11 @@ public sealed class PdfTextExtractor : PdfContentDevice
         if (options.UnmappedCharacter is null)
         {
             throw new ArgumentException("The unmapped character text must not be null.", nameof(options));
+        }
+
+        if (options.MaxTextLength < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "The text length limit must not be negative.");
         }
 
         _page = page;
@@ -120,6 +145,9 @@ public sealed class PdfTextExtractor : PdfContentDevice
     /// <exception cref="ArgumentException">
     ///     Thrown when <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> of <paramref name="options"/> is null.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> of <paramref name="options"/> is negative.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
     public static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null)
     {
@@ -132,7 +160,20 @@ public sealed class PdfTextExtractor : PdfContentDevice
     ///     Gets the text found so far: after a run, the text of the page.
     /// </summary>
     /// <returns>A snapshot of the letters and the plain text; later events do not change it.</returns>
-    public PdfPageText GetResult() => new([.. _letters], _text.ToString());
+    public PdfPageText GetResult() => new([.. _letters], _text.ToString(), _truncated);
+
+    /// <summary>
+    ///     Notes a run stopped by an interpreter limit, which leaves the text incomplete.
+    /// </summary>
+    /// <param name="issue">The issue.</param>
+    public override void ReportIssue(PdfContentIssue issue)
+    {
+        ArgumentNullException.ThrowIfNull(issue);
+        if (issue.Kind == PdfContentIssueKind.OperationLimitReached)
+        {
+            _truncated = true;
+        }
+    }
 
     /// <summary>
     ///     Opens a replacement-text span when an outermost sequence with <c>/ActualText</c> begins.
@@ -142,13 +183,14 @@ public sealed class PdfTextExtractor : PdfContentDevice
     {
         // Marked content inside a Type 3 glyph procedure belongs to the glyph's drawing, whose glyphs are not
         // extracted; only the outermost sequence with replacement text opens a span: nested ones are covered by it
-        if (IsInsideType3Glyph(e.Location.Scope) || _span is not null || e.MarkedContent is not { } node ||
-            ReadActualText(node) is not { } text || FindOutermost(node.Parent) is not null)
+        // Once the text limit is reached nothing more is read
+        if (_truncated || IsInsideType3Glyph(e.Location.Scope) || _span is not null || e.MarkedContent is not { } node ||
+            !HasActualText(node) || FindOutermost(node.Parent) is not null)
         {
             return;
         }
 
-        _span = new ActualTextSpan(node, text, _spanCount++);
+        _span = OpenSpan(node);
     }
 
     /// <summary>
@@ -163,7 +205,8 @@ public sealed class PdfTextExtractor : PdfContentDevice
             return;
         }
 
-        if (_options.ApplyActualText && !_span.Written)
+        // The replacement was counted when the span opened; after a limit nothing more is written
+        if (_options.ApplyActualText && !_span.Written && !_truncated)
         {
             _text.Append(_span.Text);
         }
@@ -177,14 +220,26 @@ public sealed class PdfTextExtractor : PdfContentDevice
     /// <param name="e">The event.</param>
     public override void ShowGlyph(in PdfGlyphEvent e)
     {
-        // Glyphs drawn by Type 3 glyph procedures belong to the Type 3 glyph; invisible text is optional
-        if (IsInsideType3Glyph(e.Location.Scope) || (e.IsInvisible && !_options.IncludeInvisibleText))
+        // Glyphs drawn by Type 3 glyph procedures belong to the Type 3 glyph; invisible text is optional; after the
+        // text limit no more letters are recorded
+        if (_truncated || IsInsideType3Glyph(e.Location.Scope) || (e.IsInvisible && !_options.IncludeInvisibleText))
+        {
+            return;
+        }
+
+        // Count the letter's text against the limit, then find its replacement-text span (which counts its own)
+        if (!TryCountText((e.Unicode ?? _options.UnmappedCharacter).Length))
+        {
+            return;
+        }
+
+        var span = FindSpan(e.MarkedContent);
+        if (_truncated)
         {
             return;
         }
 
         // Build the letter with its page-space and display-space geometry and its replacement-text span
-        var span = FindSpan(e.MarkedContent);
         var matrix = e.TextRenderingMatrix;
         var letter = new PdfLetter
         {
@@ -293,8 +348,33 @@ public sealed class PdfTextExtractor : PdfContentDevice
             return null;
         }
 
-        _span = new ActualTextSpan(outermost, ReadActualText(outermost)!, _spanCount++);
+        _span = OpenSpan(outermost);
         return _span;
+    }
+
+    /// <summary>
+    ///     Opens a replacement-text span, reading its replacement text and counting it against the text limit.
+    /// </summary>
+    /// <param name="node">The sequence with the <c>/ActualText</c> entry.</param>
+    /// <returns>The span, or null when the replacement cannot be read or exceeds the text limit.</returns>
+    private ActualTextSpan? OpenSpan(PdfMarkedContent node) =>
+        ReadActualText(node) is { } text && TryCountText(text.Length) ? new ActualTextSpan(node, text, _spanCount++) : null;
+
+    /// <summary>
+    ///     Counts text about to be kept against the text limit, marking the result truncated when it would exceed it.
+    /// </summary>
+    /// <param name="length">The number of UTF-16 code units.</param>
+    /// <returns><see langword="true"/> when the text may be kept; <see langword="false"/> after the limit.</returns>
+    private bool TryCountText(int length)
+    {
+        if (!_truncated && _textLength + length <= _options.MaxTextLength)
+        {
+            _textLength += length;
+            return true;
+        }
+
+        _truncated = true;
+        return false;
     }
 
     /// <summary>
@@ -307,13 +387,36 @@ public sealed class PdfTextExtractor : PdfContentDevice
         PdfMarkedContent? outermost = null;
         for (var node = markedContent; node is not null; node = node.Parent)
         {
-            if (ReadActualText(node) is not null)
+            if (HasActualText(node))
             {
                 outermost = node;
             }
         }
 
         return outermost;
+    }
+
+    /// <summary>
+    ///     Tells whether a marked-content sequence has replacement text, without decoding it.
+    /// </summary>
+    /// <param name="markedContent">The sequence.</param>
+    /// <returns><see langword="true"/> when its <c>/ActualText</c> entry is a string.</returns>
+    private bool HasActualText(PdfMarkedContent markedContent)
+    {
+        if (markedContent.Properties?.Get("ActualText") is not { } value)
+        {
+            return false;
+        }
+
+        try
+        {
+            return _page.Resolver.Resolve(value) is PdfString;
+        }
+        catch (PdfException)
+        {
+            // A reference that cannot be resolved gives no replacement text
+            return false;
+        }
     }
 
     /// <summary>

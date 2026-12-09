@@ -16,7 +16,9 @@ Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractor.cs`, 
 `PdfImageExtractor` (public sealed class, a `PdfContentDevice`): the page, the options, the page's display
 transformation (captured at construction), the drawn images in content order, the stack of the running contents'
 resource dictionaries, the image XObject streams (by identity) and object identifiers drawn, and the own resource
-dictionaries of the forms drawn, in the order first drawn.
+dictionaries of the forms drawn, in the order first drawn (with a reference set of the same dictionaries, so checking
+whether a form's resources are known costs constant time however many form runs a fan-out of forms begins). The
+number of drawn images is bounded by the interpreter's `MaxImages` (100,000 by default).
 
 `PdfPageImage` (public sealed class with an internal constructor taking the document's resolver and internal `init`
 accessors): `Source` (`PdfPageImageSource.XObject` or `Inline`), `ResourceName`, `ObjectId`, `Stream` (XObjects),

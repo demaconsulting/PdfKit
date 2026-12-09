@@ -234,6 +234,40 @@ public class InterpretationSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the default image, shading, and issue limits stop or bound fan-outs of forms that paint an image,
+    ///     paint a shading, or hold defects in a leaf drawn 1,000 times, each from a file of a few kilobytes, and that
+    ///     the parser's issues in the leaf are reported once.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_PaintAndIssueFanOut_DefaultLimitsBound()
+    {
+        // Arrange: three pages whose forms draw a leaf 1,000 times; the leaves paint an image 101 times, paint a
+        // shading 101 times, and hold a stray parenthesis and 11 unknown operators
+        using var images = OpenFanOut(string.Concat(Enumerable.Repeat("/Im Do ", 101)));
+        using var shadings = OpenFanOut(string.Concat(Enumerable.Repeat("/Sh sh ", 101)));
+        using var issues = OpenFanOut(") " + string.Concat(Enumerable.Repeat("foo ", 11)));
+        var (imageDevice, shadingDevice, issueDevice) = (new CountingDevice(), new CountingDevice(), new CountingDevice());
+
+        // Act: interpret each page with the default options
+        new PdfContentInterpreter(imageDevice).Run(images.Pages[0]);
+        new PdfContentInterpreter(shadingDevice).Run(shadings.Pages[0]);
+        new PdfContentInterpreter(issueDevice).Run(issues.Pages[0]);
+
+        // Assert: the image and shading fan-outs stopped at their default limits, each reported once
+        Assert.Equal(PdfInterpreterOptions.Default.MaxImages, imageDevice.ImageCount);
+        Assert.Equal([PdfContentIssueKind.OperationLimitReached], imageDevice.IssueKinds);
+        Assert.Equal(PdfInterpreterOptions.Default.MaxShadings, shadingDevice.ShadingCount);
+        Assert.Equal([PdfContentIssueKind.OperationLimitReached], shadingDevice.IssueKinds);
+
+        // Assert: of 11,001 defects, the parser's once and then unknown operators up to the default issue limit, then
+        // the limit once; the run went on to the end
+        Assert.Equal(PdfInterpreterOptions.Default.MaxIssues + 1, issueDevice.IssueKinds.Count);
+        Assert.Equal(1, issueDevice.IssueKinds.Count(kind => kind == PdfContentIssueKind.SyntaxError));
+        Assert.Equal(PdfContentIssueKind.IssueLimitReached, issueDevice.IssueKinds[^1]);
+        Assert.Equal(1_000 + 110 + 11_000, issueDevice.OperationCount);
+    }
+
+    /// <summary>
     ///     Proves that the location of a reported glyph addresses the operation that showed it, so the operation can be
     ///     removed from the page's operations and the edited page interpreted again.
     /// </summary>
@@ -365,8 +399,33 @@ public class InterpretationSubsystemTests
     }
 
     /// <summary>
-    ///     A device that counts glyphs and operations and keeps only the issues, so that millions of glyphs cost no
-    ///     memory.
+    ///     Opens a one-page document whose page draws form A ten times, A draws B ten times, and B draws the leaf ten
+    ///     times, with an image XObject <c>/Im</c> and a shading <c>/Sh</c> in the resources of all of them.
+    /// </summary>
+    /// <param name="leaf">The leaf form's content.</param>
+    /// <returns>The opened document; the caller disposes it.</returns>
+    private static PdfDocument OpenFanOut(string leaf)
+    {
+        var drawTen = (string name) => Encoding.Latin1.GetBytes(string.Concat(Enumerable.Repeat($"/{name} Do ", 10)));
+        const string Form = "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources 9 0 R";
+        return PdfDocument.Open(new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources 9 0 R >>")
+            .Stream(4, string.Empty, drawTen("A"))
+            .Stream(5, Form, drawTen("B"))
+            .Stream(6, Form, drawTen("L"))
+            .Stream(7, Form, Encoding.Latin1.GetBytes(leaf))
+            .Stream(8, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ImageMask true", [0x80])
+            .Object(9, "<< /XObject << /A 5 0 R /B 6 0 R /L 7 0 R /Im 8 0 R >> " +
+                       "/Shading << /Sh << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] >> >> >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build());
+    }
+
+    /// <summary>
+    ///     A device that counts glyphs, images, shadings, and operations and keeps only the issues, so that millions of
+    ///     events cost no memory.
     /// </summary>
     private sealed class CountingDevice : PdfContentDevice
     {
@@ -374,6 +433,16 @@ public class InterpretationSubsystemTests
         ///     Gets the number of glyphs received.
         /// </summary>
         public long GlyphCount { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of images received.
+        /// </summary>
+        public long ImageCount { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of shadings received.
+        /// </summary>
+        public long ShadingCount { get; private set; }
 
         /// <summary>
         ///     Gets the number of operations received.
@@ -387,6 +456,12 @@ public class InterpretationSubsystemTests
 
         /// <inheritdoc/>
         public override void ShowGlyph(in PdfGlyphEvent e) => GlyphCount++;
+
+        /// <inheritdoc/>
+        public override void PaintImage(in PdfImageEvent e) => ImageCount++;
+
+        /// <inheritdoc/>
+        public override void PaintShading(in PdfShadingEvent e) => ShadingCount++;
 
         /// <inheritdoc/>
         public override void Operation(in PdfOperationEvent e) => OperationCount++;

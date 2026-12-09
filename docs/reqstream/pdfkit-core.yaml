@@ -1114,17 +1114,23 @@ sections:
 
       - id: PdfKitCore-InterpretationLimits
         title: >-
-          The library shall interpret malformed or hostile content without failing, reporting each defect with its
-          location, and shall bound saved graphics states, marked-content nesting, form XObject and Type 3 glyph
-          nesting, self-drawing content, and the total numbers of operations executed and glyphs shown.
+          The library shall interpret and extract malformed or hostile content without failing, reporting each
+          defect with its location, and shall bound saved graphics states, marked-content nesting, form XObject and
+          Type 3 glyph nesting, self-drawing content, the total numbers of operations executed, glyphs shown, images
+          and shadings painted, path segments reported, and issues reported in a run, the Unicode text of one glyph,
+          and the text extracted from a page.
         tags: [system]
         justification: |
-          Content in real files is often damaged and may be crafted to exhaust a reader (forms drawing each other in
-          a fan-out multiply the work exponentially); a library that serves untrusted documents must stay within
-          bounded time and memory and still show what it can.
+          Content in real files is often damaged and may be crafted to exhaust a reader: forms drawing each other in
+          a fan-out multiply the work and the output of their leaf exponentially from a file of a few kilobytes, and
+          a glyph mapped to a long text or a long replacement text repeated cheaply multiplies the text kept. A
+          library that serves untrusted documents must stay within bounded time and memory for every event it
+          reports and every result it keeps, and still show what it can.
         children:
           - PdfKitCore-Interpretation-Tolerance
           - PdfKitCore-Interpretation-Limits
+          - PdfKitCore-Extraction-Limits
+          - PdfKitCore-Fonts-TolerantDecoding
         tests:
           - PdfKitCore_InterpretationLimits_HostileFile_BoundedAndReported
 

@@ -16,7 +16,8 @@ Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs`, `
 `PdfTextExtractor` (public sealed class, a `PdfContentDevice`): the page, the options, the page's display
 transformation (captured at construction, so one extraction uses one transformation), the list of letters, the plain
 text builder, the open replacement-text span (`ActualTextSpan`: the marked-content node, the replacement text, the
-span number, and whether the replacement was written), and the count of spans opened so far.
+span number, and whether the replacement was written), the count of spans opened so far, the length of the text kept
+so far (letters' text and replacement texts read), and the truncated flag.
 
 `PdfLetter` (public sealed record with internal constructor and internal `init` accessors): `Text` (null when unknown),
 `Code`, `Cid`, `GlyphId`, `GlyphName`, `Font` and the derived `FontName` (`/BaseFont`, subset tag kept), `FontSize`
@@ -27,18 +28,25 @@ mapped box is out of range), `Rotation` (baseline direction in display space, de
 derived `Mcid` (nearest) and `MarkedContentTags` (outermost first), `ActualText`, `ActualTextSpan`, `Location`, and
 `IndexInOperation`.
 
-`PdfPageText` (public sealed class): `Letters` (a copy) and `Text`. `PdfTextExtractionOptions` (public sealed record):
-`IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), and `Default`.
+`PdfPageText` (public sealed class): `Letters` (a copy), `Text`, and `IsTruncated`. `PdfTextExtractionOptions` (public
+sealed record): `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength`
+(16,000,000), and `Default`.
 
-Invariants: letters are in content order; the plain text holds each span's replacement at most once.
+Invariants: letters are in content order; the plain text holds each span's replacement at most once; the text kept
+(the letters' text and the replacement texts read, which include everything in the plain text) never exceeds
+`MaxTextLength`; once truncated, nothing more is recorded.
 
 #### Key Methods
 
 **Extract(page, options)**: creates an extractor, runs the page with a new `PdfContentInterpreter` (default options),
-and returns `GetResult()`. **GetResult()**: a new `PdfPageText` of a copy of the letters and the text so far.
+and returns `GetResult()`. **GetResult()**: a new `PdfPageText` of a copy of the letters, the text so far, and the
+truncated flag. **ReportIssue(issue)**: sets the truncated flag for `OperationLimitReached` (the run stopped at an
+interpreter limit); other issues are ignored.
 
 **ShowGlyph(e)**: returns for a glyph whose scope chain holds a Type 3 glyph scope (text drawn by a glyph procedure is
-part of the glyph) and for an invisible glyph when invisible text is excluded. Otherwise it finds the glyph's span,
+part of the glyph), for an invisible glyph when invisible text is excluded, and once truncated. Otherwise it charges
+the letter's text (or the unmapped-character text) to `TryCountText`, finds the glyph's span (returning if opening it
+truncated the text),
 builds the letter (`PointSize = hypot(TRM.c, TRM.d)`; `EndPoint = Origin + Advance`; `DisplayBounds` with
 `PdfDisplayRectangle.TryCreate(display, Quad)`; `Rotation` from the baseline `(TRM.a, TRM.b)` mapped by the linear part
 of the display transformation, `atan2(dy, dx)` in degrees, negative angles plus 360), adds it, and appends to the text:
@@ -47,12 +55,18 @@ the span's other letters; otherwise the letter's text or the unmapped-character 
 
 **BeginMarkedContent(e)**: when the sequence is not inside a Type 3 glyph procedure (whose marked content belongs to the
 glyph's drawing and would otherwise add its replacement each time the glyph is drawn), no span is open, the sequence has
-a string `/ActualText`, and no enclosing sequence has one, opens a span with the next number. **EndMarkedContent(e)**:
-when the ending sequence is the open span's, writes the replacement if replacement text is applied and no letter wrote
-it, and closes the span.
+a string `/ActualText`, and no enclosing sequence has one, opens a span (`OpenSpan`) with the next number; nothing once
+truncated. **EndMarkedContent(e)**: when the ending sequence is the open span's, writes the replacement if replacement
+text is applied, no letter wrote it, and the text is not truncated, and closes the span.
+
+**OpenSpan(node)** reads the replacement with `ReadActualText` and charges its length to `TryCountText`; null when it
+cannot be read or does not fit. **TryCountText(length)**: adds the length to the text kept when the total stays within
+`MaxTextLength`; otherwise sets the truncated flag and returns false. **HasActualText(node)** tells whether the
+`/ActualText` entry resolves to a string without decoding it, so searching enclosing sequences costs no decoding.
 
 **FindSpan(markedContent)**: the open span when its node encloses the glyph; otherwise the outermost enclosing
-sequence with replacement text opens a span (a defensive path for sequences that began without an event), or null.
+sequence with replacement text (found with `HasActualText`) opens a span through `OpenSpan` (a defensive path for
+sequences that began without an event), or null.
 
 **ReadActualText(node)**: `/ActualText` of the property list, resolved through the page's resolver and decoded with
 `PdfString.ToText` (UTF-16BE with a byte order mark, UTF-8 with its mark, or PDFDocEncoding); null when absent, not a
@@ -60,10 +74,11 @@ string, or unreadable.
 
 #### Error Handling
 
-The constructor throws `ArgumentNullException` for a null page and `ArgumentException` for a null unmapped-character
-text. Content defects are the interpreter's (reported to `ReportIssue`, which the extractor ignores); unreadable
-`/ActualText` values are ignored; a glyph box whose display bounds are not finite gets the default display rectangle.
-`ObjectDisposedException` from the interpreter propagates.
+The constructor throws `ArgumentNullException` for a null page, `ArgumentException` for a null unmapped-character text,
+and `ArgumentOutOfRangeException` for a negative `MaxTextLength`. Text beyond `MaxTextLength` is not an error:
+extraction keeps what it has and marks the result truncated. Content defects are the interpreter's (reported to
+`ReportIssue`, which the extractor ignores); unreadable `/ActualText` values are ignored; a glyph box whose display
+bounds are not finite gets the default display rectangle. `ObjectDisposedException` from the interpreter propagates.
 
 #### Dependencies
 

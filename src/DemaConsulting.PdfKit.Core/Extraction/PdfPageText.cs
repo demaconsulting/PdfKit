@@ -23,10 +23,12 @@ public sealed class PdfPageText
     /// </summary>
     /// <param name="letters">The letters in content order.</param>
     /// <param name="text">The plain text in content order.</param>
-    internal PdfPageText(IReadOnlyList<PdfLetter> letters, string text)
+    /// <param name="isTruncated">Whether the text is incomplete because a limit was reached.</param>
+    internal PdfPageText(IReadOnlyList<PdfLetter> letters, string text, bool isTruncated = false)
     {
         Letters = letters;
         Text = text;
+        IsTruncated = isTruncated;
     }
 
     /// <summary>
@@ -40,6 +42,14 @@ public sealed class PdfPageText
     ///     written once in place of its letters when <see cref="PdfTextExtractionOptions.ApplyActualText"/> is set.
     /// </summary>
     public string Text { get; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the text is incomplete because a limit was reached: the text length limit
+    ///     of extraction (<see cref="PdfTextExtractionOptions.MaxTextLength"/>), or a limit of the interpreter that
+    ///     stopped the run (an issue of kind <see cref="PdfContentIssueKind.OperationLimitReached"/>). The letters and
+    ///     the text found before the limit are kept.
+    /// </summary>
+    public bool IsTruncated { get; }
 
     /// <summary>
     ///     Returns the plain text.

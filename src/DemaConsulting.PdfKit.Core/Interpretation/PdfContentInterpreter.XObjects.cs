@@ -179,7 +179,7 @@ public sealed partial class PdfContentInterpreter
         }
 
         var frame = new ExecutionFrame(content.Scope, parsed.Operations, content.Resources, outer.Resolver, _savedStates.Count, outer.MarkedContent);
-        RunFrame(frame, parsed.Issues);
+        RunFrame(frame, parsed);
 
         // Restore the invoking state; the nested content cannot change it
         _state = outerState;
@@ -202,7 +202,7 @@ public sealed partial class PdfContentInterpreter
     }
 
     /// <summary>
-    ///     Reports an image painted in the unit square of user space.
+    ///     Reports an image painted in the unit square of user space, counting it against the image limit.
     /// </summary>
     /// <param name="stream">The image XObject, or null for an inline image.</param>
     /// <param name="operation">The inline image operation, or null for an XObject.</param>
@@ -211,6 +211,11 @@ public sealed partial class PdfContentInterpreter
     /// <param name="objectId">The object identifier, or null.</param>
     private void PaintImage(PdfStream? stream, PdfContentOperation? operation, PdfDictionary dictionary, PdfName? name, PdfObjectId? objectId)
     {
+        if (!TryCountImage())
+        {
+            return;
+        }
+
         if (!PdfQuadrilateral.TryCreate(_state.Transform, 0, 0, 1, 1, out var quad))
         {
             Report(PdfContentIssueKind.OperandMismatch, "The image is placed out of range; it is not reported.");
@@ -236,12 +241,12 @@ public sealed partial class PdfContentInterpreter
     }
 
     /// <summary>
-    ///     Executes <c>sh</c>: reports the shading filling the current clip.
+    ///     Executes <c>sh</c>: reports the shading filling the current clip, counting it against the shading limit.
     /// </summary>
     /// <param name="name">The shading resource name.</param>
     private void ExecuteShading(PdfName name)
     {
-        if (LookupResource("Shading", name, out _) is not { } shading)
+        if (LookupResource("Shading", name, out _) is not { } shading || !TryCountShading())
         {
             return;
         }

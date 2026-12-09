@@ -49,7 +49,8 @@ identity, the page's default user space (y up, crop box and rotation not applied
 
 **PdfInterpreterOptions**: an immutable record of `SkipInvisibleText` (default false), `InterpretType3Glyphs` (true),
 `ReportOperations` (true), `MaxStateDepth` (256), `MaxFormDepth` (32), `MaxType3Depth` (4), `MaxOperations`
-(50,000,000), and `MaxGlyphs` (2,000,000), with `Default`.
+(50,000,000), `MaxGlyphs` (1,000,000), `MaxImages` (100,000), `MaxShadings` (100,000), `MaxPathSegments`
+(10,000,000), and `MaxIssues` (10,000), with `Default`.
 
 **PdfContentDevice**: the public device base class.
 
@@ -115,17 +116,42 @@ chain and a depth check against `MaxFormDepth` or `MaxType3Depth`. Its operation
 invoking graphics state is restored afterwards, and marked content it left open is ended.
 
 **Limits.** Saves and marked-content sequences beyond `MaxStateDepth`, forms beyond `MaxFormDepth`, Type 3 glyphs
-beyond `MaxType3Depth`, cycles, and runs beyond `MaxOperations` or `MaxGlyphs` are reported once each (the operation
-and glyph limits stop the run with `OperationLimitReached`, and every open content run still ends). Matrix products and
-transformed points that are not finite are refused and reported, so hostile numbers never throw.
+beyond `MaxType3Depth`, cycles, and runs beyond `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`, or
+`MaxPathSegments` are reported once each (the five run limits stop the run with one `OperationLimitReached` naming the
+limit, and every open content run still ends). Matrix products and transformed points that are not finite are refused
+and reported, so hostile numbers never throw.
 
-**Work bound.** Both time and memory of a run are bounded by two counters that every execution of nested content
-charges. Every operation and every element of a `TJ` array counts against `MaxOperations`; every glyph shown (also one
-skipped as invisible) counts against `MaxGlyphs`. The glyph limit is needed because one operation can show a long
-string: a fan-out of forms whose leaf shows 2,000 glyphs gives 2,000,000 glyph events from about 5,000 operations, and
-the devices keep something per glyph (a text extractor letter is about 0.3 KB). The default of 2,000,000 glyphs bounds
-the text of one page at roughly 0.6 GB while staying far above real pages (a dense page shows tens of thousands of
-glyphs, a large drawing or map a few hundred thousand).
+**Work bound.** The time and the memory of a run are bounded by counters that every execution of nested content
+charges, because a fan-out of forms (each form drawing the next many times) multiplies the work of its leaf
+exponentially from a file of a few kilobytes. Every device event type is covered:
+
+- `Operation`: counted by `MaxOperations` (every operation and `TJ` element); the payload is one operation, shared with
+  the parsed content.
+- `ShowGlyph` and the Type 3 glyph procedure runs: counted by `MaxGlyphs` (every glyph, also skipped invisible ones);
+  the payload has a fixed size, and its Unicode text is at most 256 code units (`CMap.MaxUnicodeLength`).
+- `PaintPath` and `Clip`: counted by `MaxOperations`; their payloads together by `MaxPathSegments`, the segments of
+  every path reported (painted paths, path clips, form bounding boxes, and text clips).
+- `PaintImage`: counted by `MaxImages` (image XObjects and inline images); the payload refers to the image data, which
+  is not copied.
+- `PaintShading`: counted by `MaxShadings`; the payload refers to the shading object.
+- `BeginContent` and `EndContent`: counted by `MaxOperations` (forms) and `MaxGlyphs` (glyph procedures); fixed size.
+- `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint`: counted by `MaxOperations`; the payload refers to the
+  property list.
+- `ReportIssue`: counted by `MaxIssues`, then one `IssueLimitReached` (the stop of a run is always reported); one
+  message each.
+
+The glyph limit is needed because one operation can show a long string: a fan-out of forms whose leaf shows 2,000
+glyphs gives 2,000,000 glyph events from about 5,000 operations. The default of 1,000,000 glyphs bounds the letters of a
+text extractor (about 0.3 KB each) at roughly 0.3 GB, while staying far above real pages (a dense page shows tens of
+thousands of glyphs, a large drawing or map a few hundred thousand). The image limit bounds the image list of an image
+extractor (about 0.4 KB a record, 1.5 KB for an inline image, whose parameters are expanded per paint) at roughly
+40 MB to 150 MB; a page of a bitmap (Type 3) font paints one image per glyph, a few thousand. The path segment limit
+bounds what a device that keeps every path holds (a segment is about 72 bytes) at roughly 0.7 GB, above a detailed map
+of a few million segments. The shading limit is set like the image limit, and the issue limit keeps a device that
+records issues small; the parser's issues of a content stream are reported on its first execution in a run only, so a
+form drawn many times reports them once. The path under construction is not counted until it is painted or clipped: it
+holds at most one segment per operation of its own content stream, so it is bounded by the size of that stream.
+The total text a device keeps is bounded by the text extractor (`PdfTextExtractionOptions.MaxTextLength`).
 
 ```mermaid
 flowchart LR

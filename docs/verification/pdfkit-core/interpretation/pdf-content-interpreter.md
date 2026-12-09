@@ -29,7 +29,8 @@ N/A - standard test environment; all inputs are created in memory.
 - Invisible text is flagged or skipped; clipping text is reported at `ET`.
 - Marked content nests, resolves property lists, and stays balanced.
 - Forms and Type 3 glyph procedures run with their matrices, clips, resources, and scopes; cycles and depth limits are
-  refused; the operation limit (counting `TJ` array elements) and the glyph limit stop a fan-out.
+  refused; the operation limit (counting `TJ` array elements) and the glyph, image, shading, and path segment limits
+  stop a fan-out; a stream's parser issues are reported once per run and the issue limit bounds the issues.
 - Images, inline images, and shadings are reported as defined.
 - Arguments are checked; device exceptions propagate; the interpreter stays usable.
 
@@ -172,6 +173,27 @@ issue naming the glyph limit, every begun run ended, and fewer than 100 operatio
 limit of 30, each with one `OperationLimitReached` issue and `ET` never run. This scenario is tested by
 `PdfContentInterpreter_Run_TextArrayElements_CountedAgainstLimits`.
 
+**PdfContentInterpreter_Run_ImageFanOut_Stopped** (boundary): two levels of forms fanning out to 100 leaf runs that
+each paint an image XObject and an inline image stop at an image limit of 50 with exactly 50 images (25 inline), one
+`OperationLimitReached` issue naming the image limit, and every begun run ended. This scenario is tested by
+`PdfContentInterpreter_Run_ImageFanOut_Stopped`.
+
+**PdfContentInterpreter_Run_ShadingFanOut_Stopped** (boundary): a form painting a shading ten times, drawn ten times,
+stops at a shading limit of 20 with exactly 20 shadings and one `OperationLimitReached` issue naming the shading limit.
+This scenario is tested by `PdfContentInterpreter_Run_ShadingFanOut_Stopped`.
+
+**PdfContentInterpreter_Run_PathSegmentFanOut_Stopped** (boundary): a form painting a path of 100 rectangles ten
+times, drawn ten times, stops at a path segment limit of 1,000 after the form's bounding box clip and nine paths (901
+segments), with one `OperationLimitReached` issue naming the limit and every begun run ended; a clip of two
+rectangles uses a limit of 2, so the following paint stops the run. This scenario is tested by
+`PdfContentInterpreter_Run_PathSegmentFanOut_Stopped`.
+
+**PdfContentInterpreter_Run_IssueFanOut_ReportedOnceAndLimited** (boundary): a form with two stray parentheses and an
+unknown operator, drawn 100 times, reports the two syntax errors once and the unknown operator 100 times by default
+(issue limit 10,000); with an issue limit of 10 it reports ten issues and one `IssueLimitReached` while all 100 paths
+are still painted; with an issue limit of 0 and an operation limit of 50 it reports `IssueLimitReached` and then
+`OperationLimitReached`. This scenario is tested by `PdfContentInterpreter_Run_IssueFanOut_ReportedOnceAndLimited`.
+
 **PdfContentInterpreter_Run_Images_XObjectAndInline**: an image mask XObject and an inline image are reported with
 their stream or operation, dictionary (expanded), name, identifier, data, placement, and outline; a PostScript XObject
 is ignored; a number and an unknown subtype are reported. This scenario is tested by
@@ -205,8 +227,9 @@ matrices applied and its location path [2]. This scenario is tested by
 `PdfContentInterpreter_RunForm_FormOnItsOwn_RootScope`.
 
 **PdfContentInterpreter_Arguments_Invalid_Throw** (error path): null devices, pages, operations, resolvers, and forms,
-negative limits (including a negative glyph limit), and operation lists holding null are refused; the default
-operation and glyph limits are 50,000,000 and 2,000,000. This scenario is tested by
+negative limits (including negative glyph, image, shading, path segment, and issue limits), and operation lists holding
+null are refused; the default operation, glyph, image, shading, path segment, and issue limits are 50,000,000,
+1,000,000, 100,000, 100,000, 10,000,000, and 10,000. This scenario is tested by
 `PdfContentInterpreter_Arguments_Invalid_Throw`.
 
 **PdfContentInterpreter_Run_DeviceExceptions_PropagateAndInterpreterReusable** (error path): a device's exception

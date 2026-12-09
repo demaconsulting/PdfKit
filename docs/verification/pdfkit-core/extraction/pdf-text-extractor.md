@@ -23,6 +23,8 @@ N/A - standard test environment; all inputs are created in memory.
 - Unknown text gives null letters and the configurable unmapped text; invisible text is included or excluded.
 - Rotated pages and text report display-space geometry; form text is located in the form's scope; Type 3 procedure text
   is not extracted, and replacement text inside a Type 3 procedure is ignored.
+- The text kept is bounded by the text length limit, counting letters and replacement texts; text beyond it and a run
+  stopped by an interpreter limit mark the result truncated.
 - The extractor works with an interpreter of the caller's and refuses invalid arguments.
 
 #### Test Scenarios
@@ -77,6 +79,20 @@ This scenario is tested by `PdfTextExtractor_Extract_Type3GlyphProcedureActualTe
 interpreter runs the page it equals `Extract`'s. This scenario is tested by
 `PdfTextExtractor_GetResult_OwnInterpreter_SnapshotOfRun`.
 
+**PdfTextExtractor_Extract_TextLengthLimit_TruncatedAndMarked** (boundary): ten one-character glyphs extract in full
+and unmarked with the default limit (16,000,000); with a text length limit of 4 they give "abcd", four letters, and
+the truncated mark; with a limit of 0, no text, no letters, and the mark. This scenario is tested by
+`PdfTextExtractor_Extract_TextLengthLimit_TruncatedAndMarked`.
+
+**PdfTextExtractor_Extract_RepeatedActualText_BoundedByTextLengthLimit** (boundary): 100 empty spans with the
+replacement "XYZ" give ten replacements and the truncated mark at a text length limit of 31. This scenario is tested by
+`PdfTextExtractor_Extract_RepeatedActualText_BoundedByTextLengthLimit`.
+
+**PdfTextExtractor_Run_InterpreterLimitReached_Truncated** (boundary): an extractor run by an interpreter with a glyph
+limit of 3 over five glyphs gives "abc" and the truncated mark. This scenario is tested by
+`PdfTextExtractor_Run_InterpreterLimitReached_Truncated`.
+
 **PdfTextExtractor_Constructor_InvalidArguments_Throw** (error path): a null page is refused by the constructor and by
-`Extract` (`ArgumentNullException`), and a null unmapped text by the constructor (`ArgumentException`). This scenario
-is tested by `PdfTextExtractor_Constructor_InvalidArguments_Throw`.
+`Extract` (`ArgumentNullException`), a null unmapped text by the constructor (`ArgumentException`), and a negative
+text length limit by the constructor (`ArgumentOutOfRangeException`). This scenario is tested by
+`PdfTextExtractor_Constructor_InvalidArguments_Throw`.

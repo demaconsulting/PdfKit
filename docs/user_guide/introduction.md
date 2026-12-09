@@ -518,14 +518,31 @@ Console.WriteLine(raw.Text);                 // exam-ple
 Glyph runs drawn with `ShowGlyphs` carry their text as replacement text (see *Glyph Runs*), so they extract as the text
 that was shaped. Replacement text given in the structure tree of a tagged document is not applied.
 
-`PdfTextExtractionOptions` has three settings: `IncludeInvisibleText` (`true` by default; `false` leaves out rendering
-mode 3), `UnmappedCharacter`, and `ApplyActualText` (`true` by default). Malformed content never makes extraction fail:
-what can be read is extracted.
+`PdfTextExtractionOptions` has four settings: `IncludeInvisibleText` (`true` by default; `false` leaves out rendering
+mode 3), `UnmappedCharacter`, `ApplyActualText` (`true` by default), and `MaxTextLength` (16,000,000 by default).
+Malformed content never makes extraction fail: what can be read is extracted.
+
+Extraction is bounded, so a small hostile file cannot exhaust memory by repeating text: a form drawn many times repeats
+its text, and an empty span repeats its replacement text each time. `MaxTextLength` counts the text of every letter and
+every replacement text read, in UTF-16 code units; when the next would exceed it, extraction records no further letters
+or text and sets `PdfPageText.IsTruncated`. `IsTruncated` is also set when an interpreter limit stopped the run (see
+[Interpreting Content with a Custom Device](#interpreting-content-with-a-custom-device)). The text a font maps one code
+to is cut to 256 code units. With the defaults, extracting one page holds at most about 0.4 GB (the letters, bounded by
+the interpreter's `MaxGlyphs`, and their text), far above what real pages need:
+
+```csharp
+var text = PdfTextExtractor.Extract(page);
+if (text.IsTruncated)
+{
+    Console.WriteLine("The page holds more text than the limits allow; the text is incomplete.");
+}
+```
 
 ## Listing Images
 
 `PdfImageExtractor.Extract` lists the images a page draws, image XObjects and inline images, including those drawn by
-its form XObjects, in content order. An image drawn twice is listed twice:
+its form XObjects, in content order. An image drawn twice is listed twice; the interpreter's `MaxImages` (100,000 by
+default) bounds how many are listed:
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -717,14 +734,30 @@ list of operations, for example an edited one, and `RunForm(form, document, tran
 The interpreter is tolerant: it never throws for problems in the content. Operands that do not match an operator, an
 operator outside its context, unbalanced `Q` or `EMC` operators, missing resources, unreadable fonts, and recursive
 forms are reported to `ReportIssue`, and the run continues; an operator PdfKit does not know is passed to `Operation`
-and otherwise ignored. A missing font is replaced by a fallback font with Helvetica metrics. `PdfInterpreterOptions`
-bounds the work hostile content can cause: `MaxStateDepth` (256 nested `q` operators or marked-content sequences),
-`MaxFormDepth` (32 nested forms), `MaxType3Depth` (4 nested Type 3 glyphs), `MaxOperations` (50,000,000 operations
-per run, the operations of forms included each time they run and each element of a `TJ` array counted), and `MaxGlyphs`
-(2,000,000 glyphs per run, counted the same way). A run that reaches either of the last two stops and reports
-`OperationLimitReached`. The glyph limit bounds memory as well as time: a form drawn many times can show one long
-string millions of times, and a text extractor keeps about 0.3 KB per letter, so the default caps the text of a page at
-roughly 0.6 GB while staying far above what real pages show. `SkipInvisibleText` leaves out glyphs in rendering mode
+and otherwise ignored. A missing font is replaced by a fallback font with Helvetica metrics.
+
+`PdfInterpreterOptions` bounds the work and the output hostile content can cause. A form that draws another form ten
+times, which draws a third ten times, and so on, multiplies everything its last form does from a file of a few
+kilobytes, so every limit counts each time a form or a Type 3 glyph procedure runs:
+
+| Option | Default | Bounds |
+| --- | --- | --- |
+| `MaxStateDepth` | 256 | Nested `q` operators and marked-content sequences |
+| `MaxFormDepth` | 32 | Nested forms |
+| `MaxType3Depth` | 4 | Nested Type 3 glyphs |
+| `MaxOperations` | 50,000,000 | Operations per run, each element of a `TJ` array counted |
+| `MaxGlyphs` | 1,000,000 | Glyphs shown per run (a text extractor keeps about 0.3 KB per letter) |
+| `MaxImages` | 100,000 | Image XObjects and inline images painted per run (0.4 KB to 1.5 KB each in a list) |
+| `MaxShadings` | 100,000 | Shadings painted by `sh` per run |
+| `MaxPathSegments` | 10,000,000 | Segments of the painted and clipping paths reported per run (about 72 bytes each) |
+| `MaxIssues` | 10,000 | Issues reported per run |
+
+A run that reaches one of the five run limits (`MaxOperations` to `MaxPathSegments`) stops and reports one
+`OperationLimitReached` issue naming the limit. Past `MaxIssues`, one `IssueLimitReached` issue is reported and later
+issues are not, but the run continues; the issue of a stopped run is always reported. The problems the parser finds in
+a form are reported once per run, however often the form is drawn. Every other event is bounded by `MaxOperations` and
+carries a small payload, so the limits keep a run, and the devices that keep what they receive, within bounded time
+and memory while staying far above what real pages show. `SkipInvisibleText` leaves out glyphs in rendering mode
 3, `InterpretType3Glyphs` (`true` by default) runs the procedures of Type 3 glyphs, and `ReportOperations` (`true` by
 default) raises the `Operation` events. `Run` throws only for null arguments, a disposed document, and exceptions
 thrown by the device; a content stream that cannot be loaded or decoded is skipped and reported as `UnreadableContent`.
@@ -2353,7 +2386,7 @@ problem found in content, with `PdfContentLocation? Location` when the interpret
 `SyntaxError`, `UnexpectedToken`, `OperandsWithoutOperator`, `TooManyOperands`, `OperatorTooLong`,
 `InlineImageEndNotFound`, `UnknownOperator`, `OperandMismatch`, `OperatorOutOfContext`, `UnbalancedRestore`,
 `StateDepthExceeded`, `UnbalancedMarkedContent`, `MissingResource`, `FontError`, `RecursiveForm`,
-`RecursionDepthExceeded`, `OperationLimitReached`, and `UnreadableContent`.
+`RecursionDepthExceeded`, `OperationLimitReached`, `UnreadableContent`, and `IssueLimitReached`.
 
 ### PdfContentInterpreter and PdfInterpreterOptions
 
@@ -2368,7 +2401,8 @@ problem found in content, with `PdfContentLocation? Location` when the interpret
 
 `public sealed record PdfInterpreterOptions`: `static Default`, `bool SkipInvisibleText`, `bool InterpretType3Glyphs`
 (`true`), `bool ReportOperations` (`true`), `int MaxStateDepth` (256), `int MaxFormDepth` (32), `int MaxType3Depth`
-(4), `long MaxOperations` (50,000,000), and `long MaxGlyphs` (2,000,000).
+(4), `long MaxOperations` (50,000,000), `long MaxGlyphs` (1,000,000), `long MaxImages` (100,000), `long MaxShadings`
+(100,000), `long MaxPathSegments` (10,000,000), and `int MaxIssues` (10,000).
 
 ### PdfContentDevice and Its Events
 
@@ -2447,9 +2481,10 @@ marked-content sequence: `Tag`, `Properties`, `PropertiesName`, `Mcid`, `Nearest
   with your own interpreter.
 
 `public sealed record PdfTextExtractionOptions`: `static Default`, `bool IncludeInvisibleText` (`true`),
-`string UnmappedCharacter` (U+FFFD), and `bool ApplyActualText` (`true`).
+`string UnmappedCharacter` (U+FFFD), `bool ApplyActualText` (`true`), and `int MaxTextLength` (16,000,000).
 
-`public sealed class PdfPageText`: `IReadOnlyList<PdfLetter> Letters` and `string Text`, in content order.
+`public sealed class PdfPageText`: `IReadOnlyList<PdfLetter> Letters` and `string Text`, in content order, and
+`bool IsTruncated`, true when a limit cut the text short.
 
 `public sealed record PdfLetter`: one glyph; `Text`, `Code`, `Cid`, `GlyphId`, `GlyphName`, `Font`, `FontName`,
 `FontSize`, `PointSize`, `Origin`, `EndPoint`, `Quad`, `Bounds`, `DisplayBounds`, `Rotation`, `RenderingMode`,

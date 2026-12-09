@@ -415,8 +415,10 @@ public partial class PdfKitCoreTests
 
     /// <summary>
     ///     Proves that hostile content — forms nested 40 deep, a fan-out of forms worth a million operations, states and
-    ///     marked content nested 300 deep, a self-showing Type 3 glyph, and a fan-out of forms that multiplies one long
-    ///     string into 100,000 glyphs — is interpreted within the limits, with each limit reported, and never throws.
+    ///     marked content nested 300 deep, a self-showing Type 3 glyph, a fan-out of forms that multiplies one long
+    ///     string into 100,000 glyphs, and a fan-out of forms whose leaf paints images, shadings, and paths, shows text
+    ///     whose code maps to 300 characters, repeats a long replacement text, and holds defects — is interpreted and
+    ///     extracted within the limits, with each limit reported, and never throws.
     /// </summary>
     [Fact]
     public void PdfKitCore_InterpretationLimits_HostileFile_BoundedAndReported()
@@ -426,7 +428,7 @@ public partial class PdfKitCoreTests
         // sequences. On the second page, form G0 drawn ten times draws G1 ten times, which shows 1,000 glyphs
         var builder = new PdfTestFileBuilder()
             .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
-            .Object(2, "<< /Type /Pages /Kids [3 0 R 9 0 R] /Count 2 /MediaBox [0 0 200 200] >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 9 0 R 400 0 R] /Count 3 /MediaBox [0 0 200 200] >>")
             .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources 5 0 R >>")
             .Object(9, "<< /Type /Page /Parent 2 0 R /Contents 10 0 R /Resources << /XObject << /G0 300 0 R /G1 301 0 R >> " +
                        "/Font << /F 11 0 R >> >> >>")
@@ -454,6 +456,23 @@ public partial class PdfKitCoreTests
 
         var content = string.Concat(Enumerable.Repeat("q /A BMC ", 300)) + "/D0 Do BT /T3 10 Tf (a) Tj ET /W0 Do " +
                       string.Concat(Enumerable.Repeat("EMC Q ", 300));
+        // On the third page, form H0 drawn ten times draws H1 ten times (100 leaf runs), which paints an image XObject,
+        // an inline image, a shading, and a rectangle; shows ten glyphs whose code maps to 300 Bs; holds an empty
+        // span with 300 Xs; and holds a stray parenthesis (a parser issue) and an unknown operator
+        var leaf = "/Im Do BI /W 1 /H 1 /IM true ID \u0080 EI /Sh sh 0 0 1 1 re f BT /U 1 Tf (AAAAAAAAAA) Tj ET " +
+                   "/Span /P0 BDC EMC ) foo";
+        var cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> " +
+                   $"endcodespacerange 1 beginbfchar <41> <{string.Concat(Enumerable.Repeat("0042", 300))}> endbfchar endcmap end end";
+        builder.Object(400, "<< /Type /Page /Parent 2 0 R /Contents 401 0 R /Resources 402 0 R >>")
+            .Stream(401, string.Empty, Encoding.Latin1.GetBytes(string.Concat(Enumerable.Repeat("/H0 Do ", 10))))
+            .Object(402, "<< /XObject << /H0 403 0 R /H1 404 0 R /Im 405 0 R >> /Font << /U 406 0 R >> " +
+                         "/Shading << /Sh << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] >> >> " +
+                         $"/Properties << /P0 << /ActualText ({new string('X', 300)}) >> >> >>")
+            .Stream(403, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources 402 0 R", Encoding.Latin1.GetBytes(string.Concat(Enumerable.Repeat("/H1 Do ", 10))))
+            .Stream(404, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources 402 0 R", Encoding.Latin1.GetBytes(leaf))
+            .Stream(405, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ImageMask true", [0x80])
+            .Object(406, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 407 0 R >>")
+            .Stream(407, string.Empty, Encoding.Latin1.GetBytes(cmap));
         using var document = PdfDocument.Open(builder.Stream(4, string.Empty, Encoding.Latin1.GetBytes(content)).ClassicXref("/Root 1 0 R").Build());
         var device = new RecordingContentDevice();
         var options = new PdfInterpreterOptions { MaxOperations = 100_000, MaxGlyphs = 10_000 };
@@ -486,6 +505,51 @@ public partial class PdfKitCoreTests
         var text = extractor.GetResult();
         Assert.Equal(10_000, text.Letters.Count);
         Assert.Equal(new string('A', 10_000), text.Text);
+        Assert.True(text.IsTruncated);
+
+        // Act: on the third page, run each painting limit, the issue limit, and the defaults, and extract the text
+        // with a text length limit of 10,000
+        var page = document.Pages[2];
+        var byImages = Run(page, new PdfInterpreterOptions { MaxImages = 50 });
+        var byShadings = Run(page, new PdfInterpreterOptions { MaxShadings = 20 });
+        var bySegments = Run(page, new PdfInterpreterOptions { MaxPathSegments = 30 });
+        var byIssues = Run(page, new PdfInterpreterOptions { MaxIssues = 5 });
+        var byDefaults = Run(page, PdfInterpreterOptions.Default);
+        var limitedText = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 10_000 });
+
+        // Assert: each painting limit stopped its run once, naming the limit, with every begun run ended
+        Assert.Equal(50, byImages.Images.Count);
+        Assert.Contains("50 images", Assert.Single(byImages.Issues, IsStop).Message, StringComparison.Ordinal);
+        Assert.Equal(20, byShadings.Shadings.Count);
+        Assert.Contains("20 shadings", Assert.Single(byShadings.Issues, IsStop).Message, StringComparison.Ordinal);
+        Assert.Equal(30, bySegments.Paths.Sum(path => path.Path.Segments.Count) + bySegments.Clips.Sum(clip => clip.Path.Segments.Count));
+        Assert.Contains("30 path segments", Assert.Single(bySegments.Issues, IsStop).Message, StringComparison.Ordinal);
+        Assert.All(new[] { byImages, byShadings, bySegments }, run => Assert.Equal(run.ContentBegun.Count, run.ContentEnded.Count));
+
+        // Assert: by default, the run completes; the parser's issue is reported once and the font's long mapping once,
+        // the unknown operator on each of the 100 leaf runs; the issue limit cuts them to 5 and reports itself once
+        Assert.Equal((100, 100, 100), (byDefaults.Images.Count / 2, byDefaults.Shadings.Count, byDefaults.Paths.Count));
+        Assert.Equal(1, byDefaults.IssueKinds.Count(kind => kind == PdfContentIssueKind.SyntaxError));
+        Assert.Equal(1, byDefaults.IssueKinds.Count(kind => kind == PdfContentIssueKind.FontError));
+        Assert.Equal(100, byDefaults.IssueKinds.Count(kind => kind == PdfContentIssueKind.UnknownOperator));
+        Assert.Equal(6, byIssues.Issues.Count);
+        Assert.Equal(PdfContentIssueKind.IssueLimitReached, byIssues.IssueKinds.Last());
+        Assert.Equal(100, byIssues.Paths.Count);
+
+        // Assert: every letter's text cut to 256 Bs; each leaf adds 2,860 characters, so three leaves fit the text
+        // length limit and the fourth is cut short, the result marked truncated
+        Assert.All(limitedText.Letters, letter => Assert.Equal(new string('B', 256), letter.Text));
+        Assert.True(limitedText.IsTruncated);
+        Assert.InRange(limitedText.Text.Length, 10_000 - 300, 10_000);
+
+        static bool IsStop(PdfContentIssue issue) => issue.Kind == PdfContentIssueKind.OperationLimitReached;
+
+        static RecordingContentDevice Run(PdfPage page, PdfInterpreterOptions options)
+        {
+            var recording = new RecordingContentDevice();
+            new PdfContentInterpreter(recording, options).Run(page);
+            return recording;
+        }
     }
 
     /// <summary>

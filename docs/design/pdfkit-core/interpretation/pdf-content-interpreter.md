@@ -24,17 +24,21 @@ procedures), `.XObjects.cs` (`Do`, forms, images, inline images, shadings, and n
   (`Dictionary<PdfDictionary, PdfDocumentFont>` by reference): the font cache, kept across runs.
 - Per run: `_savedStates` (`Stack<PdfGraphicsState>`), `_state` (the current state), `_frame` (the running
   `ExecutionFrame`), `_parsedStreams` (parsed operations and issues of forms and glyph procedures by stream
-  reference), `_operationCount`, `_stopped`, `_stateDepthReported`, `_markedContentDepthReported`, and `_running`.
+  reference), the run counters `_operationCount`, `_glyphCount`, `_imageCount`, `_shadingCount`,
+  `_pathSegmentCount`, and `_issueCount`, `_issueLimitReported`, `_stopped`, `_stateDepthReported`,
+  `_markedContentDepthReported`, and `_running`.
 
 `ExecutionFrame` (private sealed class), one per running content stream: `Scope`, `Operations`, `Resources`,
 `Resolver`, `StateBaseDepth`, `MarkedContentBase`, `MarkedContent`, `Path` (`PathBuilder`), `Text` (`TextPositioner`),
 `OperationIndex`, `InText`, `PendingClip` (`PdfFillRule?`), `TextClip` (glyph quadrilaterals), `ExcessSaves`,
 `ExcessMarkedContent`, and `CompatibilityDepth`. `Operands` (private readonly struct) is the operand list after the
-operand rules with typed accessors; `ParsedContent` and `NestedContent` (private records) carry parsed operations and
-the parameters of a nested run; `GlyphCode` (private record struct) one code being shown.
+operand rules with typed accessors; `ParsedContent` and `NestedContent` (private records) carry parsed operations (with
+an `IssuesReported` flag, so the parser's issues of a stream are reported once per run) and the parameters of a nested
+run; `GlyphCode` (private record struct) one code being shown.
 
 `PdfInterpreterOptions` (public sealed record): `SkipInvisibleText`, `InterpretType3Glyphs`, `ReportOperations`,
-`MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, `MaxGlyphs`, and the static `Default`.
+`MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`,
+`MaxPathSegments`, `MaxIssues`, and the static `Default`.
 
 `OperatorTable` (internal static class) maps each of the 71 operators of ISO 32000-2 Table 50 (its 73 less `ID` and
 `EI`, with `BI` standing for a whole inline image) to an `OperatorInfo` record: its `OperatorFamily` and operand
@@ -44,8 +48,9 @@ many, invalid) with the index of the first operand used.
 
 Invariants: the frame's operation index is -1 outside an operation; `_savedStates.Count` never drops below the running
 frame's base depth; the marked-content stack never ends a node below the frame's base; every `BeginContent` and
-`BeginMarkedContent` has its end event, even when the run stops at the operation or glyph limit; the operation and
-glyph counters only grow during a run and are reset when a run begins.
+`BeginMarkedContent` has its end event, even when the run stops at a run limit; the run counters only grow during a
+run and are reset when a run begins; at most one `OperationLimitReached` and one `IssueLimitReached` are reported per
+run.
 
 #### Key Methods
 
@@ -61,12 +66,16 @@ and runs the root.
 
 **RunRoot / RunFrame / Step / Execute**: `RunRoot` sets the initial state (`Transform` = the initial transformation),
 reports `BeginContent`, runs the frame, and reports `EndContent`. `RunFrame` reports the parser's issues with their
-location, executes the operations until the end or the stop, ends marked content left open (reporting it unless the run
-stopped), and pops the frame's leftover saves. `Step` counts the operation with `TryCountOperation`, reports it to
-`Operation`, reports unknown operators outside compatibility sections, applies `OperatorTable.Check`, and calls
-`Execute`, which dispatches by family. `TryCountOperation` and `TryCountGlyph` charge one unit to the run's operation
-or glyph counter; beyond `MaxOperations` or `MaxGlyphs` they report `OperationLimitReached` (naming the limit), set
-the stopped flag that ends every loop of the run, and return false.
+location on the content's first execution in the run, executes the operations until the end or the stop, ends marked
+content left open (reporting it unless the run stopped), and pops the frame's leftover saves. `Step` counts the
+operation with `TryCountOperation`, reports it to `Operation`, reports unknown operators outside compatibility sections,
+applies `OperatorTable.Check`, and calls `Execute`, which dispatches by family. `TryCountOperation`, `TryCountGlyph`,
+`TryCountImage`, `TryCountShading`, and `TryCountPathSegments` charge the run's counter of their limit through
+`TryCount`; beyond `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`, or `MaxPathSegments` it reports
+`OperationLimitReached` (naming the limit), sets the stopped flag that ends every loop of the run, and returns false;
+once stopped, it returns false without reporting. Every issue goes through `DeliverIssue`, which counts it against
+`MaxIssues`; beyond the limit it reports one `IssueLimitReached` (with the location of the first issue dropped) and
+drops the rest, except the stop of the run, which is always reported.
 
 **Graphics state**: `q` pushes (beyond `MaxStateDepth` it counts `ExcessSaves` and reports `StateDepthExceeded` once);
 `Q` decrements the excess count, or reports `UnbalancedRestore` at the frame's base, or pops. `cm` multiplies M × CTM
@@ -83,7 +92,9 @@ replace the components of the current space; `G`/`g`/`RG`/`rg`/`K`/`k` set a dev
 **Paths**: `m`, `re`, and lines and curves go to the frame's `PathBuilder` under the CTM; a line or curve without a
 current point begins a subpath at its end point (`OperatorOutOfContext`); `h` closes the subpath. A painting operator
 builds the path (closing it for `s`, `b`, `b*`), reports `PaintPath` when the path is not empty and the operator
-fills or strokes, reports a pending `W`/`W*` as a `Path` clip, and clears the path.
+fills or strokes, reports a pending `W`/`W*` as a `Path` clip, and clears the path. The segments of every painted path
+and every clip (`ReportClip`: path clips, form bounding boxes, and text clips) are charged to `TryCountPathSegments`
+before the event.
 
 **Text**: `BT` resets the text matrices (a nested `BT` is reported); `ET` reports a `Text` clip of the glyph boxes
 shown in clipping modes (`ET` without `BT` is reported). `Tf` selects a font through `GetFont` (the fallback for a
@@ -109,7 +120,9 @@ of the unit square, `/ImageMask`); forms go to `DrawForm` (cycle and depth check
 PostScript XObjects are ignored; other values are reported as `MissingResource`. `RunNested` parses the stream once
 per run (`TryGetContent`), saves the invoking state, reports `BeginContent`, reports the bounding box clip of forms,
 runs a frame whose base is the current stack depth and marked content, restores the invoking state, and reports
-`EndContent`. Inline images are reported with their expanded parameters; `sh` reports the shading resource.
+`EndContent`. Inline images are reported with their expanded parameters; `sh` reports the shading resource. Every
+painted image (XObject or inline) is charged to `TryCountImage` before its event, and every shading found to
+`TryCountShading`.
 
 **Marked content**: `BMC`/`BDC` push a `PdfMarkedContent` node (property lists named by `BDC` resolved through
 `/Properties`; beyond `MaxStateDepth` counted and reported once); `EMC` ends the innermost node of the frame or
@@ -125,9 +138,8 @@ is disposed. Exceptions of the device propagate unchanged; the `finally` of each
 interpreter stays usable. Every content defect is handled locally and reported to `ReportIssue` as a
 `PdfContentIssue` with `Location`: operand mismatches, unknown operators, operators out of context, unbalanced
 restores and marked content, missing resources (`PdfException` from the resolver included), font defects,
-unreadable content streams (`PdfException` from decoding), cycles, depth limits, and the operation and glyph limits.
-Matrix
-products, transformed points, and glyph outlines that are not finite are refused with an `OperandMismatch` issue
+unreadable content streams (`PdfException` from decoding), cycles, depth limits, the run limits, and the issue limit.
+Matrix products, transformed points, and glyph outlines that are not finite are refused with an `OperandMismatch` issue
 rather than thrown.
 
 #### Dependencies

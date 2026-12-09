@@ -74,7 +74,7 @@ public sealed partial class PdfContentInterpreter
 
     /// <summary>
     ///     Executes a path painting operator: reports the painted path, then applies a pending clip, then ends the
-    ///     path.
+    ///     path. The segments of each reported path count against the path segment limit.
     /// </summary>
     /// <param name="operator">The operator.</param>
     private void ExecutePathPainting(string @operator)
@@ -94,7 +94,7 @@ public sealed partial class PdfContentInterpreter
 
         var frame = Frame;
         var path = frame.Path.Build(close);
-        if (!path.IsEmpty && (fill || stroke))
+        if (!path.IsEmpty && (fill || stroke) && TryCountPathSegments(path))
         {
             var pathEvent = new PdfPathEvent
             {
@@ -121,13 +121,18 @@ public sealed partial class PdfContentInterpreter
     }
 
     /// <summary>
-    ///     Reports a clipping path to the device.
+    ///     Reports a clipping path to the device, counting its segments against the path segment limit.
     /// </summary>
     /// <param name="path">The path in page space.</param>
     /// <param name="rule">The fill rule.</param>
     /// <param name="kind">The source of the clip.</param>
     private void ReportClip(PdfPath path, PdfFillRule rule, PdfClipKind kind)
     {
+        if (!TryCountPathSegments(path))
+        {
+            return;
+        }
+
         var clipEvent = new PdfClipEvent
         {
             Path = path,

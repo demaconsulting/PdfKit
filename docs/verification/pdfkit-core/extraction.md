@@ -25,6 +25,9 @@ of the `SyntheticFontBuilder` test helper, and JPEG data from the `TestJpegBuild
   display transformation.
 - Text and images inside a form drawn twice are extracted at each draw; invisible text and inline images of another
   producer's content are extracted; an undrawn image is listed on request.
+- A small hostile file that repeats long glyph text, a long replacement text, and an image through a fan-out of forms
+  is extracted within the default limits: each letter's text cut to 256 characters, the text truncated at the default
+  text length limit and marked, and the image list stopped at the default image limit.
 
 ### Test Scenarios
 
@@ -49,3 +52,10 @@ and an image twice, then invisible text and an inline image, with an undrawn ima
 (two form letters 100 points apart in form scopes, then an invisible page letter) and lists the form's image twice,
 the inline image, and the undrawn image last. This scenario is tested by
 `ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw`.
+
+**ExtractionSubsystem_HostileRepeatedText_DefaultLimitsBound** (boundary): a hand-written page draws three levels of
+forms that each draw the next ten times (1,000 leaf runs); the leaf shows 100 glyphs of a font whose ToUnicode CMap
+maps their code to 1,000 characters, holds an empty span with a 2,000-character replacement, and paints an image 101
+times. With the default options, every letter's text is 256 characters, the text is marked truncated with a length
+within 2,000 of `MaxTextLength` (16,000,000) and holds the replacement, and the image list holds exactly `MaxImages`
+(100,000) images. This scenario is tested by `ExtractionSubsystem_HostileRepeatedText_DefaultLimitsBound`.

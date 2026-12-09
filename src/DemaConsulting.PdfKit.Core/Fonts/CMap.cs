@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace DemaConsulting.PdfKit.Fonts;
@@ -22,8 +23,9 @@ namespace DemaConsulting.PdfKit.Fonts;
 ///         represented as negative <see cref="int"/> values, the same way everywhere, so they still match.
 ///     </para>
 ///     <para>
-///         At most <see cref="MaxMappings"/> mappings (each code of a range counted) are kept per CMap, and a
-///         range may span at most <see cref="MaxRangeSpan"/> codes, so a hostile CMap cannot exhaust memory or
+///         At most <see cref="MaxMappings"/> mappings (each code of a range counted) are kept per CMap, a
+///         range may span at most <see cref="MaxRangeSpan"/> codes, and a code maps to at most
+///         <see cref="MaxUnicodeLength"/> UTF-16 code units of text, so a hostile CMap cannot exhaust memory or
 ///         time. A CMap is not thread-safe while it is being built; once its loading is complete it is immutable
 ///         and safe for concurrent reads.
 ///     </para>
@@ -39,6 +41,12 @@ internal sealed class CMap
     ///     The largest number of codes one range may span; larger ranges are dropped with a warning.
     /// </summary>
     public const int MaxRangeSpan = 65_536;
+
+    /// <summary>
+    ///     The largest number of UTF-16 code units of Unicode text one code maps to; longer destinations are cut to
+    ///     this length with a warning, so that every glyph's text stays small however often it is shown.
+    /// </summary>
+    public const int MaxUnicodeLength = 256;
 
     /// <summary>
     ///     The largest number of warnings a CMap records; later defects are not described.
@@ -416,7 +424,10 @@ internal sealed class CMap
     ///     Adds a mapping from one code to Unicode text (<c>bfchar</c>); a code mapped before keeps its first text.
     /// </summary>
     /// <param name="code">The code value.</param>
-    /// <param name="text">The text; an empty text adds nothing.</param>
+    /// <param name="text">
+    ///     The text; an empty text adds nothing, and a text longer than <see cref="MaxUnicodeLength"/> is cut to that
+    ///     length with a warning.
+    /// </param>
     /// <returns><see langword="true"/> when kept; <see langword="false"/> when the mapping limit is reached.</returns>
     public bool AddUnicodeChar(int code, string text)
     {
@@ -427,7 +438,7 @@ internal sealed class CMap
 
         if (text.Length > 0)
         {
-            _unicodeChars.TryAdd(code, text);
+            _unicodeChars.TryAdd(code, LimitUnicode(text, unchecked((uint)code)));
         }
 
         return true;
@@ -439,7 +450,10 @@ internal sealed class CMap
     /// </summary>
     /// <param name="low">The first code of the range.</param>
     /// <param name="high">The last code of the range; not below <paramref name="low"/>.</param>
-    /// <param name="start">The text of the first code; an empty text adds nothing.</param>
+    /// <param name="start">
+    ///     The text of the first code; an empty text adds nothing, and a text longer than
+    ///     <see cref="MaxUnicodeLength"/> is cut to that length with a warning.
+    /// </param>
     /// <returns><see langword="true"/> when kept; <see langword="false"/> when the range is too large or the limit is reached.</returns>
     public bool AddUnicodeRange(uint low, uint high, string start)
     {
@@ -450,10 +464,31 @@ internal sealed class CMap
 
         if (start.Length > 0)
         {
-            _unicodeRanges.Add(new UnicodeRange(low, high, start));
+            _unicodeRanges.Add(new UnicodeRange(low, high, LimitUnicode(start, low)));
         }
 
         return true;
+    }
+
+    /// <summary>
+    ///     Cuts a mapping's text to <see cref="MaxUnicodeLength"/> UTF-16 code units, without splitting a surrogate
+    ///     pair, recording a warning when it is cut.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="code">The (first) code mapped, for the warning.</param>
+    /// <returns>The text, or its first part.</returns>
+    private string LimitUnicode(string text, uint code)
+    {
+        if (text.Length <= MaxUnicodeLength)
+        {
+            return text;
+        }
+
+        AddWarning(string.Create(
+            CultureInfo.InvariantCulture,
+            $"The Unicode text of code {code:X} is {text.Length} UTF-16 code units long; only the first {MaxUnicodeLength} are kept."));
+        var length = char.IsHighSurrogate(text[MaxUnicodeLength - 1]) ? MaxUnicodeLength - 1 : MaxUnicodeLength;
+        return text[..length];
     }
 
     /// <summary>
@@ -493,7 +528,10 @@ internal sealed class CMap
     /// </summary>
     /// <param name="start">The destination of the range's first code.</param>
     /// <param name="offset">The code's offset within the range.</param>
-    /// <returns>The incremented text, or null when the result is not a Unicode scalar value.</returns>
+    /// <returns>
+    ///     The incremented text, or null when the result is not a Unicode scalar value or would be longer than
+    ///     <see cref="MaxUnicodeLength"/> (a last character incremented into a surrogate pair).
+    /// </returns>
     private static string? Increment(string start, long offset)
     {
         // Find the last character (a surrogate pair counts as one) and add the offset to its scalar value
@@ -501,7 +539,8 @@ internal sealed class CMap
             ? start.Length - 2
             : start.Length - 1;
         var value = char.ConvertToUtf32(start, lastIndex) + offset;
-        return value <= 0x10FFFF && Rune.IsValid((int)value)
+        var length = lastIndex + (value > 0xFFFF ? 2 : 1);
+        return value <= 0x10FFFF && Rune.IsValid((int)value) && length <= MaxUnicodeLength
             ? string.Concat(start.AsSpan(0, lastIndex), new Rune((int)value).ToString())
             : null;
     }

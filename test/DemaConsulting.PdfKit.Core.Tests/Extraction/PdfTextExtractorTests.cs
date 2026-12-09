@@ -314,7 +314,68 @@ public class PdfTextExtractorTests
     }
 
     /// <summary>
-    ///     Proves that the extractor refuses a null page and options whose unmapped-character text is null.
+    ///     Proves that the text length limit counts every letter's text, stops recording letters and text when the next
+    ///     letter would exceed it, and marks the result truncated, while text within the limit is not marked.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_TextLengthLimit_TruncatedAndMarked()
+    {
+        // Arrange: ten glyphs of one code unit each
+        using var document = OpenWithTestFont("BT /F1 10 Tf (abcdefghij) Tj ET");
+        var page = document.Pages[0];
+
+        // Act: extract with the default limit, with a limit of 4, and with a limit of 0
+        var full = PdfTextExtractor.Extract(page);
+        var limited = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 4 });
+        var none = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 0 });
+
+        // Assert: the default keeps everything; the limits keep the first letters only and mark the result truncated
+        Assert.Equal(16_000_000, PdfTextExtractionOptions.Default.MaxTextLength);
+        Assert.Equal(("abcdefghij", 10, false), (full.Text, full.Letters.Count, full.IsTruncated));
+        Assert.Equal(("abcd", 4, true), (limited.Text, limited.Letters.Count, limited.IsTruncated));
+        Assert.Equal((string.Empty, 0, true), (none.Text, none.Letters.Count, none.IsTruncated));
+    }
+
+    /// <summary>
+    ///     Proves that replacement text repeated by many empty spans counts against the text length limit, so the text
+    ///     stays bounded and is marked truncated.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_RepeatedActualText_BoundedByTextLengthLimit()
+    {
+        // Arrange: 100 empty spans, each with the replacement XYZ
+        using var document = OpenWithTestFont(string.Concat(Enumerable.Repeat("/Span <</ActualText (XYZ)>> BDC EMC ", 100)));
+
+        // Act: extract with a limit of 31 code units
+        var text = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { MaxTextLength = 31 });
+
+        // Assert: ten replacements fit; the eleventh would exceed the limit, so the text stops there
+        Assert.Equal(string.Concat(Enumerable.Repeat("XYZ", 10)), text.Text);
+        Assert.True(text.IsTruncated);
+    }
+
+    /// <summary>
+    ///     Proves that a run stopped by an interpreter limit marks the extracted text truncated.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Run_InterpreterLimitReached_Truncated()
+    {
+        // Arrange: five glyphs and an extractor run by an interpreter with a glyph limit of 3
+        using var document = OpenWithTestFont("BT /F1 10 Tf (abcde) Tj ET");
+        var page = document.Pages[0];
+        var extractor = new PdfTextExtractor(page);
+
+        // Act: run the page
+        new PdfContentInterpreter(extractor, new PdfInterpreterOptions { MaxGlyphs = 3 }).Run(page);
+        var text = extractor.GetResult();
+
+        // Assert: the three glyphs shown, marked truncated
+        Assert.Equal(("abc", true), (text.Text, text.IsTruncated));
+    }
+
+    /// <summary>
+    ///     Proves that the extractor refuses a null page, options whose unmapped-character text is null, and a negative
+    ///     text length limit.
     /// </summary>
     [Fact]
     public void PdfTextExtractor_Constructor_InvalidArguments_Throw()
@@ -327,6 +388,7 @@ public class PdfTextExtractorTests
         Assert.Throws<ArgumentNullException>(() => new PdfTextExtractor(null!));
         Assert.Throws<ArgumentNullException>(() => PdfTextExtractor.Extract(null!));
         Assert.Throws<ArgumentException>(() => new PdfTextExtractor(page, new PdfTextExtractionOptions { UnmappedCharacter = null! }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractor(page, new PdfTextExtractionOptions { MaxTextLength = -1 }));
     }
 
     /// <summary>

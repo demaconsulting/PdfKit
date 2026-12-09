@@ -35,4 +35,24 @@ public sealed record PdfTextExtractionOptions
     ///     value.
     /// </summary>
     public bool ApplyActualText { get; init; } = true;
+
+    /// <summary>
+    ///     Gets the largest number of UTF-16 code units of text extracted from one page; 16,000,000 by default. Must
+    ///     not be negative (the extractor's constructor refuses a negative value).
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Every letter's text (or <see cref="UnmappedCharacter"/> when it has none) and every replacement text
+    ///         read from an <c>/ActualText</c> entry counts, whether it ends up in <see cref="PdfPageText.Text"/> or
+    ///         only in the letters, so the limit bounds the memory of both. When the next letter or replacement text
+    ///         would exceed it, extraction keeps what it has, records no further letters and text, and sets
+    ///         <see cref="PdfPageText.IsTruncated"/>.
+    ///     </para>
+    ///     <para>
+    ///         The limit protects against hostile content that repeats long text through a fan-out of forms. The default
+    ///         keeps at most about 64 MB of text per page (the letters' text and the plain text), far above real pages,
+    ///         which hold some thousands of characters.
+    ///     </para>
+    /// </remarks>
+    public int MaxTextLength { get; init; } = 16_000_000;
 }

@@ -128,9 +128,24 @@ sections:
                 tests:
                   - PdfTextExtractor_GetResult_OwnInterpreter_SnapshotOfRun
 
+              - id: PdfKitCore-PdfTextExtractor-TextLimit
+                title: >-
+                  The PdfTextExtractor unit shall count the text of every letter (or the unmapped-character text) and
+                  every replacement text it reads against the text length limit (16,000,000 UTF-16 code units by
+                  default), record no further letters or text once the next would exceed it, and mark the page text
+                  truncated, also when the interpreter reports that it stopped a run at a limit.
+                justification: |
+                  Repeated long text and repeated replacement text must not exhaust memory, and a caller must know
+                  when the text is incomplete.
+                tests:
+                  - PdfTextExtractor_Extract_TextLengthLimit_TruncatedAndMarked
+                  - PdfTextExtractor_Extract_RepeatedActualText_BoundedByTextLengthLimit
+                  - PdfTextExtractor_Run_InterpreterLimitReached_Truncated
+
               - id: PdfKitCore-PdfTextExtractor-Arguments
                 title: >-
-                  The PdfTextExtractor unit shall refuse a null page and options whose unmapped-character text is null.
+                  The PdfTextExtractor unit shall refuse a null page, options whose unmapped-character text is null,
+                  and a negative text length limit.
                 justification: |
                   Invalid arguments are programming errors that must surface immediately.
                 tests:

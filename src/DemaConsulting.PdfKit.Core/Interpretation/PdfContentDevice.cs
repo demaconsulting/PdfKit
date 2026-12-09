@@ -127,7 +127,9 @@ public abstract class PdfContentDevice
     /// <summary>
     ///     Called for every defect found while reading or executing the content: the parser's issues and the
     ///     interpreter's (operand mismatches, missing resources, unbalanced operators, limits). Each issue's
-    ///     <see cref="PdfContentIssue.Location"/> is set.
+    ///     <see cref="PdfContentIssue.Location"/> is set. At most <see cref="PdfInterpreterOptions.MaxIssues"/> issues
+    ///     are reported per run, then one of kind <see cref="PdfContentIssueKind.IssueLimitReached"/>; the issue that
+    ///     reports a run stopped by a limit is always reported.
     /// </summary>
     /// <param name="issue">The issue.</param>
     public virtual void ReportIssue(PdfContentIssue issue)

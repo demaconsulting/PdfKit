@@ -901,6 +901,123 @@ public class PdfContentInterpreterTests
     }
 
     /// <summary>
+    ///     Proves that the image limit stops a fan-out of forms that paint image XObjects and inline images, with one
+    ///     issue naming the limit, ending every open content run.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_ImageFanOut_Stopped()
+    {
+        // Arrange: form L1 drawn ten times draws L2 ten times, which paints an image XObject and an inline image (200
+        // images from 131 operations), and an image limit of 50
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "Im", ContentTestWorld.Stream("<< /Subtype /Image /Width 1 /Height 1 /ImageMask true >>", "\u0080"));
+        var drawTen = (string name) => string.Concat(Enumerable.Repeat($"/{name} Do ", 10));
+        world.AddResource("XObject", "L1", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", drawTen("L2")));
+        world.AddResource("XObject", "L2", ContentTestWorld.Stream(
+            "<< /Subtype /Form /BBox [0 0 1 1] >>", "/Im Do BI /W 1 /H 1 /IM true ID \u0080 EI"));
+
+        // Act: draw the top level ten times
+        var device = world.Run(drawTen("L1"), new PdfInterpreterOptions { MaxImages = 50 });
+
+        // Assert: 50 images, half of them inline; the limit reported once with the image count; every run ended
+        Assert.Equal(50, device.Images.Count);
+        Assert.Equal(25, device.Images.Count(image => image.Stream is null));
+        var issue = Assert.Single(device.Issues);
+        Assert.Equal(PdfContentIssueKind.OperationLimitReached, issue.Kind);
+        Assert.Contains("50 images", issue.Message, StringComparison.Ordinal);
+        Assert.Equal(device.ContentBegun.Count, device.ContentEnded.Count);
+    }
+
+    /// <summary>
+    ///     Proves that the shading limit stops a fan-out of forms that paint shadings, with one issue naming the limit.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_ShadingFanOut_Stopped()
+    {
+        // Arrange: form L1 drawn ten times paints a shading ten times (100 shadings), and a shading limit of 20
+        var world = new ContentTestWorld();
+        world.AddResource("Shading", "Sh", ContentTestWorld.Dictionary("<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] >>"));
+        world.AddResource("XObject", "L1", ContentTestWorld.Stream(
+            "<< /Subtype /Form /BBox [0 0 1 1] >>", string.Concat(Enumerable.Repeat("/Sh sh ", 10))));
+
+        // Act: draw the form ten times
+        var device = world.Run(string.Concat(Enumerable.Repeat("/L1 Do ", 10)), new PdfInterpreterOptions { MaxShadings = 20 });
+
+        // Assert: 20 shadings; the limit reported once with the shading count
+        Assert.Equal(20, device.Shadings.Count);
+        var issue = Assert.Single(device.Issues);
+        Assert.Equal(PdfContentIssueKind.OperationLimitReached, issue.Kind);
+        Assert.Contains("20 shadings", issue.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that the segments of every painted path and every clipping path, form bounding boxes included, count
+    ///     against the path segment limit, and that a fan-out of forms painting long paths stops at it.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_PathSegmentFanOut_Stopped()
+    {
+        // Arrange: a form, drawn ten times, that paints a path of 100 rectangles ten times (one segment each, 10,010
+        // segments with the forms' bounding boxes), and a path segment limit of 1,000
+        var world = new ContentTestWorld();
+        var paint = string.Concat(Enumerable.Repeat("0 0 1 1 re ", 100)) + "f ";
+        world.AddResource("XObject", "L1", ContentTestWorld.Stream(
+            "<< /Subtype /Form /BBox [0 0 1 1] >>", string.Concat(Enumerable.Repeat(paint, 10))));
+
+        // Act: draw the form ten times; separately, clip with two rectangles and paint one, with a limit of 2
+        var fanOut = world.Run(string.Concat(Enumerable.Repeat("/L1 Do ", 10)), new PdfInterpreterOptions { MaxPathSegments = 1_000 });
+        var clipped = world.Run("0 0 1 1 re 0 0 2 2 re W n 0 0 3 3 re f", new PdfInterpreterOptions { MaxPathSegments = 2 });
+
+        // Assert: the fan-out stopped before the path that would exceed the limit, after the first form's bounding box
+        // and 9 paths (901 segments), with one issue naming the limit; the clip used the whole limit, so the paint
+        // stopped
+        Assert.Equal(9, fanOut.Paths.Count);
+        Assert.Single(fanOut.Clips);
+        Assert.Equal(901, fanOut.Paths.Sum(path => path.Path.Segments.Count) + fanOut.Clips.Sum(clip => clip.Path.Segments.Count));
+        var issue = Assert.Single(fanOut.Issues);
+        Assert.Equal(PdfContentIssueKind.OperationLimitReached, issue.Kind);
+        Assert.Contains("1000 path segments", issue.Message, StringComparison.Ordinal);
+        Assert.Equal(fanOut.ContentBegun.Count, fanOut.ContentEnded.Count);
+        Assert.Equal(2, Assert.Single(clipped.Clips).Path.Segments.Count);
+        Assert.Empty(clipped.Paths);
+        Assert.Equal([PdfContentIssueKind.OperationLimitReached], clipped.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that the parser's issues in a form are reported once however often the form is drawn, and that the
+    ///     issue limit stops reporting issues with one issue of its own while the run continues, the stop of the run
+    ///     still being reported past it.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_IssueFanOut_ReportedOnceAndLimited()
+    {
+        // Arrange: a form with two stray parentheses (parser issues) and an unknown operator, drawn 100 times
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "L1", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", ") ) foo 0 0 m 1 1 l S"));
+        var content = string.Concat(Enumerable.Repeat("/L1 Do ", 100));
+
+        // Act: run with the default options, with an issue limit of 10, and with an issue limit of 0 and an operation
+        // limit that stops the run
+        var all = world.Run(content);
+        var limited = world.Run(content, new PdfInterpreterOptions { MaxIssues = 10 });
+        var stopped = world.Run(content, new PdfInterpreterOptions { MaxIssues = 0, MaxOperations = 50 });
+
+        // Assert: the parser's two issues once, the unknown operator on each of the 100 runs
+        Assert.Equal(2, all.IssueKinds.Count(kind => kind == PdfContentIssueKind.SyntaxError));
+        Assert.Equal(100, all.IssueKinds.Count(kind => kind == PdfContentIssueKind.UnknownOperator));
+        Assert.Equal(10_000, PdfInterpreterOptions.Default.MaxIssues);
+
+        // Assert: ten issues, then the limit once; the run still painted all 100 paths
+        Assert.Equal(11, limited.Issues.Count);
+        Assert.Equal(PdfContentIssueKind.IssueLimitReached, limited.IssueKinds.Last());
+        Assert.Contains("10 issues", limited.Issues[^1].Message, StringComparison.Ordinal);
+        Assert.Equal(100, limited.Paths.Count);
+
+        // Assert: with no issues allowed, the limit once and then the stop of the run
+        Assert.Equal([PdfContentIssueKind.IssueLimitReached, PdfContentIssueKind.OperationLimitReached], stopped.IssueKinds);
+    }
+
+    /// <summary>
     ///     Proves that an image XObject and an inline image are reported with their dictionaries, still-encoded data,
     ///     and placement, and that unusable XObjects are reported.
     /// </summary>
@@ -1159,6 +1276,10 @@ public class PdfContentInterpreterTests
         Assert.Throws<ArgumentNullException>(() => new PdfContentInterpreter(null!));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxFormDepth = -1 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxGlyphs = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxImages = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxShadings = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxPathSegments = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxIssues = -1 }));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run((PdfPage)null!));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run(null!, null, resolver, PdfMatrix.Identity));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run([], null, null!, PdfMatrix.Identity));
@@ -1166,7 +1287,9 @@ public class PdfContentInterpreterTests
         Assert.Throws<ArgumentNullException>(() => interpreter.RunForm(null!, resolver, PdfMatrix.Identity));
         Assert.Throws<ArgumentNullException>(() => interpreter.RunForm(new PdfStream([], ReadOnlyMemory<byte>.Empty), null!, PdfMatrix.Identity));
         Assert.Same(PdfInterpreterOptions.Default, interpreter.Options);
-        Assert.Equal((50_000_000L, 2_000_000L), (interpreter.Options.MaxOperations, interpreter.Options.MaxGlyphs));
+        var options = interpreter.Options;
+        Assert.Equal((50_000_000L, 1_000_000L), (options.MaxOperations, options.MaxGlyphs));
+        Assert.Equal((100_000L, 100_000L, 10_000_000L, 10_000), (options.MaxImages, options.MaxShadings, options.MaxPathSegments, options.MaxIssues));
     }
 
     /// <summary>
