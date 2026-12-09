@@ -147,7 +147,9 @@ public sealed partial class PdfContentInterpreter
     ///     Gets the decoded font of a font dictionary from the cache, loading it on first use.
     /// </summary>
     /// <remarks>
-    ///     A font that loads with warnings is reported once, when it is loaded.
+    ///     A font that loads with warnings is reported once, when it is loaded. Its streams are decoded within the
+    ///     run's font limit; a font loaded without a stream the limit refused is reported, and is loaded again in the
+    ///     next run.
     /// </remarks>
     /// <param name="dictionary">The font dictionary.</param>
     /// <param name="objectId">Its object identifier when it is indirect; otherwise null.</param>
@@ -161,20 +163,37 @@ public sealed partial class PdfContentInterpreter
             return cached;
         }
 
-        var font = PdfDocumentFont.Load(dictionary, resolver);
+        var refusals = _fontStreams.BudgetRefusals;
+        var font = PdfDocumentFont.Load(dictionary, resolver, _fontStreams);
+        var limited = _fontStreams.BudgetRefusals != refusals;
         if (objectId is { } key)
         {
             _fontsById[(resolver, key)] = font;
+            if (limited)
+            {
+                _limitedFontsById.Add((resolver, key));
+            }
         }
         else
         {
             _fontsByDictionary[dictionary] = font;
+            if (limited)
+            {
+                _limitedFontsByDictionary.Add(dictionary);
+            }
         }
 
         if (font.Warnings.Count > 0)
         {
             var more = font.Warnings.Count > 1 ? $" ({font.Warnings.Count - 1} more)" : string.Empty;
             Report(PdfContentIssueKind.FontError, $"The font {name?.ToString() ?? font.ToString()} has defects: {font.Warnings[0]}{more}");
+        }
+
+        if (limited)
+        {
+            Report(
+                PdfContentIssueKind.FontError,
+                $"The font {name?.ToString() ?? font.ToString()} is loaded without the font streams beyond the run's limit of {_options.MaxFontBytes} decoded font bytes (MaxFontBytes).");
         }
 
         return font;

@@ -59,17 +59,22 @@ The stream is not synchronized: concurrent reads are safe, modifying its diction
 - *Postconditions*: The stream is unchanged; every call decodes afresh (nothing is cached, which keeps the stream
   immutable apart from its dictionary).
 
-**GetDecodedData(IPdfObjectResolver? resolver = null)**: calls the internal `DecodeCompletely` with `MaxDecodedBytes`
+**GetDecodedData(IPdfObjectResolver? resolver = null)**: calls the internal `DecodeToArray` with `MaxDecodedBytes`
 and returns the data as a new array the caller owns. `MaxDecodedBytes` (internal, 512 MiB) is
 `FilterPipeline.DefaultMaxOutputBytes`; the Document subsystem uses it as the budget for the joined page content and
 for the cached object streams, so the limits stay the same everywhere.
+
+**DecodeToArray(resolver, maxOutputBytes)** (internal): calls `DecodeCompletely` and returns the array the last filter
+produced as it is when it holds exactly the decoded data and is not the encoded data's own array, so the decoded data
+is not copied a second time; otherwise (unfiltered data, or a slice) it copies the data into a new array.
+`PdfFontProgram.GetData` uses it with the 64 MiB program limit.
 
 **DecodeCompletely(resolver, maxOutputBytes)** (internal): delegates to `FilterPipeline.Decode` with the given output
 limit; when an image filter remains it throws `PdfUnsupportedFeatureException` naming that filter, otherwise it
 returns the decoded data without copying (unfiltered data is the encoded data itself). `PdfPage` uses it to decode each
 content stream within the room left by the page content limit. **DecodeCompletely(resolver, budget)** (internal) is the
 same with a `FilterPipeline.DecodeBudget` shared by several decodes, which every filter's output is charged to; the
-content interpreter and `PdfPage` use it for the content streams of a run.
+content interpreter and `PdfPage` use it for the content streams of a run, and `PdfDocumentFont` for font streams.
 
 **ToString()**: returns the encoded data length (`stream (120 bytes)`).
 

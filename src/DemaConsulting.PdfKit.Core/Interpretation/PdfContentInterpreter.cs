@@ -72,6 +72,24 @@ public sealed partial class PdfContentInterpreter
     private readonly Dictionary<PdfDictionary, PdfDocumentFont> _fontsByDictionary = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
+    ///     The font streams read by the fonts of this interpreter, so a stream several fonts share is decoded once,
+    ///     with the budget of the current run (<see cref="PdfInterpreterOptions.MaxFontBytes"/>).
+    /// </summary>
+    private readonly PdfDocumentFont.StreamCache _fontStreams = new(null);
+
+    /// <summary>
+    ///     The indirect fonts loaded without a stream the run's font limit refused, removed from the cache when the
+    ///     next run begins so that they load again with its limit.
+    /// </summary>
+    private readonly List<(IPdfObjectResolver Resolver, PdfObjectId Id)> _limitedFontsById = [];
+
+    /// <summary>
+    ///     The direct fonts loaded without a stream the run's font limit refused, removed from the cache when the
+    ///     next run begins.
+    /// </summary>
+    private readonly List<PdfDictionary> _limitedFontsByDictionary = [];
+
+    /// <summary>
     ///     The graphics states saved by <c>q</c> and by the content runs of forms and glyphs.
     /// </summary>
     private readonly Stack<PdfGraphicsState> _savedStates = new();
@@ -199,7 +217,7 @@ public sealed partial class PdfContentInterpreter
         options ??= PdfInterpreterOptions.Default;
         if (options.MaxStateDepth < 0 || options.MaxFormDepth < 0 || options.MaxType3Depth < 0 || options.MaxOperations < 0 ||
             options.MaxGlyphs < 0 || options.MaxImages < 0 || options.MaxShadings < 0 || options.MaxPathSegments < 0 ||
-            options.MaxIssues < 0 || options.MaxContentBytes < 0 || options.MaxContentValues < 0)
+            options.MaxIssues < 0 || options.MaxContentBytes < 0 || options.MaxContentValues < 0 || options.MaxFontBytes < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The limits of the interpreter options must not be negative.");
         }
@@ -359,6 +377,19 @@ public sealed partial class PdfContentInterpreter
         _forms.Clear();
         _contentBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxContentBytes);
         _contentValues = 0;
+        _fontStreams.Budget = new Filters.FilterPipeline.DecodeBudget(_options.MaxFontBytes);
+        foreach (var key in _limitedFontsById)
+        {
+            _fontsById.Remove(key);
+        }
+
+        foreach (var dictionary in _limitedFontsByDictionary)
+        {
+            _fontsByDictionary.Remove(dictionary);
+        }
+
+        _limitedFontsById.Clear();
+        _limitedFontsByDictionary.Clear();
         _state = PdfGraphicsState.Initial;
         _frame = null;
         _operationCount = 0;

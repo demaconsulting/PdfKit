@@ -203,19 +203,23 @@ sections:
             title: >-
               The Interpretation subsystem shall bound the graphics states saved, marked-content nesting, form XObject
               and Type 3 glyph nesting, the total operations executed, glyphs shown, images and shadings painted, and
-              path segments reported in a run, the issues reported in a run, and the content decoded and parsed in a
-              run, do the work of an operand or resource once per run however often its operation runs, refuse
-              content that draws itself, stop a run when its device asks, and report each limit reached.
+              path segments reported in a run, the issues reported in a run, the content decoded and parsed in a run,
+              and the font data decoded in a run, do the work of an operand or resource once per run however often its
+              operation runs, decode a font stream several fonts share once, refuse content that draws itself, stop a
+              run when its device asks, and report each limit reached.
             justification: |
               Hostile content can nest or fan out without end, and a fan-out of forms multiplies every execution of
               its leaf. The run limits bound how many times anything happens; the work done each time must then be
               bounded too, so work proportional to an operand (inline image parameters, dash arrays, graphics state
               dictionaries, resource names) is done once per run and shared, and what is kept for the whole run (the
-              parsed content of every stream) is bounded across streams.
+              parsed content of every stream) is bounded across streams. Fonts are loaded once per interpreter, but
+              many font dictionaries can share or repeat a compressed font stream, so font streams are shared and
+              their decoding is bounded across fonts too.
             children:
               - PdfKitCore-PdfContentInterpreter-Limits
               - PdfKitCore-PdfContentInterpreter-OperandWork
               - PdfKitCore-PdfContentInterpreter-ContentLimits
+              - PdfKitCore-PdfContentInterpreter-FontLimits
               - PdfKitCore-PdfContentInterpreter-IssueLimit
               - PdfKitCore-PdfContentInterpreter-Recursion
               - PdfKitCore-PdfContentDevice-StopRequest
@@ -225,3 +229,4 @@ sections:
               - InterpretationSubsystem_PaintAndIssueFanOut_DefaultLimitsBound
               - InterpretationSubsystem_OperandFanOut_ReadOnceDefaultLimitsBound
               - InterpretationSubsystem_CompressedContent_ContentLimitsBound
+              - InterpretationSubsystem_SharedFontStreams_FontLimitBound

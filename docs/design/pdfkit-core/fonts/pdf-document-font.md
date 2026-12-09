@@ -14,7 +14,8 @@ new text.
 Source files (all in `src/DemaConsulting.PdfKit.Core/Fonts/`): `PdfDocumentFont.cs` (loading, codes, text, CIDs,
 glyph IDs), `PdfDocumentFont.Simple.cs` (encoding of simple fonts), `PdfDocumentFont.Composite.cs` (descendant
 CIDFont, encoding CMap, CIDToGIDMap), `PdfDocumentFont.Type3.cs`, `PdfDocumentFont.Widths.cs`,
-`PdfDocumentFont.Programs.cs` (embedded programs: built-in encodings, glyph IDs, program text), and the value types
+`PdfDocumentFont.Programs.cs` (embedded programs: built-in encodings, glyph IDs, program text, advances),
+`PdfDocumentFont.Streams.cs` (the font-stream size limits and the `StreamCache`), and the value types
 `PdfDocumentFontKind.cs`, `PdfFontDescriptor.cs`, `PdfFontProgram.cs`, `PdfFontProgramKind.cs`, and
 `PdfCharacterCode.cs`.
 
@@ -31,7 +32,8 @@ CIDFont, encoding CMap, CIDToGIDMap), `PdfDocumentFont.Type3.cs`, `PdfDocumentFo
   (`PdfMatrix?`: the embedded Type 1 or CFF program's matrix; the CFF default when its Top DICT states none; null
   otherwise or when not invertible), and `Warnings` (at most 100 strings).
 
-Private state: the resolver, the ToUnicode `CMap` (null when absent or empty), the `SimpleFontEncoding` of simple
+Private state: the resolver, the `StreamCache` the font was loaded with, the ToUnicode `CMap` (null when absent or
+empty; shared with the other fonts of the cache that name the same stream), the `SimpleFontEncoding` of simple
 fonts, the encoding `CMap` of composite fonts (Identity-H when unusable), the CIDToGIDMap (`ushort[]`, at most 65,536
 entries; null for Identity), the simple widths (`double[256]`, NaN where not stated), the stated `/MissingWidth`, and
 for composite fonts `/DW` (default 1000), `/DW2` (default 880 and −1000), and the `/W` and `/W2` tables
@@ -39,7 +41,19 @@ for composite fonts `/DW` (default 1000), `/DW2` (default 880 and −1000), and 
 the first value given for a CID wins). From the embedded program: the `Type1FontInfo` of a Type 1 program, the
 `CffFontReader` of a CFF program (bare or the `CFF ` table of an OpenType program), and the `CmapTable` subtables of a
 TrueType or OpenType program — the best Unicode subtable without (3, 0), the (3, 0) subtable, and the (1, 0) subtable
-(null when the program has no `cmap` table).
+(null when the program has no `cmap` table) — and the program's advances (`ushort[]` from `hmtx`, with
+`head.unitsPerEm`), all held by a private `ProgramInfo` read once per program stream and format and shared.
+
+Font-stream limits (internal constants): `MaxProgramBytes` = 64 MiB (the largest fonts in use, complete CJK and
+pan-Unicode fonts, are 15 to 30 MB), `MaxCMapBytes` = 16 MiB (a CMap mapping every glyph of a 65,536-glyph font one by
+one takes about 1.5 MB; 16 MiB holds about as many single mappings as a CMap keeps), and `MaxCidToGidMapBytes` = 1 MiB
+(only 65,536 two-byte entries, 128 KiB, are read).
+
+`StreamCache` (internal sealed nested class): a dictionary from (stream instance, use) to the result read from the
+stream (a `LoadedCMap` with its warnings, a `ProgramInfo`, or a `ushort[]` CIDToGIDMap) or a `Failure` (the message of
+the exception it raised); `Budget` (`FilterPipeline.DecodeBudget?`, set by the caller; null for the size limits only);
+and `BudgetRefusals`, the count of decodes refused because the budget had too little left. A use is `CMapUse`,
+`CidToGidMapUse`, or `ProgramUse(kind)`, so a stream read as two formats is read once per format.
 
 `PdfFontDescriptor` is a public sealed record of the descriptor entries (`FontName`, `FontFamily`, `Flags`,
 `FontBoundingBox`, `ItalicAngle`, `Ascent`, `Descent`, `CapHeight`, `XHeight`, `StemV`, `MissingWidth`,
@@ -52,32 +66,54 @@ Invariant: after `Load` returns nothing changes, so every lookup is a pure read.
 
 #### Key Methods
 
-**Load(fontDictionary, resolver)**: checks the arguments, then runs each loading step inside a guard that turns a
-`PdfException` into a warning: kind and name (subtype; `Type0`, or no subtype with `/DescendantFonts`, is composite;
-the name without its subset tag is looked up with `PdfStandardFont.TryGetByName` for Type 1, MMType1, and TrueType
-fonts); the ToUnicode CMap; then the composite or simple entries. A CMap stream is decoded and parsed by
-`CMapParser`, its warnings copied with a `CMap:` prefix, and its parent taken from the stream's `/UseCMap` (a stream,
-read recursively at most 4 levels deep and never a stream already on the chain, or a name) or the `usecmap` operand;
-Identity-H and Identity-V are created directly and other names become `CMap.CreateUnknownPredefined` stand-ins.
+**Load(fontDictionary, resolver)**: loads with a new `StreamCache` without a budget, so only the size limits apply.
+
+**Load(fontDictionary, resolver, streams)** (internal): checks the arguments, then runs each loading step inside a
+guard that turns a `PdfException` into a warning: kind and name (subtype; `Type0`, or no subtype with
+`/DescendantFonts`, is composite; the name without its subset tag is looked up with `PdfStandardFont.TryGetByName` for
+Type 1, MMType1, and TrueType fonts); the ToUnicode CMap; then the composite or simple entries. A CMap stream the font
+names (`LoadCMap`) is read once per cache: it is decoded within `MaxCMapBytes` and parsed by `CMapParser`, its warnings
+copied with a `CMap:` prefix, and its parent taken from the stream's `/UseCMap` (a stream, read recursively at most 4
+levels deep within the same limit and never a stream already on the chain, or a name) or the `usecmap` operand;
+Identity-H and Identity-V are created directly and other names become `CMap.CreateUnknownPredefined` stand-ins. The
+loaded CMap and its warnings are kept by the cache; a later font naming the same stream takes them without decoding.
+
+**StreamCache.Read(stream, use, read)**: returns the kept result of the stream and use; a kept failure is thrown again
+as a `PdfFormatException` with its message. Otherwise runs `read`, keeping its result, or the message of the
+`PdfException` it throws, unless `BudgetRefusals` grew meanwhile (a refused stream may be read under a later budget).
+**StreamCache.Decode(stream, resolver, maxBytes)**: decodes through `PdfStream.DecodeCompletely` with a budget of its
+own whose limit is the smaller of `maxBytes` and what `Budget` has left, so every filter's output is bounded by both
+(intermediate outputs of a chain included); what that budget used is charged to `Budget` whatever the outcome. A
+failure that spent the stream's budget when the limit came from `Budget` (not from `maxBytes`) counts as a refusal and
+is rethrown as a `PdfFormatException` naming the font data limit. Unfiltered data is returned without copying.
 
 **LoadComposite**: the encoding CMap (Identity-H with a warning when `/Encoding` is unusable or an embedded CMap has
 neither codespace ranges nor CID mappings), `IsVertical` from its writing mode, the descendant (the first element of
 `/DescendantFonts`, or a bare dictionary) with its subtype as the kind and its `/BaseFont` when the font has none, its
 descriptor and program, `/CIDToGIDMap` for CIDFontType2 (Identity, absent, or a stream of two-byte big-endian glyph
-IDs), and the widths.
+IDs, decoded within `MaxCidToGidMapBytes` and read once per cache), and the widths.
 
-**LoadProgram**: decodes the program stream and reads it by kind: `Type1FontReader.Read` with the stream's
-`/Length1`; `CffFontReader.Read` for `Type1C` and `CIDFontType0C`; `SfntReader.TryReadTableDirectory` for TrueType and
-OpenType, whose `CFF ` table goes to `CffFontReader` and whose `cmap` table gives the three `CmapTable` subtables (the
-glyph count from `maxp`, else 65,536). Reader warnings are copied with a `Font program:` prefix; a program that is not
-an sfnt font, or a simple TrueType program without a `cmap` table, adds a warning.
+**LoadProgram**: takes the `ProgramInfo` of the program stream and format from the cache, reading it on first use
+(`ReadProgram`): the stream is decoded within `MaxProgramBytes` (the decoded array used as it is when it fills one) and
+read by kind: `Type1FontReader.Read` with the stream's `/Length1`; `CffFontReader.Read` for `Type1C` and
+`CIDFontType0C`; `SfntReader.TryReadTableDirectory` for TrueType and OpenType, whose `CFF ` table goes to
+`CffFontReader`, whose `cmap` table gives the three `CmapTable` subtables (the glyph count from `maxp`, else 65,536),
+and whose `head`, `hhea`, and `hmtx` tables give the advances (`ReadSfntAdvances`: units per em from 16 to 16384, the
+full metrics the `hmtx` table holds, up to `hhea.numberOfHMetrics`; none, silently, when a table is missing or short).
+`ReadProgram` reads only the program and its stream dictionary, so its result can be shared. Reader warnings are kept
+with a `Font program:` prefix and copied into each font; a program that is not an sfnt font adds a warning, and a simple
+TrueType font whose program has neither a `cmap` table nor a CFF table adds one. The font then takes the readers, the
+subtables, the advances, and the program's font matrix.
 
 **LoadSimple**: descriptor, `IsSymbolic` (descriptor flag, else Symbol or ZapfDingbats), program, the encoding
 (`SimpleFontEncoding.Create` over the default base: for fonts other than TrueType, the built-in encoding of an embedded
 Type 1 or name-keyed CFF program; else the standard font's built-in encoding for Symbol and ZapfDingbats, none for
 other symbolic fonts, WinAnsiEncoding for TrueType, StandardEncoding otherwise; ZapfDingbats names for
 ZapfDingbats; producer conventions only without a ToUnicode map), and `/FirstChar`, `/LastChar`, `/Widths`, and
-`/MissingWidth`. Type 3 fonts first read `/FontMatrix` (six finite numbers with a nonzero normal determinant, else the
+`/MissingWidth`; a TrueType font without `/Widths` takes the width of each code from the program's advances
+(`LoadProgramWidths`: the advance of the glyph `GetGlyphId` selects, times 1000 / units per em, for every code that
+selects a glyph other than 0; glyphs beyond the full metrics share the last advance). Type 3 fonts first read
+`/FontMatrix` (six finite numbers with a nonzero normal determinant, else the
 default with a warning), `/CharProcs`, `/Resources`, and `/FontBBox`.
 
 **ReadCode(bytes, out length)** and **ReadCodes(bytes)**: one byte for simple fonts; `CMap.ReadCode` for composite
@@ -103,7 +139,8 @@ the glyph count) or without a program. Simple fonts:
 - *Otherwise* (Type 1 programs select glyphs by name only, Type 3 fonts, no program): null.
 
 **GetWidth(code)**: composite fonts look up the CID in `/W`, else `/DW`, divided by 1000. Simple fonts take the stated
-width, else the stated `/MissingWidth`, else the standard font's AFM width of the code's glyph name, else 0; glyph
+width (or, for a TrueType font without `/Widths`, the program's advance), else the stated `/MissingWidth`, else the
+standard font's AFM width of the code's glyph name, else 0; glyph
 space values are multiplied by 0.001, or by the font matrix's `A` for Type 3 fonts.
 
 **GetVerticalMetrics(code)**: the CID's `/W2` values divided by 1000, else (`DW2[1]`, half the width, `DW2[0]`) /
@@ -113,7 +150,8 @@ space values are multiplied by 0.001, or by the font matrix's `A` for Type 3 fon
 
 **PdfFontDescriptor.Read** (internal) and **PdfFontProgram.Find** (internal) read the descriptor and locate the
 program in `/FontFile`, `/FontFile2`, or `/FontFile3` (with its `/Subtype`); **PdfFontProgram.GetData(resolver)**
-decodes the stream completely, with the font's resolver by default.
+decodes the stream completely within `MaxProgramBytes` (`PdfStream.DecodeToArray`), with the font's resolver by
+default.
 
 **Fallback** (static): a lazily built font loaded from `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>` with a
 resolver for direct objects only.
@@ -122,11 +160,17 @@ resolver for direct objects only.
 
 `Load` throws `ArgumentNullException` for null arguments and lets the document's `ObjectDisposedException` pass; every
 `PdfException` raised while reading the font's objects (reference cycles, undecodable streams, an undecodable font
-program) is caught per loading step and recorded as a warning, and the step's defaults apply. The program readers never
+program, a font stream decoded beyond its size limit or beyond what the cache's budget has left) is caught per loading
+step and recorded as a warning, and the step's defaults apply: a font without its ToUnicode CMap decodes text through
+its encoding, without its program it has no program glyph IDs or advances, without its CIDToGIDMap it uses Identity,
+and without its encoding CMap it uses Identity-H. Memory and time are bounded: each font stream decodes to at most its
+size limit, the CMap parser keeps at most one entry's operands, and with a budget the streams of all fonts loaded with
+one cache decode to at most the budget, a shared stream once. The program readers never
 throw for malformed program data; their defects are copied into the warnings. Malformed entries of the wrong type are
 recorded as warnings without exceptions. `ReadCode` throws `ArgumentException` for an empty span. `GetType3CharProc`
 returns null when the stream cannot be read. `PdfFontProgram.GetData` propagates the decoding exceptions of `PdfStream`
-because the caller asked for the data explicitly. The unit is immutable after loading and thread-safe.
+(including `PdfFormatException` beyond 64 MiB) because the caller asked for the data explicitly. A font is immutable
+after loading and thread-safe; a `StreamCache` is used by one thread at a time.
 
 #### Dependencies
 
@@ -143,11 +187,14 @@ because the caller asked for the data explicitly. The unit is immutable after lo
   the font's objects, read through `IPdfObjectResolver`.
 - **PdfPage** (Document subsystem) — `PdfRectangle` for bounding boxes.
 - **PdfException** — the failures recorded as warnings.
+- **FilterPipeline** (Filters subsystem) — `DecodeBudget`, the budget charged for the font streams decoded, through
+  `PdfStream.DecodeCompletely`.
 
 #### Callers
 
 - Applications — decode the fonts of page resources.
-- **PdfContentInterpreter** (Interpretation subsystem) — loads the fonts content selects (or `Fallback`), splits shown
+- **PdfContentInterpreter** (Interpretation subsystem) — loads the fonts content selects (or `Fallback`) through its
+  `StreamCache` with the run's font budget (`PdfInterpreterOptions.MaxFontBytes`), splits shown
   strings into codes, and reports each code's text, CID, glyph ID, glyph name, widths, and Type 3 glyph procedure.
 - **PdfTextExtractor** (Extraction subsystem) — letters carry the decoded font; **PdfImageExtractor** reads the
   resources of Type 3 glyph procedures.

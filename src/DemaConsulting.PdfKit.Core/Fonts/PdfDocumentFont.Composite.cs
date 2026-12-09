@@ -60,11 +60,13 @@ public sealed partial class PdfDocumentFont
         switch (_resolver.Resolve(Dictionary.Get("Encoding")))
         {
             case PdfName name:
-                _encoding = CreatePredefinedCMap(name.Value);
+                var warnings = new List<string>();
+                _encoding = CreatePredefinedCMap(name.Value, warnings);
+                AddWarnings(warnings);
                 break;
 
             case PdfStream stream:
-                var cmap = LoadCMapStream(stream, 0, new HashSet<object>(ReferenceEqualityComparer.Instance) { stream });
+                var cmap = LoadCMap(stream);
                 if (cmap.CodespaceRanges.Count == 0 && !cmap.HasCidMappings)
                 {
                     AddWarning("The encoding CMap has no codespace ranges or CID mappings; Identity-H is used.");
@@ -131,7 +133,8 @@ public sealed partial class PdfDocumentFont
     /// <remarks>
     ///     Identity (the default) maps each CID to the glyph ID of the same value; a stream holds a two-byte
     ///     big-endian glyph ID per CID, from CID 0. At most <see cref="MaxCidToGidEntries"/> entries are read and a
-    ///     trailing odd byte is ignored.
+    ///     trailing odd byte is ignored. A stream is decoded within <see cref="MaxCidToGidMapBytes"/>, and read once
+    ///     per stream cache.
     /// </remarks>
     /// <param name="descendant">The CIDFont dictionary.</param>
     private void LoadCidToGidMap(PdfDictionary descendant)
@@ -145,20 +148,31 @@ public sealed partial class PdfDocumentFont
                 break;
 
             case PdfStream stream:
-                var data = stream.GetDecodedData(_resolver);
-                var count = Math.Min(data.Length / 2, MaxCidToGidEntries);
-                var map = new ushort[count];
-                for (var cid = 0; cid < count; cid++)
-                {
-                    map[cid] = (ushort)((data[2 * cid] << 8) | data[(2 * cid) + 1]);
-                }
-
-                _cidToGid = map;
+                _cidToGid = _streams.Read(stream, StreamCache.CidToGidMapUse, () => ReadCidToGidMap(stream));
                 break;
 
             default:
                 AddWarning("The /CIDToGIDMap is neither Identity nor a stream; Identity is used.");
                 break;
         }
+    }
+
+    /// <summary>
+    ///     Decodes a <c>/CIDToGIDMap</c> stream into the glyph ID of each CID.
+    /// </summary>
+    /// <param name="stream">The stream.</param>
+    /// <returns>The glyph IDs, at most <see cref="MaxCidToGidEntries"/>.</returns>
+    /// <exception cref="PdfException">Thrown when the stream cannot be decoded within its limit or the budget.</exception>
+    private ushort[] ReadCidToGidMap(PdfStream stream)
+    {
+        var data = _streams.Decode(stream, _resolver, MaxCidToGidMapBytes).Span;
+        var count = Math.Min(data.Length / 2, MaxCidToGidEntries);
+        var map = new ushort[count];
+        for (var cid = 0; cid < count; cid++)
+        {
+            map[cid] = (ushort)((data[2 * cid] << 8) | data[(2 * cid) + 1]);
+        }
+
+        return map;
     }
 }

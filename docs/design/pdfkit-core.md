@@ -210,8 +210,9 @@ The system exposes the following public API to external consumers:
 - **Interpretation**: `PdfContentInterpreter` (`Run` for a page, with or without an initial transformation, `RunForm`,
   `Run` for an operation list, `Options`), `PdfInterpreterOptions` (`SkipInvisibleText`, `InterpretType3Glyphs`,
   `ReportOperations`, `MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, `MaxGlyphs`, `MaxImages`,
-  `MaxShadings`, `MaxPathSegments`, `MaxIssues`, `MaxContentBytes`, `MaxContentValues`), `PdfContentDevice`
-  (`BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`,
+  `MaxShadings`, `MaxPathSegments`, `MaxIssues`, `MaxContentBytes`, `MaxContentValues`, `MaxFontBytes`),
+  `PdfContentDevice` (`BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`,
+  `BeginMarkedContent`,
   `EndMarkedContent`, `MarkPoint`, `Operation`, `ReportIssue`, and the protected `RequestStop`), the event values,
   scopes, locations, marked content, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`, `PdfPathSegment`,
   and `PdfPathSegmentKind`
@@ -287,8 +288,10 @@ levels deep and 1,048,576 nodes, XML parsing without DTDs or external resources,
 64-byte content operators, 1,000 recorded content issues, 8,388,608 entries per cross-reference section, the image data
 a PNG header implies 512 MiB per image, interpretation limits of 256 saved graphics states and marked-content sequences,
 32 nested form XObjects, 4 nested Type 3 glyphs, 50,000,000 operations, 1,000,000 glyphs, 100,000 images and shadings,
-10,000,000 path segments, 10,000 issues, 256 MiB of decoded content, and 8 Mi parsed content units per run, with work
-proportional to an operand done once per run), visited sets for every chain, a loading guard against self-referencing
+10,000,000 path segments, 10,000 issues, 256 MiB of decoded content, 8 Mi parsed content units, and 256 MiB of decoded
+font streams per run, with work proportional to an operand done once per run and a font stream several fonts share
+decoded once, font streams of 64 MiB per program, 16 MiB per CMap, and 1 MiB per CIDToGIDMap, and CMap blocks read
+entry by entry), visited sets for every chain, a loading guard against self-referencing
 objects, and the rule that only documented exception types escape. On output, the library never silently loses
 protection or data: encrypted documents are saved only as an explicitly requested decrypted copy, an incremental update
 writes the original bytes unchanged, and objects that cannot be written or read are reported rather than dropped. These

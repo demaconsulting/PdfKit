@@ -10,7 +10,7 @@ namespace DemaConsulting.PdfKit;
 /// <remarks>
 ///     <para>
 ///         Text extraction, content interpretation, and rendering need to turn the bytes a content stream shows into
-///         codes, text, glyphs, and advances. <see cref="Load"/> reads a font dictionary of any type — simple
+///         codes, text, glyphs, and advances. <see cref="Load(PdfDictionary, IPdfObjectResolver)"/> reads a font dictionary of any type — simple
 ///         (Type 1, MMType1, TrueType, Type 3) or composite (Type 0 over a CIDFontType0 or CIDFontType2 CIDFont) —
 ///         together with its encoding or CMap, ToUnicode CMap, widths, font descriptor, and embedded font program
 ///         stream. It is not a <see cref="PdfFont"/>: those fonts write new text, while a decoded font only reads
@@ -42,17 +42,20 @@ namespace DemaConsulting.PdfKit;
 ///         and simple fonts with a CFF program by glyph name through the charset.
 ///     </para>
 ///     <para>
-///         <b>Widths.</b> Simple fonts take <c>/Widths</c> from <c>/FirstChar</c> to <c>/LastChar</c>, else the
-///         descriptor's <c>/MissingWidth</c>, else the standard 14 font's AFM width by glyph name, else 0; composite
+///         <b>Widths.</b> Simple fonts take <c>/Widths</c> from <c>/FirstChar</c> to <c>/LastChar</c> (a TrueType
+///         font without <c>/Widths</c> takes the advances of its embedded program's glyphs), else the descriptor's
+///         <c>/MissingWidth</c>, else the standard 14 font's AFM width by glyph name, else 0; composite
 ///         fonts take <c>/W</c>, else <c>/DW</c> (default 1000), and for vertical writing <c>/W2</c>, else
 ///         <c>/DW2</c> (default [880 −1000]). Widths are reported in text space units at font size 1 (glyph space
 ///         divided by 1000, or scaled by the font matrix for Type 3 fonts).
 ///     </para>
 ///     <para>
 ///         <b>Tolerance.</b> Loading never throws for malformed font data: unusable entries are skipped, defaults
-///         apply, and each defect is described in <see cref="Warnings"/>. A decoded font is immutable after loading
-///         and safe for concurrent use; members that read further objects (<see cref="GetType3CharProc"/> and the
-///         program's data) are as thread-safe as the document.
+///         apply, and each defect is described in <see cref="Warnings"/>. Each font stream is decoded within a size
+///         limit (64 MiB for an embedded program, 16 MiB for a CMap, 1 MiB for a CIDToGIDMap), and a stream beyond it
+///         is ignored with a warning, so a hostile font costs bounded memory and time. A decoded font is immutable
+///         after loading and safe for concurrent use; members that read further objects
+///         (<see cref="GetType3CharProc"/> and the program's data) are as thread-safe as the document.
 ///     </para>
 /// </remarks>
 public sealed partial class PdfDocumentFont
@@ -83,6 +86,11 @@ public sealed partial class PdfDocumentFont
     private readonly IPdfObjectResolver _resolver;
 
     /// <summary>
+    ///     The font streams already read, and the budget decoding is charged to.
+    /// </summary>
+    private readonly StreamCache _streams;
+
+    /// <summary>
     ///     The defects found while loading.
     /// </summary>
     private readonly List<string> _warnings = [];
@@ -97,10 +105,12 @@ public sealed partial class PdfDocumentFont
     /// </summary>
     /// <param name="dictionary">The font dictionary.</param>
     /// <param name="resolver">The resolver of the document.</param>
-    private PdfDocumentFont(PdfDictionary dictionary, IPdfObjectResolver resolver)
+    /// <param name="streams">The font streams already read, and the budget decoding is charged to.</param>
+    private PdfDocumentFont(PdfDictionary dictionary, IPdfObjectResolver resolver, StreamCache streams)
     {
         Dictionary = dictionary;
         _resolver = resolver;
+        _streams = streams;
     }
 
     /// <summary>
@@ -179,20 +189,41 @@ public sealed partial class PdfDocumentFont
     /// </summary>
     /// <remarks>
     ///     Reads the dictionary and the objects it refers to (encoding and ToUnicode CMap streams, descendant
-    ///     CIDFont, CIDToGIDMap, font descriptor); the embedded font program is located but not decoded. Malformed
-    ///     entries never make the load fail: they are skipped and described in <see cref="Warnings"/>.
+    ///     CIDFont, CIDToGIDMap, font descriptor, and the parts of the embedded font program that map codes to glyphs
+    ///     and widths). Each font stream is decoded within a size limit: 64 MiB for an embedded font program, 16 MiB
+    ///     for a CMap, and 1 MiB for a CIDToGIDMap. Malformed entries, and streams beyond their limit, never make the
+    ///     load fail: they are skipped and described in <see cref="Warnings"/>.
     /// </remarks>
     /// <param name="fontDictionary">The font dictionary; must not be null.</param>
     /// <param name="resolver">The document the dictionary belongs to, to follow references; must not be null.</param>
     /// <returns>The decoded font.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public static PdfDocumentFont Load(PdfDictionary fontDictionary, IPdfObjectResolver resolver)
+    public static PdfDocumentFont Load(PdfDictionary fontDictionary, IPdfObjectResolver resolver) =>
+        Load(fontDictionary, resolver, new StreamCache(null));
+
+    /// <summary>
+    ///     Loads a font from its font dictionary, sharing the font streams other fonts read and charging what it
+    ///     decodes to their budget.
+    /// </summary>
+    /// <remarks>
+    ///     A stream another font of the same cache read is not decoded again. A stream that cannot be decoded within
+    ///     what the budget has left is not read: the font loads without it, with a warning, and the cache counts the
+    ///     refusal (<see cref="StreamCache.BudgetRefusals"/>).
+    /// </remarks>
+    /// <param name="fontDictionary">The font dictionary; must not be null.</param>
+    /// <param name="resolver">The document the dictionary belongs to, to follow references; must not be null.</param>
+    /// <param name="streams">The font streams already read, and the budget; must not be null.</param>
+    /// <returns>The decoded font.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    internal static PdfDocumentFont Load(PdfDictionary fontDictionary, IPdfObjectResolver resolver, StreamCache streams)
     {
         ArgumentNullException.ThrowIfNull(fontDictionary);
         ArgumentNullException.ThrowIfNull(resolver);
+        ArgumentNullException.ThrowIfNull(streams);
 
-        var font = new PdfDocumentFont(fontDictionary, resolver);
+        var font = new PdfDocumentFont(fontDictionary, resolver, streams);
         font.LoadEntries();
         return font;
     }
@@ -436,7 +467,7 @@ public sealed partial class PdfDocumentFont
             return;
         }
 
-        var cmap = LoadCMapStream(stream, 0, new HashSet<object>(ReferenceEqualityComparer.Instance) { stream });
+        var cmap = LoadCMap(stream);
         if (cmap.HasUnicodeMappings)
         {
             _toUnicode = cmap;
@@ -445,6 +476,24 @@ public sealed partial class PdfDocumentFont
         {
             AddWarning("The ToUnicode CMap maps no codes; it is ignored.");
         }
+    }
+
+    /// <summary>
+    ///     Reads a CMap stream the font names (its ToUnicode or encoding CMap), once per stream cache.
+    /// </summary>
+    /// <param name="stream">The CMap stream.</param>
+    /// <returns>The CMap, with its used CMaps; its warnings are copied into the font's.</returns>
+    /// <exception cref="PdfException">Thrown when the stream, or a CMap it uses, cannot be decoded.</exception>
+    private CMap LoadCMap(PdfStream stream)
+    {
+        var loaded = _streams.Read(stream, StreamCache.CMapUse, () =>
+        {
+            var warnings = new List<string>();
+            var chain = new HashSet<object>(ReferenceEqualityComparer.Instance) { stream };
+            return new LoadedCMap(LoadCMapStream(stream, 0, chain, warnings), warnings);
+        });
+        AddWarnings(loaded.Warnings);
+        return loaded.CMap;
     }
 
     /// <summary>
@@ -459,14 +508,15 @@ public sealed partial class PdfDocumentFont
     /// <param name="stream">The CMap stream.</param>
     /// <param name="depth">The number of CMaps above this one.</param>
     /// <param name="chain">The streams on the chain so far, compared by identity.</param>
-    /// <returns>The CMap, with its warnings copied into the font's.</returns>
+    /// <param name="warnings">Receives the defects found.</param>
+    /// <returns>The CMap.</returns>
     /// <exception cref="PdfException">Thrown when the stream cannot be decoded.</exception>
-    private CMap LoadCMapStream(PdfStream stream, int depth, HashSet<object> chain)
+    private CMap LoadCMapStream(PdfStream stream, int depth, HashSet<object> chain, List<string> warnings)
     {
-        var cmap = CMapParser.Parse(stream.GetDecodedData(_resolver));
+        var cmap = CMapParser.Parse(_streams.Decode(stream, _resolver, MaxCMapBytes));
         foreach (var warning in cmap.Warnings)
         {
-            AddWarning($"CMap: {warning}");
+            warnings.Add($"CMap: {warning}");
         }
 
         // Find the parent: the stream's /UseCMap entry, else the usecmap operator's name
@@ -477,16 +527,16 @@ public sealed partial class PdfDocumentFont
         {
             if (depth + 1 > MaxUseCMapDepth || !chain.Add(parentStream))
             {
-                AddWarning("The CMap's usecmap chain is too deep or cyclic; the used CMap is ignored.");
+                warnings.Add("The CMap's usecmap chain is too deep or cyclic; the used CMap is ignored.");
             }
             else
             {
-                parent = LoadCMapStream(parentStream, depth + 1, chain);
+                parent = LoadCMapStream(parentStream, depth + 1, chain, warnings);
             }
         }
         else if (parentName is not null)
         {
-            parent = CreatePredefinedCMap(parentName);
+            parent = CreatePredefinedCMap(parentName, warnings);
         }
 
         if (parent is not null)
@@ -501,8 +551,9 @@ public sealed partial class PdfDocumentFont
     ///     Creates a predefined CMap by name: Identity-H and Identity-V, or the stand-in for any other name.
     /// </summary>
     /// <param name="name">The predefined CMap's name.</param>
-    /// <returns>The CMap; a stand-in's warning is copied into the font's warnings.</returns>
-    private CMap CreatePredefinedCMap(string name)
+    /// <param name="warnings">Receives a stand-in's warning.</param>
+    /// <returns>The CMap.</returns>
+    private static CMap CreatePredefinedCMap(string name, List<string> warnings)
     {
         switch (name)
         {
@@ -512,11 +563,7 @@ public sealed partial class PdfDocumentFont
                 return CMap.CreateIdentity(vertical: true);
             default:
                 var cmap = CMap.CreateUnknownPredefined(name);
-                foreach (var warning in cmap.Warnings)
-                {
-                    AddWarning(warning);
-                }
-
+                warnings.AddRange(cmap.Warnings);
                 return cmap;
         }
     }
@@ -567,6 +614,25 @@ public sealed partial class PdfDocumentFont
             _warnings.Add(message);
         }
     }
+
+    /// <summary>
+    ///     Records several defects found while loading.
+    /// </summary>
+    /// <param name="messages">The descriptions of the defects, in order.</param>
+    private void AddWarnings(IEnumerable<string> messages)
+    {
+        foreach (var message in messages)
+        {
+            AddWarning(message);
+        }
+    }
+
+    /// <summary>
+    ///     A CMap read from a stream, with the defects found reading it and the CMaps it uses.
+    /// </summary>
+    /// <param name="CMap">The CMap, complete and only read from now on.</param>
+    /// <param name="Warnings">The defects found.</param>
+    private sealed record LoadedCMap(CMap CMap, IReadOnlyList<string> Warnings);
 
     /// <summary>
     ///     A resolver for direct objects only, used to build the fallback font.

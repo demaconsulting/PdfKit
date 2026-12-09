@@ -1118,14 +1118,15 @@ sections:
           defect with its location, and shall bound saved graphics states, marked-content nesting, form XObject and
           Type 3 glyph nesting, self-drawing content, the total numbers of operations executed, glyphs shown, images
           and shadings painted, path segments reported, and issues reported in a run, the content decoded and parsed
-          in a run, the work each execution of an operation does, the Unicode text of one glyph, and the text
-          extracted from a page.
+          in a run, the font data decoded in a run (a font stream several fonts share decoded once), the work each
+          execution of an operation does, the Unicode text of one glyph, and the text extracted from a page.
         tags: [system]
         justification: |
           Content in real files is often damaged and may be crafted to exhaust a reader: forms drawing each other in
           a fan-out multiply every execution of their leaf exponentially from a file of a few kilobytes, nested
           compressed forms each expand to many megabytes of content, and a glyph mapped to a long text or a long
-          replacement text repeated cheaply multiplies the text kept. The run limits bound how many times anything
+          replacement text repeated cheaply multiplies the text kept; many small font dictionaries sharing a
+          compressed font stream would each decode it. The run limits bound how many times anything
           happens and what a run keeps across streams; work and payload proportional to an operand are done once per
           run and shared, or are bounded per item; so a library that serves untrusted documents stays within
           bounded time and memory, and still shows what it can.

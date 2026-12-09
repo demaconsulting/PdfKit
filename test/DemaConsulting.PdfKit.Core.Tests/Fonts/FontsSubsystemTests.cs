@@ -1,5 +1,6 @@
 using System.Text;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Filters;
 using DemaConsulting.PdfKit.Fonts;
 using DemaConsulting.PdfKit.Objects;
 
@@ -600,6 +601,40 @@ public class FontsSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that a simple TrueType font embedding a program but stating no /Widths takes the widths the library
+    ///     measures the program's glyphs with.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_Widths_TrueTypeWithoutWidths_ProgramAdvances()
+    {
+        // Arrange: Open Sans embedded whole in a WinAnsi TrueType font dictionary without /Widths
+        var source = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        var dictionary = new PdfDictionary
+        {
+            ["Type"] = new PdfName("Font"),
+            ["Subtype"] = new PdfName("TrueType"),
+            ["BaseFont"] = new PdfName(FontFixtures.OpenSansName),
+            ["Encoding"] = new PdfName("WinAnsiEncoding"),
+            ["FontDescriptor"] = new PdfDictionary
+            {
+                ["Type"] = new PdfName("FontDescriptor"),
+                ["Flags"] = new PdfInteger(32),
+                ["FontFile2"] = new PdfStream([], FontFixtures.OpenSans()),
+            },
+        };
+        Assert.True(source.TryGetGlyphId('W', out var glyphW));
+        Assert.True(source.TryGetGlyphId('i', out var glyphI));
+
+        // Act: load the font
+        var font = PdfDocumentFont.Load(dictionary, new TestObjectResolver());
+
+        // Assert: each width at size 1 equals the measured advance (in whole glyph space units) / 1000
+        Assert.Equal(source.GetAdvanceWidth(glyphW) / 1000, font.GetWidth('W'), 3);
+        Assert.Equal(source.GetAdvanceWidth(glyphI) / 1000, font.GetWidth('i'), 3);
+        Assert.True(font.GetWidth('W') > font.GetWidth('i'));
+    }
+
+    /// <summary>
     ///     Proves that the descriptor and the embedded program of a written embedded font are reported: the
     ///     subset-tagged name, metrics, and the TrueType program, which is a valid font.
     /// </summary>
@@ -651,6 +686,55 @@ public class FontsSubsystemTests
         Assert.Equal("Hi", DecodeText(font, "Hi"u8.ToArray()));
         Assert.NotEmpty(font.Warnings);
         Assert.Equal(0.0, font.GetWidth('H'));
+    }
+
+    /// <summary>
+    ///     Proves that hostile font streams are bounded while the font still decodes: a compressed ToUnicode CMap whose
+    ///     block holds a million operands that form no entry keeps its mappings around them, a compressed program
+    ///     beyond its 64 MiB limit is ignored with a warning, and fonts sharing streams through one cache decode them
+    ///     once, the fonts with their own copies beyond the budget loading without them.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_TolerantDecoding_HostileFontStreams_Bounded()
+    {
+        // Arrange: a ToUnicode CMap mapping A and B around 1,000,000 integer operands, and a program of 64 MiB + 1
+        var resolver = new TestObjectResolver();
+        var cmap = Encoding.Latin1.GetBytes(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> endcodespacerange " +
+            $"2 beginbfchar <41> <0058> {string.Concat(Enumerable.Repeat("0 ", 1_000_000))}<42> <0059> endbfchar endcmap end end");
+        var flate = new PdfDictionary { ["Filter"] = PdfName.FlateDecode };
+        var toUnicode = resolver.Add(1, new PdfStream(flate, TestEncoders.ZlibCompress(cmap)));
+        var program = new PdfStream(new PdfDictionary { ["Filter"] = PdfName.FlateDecode }, TestEncoders.ZlibCompress(new byte[(64 * 1024 * 1024) + 1]));
+        PdfDictionary Font() => new()
+        {
+            ["Type"] = new PdfName("Font"),
+            ["Subtype"] = new PdfName("TrueType"),
+            ["BaseFont"] = new PdfName("Hostile"),
+            ["ToUnicode"] = toUnicode,
+        };
+        var hostile = Font();
+        hostile["FontDescriptor"] = new PdfDictionary { ["Type"] = new PdfName("FontDescriptor"), ["Flags"] = new PdfInteger(32), ["FontFile2"] = program };
+        var budget = new FilterPipeline.DecodeBudget(cmap.Length + 100);
+        var streams = new PdfDocumentFont.StreamCache(budget);
+        var copy = Font();
+        copy["ToUnicode"] = new PdfStream(flate, TestEncoders.ZlibCompress(cmap));
+
+        // Act: load the font alone, then 20 fonts sharing its streams and one with its own copy through one cache
+        var font = PdfDocumentFont.Load(hostile, resolver);
+        var sharing = Enumerable.Range(0, 20).Select(_ => PdfDocumentFont.Load(Font(), resolver, streams)).ToList();
+        var own = PdfDocumentFont.Load(copy, resolver, streams);
+
+        // Assert: the mappings around the flood are kept and the flood reported; the oversized program is not read
+        Assert.Equal("XY", DecodeText(font, "AB"u8.ToArray()));
+        Assert.Contains(font.Warnings, warning => warning.StartsWith("CMap: A bfchar mapping is not", StringComparison.Ordinal));
+        Assert.Null(font.GetGlyphId(0x41));
+        Assert.Throws<PdfFormatException>(() => font.Program!.GetData());
+
+        // Assert: the sharing fonts all decode within a budget that holds the CMap once; the copy does not fit and
+        // decodes through the encoding
+        Assert.All(sharing, shared => Assert.Equal("XY", DecodeText(shared, "AB"u8.ToArray())));
+        Assert.Equal("AB", DecodeText(own, "AB"u8.ToArray()));
+        Assert.Equal(1, streams.BudgetRefusals);
     }
 
     /// <summary>

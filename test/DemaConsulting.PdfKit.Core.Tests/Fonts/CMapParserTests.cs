@@ -318,6 +318,55 @@ public class CMapParserTests
     }
 
     /// <summary>
+    ///     Proves that a block holding millions of operands that form no entry is read to its end keyword: the valid
+    ///     mappings before and after the flood are kept, the defect is reported, and the CMap's definitions after the
+    ///     block are still read.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_OperandFloodInBlock_ValidEntriesKept()
+    {
+        // Arrange: a bfchar block whose two mappings surround 2,000,000 integer operands, then a name definition
+        var flood = string.Concat(Enumerable.Repeat("0 ", 2_000_000));
+        var text = Wrap($"2 beginbfchar <41> <0058> {flood}<42> <0059> endbfchar\n/CMapName /After def");
+
+        // Act: parse the CMap
+        var cmap = Parse(text);
+
+        // Assert: both mappings are kept, the flood is reported as malformed entries, and parsing went on
+        Assert.Equal(("X", "Y"), (cmap.GetUnicode(0x41), cmap.GetUnicode(0x42)));
+        Assert.Equal(2, cmap.MappingCount);
+        Assert.Contains(cmap.Warnings, warning => warning.Contains("not a code and a string", StringComparison.Ordinal));
+        Assert.Equal("After", cmap.Name);
+    }
+
+    /// <summary>
+    ///     Proves that once a CMap holds the most mappings it keeps, the rest of the block, however long, is read to
+    ///     its end keyword and dropped, the limit reported once, and the CMap's definitions after it are still read.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_FullCMap_RestOfBlockSkipped()
+    {
+        // Arrange: 16 ranges of 65,536 codes (the limit), then 1,000 more ranges and 1,000,000 operands in the same
+        // block, then a name definition
+        var body = new StringBuilder("1016 begincidrange\n");
+        for (var index = 0; index < 1016; index++)
+        {
+            body.Append(CultureInfo.InvariantCulture, $"<{index:X4}0000> <{index:X4}FFFF> {index}\n");
+        }
+
+        body.Append(string.Concat(Enumerable.Repeat("0 ", 1_000_000))).Append("endcidrange\n/CMapName /After def");
+
+        // Act: parse the CMap
+        var cmap = Parse(Wrap(body.ToString()));
+
+        // Assert: the limit is kept and reported once, the block ended at its keyword, and parsing went on
+        Assert.Equal(CMap.MaxMappings, cmap.MappingCount);
+        Assert.Single(cmap.Warnings, warning => warning.Contains("too many mappings", StringComparison.Ordinal));
+        Assert.DoesNotContain(cmap.Warnings, warning => warning.Contains("ended", StringComparison.Ordinal));
+        Assert.Equal("After", cmap.Name);
+    }
+
+    /// <summary>
     ///     Proves that malformed entries, codes longer than four bytes, stray delimiters, and blocks ended by the
     ///     wrong keyword are skipped with warnings while the valid mappings around them are kept.
     /// </summary>

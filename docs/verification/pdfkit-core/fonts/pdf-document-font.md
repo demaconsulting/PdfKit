@@ -7,8 +7,11 @@ hand-built font dictionaries through the in-memory `TestObjectResolver` test dou
 can hold references and reference cycles; every entry and its expected effect is visible in the test. The CMap parser,
 the simple-font encodings, the standard encodings, the standard fonts, and the program readers (`Type1FontReader`,
 `CffFontReader`, `SfntReader`, `CmapTable`) are documented dependencies used as they are; embedded programs are built
-with the `SyntheticFontBuilder` test support class or written as PostScript text, and nothing is mocked. Expected values
-come from ISO 32000-2, the Adobe AFM files (Helvetica, Helvetica-Bold), and the Adobe Glyph List.
+with the `SyntheticFontBuilder` test support class or written as PostScript text, or are the Open Sans fixture, and
+nothing is mocked. Compressed font streams are built with the `TestEncoders` test support class, and the font-stream
+budget is a `FilterPipeline.DecodeBudget` (Filters subsystem, a documented dependency), whose charged bytes the tests
+read. Expected values come from ISO 32000-2, the Adobe AFM files (Helvetica, Helvetica-Bold), the Adobe Glyph List,
+and, for program advances, the fixture's own tables read with `SfntReader` and `CmapTable`.
 
 #### Test Environment
 
@@ -23,8 +26,11 @@ N/A - standard test environment; all inputs are created in memory.
   without a ToUnicode map; the default base encodings follow the font type and symbolic flag.
 - CIDs come from Identity or embedded CMaps (0 when unmapped), not from unsupported predefined CMaps; glyph IDs come
   from the CIDToGIDMap stream or Identity.
-- Widths follow `/Widths`, `/MissingWidth`, the AFM fallback (aliases included), `/W`, and `/DW`; vertical metrics
-  follow `/W2` and `/DW2`.
+- Widths follow `/Widths`, the program advances of a TrueType font without `/Widths`, `/MissingWidth`, the AFM
+  fallback (aliases included), `/W`, and `/DW`; vertical metrics follow `/W2` and `/DW2`.
+- Font streams beyond their size limits (64 MiB program, 16 MiB CMap, 1 MiB CIDToGIDMap) are ignored with warnings, a
+  stream at its limit is read; fonts loaded with one stream cache decode a shared stream once, charging the budget
+  once, and a stream beyond what the budget has left is refused with a warning and read under a later budget.
 - The descriptor, the program (each `/FontFile` entry), the Type 3 entries, and the fallback font are reported.
 - Malformed entries are warnings, never exceptions; null arguments are refused.
 - Embedded Type 1 and CFF programs give the default base encoding and the program font matrix; simple TrueType fonts
@@ -144,3 +150,21 @@ This scenario is tested by `PdfDocumentFont_GetUnicode_NameKeyedCffComposite_Gly
 garbage, empty data, and twelve truncations each of a CFF and a TrueType program load as simple and composite fonts
 whose lookups never throw, and a program stream with an unknown filter is reported as unreadable. This scenario is
 tested by `PdfDocumentFont_Load_MalformedPrograms_NeverThrow`.
+
+**PdfDocumentFont_Load_FontStreamsBeyondLimits_IgnoredWithWarnings** (boundary, error path): a TrueType font whose Flate
+ToUnicode CMap decodes to just over 16 MiB and whose Flate program decodes to just over 64 MiB loads with a warning for
+each, decodes code 0x41 to A through its encoding, and its `Program.GetData` throws `PdfFormatException`; a
+CIDFontType2 font whose CIDToGIDMap decodes to 1 MiB + 2 bytes is reported and uses Identity, and one whose map
+decodes to exactly 1 MiB is read without warnings. This scenario is tested by
+`PdfDocumentFont_Load_FontStreamsBeyondLimits_IgnoredWithWarnings`.
+
+**PdfDocumentFont_Load_SharedStreams_ReadOnceWithinBudget** (boundary): three fonts loaded with one stream cache and a
+budget of 150,000 bytes share a Flate ToUnicode CMap of 100,000 bytes and all map 0x41 to X, the budget charged
+exactly 100,000 bytes; a fourth font with its own copy does not fit what is left, maps 0x41 to A through its encoding
+with a warning naming the font data limit, and the cache counts one refusal; under a new budget the copy is read. This
+scenario is tested by `PdfDocumentFont_Load_SharedStreams_ReadOnceWithinBudget`.
+
+**PdfDocumentFont_GetWidth_TrueTypeWithoutWidths_ProgramAdvances** (boundary): Open Sans embedded in a TrueType font
+without `/Widths` gives A, W, and i the advances of their glyphs divided by the 2,048 units per em (W wider than i), a
+code that selects no glyph width 0, and no warnings; the same program with `/Widths` for code 0x41 only gives 0.7 for
+it and 0 for 0x42. This scenario is tested by `PdfDocumentFont_GetWidth_TrueTypeWithoutWidths_ProgramAdvances`.

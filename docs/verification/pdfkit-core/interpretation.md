@@ -37,6 +37,8 @@ fonts of the `SyntheticFontBuilder` test helper.
   limits, the parameters and the dash elements read once and the over-long dash array skipped on each run.
 - Nested compressed forms beyond the parsed content limit, and a page whose compressed content exceeds the decoded
   content limit, are skipped as unreadable while the content within the limits runs.
+- Fifty fonts sharing a compressed ToUnicode CMap decode it once within the font limit, while fonts with copies of
+  their own beyond the limit are reported naming it and show their text through their encoding.
 - The location of a glyph addresses the operation to remove from the page's operations.
 
 ### Test Scenarios
@@ -103,6 +105,12 @@ parsed content limit of 10,000 units F1 and F2 run (2,003 operations) and F3 is 
 issue; with a decoded content limit of 50,000 bytes the second page's content is skipped with one `UnreadableContent`
 issue and no operation runs; with the defaults all 3,003 operations run without issues. This scenario is tested by
 `InterpretationSubsystem_CompressedContent_ContentLimitsBound`.
+
+**InterpretationSubsystem_SharedFontStreams_FontLimitBound** (boundary): a hand-written page shows A with 50 distinct
+Helvetica font dictionaries sharing one Flate ToUnicode CMap (A to X, 1,000,000 bytes decoded) and with three fonts
+each holding a copy of it. With a font limit of 2,500,000 bytes the 50 sharing fonts and the first copy show X and the
+other two copies show A, with two issues naming `MaxFontBytes`; with the defaults all 53 show X without issues. This
+scenario is tested by `InterpretationSubsystem_SharedFontStreams_FontLimitBound`.
 
 **InterpretationSubsystem_Location_AddressesEditableOperation**: removing the operation at the location of glyph B
 from the page's operations and storing them leaves only A, at the same origin. This scenario is tested by

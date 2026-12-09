@@ -419,8 +419,10 @@ public partial class PdfKitCoreTests
     ///     string into 100,000 glyphs, and a fan-out of forms whose leaf paints images, shadings, and paths, shows text
     ///     whose code maps to 300 characters, repeats a long replacement text, and holds defects, and a fan-out of forms
     ///     whose leaf repeats an inline image of many parameters, long dash arrays, a long name, and nested compressed
-    ///     forms and a decompression bomb beyond the content limits — is interpreted and extracted within the limits,
-    ///     operand work done once per operation, with each limit reported, and never throws.
+    ///     forms and a decompression bomb beyond the content limits, and 50 fonts sharing a compressed ToUnicode CMap
+    ///     whose block floods millions of operands with a font whose copy exceeds the font limit — is interpreted and
+    ///     extracted within the limits, operand work done once per operation and shared font streams decoded once,
+    ///     with each limit reported, and never throws.
     /// </summary>
     [Fact]
     public void PdfKitCore_InterpretationLimits_HostileFile_BoundedAndReported()
@@ -430,7 +432,7 @@ public partial class PdfKitCoreTests
         // sequences. On the second page, form G0 drawn ten times draws G1 ten times, which shows 1,000 glyphs
         var builder = new PdfTestFileBuilder()
             .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
-            .Object(2, "<< /Type /Pages /Kids [3 0 R 9 0 R 400 0 R 500 0 R] /Count 4 /MediaBox [0 0 200 200] >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 9 0 R 400 0 R 500 0 R 600 0 R] /Count 5 /MediaBox [0 0 200 200] >>")
             .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources 5 0 R >>")
             .Object(9, "<< /Type /Page /Parent 2 0 R /Contents 10 0 R /Resources << /XObject << /G0 300 0 R /G1 301 0 R >> " +
                        "/Font << /F 11 0 R >> >> >>")
@@ -493,6 +495,24 @@ public partial class PdfKitCoreTests
             .Stream(505, "/Type /XObject /Subtype /Form /Resources 502 0 R /Filter /FlateDecode", TestEncoders.ZlibCompress(Encoding.Latin1.GetBytes("/N2 Do " + moves)))
             .Stream(506, "/Type /XObject /Subtype /Form /Resources 502 0 R /Filter /FlateDecode", TestEncoders.ZlibCompress(Encoding.Latin1.GetBytes(moves)))
             .Stream(507, "/Type /XObject /Subtype /Form /Resources 502 0 R /Filter /FlateDecode", TestEncoders.ZlibCompress(Encoding.Latin1.GetBytes(new string(' ', 200_000))));
+
+        // On the fifth page, fonts F0 to F49 share a Flate ToUnicode CMap whose bfchar block maps A to X and B to Y
+        // around 2,000,000 integer operands (about 4 MB decoded), and font G has a copy of its own; each shows AB
+        var floodMap = TestEncoders.ZlibCompress(Encoding.Latin1.GetBytes(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> endcodespacerange " +
+            $"2 beginbfchar <41> <0058> {string.Concat(Enumerable.Repeat("0 ", 2_000_000))}<42> <0059> endbfchar endcmap end end"));
+        var floodFonts = string.Concat(Enumerable.Range(0, 50).Select(index => $"/F{index} {610 + index} 0 R ")) + "/G 609 0 R";
+        var floodContent = string.Concat(Enumerable.Range(0, 50).Select(index => $"/F{index} 1 Tf (AB) Tj ")) + "/G 1 Tf (AB) Tj";
+        builder.Object(600, $"<< /Type /Page /Parent 2 0 R /Contents 601 0 R /Resources << /Font << {floodFonts} >> >> >>")
+            .Stream(601, string.Empty, Encoding.Latin1.GetBytes($"BT {floodContent} ET"))
+            .Stream(602, "/Filter /FlateDecode", floodMap)
+            .Stream(603, "/Filter /FlateDecode", floodMap)
+            .Object(609, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 603 0 R >>");
+        for (var index = 0; index < 50; index++)
+        {
+            builder.Object(610 + index, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 602 0 R >>");
+        }
+
         using var document = PdfDocument.Open(builder.Stream(4, string.Empty, Encoding.Latin1.GetBytes(content)).ClassicXref("/Root 1 0 R").Build());
         var device = new RecordingContentDevice();
         var options = new PdfInterpreterOptions { MaxOperations = 100_000, MaxGlyphs = 10_000 };
@@ -590,6 +610,20 @@ public partial class PdfKitCoreTests
         // Assert: the image list shares the parameters of the one inline image operation among its 100 draws
         Assert.Equal(100, operandImages.Count);
         Assert.Single(operandImages.Select(image => image.Dictionary).Distinct(ReferenceEqualityComparer.Instance));
+
+        // Act: on the fifth page, run with a font limit of 6 MiB, and extract the text and the images with the defaults
+        var fontPage = document.Pages[4];
+        var byFonts = Run(fontPage, new PdfInterpreterOptions { MaxFontBytes = 6 * 1024 * 1024 });
+        var fontText = PdfTextExtractor.Extract(fontPage);
+        var fontImages = PdfImageExtractor.Extract(fontPage);
+
+        // Assert: the shared CMap is decoded once, so all 50 fonts map their codes around the flood within the limit;
+        // G's copy does not fit, is reported once naming the limit, and shows its codes through its encoding; with
+        // the defaults every font maps; the image list completes, empty
+        Assert.Equal(string.Concat(Enumerable.Repeat("XY", 50)) + "AB", byFonts.Text);
+        Assert.Single(byFonts.Issues, issue => issue.Message.Contains("MaxFontBytes", StringComparison.Ordinal));
+        Assert.Equal(string.Concat(Enumerable.Repeat("XY", 51)), fontText.Text);
+        Assert.Empty(fontImages);
 
         static bool IsStop(PdfContentIssue issue) => issue.Kind == PdfContentIssueKind.OperationLimitReached;
 

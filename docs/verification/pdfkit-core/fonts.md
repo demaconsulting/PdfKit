@@ -52,9 +52,10 @@ embedded in the test assembly.
   embedded whole.
 - Fonts the library writes decode back: standard fonts into one-byte codes, embedded fonts into two-byte codes whose
   CIDs and glyph IDs are the glyph IDs written, each code to the text that was encoded, and widths equal to the measured
-  widths.
+  widths; a TrueType font embedding a program without `/Widths` takes the program's measured advances.
 - A decoded embedded font reports its tagged name, descriptor, and TrueType program; a damaged font still decodes and
-  describes its defects.
+  describes its defects; hostile font streams (a CMap block flooded with operands, a program beyond its size limit,
+  fonts sharing or copying a stream under a budget) are bounded while the font still decodes.
 - Fonts embedding Type 1 and CFF programs decode their codes through the programs' built-in encodings; simple fonts
   embedding the real Open Sans and Source Sans 3 programs select the glyphs their character maps give.
 
@@ -164,6 +165,11 @@ scenario is tested by `FontsSubsystem_Cids_EmbeddedFont_CidsAndGlyphIdsAreGlyphI
 `/Widths`) equal its measured widths, Open Sans's width of W equals its advance width to three decimals, and an unused
 CID has the default width 1. This scenario is tested by `FontsSubsystem_Widths_WrittenFonts_MatchMeasuredWidths`.
 
+**FontsSubsystem_Widths_TrueTypeWithoutWidths_ProgramAdvances** (boundary): the whole Open Sans program embedded in a
+WinAnsi TrueType font dictionary without `/Widths` gives W and i the advances `PdfEmbeddedFont` measures for their
+glyphs, to three decimals, W wider than i. This scenario is tested by
+`FontsSubsystem_Widths_TrueTypeWithoutWidths_ProgramAdvances`.
+
 **FontsSubsystem_FontDetails_EmbeddedFont_DescriptorAndProgram**: the decoded Open Sans has a subset-tagged name equal
 to the descriptor's font name, the ascent written, a TrueType program that parses as a font of more than 76 glyphs, no
 standard font, and no warnings. This scenario is tested by
@@ -173,6 +179,13 @@ standard font, and no warnings. This scenario is tested by
 ToUnicode stream, an unknown encoding name, and `/Widths` of the wrong type decodes "Hi" through WinAnsiEncoding,
 describes its defects, and has width 0. This scenario is tested by
 `FontsSubsystem_TolerantDecoding_DamagedFont_DecodesWithWarnings`.
+
+**FontsSubsystem_TolerantDecoding_HostileFontStreams_Bounded** (boundary, error path, hostile input): a TrueType font
+whose Flate ToUnicode CMap maps A and B around 1,000,000 integer operands, and whose Flate program decodes beyond
+64 MiB, decodes AB as XY with the flood reported, selects no program glyph, and cannot fetch its program; 20 fonts
+sharing the CMap through one stream cache, under a budget that holds it once, all decode AB as XY, while a font with
+its own copy does not fit the budget and decodes AB through its encoding, the refusal counted. This scenario is tested
+by `FontsSubsystem_TolerantDecoding_HostileFontStreams_Bounded`.
 
 **FontsSubsystem_EmbeddedEncodings_ProgramsGiveBaseEncodings**: a symbolic Type 1 font whose program's encoding array
 names codes 0x31 and 0x32 `H` and `i`, and a symbolic font whose CFF program encodes glyphs `H` and `i` at 0x31 and

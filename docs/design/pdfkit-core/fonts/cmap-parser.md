@@ -21,7 +21,7 @@ Source files (in `src/DemaConsulting.PdfKit.Core/Fonts/`): `CMapParser.cs`, `CMa
   (`UnicodeRange`: low, high, start text), `Name`, `WritingMode`, `UseCMapName`, `Parent`, `IsIdentity`,
   `IsUnknownPredefined`, `MappingCount`, and `Warnings` (at most 100).
 - **CMapParser** (internal static class): stateless; a private `Operand` record (kind, bytes, integer, name, array
-  items).
+  items) and a private `EntryReader` delegate that reads one entry of a block.
 
 Constants: `CMap.MaxMappings` = 1,048,576 (each code of a range counted, codespace ranges included),
 `CMap.MaxRangeSpan` = 65,536, and `CMap.MaxUnicodeLength` = 256 (UTF-16 code units of text per code, so that the text of
@@ -34,10 +34,18 @@ filled while loading and only read afterwards.
 **CMapParser.Parse(data)**: reads tokens with the `Lexer`. Non-keywords become operands (strings, integers, names,
 arrays of strings; other tokens become empty operands); the last two are remembered. Keywords start blocks
 (`begincodespacerange`, `begincidchar`, `begincidrange`, `beginnotdefchar`, `beginnotdefrange`, `beginbfchar`,
-`beginbfrange`), whose operands are collected up to the matching `end…` keyword (any other keyword also ends the block,
+`beginbfrange`), which are read by `ReadBlock` up to the matching `end…` keyword (any other keyword also ends the block,
 with a warning); `usecmap` after a name records `UseCMapName`; `def` after `/WMode n` or `/CMapName /name` sets the
-writing mode or name; everything else is skipped. Each block is then read in groups: pairs or triples whose types do
-not match advance by one operand with a warning; codes must be strings of 1 to 4 bytes of equal length in a range.
+writing mode or name; everything else is skipped.
+
+**ReadBlock(lexer, cmap, endKeyword, arity, readEntry, entry)**: reads each entry as soon as its operands are read,
+keeping only those operands (a window of `arity`, two or three), so a block of any length is read in constant memory.
+When the window is full, the block's entry reader (`ReadCodespaceRange`, `ReadCidChar`, `ReadCidRange`, `ReadBfChar`,
+or `ReadBfRange`) returns how many operands it used: all of them for an entry read; one for an entry whose types do
+not match (two for a code with an unknown glyph name), with a warning, the rest kept as the start of the next entry; or
+none when the CMap holds `MaxMappings` mappings, after which the rest of the block is still lexed to its end keyword
+(so the CMap's later definitions are read) but nothing is kept. Operands left at the end that form no entry are
+reported. Codes must be strings of 1 to 4 bytes, of equal length in a range.
 `bfchar` destinations are strings (UTF-16BE) or glyph names (`GlyphNames.ToUnicode`); `bfrange` destinations are a
 string or an array of strings, one per code (codes past the array's end are not mapped). `AddUnicodeChar` and
 `AddUnicodeRange` cut a text longer than `MaxUnicodeLength` to that length (one less when the cut would split a
@@ -70,7 +78,10 @@ single byte is that character; the last byte of another odd-length destination i
 Nothing is thrown for malformed data: every defect (lexical error, wrong operand types, overlong codes, reversed or
 overlong ranges, mappings beyond the limit, destinations longer than `MaxUnicodeLength`, blocks ended by the wrong
 keyword, unknown predefined CMaps) is recorded
-in `Warnings` and the rest of the CMap is read. Reaching `MaxMappings` stops the current block. `ReadCode` throws
+in `Warnings` and the rest of the CMap is read. The memory a parse takes is bounded by the CMap's limits and one
+entry's operands, not by the length of a block, and its time is linear in the data (the size of which the caller
+bounds: `PdfDocumentFont` decodes a CMap stream to at most 16 MiB). Reaching `MaxMappings` drops the rest of the
+current block. `ReadCode` throws
 `ArgumentException` for an empty span; `CreateUnknownPredefined` and `AttachParent` throw `ArgumentNullException` for
 null arguments.
 

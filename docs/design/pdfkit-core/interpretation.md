@@ -44,14 +44,15 @@ identity, the page's default user space (y up, crop box and rotation not applied
   `Run(IReadOnlyList<PdfContentOperation>, PdfDictionary?, IPdfObjectResolver, PdfMatrix)`, and `Options`.
 - *Constraints*: Not thread-safe; one run at a time (a run started from a device throws
   `InvalidOperationException`). Throws only for null or invalid arguments, a disposed document
-  (`ObjectDisposedException`), and exceptions of the device; malformed content is reported as issues. Decoded fonts
-  are cached per interpreter, so one interpreter should run the pages of one document.
+  (`ObjectDisposedException`), and exceptions of the device; malformed and hostile content, fonts included, is
+  reported as issues. Decoded fonts and the font streams they read are cached per interpreter, so one interpreter
+  should run the pages of one document.
 
 **PdfInterpreterOptions**: an immutable record of `SkipInvisibleText` (default false), `InterpretType3Glyphs` (true),
 `ReportOperations` (true), `MaxStateDepth` (256), `MaxFormDepth` (32), `MaxType3Depth` (4), `MaxOperations`
 (50,000,000), `MaxGlyphs` (1,000,000), `MaxImages` (100,000), `MaxShadings` (100,000), `MaxPathSegments`
-(10,000,000), `MaxIssues` (10,000), `MaxContentBytes` (256 MiB), and `MaxContentValues` (8,388,608 value units), with
-`Default`.
+(10,000,000), `MaxIssues` (10,000), `MaxContentBytes` (256 MiB), `MaxContentValues` (8,388,608 value units), and
+`MaxFontBytes` (256 MiB), with `Default`.
 
 **PdfContentDevice**: the public device base class; a device calls the protected `RequestStop` to end the current run.
 
@@ -75,8 +76,9 @@ to keep after the run.
 - `PdfMatrix` (Content subsystem) and the enumerations `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, and
   `PdfTextRenderingMode` — matrices and state values.
 - `PdfDocumentFont` (Fonts subsystem) — code splitting, Unicode text, CIDs, glyph IDs, glyph names, widths, vertical
-  metrics, descriptor metrics, the Type 3 font matrix, glyph procedures, resources, and bounding box;
-  `PdfStandardFont` metrics for glyph boxes of standard fonts without descriptors.
+  metrics, descriptor metrics, the Type 3 font matrix, glyph procedures, resources, and bounding box, loaded through
+  the internal `PdfDocumentFont.StreamCache` with a font budget; `PdfStandardFont` metrics for glyph boxes of standard
+  fonts without descriptors.
 - `PdfPage` (Document subsystem) — operations, resources, crop box, object identifier, and resolver of a page;
   `PdfRectangle` and `PdfQuadrilateral` for bounds and outlines.
 - The object model (Objects subsystem) and `IPdfObjectResolver` — resources, dictionaries, streams, and references;
@@ -110,25 +112,29 @@ the current font; for each code the interpreter computes the text rendering matr
 w0, vertically the font's descent to ascent, moved by the position vector for vertical writing), and the advance
 (word spacing only for the single-byte code 32), reports the glyph, interprets a Type 3 glyph procedure, and moves Tm.
 Fonts are decoded with `PdfDocumentFont.Load` once per interpreter, keyed by document and object identifier (or by
-dictionary instance for direct fonts); a missing font is replaced by `PdfDocumentFont.Fallback`.
+dictionary instance for direct fonts), through the interpreter's `StreamCache`, so a font stream several fonts share is
+decoded and read once per interpreter; the cache's budget is set to `MaxFontBytes` when each run begins, so the font
+streams first decoded in a run are charged to it. A font loaded without a stream the budget refused is reported once
+(`FontError`, naming `MaxFontBytes`) and removed from the font cache when the next run begins, so it loads again with
+that run's budget. A missing font is replaced by `PdfDocumentFont.Fallback`.
 
 **Nested content.** A form XObject drawn by `Do` or a Type 3 glyph procedure runs in a new frame with its own scope
 (linked to the invoking scope and operation index), CTM, and resources, after a cycle check against the active scope
 chain and a depth check against `MaxFormDepth` or `MaxType3Depth`. Its operations are parsed once per run. The
 invoking graphics state is restored afterwards, and marked content it left open is ended.
 
-**Limits.** Saves and marked-content sequences beyond `MaxStateDepth`, forms beyond `MaxFormDepth`, Type 3 glyphs
-beyond `MaxType3Depth`, cycles, and runs beyond `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`, or
-`MaxPathSegments` are reported once each (the five run limits stop the run with one `OperationLimitReached` naming the
-limit, and every open content run still ends); streams beyond `MaxContentBytes` or `MaxContentValues` are skipped as
-unreadable. Matrix products and transformed points that are not finite are refused and reported, so hostile numbers
-never throw.
+**Limits.** Saves and marked-content sequences beyond `MaxStateDepth`, forms beyond `MaxFormDepth`, Type 3 glyphs beyond
+`MaxType3Depth`, cycles, and runs beyond `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`, or `MaxPathSegments`
+are reported once each (the five run limits stop the run with one `OperationLimitReached` naming the limit, and every
+open content run still ends); streams beyond `MaxContentBytes` or `MaxContentValues` are skipped as unreadable, and font
+streams beyond `MaxFontBytes` are not read. Matrix products and transformed points that are not finite are refused and
+reported, so hostile numbers never throw.
 
 **Work bound.** A fan-out of forms (each form drawing the next many times) multiplies every execution of its leaf
 exponentially from a file of a few kilobytes. The interpreter therefore bounds three things: how many times anything
 happens in a run (the run limits), the work and payload of each execution (done once per object and shared, or bounded
-per item), and what a run keeps across all its streams (the content limits). The limits bound counts, not bytes; the
-memory of a run follows from the counts and the payload of each counted item.
+per item), and what a run decodes and keeps across all its streams (the content and font limits). The limits bound
+counts, not bytes; the memory of a run follows from the counts and the payload of each counted item.
 
 - `MaxOperations` (50,000,000) counts every operation executed, every `TJ` element, and, when first read in the run,
   the elements of a dash array and the entries of an inline image's parameters. It bounds every event not counted
@@ -147,6 +153,13 @@ memory of a run follows from the counts and the payload of each counted item.
 - `MaxContentValues` (8,388,608 units of about 50 bytes) counts the parsed operations and operands of all those
   streams, which the run keeps so that a form drawn many times is parsed once; the per-stream parser budget is what is
   left of it.
+- `MaxFontBytes` (256 MiB) counts the bytes decoded from the streams of the fonts the run loads (embedded programs,
+  ToUnicode and encoding CMaps with the CMaps they use, CIDToGIDMaps), every filter's output counted. Each stream is
+  also limited on its own (64 MiB for a program, 16 MiB for a CMap, 1 MiB for a CIDToGIDMap), a stream that fails
+  spends the smaller of its limit and what is left, and a program, CIDToGIDMap, or ToUnicode or encoding CMap that
+  several fonts share is decoded and read once per interpreter. A stream that does not fit is not read; the font loads
+  without it (its codes fall back to its encoding, widths, and defaults) and is reported naming the limit. The CMap
+  parser keeps one entry's operands at a time, so a parsed CMap is bounded by its mapping limit, not by its data.
 
 A stream beyond a content limit, or one that cannot be read, is skipped as `UnreadableContent`; the failure is kept, so
 the stream is not decoded again on later executions, and a stream that exceeds a limit spends what is left of it, so
@@ -166,7 +179,9 @@ Every place where an execution does work or allocates was audited; the table lis
 | `cs` initial color | At most 32 components | `MaxOperations` |
 | `d` dash array | Once; elements counted; over 1,024 elements skipped | `MaxOperations` |
 | `gs` parameters (`/D /Font /SMask`) | Once per dictionary; `/D` over 1,024 elements ignored | Once |
-| `Tf` and `gs /Font` font | Loaded once per font object per interpreter | Once per interpreter |
+| `Tf` and `gs /Font` font | Loaded once per font object; reloaded next run if the limit cut it | Once per interpreter |
+| Font streams of a font load | Each within its size limit; a shared one read once per interpreter | `MaxFontBytes` |
+| CMap blocks at font load | Read entry by entry; the rest of a block dropped at the mapping limit | Per stream |
 | `TJ` array | Every element counted | `MaxOperations` |
 | Shown strings | Every glyph counted before it is shown | `MaxGlyphs` |
 | Glyph text and name | Unicode cut to 256 units, glyph names over 255 ignored | At font load |
@@ -186,8 +201,10 @@ The payload of every event is of fixed size or refers to data the run already ho
 document's objects, image data, which is not copied), except the segments of a path, which are counted. The per-run
 caches (inline image parameters, dash patterns, graphics state parameters, resource lookups, form parameters, parsed
 streams) hold one entry per object read, so they are bounded by the parsed content and the document. The path under
-construction holds at most one segment per operation of its own content stream. Fonts are decoded once per interpreter
-within the library's per-stream limit of 512 MiB and are not charged to a run. The glyph limit stays far above real
+construction holds at most one segment per operation of its own content stream. Fonts are loaded once per interpreter
+and hold what their streams gave, within the font limit of the run that loaded them; the interpreter's font and
+font-stream caches hold one entry per font object and stream, so they are bounded by the document and the font limit.
+The glyph limit stays far above real
 pages (a dense page shows tens of thousands of glyphs, a large drawing or map a few hundred thousand), as do the image
 limit (a page of a bitmap font paints a few thousand images) and the path segment limit (a detailed map has a few
 million). The text a device keeps is bounded by the text extractor (`PdfTextExtractionOptions.MaxTextLength`).

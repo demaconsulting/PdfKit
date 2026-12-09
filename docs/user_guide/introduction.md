@@ -754,6 +754,7 @@ kilobytes, so every limit counts each time a form or a Type 3 glyph procedure ru
 | `MaxIssues` | 10,000 | Issues reported per run |
 | `MaxContentBytes` | 268,435,456 (256 MiB) | Bytes decoded per run from the content of the page, forms, and glyphs |
 | `MaxContentValues` | 8,388,608 | Parsed operations and operands kept per run, in units of about 50 bytes |
+| `MaxFontBytes` | 268,435,456 (256 MiB) | Bytes decoded per run from font programs, CMaps, and CIDToGIDMaps |
 
 A run that reaches one of the five counting limits (`MaxOperations` to `MaxPathSegments`) stops and reports one
 `OperationLimitReached` issue naming the limit. Past `MaxIssues`, one `IssueLimitReached` issue is reported and later
@@ -761,6 +762,12 @@ issues are not, but the run continues; the issue of a stopped run is always repo
 a form are reported once per run, however often the form is drawn. A form or glyph procedure is decoded and parsed once
 per run; a content stream that would exceed `MaxContentBytes` or `MaxContentValues`, or that cannot be read, is skipped
 and reported as `UnreadableContent` each time it is drawn, and one that exceeds a limit uses up what is left of it.
+
+Fonts are bounded the same way. A font is loaded once per interpreter, and a font program, ToUnicode or encoding
+character map, or CIDToGIDMap that several fonts share is decoded once. Each font stream may decode to at most 64 MiB (a
+program), 16 MiB (a character map), or 1 MiB (a CIDToGIDMap), and all the font streams a run decodes count against
+`MaxFontBytes`. A font whose stream does not fit is loaded without it, so its text falls back to its encoding, and is
+reported as a `FontError` naming the limit; it is loaded again in the next run.
 
 The limits bound how often things happen, and the interpreter keeps the work and the payload of each event small: work
 that grows with an operand (an inline image's parameters, a dash array, a graphics state dictionary, a resource lookup)
@@ -770,7 +777,8 @@ what it needs can end a run early by calling the protected `RequestStop` method.
 in rendering mode 3, `InterpretType3Glyphs` (`true` by default) runs the procedures of Type 3 glyphs, and
 `ReportOperations` (`true` by default) raises the `Operation` events. `Run` throws only for null arguments, a disposed
 document, and exceptions thrown by the device; a content stream that cannot be loaded or decoded is skipped and reported
-as `UnreadableContent`.
+as `UnreadableContent`, a font that cannot be read as a `FontError`, and hostile content and fonts stay within the
+limits above.
 
 The interpreter decodes each font once and keeps it, so use one interpreter for the pages of one document. An
 interpreter is not thread-safe, and a device must not start another run on the interpreter that is calling it. To
@@ -827,9 +835,13 @@ Text is found in this order: the font's ToUnicode map; for simple fonts, the enc
 embedded program's built-in encoding when the font names no base encoding), through the glyph names of the Adobe Glyph
 List and common producer conventions; then the character map of an embedded TrueType or OpenType program. A composite
 font without a ToUnicode map gives no text, unless its CFF program names its glyphs. Embedded Type 1, CFF, TrueType,
-and OpenType programs are read for their encodings, glyph names, glyph IDs, and font matrix, but not for widths.
+and OpenType programs are read for their encodings, glyph names, glyph IDs, and font matrix. A TrueType font without
+`/Widths` takes its widths from the advances of its embedded program's glyphs; other fonts take their widths only from
+the font dictionary (or the standard font metrics).
 
-Loading never throws for a damaged font: what cannot be read is skipped and described in `Warnings`. Character maps
+Loading never throws for a damaged font: what cannot be read is skipped and described in `Warnings`. An embedded
+program that decodes to more than 64 MiB, a character map to more than 16 MiB, or a CIDToGIDMap to more than 1 MiB is
+not read (`PdfFontProgram.GetData` throws `PdfFormatException` beyond 64 MiB). Character maps
 other than Identity-H, Identity-V, and the ones embedded in the file (the predefined CJK character maps) are not
 included: codes in such fonts are read as two bytes, and their text comes only from the ToUnicode map. A decoded font
 reads text only; it cannot be used to show new text (use `PdfStandardFont` or `PdfEmbeddedFont`).
@@ -2412,8 +2424,8 @@ problem found in content, with `PdfContentLocation? Location` when the interpret
 `public sealed record PdfInterpreterOptions`: `static Default`, `bool SkipInvisibleText`, `bool InterpretType3Glyphs`
 (`true`), `bool ReportOperations` (`true`), `int MaxStateDepth` (256), `int MaxFormDepth` (32), `int MaxType3Depth`
 (4), `long MaxOperations` (50,000,000), `long MaxGlyphs` (1,000,000), `long MaxImages` (100,000), `long MaxShadings`
-(100,000), `long MaxPathSegments` (10,000,000), `int MaxIssues` (10,000), `long MaxContentBytes` (268,435,456), and
-`long MaxContentValues` (8,388,608).
+(100,000), `long MaxPathSegments` (10,000,000), `int MaxIssues` (10,000), `long MaxContentBytes` (268,435,456),
+`long MaxContentValues` (8,388,608), and `long MaxFontBytes` (268,435,456).
 
 ### PdfContentDevice and Its Events
 
@@ -2482,7 +2494,7 @@ marked-content sequence: `Tag`, `Properties`, `PropertiesName`, `Mcid`, `Nearest
 `Descent`, `CapHeight`, `XHeight`, `StemV`, `MissingWidth`, `FontWeight`, `Dictionary`, and the flags `IsFixedPitch`,
 `IsSerif`, `IsSymbolic`, `IsNonsymbolic`, and `IsItalic`. `public sealed class PdfFontProgram`: `Kind`
 (`PdfFontProgramKind`: `Type1`, `TrueType`, `Type1C`, `CidFontType0C`, `OpenType`, or `Unknown`), `Stream`, and
-`byte[] GetData(IPdfObjectResolver? resolver = null)`.
+`byte[] GetData(IPdfObjectResolver? resolver = null)` (at most 64 MiB decoded).
 
 ### PdfTextExtractor, PdfPageText, and PdfLetter
 

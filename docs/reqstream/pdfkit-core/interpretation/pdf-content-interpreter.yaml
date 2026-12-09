@@ -279,6 +279,20 @@ sections:
                   - PdfContentInterpreter_Run_ContentLimits_StreamsBeyondSkipped
                   - PdfContentInterpreter_Arguments_Invalid_Throw
 
+              - id: PdfKitCore-PdfContentInterpreter-FontLimits
+                title: >-
+                  The PdfContentInterpreter unit shall load each font once per interpreter, decode a font stream that
+                  several fonts share once, charge the font streams decoded in a run to the run's font limit (256 MiB
+                  by default), report a font loaded without a stream beyond what is left of the limit, naming the
+                  limit, and load such a font again in the next run.
+                justification: |
+                  Many small font dictionaries can share or repeat a compressed font stream that expands to tens of
+                  megabytes; without sharing and a limit across fonts, loading the fonts of one page would take time
+                  and memory proportional to the number of fonts times the per-stream limit.
+                tests:
+                  - PdfContentInterpreter_Run_FontLimits_SharedStreamsReadOnce
+                  - PdfContentInterpreter_Arguments_Invalid_Throw
+
               - id: PdfKitCore-PdfContentInterpreter-IssueLimit
                 title: >-
                   The PdfContentInterpreter unit shall report the parser's issues of a content stream once per run,

@@ -383,12 +383,14 @@ sections:
           - id: PdfKitCore-Fonts-Widths
             title: >-
               The Fonts subsystem shall give the width of each code of a font read from a document: for simple fonts
-              from Widths over FirstChar to LastChar, else the descriptor's MissingWidth, else the standard 14 font's
-              AFM width by glyph name (also for common aliases of the standard fonts), scaled by the font matrix for
-              Type 3 fonts; for composite fonts from W, else DW, and the vertical metrics from W2, else DW2.
+              from Widths over FirstChar to LastChar, for TrueType fonts without Widths from the advances of the
+              embedded program's glyphs, else the descriptor's MissingWidth, else the standard 14 font's AFM width by
+              glyph name (also for common aliases of the standard fonts), scaled by the font matrix for Type 3 fonts;
+              for composite fonts from W, else DW, and the vertical metrics from W2, else DW2.
             justification: |
               Glyph positions and text advances follow these widths (ISO 32000-2 §9.2.4, §9.6.2, §9.7.4.3); documents
-              naming standard fonts without widths rely on the reader's metrics.
+              naming standard fonts without widths rely on the reader's metrics, and documents embedding TrueType
+              fonts without widths on the program's.
             children:
               - PdfKitCore-PdfDocumentFont-Widths
               - PdfKitCore-PdfDocumentFont-VerticalMetrics
@@ -396,6 +398,7 @@ sections:
               - PdfKitCore-PdfStandardFont-GlyphWidths
             tests:
               - FontsSubsystem_Widths_WrittenFonts_MatchMeasuredWidths
+              - FontsSubsystem_Widths_TrueTypeWithoutWidths_ProgramAdvances
 
           - id: PdfKitCore-Fonts-FontDetails
             title: >-
@@ -417,17 +420,22 @@ sections:
             title: >-
               The Fonts subsystem shall load fonts read from documents without failing on malformed font data,
               skipping unusable entries with defaults, describing each defect, bounding the memory and work of hostile
-              CMaps and width arrays, and providing a fallback font for text shown without a usable font.
+              CMaps, width arrays, and font streams (each stream within a size limit, a stream several fonts share
+              decoded once, and the streams of the fonts loaded for an interpreter within its budget), and providing a
+              fallback font for text shown without a usable font.
             justification: |
               Fonts in real files are often damaged; extraction must decode what it can, and hostile files must not
-              exhaust memory or time.
+              exhaust memory or time, also when many small font dictionaries share or repeat a compressed stream.
             children:
               - PdfKitCore-PdfDocumentFont-Warnings
               - PdfKitCore-PdfDocumentFont-Fallback
+              - PdfKitCore-PdfDocumentFont-StreamLimits
+              - PdfKitCore-PdfDocumentFont-SharedStreams
               - PdfKitCore-CMapParser-Limits
               - PdfKitCore-CMapParser-Tolerance
             tests:
               - FontsSubsystem_TolerantDecoding_DamagedFont_DecodesWithWarnings
+              - FontsSubsystem_TolerantDecoding_HostileFontStreams_Bounded
 
           - id: PdfKitCore-Fonts-EmbeddedEncodings
             title: >-

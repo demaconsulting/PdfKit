@@ -21,7 +21,12 @@ procedures), `.XObjects.cs` (`Do`, forms, images, inline images, shadings, and n
 
 - `_device` and `_options`: the device and the options, fixed at construction.
 - `_fontsById` (`Dictionary<(IPdfObjectResolver, PdfObjectId), PdfDocumentFont>`) and `_fontsByDictionary`
-  (`Dictionary<PdfDictionary, PdfDocumentFont>` by reference): the font cache, kept across runs.
+  (`Dictionary<PdfDictionary, PdfDocumentFont>` by reference): the font cache, kept across runs, except the fonts
+  listed in `_limitedFontsById` and `_limitedFontsByDictionary` (loaded without a stream the font limit refused),
+  removed when the next run begins.
+- `_fontStreams` (`PdfDocumentFont.StreamCache`): the font streams the fonts read, kept across runs, so a stream
+  several fonts share is decoded once per interpreter; its `Budget` is a new `DecodeBudget` of `MaxFontBytes` for each
+  run.
 - Per run: `_savedStates` (`Stack<PdfGraphicsState>`), `_state` (the current state), `_frame` (the running
   `ExecutionFrame`), `_parsedStreams` (parsed operations and issues of forms and glyph procedures by stream
   reference), the run counters `_operationCount`, `_glyphCount`, `_imageCount`, `_shadingCount`,
@@ -46,7 +51,7 @@ constants.
 
 `PdfInterpreterOptions` (public sealed record): `SkipInvisibleText`, `InterpretType3Glyphs`, `ReportOperations`,
 `MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`,
-`MaxPathSegments`, `MaxIssues`, `MaxContentBytes`, `MaxContentValues`, and the static `Default`.
+`MaxPathSegments`, `MaxIssues`, `MaxContentBytes`, `MaxContentValues`, `MaxFontBytes`, and the static `Default`.
 
 `OperatorTable` (internal static class) maps each of the 71 operators of ISO 32000-2 Table 50 (its 73 less `ID` and
 `EI`, with `BI` standing for a whole inline image) to an `OperatorInfo` record: its `OperatorFamily` and operand
@@ -131,8 +136,10 @@ computes the displacement, reports the glyph unless it is invisible and skipped,
 Type 3 glyph procedure, and advances Tm. `TryCreateGlyphEvent` computes the box with `GetVerticalExtent` (Type 3:
 `/FontBBox` × font matrix; else descriptor descent and ascent, else descriptor font bounding box, else standard font
 metrics, else −0.2 to 0.8), moves it by (−vx, −vy) for vertical writing, maps it by the text rendering matrix, and
-computes the page-space advance through the linear part of Tm × CTM. `GetFont` caches decoded fonts and reports a
-font's first warning (with the count of the others) as a `FontError` when it is loaded.
+computes the page-space advance through the linear part of Tm × CTM. `GetFont` loads a font with
+`PdfDocumentFont.Load(dictionary, resolver, _fontStreams)`, caches it, and reports its first warning (with the count of
+the others) as a `FontError` when it is loaded; when `BudgetRefusals` of the stream cache grew during the load, it also
+reports a `FontError` naming `MaxFontBytes` and lists the font to be loaded again in the next run.
 
 **Type 3 glyphs** (`RunType3Glyph`): only for Type 3 fonts, with `InterpretType3Glyphs` set, and in modes other than
 3 and 7. A missing procedure is a `FontError`; a procedure on the active scope chain is a `RecursiveForm`; nesting at
@@ -165,7 +172,8 @@ interpreter stays usable. Every content defect is handled locally and reported t
 `PdfContentIssue` with `Location`: operand mismatches, unknown operators, operators out of context, unbalanced
 restores and marked content, missing resources (`PdfException` from the resolver included), font defects,
 unreadable content streams (`PdfException` from decoding, streams beyond the content limits, and filter chains beyond
-16 filters), cycles, depth limits, the run limits, and the issue limit.
+16 filters), font streams beyond their limits or the font limit, cycles, depth limits, the run limits, and the issue
+limit.
 Matrix products, transformed points, and glyph outlines that are not finite are refused with an `OperandMismatch` issue
 rather than thrown.
 
@@ -176,10 +184,12 @@ rather than thrown.
 - **PdfContentParser** and **PdfContentOperation** (Content subsystem) — operations of form XObjects and glyph
   procedures, issues, and inline image parameters; **PdfMatrix** and the graphics enumerations of
   **PdfContentBuilder** (Content subsystem) — matrices and state values.
-- **PdfDocumentFont** and **PdfStandardFont** (Fonts subsystem) — decoded fonts and standard font metrics.
+- **PdfDocumentFont** and **PdfStandardFont** (Fonts subsystem) — decoded fonts (loaded through
+  `PdfDocumentFont.StreamCache`) and standard font metrics.
 - **PdfPage** (Document subsystem) — page content decoded with a budget, resources, crop box, and resolver;
   `PdfRectangle` and `PdfQuadrilateral`.
-- **FilterPipeline** (Filters subsystem) — the `DecodeBudget` that bounds the bytes a run decodes from content streams.
+- **FilterPipeline** (Filters subsystem) — the `DecodeBudget`s that bound the bytes a run decodes from content streams
+  and from font streams.
 - **PdfObject**, **PdfName**, **PdfString**, **PdfArray**, **PdfDictionary**, and **PdfStream** (Objects subsystem) —
   operands, resources, and content streams.
 - **PdfException** — the exceptions of resolving and decoding, caught and reported.

@@ -5,7 +5,7 @@ package PdfKitCore_CMapParser {
     private import PdfKitCore_PdfException::*;
 
     part def CMapParser {
-        doc /* Reads the CMaps embedded in documents (Type 0 encodings and ToUnicode maps) tolerantly into a CMap: codespace ranges that split strings into one- to four-byte codes, cidchar, cidrange, and notdef mappings, bfchar and bfrange Unicode mappings (strings, arrays, surrogate pairs, ligatures, glyph names), usecmap parents, the writing mode, and the predefined Identity CMaps, with range spans, mapping counts, and the Unicode text of one code bounded and defects recorded as warnings. */
+        doc /* Reads the CMaps embedded in documents (Type 0 encodings and ToUnicode maps) tolerantly into a CMap: codespace ranges that split strings into one- to four-byte codes, cidchar, cidrange, and notdef mappings, bfchar and bfrange Unicode mappings (strings, arrays, surrogate pairs, ligatures, glyph names), usecmap parents, the writing mode, and the predefined Identity CMaps, with range spans, mapping counts, and the Unicode text of one code bounded, blocks read entry by entry in constant memory, and defects recorded as warnings. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

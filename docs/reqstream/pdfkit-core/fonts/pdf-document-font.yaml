@@ -71,16 +71,21 @@ sections:
               - id: PdfKitCore-PdfDocumentFont-Widths
                 title: >-
                   The PdfDocumentFont unit shall give a code's width in text space units at font size 1: for simple
-                  fonts from Widths within FirstChar to LastChar, else MissingWidth when stated, else the standard
-                  font's AFM width by glyph name, else 0, scaled by the font matrix for Type 3 fonts; for composite
-                  fonts from W (both forms), else DW, else 1000.
+                  fonts from Widths within FirstChar to LastChar; for a TrueType font without Widths, the advance its
+                  embedded TrueType or OpenType program gives the glyph the code selects, scaled by the program's units
+                  per em; else MissingWidth when stated, else the standard font's AFM width by glyph name, else 0,
+                  scaled by the font matrix for Type 3 fonts; for composite fonts from W (both forms), else DW, else
+                  1000.
                 justification: |
-                  ISO 32000-2 §9.2.4, §9.6.2, and §9.7.4.3 define the widths; text positions depend on them.
+                  ISO 32000-2 §9.2.4, §9.6.2, and §9.7.4.3 define the widths; text positions depend on them. Files
+                  that omit the required Widths of an embedded TrueType font still carry each glyph's advance in the
+                  program, which mainstream readers use, so glyphs do not collapse onto one position.
                 tests:
                   - PdfDocumentFont_GetWidth_SimpleWidthsAndMissingWidth
                   - PdfDocumentFont_GetWidth_StandardFontAfmFallback
                   - PdfDocumentFont_GetWidth_CompositeWAndDw
                   - PdfDocumentFont_Type3_MatrixCharProcsResourcesAndWidths
+                  - PdfDocumentFont_GetWidth_TrueTypeWithoutWidths_ProgramAdvances
 
               - id: PdfKitCore-PdfDocumentFont-VerticalMetrics
                 title: >-
@@ -105,11 +110,37 @@ sections:
                 title: >-
                   The PdfDocumentFont unit shall report the embedded font program from FontFile, FontFile2, or
                   FontFile3 with its format (Type 1, TrueType, Type1C, CIDFontType0C, OpenType, or unknown) and decode
-                  its data on request.
+                  its data on request, up to 64 MiB.
                 justification: |
                   ISO 32000-2 §9.9 embeds font programs in these entries; renderers need the bytes and their format.
                 tests:
                   - PdfDocumentFont_Program_FontFileEntries
+                  - PdfDocumentFont_Load_FontStreamsBeyondLimits_IgnoredWithWarnings
+
+              - id: PdfKitCore-PdfDocumentFont-StreamLimits
+                title: >-
+                  The PdfDocumentFont unit shall decode an embedded font program up to 64 MiB, a ToUnicode or encoding
+                  CMap (and each CMap it uses) up to 16 MiB, and a CIDToGIDMap up to 1 MiB, and load a font whose
+                  stream decodes beyond its limit without that stream, describing it in the warnings.
+                justification: |
+                  A compressed font stream of a few kilobytes can expand to hundreds of megabytes; real programs are at
+                  most tens of megabytes, real CMaps a few megabytes, and a CIDToGIDMap needs 128 KiB, so the limits
+                  stop decompression bombs without refusing real fonts.
+                tests:
+                  - PdfDocumentFont_Load_FontStreamsBeyondLimits_IgnoredWithWarnings
+
+              - id: PdfKitCore-PdfDocumentFont-SharedStreams
+                title: >-
+                  When fonts are loaded for one interpreter, the PdfDocumentFont unit shall decode and read an embedded
+                  program, CIDToGIDMap, or ToUnicode or encoding CMap that several fonts share once, charge the bytes
+                  decoded to the budget the interpreter gives, and load a font whose stream exceeds what the budget has
+                  left without that stream, describing it in the warnings and reading it again under a later budget.
+                justification: |
+                  Many small font dictionaries can share one compressed stream, so without sharing the cost of loading
+                  fonts would grow with the number of fonts rather than the size of the file, and without a budget many
+                  distinct streams would each decode up to their limit.
+                tests:
+                  - PdfDocumentFont_Load_SharedStreams_ReadOnceWithinBudget
 
               - id: PdfKitCore-PdfDocumentFont-Type3
                 title: >-

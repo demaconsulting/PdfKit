@@ -55,16 +55,21 @@ public sealed class PdfFontProgram
     /// <summary>
     ///     Decodes the program's data through all of the stream's filters.
     /// </summary>
+    /// <remarks>
+    ///     The decoded program may be at most 64 MiB, twice the largest fonts in use, so that a decompression bomb
+    ///     in a font stream is reported rather than exhausting memory.
+    /// </remarks>
     /// <param name="resolver">
     ///     The resolver for indirect filter entries; null to use the document the font was loaded from.
     /// </param>
     /// <returns>A new array holding the font program bytes, which the caller owns.</returns>
     /// <exception cref="PdfFormatException">
-    ///     Thrown when the filter entries or data are malformed, or the decoded data exceeds the size limit.
+    ///     Thrown when the filter entries or data are malformed, or the decoded data exceeds 64 MiB.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a filter is not one PdfKit knows.</exception>
     /// <exception cref="PdfException">Thrown by the resolver when an object cannot be read.</exception>
-    public byte[] GetData(IPdfObjectResolver? resolver = null) => Stream.GetDecodedData(resolver ?? _resolver);
+    public byte[] GetData(IPdfObjectResolver? resolver = null) =>
+        Stream.DecodeToArray(resolver ?? _resolver, PdfDocumentFont.MaxProgramBytes);
 
     /// <summary>
     ///     Finds the font program of a font descriptor.

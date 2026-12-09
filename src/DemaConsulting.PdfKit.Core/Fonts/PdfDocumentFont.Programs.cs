@@ -59,6 +59,17 @@ public sealed partial class PdfDocumentFont
     private CmapTable? _macRomanCmap;
 
     /// <summary>
+    ///     The advance width of each glyph of an embedded TrueType or OpenType program, from its <c>hmtx</c> table, in
+    ///     font units; null when the program gives none. Glyphs beyond the end share the last advance.
+    /// </summary>
+    private ushort[]? _programAdvances;
+
+    /// <summary>
+    ///     The font units per em of the program's advances (<c>head.unitsPerEm</c>).
+    /// </summary>
+    private int _programUnitsPerEm;
+
+    /// <summary>
     ///     Gets the font matrix the embedded Type 1 or CFF program states (glyph space to text space for its
     ///     outlines), or null when the font embeds no such program or the program states no usable matrix.
     /// </summary>
@@ -75,121 +86,204 @@ public sealed partial class PdfDocumentFont
     private bool HasProgramCmap => _unicodeCmap is not null;
 
     /// <summary>
-    ///     Decodes the embedded font program and reads the parts that map codes to glyphs.
+    ///     Reads the parts of the embedded font program that map codes to glyphs and widths, once per stream cache.
     /// </summary>
     /// <remarks>
     ///     Type 1 programs give their cleartext font matrix and built-in encoding; CFF programs (bare or inside
     ///     OpenType) their charset, built-in encoding, and font matrix; TrueType and OpenType programs the (3, 1),
-    ///     (3, 0), and (1, 0) subtables of their character map. Outlines are never read. Defects become warnings.
+    ///     (3, 0), and (1, 0) subtables of their character map and their horizontal advances. Outlines are never
+    ///     read. The program is decoded within <see cref="MaxProgramBytes"/>. Defects become warnings.
     /// </remarks>
-    /// <exception cref="PdfException">Thrown when the program stream cannot be decoded.</exception>
+    /// <exception cref="PdfException">Thrown when the program stream cannot be decoded within its limit or the budget.</exception>
     private void LoadProgram()
     {
-        if (Program is null)
+        if (Program is not { } program)
         {
             return;
         }
 
-        var data = Program.GetData(_resolver);
-        switch (Program.Kind)
+        var info = _streams.Read(program.Stream, StreamCache.ProgramUse(program.Kind), () => ReadProgram(program));
+        AddWarnings(info.Warnings);
+
+        // The font matrix the program states, where it states a usable one; CFF programs default to 1/1000 units
+        _type1Program = info.Type1;
+        if (info.Type1?.FontMatrix is { } type1Values && TryCreateMatrix(type1Values, out var type1Matrix))
+        {
+            ProgramFontMatrix = type1Matrix;
+        }
+
+        _cffProgram = info.Cff;
+        if (info.Cff is { FontMatrix: null })
+        {
+            ProgramFontMatrix = DefaultProgramFontMatrix;
+        }
+        else if (info.Cff?.FontMatrix is { } cffValues && TryCreateMatrix(cffValues, out var cffMatrix))
+        {
+            ProgramFontMatrix = cffMatrix;
+        }
+
+        // A simple TrueType font without a CFF program needs the character map to select glyphs
+        if (info.IsSfnt && !info.HasCmapTable && !IsComposite && info.Cff is null)
+        {
+            AddWarning("The embedded TrueType font program has no cmap table; its codes select no glyphs.");
+        }
+
+        _unicodeCmap = info.UnicodeCmap;
+        _symbolCmap = info.SymbolCmap;
+        _macRomanCmap = info.MacRomanCmap;
+        _programAdvances = info.Advances;
+        _programUnitsPerEm = info.UnitsPerEm;
+    }
+
+    /// <summary>
+    ///     Decodes an embedded font program and reads the parts that map codes to glyphs and widths.
+    /// </summary>
+    /// <remarks>
+    ///     Reads only the program and its stream dictionary, never the font's other state, so the result can be shared
+    ///     by every font that embeds the same stream as the same format.
+    /// </remarks>
+    /// <param name="program">The program.</param>
+    /// <returns>What the program gives, with the defects found.</returns>
+    /// <exception cref="PdfException">Thrown when the program stream cannot be decoded within its limit or the budget.</exception>
+    private ProgramInfo ReadProgram(PdfFontProgram program)
+    {
+        var info = new ProgramInfo();
+        var data = StreamCache.AsArray(_streams.Decode(program.Stream, _resolver, MaxProgramBytes));
+        switch (program.Kind)
         {
             case PdfFontProgramKind.Type1:
-                ReadType1Program(data);
+                var length1 = (program.Stream.Dictionary.Get("Length1") is { } entry ? _resolver.Resolve(entry) : null) as PdfInteger;
+                ReadType1Program(info, data, length1?.Value);
                 break;
 
             case PdfFontProgramKind.Type1C or PdfFontProgramKind.CidFontType0C:
-                ReadCffProgram(data);
+                ReadCffProgram(info, data);
                 break;
 
             case PdfFontProgramKind.TrueType or PdfFontProgramKind.OpenType:
-                ReadSfntProgram(data);
+                ReadSfntProgram(info, data);
                 break;
 
             default:
-                AddWarning("The embedded font program's format is not known; it is not read.");
+                info.Warnings.Add("The embedded font program's format is not known; it is not read.");
                 break;
         }
+
+        return info;
     }
 
     /// <summary>
     ///     Reads the cleartext part of an embedded Type 1 program.
     /// </summary>
+    /// <param name="info">Receives the cleartext values and defects.</param>
     /// <param name="data">The decoded program.</param>
-    private void ReadType1Program(byte[] data)
+    /// <param name="length1">The stream's <c>/Length1</c>: the length of the cleartext part, or null.</param>
+    private static void ReadType1Program(ProgramInfo info, byte[] data, long? length1)
     {
-        var length1 = (Program!.Stream.Dictionary.Get("Length1") is { } entry ? _resolver.Resolve(entry) : null) as PdfInteger;
-        var info = Type1FontReader.Read(data, length1?.Value);
-        foreach (var warning in info.Warnings)
-        {
-            AddWarning($"Font program: {warning}");
-        }
-
-        _type1Program = info;
-        if (info.FontMatrix is { } values && TryCreateMatrix(values, out var matrix))
-        {
-            ProgramFontMatrix = matrix;
-        }
+        info.Type1 = Type1FontReader.Read(data, length1);
+        info.Warnings.AddRange(info.Type1.Warnings.Select(warning => $"Font program: {warning}"));
     }
 
     /// <summary>
     ///     Reads an embedded CFF program.
     /// </summary>
+    /// <param name="info">Receives the program reader and defects.</param>
     /// <param name="data">The bare CFF data.</param>
-    private void ReadCffProgram(ReadOnlyMemory<byte> data)
+    private static void ReadCffProgram(ProgramInfo info, ReadOnlyMemory<byte> data)
     {
         var warnings = new List<string>();
-        _cffProgram = CffFontReader.Read(data, warnings);
-        foreach (var warning in warnings)
-        {
-            AddWarning($"Font program: {warning}");
-        }
-
-        if (_cffProgram is null)
-        {
-            return;
-        }
-
-        if (_cffProgram.FontMatrix is null)
-        {
-            ProgramFontMatrix = DefaultProgramFontMatrix;
-        }
-        else if (TryCreateMatrix(_cffProgram.FontMatrix, out var matrix))
-        {
-            ProgramFontMatrix = matrix;
-        }
+        info.Cff = CffFontReader.Read(data, warnings);
+        info.Warnings.AddRange(warnings.Select(warning => $"Font program: {warning}"));
     }
 
     /// <summary>
-    ///     Reads an embedded TrueType or OpenType program: its <c>CFF </c> table and its character map subtables.
+    ///     Reads an embedded TrueType or OpenType program: its <c>CFF </c> table, its character map subtables, and its
+    ///     horizontal advances.
     /// </summary>
+    /// <param name="info">Receives what the program gives and defects.</param>
     /// <param name="data">The decoded program.</param>
-    private void ReadSfntProgram(byte[] data)
+    private static void ReadSfntProgram(ProgramInfo info, byte[] data)
     {
         if (SfntReader.TryReadTableDirectory(data) is not { } directory)
         {
-            AddWarning("The embedded TrueType or OpenType font program is not an sfnt font; its glyphs are not mapped.");
+            info.Warnings.Add("The embedded TrueType or OpenType font program is not an sfnt font; its glyphs are not mapped.");
             return;
         }
 
+        info.IsSfnt = true;
         if (directory.Tables.TryGetValue("CFF ", out var cff))
         {
-            ReadCffProgram(data.AsMemory(cff.Offset, cff.Length));
+            ReadCffProgram(info, data.AsMemory(cff.Offset, cff.Length));
         }
 
+        ReadSfntAdvances(info, directory);
         if (!directory.Tables.TryGetValue("cmap", out var cmap))
         {
-            if (!IsComposite && _cffProgram is null)
-            {
-                AddWarning("The embedded TrueType font program has no cmap table; its codes select no glyphs.");
-            }
-
             return;
         }
 
+        info.HasCmapTable = true;
         var glyphCount = directory.GlyphCount ?? MaxSfntGlyphCount;
-        _unicodeCmap = CmapTable.ReadUnicode(data, cmap, glyphCount);
-        _symbolCmap = CmapTable.ReadSubtable(data, cmap, 3, 0, glyphCount);
-        _macRomanCmap = CmapTable.ReadSubtable(data, cmap, 1, 0, glyphCount);
+        info.UnicodeCmap = CmapTable.ReadUnicode(data, cmap, glyphCount);
+        info.SymbolCmap = CmapTable.ReadSubtable(data, cmap, 3, 0, glyphCount);
+        info.MacRomanCmap = CmapTable.ReadSubtable(data, cmap, 1, 0, glyphCount);
+    }
+
+    /// <summary>
+    ///     Reads the advance width of each glyph from the <c>hmtx</c> table of an embedded TrueType or OpenType
+    ///     program, leniently.
+    /// </summary>
+    /// <remarks>
+    ///     Needs <c>head</c> (units per em, from 16 to 16384), <c>hhea</c> (the number of full metrics), and
+    ///     <c>hmtx</c>; the full metrics the table holds are read, and glyphs beyond them share the last advance. A
+    ///     program without usable tables has no advances, and nothing is reported, since the widths of the font
+    ///     dictionary come first.
+    /// </remarks>
+    /// <param name="info">Receives the advances and units per em.</param>
+    /// <param name="directory">The program's table directory.</param>
+    private static void ReadSfntAdvances(ProgramInfo info, SfntTableDirectory directory)
+    {
+        if (!directory.Tables.TryGetValue("head", out var head) || head.Length < 20 ||
+            !directory.Tables.TryGetValue("hhea", out var hhea) || hhea.Length < 36 ||
+            !directory.Tables.TryGetValue("hmtx", out var hmtx))
+        {
+            return;
+        }
+
+        var data = directory.Data;
+        var unitsPerEm = SfntReader.ReadUInt16(data.AsSpan(head.Offset, head.Length), 18);
+        var count = Math.Min(SfntReader.ReadUInt16(data.AsSpan(hhea.Offset, hhea.Length), 34), hmtx.Length / 4);
+        if (unitsPerEm is < SfntReader.MinUnitsPerEm or > SfntReader.MaxUnitsPerEm || count == 0)
+        {
+            return;
+        }
+
+        var metrics = data.AsSpan(hmtx.Offset, hmtx.Length);
+        var advances = new ushort[count];
+        for (var glyph = 0; glyph < count; glyph++)
+        {
+            advances[glyph] = SfntReader.ReadUInt16(metrics, 4 * glyph);
+        }
+
+        info.Advances = advances;
+        info.UnitsPerEm = unitsPerEm;
+    }
+
+    /// <summary>
+    ///     Gets the advance width of a glyph in the embedded TrueType or OpenType program, in glyph space units
+    ///     (thousandths of text space units).
+    /// </summary>
+    /// <param name="glyphId">The glyph ID.</param>
+    /// <returns>The advance scaled from the program's units per em, or null when the program gives no advances.</returns>
+    private double? GetProgramAdvance(int glyphId)
+    {
+        if (_programAdvances is not { Length: > 0 } advances || glyphId < 0)
+        {
+            return null;
+        }
+
+        var advance = glyphId < advances.Length ? advances[glyphId] : advances[^1];
+        return advance * 1000.0 / _programUnitsPerEm;
     }
 
     /// <summary>
@@ -415,5 +509,66 @@ public sealed partial class PdfDocumentFont
         }
 
         return codes;
+    }
+
+    /// <summary>
+    ///     What an embedded font program gives a font: the readers of its parts, its character map subtables, its
+    ///     horizontal advances, and the defects found reading it.
+    /// </summary>
+    /// <remarks>
+    ///     Filled once when the program is read, then only read, so fonts that embed the same stream share it.
+    /// </remarks>
+    private sealed class ProgramInfo
+    {
+        /// <summary>
+        ///     Gets the defects found reading the program, in order.
+        /// </summary>
+        public List<string> Warnings { get; } = [];
+
+        /// <summary>
+        ///     Gets or sets the cleartext values of a Type 1 program, or null.
+        /// </summary>
+        public Type1FontInfo? Type1 { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the CFF program (bare, or the <c>CFF </c> table of an OpenType program), or null.
+        /// </summary>
+        public CffFontReader? Cff { get; set; }
+
+        /// <summary>
+        ///     Gets or sets a value indicating whether the program is a TrueType or OpenType font whose table
+        ///     directory was read.
+        /// </summary>
+        public bool IsSfnt { get; set; }
+
+        /// <summary>
+        ///     Gets or sets a value indicating whether the program has a <c>cmap</c> table.
+        /// </summary>
+        public bool HasCmapTable { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the best Unicode subtable of the <c>cmap</c> table, or null.
+        /// </summary>
+        public CmapTable? UnicodeCmap { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the (3, 0) Windows Symbol subtable of the <c>cmap</c> table, or null.
+        /// </summary>
+        public CmapTable? SymbolCmap { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the (1, 0) Macintosh Roman subtable of the <c>cmap</c> table, or null.
+        /// </summary>
+        public CmapTable? MacRomanCmap { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the advance width of each glyph in font units, or null when the program gives none.
+        /// </summary>
+        public ushort[]? Advances { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the font units per em of <see cref="Advances"/>.
+        /// </summary>
+        public int UnitsPerEm { get; set; }
     }
 }

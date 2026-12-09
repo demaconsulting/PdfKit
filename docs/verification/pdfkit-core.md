@@ -755,7 +755,12 @@ parsed content limit of 20,000 units and a decoded content limit of 100,000 byte
 one parameter dictionary and 100 lines sharing one 1,024-element dash pattern at width 2; 201 operand mismatches (the
 long dash array and the long name on each run, the graphics state's long dash once); the first Flate form run 100 times,
 the second skipped 100 times naming `MaxContentValues` and the spaces form 100 times naming `MaxContentBytes`; and no
-limit stopping the run. Listed with the defaults, the 100 images share one dictionary.
+limit stopping the run. Listed with the defaults, the 100 images share one dictionary. A fifth page shows AB with 50
+distinct fonts sharing one Flate ToUnicode CMap whose bfchar block maps A to X and B to Y around 2,000,000 integer
+operands (about 4 MB decoded), and with a font holding its own copy. Interpreted with a font limit of 6 MiB, the 50
+fonts show XY (the shared CMap decoded once, the mappings around the flood kept) and the copy, which does not fit,
+shows AB with one issue naming `MaxFontBytes`; text extraction with the defaults gives XY 51 times; and image
+extraction completes with no images.
 
 ### Extract Text: Standard and Embedded Fonts
 

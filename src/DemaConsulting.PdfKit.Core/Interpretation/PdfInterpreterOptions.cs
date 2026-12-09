@@ -8,8 +8,8 @@ namespace DemaConsulting.PdfKit;
 ///         The limits protect against hostile content: deep <c>q</c> nesting, forms that draw each other in a fan-out
 ///         (each form drawing the next one many times multiplies every execution of the last one exponentially),
 ///         nested and compressed content streams, and Type 3 glyphs that show Type 3 text. When a limit is reached the
-///         interpreter reports an issue and continues where it safely can (see <see cref="PdfContentIssueKind"/>); it
-///         never throws.
+///         interpreter reports an issue and continues where it safely can (see <see cref="PdfContentIssueKind"/>);
+///         malformed and hostile content never makes it throw.
 ///     </para>
 ///     <para>
 ///         The limits bound counts, not bytes. The run limits bound how many times anything happens in a run: the
@@ -17,7 +17,8 @@ namespace DemaConsulting.PdfKit;
 ///         arrays, and dash arrays and inline image parameters when first read), and bounds every event not counted
 ///         otherwise; the glyph, image, shading, and path segment limits count the events that can grow faster than
 ///         the operations; a run stops at whichever it reaches first. The issue limit bounds the issues reported. The
-///         content limits bound what a run decodes and keeps across all its content streams. Work that grows with an
+///         content limits bound what a run decodes and keeps across all its content streams, and the font limit what
+///         it decodes from the streams of the fonts it loads. Work that grows with an
 ///         operand or a resource is done once per run and shared by every execution, and the payload of every event is
 ///         of fixed size or refers to data the run already holds, except the segments of a path, which are counted.
 ///     </para>
@@ -157,11 +158,34 @@ public sealed record PdfInterpreterOptions
     ///         work of a run, so that many small compressed streams cannot each expand to hundreds of megabytes.
     ///     </para>
     ///     <para>
-    ///         Fonts are not charged: a font is decoded once per interpreter, when first used, within the library's
-    ///         limit of 512 MiB per stream.
+    ///         Font streams are not charged to this limit but to <see cref="MaxFontBytes"/>.
     ///     </para>
     /// </remarks>
     public long MaxContentBytes { get; init; } = 256L * 1024 * 1024;
+
+    /// <summary>
+    ///     Gets the largest number of bytes one run decodes from the streams of the fonts it loads: embedded font
+    ///     programs, ToUnicode and encoding CMaps (with the CMaps they use), and CIDToGIDMaps, the output of every
+    ///     filter counted; 268,435,456 (256 MiB) by default.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         A font is loaded once per interpreter, when first used, and a program, CIDToGIDMap, or ToUnicode or
+    ///         encoding CMap that several fonts share is decoded and read once per interpreter; what is decoded is
+    ///         charged to the run that first needs it. Each
+    ///         font stream is also limited on its own: 64 MiB for a font program, 16 MiB for a CMap, and 1 MiB for a
+    ///         CIDToGIDMap. A font whose stream would exceed what is left of this limit is loaded without that stream
+    ///         (a program, CMap, or map it cannot read is ignored, so its codes fall back to the font's encoding,
+    ///         widths, and defaults), with an issue of kind <see cref="PdfContentIssueKind.FontError"/> naming the
+    ///         limit; such a font is loaded again in a later run, with that run's limit.
+    ///     </para>
+    ///     <para>
+    ///         Without this limit, many small font dictionaries sharing or repeating a compressed stream that expands
+    ///         to tens of megabytes would each decode it. Real pages decode far less: their fonts are mostly subsets of
+    ///         tens or hundreds of kilobytes, and a complete CJK font 15 to 30 MB.
+    ///     </para>
+    /// </remarks>
+    public long MaxFontBytes { get; init; } = 256L * 1024 * 1024;
 
     /// <summary>
     ///     Gets the largest amount of parsed content one run holds, in value units of about 50 bytes: the operations

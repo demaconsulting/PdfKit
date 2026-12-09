@@ -34,7 +34,8 @@ public sealed partial class PdfDocumentFont
     private const int MaxWidthRangeSpan = 65_536;
 
     /// <summary>
-    ///     The width of each code of a simple font from <c>/Widths</c>, in glyph space units; NaN where not stated.
+    ///     The width of each code of a simple font from <c>/Widths</c> (or, for a TrueType font without
+    ///     <c>/Widths</c>, from its embedded program's advances), in glyph space units; NaN where not stated.
     /// </summary>
     private double[]? _simpleWidths;
 
@@ -74,9 +75,12 @@ public sealed partial class PdfDocumentFont
     /// <remarks>
     ///     <para>
     ///         Simple fonts: <c>/Widths</c>[code − <c>/FirstChar</c>] when the code is from <c>/FirstChar</c> to
-    ///         <c>/LastChar</c> and the entry is a number; else the descriptor's <c>/MissingWidth</c> when stated;
-    ///         else the AFM width of the code's glyph when the font is a standard 14 font (or an alias of one); else
-    ///         0. Composite fonts: the code's CID in <c>/W</c>, else <c>/DW</c> (default 1000).
+    ///         <c>/LastChar</c> and the entry is a number; for a TrueType font without <c>/Widths</c>, the advance
+    ///         width (<c>hmtx</c>) of the glyph the code selects in the embedded TrueType or OpenType program, scaled
+    ///         by its units per em, when it selects a glyph other than <c>.notdef</c>; else the descriptor's
+    ///         <c>/MissingWidth</c> when stated; else the AFM width of the code's glyph when the font is a standard 14
+    ///         font (or an alias of one); else 0. Composite fonts: the code's CID in <c>/W</c>, else <c>/DW</c>
+    ///         (default 1000).
     ///     </para>
     ///     <para>
     ///         Glyph space widths are divided by 1000; Type 3 widths are scaled by the horizontal scale of the font
@@ -149,7 +153,7 @@ public sealed partial class PdfDocumentFont
 
     /// <summary>
     ///     Reads <c>/FirstChar</c>, <c>/LastChar</c>, and <c>/Widths</c> of a simple font, and the descriptor's
-    ///     <c>/MissingWidth</c>.
+    ///     <c>/MissingWidth</c>; a TrueType font without <c>/Widths</c> takes the widths of its embedded program.
     /// </summary>
     private void LoadSimpleWidths()
     {
@@ -161,6 +165,7 @@ public sealed partial class PdfDocumentFont
         var widths = Dictionary.Get<PdfArray>("Widths", _resolver);
         if (widths is null)
         {
+            LoadProgramWidths();
             return;
         }
 
@@ -197,6 +202,32 @@ public sealed partial class PdfDocumentFont
         if (malformed)
         {
             AddWarning("The /Widths array holds entries that are not numbers; those codes use the missing width.");
+        }
+    }
+
+    /// <summary>
+    ///     Takes the width of each code of a TrueType font without <c>/Widths</c> from its embedded program: the
+    ///     advance of the glyph the code selects (ISO 32000-2 §9.6.5.4), scaled from the program's units per em.
+    /// </summary>
+    /// <remarks>
+    ///     Codes that select <c>.notdef</c> or no glyph keep no width, so the missing width and later fallbacks apply.
+    ///     Requires the encoding, which selects the glyphs, to be loaded first.
+    /// </remarks>
+    private void LoadProgramWidths()
+    {
+        if (Kind != PdfDocumentFontKind.TrueType || _programAdvances is null)
+        {
+            return;
+        }
+
+        _simpleWidths = new double[256];
+        Array.Fill(_simpleWidths, double.NaN);
+        for (var code = 0; code < 256; code++)
+        {
+            if (GetSimpleGlyphId(code) is > 0 and var glyphId && GetProgramAdvance(glyphId) is { } advance)
+            {
+                _simpleWidths[code] = advance;
+            }
         }
     }
 

@@ -1,5 +1,7 @@
 using System.Text;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Filters;
+using DemaConsulting.PdfKit.Fonts;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Core.Tests.Fonts;
@@ -869,5 +871,130 @@ public class PdfDocumentFontTests
 
         var bad = PdfDocumentFont.Load(badStream, resolver);
         Assert.Contains(bad.Warnings, warning => warning.StartsWith("The font program could not be read", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Creates a Flate-compressed stream.
+    /// </summary>
+    /// <param name="data">The decoded data.</param>
+    /// <returns>The stream.</returns>
+    private static PdfStream FlateStream(byte[] data) =>
+        new(new PdfDictionary { ["Filter"] = new PdfName("FlateDecode") }, TestEncoders.ZlibCompress(data, System.IO.Compression.CompressionLevel.Fastest));
+
+    /// <summary>
+    ///     Proves that each font stream is decoded within its size limit — 16 MiB for a CMap, 64 MiB for a program,
+    ///     1 MiB for a CIDToGIDMap — and that a font whose stream decodes beyond it loads without that stream, with a
+    ///     warning, while a stream at its limit is read.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_Load_FontStreamsBeyondLimits_IgnoredWithWarnings()
+    {
+        // Arrange: a TrueType font whose ToUnicode CMap decodes to just over 16 MiB and whose program to just over
+        // 64 MiB; CIDFontType2 fonts whose CIDToGIDMap decodes to just over 1 MiB and to exactly 1 MiB
+        var resolver = new TestObjectResolver();
+        var simple = WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", []);
+        ((PdfDictionary)simple["FontDescriptor"])["FontFile2"] = FlateStream(new byte[PdfDocumentFont.MaxProgramBytes + 1]);
+        simple["ToUnicode"] = FlateStream(Encoding.Latin1.GetBytes(SimpleToUnicode + new string(' ', (int)PdfDocumentFont.MaxCMapBytes)));
+        var overMap = CidFont("CIDFontType2");
+        overMap["CIDToGIDMap"] = FlateStream(new byte[PdfDocumentFont.MaxCidToGidMapBytes + 2]);
+        var atMap = CidFont("CIDFontType2");
+        atMap["CIDToGIDMap"] = FlateStream(new byte[PdfDocumentFont.MaxCidToGidMapBytes]);
+
+        // Act: load the fonts
+        var simpleFont = PdfDocumentFont.Load(simple, resolver);
+        var overFont = PdfDocumentFont.Load(CompositeFont(new PdfName("Identity-H"), overMap), resolver);
+        var atFont = PdfDocumentFont.Load(CompositeFont(new PdfName("Identity-H"), atMap), resolver);
+
+        // Assert: the CMap and program are ignored with warnings; the code still decodes through the encoding, and
+        // the program cannot be fetched beyond its limit
+        Assert.Contains(simpleFont.Warnings, warning => warning.StartsWith("The ToUnicode CMap could not be read", StringComparison.Ordinal));
+        Assert.Contains(simpleFont.Warnings, warning => warning.StartsWith("The font program could not be read", StringComparison.Ordinal));
+        Assert.Equal("A", simpleFont.GetUnicode(0x41));
+        Assert.Throws<PdfFormatException>(() => simpleFont.Program!.GetData());
+
+        // Assert: the map beyond its limit is ignored (Identity used), the one at its limit is read (all glyph 0)
+        Assert.Contains(overFont.Warnings, warning => warning.StartsWith("The CIDToGIDMap could not be read", StringComparison.Ordinal));
+        Assert.Equal(5, overFont.GetGlyphId(5));
+        Assert.Empty(atFont.Warnings);
+        Assert.Equal(0, atFont.GetGlyphId(5));
+    }
+
+    /// <summary>
+    ///     Proves that fonts loaded with one stream cache decode a shared font stream once, charging its decoded bytes
+    ///     to the budget once; that a font whose stream exceeds what the budget has left loads without it, with a
+    ///     warning, the refusal counted; and that a new budget reads the refused stream.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_Load_SharedStreams_ReadOnceWithinBudget()
+    {
+        // Arrange: a ToUnicode CMap mapping code 0x41 to X, padded to 100,000 bytes, shared by three fonts; a
+        // fourth font with its own copy; a budget of 150,000 bytes
+        var resolver = new TestObjectResolver();
+        var data = Encoding.Latin1.GetBytes(SimpleToUnicode.PadRight(100_000));
+        var shared = FlateStream(data);
+        var budget = new FilterPipeline.DecodeBudget(150_000);
+        var streams = new PdfDocumentFont.StreamCache(budget);
+        var own = SimpleFont("Type1", "Test");
+        own["ToUnicode"] = FlateStream(data);
+
+        // Act: load the three sharing fonts, then the fourth
+        var fonts = Enumerable.Range(0, 3).Select(_ =>
+        {
+            var dictionary = SimpleFont("Type1", "Test");
+            dictionary["ToUnicode"] = shared;
+            return PdfDocumentFont.Load(dictionary, resolver, streams);
+        }).ToList();
+        var used = budget.Used;
+        var limited = PdfDocumentFont.Load(own, resolver, streams);
+
+        // Assert: the shared CMap maps every sharing font, its bytes charged once
+        Assert.All(fonts, font => Assert.Equal("X", font.GetUnicode(0x41)));
+        Assert.Equal(data.Length, used);
+
+        // Assert: the fourth CMap does not fit what is left; the font decodes through its encoding, with a warning
+        Assert.Equal("A", limited.GetUnicode(0x41));
+        Assert.Contains(limited.Warnings, warning => warning.Contains("font data limit", StringComparison.Ordinal));
+        Assert.Equal(1, streams.BudgetRefusals);
+
+        // Act / Assert: with a new budget, the refused stream is read
+        streams.Budget = new FilterPipeline.DecodeBudget(150_000);
+        Assert.Equal("X", PdfDocumentFont.Load(own, resolver, streams).GetUnicode(0x41));
+    }
+
+    /// <summary>
+    ///     Proves that a simple TrueType font without /Widths takes each code's width from the advance of its glyph in
+    ///     the embedded program, scaled from the program's units per em, that codes selecting no glyph have none, and
+    ///     that /Widths, when present, still decides.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetWidth_TrueTypeWithoutWidths_ProgramAdvances()
+    {
+        // Arrange: Open Sans embedded in a TrueType font without /Widths, and in one with /Widths for code 0x41 only;
+        // the expected widths from the program's own tables
+        var resolver = new TestObjectResolver();
+        var program = FontFixtures.OpenSans();
+        var face = SfntReader.ReadFace(program, 0);
+        var unicode = CmapTable.Read(face);
+        double Expected(char character) => face.GetAdvanceWidth(unicode.GetGlyphId(character)) / (double)face.UnitsPerEm;
+        var withWidths = WithProgram(SimpleFont("TrueType", "ABCDEF+OpenSans"), "FontFile2", program);
+        withWidths["FirstChar"] = new PdfInteger(0x41);
+        withWidths["LastChar"] = new PdfInteger(0x41);
+        withWidths["Widths"] = Integers(700);
+
+        // Act: load both fonts
+        var font = PdfDocumentFont.Load(WithProgram(SimpleFont("TrueType", "ABCDEF+OpenSans"), "FontFile2", program), resolver);
+        var stated = PdfDocumentFont.Load(withWidths, resolver);
+
+        // Assert: letters take their program advances, which differ by letter; a code without a glyph has none
+        Assert.True(Expected('W') > Expected('i'));
+        Assert.Equal(Expected('A'), font.GetWidth(0x41), 10);
+        Assert.Equal(Expected('W'), font.GetWidth(0x57), 10);
+        Assert.Equal(Expected('i'), font.GetWidth(0x69), 10);
+        Assert.Equal(0.0, font.GetWidth(0x01));
+        Assert.Empty(font.Warnings);
+
+        // Assert: /Widths decides where present, and codes outside it do not use the program
+        Assert.Equal(0.7, stated.GetWidth(0x41), 10);
+        Assert.Equal(0.0, stated.GetWidth(0x42));
     }
 }

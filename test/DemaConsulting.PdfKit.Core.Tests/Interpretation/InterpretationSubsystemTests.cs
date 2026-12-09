@@ -342,6 +342,57 @@ public class InterpretationSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the font streams of a page's fonts are charged to the run's font limit: 50 fonts sharing one
+    ///     compressed ToUnicode CMap decode it once, while fonts with copies of their own beyond the limit are reported
+    ///     naming it and show their text through their encoding.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_SharedFontStreams_FontLimitBound()
+    {
+        // Arrange: fonts S0 to S49 sharing a Flate ToUnicode CMap that maps A to X and decodes to 1,000,000 bytes,
+        // and fonts C0 to C2 each with a copy of its own
+        var cmap = Encoding.Latin1.GetBytes(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> " +
+            "endcodespacerange 1 beginbfchar <41> <0058> endbfchar endcmap end end".PadRight(1_000_000));
+        var compressed = TestEncoders.ZlibCompress(cmap);
+        var fonts = string.Concat(Enumerable.Range(0, 50).Select(index => $"/S{index} {100 + index} 0 R ")) +
+                    string.Concat(Enumerable.Range(0, 3).Select(index => $"/C{index} {20 + index} 0 R "));
+        var content = string.Concat(Enumerable.Range(0, 50).Select(index => $"/S{index} 1 Tf (A) Tj ")) +
+                      string.Concat(Enumerable.Range(0, 3).Select(index => $"/C{index} 1 Tf (A) Tj "));
+        var builder = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .Object(3, $"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << {fonts}>> >> >>")
+            .Stream(4, string.Empty, Encoding.Latin1.GetBytes($"BT {content}ET"))
+            .Stream(11, "/Filter /FlateDecode", compressed);
+        for (var index = 0; index < 3; index++)
+        {
+            builder.Object(20 + index, $"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode {30 + index} 0 R >>")
+                .Stream(30 + index, "/Filter /FlateDecode", compressed);
+        }
+
+        for (var index = 0; index < 50; index++)
+        {
+            builder.Object(100 + index, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 11 0 R >>");
+        }
+
+        using var document = PdfDocument.Open(builder.ClassicXref("/Root 1 0 R").Build());
+        var limited = new RecordingContentDevice();
+        var defaults = new RecordingContentDevice();
+
+        // Act: interpret the page with a font limit of 2,500,000 bytes, and with the defaults
+        new PdfContentInterpreter(limited, new PdfInterpreterOptions { MaxFontBytes = 2_500_000 }).Run(document.Pages[0]);
+        new PdfContentInterpreter(defaults).Run(document.Pages[0]);
+
+        // Assert: the 50 sharing fonts and the first copy fit the limit; the other two copies are reported, naming the
+        // limit, and show A through their encoding; by default everything fits
+        Assert.Equal(new string('X', 51) + "AA", limited.Text);
+        Assert.Equal(2, limited.Issues.Count(issue => issue.Message.Contains("MaxFontBytes", StringComparison.Ordinal)));
+        Assert.Equal(new string('X', 53), defaults.Text);
+        Assert.Empty(defaults.Issues);
+    }
+
+    /// <summary>
     ///     Proves that the location of a reported glyph addresses the operation that showed it, so the operation can be
     ///     removed from the page's operations and the edited page interpreted again.
     /// </summary>

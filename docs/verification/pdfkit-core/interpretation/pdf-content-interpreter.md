@@ -25,7 +25,9 @@ N/A - standard test environment; all inputs are created in memory.
 - Paths are reported in page space with the right fill, stroke, close, and rule; clips after the painting operator.
 - Glyph origins, advances, boxes, and text rendering matrices follow ISO 32000-2 §9.4 for every text operator,
   spacing, scaling, rise, `TJ` adjustment, and vertical writing.
-- Fonts are decoded once per interpreter; missing fonts use the fallback.
+- Fonts are decoded once per interpreter; missing fonts use the fallback; a font stream several fonts share is decoded
+  once, the font streams of a run count against the font limit, and a font loaded without a stream beyond it is
+  reported naming the limit and loaded again in the next run.
 - Invisible text is flagged or skipped; clipping text is reported at `ET`.
 - Marked content nests, resolves property lists, and stays balanced.
 - Forms and Type 3 glyph procedures run with their matrices, clips, resources, and scopes; cycles and depth limits are
@@ -224,6 +226,13 @@ limit is spent; with a decoded content limit of 5,000 bytes, a Flate form of 10,
 naming `MaxContentBytes`; a form whose `/Filter` names 17 filters is unreadable; the defaults are 268,435,456 bytes and
 8,388,608 units. This scenario is tested by `PdfContentInterpreter_Run_ContentLimits_StreamsBeyondSkipped`.
 
+**PdfContentInterpreter_Run_FontLimits_SharedStreamsReadOnce** (boundary, error path): with a font limit of 150,000
+bytes, three fonts sharing one Flate ToUnicode CMap of 100,000 bytes all show A as X without issues (the CMap decoded
+once); three fonts with a copy each, shown twice in one run, give X, A, A, X, A, A with two issues naming
+`MaxFontBytes`; in a second run of the same interpreter, the first font is kept, the second loads again within the new
+limit, and the third again does not fit, giving XXA and one such issue; the default limit is 268,435,456 bytes. This
+scenario is tested by `PdfContentInterpreter_Run_FontLimits_SharedStreamsReadOnce`.
+
 **PdfContentInterpreter_Run_LongNameOperand_Skipped** (boundary): `Do` with a 256-character name is skipped with an
 `OperandMismatch` issue that does not repeat the name, and `Do` with a 255-character name is looked up and reported
 missing. This scenario is tested by `PdfContentInterpreter_Run_LongNameOperand_Skipped`.
@@ -266,9 +275,9 @@ matrices applied and its location path [2]. This scenario is tested by
 `PdfContentInterpreter_RunForm_FormOnItsOwn_RootScope`.
 
 **PdfContentInterpreter_Arguments_Invalid_Throw** (error path): null devices, pages, operations, resolvers, and forms,
-negative limits (including negative glyph, image, shading, path segment, issue, and content limits), and operation lists
-holding null are refused; the default operation, glyph, image, shading, path segment, and issue limits are 50,000,000,
-1,000,000, 100,000, 100,000, 10,000,000, and 10,000. This scenario is tested by
+negative limits (including negative glyph, image, shading, path segment, issue, content, and font limits), and operation
+lists holding null are refused; the default operation, glyph, image, shading, path segment, and issue limits are
+50,000,000, 1,000,000, 100,000, 100,000, 10,000,000, and 10,000. This scenario is tested by
 `PdfContentInterpreter_Arguments_Invalid_Throw`.
 
 **PdfContentInterpreter_Run_DeviceExceptions_PropagateAndInterpreterReusable** (error path): a device's exception

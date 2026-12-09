@@ -21,7 +21,9 @@ namespace DemaConsulting.PdfKit.Fonts;
 ///         <c>bfchar</c> destinations are UTF-16BE strings (one or more characters, including surrogate pairs and
 ///         ligature letters) or glyph names; <c>bfrange</c> destinations are a string incremented across the range
 ///         or an array of strings, one per code. The block counts are not trusted: a block runs to its
-///         <c>end…</c> keyword, or to the next other keyword.
+///         <c>end…</c> keyword, or to the next other keyword. Each entry is read as soon as its operands are, and
+///         only those operands are kept, so a block of any length is read in constant memory; once the CMap is full,
+///         the rest of a block is read and dropped.
 ///     </para>
 ///     <para>
 ///         The parser never throws for malformed CMap data: lexical errors skip one byte (an unterminated literal
@@ -80,31 +82,31 @@ internal static class CMapParser
         switch (keyword)
         {
             case "begincodespacerange":
-                ReadCodespaceRanges(cmap, ReadBlock(lexer, cmap, "endcodespacerange"));
+                ReadBlock(lexer, cmap, "endcodespacerange", 2, ReadCodespaceRange, "codespace range");
                 break;
 
             case "begincidchar":
-                ReadCidChars(cmap, ReadBlock(lexer, cmap, "endcidchar"), notdef: false);
+                ReadBlock(lexer, cmap, "endcidchar", 2, static (c, o) => ReadCidChar(c, o, notdef: false), "CID mapping");
                 break;
 
             case "begincidrange":
-                ReadCidRanges(cmap, ReadBlock(lexer, cmap, "endcidrange"), notdef: false);
+                ReadBlock(lexer, cmap, "endcidrange", 3, static (c, o) => ReadCidRange(c, o, notdef: false), "CID range");
                 break;
 
             case "beginnotdefchar":
-                ReadCidChars(cmap, ReadBlock(lexer, cmap, "endnotdefchar"), notdef: true);
+                ReadBlock(lexer, cmap, "endnotdefchar", 2, static (c, o) => ReadCidChar(c, o, notdef: true), "CID mapping");
                 break;
 
             case "beginnotdefrange":
-                ReadCidRanges(cmap, ReadBlock(lexer, cmap, "endnotdefrange"), notdef: true);
+                ReadBlock(lexer, cmap, "endnotdefrange", 3, static (c, o) => ReadCidRange(c, o, notdef: true), "CID range");
                 break;
 
             case "beginbfchar":
-                ReadBfChars(cmap, ReadBlock(lexer, cmap, "endbfchar"));
+                ReadBlock(lexer, cmap, "endbfchar", 2, ReadBfChar, "bfchar mapping");
                 break;
 
             case "beginbfrange":
-                ReadBfRanges(cmap, ReadBlock(lexer, cmap, "endbfrange"));
+                ReadBlock(lexer, cmap, "endbfrange", 3, ReadBfRange, "bfrange mapping");
                 break;
 
             case "usecmap" when previous.Kind == OperandKind.Name:
@@ -145,19 +147,32 @@ internal static class CMapParser
     }
 
     /// <summary>
-    ///     Reads the operands of a block up to its end keyword.
+    ///     Reads a block up to its end keyword, reading each entry as soon as its operands are read.
     /// </summary>
     /// <remarks>
-    ///     A different keyword also ends the block (with a warning), because the block is then malformed and the
-    ///     keyword more likely starts the next construct than belongs to this one; that keyword is consumed.
+    ///     <para>
+    ///         Only the operands of the entry being read are kept (at most <paramref name="arity"/>), so a block of any
+    ///         length is read in constant memory. When an entry is malformed, the reader skips one operand (or two) and
+    ///         tries again from the next, so a well-formed entry after damage is still found. Once the CMap holds
+    ///         <see cref="CMap.MaxMappings"/> mappings, the rest of the block is read to its end keyword and dropped.
+    ///     </para>
+    ///     <para>
+    ///         A different keyword also ends the block (with a warning), because the block is then malformed and the
+    ///         keyword more likely starts the next construct than belongs to this one; that keyword is consumed.
+    ///         Operands left over at the end that do not form a complete entry are reported.
+    ///     </para>
     /// </remarks>
     /// <param name="lexer">The lexer, positioned after the block's begin keyword.</param>
-    /// <param name="cmap">The CMap being built, for warnings.</param>
+    /// <param name="cmap">The CMap being built.</param>
     /// <param name="endKeyword">The keyword that ends the block.</param>
-    /// <returns>The block's operands, in order.</returns>
-    private static List<Operand> ReadBlock(Lexer lexer, CMap cmap, string endKeyword)
+    /// <param name="arity">The number of operands of one entry: 2 or 3.</param>
+    /// <param name="readEntry">Reads one entry from the first <paramref name="arity"/> operands.</param>
+    /// <param name="entry">The name of the block's entries, for the message about left-over operands.</param>
+    private static void ReadBlock(Lexer lexer, CMap cmap, string endKeyword, int arity, EntryReader readEntry, string entry)
     {
-        var operands = new List<Operand>();
+        var operands = new Operand[arity];
+        var count = 0;
+        var full = false;
         while (TryNextToken(lexer, cmap, out var token))
         {
             if (token.Kind == TokenKind.Keyword)
@@ -167,180 +182,171 @@ internal static class CMapParser
                     cmap.AddWarning($"The keyword {token.Text} ended a block that {endKeyword} should end.");
                 }
 
-                return operands;
+                WarnLeftOver(cmap, full ? 0 : count, entry);
+                return;
             }
 
-            operands.Add(ReadOperand(lexer, token, cmap));
+            // Every operand is read, so that the lexer reaches the end keyword, but a full CMap keeps none
+            var operand = ReadOperand(lexer, token, cmap);
+            if (full)
+            {
+                continue;
+            }
+
+            operands[count++] = operand;
+            if (count < arity)
+            {
+                continue;
+            }
+
+            // Read the entry, then keep the operands it did not use for the next one
+            var used = readEntry(cmap, operands);
+            if (used == 0)
+            {
+                full = true;
+                count = 0;
+                continue;
+            }
+
+            count = arity - used;
+            for (var index = 0; index < count; index++)
+            {
+                operands[index] = operands[index + used];
+            }
         }
 
         cmap.AddWarning($"The CMap ended inside a block that {endKeyword} should end.");
-        return operands;
+        WarnLeftOver(cmap, full ? 0 : count, entry);
     }
 
     /// <summary>
-    ///     Reads the codespace ranges of a <c>begincodespacerange</c> block.
+    ///     Reads one codespace range of a <c>begincodespacerange</c> block.
     /// </summary>
     /// <param name="cmap">The CMap being built.</param>
-    /// <param name="operands">The block's operands: pairs of low and high codes.</param>
-    private static void ReadCodespaceRanges(CMap cmap, List<Operand> operands)
+    /// <param name="operands">The operands: a low and a high code.</param>
+    /// <returns>The number of operands used, or 0 when the CMap is full.</returns>
+    private static int ReadCodespaceRange(CMap cmap, ReadOnlySpan<Operand> operands)
     {
-        var index = 0;
-        while (index + 1 < operands.Count)
+        if (!TryGetRange(operands[0], operands[1], out var low, out var high, out var length))
         {
-            if (!TryGetRange(operands[index], operands[index + 1], out var low, out var high, out var length))
-            {
-                cmap.AddWarning("A codespace range is not two codes of the same length, from one to four bytes.");
-                index++;
-                continue;
-            }
-
-            if (!cmap.AddCodespaceRange(new CodespaceRange(length, low, high)))
-            {
-                cmap.AddWarning("The CMap holds too many mappings; the remaining ones are ignored.");
-                return;
-            }
-
-            index += 2;
+            cmap.AddWarning("A codespace range is not two codes of the same length, from one to four bytes.");
+            return 1;
         }
 
-        WarnLeftOver(cmap, operands.Count - index, "codespace range");
+        if (!cmap.AddCodespaceRange(new CodespaceRange(length, low, high)))
+        {
+            cmap.AddWarning("The CMap holds too many mappings; the remaining ones are ignored.");
+            return 0;
+        }
+
+        return 2;
     }
 
     /// <summary>
-    ///     Reads the mappings of a <c>begincidchar</c> or <c>beginnotdefchar</c> block.
+    ///     Reads one mapping of a <c>begincidchar</c> or <c>beginnotdefchar</c> block.
     /// </summary>
     /// <param name="cmap">The CMap being built.</param>
-    /// <param name="operands">The block's operands: pairs of a code and a CID.</param>
+    /// <param name="operands">The operands: a code and a CID.</param>
     /// <param name="notdef">Whether the block maps codes to notdef CIDs.</param>
-    private static void ReadCidChars(CMap cmap, List<Operand> operands, bool notdef)
+    /// <returns>The number of operands used, or 0 when the CMap is full.</returns>
+    private static int ReadCidChar(CMap cmap, ReadOnlySpan<Operand> operands, bool notdef)
     {
-        var index = 0;
-        while (index + 1 < operands.Count)
+        var code = operands[0];
+        var cid = operands[1];
+        if (!IsCode(code) || !IsCid(cid))
         {
-            var code = operands[index];
-            var cid = operands[index + 1];
-            if (!IsCode(code) || !IsCid(cid))
-            {
-                cmap.AddWarning("A CID mapping is not a code of one to four bytes and a CID.");
-                index++;
-                continue;
-            }
-
-            var value = (uint)CMap.CodeValue(code.Bytes);
-            var added = notdef
-                ? cmap.AddCidRange(value, value, (int)cid.Integer, notdef: true)
-                : cmap.AddCidChar((int)value, (int)cid.Integer);
-            if (!added)
-            {
-                cmap.AddWarning("The CMap holds too many mappings; the remaining ones are ignored.");
-                return;
-            }
-
-            index += 2;
+            cmap.AddWarning("A CID mapping is not a code of one to four bytes and a CID.");
+            return 1;
         }
 
-        WarnLeftOver(cmap, operands.Count - index, "CID mapping");
+        var value = (uint)CMap.CodeValue(code.Bytes);
+        var added = notdef
+            ? cmap.AddCidRange(value, value, (int)cid.Integer, notdef: true)
+            : cmap.AddCidChar((int)value, (int)cid.Integer);
+        if (!added)
+        {
+            cmap.AddWarning("The CMap holds too many mappings; the remaining ones are ignored.");
+            return 0;
+        }
+
+        return 2;
     }
 
     /// <summary>
-    ///     Reads the mappings of a <c>begincidrange</c> or <c>beginnotdefrange</c> block.
+    ///     Reads one mapping of a <c>begincidrange</c> or <c>beginnotdefrange</c> block.
     /// </summary>
     /// <param name="cmap">The CMap being built.</param>
-    /// <param name="operands">The block's operands: triples of a low code, a high code, and a CID.</param>
+    /// <param name="operands">The operands: a low code, a high code, and a CID.</param>
     /// <param name="notdef">Whether the block maps codes to notdef CIDs.</param>
-    private static void ReadCidRanges(CMap cmap, List<Operand> operands, bool notdef)
+    /// <returns>The number of operands used, or 0 when the CMap is full.</returns>
+    private static int ReadCidRange(CMap cmap, ReadOnlySpan<Operand> operands, bool notdef)
     {
-        var index = 0;
-        while (index + 2 < operands.Count)
+        if (!TryGetRange(operands[0], operands[1], out var low, out var high, out _) || !IsCid(operands[2]))
         {
-            if (!TryGetRange(operands[index], operands[index + 1], out var low, out var high, out _) ||
-                !IsCid(operands[index + 2]))
-            {
-                cmap.AddWarning("A CID range is not two codes of the same length and a CID.");
-                index++;
-                continue;
-            }
-
-            if (!cmap.AddCidRange(low, high, (int)operands[index + 2].Integer, notdef) &&
-                !ReportRangeRefusal(cmap, low, high))
-            {
-                return;
-            }
-
-            index += 3;
+            cmap.AddWarning("A CID range is not two codes of the same length and a CID.");
+            return 1;
         }
 
-        WarnLeftOver(cmap, operands.Count - index, "CID range");
+        if (!cmap.AddCidRange(low, high, (int)operands[2].Integer, notdef) && !ReportRangeRefusal(cmap, low, high))
+        {
+            return 0;
+        }
+
+        return 3;
     }
 
     /// <summary>
-    ///     Reads the mappings of a <c>beginbfchar</c> block.
+    ///     Reads one mapping of a <c>beginbfchar</c> block.
     /// </summary>
     /// <param name="cmap">The CMap being built.</param>
-    /// <param name="operands">The block's operands: pairs of a code and a string or glyph name.</param>
-    private static void ReadBfChars(CMap cmap, List<Operand> operands)
+    /// <param name="operands">The operands: a code and a string or glyph name.</param>
+    /// <returns>The number of operands used, or 0 when the CMap is full.</returns>
+    private static int ReadBfChar(CMap cmap, ReadOnlySpan<Operand> operands)
     {
-        var index = 0;
-        while (index + 1 < operands.Count)
+        var code = operands[0];
+        var destination = operands[1];
+        var text = destination.Kind switch
         {
-            var code = operands[index];
-            var destination = operands[index + 1];
-            var text = destination.Kind switch
-            {
-                OperandKind.String => CMap.DecodeDestination(destination.Bytes),
-                OperandKind.Name => GlyphNames.ToUnicode(destination.Name!, zapfDingbats: false, producerConventions: false),
-                _ => null,
-            };
-            if (!IsCode(code) || text is null)
-            {
-                cmap.AddWarning("A bfchar mapping is not a code and a string or known glyph name.");
-                index += IsCode(code) && destination.Kind == OperandKind.Name ? 2 : 1;
-                continue;
-            }
-
-            if (!cmap.AddUnicodeChar(CMap.CodeValue(code.Bytes), text))
-            {
-                cmap.AddWarning("The CMap holds too many mappings; the remaining ones are ignored.");
-                return;
-            }
-
-            index += 2;
+            OperandKind.String => CMap.DecodeDestination(destination.Bytes),
+            OperandKind.Name => GlyphNames.ToUnicode(destination.Name!, zapfDingbats: false, producerConventions: false),
+            _ => null,
+        };
+        if (!IsCode(code) || text is null)
+        {
+            // A code with an unknown glyph name is a complete entry; anything else may be out of step
+            cmap.AddWarning("A bfchar mapping is not a code and a string or known glyph name.");
+            return IsCode(code) && destination.Kind == OperandKind.Name ? 2 : 1;
         }
 
-        WarnLeftOver(cmap, operands.Count - index, "bfchar mapping");
+        if (!cmap.AddUnicodeChar(CMap.CodeValue(code.Bytes), text))
+        {
+            cmap.AddWarning("The CMap holds too many mappings; the remaining ones are ignored.");
+            return 0;
+        }
+
+        return 2;
     }
 
     /// <summary>
-    ///     Reads the mappings of a <c>beginbfrange</c> block.
+    ///     Reads one mapping of a <c>beginbfrange</c> block.
     /// </summary>
     /// <param name="cmap">The CMap being built.</param>
-    /// <param name="operands">The block's operands: triples of a low code, a high code, and a string or array.</param>
-    private static void ReadBfRanges(CMap cmap, List<Operand> operands)
+    /// <param name="operands">The operands: a low code, a high code, and a string or array.</param>
+    /// <returns>The number of operands used, or 0 when the CMap is full.</returns>
+    private static int ReadBfRange(CMap cmap, ReadOnlySpan<Operand> operands)
     {
-        var index = 0;
-        while (index + 2 < operands.Count)
+        var destination = operands[2];
+        if (!TryGetRange(operands[0], operands[1], out var low, out var high, out _) ||
+            destination.Kind is not (OperandKind.String or OperandKind.Array))
         {
-            var destination = operands[index + 2];
-            if (!TryGetRange(operands[index], operands[index + 1], out var low, out var high, out _) ||
-                destination.Kind is not (OperandKind.String or OperandKind.Array))
-            {
-                cmap.AddWarning("A bfrange mapping is not two codes of the same length and a string or array.");
-                index++;
-                continue;
-            }
-
-            var kept = destination.Kind == OperandKind.String
-                ? cmap.AddUnicodeRange(low, high, CMap.DecodeDestination(destination.Bytes))
-                : AddArrayRange(cmap, low, high, destination.Items!);
-            if (!kept && !ReportRangeRefusal(cmap, low, high))
-            {
-                return;
-            }
-
-            index += 3;
+            cmap.AddWarning("A bfrange mapping is not two codes of the same length and a string or array.");
+            return 1;
         }
 
-        WarnLeftOver(cmap, operands.Count - index, "bfrange mapping");
+        var kept = destination.Kind == OperandKind.String
+            ? cmap.AddUnicodeRange(low, high, CMap.DecodeDestination(destination.Bytes))
+            : AddArrayRange(cmap, low, high, destination.Items!);
+        return kept || ReportRangeRefusal(cmap, low, high) ? 3 : 0;
     }
 
     /// <summary>
@@ -538,6 +544,17 @@ internal static class CMapParser
 
         return new Operand(OperandKind.Array, [], 0, null, items);
     }
+
+    /// <summary>
+    ///     Reads one entry of a block from its first operands.
+    /// </summary>
+    /// <param name="cmap">The CMap being built.</param>
+    /// <param name="operands">The operands read, as many as one entry has.</param>
+    /// <returns>
+    ///     The number of operands used: all for an entry read, fewer for a malformed entry (the rest are tried as the
+    ///     start of the next entry), or 0 when the CMap holds no more mappings.
+    /// </returns>
+    private delegate int EntryReader(CMap cmap, ReadOnlySpan<Operand> operands);
 
     /// <summary>
     ///     The kind of a CMap operand.

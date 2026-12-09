@@ -1169,6 +1169,62 @@ public class PdfContentInterpreterTests
     }
 
     /// <summary>
+    ///     Proves that a font stream shared by several fonts is decoded once per interpreter, that the font streams a
+    ///     run decodes are charged to its font limit, that a font whose stream exceeds what is left is loaded without
+    ///     it and reported naming the limit, and that such a font is loaded again in the next run.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_FontLimits_SharedStreamsReadOnce()
+    {
+        // Arrange: fonts S1 to S3 sharing one Flate ToUnicode CMap that maps A to X and decodes to 100,000 bytes, and
+        // fonts D1 to D3 with a copy each; a font limit of 150,000 bytes
+        var world = new ContentTestWorld();
+        var cmap = Encoding.Latin1.GetBytes(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> " +
+            "endcodespacerange 1 beginbfchar <41> <0058> endbfchar endcmap end end".PadRight(100_000));
+        var shared = world.Add(new PdfStream(ContentTestWorld.Dictionary("<< /Filter /FlateDecode >>"), TestEncoders.ZlibCompress(cmap)));
+        for (var index = 1; index <= 3; index++)
+        {
+            var sharing = ContentTestWorld.TestFont();
+            sharing["ToUnicode"] = shared;
+            world.AddResource("Font", $"S{index}", sharing);
+            var copy = ContentTestWorld.TestFont();
+            copy["ToUnicode"] = world.Add(new PdfStream(ContentTestWorld.Dictionary("<< /Filter /FlateDecode >>"), TestEncoders.ZlibCompress(cmap)));
+            world.AddResource("Font", $"D{index}", copy);
+        }
+
+        var options = new PdfInterpreterOptions { MaxFontBytes = 150_000 };
+        var sharingDevice = new RecordingContentDevice();
+        var copiesDevice = new RecordingContentDevice();
+        var copies = new PdfContentInterpreter(copiesDevice, options);
+        var showCopies = PdfContentParser.Parse("BT /D1 1 Tf (A) Tj /D2 1 Tf (A) Tj /D3 1 Tf (A) Tj ET"u8.ToArray());
+
+        // Act: show A with each sharing font; show A with each copy twice in one run, then in a second run
+        new PdfContentInterpreter(sharingDevice, options).Run(
+            PdfContentParser.Parse("BT /S1 1 Tf (A) Tj /S2 1 Tf (A) Tj /S3 1 Tf (A) Tj ET"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity);
+        copies.Run([.. showCopies, .. showCopies], world.Resources, world.Resolver, PdfMatrix.Identity);
+        var firstText = copiesDevice.Text;
+        var firstLimitIssues = copiesDevice.Issues.Count(issue => issue.Message.Contains("MaxFontBytes", StringComparison.Ordinal));
+        copiesDevice.Glyphs.Clear();
+        copiesDevice.Issues.Clear();
+        copies.Run(showCopies, world.Resources, world.Resolver, PdfMatrix.Identity);
+
+        // Assert: the shared CMap was decoded once, so every sharing font maps A to X within the limit
+        Assert.Equal("XXX", sharingDevice.Text);
+        Assert.Empty(sharingDevice.Issues);
+
+        // Assert: in the first run only D1's copy fits; D2 and D3 fall back to their encoding and are reported once
+        // each, naming the limit
+        Assert.Equal("XAA" + "XAA", firstText);
+        Assert.Equal(2, firstLimitIssues);
+
+        // Assert: in the second run D1 is kept, D2 loads again within the new limit, and D3 again does not fit
+        Assert.Equal("XXA", copiesDevice.Text);
+        Assert.Single(copiesDevice.Issues, issue => issue.Message.Contains("MaxFontBytes", StringComparison.Ordinal));
+        Assert.Equal(268_435_456L, PdfInterpreterOptions.Default.MaxFontBytes);
+    }
+
+    /// <summary>
     ///     Proves that an operation whose name operand is longer than the name limit is skipped with an issue, and that
     ///     a name at the limit is used.
     /// </summary>
@@ -1522,6 +1578,7 @@ public class PdfContentInterpreterTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxIssues = -1 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxContentBytes = -1 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxContentValues = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxFontBytes = -1 }));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run((PdfPage)null!));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run(null!, null, resolver, PdfMatrix.Identity));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run([], null, null!, PdfMatrix.Identity));

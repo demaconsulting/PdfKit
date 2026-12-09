@@ -23,6 +23,8 @@ N/A - standard test environment; all inputs are created in memory.
 - usecmap, CMapName, and WMode are read; a parent supplies what the child lacks and the child wins.
 - Oversized ranges and mappings beyond the limit are refused and reported; texts longer than 256 UTF-16 code units are
   cut and reported; malformed data never throws.
+- A block of millions of operands is read to its end keyword, keeping the valid entries among them, and once the CMap
+  is full the rest of the block is dropped, the parse continuing after it.
 
 #### Test Scenarios
 
@@ -77,6 +79,16 @@ tested by `CMapParser_Parse_LongUnicodeDestination_CutWithWarning`.
 **CMapParser_Parse_TooManyMappings_StopsAtLimit** (boundary): of 17 ranges of 65,536 codes, 16 are kept (1,048,576
 mappings) and the 17th is refused with a warning. This scenario is tested by
 `CMapParser_Parse_TooManyMappings_StopsAtLimit`.
+
+**CMapParser_Parse_OperandFloodInBlock_ValidEntriesKept** (boundary, hostile input): a bfchar block whose two mappings
+surround 2,000,000 integer operands keeps both mappings (and only them), reports the malformed entries, and the
+`/CMapName` definition after the block is still read. This scenario is tested by
+`CMapParser_Parse_OperandFloodInBlock_ValidEntriesKept`.
+
+**CMapParser_Parse_FullCMap_RestOfBlockSkipped** (boundary, hostile input): a cidrange block of 1,016 ranges of 65,536
+codes followed by 1,000,000 operands keeps 1,048,576 mappings, reports the limit once, ends at its own end keyword, and
+the `/CMapName` definition after it is still read. This scenario is tested by
+`CMapParser_Parse_FullCMap_RestOfBlockSkipped`.
 
 **CMapParser_Parse_MalformedEntries_SkippedWithWarnings** (error path): a five-byte code, an integer destination, a
 stray parenthesis, a reversed range, an odd-length destination, and a block ended by another block's keyword are
