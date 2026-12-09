@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="606" viewBox="0 0 960 606" font-family="Segoe UI, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="708" viewBox="0 0 960 708" font-family="Segoe UI, Arial, sans-serif">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
     </marker>
   </defs>
-  <rect x="14" y="16" width="935" height="581" rx="28" fill="#d5dce6"/>
-  <rect x="10" y="10" width="935" height="581" rx="28" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+  <rect x="14" y="16" width="935" height="683" rx="28" fill="#d5dce6"/>
+  <rect x="10" y="10" width="935" height="683" rx="28" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
 
   <g transform="translate(30,30)">
     <!-- Callers: an application uses the library; a user or CI pipeline runs the tool -->
@@ -22,88 +22,96 @@
     <line x1="590" y1="64" x2="590" y2="100" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
     <text x="602" y="86" font-size="12" fill="#334155">command line</text>
 
-    <!-- PdfKitCore library: reading, writing, and content building (with embedded TrueType and OpenType fonts) are
-         available; text extraction, tagged PDF, and signing are planned -->
-    <rect x="150" y="104" width="250" height="334" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2"/>
+    <!-- PdfKitCore library: reading, writing, content building and editing, interpretation, and extraction are
+         available; tagged PDF and layout, and signing are planned -->
+    <rect x="150" y="104" width="250" height="436" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2"/>
     <text x="166" y="126" font-size="14" font-weight="600" fill="#2563eb">DemaConsulting.PdfKit.Core</text>
     <g text-anchor="middle">
-      <rect x="166" y="138" width="218" height="66" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
-      <text x="275" y="159" font-size="14" font-weight="600" fill="#4c1d95">Reading</text>
-      <text x="275" y="178" font-size="12" fill="#5b21b6">Pages, info, objects, streams</text>
-      <text x="275" y="195" font-size="12" fill="#5b21b6">Repair and decryption</text>
-      <rect x="166" y="212" width="218" height="66" rx="8" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
-      <text x="275" y="233" font-size="14" font-weight="600" fill="#134e4a">Writing</text>
-      <text x="275" y="252" font-size="12" fill="#115e59">Create, edit pages, merge</text>
-      <text x="275" y="269" font-size="12" fill="#115e59">Save, incremental update</text>
-      <rect x="166" y="286" width="218" height="66" rx="8" fill="#fce7f3" stroke="#db2777" stroke-width="2"/>
-      <text x="275" y="307" font-size="14" font-weight="600" fill="#831843">Content</text>
-      <text x="275" y="326" font-size="12" fill="#9d174d">Shapes, text, embedded fonts</text>
-      <text x="275" y="343" font-size="12" fill="#9d174d">Images, forms, transparency</text>
-      <rect x="166" y="360" width="218" height="66" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4"/>
-      <text x="275" y="381" font-size="13" font-weight="600" fill="#475569">Planned</text>
-      <text x="275" y="400" font-size="12" fill="#475569">Text extraction</text>
-      <text x="275" y="417" font-size="12" fill="#475569">Tagged PDF, signing</text>
+      <rect x="166" y="138" width="218" height="60" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+      <text x="275" y="158" font-size="14" font-weight="600" fill="#4c1d95">Reading</text>
+      <text x="275" y="175" font-size="12" fill="#5b21b6">Pages, info, XMP, annotations</text>
+      <text x="275" y="190" font-size="12" fill="#5b21b6">Objects, repair, decryption</text>
+      <rect x="166" y="204" width="218" height="60" rx="8" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+      <text x="275" y="224" font-size="14" font-weight="600" fill="#134e4a">Writing</text>
+      <text x="275" y="241" font-size="12" fill="#115e59">Create, edit pages, merge, XMP</text>
+      <text x="275" y="256" font-size="12" fill="#115e59">Save, incremental update</text>
+      <rect x="166" y="270" width="218" height="60" rx="8" fill="#fce7f3" stroke="#db2777" stroke-width="2"/>
+      <text x="275" y="290" font-size="14" font-weight="600" fill="#831843">Content</text>
+      <text x="275" y="307" font-size="12" fill="#9d174d">Build: shapes, text, fonts, images</text>
+      <text x="275" y="322" font-size="12" fill="#9d174d">Parse and edit operations</text>
+      <rect x="166" y="336" width="218" height="60" rx="8" fill="#ffedd5" stroke="#ea580c" stroke-width="2"/>
+      <text x="275" y="356" font-size="14" font-weight="600" fill="#7c2d12">Interpretation</text>
+      <text x="275" y="373" font-size="12" fill="#9a3412">Run content, decode fonts</text>
+      <text x="275" y="388" font-size="12" fill="#9a3412">Events to your own devices</text>
+      <rect x="166" y="402" width="218" height="60" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+      <text x="275" y="422" font-size="14" font-weight="600" fill="#0c4a6e">Extraction</text>
+      <text x="275" y="439" font-size="12" fill="#075985">Positioned letters, plain text</text>
+      <text x="275" y="454" font-size="12" fill="#075985">Images with placement</text>
+      <rect x="166" y="468" width="218" height="60" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4"/>
+      <text x="275" y="488" font-size="13" font-weight="600" fill="#475569">Planned</text>
+      <text x="275" y="505" font-size="12" fill="#475569">Tagged PDF and layout</text>
+      <text x="275" y="520" font-size="12" fill="#475569">Signing</text>
     </g>
 
     <!-- PdfKitTool dotnet tool -->
-    <rect x="460" y="104" width="260" height="334" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2"/>
+    <rect x="460" y="104" width="260" height="436" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2"/>
     <text x="476" y="126" font-size="14" font-weight="600" fill="#2563eb">DemaConsulting.PdfKit.Tool</text>
     <g text-anchor="middle">
-      <rect x="476" y="138" width="108" height="138" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
-      <text x="530" y="202" font-size="14" font-weight="600" fill="#1e3a8a">Program</text>
-      <text x="530" y="222" font-size="12" fill="#1e40af">Entry point</text>
-      <rect x="596" y="138" width="108" height="138" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
-      <text x="650" y="202" font-size="14" font-weight="600" fill="#1e3a8a">Cli</text>
-      <text x="650" y="222" font-size="12" fill="#1e40af">Options, help</text>
-      <rect x="476" y="288" width="108" height="138" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
-      <text x="530" y="352" font-size="14" font-weight="600" fill="#1e3a8a">SelfTest</text>
-      <text x="530" y="372" font-size="12" fill="#1e40af">Validation</text>
-      <rect x="596" y="288" width="108" height="138" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
-      <text x="650" y="352" font-size="14" font-weight="600" fill="#1e3a8a">Utilities</text>
-      <text x="650" y="372" font-size="12" fill="#1e40af">Path helpers</text>
+      <rect x="476" y="138" width="108" height="189" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+      <text x="530" y="228" font-size="14" font-weight="600" fill="#1e3a8a">Program</text>
+      <text x="530" y="248" font-size="12" fill="#1e40af">Entry point</text>
+      <rect x="596" y="138" width="108" height="189" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+      <text x="650" y="228" font-size="14" font-weight="600" fill="#1e3a8a">Cli</text>
+      <text x="650" y="248" font-size="12" fill="#1e40af">Options, help</text>
+      <rect x="476" y="339" width="108" height="189" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+      <text x="530" y="429" font-size="14" font-weight="600" fill="#1e3a8a">SelfTest</text>
+      <text x="530" y="449" font-size="12" fill="#1e40af">Validation</text>
+      <rect x="596" y="339" width="108" height="189" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+      <text x="650" y="429" font-size="14" font-weight="600" fill="#1e3a8a">Utilities</text>
+      <text x="650" y="449" font-size="12" fill="#1e40af">Path helpers</text>
     </g>
 
     <!-- The tool package bundles the library; no tool unit calls it yet -->
-    <line x1="456" y1="271" x2="404" y2="271" stroke="#475569" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a)"/>
-    <text x="430" y="263" font-size="12" fill="#334155" text-anchor="middle">bundles</text>
+    <line x1="456" y1="322" x2="404" y2="322" stroke="#475569" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+    <text x="430" y="314" font-size="12" fill="#334155" text-anchor="middle">bundles</text>
 
     <!-- Dependencies -->
-    <line x1="275" y1="442" x2="275" y2="466" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
-    <text x="287" y="458" font-size="12" fill="#334155">built on</text>
-    <line x1="590" y1="442" x2="590" y2="466" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
-    <text x="602" y="458" font-size="12" fill="#334155">uses</text>
+    <line x1="275" y1="544" x2="275" y2="568" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="287" y="560" font-size="12" fill="#334155">built on</text>
+    <line x1="590" y1="544" x2="590" y2="568" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="602" y="560" font-size="12" fill="#334155">uses</text>
     <g text-anchor="middle">
-      <rect x="150" y="470" width="250" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
-      <text x="275" y="496" font-size="15" font-weight="600" fill="#334155">.NET Base Class Library</text>
-      <text x="275" y="516" font-size="12" fill="#475569">No runtime packages</text>
-      <rect x="460" y="470" width="124" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
-      <text x="522" y="496" font-size="15" font-weight="600" fill="#334155">HelpCards</text>
-      <text x="522" y="516" font-size="12" fill="#475569">Built-in help</text>
-      <rect x="596" y="470" width="124" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
-      <text x="658" y="496" font-size="15" font-weight="600" fill="#334155">TestResults</text>
-      <text x="658" y="516" font-size="12" fill="#475569">TRX and JUnit</text>
+      <rect x="150" y="572" width="250" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+      <text x="275" y="598" font-size="15" font-weight="600" fill="#334155">.NET Base Class Library</text>
+      <text x="275" y="618" font-size="12" fill="#475569">No runtime packages</text>
+      <rect x="460" y="572" width="124" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+      <text x="522" y="598" font-size="15" font-weight="600" fill="#334155">HelpCards</text>
+      <text x="522" y="618" font-size="12" fill="#475569">Built-in help</text>
+      <rect x="596" y="572" width="124" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+      <text x="658" y="598" font-size="15" font-weight="600" fill="#334155">TestResults</text>
+      <text x="658" y="618" font-size="12" fill="#475569">TRX and JUnit</text>
     </g>
 
     <!-- PDF files: the library reads them and writes new and updated files -->
-    <rect x="0" y="211" width="110" height="120" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
-    <text x="55" y="266" font-size="15" font-weight="600" fill="#334155" text-anchor="middle">PDF files</text>
-    <text x="55" y="287" font-size="12" fill="#475569" text-anchor="middle">In and out</text>
-    <text x="130" y="225" font-size="12" fill="#334155" text-anchor="middle">read</text>
-    <line x1="114" y1="232" x2="146" y2="232" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
-    <text x="130" y="299" font-size="12" fill="#334155" text-anchor="middle">write</text>
-    <line x1="146" y1="306" x2="114" y2="306" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <rect x="0" y="262" width="110" height="120" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+    <text x="55" y="317" font-size="15" font-weight="600" fill="#334155" text-anchor="middle">PDF files</text>
+    <text x="55" y="338" font-size="12" fill="#475569" text-anchor="middle">In and out</text>
+    <text x="130" y="276" font-size="12" fill="#334155" text-anchor="middle">read</text>
+    <line x1="114" y1="283" x2="146" y2="283" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="130" y="350" font-size="12" fill="#334155" text-anchor="middle">write</text>
+    <line x1="146" y1="357" x2="114" y2="357" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
 
     <!-- Tool outputs -->
-    <line x1="724" y1="271" x2="746" y2="271" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
-    <rect x="750" y="195" width="150" height="152" rx="12" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
-    <text x="825" y="221" font-size="16" font-weight="600" fill="#166534" text-anchor="middle">Outputs</text>
+    <line x1="724" y1="322" x2="746" y2="322" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <rect x="750" y="246" width="150" height="152" rx="12" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="825" y="272" font-size="16" font-weight="600" fill="#166534" text-anchor="middle">Outputs</text>
     <g font-size="12" fill="#14532d" text-anchor="middle">
-      <rect x="762" y="233" width="126" height="28" rx="5" fill="#ffffff" stroke="#16a34a"/>
-      <text x="825" y="252">Help and usage</text>
-      <rect x="762" y="269" width="126" height="28" rx="5" fill="#ffffff" stroke="#16a34a"/>
-      <text x="825" y="288">TRX, JUnit results</text>
-      <rect x="762" y="305" width="126" height="28" rx="5" fill="#ffffff" stroke="#16a34a" stroke-dasharray="5 3"/>
-      <text x="825" y="324">PDF, text (planned)</text>
+      <rect x="762" y="284" width="126" height="28" rx="5" fill="#ffffff" stroke="#16a34a"/>
+      <text x="825" y="303">Help and usage</text>
+      <rect x="762" y="320" width="126" height="28" rx="5" fill="#ffffff" stroke="#16a34a"/>
+      <text x="825" y="339">TRX, JUnit results</text>
+      <rect x="762" y="356" width="126" height="28" rx="5" fill="#ffffff" stroke="#16a34a" stroke-dasharray="5 3"/>
+      <text x="825" y="375">PDF, text (planned)</text>
     </g>
   </g>
 </svg>

@@ -3,7 +3,7 @@
 The following diagram shows how an application uses the `DemaConsulting.PdfKit.Core` library and how a user or CI
 pipeline runs the `pdfkit` tool. Capabilities drawn dashed are planned and not yet available.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), builds page content (shapes, text in the standard and embedded TrueType and OpenType fonts, glyph runs, images, forms, and transparency), and is built on the .NET Base Class Library; text extraction, tagged PDF, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), and is built on the .NET Base Class Library; tagged PDF and layout, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
 
 ## Purpose
 
@@ -15,31 +15,40 @@ its companion `pdfkit` dotnet tool for command-line PDF manipulation.
 
 Today the packages provide:
 
-- `DemaConsulting.PdfKit.Core`: the library package, which reads, creates, edits, merges, and saves PDF documents, and
-  draws page content.
+- `DemaConsulting.PdfKit.Core`: the library package, which reads, creates, edits, merges, and saves PDF documents,
+  draws page content, and extracts the content of existing pages.
   - **Reading**: it opens a file from a path, a stream, or memory, decrypts documents protected by the Standard
     security handler, repairs damaged files, and presents the version, pages (geometry, resources, and decoded
-    content), document information, revisions, and every object of the file.
+    content), document information, XMP metadata, annotations and links, revisions, and every object of the file.
   - **Writing**: it creates new documents, inserts, removes, and moves pages, sets their geometry and raw content,
-    imports pages from other documents, edits any object, and saves the result as a complete new file or as an
-    incremental update appended to the original file.
+    imports pages from other documents, edits any object, sets the XMP metadata, and saves the result as a complete
+    new file or as an incremental update appended to the original file.
   - **Content**: it draws page and form XObject content with a checked, fluent builder: shapes, colors, line styles,
     transformations, clipping, text in the 14 standard fonts and in embedded TrueType and OpenType fonts (subset to the
     glyphs used) with text measurement and kerning, shaped glyph runs, JPEG, PNG, and raw pixel images, reusable form
-    XObjects, opacity, blend modes, transparency groups, and marked content.
+    XObjects, opacity, blend modes, transparency groups, and marked content. It parses existing content into editable
+    operations and writes them back.
+  - **Interpretation and extraction**: it runs existing content with the document's fonts decoded and reports every
+    glyph, path, clip, image, shading, and marked-content sequence to a device the application writes; its own devices
+    extract the text of a page (positioned letters and plain text in content order, with replacement text applied) and
+    list the images a page draws.
 - `DemaConsulting.PdfKit.Tool`: the `pdfkit` command with the standard options, built-in help, and self-validation.
 
-Text extraction, tagged PDF and layout, digital signing, and the PDF commands of the tool are planned and are not
-available yet. PdfKit does not shape text: it embeds fonts and draws the glyphs it is given, and scripts that need
-shaping are shaped by the application (see *Embedded Fonts*). Until layout arrives, the application decides where text
-goes: the library measures text, and the application breaks it into lines (see *Text and Fonts*).
+Layout (grouping extracted letters into words and lines, and reading order), tagged PDF, digital signing, and the PDF
+commands of the tool are planned and are not available yet. PdfKit does not shape text: it embeds fonts and draws the
+glyphs it is given, and scripts that need shaping are shaped by the application (see *Embedded Fonts*). Until layout
+arrives, the application decides where text goes: the library measures text, and the application breaks it into lines
+(see *Text and Fonts*). PdfKit does not decode image pixels or render pages, and it does not include the predefined CJK
+character maps (see *Decoded Fonts*).
 
 ## Scope
 
 This user guide covers:
 
 - Installation of the library and the tool
-- Reading PDF documents with the library
+- Reading PDF documents with the library, including XMP metadata, annotations, and links
+- Extracting the text and images of pages, editing the content operations of a page, and interpreting content with
+  devices of the application's own
 - Creating, editing, merging, and saving PDF documents with the library, including incremental updates
 - Drawing page content with the library: shapes, text and fonts, embedded TrueType and OpenType fonts and glyph runs,
   images, form XObjects, transparency, and marked content
@@ -95,13 +104,15 @@ dotnet tool install --local DemaConsulting.PdfKit.Tool
 
 # Library Usage
 
-The library reads, creates, edits, draws, and saves PDF documents. Its consumer-facing types (`PdfDocument`, `PdfPage`,
-`PdfRectangle`, `PdfPageSize`, `PdfDocumentInfo`, `PdfDate`, `PdfRevision`, `PdfSaveOptions`, `PdfSaveResult`, the
-content types such as `PdfContentBuilder`, `PdfColor`, and `PdfMatrix`, the fonts `PdfFont` and `PdfStandardFont`,
-`PdfImage`, and the exceptions) are in the `DemaConsulting.PdfKit` namespace, and the PDF object model
-(`PdfDictionary`, `PdfStream`, and the other object types) is in `DemaConsulting.PdfKit.Objects`. The first sections
-below read documents; *Creating a Document* and the sections after it write them, and *Writing Page Content* and the
-sections after it draw on their pages.
+The library reads, creates, edits, draws, extracts, and saves PDF documents. Its consumer-facing types (`PdfDocument`,
+`PdfPage`, `PdfRectangle`, `PdfPageSize`, `PdfDocumentInfo`, `PdfDate`, `PdfRevision`, `PdfSaveOptions`,
+`PdfSaveResult`, the content types such as `PdfContentBuilder`, `PdfColor`, `PdfMatrix`, and `PdfContentOperation`, the
+fonts `PdfFont`, `PdfStandardFont`, and `PdfDocumentFont`, `PdfImage`, the interpretation and extraction types such as
+`PdfContentInterpreter`, `PdfTextExtractor`, and `PdfImageExtractor`, the annotation types, and the exceptions) are in
+the `DemaConsulting.PdfKit` namespace, and the PDF object model (`PdfDictionary`, `PdfStream`, and the other object
+types) is in `DemaConsulting.PdfKit.Objects`. The first sections below read documents and extract their content;
+*Creating a Document* and the sections after it write them, and *Writing Page Content* and the sections after it draw
+on their pages.
 
 ## Opening a Document
 
@@ -175,7 +186,8 @@ are never negative, whichever corners the file wrote.
 ### Page Content and Resources
 
 `GetContentData()` decodes the page's content streams and joins them in order, with a line feed between consecutive
-streams. The result is the page description in the PDF content syntax; turning it into text is planned. The joined
+streams. The result is the page description in the PDF content syntax; `GetContentOperations()` parses it into
+operations (see *Content Operations*), and `PdfTextExtractor` extracts its text (see *Extracting Text*). The joined
 content is limited to 512 MiB, the same limit as one decoded stream, so a page that names a decompression bomb many
 times is reported as a `PdfFormatException` instead of exhausting memory.
 `GetContentStreams()` returns the streams themselves, and `Resources` is the effective resource dictionary, with the
@@ -371,6 +383,504 @@ foreach (var revision in document.Revisions)
 When the cross-reference data is missing or damaged, the document is repaired by scanning the file for its objects,
 and `IsRepaired` is `true`. A repaired document has no revisions. An object whose cross-reference entry is wrong is
 also found by scanning when it is loaded, so `IsRepaired` can change from `false` to `true` after `Open`.
+
+## Extracting Text
+
+`PdfTextExtractor.Extract` runs the content of a page, including the form XObjects it draws, and returns a
+`PdfPageText`: the `Letters` the page shows, in content order, and their plain `Text`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+document.AddPage(PdfPageSize.Letter).BeginContent()
+    .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Hello").EndText()
+    .BeginText().SetFont(PdfStandardFont.HelveticaBold, 12).MoveText(72, 680).ShowText("World").EndText()
+    .Finish();
+
+var text = PdfTextExtractor.Extract(document.Pages[0]);
+Console.WriteLine(text.Text);          // HelloWorld
+Console.WriteLine(text.Letters.Count); // 10
+
+var first = text.Letters[0];
+Console.WriteLine($"'{first.Text}' {first.FontName} {first.FontSize} pt");      // 'H' Helvetica 12 pt
+Console.WriteLine($"page space: origin {first.Origin}, bounds {first.Bounds}");
+// page space: origin (72, 700), bounds [72 697.516 80.664 708.616]
+var box = first.DisplayBounds;
+Console.WriteLine($"display space: ({box.X:0.##}, {box.Y:0.##}), {box.Width:0.##} x {box.Height:0.##}");
+// display space: (72, 83.38), 8.66 x 11.1
+```
+
+The plain text joins the letters' text in the order the content shows them. Nothing is inserted or reordered: the two
+lines above run together as `HelloWorld`, and text that the content shows out of reading order stays out of order.
+Grouping letters into words and lines, and reading order, are planned with layout; until then the application groups
+the letters by their positions (see *Example 11: Finding Text on a Page*). A glyph whose text the font does not give is
+written as `PdfTextExtractionOptions.UnmappedCharacter`, U+FFFD by default.
+
+A letter is one character code shown by a text-showing operator, usually one character; a ligature glyph can show
+several, and a glyph the font maps to no text shows none. Each `PdfLetter` has:
+
+- **Text and font**: `Text` (the decoded Unicode text, or `null` when the font does not give it), `Code`, `Cid` (for
+  composite fonts), `GlyphId`, `GlyphName`, `Font` (the decoded font, see *Decoded Fonts*), `FontName` (with any subset
+  tag, for example `ABCDEF+OpenSans-Regular`), `FontSize` (the size `Tf` sets), and `PointSize` (the size on the page
+  after the text and graphics transformations).
+- **Page-space position**: `Origin` and `EndPoint` (where this glyph and the next one start, text rise included), `Quad`
+  (the glyph box with its corners in the glyph's own orientation, a `PdfQuadrilateral`), and `Bounds` (its
+  axis-aligned bounds).
+- **Display-space position**: `DisplayBounds` (a `PdfDisplayRectangle`) and `Rotation` (the direction of the baseline
+  in degrees clockwise, 0 for upright text, 90 for text running downward).
+- **Appearance**: `RenderingMode`, `IsInvisible` (rendering mode 3, used for the text layer of scanned pages),
+  `IsVertical`, `FillColor`, and `StrokeColor` (the color space and components as the content states them).
+- **Marked content**: `MarkedContent` (the innermost sequence), `MarkedContentTags` (from the outermost), `Mcid` (the
+  marked-content identifier that links the letter to the structure tree), `ActualText`, and `ActualTextSpan`.
+- **Origin in the content**: `Location` and `IndexInOperation`, which identify the operation that shows the letter (see
+  *Content Operations*).
+
+The glyph box is estimated from the font's metrics: horizontally from the origin over the glyph's width, vertically
+from the font's descent to its ascent (from the font descriptor, else its bounding box, else the metrics of the
+standard font, else -0.2 to 0.8 of the font size). A font without `/Widths` gives its letters no width, because widths
+are not read from font programs. Glyphs shown inside the procedures of Type 3 glyphs are part of the glyph's drawing and
+are not letters; the Type 3 glyph itself is.
+
+### Page Space and Display Space
+
+Positions are given in two coordinate systems, both in points:
+
+- **Page space** is the page's default user space: the coordinates the content uses and the content builder draws
+  with, y upward, with the crop box and `/Rotate` not applied. `Origin`, `EndPoint`, `Quad`, and `Bounds` are in page
+  space.
+- **Display space** is the page as a viewer shows it: the origin at the top-left corner of the crop box after the page
+  is rotated, x to the right, y downward. `DisplayBounds` and `Rotation` are in display space, as are the display
+  rectangles of images and annotations, so the three can be compared directly. `/UserUnit` is not applied.
+
+`PdfPage.DisplayTransform` is the matrix from page space to display space, `DisplayWidth` and `DisplayHeight` are the
+size of the displayed page, and `ToDisplay` maps a point, a `PdfRectangle`, or a `PdfQuadrilateral` (rectangles become
+the axis-aligned bounds of the mapped corners). With the crop box (llx, lly, urx, ury), of width w and height h:
+
+| `/Rotate` | Display x | Display y | `DisplayTransform` | Displayed size |
+| --- | --- | --- | --- | --- |
+| 0 | x − llx | ury − y | `[1 0 0 −1 −llx ury]` | w × h |
+| 90 | y − lly | x − llx | `[0 1 1 0 −lly −llx]` | h × w |
+| 180 | urx − x | y − lly | `[−1 0 0 1 urx −lly]` | w × h |
+| 270 | ury − y | urx − x | `[0 −1 −1 0 ury urx]` | h × w |
+
+`/Rotate` turns the page clockwise for display, so on a page rotated by 90 degrees, horizontal text runs downward:
+
+```csharp
+using var document = PdfDocument.Create();
+var page = document.AddPage(PdfPageSize.Letter);
+page.Rotation = 90;
+page.BeginContent()
+    .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Up").EndText()
+    .Finish();
+
+Console.WriteLine($"{page.DisplayWidth} x {page.DisplayHeight}"); // 792 x 612
+Console.WriteLine(page.ToDisplay(72, 700));                      // (700, 72)
+
+var letter = PdfTextExtractor.Extract(page).Letters[0];
+Console.WriteLine(letter.Rotation);                              // 90
+Console.WriteLine($"{letter.DisplayBounds.X:0.##}, {letter.DisplayBounds.Y:0.##}"); // 697.52, 72
+```
+
+### Replacement Text
+
+A marked-content sequence whose properties have an `/ActualText` entry gives the text that stands for everything it
+encloses, for example a ligature, a word hyphenated at a line break, or a glyph run whose glyphs do not map back to
+their text. The outermost such sequence applies. The plain text holds the replacement once, at the sequence's first
+letter, instead of the letters' own text; a sequence that shows no letter gives its replacement where it ends. Each
+letter inside keeps its own `Text` and position, and reports the replacement in `ActualText` and the number of the
+sequence in `ActualTextSpan`:
+
+```csharp
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Objects;
+
+// "exam-" at the end of a line stands for "exam": the hyphen only breaks the word
+using var document = PdfDocument.Create();
+var span = new PdfDictionary { ["ActualText"] = PdfString.FromText("exam") };
+document.AddPage(PdfPageSize.Letter).BeginContent()
+    .BeginMarkedContent(new PdfName("Span"), span)
+    .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("exam-").EndText()
+    .EndMarkedContent()
+    .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 686).ShowText("ple").EndText()
+    .Finish();
+
+var page = document.Pages[0];
+var text = PdfTextExtractor.Extract(page);
+Console.WriteLine(text.Text);                // example
+var hyphen = text.Letters[4];
+Console.WriteLine($"'{hyphen.Text}' '{hyphen.ActualText}' {hyphen.ActualTextSpan}"); // '-' 'exam' 0
+
+var raw = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { ApplyActualText = false });
+Console.WriteLine(raw.Text);                 // exam-ple
+```
+
+Glyph runs drawn with `ShowGlyphs` carry their text as replacement text (see *Glyph Runs*), so they extract as the text
+that was shaped. Replacement text given in the structure tree of a tagged document is not applied.
+
+`PdfTextExtractionOptions` has three settings: `IncludeInvisibleText` (`true` by default; `false` leaves out rendering
+mode 3), `UnmappedCharacter`, and `ApplyActualText` (`true` by default). Malformed content never makes extraction fail:
+what can be read is extracted.
+
+## Listing Images
+
+`PdfImageExtractor.Extract` lists the images a page draws, image XObjects and inline images, including those drawn by
+its form XObjects, in content order. An image drawn twice is listed twice:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("report.pdf");
+foreach (var image in PdfImageExtractor.Extract(document.Pages[0]))
+{
+    var box = image.DisplayBounds!.Value;
+    var filters = string.Join(", ", image.Filters);
+    Console.WriteLine($"{image.ResourceName?.Value ?? "inline image"}: {image.Width} x {image.Height}, " +
+                      $"{image.ColorSpaceName?.Value}, {image.BitsPerComponent} bits, [{filters}], " +
+                      $"drawn at ({box.X:0.##}, {box.Y:0.##}), {box.Width:0.##} x {box.Height:0.##}");
+
+    var data = image.Decode();
+    if (!data.IsComplete && data.RemainingFilters[0].Value == "DCTDecode")
+    {
+        File.WriteAllBytes($"{image.ResourceName?.Value ?? "inline"}.jpg", data.Data.ToArray());
+    }
+}
+
+// Im1: 4 x 2, DeviceRGB, 8 bits, [/FlateDecode], drawn at (72, 120), 144 x 72
+```
+
+An image fills the unit square of the coordinate system in effect when it is drawn. `Placement` is that system's
+transformation, which maps the unit square to page space, `Quad` is the image's outline in page space (its bottom-left
+corner at `BottomLeft`, so rotation and mirroring stay visible), `Bounds` its axis-aligned bounds, and `DisplayBounds`
+its bounds in display space. `Location` names the operation that draws it, and `MarkedContent` and `Mcid` the marked
+content around it.
+
+The image parameters are read from the image dictionary, references resolved: `Width`, `Height`, `BitsPerComponent`,
+`ColorSpace` and `ColorSpaceName`, `Filters` and `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, and `Interpolate`.
+`Source` tells an image XObject (with its `ResourceName`, `ObjectId`, and `Stream`) from an inline image, whose
+`Dictionary` has the abbreviated keys and names of inline images expanded (`/W` becomes `/Width`, `/RGB` becomes
+`/DeviceRGB`, and so on).
+
+`EncodedData` is the data as stored. `Decode()` undoes the general-purpose filters (Flate, LZW, ASCII hex, ASCII 85,
+and run length, with predictors) and stops before an image compression filter, like `PdfStream.Decode` (see *Streams
+and Filters*): JPEG data comes back as the bytes of a JPEG file, and JPEG 2000, CCITT fax, and JBIG2 data stay encoded
+with the filters left to apply. PdfKit never decodes pixels or converts colors; pass the data to an imaging library
+such as CanvasNet.
+
+`new PdfImageExtractionOptions { IncludeUndrawnImages = true }` also lists, after the drawn images, the image XObjects
+in the resources of the page (and of the forms it draws) that the content never draws, with `IsDrawn` `false` and no
+placement.
+
+## Content Operations
+
+`GetContentOperations()` parses the content of a page into a list of `PdfContentOperation` values in content order,
+the page's content streams joined as `GetContentData()` joins them. Each operation has its `Operator`, for example `re`
+or `Tj`, and its `Operands`, and `ToString()` writes it in the content syntax. An inline image is one operation with
+the operator `BI`, its `InlineImageParameters` as written (`GetExpandedInlineImageParameters()` expands the abbreviated
+keys and names), and its `InlineImageData`. `Offset` is the byte position of the operation in the parsed content.
+
+The list can be edited and written back with `SetContent`, which replaces the page's content with the operations in
+the content syntax. Combined with text extraction, this removes or changes the content a letter or image comes from:
+the `Location` of a letter on the page itself is the index of its operation in the list. This removes a "DRAFT" note
+and turns the red rectangles blue:
+
+```csharp
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Objects;
+
+using var document = PdfDocument.Open("draft.pdf");
+var page = document.Pages[0];
+var letter = PdfTextExtractor.Extract(page).Letters.First(found => found.Text == "D");
+
+var operations = page.GetContentOperations();
+if (letter.Location.Scope.Kind == PdfContentScopeKind.Page)
+{
+    Console.WriteLine(operations[letter.Location.OperationIndex]); // (DRAFT) Tj
+    operations.RemoveAt(letter.Location.OperationIndex);
+}
+
+for (var index = 0; index < operations.Count; index++)
+{
+    if (operations[index].Operator == "rg")
+    {
+        operations[index] = new PdfContentOperation("rg", new PdfInteger(0), new PdfInteger(0), new PdfInteger(1));
+    }
+}
+
+page.SetContent(operations);
+document.Save("final.pdf");
+```
+
+Operation indexes refer to the list as parsed: parse the content again after storing changes before using the
+locations of another extraction. Written back, the operations keep their operators and operand values; comments and the
+original spacing are not kept, and real numbers are written with up to 10 decimal places. A new operation takes direct
+objects as operands (no references or streams), and `PdfContentOperation.CreateInlineImage` creates an inline image.
+`PdfContentOperation.Serialize` writes a list of operations to content bytes, for example for `AppendContent`.
+
+Content shown by a form XObject has a `Location` whose `Scope` is the form: `Scope.Kind` is `PdfContentScopeKind.Form`,
+`Scope.ResourceName` and `Scope.ObjectId` name it, `Scope.Stream` is its stream, and `OperationIndex` is the index in
+the form's own operations. `Location.GetPath()` returns the operation indexes from the page down to the operation, one
+per level. `PdfContentParser.Parse(stream, document)` parses the operations of a form, or of any other content stream.
+
+The parser never throws for malformed content: it records each problem as a `PdfContentIssue` (`Kind`, `Message`, the
+byte `Offset`, and the `OperationIndex` it relates to), skips what it cannot read, and continues. The parse methods
+throw `PdfFormatException` only when the content exceeds the parsing limits (the number of values, or the stack of
+the calling thread):
+
+```csharp
+var operations = PdfContentParser.Parse("BT /F1 12 Tf (Hi) Tj ] ET 1 2"u8.ToArray(), out var issues);
+Console.WriteLine(string.Join(" | ", operations)); // BT | /F1 12 Tf | (Hi) Tj | ET
+foreach (var issue in issues)
+{
+    Console.WriteLine($"{issue.Kind} at {issue.Offset}");
+}
+
+// UnexpectedToken at 21
+// OperandsWithoutOperator at 26
+```
+
+`page.GetContentOperations(out var issues)` returns the issues of a page. `new PdfContentParser(content)` with
+`ReadOperations()` reads the operations one at a time, without building the list.
+
+## Interpreting Content with a Custom Device
+
+The extractors are devices: classes derived from `PdfContentDevice` that a `PdfContentInterpreter` calls as it runs
+content. An application writes its own device to see anything else the content draws. Every event method is virtual
+and does nothing, so a device overrides only the events it needs:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("report.pdf");
+var device = new FilledAreaDevice();
+var interpreter = new PdfContentInterpreter(device);
+foreach (var page in document.Pages)
+{
+    interpreter.Run(page);
+}
+
+foreach (var area in device.FilledAreas)
+{
+    Console.WriteLine(area); // [72 600 172 650]
+}
+
+foreach (var (font, count) in device.GlyphsPerFont)
+{
+    Console.WriteLine($"{font}: {count} glyphs"); // Helvetica: 5 glyphs
+}
+
+sealed class FilledAreaDevice : PdfContentDevice
+{
+    public List<PdfRectangle> FilledAreas { get; } = [];
+
+    public Dictionary<string, int> GlyphsPerFont { get; } = [];
+
+    public override void PaintPath(in PdfPathEvent e)
+    {
+        if (e.Fill && e.Path.GetBounds() is { } bounds)
+        {
+            FilledAreas.Add(bounds);
+        }
+    }
+
+    public override void ShowGlyph(in PdfGlyphEvent e) =>
+        GlyphsPerFont[e.Font.BaseFontName] = GlyphsPerFont.GetValueOrDefault(e.Font.BaseFontName) + 1;
+
+    public override void ReportIssue(PdfContentIssue issue) =>
+        Console.Error.WriteLine($"{issue.Kind} at {issue.Location}: {issue.Message}");
+}
+```
+
+The events are read-only structures passed by reference (`in`), so reporting a glyph allocates nothing; copy what you
+need to keep. Each event has the `Location` of its operation, the graphics `State` in effect (a `PdfGraphicsState`
+with the transformation, colors, line style, text state, font, and transparency parameters), and the innermost open
+`MarkedContent` sequence:
+
+- `BeginContent` and `EndContent`: the page, a form XObject (with its matrix, bounding box, and transparency group),
+  or a Type 3 glyph procedure starts or ends.
+- `ShowGlyph` (`PdfGlyphEvent`): one glyph, with its font, code, Unicode text, CID, glyph ID, glyph name, size, width,
+  text rendering matrix, origin, advance, box, and rendering mode.
+- `PaintPath` (`PdfPathEvent`): a path is filled or stroked, with its segments in page space (`PdfPath`) and the fill
+  rule. `Clip` (`PdfClipEvent`): a clipping path, a form's bounding box, or the text clip at the end of a text object.
+- `PaintImage` (`PdfImageEvent`): an image XObject or inline image with its placement; the data is not decoded.
+  `PaintShading` (`PdfShadingEvent`): the `sh` operator.
+- `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint` (`PdfMarkedContentEvent`): marked content, with the tag,
+  the properties (named properties resolved), and the MCID.
+- `Operation` (`PdfOperationEvent`): every operation before it is executed, including operators PdfKit does not know
+  (`IsKnown` is `false`), unless `ReportOperations` is turned off.
+- `ReportIssue`: a problem in the content.
+
+`Run(page)` reports positions in page space. `Run(page, transform)` starts from another transformation: passing
+`page.DisplayTransform` gives every event in display space. `Run(operations, resources, document, transform)` runs a
+list of operations, for example an edited one, and `RunForm(form, document, transform)` runs a form XObject.
+
+The interpreter is tolerant: it never throws for problems in the content. Operands that do not match an operator, an
+operator outside its context, unbalanced `Q` or `EMC` operators, missing resources, unreadable fonts, and recursive
+forms are reported to `ReportIssue`, and the run continues; an operator PdfKit does not know is passed to `Operation`
+and otherwise ignored. A missing font is replaced by a fallback font with Helvetica metrics. `PdfInterpreterOptions`
+bounds the work hostile content can cause: `MaxStateDepth` (256 nested `q` operators or marked-content sequences),
+`MaxFormDepth` (32 nested forms), `MaxType3Depth` (4 nested Type 3 glyphs), and `MaxOperations` (50,000,000 operations
+per run, the operations of forms included each time they run). `SkipInvisibleText` leaves out glyphs in rendering mode
+3, `InterpretType3Glyphs` (`true` by default) runs the procedures of Type 3 glyphs, and `ReportOperations` (`true` by
+default) raises the `Operation` events. `Run` throws only for null arguments, a disposed document, and exceptions
+thrown by the device; a content stream that cannot be loaded or decoded is skipped and reported as `UnreadableContent`.
+
+The interpreter decodes each font once and keeps it, so use one interpreter for the pages of one document. An
+interpreter is not thread-safe, and a device must not start another run on the interpreter that is calling it. To
+extract text or images with other options, run an extractor with your own interpreter from the identity
+transformation:
+
+```csharp
+var extractor = new PdfTextExtractor(page);
+new PdfContentInterpreter(extractor, new PdfInterpreterOptions { MaxOperations = 100_000 }).Run(page);
+var text = extractor.GetResult();
+```
+
+## Decoded Fonts
+
+`PdfDocumentFont` is a font of an existing document, decoded for reading: it turns the character codes of shown text
+into Unicode text, glyphs, and widths. The interpreter loads the fonts the content uses (`PdfGlyphEvent.Font` and
+`PdfLetter.Font`); `PdfDocumentFont.Load` loads one from its font dictionary:
+
+```csharp
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Objects;
+
+using var document = PdfDocument.Open("report.pdf");
+var fonts = document.Pages[0].Resources.Get<PdfDictionary>("Font", document) ?? new PdfDictionary();
+foreach (var (name, value) in fonts)
+{
+    var font = PdfDocumentFont.Load(document.Resolve<PdfDictionary>(value)!, document);
+    Console.WriteLine($"{name.Value}: {font.Kind} {font.BaseFontName}"); // F1: Type1 Helvetica
+    foreach (var code in font.ReadCodes("Hi"u8))
+    {
+        // code 72: 'H' H, width 0.722
+        Console.WriteLine($"  code {code.Code}: '{font.GetUnicode(code.Code)}' {font.GetGlyphName(code.Code)}, " +
+                          $"width {font.GetWidth(code.Code)}");
+    }
+
+    foreach (var warning in font.Warnings)
+    {
+        Console.WriteLine($"  {warning}");
+    }
+}
+```
+
+`ReadCodes` splits the bytes of a string into character codes: one byte each for simple fonts, and by the codespace
+ranges of the character map for composite fonts. For each code, `GetUnicode` gives the text, `GetCid` the CID of a
+composite font, `GetGlyphId` the glyph in the embedded font program, `GetGlyphName` the glyph name, `GetWidth` the
+horizontal advance (in text space units at a font size of 1), and `GetVerticalMetrics` the advance and origin of
+vertical writing. The font also reports its `Kind` (`Type1`, `MMType1`, `TrueType`, `Type3`, `Type0CidFontType0`,
+`Type0CidFontType2`, or `Unknown`), `IsComposite`, `BaseFontName`, `StandardFont` (when it is one of the 14 standard
+fonts or a common alias such as `Arial,Bold`), its `Descriptor` (a `PdfFontDescriptor` with the flags and metrics),
+`FontMatrix`, `IsVertical`, `IsSymbolic`, the embedded `Program` (a `PdfFontProgram`), and for Type 3 fonts its glyph
+procedures.
+
+Text is found in this order: the font's ToUnicode map; for simple fonts, the encoding and its differences (over the
+embedded program's built-in encoding when the font names no base encoding), through the glyph names of the Adobe Glyph
+List and common producer conventions; then the character map of an embedded TrueType or OpenType program. A composite
+font without a ToUnicode map gives no text, unless its CFF program names its glyphs. Embedded Type 1, CFF, TrueType,
+and OpenType programs are read for their encodings, glyph names, glyph IDs, and font matrix, but not for widths.
+
+Loading never throws for a damaged font: what cannot be read is skipped and described in `Warnings`. Character maps
+other than Identity-H, Identity-V, and the ones embedded in the file (the predefined CJK character maps) are not
+included: codes in such fonts are read as two bytes, and their text comes only from the ToUnicode map. A decoded font
+reads text only; it cannot be used to show new text (use `PdfStandardFont` or `PdfEmbeddedFont`).
+
+## XMP Metadata
+
+`GetXmpMetadata` returns the document's XMP metadata (the stream the catalog's `/Metadata` entry names) as text, and
+`GetXmpMetadataDocument` parses it into an `XDocument`; both return `null` when the document has none. PdfKit does not
+interpret the XMP schemas, so read the properties with LINQ to XML:
+
+```csharp
+using System.Xml.Linq;
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("report.pdf");
+XNamespace dc = "http://purl.org/dc/elements/1.1/";
+var title = document.GetXmpMetadataDocument()?.Descendants(dc + "title").FirstOrDefault()?.Value;
+Console.WriteLine(title ?? "(no XMP title)"); // Quarterly Report
+
+document.SetXmpMetadata("""
+    <x:xmpmeta xmlns:x="adobe:ns:meta/">
+      <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+        <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">
+          <dc:title><rdf:Alt><rdf:li xml:lang="x-default">Quarterly Report, Final</rdf:li></rdf:Alt></dc:title>
+        </rdf:Description>
+      </rdf:RDF>
+    </x:xmpmeta>
+    """);
+document.Save("report-final.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+```
+
+The text is read as UTF-8, or as UTF-16 or UTF-32 when it starts with that encoding's byte order mark, and returned as
+stored, including any `<?xpacket?>` wrapper. Parsing refuses document type definitions and never resolves external
+resources; metadata that is not well-formed XML throws `PdfFormatException`.
+
+`SetXmpMetadata` takes XML text or an `XDocument`, checks that it is well-formed (`ArgumentException` otherwise), and
+writes it as a new, uncompressed UTF-8 metadata stream named by the catalog; saving never compresses metadata, so tools
+that scan files for XMP packets find it. `RemoveXmpMetadata` removes the catalog's entry. PdfKit does not keep the XMP
+metadata and the document information (`Info`) in step: update both when both should change.
+
+## Annotations and Links
+
+`GetAnnotations` reads the annotations of a page in the order of its `/Annots` array, as typed, read-only objects:
+`PdfLinkAnnotation` for links, `PdfTextMarkupAnnotation` for highlights, underlines, squiggly underlines, and
+strike-outs, `PdfPopupAnnotation` for popups, and `PdfAnnotation` for every other subtype:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("manual.pdf");
+foreach (var page in document.Pages)
+{
+    foreach (var annotation in page.GetAnnotations())
+    {
+        var area = annotation.DisplayRectangle;
+        var where = $"page {page.Index + 1} at ({area.X:0.##}, {area.Y:0.##})";
+        switch (annotation)
+        {
+            case PdfLinkAnnotation { Action: PdfUriAction uri }:
+                Console.WriteLine($"{where}: link to {uri.Uri}");
+                break;
+            case PdfLinkAnnotation link
+                when (link.Destination ?? (link.Action as PdfGoToAction)?.Destination) is { IsResolved: true } target:
+                Console.WriteLine($"{where}: link to page {target.PageIndex + 1} ({target.Kind}, top {target.Top})");
+                break;
+            case PdfTextMarkupAnnotation markup:
+                Console.WriteLine($"{where}: {markup.Subtype?.Value} by {markup.Title}: {markup.Contents}");
+                break;
+            default:
+                Console.WriteLine($"{where}: {annotation.Subtype?.Value ?? "untyped"} annotation");
+                break;
+        }
+    }
+}
+
+// page 1 at (72, 78): link to https://example.com/
+// page 1 at (72, 98): link to page 2 (XYZ, top 792)
+```
+
+Every annotation has its `Subtype`, `Dictionary`, `ObjectId`, `Index` in `/Annots`, `Rectangle` (page space) and
+`DisplayRectangle` (display space, as for letters and images), `Contents`, `Name`, `Modified` (the parsed `/M` date,
+with the text in `ModifiedText`), `Flags` (`PdfAnnotationFlag`, for example `Hidden` or `Print`), and, for markup
+annotations (`IsMarkup`), `Title`, `Subject`, the linked `Popup`, and the `InReplyTo` annotation with its `ReplyType`.
+`QuadPoints` of links and text markup are the exact areas, one `PdfQuadrilateral` each, oriented so that `BottomLeft`
+to `BottomRight` follows the text; map them with `page.ToDisplay(quad)`.
+
+A link has an `Action` (`/A`) or a `Destination` (`/Dest`). The actions are `PdfUriAction` (`Uri`), `PdfGoToAction`
+(`Destination`), `PdfRemoteGoToAction` and `PdfLaunchAction` (`FileName`, `FileSpecification`, and `NewWindow`; the
+remote destination is left as written), `PdfNamedAction` (`Name`, for example `NextPage`), and `PdfAction` for the
+others. A `PdfDestination` is resolved to the zero-based `PageIndex` of its page in the document (`IsResolved`), with
+its `Kind` (`XYZ`, `Fit`, `FitH`, `FitV`, `FitR`, `FitB`, `FitBH`, `FitBV`, or `Unknown`) and its `Left`, `Top`,
+`Right`, `Bottom`, and `Zoom` in the target page's space. Named destinations are looked up in the catalog's `/Dests`
+dictionary and `/Names` name tree; a name that is not found gives an unresolved destination with its `Name`.
+
+Reading never throws for malformed annotations: an `/Annots` entry that is not a dictionary or has no valid `/Rect` is
+skipped, and `GetAnnotations(out var issues)` reports each skipped entry as a `PdfAnnotationIssue` with its `Index` and
+a `Message`. The annotations are a snapshot: read them again after changing the page's `/Annots`. PdfKit does not
+create annotations; add them as objects to the page's `/Annots` array (see *Editing Objects*).
 
 ## Creating a Document
 
@@ -1243,7 +1753,9 @@ This writes `/Artifact <</Type /Pagination>> BDC` … `EMC` and `/P <</MCID 0>> 
 inside a text object must also end inside it, and `Finish` refuses a sequence left open. An inline property list may
 hold only direct values (no references or streams), and an MCID must not be negative and should be unique on the page.
 PdfKit writes the marked content only: it does not build the structure tree that refers to the identifiers. Tagged
-PDF is planned; until then, an application that needs a structure tree builds it with the object model.
+PDF is planned; until then, an application that needs a structure tree builds it with the object model. When reading,
+the extractors report the marked content around each letter and image (`MarkedContent`, `MarkedContentTags`, and
+`Mcid`; see *Extracting Text*).
 
 ## Editing Objects
 
@@ -1486,6 +1998,15 @@ A content builder throws `InvalidOperationException` for a call that is not allo
 *Writing Page Content*), and `ArgumentException` for text it cannot encode when substitution is turned off; such a
 call writes nothing, so the content can still be completed.
 
+Reading existing content is tolerant: the content parser, the interpreter, the extractors, the decoded fonts, and the
+annotation readers do not throw for malformed content, fonts, or annotations. They read what they can and report the
+rest as `PdfContentIssue` values, font `Warnings`, or `PdfAnnotationIssue` values (see *Content Operations*,
+*Interpreting Content with a Custom Device*, *Decoded Fonts*, and *Annotations and Links*); a content stream the
+interpreter cannot load or decode is skipped and reported as `UnreadableContent`. `GetContentOperations` throws
+`PdfFormatException` like `GetContentData` when the page's content streams cannot be decoded, and the parser throws it
+when parsing exceeds its limits. `GetXmpMetadataDocument` throws `PdfFormatException` for metadata that is not
+well-formed XML.
+
 Saving throws `InvalidOperationException` when an incremental update is not possible (a created or repaired document, or
 an update that would need an object number past `int.MaxValue`) or when an object cannot be written: a cycle of direct
 values, nesting deeper than 64 levels, a name holding a NUL byte, or a stream stored as a direct value. A save writes
@@ -1523,6 +2044,11 @@ The fonts (`PdfStandardFont`), images (`PdfImage`), and the values `PdfColor`, `
 `PdfExtGState`, and `PdfTransparencyGroup` are immutable and thread-safe, and can be shared between documents and
 threads. A `PdfContentBuilder` and a `PdfFormXObject` belong to their document like its pages: use them from one
 thread.
+
+A `PdfContentInterpreter` and the extractors are not thread-safe: use one per thread. Their results (`PdfPageText`,
+`PdfLetter`, `PdfPageImage`), the events, `PdfGraphicsState`, the annotations, actions, and destinations are immutable
+snapshots, but the dictionaries, streams, and decoded fonts they refer to belong to the document: read them while the
+document is open and not being changed. `PdfPageImage.Decode` needs the document to be open.
 
 ## API Reference
 
@@ -1567,6 +2093,10 @@ new.
 - `PdfSaveResult Save(Stream output, PdfSaveOptions? options = null)` and
   `PdfSaveResult Save(string path, PdfSaveOptions? options = null)`: save to a stream or a file.
 - `byte[] ToArray(PdfSaveOptions? options = null)`: saves to a new byte array.
+- `string? GetXmpMetadata()` and `XDocument? GetXmpMetadataDocument()`: the XMP metadata as text or parsed; `null`
+  when there is none.
+- `void SetXmpMetadata(string xml)` and `void SetXmpMetadata(XDocument document)`: write new, uncompressed metadata.
+- `void RemoveXmpMetadata()`: removes the catalog's `/Metadata` entry.
 - `void Dispose()`: releases the file data and the cached objects.
 
 ### PdfPage
@@ -1583,10 +2113,19 @@ new.
   page's own direct dictionary (an inherited or shared indirect one is copied first, so other pages are unchanged).
 - `IReadOnlyList<PdfStream> GetContentStreams()`: the content streams in order.
 - `byte[] GetContentData()`: the decoded content streams, joined.
+- `List<PdfContentOperation> GetContentOperations()` and
+  `GetContentOperations(out IReadOnlyList<PdfContentIssue> issues)`: the content parsed into an editable list.
 - `PdfContentBuilder BeginContent(PdfContentPlacement placement = PdfContentPlacement.Append)`: begins building
   content that `Finish` appends after the existing content (isolated in `q` and `Q`) or uses to replace it.
 - `void SetContent(ReadOnlySpan<byte> content)`: replaces the content with raw content-stream bytes.
+- `void SetContent(IEnumerable<PdfContentOperation> operations)`: replaces the content with the operations.
 - `void AppendContent(ReadOnlySpan<byte> content)`: adds raw content-stream bytes after the existing content.
+- `PdfMatrix DisplayTransform`, `double DisplayWidth`, and `double DisplayHeight`: the transformation from page space
+  to display space and the size of the displayed page.
+- `(double X, double Y) ToDisplay(double x, double y)`, `PdfDisplayRectangle ToDisplay(PdfRectangle rectangle)`, and
+  `PdfDisplayRectangle ToDisplay(PdfQuadrilateral quadrilateral)`: map page-space positions to display space.
+- `IReadOnlyList<PdfAnnotation> GetAnnotations()` and
+  `GetAnnotations(out IReadOnlyList<PdfAnnotationIssue> issues)`: the annotations of the page.
 
 `public enum PdfContentPlacement`: `Append` or `Replace`.
 
@@ -1785,6 +2324,183 @@ immutable.
 `public sealed record PdfTransparencyGroup`: the transparency group of a form, set with object initializers.
 
 - `PdfColorSpace? ColorSpace`, `bool Isolated`, and `bool Knockout`.
+
+### PdfContentOperation, PdfContentParser, and PdfContentIssue
+
+`public sealed class PdfContentOperation`: one operation of content, immutable.
+
+- `PdfContentOperation(string @operator, params ReadOnlySpan<PdfObject> operands)`: an operator of 1 to 64 characters
+  and up to 4,096 direct operands.
+- `static PdfContentOperation CreateInlineImage(PdfDictionary parameters, ReadOnlyMemory<byte> data)`: an inline image.
+- `string Operator`, `IReadOnlyList<PdfObject> Operands`, `bool IsInlineImage`, `PdfDictionary? InlineImageParameters`,
+  `ReadOnlyMemory<byte> InlineImageData`, and `int Offset` (-1 for a created operation).
+- `PdfDictionary GetExpandedInlineImageParameters()`: the inline image parameters with full keys and names.
+- `static byte[] Serialize(IEnumerable<PdfContentOperation> operations)`: the operations in the content syntax.
+
+`public sealed class PdfContentParser`: a tolerant parser of content.
+
+- `static List<PdfContentOperation> Parse(ReadOnlyMemory<byte> content)`, `Parse(ReadOnlyMemory<byte> content, out
+  IReadOnlyList<PdfContentIssue> issues)`, and `Parse(PdfStream stream, IPdfObjectResolver? resolver)`.
+- `PdfContentParser(ReadOnlyMemory<byte> content)`, `IEnumerable<PdfContentOperation> ReadOperations()` (once), and
+  `IReadOnlyList<PdfContentIssue> Issues`.
+
+`public sealed record PdfContentIssue(PdfContentIssueKind Kind, string Message, int Offset, int OperationIndex)`: a
+problem found in content, with `PdfContentLocation? Location` when the interpreter found it. `PdfContentIssueKind`:
+`SyntaxError`, `UnexpectedToken`, `OperandsWithoutOperator`, `TooManyOperands`, `OperatorTooLong`,
+`InlineImageEndNotFound`, `UnknownOperator`, `OperandMismatch`, `OperatorOutOfContext`, `UnbalancedRestore`,
+`StateDepthExceeded`, `UnbalancedMarkedContent`, `MissingResource`, `FontError`, `RecursiveForm`,
+`RecursionDepthExceeded`, `OperationLimitReached`, and `UnreadableContent`.
+
+### PdfContentInterpreter and PdfInterpreterOptions
+
+`public sealed class PdfContentInterpreter`: runs content into a device.
+
+- `PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options = null)` and
+  `PdfInterpreterOptions Options`.
+- `void Run(PdfPage page)` and `Run(PdfPage page, PdfMatrix initialTransform)`: run a page.
+- `void Run(IReadOnlyList<PdfContentOperation> operations, PdfDictionary? resources, IPdfObjectResolver resolver,
+  PdfMatrix initialTransform)`: run a list of operations.
+- `void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix initialTransform)`: run a form XObject.
+
+`public sealed record PdfInterpreterOptions`: `static Default`, `bool SkipInvisibleText`, `bool InterpretType3Glyphs`
+(`true`), `bool ReportOperations` (`true`), `int MaxStateDepth` (256), `int MaxFormDepth` (32), `int MaxType3Depth`
+(4), and `long MaxOperations` (50,000,000).
+
+### PdfContentDevice and Its Events
+
+`public abstract class PdfContentDevice`: the receiver of the interpreter's events; every method is virtual and does
+nothing.
+
+- `BeginContent(in PdfContentScopeEvent e)` and `EndContent(in PdfContentScopeEvent e)`: `Scope`, `Matrix`,
+  `BoundingBox`, and `Group`.
+- `ShowGlyph(in PdfGlyphEvent e)`: `Font`, `Bytes`, `Code`, `CodeLength`, `Unicode`, `Cid`, `GlyphId`, `GlyphName`,
+  `FontSize`, `Width`, `TextRenderingMatrix`, `Origin`, `Advance`, `Quad`, `Bounds`, `RenderingMode`, `IsInvisible`,
+  `IsVertical`, `IsType3`, and `IndexInOperation`.
+- `PaintPath(in PdfPathEvent e)`: `Path`, `Fill`, `FillRule`, `Stroke`, and `Close`.
+- `Clip(in PdfClipEvent e)`: `Path`, `FillRule`, and `Kind` (`PdfClipKind`: `Path`, `FormBoundingBox`, or `Text`).
+- `PaintImage(in PdfImageEvent e)`: `Stream` (XObject) or `Operation` (inline), `Dictionary`, `ResourceName`,
+  `ObjectId`, `EncodedData`, `Placement`, `Quad`, and `IsImageMask`.
+- `PaintShading(in PdfShadingEvent e)`: `Shading` and `ResourceName`.
+- `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint(in PdfMarkedContentEvent e)`: `Tag`, `Properties`,
+  `PropertiesName`, and `Mcid`.
+- `Operation(in PdfOperationEvent e)`: `Operation` and `IsKnown`.
+- `ReportIssue(PdfContentIssue issue)`: a problem in the content.
+
+Every event also has `PdfContentLocation Location`, `PdfGraphicsState State`, and `PdfMarkedContent? MarkedContent`.
+
+`public readonly record struct PdfContentLocation(PdfContentScope Scope, int OperationIndex)`: where an operation is;
+`int[] GetPath()` gives the operation indexes from the root content. `public sealed class PdfContentScope`: `Kind`
+(`PdfContentScopeKind`: `Page`, `Form`, `Type3Glyph`, or `Operations`), `Parent`, `InvokingOperationIndex`, `Depth`,
+`ResourceName`, `ObjectId`, `Stream`, `Page`, `Font`, and `GetPath()`. `public sealed class PdfMarkedContent`: an open
+marked-content sequence: `Tag`, `Properties`, `PropertiesName`, `Mcid`, `NearestMcid`, `Parent`, `Depth`, and
+`Location`.
+
+### PdfGraphicsState, PdfColorState, and PdfPath
+
+`public sealed record PdfGraphicsState`: the graphics state, immutable; `static Initial`, `Transform`, `LineWidth`,
+`LineCap`, `LineJoin`, `MiterLimit`, `Dash` (`PdfDashPattern`: `Lengths`, `Phase`, `IsSolid`), `RenderingIntent`,
+`Flatness`, `FillColor`, `StrokeColor`, `CharacterSpacing`, `WordSpacing`, `HorizontalScaling`, `Leading`, `Font`,
+`FontSize`, `FontResourceName`, `TextRenderingMode`, `IsTextInvisible`, `TextRise`, `StrokeAlpha`, `FillAlpha`,
+`BlendMode`, `SoftMask`, `AlphaIsShape`, `TextKnockout`, `StrokeAdjustment`, `StrokeOverprint`, `FillOverprint`,
+`OverprintMode`, and `LastExtGState`.
+
+`public sealed record PdfColorState`: a color as the content states it; `ColorSpaceName`, `ColorSpace` (resolved),
+`Components`, `PatternName`, and `double[] GetValues()`.
+
+`public sealed class PdfPath`: a path in page space; `Segments`, `IsEmpty`, and `PdfRectangle? GetBounds()`.
+`public readonly record struct PdfPathSegment`: `Kind` (`PdfPathSegmentKind`: `MoveTo`, `LineTo`, `CurveTo`,
+`ClosePath`, or `Rectangle`), `Point1` to `Point4`, `PointCount`, and `GetPoint(int index)`.
+
+### PdfDocumentFont
+
+`public sealed class PdfDocumentFont`: a font of an existing document, decoded for reading.
+
+- `static PdfDocumentFont Load(PdfDictionary fontDictionary, IPdfObjectResolver resolver)` and
+  `static PdfDocumentFont Fallback`.
+- `PdfDocumentFontKind Kind`, `bool IsComposite`, `string BaseFontName`, `PdfStandardFontName? StandardFont`,
+  `PdfDictionary Dictionary`, `PdfFontDescriptor? Descriptor`, `PdfMatrix FontMatrix`, `PdfMatrix? ProgramFontMatrix`,
+  `bool IsVertical`, `bool IsSymbolic`, `PdfFontProgram? Program`, and `IReadOnlyList<string> Warnings`.
+- `int ReadCode(ReadOnlySpan<byte> bytes, out int length)` and
+  `IReadOnlyList<PdfCharacterCode> ReadCodes(ReadOnlySpan<byte> bytes)`: split string bytes into codes
+  (`PdfCharacterCode(int Code, int Length)`).
+- `string? GetUnicode(int code)`, `int? GetCid(int code)`, `int? GetGlyphId(int code)`, `string? GetGlyphName(int
+  code)`, `double GetWidth(int code)`, and `(double W1, double Vx, double Vy) GetVerticalMetrics(int code)`.
+- Type 3 fonts: `PdfDictionary? Type3CharProcs`, `PdfDictionary? Type3Resources`, `PdfRectangle? Type3BoundingBox`, and
+  `PdfStream? GetType3CharProc(int code)`.
+
+`public sealed record PdfFontDescriptor`: `FontName`, `FontFamily`, `Flags`, `FontBoundingBox`, `ItalicAngle`, `Ascent`,
+`Descent`, `CapHeight`, `XHeight`, `StemV`, `MissingWidth`, `FontWeight`, `Dictionary`, and the flags `IsFixedPitch`,
+`IsSerif`, `IsSymbolic`, `IsNonsymbolic`, and `IsItalic`. `public sealed class PdfFontProgram`: `Kind`
+(`PdfFontProgramKind`: `Type1`, `TrueType`, `Type1C`, `CidFontType0C`, `OpenType`, or `Unknown`), `Stream`, and
+`byte[] GetData(IPdfObjectResolver? resolver = null)`.
+
+### PdfTextExtractor, PdfPageText, and PdfLetter
+
+`public sealed class PdfTextExtractor : PdfContentDevice`: extracts the text of a page.
+
+- `static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null)`.
+- `PdfTextExtractor(PdfPage page, PdfTextExtractionOptions? options = null)` and `PdfPageText GetResult()`: for a run
+  with your own interpreter.
+
+`public sealed record PdfTextExtractionOptions`: `static Default`, `bool IncludeInvisibleText` (`true`),
+`string UnmappedCharacter` (U+FFFD), and `bool ApplyActualText` (`true`).
+
+`public sealed class PdfPageText`: `IReadOnlyList<PdfLetter> Letters` and `string Text`, in content order.
+
+`public sealed record PdfLetter`: one glyph; `Text`, `Code`, `Cid`, `GlyphId`, `GlyphName`, `Font`, `FontName`,
+`FontSize`, `PointSize`, `Origin`, `EndPoint`, `Quad`, `Bounds`, `DisplayBounds`, `Rotation`, `RenderingMode`,
+`IsInvisible`, `IsVertical`, `FillColor`, `StrokeColor`, `MarkedContent`, `Mcid`, `MarkedContentTags`, `ActualText`,
+`ActualTextSpan`, `Location`, and `IndexInOperation`.
+
+### PdfImageExtractor and PdfPageImage
+
+`public sealed class PdfImageExtractor : PdfContentDevice`: lists the images of a page.
+
+- `static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options = null)`.
+- `PdfImageExtractor(PdfPage page, PdfImageExtractionOptions? options = null)` and
+  `IReadOnlyList<PdfPageImage> GetResult()`.
+
+`public sealed record PdfImageExtractionOptions`: `static Default` and `bool IncludeUndrawnImages` (`false`).
+
+`public sealed class PdfPageImage`: one image; `Source` (`PdfPageImageSource`: `XObject` or `Inline`), `ResourceName`,
+`ObjectId`, `Stream`, `Dictionary`, `Width`, `Height`, `BitsPerComponent`, `ColorSpace`, `ColorSpaceName`, `Filters`,
+`DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `Interpolate`, `EncodedData`, `IsDrawn`, `Placement`, `Quad`,
+`Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, `Mcid`, and `PdfStreamDecodeResult Decode()`.
+
+### PdfDisplayRectangle and PdfQuadrilateral
+
+`public readonly record struct PdfDisplayRectangle`: a rectangle in display space;
+`PdfDisplayRectangle(double x, double y, double width, double height)`, `X` and `Y` (the top-left corner), `Width`,
+`Height`, `Right`, and `Bottom`.
+
+`public readonly record struct PdfQuadrilateral`: four corners in page space; `BottomLeft`, `BottomRight`, `TopRight`,
+and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, PdfMatrix transform)`, and
+`PdfRectangle GetBounds()`.
+
+### PdfAnnotation and Its Subtypes
+
+`public class PdfAnnotation`: an annotation of a page, read-only; `Subtype`, `Dictionary`, `ObjectId`, `Index`,
+`Rectangle`, `DisplayRectangle`, `Contents`, `Name`, `ModifiedText`, `Modified`, `Flags` (`PdfAnnotationFlag`:
+`Invisible`, `Hidden`, `Print`, `NoZoom`, `NoRotate`, `NoView`, `ReadOnly`, `Locked`, `ToggleNoView`, and
+`LockedContents`), `IsMarkup`, `Title`, `Subject`, `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`, and `ReplyType`.
+
+- `public sealed class PdfLinkAnnotation : PdfAnnotation`: `Action`, `Destination`, and `QuadPoints`.
+- `public sealed class PdfTextMarkupAnnotation : PdfAnnotation`: `QuadPoints`.
+- `public sealed class PdfPopupAnnotation : PdfAnnotation`: `ParentId`, `Parent`, and `IsOpen`.
+
+`public sealed record PdfAnnotationIssue(int Index, PdfObjectId? ObjectId, string Message)`: a skipped `/Annots` entry.
+
+### PdfAction and PdfDestination
+
+`public class PdfAction`: an action; `Type`, `Dictionary`, and `ObjectId`.
+
+- `PdfUriAction`: `Uri` and `IsMap`. `PdfGoToAction`: `Destination`.
+- `PdfRemoteGoToAction`: `FileSpecification`, `FileName`, `Destination` (as written), and `NewWindow`.
+- `PdfLaunchAction`: `FileSpecification`, `FileName`, and `NewWindow`. `PdfNamedAction`: `Name`.
+
+`public sealed class PdfDestination`: `Name`, `Kind` (`PdfDestinationKind`: `Unknown`, `XYZ`, `Fit`, `FitH`, `FitV`,
+`FitR`, `FitB`, `FitBH`, or `FitBV`), `PageIndex`, `PageObjectId`, `Left`, `Top`, `Right`, `Bottom`, `Zoom`,
+`ExplicitDestination`, and `IsResolved`.
 
 ### Object Model
 
@@ -2219,6 +2935,54 @@ document.Save("multilingual.pdf");
 When the font loads, the saved document embeds a subset of it holding only the glyphs of the heading, with a
 ToUnicode map, so the heading can be searched and copied.
 
+## Example 11: Finding Text on a Page
+
+Find a phrase on every page and report where it is displayed. The plain text inserts nothing between letters, so the
+search joins the letters' own text and remembers which letter each character comes from; the area of a match is the
+union of its letters' display boxes:
+
+```csharp
+using System.Text;
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("invoice.pdf");
+const string Phrase = "Total";
+foreach (var page in document.Pages)
+{
+    // Join the letters' text, remembering the letter each character comes from
+    var letters = PdfTextExtractor.Extract(page).Letters;
+    var text = new StringBuilder();
+    var letterOf = new List<int>();
+    for (var index = 0; index < letters.Count; index++)
+    {
+        var letterText = letters[index].Text ?? "\uFFFD";
+        text.Append(letterText);
+        letterOf.AddRange(Enumerable.Repeat(index, letterText.Length));
+    }
+
+    var all = text.ToString();
+    for (var at = all.IndexOf(Phrase, StringComparison.Ordinal); at >= 0;
+         at = all.IndexOf(Phrase, at + 1, StringComparison.Ordinal))
+    {
+        // The display-space area of the match: the union of its letters' boxes
+        var boxes = Enumerable.Range(letterOf[at], letterOf[at + Phrase.Length - 1] - letterOf[at] + 1)
+            .Select(index => letters[index].DisplayBounds)
+            .ToList();
+        var left = boxes.Min(box => box.X);
+        var top = boxes.Min(box => box.Y);
+        var right = boxes.Max(box => box.Right);
+        var bottom = boxes.Max(box => box.Bottom);
+        Console.WriteLine($"page {page.Index + 1}: \"{Phrase}\" at ({left:0.#}, {top:0.#})-" +
+                          $"({right:0.#}, {bottom:0.#}) in {letters[letterOf[at]].FontName}");
+    }
+}
+
+// page 1: "Total" at (72, 103.4)-(100.7, 114.5) in Helvetica-Bold
+```
+
+The search is case-sensitive, so "Subtotal" on the line above does not match. Text with replacement text is matched as
+the glyphs show it; search `PdfPageText.Text` instead to match the replacement text.
+
 # References
 
 - [REF-1] Continuous Compliance Methodology (<https://github.com/demaconsulting/ContinuousCompliance>)
@@ -2226,3 +2990,6 @@ ToUnicode map, so the heading can be searched and copied.
   `OS/2` table's `fsType` embedding permissions
 - [REF-3] Adobe Technical Note 5411, ToUnicode Mapping File Tutorial
 - [REF-4] ISO 32000-2:2020, Document management — Portable document format — Part 2: PDF 2.0
+- [REF-5] ISO 16684-1:2019, Graphic technology — Extensible metadata platform (XMP) — Part 1: Data model,
+  serialization and core properties
+- [REF-6] Adobe Glyph List Specification (<https://github.com/adobe-type-tools/agl-specification>)

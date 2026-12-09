@@ -28,9 +28,10 @@ page and form XObject content with checked operators and shared resources, parse
 operations that it writes back, decodes the fonts of existing documents, interprets content, reporting the glyphs,
 paths, clips, images, shadings, and marked content it draws to an application-provided device, and extracts the text of
 a page (positioned letters and plain text in content order) and the images it draws, reads and writes XMP metadata, and
-reads the annotations of pages with their links; tagged PDF and layout (including
-grouping letters into words and lines) and signing are planned and not yet designed. PdfKit does not shape text (no
-OpenType `GSUB`, `GPOS`, or bidirectional processing), does not subset CFF outlines, and does not decode image pixels.
+reads the annotations of pages with their links; tagged PDF and layout (including grouping letters into words and
+lines) and signing are planned and not yet designed. PdfKit does not shape text (no OpenType `GSUB`, `GPOS`, or
+bidirectional processing), does not subset CFF outlines, does not decode image pixels or render pages, and does not
+include the predefined CJK character maps.
 PdfKitTool has its standard options, built-in help, and self-validation; its PDF commands are planned.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
@@ -210,7 +211,7 @@ how an application calls the library, how a user or CI pipeline runs the `pdfkit
 inputs, outputs, and dependencies they involve. Capabilities that are planned but not yet
 implemented are drawn dashed and labeled as planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, saving, and incremental updates), builds page content (shapes, text in the standard and embedded TrueType and OpenType fonts, glyph runs, images, forms, and transparency), and is built on the .NET Base Class Library; text extraction, tagged PDF, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), and is built on the .NET Base Class Library; tagged PDF and layout, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
 
 ## Folder Layout
 
