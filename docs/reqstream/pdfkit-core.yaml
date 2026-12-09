@@ -1278,7 +1278,7 @@ sections:
           The library shall read the logical structure of a tagged document: its mark information, the structure
           elements in logical order with their kids, standard types resolved through the role maps, properties with the
           page and language inherited, attributes with their classes and the standard table, list, and layout
-          attributes, and lookups of elements by identifier and from content through the parent tree.
+          attributes, and lookups of elements by identifier.
         tags: [system]
         justification: |
           Tagged documents describe their headings, paragraphs, lists, tables, figures, and links (ISO 32000-2 §14.7,
@@ -1291,10 +1291,27 @@ sections:
           - PdfKitCore-Structure-Properties
           - PdfKitCore-Structure-Attributes
           - PdfKitCore-Structure-IdLookup
-          - PdfKitCore-Structure-ReverseLookup
-          - PdfKitCore-Document-NumberTrees
         tests:
           - PdfKitCore_StructureTree_BuiltTaggedDocument_SavedAndReopened
+
+      - id: PdfKitCore-StructureContent
+        title: >-
+          The library shall link the structure of a tagged document to the content of each page: the letters and images
+          of each element in logical order, including content of form XObjects and elements continued across pages,
+          the annotations and XObjects of object references, the element of each letter, image, and annotation, the
+          artifacts with their declared types, and the content and references the structure misses.
+        tags: [system]
+        justification: |
+          A structure tree is only useful for conversion together with the text and images it describes; the way back
+          from content to its element serves consumers that walk the content, and artifacts and unreferenced content
+          must be told apart from real, described content.
+        children:
+          - PdfKitCore-Structure-ContentLinking
+          - PdfKitCore-Structure-ReverseLookup
+          - PdfKitCore-Structure-Artifacts
+          - PdfKitCore-Document-NumberTrees
+        tests:
+          - PdfKitCore_StructureContent_LettersImagesAnnotationsLinked
 
       - id: PdfKitCore-StructureUsability
         title: >-

@@ -102,6 +102,7 @@ includes:
   - docs/reqstream/pdfkit-core/structure/pdf-structure-element.yaml
   - docs/reqstream/pdfkit-core/structure/pdf-structure-attribute.yaml
   - docs/reqstream/pdfkit-core/structure/structure-role-map.yaml
+  - docs/reqstream/pdfkit-core/structure/pdf-structure-content.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml

@@ -26,6 +26,9 @@ The subsystem lives in the `Structure/` source folder. Its public types are in t
   `StructureClass`).
 - **StructureRoleMap** — the internal resolution of structure types to standard types through the role map and the
   PDF 2.0 namespaces, and the public namespace type (`PdfStructureNamespace`).
+- **PdfStructureContent** — the linking of the tree to one page's extracted letters, images, and annotations in both
+  directions (`PdfStructureContent`, `PdfStructureContentOptions`), the page's artifacts (`PdfArtifact`), and its
+  coverage (`PdfStructureCoverage`).
 
 **Boundary.** The tree is read only: no structure is written or edited. No geometric grouping, header and footer
 detection, or reading-order inference for untagged documents is done here; that is layout analysis, a later step that
@@ -70,13 +73,30 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
 - *Contract*: `PdfStructureAttribute` has `Owner`, `Namespace`, `Dictionary`, `Revision`, `ClassName`, and
   `Get(key)`; `PdfStructureNamespace` has `Uri`, `Dictionary`, and `IsStandard`.
 
+**PdfStructureContent**: the tree linked to one page's content.
+
+- *Type*: Public sealed class.
+- *Role*: Provider, consumed by applications.
+- *Contract*: `Link(PdfStructureTree, PdfPage, PdfStructureContentOptions?)` extracts the page and links it;
+  `Link(tree, page, PdfPageText, images, annotations)` links the caller's results. Properties: `Tree`, `Page`, `Text`,
+  `Images`, `Annotations`, `Artifacts` (`PdfArtifact`: `Sequence`, `Type`, `Subtype`, `BoundingBox`, `Attached`,
+  `Letters`, `Images`, `Text`), `UnreferencedLetters`, `UnreferencedImages`, `UnreferencedAnnotations`,
+  `EmptyReferences`, and `Coverage` (`PdfStructureCoverage`: the counts and `TextCoverage`). Methods: `GetLetters` and
+  `GetImages` of a marked-content reference, an object reference, or an element; `GetAnnotation` of an object
+  reference; `GetAnnotations` and `GetText` of an element (with an overload telling truncation); and `FindElement` of a
+  letter, image, or annotation. `PdfStructureContentOptions` has `Text` and `Images` extraction options.
+- *Constraints*: `ArgumentNullException` for null arguments, `ArgumentException` for a page of another document and
+  invalid text options, `ArgumentOutOfRangeException` for a negative text limit, `ObjectDisposedException` when the
+  document is disposed; never throws for malformed structure or content. Not thread-safe.
+
 **Consumed interfaces**:
 
 - `PdfDocument` (`Catalog`, `Pages`, `Resolve`, the internal `FindPageIndex`), `PdfPage`, `PdfAnnotation`,
   `PdfRectangle`, `NameTreeReader` (the ID tree and tolerant resolution), and `NumberTreeReader` (the parent tree)
   from the *Document* subsystem.
-- `PdfLetter` and `PdfPageImage` (*Extraction* subsystem), and `PdfMarkedContent`, `PdfContentScope`, and
-  `PdfContentLocation` (*Interpretation* subsystem), to classify extracted content by its marked content.
+- `PdfLetter`, `PdfPageText`, `PdfPageImage`, `PdfTextExtractor`, and `PdfImageExtractor` (*Extraction* subsystem),
+  and `PdfMarkedContent`, `PdfContentScope`, and `PdfContentLocation` (*Interpretation* subsystem), to extract a page
+  and classify its content by its marked content.
 - The object model (*Objects* subsystem).
 
 ### Design
@@ -115,6 +135,35 @@ identity, so elements not reached by the walk are not returned. A letter's or im
 innermost enclosing marked-content sequence that is an `/Artifact` (no element) or has an MCID in a page or form content
 stream (`ContentOwnerKey`).
 
+**Content linking.** `PdfStructureContent.Link` extracts the page (two interpreter passes) and matches its content with
+the tree's references to the page, which the tree indexed by page while it was read:
+
+1. Each letter and drawn image is classified by the innermost enclosing marked-content sequence that is an `/Artifact`
+   or has an MCID in the page's content or a form XObject's content (memoized per sequence). MCIDs are unique only per
+   content stream, so the key of keyed content is the MCID with the form's identifier (none for the page). Content is
+   grouped in shared lists per key, per artifact sequence, and, for content without an MCID, per form XObject.
+2. Marked-content references own the group of their key; object references own an annotation, the draws of an image
+   XObject, or a form's content without MCIDs. The first reference in tree order owns content; later ones share the
+   same list but contribute nothing to element aggregates, so a fan-out of references costs no copies.
+3. What is left is reported: unreferenced letters, images, and annotations, and references that found nothing (also
+   those into annotation appearance streams, which page extraction does not run, a documented limitation).
+4. Reverse lookups go through the owning reference first and the parent tree second.
+
+The following diagram shows how extracted content reaches an element:
+
+```mermaid
+flowchart LR
+    Letter[Letter or image] -->|innermost sequence| Decide{Artifact or MCID?}
+    Decide -->|artifact| Artifact[PdfArtifact]
+    Decide -->|MCID in page or form| Key[Key: MCID + stream]
+    Decide -->|neither, in a form| Form[Form group]
+    Decide -->|neither| Unreferenced[Unreferenced]
+    Key --> MCR[First marked-content reference]
+    Form --> OBJR[First object reference]
+    MCR --> Element[Structure element]
+    OBJR --> Element
+```
+
 **Work bound.** Hostile files repeat structure cheaply; every cost is bounded by a limit or by the size of the file:
 
 | Input | Bound |
@@ -127,7 +176,11 @@ stream (`ContentOwnerKey`).
 | Shared strings and header arrays | decoded once per object |
 | Parent tree | read once, `MaxNodes` nodes and pairs |
 | Issues | at most 1,024 kept |
+| Page content | the extractors' limits; each letter and image classified once (memoized per sequence) |
+| References to one sequence | one shared list; only the first reference contributes to aggregates |
+| Element text | cut at the text length limit |
 
 **Usability.** `IsUsable` is true when the tree is present, `/Suspects` is not true, it has at least one element and
 one content reference, and it was not truncated. `IsTagged` (present and `/Marked true`) is reported separately and not
-required, because some producers omit `/MarkInfo`.
+required, because some producers omit `/MarkInfo`. Per page, `PdfStructureCoverage.TextCoverage` gives the share of the
+page's non-artifact letters that the tree references.

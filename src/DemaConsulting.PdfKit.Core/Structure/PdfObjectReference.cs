@@ -10,7 +10,7 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         An object reference dictionary (<c>/Type /OBJR</c>, ISO 32000-2 §14.7.5.3) names the object (<c>/Obj</c>)
 ///         and its page (<c>/Pg</c>). Links are the usual case: a <c>/Link</c> element holds the link annotation as an
-///         object reference and the link text as marked content. <c>PdfStructureContent</c> matches the object
+///         object reference and the link text as marked content. <see cref="PdfStructureContent"/> matches the object
 ///         to the page's annotations, images, and form XObjects.
 ///     </para>
 ///     <para>

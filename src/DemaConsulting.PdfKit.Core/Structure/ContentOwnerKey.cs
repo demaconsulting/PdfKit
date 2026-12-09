@@ -22,7 +22,7 @@ namespace DemaConsulting.PdfKit.Structure;
 ///         sequence with an MCID, whose own content has no MCIDs, therefore belongs to the page sequence.
 ///     </para>
 ///     <para>
-///         Part of the <c>PdfStructureContent</c> unit. An immutable value; keys compare the stream by identity.
+///         Part of the <see cref="PdfStructureContent"/> unit. An immutable value; keys compare the stream by identity.
 ///     </para>
 /// </remarks>
 /// <param name="StreamId">The form's object identifier, or null for the page's content or a direct form.</param>
@@ -68,7 +68,7 @@ internal readonly record struct ContentOwnerKey(PdfObjectId? StreamId, PdfStream
     ///     Classifies extracted content by its marked content, walking outward from the innermost sequence.
     /// </summary>
     /// <remarks>
-    ///     Costs the nesting depth of the marked content; <c>PdfStructureContent</c> memoizes it per sequence
+    ///     Costs the nesting depth of the marked content; <see cref="PdfStructureContent"/> memoizes it per sequence
     ///     for whole pages, while single lookups use this directly.
     /// </remarks>
     /// <param name="node">The innermost open sequence, or null.</param>
@@ -91,7 +91,7 @@ internal readonly record struct ContentOwnerKey(PdfObjectId? StreamId, PdfStream
 ///     What marked content makes of extracted content: the content of a key, an artifact, or neither.
 /// </summary>
 /// <remarks>
-///     Part of the <c>PdfStructureContent</c> unit. An immutable value.
+///     Part of the <see cref="PdfStructureContent"/> unit. An immutable value.
 /// </remarks>
 /// <param name="Key">The key of the deciding sequence with an MCID, or null.</param>
 /// <param name="Artifact">The deciding <c>/Artifact</c> sequence, or null.</param>

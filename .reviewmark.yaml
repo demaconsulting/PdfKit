@@ -1600,6 +1600,24 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureNamespace.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Structure/StructureRoleMapTests.cs"  # unit tests
 
+  # PdfKitCore-Structure-PdfStructureContent Review (one per unit)
+  - id: PdfKitCore-Structure-PdfStructureContent
+    title: Review that PdfKitCore Structure PdfStructureContent Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/structure.md"
+      - "docs/reqstream/pdfkit-core/structure.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/structure/pdf-structure-content.yaml"   # unit requirements
+      - "docs/design/pdfkit-core/structure/pdf-structure-content.md"        # unit design
+      - "docs/verification/pdfkit-core/structure/pdf-structure-content.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureContent.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureContentOptions.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfArtifact.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureCoverage.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Structure/PdfStructureContentTests.cs"  # unit tests
+
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture
     title: Review that PdfKitTool Architecture Satisfies Requirements

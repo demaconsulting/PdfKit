@@ -15,7 +15,7 @@ namespace DemaConsulting.PdfKit;
 ///         <see cref="Read"/> reads that tree into an immutable snapshot: <see cref="Children"/> are the root's
 ///         elements, each <see cref="PdfStructureElement"/> lists its kids in logical order, and
 ///         <see cref="EnumerateElements"/> walks them all. To get the text and images of the elements, link the tree
-///         to a page's extracted content with <c>PdfStructureContent.Link</c>,
+///         to a page's extracted content with <see cref="PdfStructureContent.Link(PdfStructureTree, PdfPage, PdfStructureContentOptions?)"/>,
 ///         or read the whole logical reading order with <c>PdfLogicalStructure.Read</c>.
 ///     </para>
 ///     <para>
@@ -34,7 +34,7 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>Usability.</b> <see cref="IsTagged"/> tells whether the document claims to be tagged;
 ///         <see cref="IsUsable"/> is a simple verdict on whether the tree is worth using instead of layout analysis
-///         (see its documentation). Per-page coverage comes from <c>PdfStructureContent.Coverage</c>.
+///         (see its documentation). Per-page coverage comes from <see cref="PdfStructureContent.Coverage"/>.
 ///     </para>
 ///     <para>
 ///         <b>Thread safety.</b> Not thread-safe: lookups load objects from the document and fill caches. Use it from
@@ -202,7 +202,7 @@ public sealed class PdfStructureTree
     ///     <c>/Suspects true</c>, it has at least one element and one content reference, and it was read completely
     ///     (not <see cref="IsTruncated"/>). <see cref="IsTagged"/> is not required, because some producers omit
     ///     <c>/MarkInfo</c>. Whether the tree covers a page's text is a separate question, answered by
-    ///     <c>PdfStructureContent.Coverage</c> and <c>PdfLogicalPage.IsUsable</c>; a caller falls back to
+    ///     <see cref="PdfStructureContent.Coverage"/> and <c>PdfLogicalPage.IsUsable</c>; a caller falls back to
     ///     layout analysis for the pages where it does not.
     /// </remarks>
     public bool IsUsable => IsPresent && !MarkInfo.Suspects && ElementCount > 0 && ContentReferenceCount > 0 && !IsTruncated;
@@ -404,7 +404,7 @@ public sealed class PdfStructureTree
     /// <remarks>
     ///     The innermost enclosing marked-content sequence that is an artifact or has an MCID decides: an artifact has
     ///     no element; an MCID is looked up in the parent tree of the page's or the form's content it belongs to. To
-    ///     look up many letters of a page, use <c>PdfStructureContent.FindElement</c>, which also
+    ///     look up many letters of a page, use <see cref="PdfStructureContent.FindElement(PdfLetter)"/>, which also
     ///     follows the tree's own references.
     /// </remarks>
     /// <param name="letter">The letter; must not be null.</param>

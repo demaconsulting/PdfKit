@@ -69,9 +69,127 @@ public class StructureSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that a built tagged page links its structure to its content after saving: headings, paragraphs, and
+    ///     a figure get their letters and image, the header artifact is typed, untagged text is reported, and the mark
+    ///     information and elements are read.
+    /// </summary>
+    [Fact]
+    public void StructureSubsystem_TaggedDocument_TreeLinkedToContent()
+    {
+        // Arrange: a page with a header artifact, an H1, a P, a Figure image, and an untagged page number
+        using var built = PdfDocument.Create();
+        var page = built.AddPage(PdfPageSize.A4);
+        var header = new PdfDictionary { ["Type"] = new PdfName("Pagination"), ["Subtype"] = new PdfName("Header") };
+        page.BeginContent()
+            .BeginMarkedContent(new PdfName("Artifact"), header)
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 9).MoveText(72, 810).ShowText("Report").EndText()
+            .EndMarkedContent()
+            .BeginMarkedContent(new PdfName("H1"), 0)
+            .BeginText().SetFont(PdfStandardFont.HelveticaBold, 18).MoveText(72, 760).ShowText("Intro").EndText()
+            .EndMarkedContent()
+            .BeginMarkedContent(new PdfName("P"), 1)
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 730).ShowText("Body").EndText()
+            .EndMarkedContent()
+            .BeginMarkedContent(new PdfName("Figure"), 2)
+            .DrawImage(PdfImage.FromPixels([255, 0, 0], 1, 1, PdfPixelFormat.Rgb24), 72, 600, 50, 50)
+            .EndMarkedContent()
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 9).MoveText(300, 30).ShowText("1").EndText()
+            .Finish();
+        var structure = new TestStructureBuilder(built);
+        var root = structure.Element(null, "Document", page);
+        structure.Mcid(structure.Element(root, "H1"), 0);
+        structure.Mcid(structure.Element(root, "P"), 1);
+        structure.Mcid(structure.Element(root, "Figure", entries: new PdfDictionary { ["Alt"] = PdfString.FromText("Red square") }), 2);
+        structure.Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+        var tree = PdfStructureTree.Read(document);
+
+        // Act: link the page
+        var content = PdfStructureContent.Link(tree, document.Pages[0]);
+        var elements = tree.Children[0].Elements.ToList();
+
+        // Assert: the tree, each element's content, the artifact, and the untagged page number
+        Assert.True(tree.MarkInfo.Marked);
+        Assert.Equal(["H1", "P", "Figure"], elements.Select(element => element.Type.Value));
+        Assert.Equal("Intro", content.GetText(elements[0]));
+        Assert.Equal("Body", content.GetText(elements[1]));
+        Assert.Single(content.GetImages(elements[2]));
+        Assert.Equal("Red square", elements[2].AlternateDescription);
+        Assert.Equal("IntroBody", content.GetText(tree.Children[0]));
+        var artifact = Assert.Single(content.Artifacts);
+        Assert.Equal(("Pagination", "Header", "Report"), (artifact.Type?.Value, artifact.Subtype?.Value, artifact.Text));
+        Assert.Equal("1", Assert.Single(content.UnreferencedLetters).Text);
+        Assert.Equal(new PdfStructureCoverage(16, 9, 6, 1, 1, 1, 0, 0, 3, 0), content.Coverage);
+    }
+
+    /// <summary>
+    ///     Proves that content in a form XObject with its own MCIDs and an annotation are linked in both directions:
+    ///     from the elements to the content, and from the letters and annotation back to the elements, through the
+    ///     tree's references and the parent tree.
+    /// </summary>
+    [Fact]
+    public void StructureSubsystem_FormXObjectAndAnnotations_LinkedBothWays()
+    {
+        // Arrange: a form whose MCID 0 shows "Note", drawn on a page whose MCID 0 shows "Link"; a link annotation
+        using var built = PdfDocument.Create();
+        var page = built.AddPage(PdfPageSize.A4);
+        var form = built.CreateFormXObject(new PdfRectangle(0, 0, 200, 50));
+        form.BeginContent()
+            .BeginMarkedContent(new PdfName("Note"), 0)
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 10).MoveText(0, 10).ShowText("Note").EndText()
+            .EndMarkedContent()
+            .Finish();
+        page.BeginContent()
+            .BeginMarkedContent(new PdfName("Link"), 0)
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Link").EndText()
+            .EndMarkedContent()
+            .DrawForm(form, 72, 400)
+            .Finish();
+        var annotation = built.AddObject(new PdfDictionary
+        {
+            [PdfName.Type] = new PdfName("Annot"),
+            [PdfName.Subtype] = new PdfName("Link"),
+            ["Rect"] = new PdfArray([new PdfInteger(72), new PdfInteger(695), new PdfInteger(110), new PdfInteger(712)]),
+            [PdfName.StructParent] = new PdfInteger(2),
+        });
+        page.Dictionary["Annots"] = new PdfArray([annotation]);
+        page.Dictionary[PdfName.StructParents] = new PdfInteger(0);
+        ((PdfStream)built.Resolve(form.Reference)).Dictionary[PdfName.StructParents] = new PdfInteger(1);
+        var structure = new TestStructureBuilder(built);
+        var root = structure.Element(null, "Document", page);
+        var link = structure.Element(root, "Link");
+        structure.Mcid(link, 0).Objr(link, annotation);
+        var note = structure.Element(root, "Note");
+        structure.Mcr(note, 0, stream: form.Reference);
+        structure.ParentTree(0, new PdfArray([link])).ParentTree(1, new PdfArray([note])).ParentTree(2, link);
+        structure.Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+        var tree = PdfStructureTree.Read(document);
+
+        // Act: link the page and look the content up both ways
+        var content = PdfStructureContent.Link(tree, document.Pages[0]);
+        var (linkElement, noteElement) = (tree.Children[0].Elements.First(), tree.Children[0].Elements.Last());
+        var letters = content.Text.Letters;
+
+        // Assert: forward
+        Assert.Equal("Link", content.GetText(linkElement));
+        Assert.Equal("Note", content.GetText(noteElement));
+        Assert.Same(Assert.Single(content.Annotations), Assert.Single(content.GetAnnotations(linkElement)));
+
+        // Assert: backward, through the references and through the parent tree
+        Assert.Same(linkElement, content.FindElement(letters[0]));
+        Assert.Same(noteElement, content.FindElement(letters[^1]));
+        Assert.Same(linkElement, content.FindElement(content.Annotations[0]));
+        Assert.Same(noteElement, tree.FindElement(letters[^1]));
+        Assert.Same(linkElement, tree.FindElement(content.Annotations[0]));
+        Assert.Empty(content.UnreferencedLetters);
+        Assert.Empty(content.UnreferencedAnnotations);
+    }
+
+    /// <summary>
     ///     Proves that hostile trees are read within bounds and reported: cycles through kids, shared elements, nesting
-    ///     10,000 levels deep, a role-map cycle, and a node budget; and that a missing parent tree gives no reverse
-    ///     lookups.
+    ///     10,000 levels deep, a role-map cycle, and a node budget; that a missing parent tree gives no reverse
+    ///     lookups; and that 100,000 references to one MCID share its content.
     /// </summary>
     [Fact]
     public void StructureSubsystem_HostileTrees_BoundedAndReported()
@@ -116,5 +234,17 @@ public class StructureSubsystemTests
         Assert.True(budgeted.ElementCount < 50);
         Assert.Contains(budgeted.Issues, issue => issue.Kind == PdfStructureIssueKind.NodeLimitReached);
         Assert.Null(tree.FindElement(document.Pages[0], 0));
+
+        // Act: a P listing MCID 0 100,000 times, linked to a page showing "Shared" in MCID 0
+        using var fanOutDocument = TaggedTestFile.Open(
+            $"/StructTreeRoot << /K << /S /P /Pg {TaggedTestFile.PageRef(0)} /K [{string.Join(' ', Enumerable.Repeat("0", 100_000))}] >> >>",
+            [TaggedTestFile.Tagged("P", 0, "Shared")]);
+        var fanOutTree = PdfStructureTree.Read(fanOutDocument);
+        var fanOut = PdfStructureContent.Link(fanOutTree, fanOutDocument.Pages[0]);
+
+        // Assert: one shared content list, counted once in the element's text
+        Assert.Equal("Shared", fanOut.GetText(fanOutTree.Children[0]));
+        Assert.Equal(100_000, fanOut.Coverage.ReferenceCount);
+        Assert.Empty(fanOut.EmptyReferences);
     }
 }

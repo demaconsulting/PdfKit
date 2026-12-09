@@ -67,6 +67,79 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that a built tagged document links its structure to the content of each page after saving: a
+    ///     paragraph continued across two pages, a figure's image, a link's text and annotation, the header artifacts,
+    ///     and the way back from letters and annotations to their elements.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_StructureContent_LettersImagesAnnotationsLinked()
+    {
+        // Arrange: page 1 with a header artifact, a paragraph start, and a link; page 2 with the paragraph end and an
+        // image; a link annotation on page 1
+        using var built = PdfDocument.Create();
+        var first = built.AddPage(PdfPageSize.A4);
+        var second = built.AddPage(PdfPageSize.A4);
+        var header = new PdfDictionary { ["Type"] = new PdfName("Pagination"), ["Subtype"] = new PdfName("Header") };
+        first.BeginContent()
+            .BeginMarkedContent(new PdfName("Artifact"), header)
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 9).MoveText(72, 810).ShowText("Page 1").EndText()
+            .EndMarkedContent()
+            .BeginMarkedContent(new PdfName("P"), 0)
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 60).ShowText("Split ").EndText()
+            .EndMarkedContent()
+            .BeginMarkedContent(new PdfName("Link"), 1)
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("site").EndText()
+            .EndMarkedContent()
+            .Finish();
+        second.BeginContent()
+            .BeginMarkedContent(new PdfName("P"), 0)
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 760).ShowText("text").EndText()
+            .EndMarkedContent()
+            .BeginMarkedContent(new PdfName("Figure"), 1)
+            .DrawImage(PdfImage.FromPixels([0, 128, 255], 1, 1, PdfPixelFormat.Rgb24), 72, 600, 40, 40)
+            .EndMarkedContent()
+            .Finish();
+        var annotation = built.AddObject(new PdfDictionary
+        {
+            [PdfName.Type] = new PdfName("Annot"),
+            [PdfName.Subtype] = new PdfName("Link"),
+            ["Rect"] = new PdfArray([new PdfInteger(72), new PdfInteger(695), new PdfInteger(100), new PdfInteger(712)]),
+            [PdfName.StructParent] = new PdfInteger(2),
+        });
+        first.Dictionary["Annots"] = new PdfArray([annotation]);
+        var structure = new TestStructureBuilder(built);
+        var root = structure.Element(null, "Document", first);
+        var paragraph = structure.Element(root, "P");
+        structure.Mcr(paragraph, 0, first).Mcr(paragraph, 0, second);
+        var link = structure.Element(root, "Link");
+        structure.Mcid(link, 1).Objr(link, annotation);
+        structure.Mcid(structure.Element(root, "Figure", second), 1);
+        structure.ParentTree(2, link);
+        structure.Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+        var tree = PdfStructureTree.Read(document);
+
+        // Act: link both pages
+        var page1 = PdfStructureContent.Link(tree, document.Pages[0]);
+        var page2 = PdfStructureContent.Link(tree, document.Pages[1]);
+        var elements = tree.Children[0].Elements.ToList();
+
+        // Assert: the paragraph on both pages, the link's text and annotation, the figure's image, the artifact
+        Assert.Equal("Split ", page1.GetText(elements[0]));
+        Assert.Equal("text", page2.GetText(elements[0]));
+        Assert.Equal("site", page1.GetText(elements[1]));
+        Assert.Single(page1.GetAnnotations(elements[1]));
+        Assert.Single(page2.GetImages(elements[2]));
+        Assert.Equal("Page 1", Assert.Single(page1.Artifacts).Text);
+        Assert.Equal(1.0, page1.Coverage.TextCoverage);
+
+        // Assert: back from a letter of each page and from the annotation
+        Assert.Same(elements[0], page2.FindElement(page2.Text.Letters[0]));
+        Assert.Same(elements[1], page1.FindElement(page1.Annotations[0]));
+        Assert.Same(elements[1], tree.FindElement(page1.Annotations[0]));
+    }
+
+    /// <summary>
     ///     Proves the usability verdict on built documents: an untagged document and one whose tags are flagged as
     ///     suspect are not usable, a tagged one is.
     /// </summary>

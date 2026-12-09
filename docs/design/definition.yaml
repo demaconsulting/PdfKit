@@ -102,6 +102,7 @@ input-files:
   - docs/design/pdfkit-core/structure/pdf-structure-element.md
   - docs/design/pdfkit-core/structure/pdf-structure-attribute.md
   - docs/design/pdfkit-core/structure/structure-role-map.md
+  - docs/design/pdfkit-core/structure/pdf-structure-content.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md

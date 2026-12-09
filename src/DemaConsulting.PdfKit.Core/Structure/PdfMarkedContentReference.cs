@@ -11,7 +11,7 @@ namespace DemaConsulting.PdfKit;
 ///         An element names a sequence of its page's content with an integer kid (the MCID), or with a marked-content
 ///         reference dictionary (<c>/Type /MCR</c>, ISO 32000-2 §14.7.5.2) that adds the page (<c>/Pg</c>) and, for
 ///         content of a form XObject or an annotation appearance, the stream (<c>/Stm</c>) and its owner
-///         (<c>/StmOwn</c>). The content itself is found by <c>PdfStructureContent</c>, which matches the MCID
+///         (<c>/StmOwn</c>). The content itself is found by <see cref="PdfStructureContent"/>, which matches the MCID
 ///         and the stream against the letters and images extracted from the page.
 ///     </para>
 ///     <para>
