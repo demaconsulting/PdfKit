@@ -1,0 +1,108 @@
+---
+# PdfStructureTree Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfStructureTree unit of the Structure subsystem: reading the mark information and the
+#   structure tree of a tagged document, the ID tree and parent tree lookups, the usability verdict, and the bounds
+#   and issues of the read
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Structure Subsystem Requirements
+        sections:
+          - title: PdfStructureTree Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfStructureTree-MarkInfo
+                title: >-
+                  The PdfStructureTree unit shall read the document's mark information (present, marked, suspects, and
+                  user properties, a value that is not a boolean read as false), tell whether the document has a
+                  structure tree, and tell that it claims to be tagged when it has one and is marked.
+                justification: |
+                  The mark information says whether a document claims to be tagged and whether its tags can be trusted
+                  (ISO 32000-2 §14.7.1).
+                tests:
+                  - PdfStructureTree_Read_UntaggedDocument_NotPresentNotUsable
+                  - PdfStructureTree_Read_MarkInfo_FlagsRead
+
+              - id: PdfKitCore-PdfStructureTree-Elements
+                title: >-
+                  The PdfStructureTree unit shall read the structure tree root's elements and their descendants in
+                  order, accepting kids written as an array or as a single kid, and enumerate every element depth first
+                  in tree order, with the counts of elements and content references and the root's role map,
+                  namespaces, and next parent tree key.
+                justification: |
+                  The structure tree is the document's logical structure (ISO 32000-2 §14.7.2); consumers walk it in
+                  order.
+                tests:
+                  - PdfStructureTree_Read_NestedElements_KidsInOrder
+                  - PdfStructureTree_Read_SingleKidNotArray_Read
+
+              - id: PdfKitCore-PdfStructureTree-IdTree
+                title: >-
+                  The PdfStructureTree unit shall find an element by its identifier through the ID tree, given as text
+                  or bytes.
+                justification: |
+                  Table header cells and other references name elements by identifier (ISO 32000-2 §14.7.2).
+                tests:
+                  - PdfStructureTree_FindById_IdTree_FindsElement
+
+              - id: PdfKitCore-PdfStructureTree-ParentTree
+                title: >-
+                  The PdfStructureTree unit shall find the element that owns a marked-content sequence of a page or form
+                  XObject, an annotation, an extracted letter, or an extracted image through the parent tree, and find
+                  none when the parent tree, the key, or the entry is missing or of the wrong kind.
+                justification: |
+                  Going from content back to its structure element needs the parent tree (ISO 32000-2 §14.7.5.4).
+                tests:
+                  - PdfStructureTree_FindElement_ParentTree_PageFormAndAnnotation
+                  - PdfStructureTree_FindElement_MissingParentTree_ReturnsNull
+
+              - id: PdfKitCore-PdfStructureTree-Usability
+                title: >-
+                  The PdfStructureTree unit shall judge the tree usable only when it is present, the mark information
+                  does not say suspects, it has at least one element and one content reference, and it was read
+                  completely.
+                justification: |
+                  Consumers choose between the structure tree and layout analysis and need a documented verdict to do
+                  so.
+                tests:
+                  - PdfStructureTree_Read_UntaggedDocument_NotPresentNotUsable
+                  - PdfStructureTree_IsUsable_SuspectsNoReferencesTruncated_False
+
+              - id: PdfKitCore-PdfStructureTree-Limits
+                title: >-
+                  The PdfStructureTree unit shall read the tree without recursion, cut cycles, read an element with
+                  several parents only under the first, leave out elements nested deeper than the depth limit (256 by
+                  default) and nodes beyond the node limit (1,048,576 by default), and mark the tree truncated when a
+                  limit cut it short.
+                justification: |
+                  Hostile trees must not exhaust the stack, memory, or time of the reader, and consumers must know when
+                  a tree is incomplete.
+                tests:
+                  - PdfStructureTree_Read_CyclicElement_ReportedAndTerminates
+                  - PdfStructureTree_Read_SharedElement_ListedOnce
+                  - PdfStructureTree_Read_DeepNesting_DepthLimitTruncates
+                  - PdfStructureTree_Read_NodeLimit_Truncates
+
+              - id: PdfKitCore-PdfStructureTree-Issues
+                title: >-
+                  The PdfStructureTree unit shall skip and report, with their kind and object, kids that are not
+                  elements or valid content references, elements without a type (read as /NonStruct), objects that
+                  cannot be loaded, pages that are not pages of the document, cycles, shared elements, and limits, and
+                  never throw for a malformed tree.
+                justification: |
+                  Damaged trees are common; reading must go on, and callers must be able to audit what was left out.
+                tests:
+                  - PdfStructureTree_Read_DamagedKids_SkippedAndReported
+                  - PdfStructureTree_Read_CyclicElement_ReportedAndTerminates
+                  - PdfStructureTree_Read_SharedElement_ListedOnce
+
+              - id: PdfKitCore-PdfStructureTree-Arguments
+                title: >-
+                  The PdfStructureTree unit shall refuse null arguments, depth and node limits below 1, and a disposed
+                  document with the documented exceptions.
+                justification: |
+                  Invalid calls are programming errors that must fail at once.
+                tests:
+                  - PdfStructureTree_Read_InvalidArguments_Throw

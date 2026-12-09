@@ -75,6 +75,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFonts.cs"  # embedded-font system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Extraction.cs"  # content reading system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Annotations.cs"  # metadata and annotation system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Structure.cs"  # tagged structure system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
       - "test/DemaConsulting.PdfKit.Core.Tests/Fixtures/README.md"          # PDF fixture provenance
 
@@ -713,6 +714,21 @@ reviews:
       - "docs/verification/pdfkit-core/document/name-tree-reader.md"          # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/NameTreeReader.cs"           # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/NameTreeReaderTests.cs"  # unit tests
+
+  # PdfKitCore-Document-NumberTreeReader Review (one per unit)
+  - id: PdfKitCore-Document-NumberTreeReader
+    title: Review that PdfKitCore Document NumberTreeReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/number-tree-reader.yaml"         # unit requirements
+      - "docs/design/pdfkit-core/document/number-tree-reader.md"              # unit design
+      - "docs/verification/pdfkit-core/document/number-tree-reader.md"        # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/NumberTreeReader.cs"         # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/NumberTreeReaderTests.cs"  # unit tests
 
   # PdfKitCore-Writing Review (one per subsystem)
   - id: PdfKitCore-Writing
@@ -1500,6 +1516,89 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImageSource.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractionOptions.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorTests.cs"  # unit tests
+
+  # PdfKitCore-Structure Review (one per subsystem)
+  - id: PdfKitCore-Structure
+    title: Review that PdfKitCore Structure Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/structure.yaml"                         # subsystem requirements
+      - "docs/design/pdfkit-core/structure.md"                              # subsystem design
+      - "docs/verification/pdfkit-core/structure.md"                        # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Structure/StructureSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Structure-PdfStructureTree Review (one per unit)
+  - id: PdfKitCore-Structure-PdfStructureTree
+    title: Review that PdfKitCore Structure PdfStructureTree Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/structure.md"
+      - "docs/reqstream/pdfkit-core/structure.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/structure/pdf-structure-tree.yaml"      # unit requirements
+      - "docs/design/pdfkit-core/structure/pdf-structure-tree.md"           # unit design
+      - "docs/verification/pdfkit-core/structure/pdf-structure-tree.md"     # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureTree.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/StructureTreeReader.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/ContentOwnerKey.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfMarkInfo.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureReadOptions.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureIssue.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureIssueKind.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Structure/PdfStructureTreeTests.cs"  # unit tests
+
+  # PdfKitCore-Structure-PdfStructureElement Review (one per unit)
+  - id: PdfKitCore-Structure-PdfStructureElement
+    title: Review that PdfKitCore Structure PdfStructureElement Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/structure.md"
+      - "docs/reqstream/pdfkit-core/structure.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/structure/pdf-structure-element.yaml"   # unit requirements
+      - "docs/design/pdfkit-core/structure/pdf-structure-element.md"        # unit design
+      - "docs/verification/pdfkit-core/structure/pdf-structure-element.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureNode.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureElement.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfMarkedContentReference.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfObjectReference.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Structure/PdfStructureElementTests.cs"  # unit tests
+
+  # PdfKitCore-Structure-PdfStructureAttribute Review (one per unit)
+  - id: PdfKitCore-Structure-PdfStructureAttribute
+    title: Review that PdfKitCore Structure PdfStructureAttribute Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/structure.md"
+      - "docs/reqstream/pdfkit-core/structure.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/structure/pdf-structure-attribute.yaml"  # unit requirements
+      - "docs/design/pdfkit-core/structure/pdf-structure-attribute.md"      # unit design
+      - "docs/verification/pdfkit-core/structure/pdf-structure-attribute.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureAttribute.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/StructureAttributeReader.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Structure/PdfStructureAttributeTests.cs"  # unit tests
+
+  # PdfKitCore-Structure-StructureRoleMap Review (one per unit)
+  - id: PdfKitCore-Structure-StructureRoleMap
+    title: Review that PdfKitCore Structure StructureRoleMap Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/structure.md"
+      - "docs/reqstream/pdfkit-core/structure.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/structure/structure-role-map.yaml"      # unit requirements
+      - "docs/design/pdfkit-core/structure/structure-role-map.md"           # unit design
+      - "docs/verification/pdfkit-core/structure/structure-role-map.md"     # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Structure/StructureRoleMap.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureNamespace.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Structure/StructureRoleMapTests.cs"  # unit tests
 
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture

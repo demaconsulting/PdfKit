@@ -1,0 +1,57 @@
+---
+# StructureRoleMap Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the StructureRoleMap unit of the Structure subsystem: resolving structure types to
+#   standard structure types through the role maps of a tagged document
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Structure Subsystem Requirements
+        sections:
+          - title: StructureRoleMap Unit Requirements
+            requirements:
+              - id: PdfKitCore-StructureRoleMap-StandardTypes
+                title: >-
+                  The StructureRoleMap unit shall recognize the standard structure types of PDF 1.7, and for the PDF
+                  2.0 standard namespace also the PDF 2.0 additions and numbered headings of any level of at least 1,
+                  and give the level of a numbered heading type.
+                justification: |
+                  Consumers act on the standard types (ISO 32000-2 §14.8.4); PDF 2.0 adds types and allows headings
+                  beyond level 6.
+                tests:
+                  - StructureRoleMap_IsStandardType_Pdf17AndPdf2Sets
+
+              - id: PdfKitCore-StructureRoleMap-RoleMap
+                title: >-
+                  The StructureRoleMap unit shall resolve a structure type that is not standard by following the role
+                  map from type to type until a standard type is reached, resolve a standard type to itself even when
+                  the role map remaps it, and give no standard type for a type the role map does not lead to one.
+                justification: |
+                  Producers name types as they like and map them to standard types through the role map (ISO 32000-2
+                  §14.7.3); standard types must not be remapped.
+                tests:
+                  - StructureRoleMap_Resolve_CustomChain_ReturnsStandardType
+
+              - id: PdfKitCore-StructureRoleMap-Namespaces
+                title: >-
+                  The StructureRoleMap unit shall resolve a type of a non-standard PDF 2.0 namespace through that
+                  namespace's role map, to a type of the PDF 1.7 namespace given by name or to a type and namespace
+                  given as an array, and treat a type without a namespace as a type of the PDF 1.7 namespace.
+                justification: |
+                  PDF 2.0 qualifies structure types by namespace and maps them across namespaces (ISO 32000-2
+                  §14.7.4).
+                tests:
+                  - StructureRoleMap_Resolve_Pdf2Namespace_FollowsRoleMapNS
+
+              - id: PdfKitCore-StructureRoleMap-Cycles
+                title: >-
+                  The StructureRoleMap unit shall give no standard type, and report a cycle, for a type whose chain of
+                  mappings repeats a type and namespace or is longer than 32 mappings, and resolve each type and
+                  namespace at most once.
+                justification: |
+                  Hostile role maps must not make resolution loop or cost more than a bounded number of steps per type.
+                tests:
+                  - StructureRoleMap_Resolve_Cycle_ReturnsNullAndReportsCycle
+                  - StructureRoleMap_Resolve_ChainLongerThanLimit_ReturnsNull

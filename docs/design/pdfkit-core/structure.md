@@ -1,0 +1,133 @@
+## Structure
+
+![Structure Structure](StructureView.svg)
+
+### Overview
+
+The `Structure` subsystem reads the logical structure of tagged PDF documents (ISO 32000-2 §14.7 and §14.8): the mark
+information, the structure tree of elements (headings, paragraphs, lists, tables, figures, links) in logical order,
+their standard types resolved through the role maps, their properties and attributes, and the lookups between elements
+and the content they refer to. Its consumers, DocDown above all, use it to convert tagged documents by their declared
+structure instead of guessing the structure from the layout.
+
+The subsystem lives in the `Structure/` source folder. Its public types are in the root namespace
+`DemaConsulting.PdfKit`; its internal helpers are in `DemaConsulting.PdfKit.Structure`. It contains these units:
+
+- **PdfStructureTree** — the public entry point (`PdfStructureTree.Read`): the mark information (`PdfMarkInfo`), the
+  bounded walk of the tree (the internal `StructureTreeReader`), the role map, namespaces, and parent tree key, the
+  enumeration of elements, the ID tree and parent tree lookups, the usability verdict, the read's options
+  (`PdfStructureReadOptions`) and issues (`PdfStructureIssue`, `PdfStructureIssueKind`), and the classification of
+  extracted content by its marked content (the internal `ContentOwnerKey`).
+- **PdfStructureElement** — the nodes of the tree: the element (`PdfStructureElement`) with its kids, types,
+  properties, inherited values, and attributes, and its content kids (`PdfStructureNode`,
+  `PdfMarkedContentReference`, `PdfObjectReference`).
+- **PdfStructureAttribute** — the attribute objects of elements (`PdfStructureAttribute`), and the internal reader of
+  own attributes, classes, and the standard table, list, and layout attributes (`StructureAttributeReader`,
+  `StructureClass`).
+- **StructureRoleMap** — the internal resolution of structure types to standard types through the role map and the
+  PDF 2.0 namespaces, and the public namespace type (`PdfStructureNamespace`).
+
+**Boundary.** The tree is read only: no structure is written or edited. No geometric grouping, header and footer
+detection, or reading-order inference for untagged documents is done here; that is layout analysis, a later step that
+consumers fall back to when the structure is not usable. Schemas of PDF 2.0 namespaces are exposed, not modeled.
+
+### Interfaces
+
+**PdfStructureTree**: reads and queries the structure tree.
+
+- *Type*: Public sealed class.
+- *Role*: Provider, consumed by applications.
+- *Contract*: `Read(PdfDocument, PdfStructureReadOptions?)` returns the tree. Properties: `Document`, `MarkInfo`
+  (`PdfMarkInfo`: `IsPresent`, `Marked`, `Suspects`, `UserProperties`), `IsPresent`, `IsTagged`, `Dictionary`,
+  `Children`, `RoleMap`, `Namespaces`, `ParentTreeNextKey`, `ElementCount`, `ContentReferenceCount`, `IsTruncated`,
+  `Issues`, and `IsUsable`. Methods: `EnumerateElements()`, `GetStandardType(PdfName, PdfStructureNamespace?)`,
+  `GetClassAttributes(PdfName)`, `FindById(ReadOnlySpan<byte>)`, `FindById(string)`, and `FindElement` for a page and
+  MCID, a form stream and MCID, an annotation, a letter, and an image. `PdfStructureReadOptions` has `MaxDepth` (256)
+  and `MaxNodes` (1,048,576).
+- *Constraints*: Never throws for a malformed tree (problems become issues); `ArgumentNullException` and
+  `ArgumentOutOfRangeException` for invalid arguments, `ObjectDisposedException` when the document is disposed, and
+  `PdfFormatException` only when the catalog or the page tree cannot be loaded. Not thread-safe (lookups load objects
+  and fill caches), like the document.
+
+**PdfStructureElement**, **PdfMarkedContentReference**, **PdfObjectReference**: the nodes.
+
+- *Type*: Public sealed classes deriving from the public abstract `PdfStructureNode` (`Parent`, `IndexInParent`,
+  `Page`).
+- *Role*: Data, produced by `PdfStructureTree.Read`.
+- *Contract*: `PdfStructureElement` has `Dictionary`, `ObjectId`, `Type`, `StandardType`, `HeadingLevel`,
+  `Namespace`, `Depth`, `Kids`, `Elements`, `Id`, `Title`, `Language`, `EffectiveLanguage`, `AlternateDescription`,
+  `ActualText`, `Expansion`, `Classes`, `Attributes`, `GetAttribute(owner, key)`, and the typed attributes `RowSpan`,
+  `ColSpan`, `TableHeaders`, `TableScope`, `TableSummary`, `ListNumbering`, `Placement`, and `BoundingBox`.
+  `PdfMarkedContentReference` has `Mcid`, `Dictionary`, `Stream`, `StreamId`, `StreamOwner`, and `IsInPageContent`;
+  `PdfObjectReference` has `Dictionary`, `ObjectId`, and `Object`.
+- *Constraints*: Immutable after the read; `GetAttribute` loads objects, so it follows the document's thread-safety
+  rules.
+
+**PdfStructureAttribute** and **PdfStructureNamespace**: attribute objects and PDF 2.0 namespaces.
+
+- *Type*: Public sealed classes.
+- *Role*: Data, produced by `PdfStructureTree.Read`.
+- *Contract*: `PdfStructureAttribute` has `Owner`, `Namespace`, `Dictionary`, `Revision`, `ClassName`, and
+  `Get(key)`; `PdfStructureNamespace` has `Uri`, `Dictionary`, and `IsStandard`.
+
+**Consumed interfaces**:
+
+- `PdfDocument` (`Catalog`, `Pages`, `Resolve`, the internal `FindPageIndex`), `PdfPage`, `PdfAnnotation`,
+  `PdfRectangle`, `NameTreeReader` (the ID tree and tolerant resolution), and `NumberTreeReader` (the parent tree)
+  from the *Document* subsystem.
+- `PdfLetter` and `PdfPageImage` (*Extraction* subsystem), and `PdfMarkedContent`, `PdfContentScope`, and
+  `PdfContentLocation` (*Interpretation* subsystem), to classify extracted content by its marked content.
+- The object model (*Objects* subsystem).
+
+### Design
+
+**Tree walk.** `PdfStructureTree.Read` reads the catalog's `/MarkInfo` and `/Lang`, and, when `/StructTreeRoot` is a
+dictionary, lets a `StructureTreeReader` walk it once:
+
+1. The walk is depth first in kid order with an explicit stack of frames (an element, its `/K` kids as written, and
+   the position of the next kid); `/K` may be an array or a single kid.
+2. A kid is an integer MCID (under an element), a marked-content reference (`/Type /MCR`, or `/MCID` without `/S`),
+   an object reference (`/Type /OBJR`, or `/Obj`), or an element (`/S`, or `/Type /StructElem` without `/S`, read as
+   `/NonStruct` with a `MissingType` issue); anything else is an `InvalidKid` issue.
+3. Element dictionaries are tracked by identity (objects keep their identity because the document caches them): one on
+   the current chain of ancestors is a `CyclicElement`, one already read elsewhere a `SharedElement`; both are skipped.
+4. The page (`/Pg`, mapped to the document's page list with `FindPageIndex`) and the language are inherited from the
+   parent when each node is built, the catalog's `/Lang` being the last fallback; each content reference is also
+   indexed by its page for the content linking.
+5. Text entries are decoded once per string object, so a string shared by many elements is held once.
+
+**Roles.** `StructureRoleMap` follows `/RoleMap` (and, for elements of a non-standard PDF 2.0 namespace, the
+namespace's `/RoleMapNS`) until it reaches a standard type of a standard namespace; a type with no namespace is in the
+PDF 1.7 namespace. A repeated (type, namespace) pair or a chain longer than 32 mappings is a cycle: no standard type and
+one `RoleMapCycle` issue per type. Results are memoized per (type, namespace).
+
+**Attributes.** `StructureAttributeReader` reads `/A` (a dictionary, a stream, or an array whose integers are the
+revisions of the objects before them) and `/C` (a name or an array of names and revisions). Each class is read from
+`/ClassMap` once, when first used, and shared by every element naming it, with an index by (owner, key);
+`PdfStructureElement.Attributes` is a view over the element's own list and the shared class lists. `GetAttribute`
+searches the own objects first, then the classes in order. The standard attributes are read once per element that has
+attributes, with their defaults, and one `InvalidAttribute` issue names every malformed one.
+
+**Reverse lookups.** The parent tree is read once, on the first lookup, with `NumberTreeReader` (bounded by the node
+limit); a page's or form's `/StructParents` key gives an array indexed by MCID, an annotation's `/StructParent` key an
+element. The ID tree is searched with `NameTreeReader`. Both map element dictionaries back to the elements read by
+identity, so elements not reached by the walk are not returned. A letter's or image's element is found from the
+innermost enclosing marked-content sequence that is an `/Artifact` (no element) or has an MCID in a page or form content
+stream (`ContentOwnerKey`).
+
+**Work bound.** Hostile files repeat structure cheaply; every cost is bounded by a limit or by the size of the file:
+
+| Input | Bound |
+| --- | --- |
+| Kids of all elements, own attribute objects, class names | `MaxNodes` (1,048,576) nodes in total |
+| Nesting | `MaxDepth` (256) levels; deeper subtrees skipped |
+| Cycles and shared elements | each element dictionary read once |
+| Role map chains | 32 mappings, memoized per type and namespace |
+| Class attributes | read once per class, shared and indexed |
+| Shared strings and header arrays | decoded once per object |
+| Parent tree | read once, `MaxNodes` nodes and pairs |
+| Issues | at most 1,024 kept |
+
+**Usability.** `IsUsable` is true when the tree is present, `/Suspects` is not true, it has at least one element and
+one content reference, and it was not truncated. `IsTagged` (present and `/Marked true`) is reported separately and not
+required, because some producers omit `/MarkInfo`.
