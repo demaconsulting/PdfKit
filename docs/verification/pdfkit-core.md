@@ -12,8 +12,8 @@ its information, and its objects report, or on the exception thrown. Saved outpu
 the library's own reader: the reading scenarios below establish that reader against independent fixtures, so a value
 that reads back equal was written correctly. The tests make no assumptions about internal implementation details, and no
 mocking or stubbing is used: the entire integrated system (Document, Objects, Parsing, Filters, Security, Writing,
-Fonts, Images, Content, Interpretation, and Extraction subsystems and the PdfException unit) is exercised as a real
-caller would use it.
+Fonts, Images, Content, Interpretation, Extraction, and Structure subsystems and the PdfException unit) is exercised as
+a real caller would use it.
 
 System tests reside in `PdfKitCoreTests.cs` within the `DemaConsulting.PdfKit.Core.Tests` project. Their input files
 are:
@@ -63,7 +63,11 @@ are:
   annotations) to built documents with text, saved, and reopened; expected values are the entries written, the page
   indexes of the targets, and display rectangles compared with the extracted letters. The tests reside in
   `PdfKitCoreTests.Annotations.cs`.
-
+- **Tagged structure**: tagged documents built and saved with the content builder (marked content with MCIDs, artifacts,
+  a form XObject with its own MCIDs, and images), their structure tree added as low-level objects (PdfKit writes no
+  structure) with the `TestStructureBuilder` test helper, and reopened; and hand-written hostile files from the
+  `TaggedTestFile` helper (cycles, shared elements, 10,000 levels of nesting, and a role-map cycle). Expected values are
+  the elements, types, attributes, and text written. The tests reside in `PdfKitCoreTests.Structure.cs`.
 Robustness is verified by opening every truncation of three fixtures and requiring that only PDF exceptions occur,
 and by timeouts on the tests whose input could make a careless reader loop.
 
@@ -855,3 +859,45 @@ Builds a three-page document with named destinations in `/Dests` and in a name t
 with a URI, an explicit `XYZ` go-to, named destinations of both forms (one through a `/D` dictionary), a remote go-to,
 and a launch action; saves and reopens. Asserts the URI, every destination's page index, view type, and parameters,
 and the remote and launch file names and destination as written.
+
+### Structure Tree: Built Tagged Document Saved and Reopened
+
+**Test**: `PdfKitCore_StructureTree_BuiltTaggedDocument_SavedAndReopened`
+
+Builds a two-page report whose title is written as a producer type role-mapped to `H1`, a figure with an alternate
+description, and a table cell with a column span on the second page, with an ID tree, and saves and reopens it. Asserts
+the document is tagged and its tree usable, the standard types in tree order, the heading level, the description, the
+inherited language and page, the span, the lookup by identifier, two content references, and no issues.
+
+### Structure Content: Letters, Images, and Annotations Linked
+
+**Test**: `PdfKitCore_StructureContent_LettersImagesAnnotationsLinked`
+
+Builds two pages: a header artifact, a paragraph continued from page 1 to page 2, a link with its annotation, and a
+figure image, with a parent tree entry for the annotation; saves and reopens. Asserts the paragraph's text on each page,
+the link's text and annotation, the figure's image, the artifact's text, full text coverage, and the way back from a
+letter and from the annotation to their elements, through the content and through the parent tree.
+
+### Logical Reading Order: Types and Text a Converter Needs
+
+**Test**: `PdfKitCore_LogicalReadingOrder_MarkdownRelevantTypesAndText`
+
+Builds two pages with a header artifact, a title, a paragraph continued across the pages, a section heading, a list
+item, a table row, and a figure; saves and reopens; reads the logical structure and writes an outline from it as a
+converter would. Asserts the outline `# Guide`, `Tagged PDF keeps order.`, `## Usage`, `- Read it`, `| Pages | 2 |`,
+and `![Diagram]`, the paragraph's two pages, a usable and complete result, and full text coverage.
+
+### Structure Usability: Untagged, Suspect, and Tagged
+
+**Test**: `PdfKitCore_StructureUsability_UntaggedSuspectAndTagged`
+
+Builds the same one-paragraph page without structure, with structure flagged as suspect, and with good structure.
+Asserts that only the last tree and logical reading are usable, while the suspect document still claims to be tagged.
+
+### Structure Limits: Hostile Tree Bounded
+
+**Test**: `PdfKitCore_StructureLimits_HostileTree_Bounded`
+
+Reads a hand-written tree with an element that lists itself, an element shared by two parents, a role-map cycle, and
+a chain of 10,000 nested elements. Asserts the tree is cut at the default depth of 256 (259 elements), truncated and
+unusable, and that the cycle, sharing, role-map cycle, and depth are reported.

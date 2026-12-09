@@ -1,0 +1,75 @@
+---
+# PdfStructureAttribute Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfStructureAttribute unit of the Structure subsystem: the attribute objects of
+#   structure elements, attribute classes, and the standard table, list, and layout attributes
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Structure Subsystem Requirements
+        sections:
+          - title: PdfStructureAttribute Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfStructureAttribute-OwnAttributes
+                title: >-
+                  The PdfStructureAttribute unit shall read an element's own attribute objects from a dictionary, a
+                  stream, or an array in which an integer after an object is its revision number, giving each its
+                  owner, dictionary, revision, and for a namespace-owned object its namespace, and resolve attribute
+                  values on request.
+                justification: |
+                  Attributes carry the table, list, and layout semantics of elements (ISO 32000-2 §14.7.6, §14.8.5) and
+                  may be written in any of these forms.
+                tests:
+                  - PdfStructureAttribute_Read_DictionaryStreamAndArrayWithRevisions
+
+              - id: PdfKitCore-PdfStructureAttribute-Classes
+                title: >-
+                  The PdfStructureAttribute unit shall read an element's class names, with revision numbers dropped, and
+                  add the attribute objects the class map defines for each class after the element's own, reading each
+                  class once, charging its attribute objects to the node limit, sharing its attributes among the
+                  elements that name it, and adding them once to an element that names the class more than once.
+                justification: |
+                  Attribute classes let many elements share attributes (ISO 32000-2 §14.7.6.2); a class shared by every
+                  element, a huge attribute array shared by many classes, or a class named many times must not multiply
+                  the work.
+                tests:
+                  - PdfStructureAttribute_Read_ClassMap_ExpandedAfterOwn
+                  - PdfStructureAttribute_Read_HostileSharedClasses_Bounded
+
+              - id: PdfKitCore-PdfStructureAttribute-Precedence
+                title: >-
+                  The PdfStructureAttribute unit shall give the value of an attribute of an owner from the element's own
+                  attribute objects first and then from its classes in order, the first object of that owner that
+                  defines the attribute winning.
+                justification: |
+                  Own attributes take precedence over class attributes (ISO 32000-2 §14.7.6.2).
+                tests:
+                  - PdfStructureAttribute_GetAttribute_OwnTakesPrecedenceOverClass
+
+              - id: PdfKitCore-PdfStructureAttribute-Typed
+                title: >-
+                  The PdfStructureAttribute unit shall give the standard attributes of each element with their default
+                  values: the table row and column spans (1), header cell identifiers (none), header scope, and
+                  summary; the list numbering (/None); and the layout placement (/Inline) and bounding box; charging
+                  each header cell identifier entry to the node limit, once per array object.
+                justification: |
+                  Converting tables and lists needs the spans, headers, and numbering; their defaults apply when the
+                  attributes are absent (ISO 32000-2 §14.8.5). A hostile /Headers array must not cost work beyond the
+                  node limit.
+                tests:
+                  - PdfStructureAttribute_Table_RowSpanColSpanHeadersScopeSummary
+                  - PdfStructureAttribute_ListAndLayout_NumberingPlacementBBox
+                  - PdfStructureAttribute_Read_LongHeaders_ChargedToNodeLimit
+
+              - id: PdfKitCore-PdfStructureAttribute-Damaged
+                title: >-
+                  The PdfStructureAttribute unit shall skip attribute entries and class entries that are not attribute
+                  objects or class names, use the default of every malformed standard attribute value, and report the
+                  defects, the malformed standard values once per element.
+                justification: |
+                  Damaged attributes must not prevent reading the rest of the element, and callers must be able to audit
+                  what was ignored.
+                tests:
+                  - PdfStructureAttribute_Read_DamagedEntries_DefaultsAndIssue

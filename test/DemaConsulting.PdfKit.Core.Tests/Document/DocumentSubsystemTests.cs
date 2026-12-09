@@ -1286,4 +1286,37 @@ public class DocumentSubsystemTests
     /// <returns>The base font name.</returns>
     private static PdfObject FontName(PdfDocument document, PdfPage page) =>
         document.Resolve<PdfDictionary>(page.Resources.Get<PdfDictionary>("Font", document)!["F1"])!["BaseFont"];
+
+    /// <summary>
+    ///     Proves that a number tree of an opened document (the page labels, with two kids, one of them listed twice
+    ///     and one listing the root again) is read completely through the document's objects, each node once, and that
+    ///     a small budget bounds the read.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_NumberTrees_HandWrittenTree_LookupBounded()
+    {
+        // Arrange: a page label tree with a root of two kids, the second kid repeated and listing the root
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /PageLabels 10 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(10, "<< /Kids [11 0 R 12 0 R 12 0 R] >>")
+            .Object(11, "<< /Limits [0 0] /Nums [0 << /S /r >>] >>")
+            .Object(12, "<< /Limits [3 9] /Kids [10 0 R] /Nums [3 << /S /D /St 1 >> 9 << /P (A-) >>] >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var document = PdfDocument.Open(data);
+        var root = document.Catalog.Get("PageLabels");
+
+        // Act: read the whole tree, and again with a budget of two tree entries (the root and its first kid entry)
+        var labels = NumberTreeReader.ReadAll(root, document, out var truncated);
+        var bounded = NumberTreeReader.ReadAll(root, document, 2, out var boundedTruncated);
+
+        // Assert: every key with its value as written (references kept), and the bounded read cut and reported
+        Assert.False(truncated);
+        Assert.Equal([0L, 3L, 9L], labels.Keys.Order());
+        Assert.Equal("D", document.Resolve<PdfDictionary>(labels[3])!.Get<PdfName>("S")!.Value);
+        Assert.True(boundedTruncated);
+        Assert.True(bounded.Count < labels.Count);
+    }
 }

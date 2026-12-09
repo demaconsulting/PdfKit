@@ -1,0 +1,44 @@
+---
+# NumberTreeReader Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the NumberTreeReader unit of the Document subsystem: reading the key and value pairs of a
+#   PDF number tree tolerantly and within fixed bounds
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: NumberTreeReader Unit Requirements
+            requirements:
+              - id: PdfKitCore-NumberTreeReader-Lookup
+                title: >-
+                  The NumberTreeReader unit shall read every key and value pair of a number tree, from a root holding
+                  pairs and from its kids in kid order, accepting only integer keys, keeping the first value of a
+                  repeated key, not relying on the kids' limits, and treating a missing root, a root that is not a
+                  dictionary, and nodes and keys that cannot be loaded as absent.
+                justification: |
+                  Number trees such as the structure parent tree (ISO 32000-2 §7.9.7, §14.7.5.4) are looked up for many
+                  keys; real files have wrong limits and damaged nodes, and keys that are present must still be found.
+                tests:
+                  - NumberTreeReader_ReadAll_LeafRoot_ReadsPairs
+                  - NumberTreeReader_ReadAll_Kids_ReadsEveryLeafInKidOrder
+                  - NumberTreeReader_ReadAll_WrongLimits_KeysStillRead
+                  - NumberTreeReader_ReadAll_DamagedNodes_Skipped
+
+              - id: PdfKitCore-NumberTreeReader-Limits
+                title: >-
+                  The NumberTreeReader unit shall read each node at most once, follow the tree at most 32 levels below
+                  the root, and read at most 1,048,576 tree entries (the root, each kid entry, and each pair, each
+                  charged before it is resolved) or a smaller budget given by its caller, reporting when the budget
+                  ended the read, so that cyclic, deep, and huge trees end.
+                justification: |
+                  Hostile trees must not exhaust the stack, memory, or time of the reader, and the caller must know
+                  when a tree was not read completely; charging every kid entry, including repeated references and
+                  entries that are not nodes, keeps a huge /Kids array within the budget.
+                tests:
+                  - NumberTreeReader_ReadAll_Cycle_Terminates
+                  - NumberTreeReader_ReadAll_DepthLimit_DeeperLeavesIgnored
+                  - NumberTreeReader_ReadAll_NodeBudget_StopsAndReportsTruncation
+                  - NumberTreeReader_ReadAll_ManyDuplicateKids_BudgetStopsAndReportsTruncation

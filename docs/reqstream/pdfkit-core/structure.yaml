@@ -1,0 +1,200 @@
+---
+# Structure Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfKitCore Structure subsystem: reading the logical structure of tagged PDF documents
+#   (mark information, structure tree, roles, attributes, and identifiers), linking it to page content, and giving
+#   the logical reading order with a usability verdict
+# - Subsystem requirements describe the structure behavior as a whole and list the unit requirements that decompose
+#   them
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Structure Subsystem Requirements
+        requirements:
+          - id: PdfKitCore-Structure-MarkInfo
+            title: >-
+              The Structure subsystem shall read a document's mark information and tell whether the document has a
+              structure tree and whether it claims to be tagged.
+            justification: |
+              Consumers must know whether a document claims to be tagged and whether its producer flagged the tags as
+              suspect before relying on them (ISO 32000-2 §14.7.1).
+            children:
+              - PdfKitCore-PdfStructureTree-MarkInfo
+            tests:
+              - StructureSubsystem_RoleMapAttributesLanguage_Resolved
+              - StructureSubsystem_TaggedDocument_TreeLinkedToContent
+
+          - id: PdfKitCore-Structure-Elements
+            title: >-
+              The Structure subsystem shall read the structure tree's elements in logical order, each with its kids:
+              child elements, marked-content references to page and form content, and object references.
+            justification: |
+              The structure tree gives the document's logical content and order (ISO 32000-2 §14.7.2).
+            children:
+              - PdfKitCore-PdfStructureTree-Elements
+              - PdfKitCore-PdfStructureElement-Kids
+            tests:
+              - StructureSubsystem_RoleMapAttributesLanguage_Resolved
+              - StructureSubsystem_TaggedDocument_TreeLinkedToContent
+
+          - id: PdfKitCore-Structure-Roles
+            title: >-
+              The Structure subsystem shall resolve each element's type to a standard structure type through the role
+              map and, for PDF 2.0, the namespaces' role maps, safely against cycles, with the level of numbered
+              headings.
+            justification: |
+              Producers use their own type names; consumers act on the standard types (ISO 32000-2 §14.7.3, §14.7.4).
+            children:
+              - PdfKitCore-StructureRoleMap-StandardTypes
+              - PdfKitCore-StructureRoleMap-RoleMap
+              - PdfKitCore-StructureRoleMap-Namespaces
+              - PdfKitCore-StructureRoleMap-Cycles
+              - PdfKitCore-PdfStructureElement-Roles
+            tests:
+              - StructureSubsystem_RoleMapAttributesLanguage_Resolved
+
+          - id: PdfKitCore-Structure-Properties
+            title: >-
+              The Structure subsystem shall give each element's identifier, title, language, alternate description,
+              replacement text, and expansion, with the page and the language inherited from the ancestors.
+            justification: |
+              Accessibility and conversion rely on these properties (ISO 32000-2 §14.7.2, §14.9).
+            children:
+              - PdfKitCore-PdfStructureElement-Properties
+              - PdfKitCore-PdfStructureElement-Inheritance
+            tests:
+              - StructureSubsystem_RoleMapAttributesLanguage_Resolved
+
+          - id: PdfKitCore-Structure-Attributes
+            title: >-
+              The Structure subsystem shall give each element's attribute objects, its own before those of its classes,
+              look up attribute values with that precedence, and give the standard table, list, and layout attributes
+              with their defaults.
+            justification: |
+              Tables and lists are converted with their spans, headers, and numbering (ISO 32000-2 §14.7.6, §14.8.5).
+            children:
+              - PdfKitCore-PdfStructureAttribute-OwnAttributes
+              - PdfKitCore-PdfStructureAttribute-Classes
+              - PdfKitCore-PdfStructureAttribute-Precedence
+              - PdfKitCore-PdfStructureAttribute-Typed
+              - PdfKitCore-PdfStructureAttribute-Damaged
+            tests:
+              - StructureSubsystem_RoleMapAttributesLanguage_Resolved
+
+          - id: PdfKitCore-Structure-IdLookup
+            title: >-
+              The Structure subsystem shall find an element by its identifier through the ID tree.
+            justification: |
+              Table header cells and other references name elements by identifier (ISO 32000-2 §14.7.2).
+            children:
+              - PdfKitCore-PdfStructureTree-IdTree
+            tests:
+              - StructureSubsystem_RoleMapAttributesLanguage_Resolved
+
+          - id: PdfKitCore-Structure-ReverseLookup
+            title: >-
+              The Structure subsystem shall find the structure element that owns page content, form XObject content, or
+              an annotation through the tree's references to it and through the parent tree.
+            justification: |
+              Going from a letter, image, or annotation back to its element needs the parent tree (ISO 32000-2
+              §14.7.5.4).
+            children:
+              - PdfKitCore-PdfStructureTree-ParentTree
+              - PdfKitCore-PdfStructureContent-ReverseLookup
+            tests:
+              - StructureSubsystem_RoleMapAttributesLanguage_Resolved
+              - StructureSubsystem_FormXObjectAndAnnotations_LinkedBothWays
+
+          - id: PdfKitCore-Structure-ContentLinking
+            title: >-
+              The Structure subsystem shall link the structure tree to a page's extracted letters, images, and
+              annotations: marked-content references to page and form XObject content, object references to
+              annotations and XObjects, and each element's content in logical order.
+            justification: |
+              Converting a tagged document needs each element's text and images (ISO 32000-2 §14.7.5), not just the
+              tree.
+            children:
+              - PdfKitCore-PdfStructureContent-PageMcids
+              - PdfKitCore-PdfStructureContent-FormMcids
+              - PdfKitCore-PdfStructureContent-ObjectReferences
+              - PdfKitCore-PdfStructureContent-CallerResults
+            tests:
+              - StructureSubsystem_TaggedDocument_TreeLinkedToContent
+              - StructureSubsystem_FormXObjectAndAnnotations_LinkedBothWays
+
+          - id: PdfKitCore-Structure-Artifacts
+            title: >-
+              The Structure subsystem shall report a page's artifacts with their declared type and subtype, and the
+              content and references the structure tree misses.
+            justification: |
+              Headers, footers, and watermarks must be told apart from real content, and content the tree misses must
+              not be lost (ISO 32000-2 §14.8.2.2).
+            children:
+              - PdfKitCore-PdfStructureContent-Artifacts
+              - PdfKitCore-PdfStructureContent-Unreferenced
+            tests:
+              - StructureSubsystem_TaggedDocument_TreeLinkedToContent
+          - id: PdfKitCore-Structure-ReadingOrder
+            title: >-
+              The Structure subsystem shall give the logical reading order of a document or a page: the structure
+              elements in tree order with their types, each with its content (child elements, text, images, and
+              annotations) in kid order across pages, each page extracted once.
+            justification: |
+              Converters write a tagged document in its logical order (ISO 32000-2 §14.8.2.3) and need the element
+              types to map headings, lists, tables, and figures.
+            children:
+              - PdfKitCore-PdfLogicalStructure-TreeOrder
+              - PdfKitCore-PdfLogicalStructure-Content
+              - PdfKitCore-PdfLogicalStructure-Pages
+            tests:
+              - StructureSubsystem_LogicalOrder_TypesAndTextPreserved
+
+          - id: PdfKitCore-Structure-Text
+            title: >-
+              The Structure subsystem shall give the text of an element by documented rules: its replacement text in
+              place of its subtree, else its content's text in logical order with marked-content replacement spans
+              applied once, never the alternate description, nothing inserted between elements, and within a length
+              limit.
+            justification: |
+              Consumers need predictable text, and the joining of elements is theirs to decide by type.
+            children:
+              - PdfKitCore-PdfStructureContent-Text
+              - PdfKitCore-PdfLogicalStructure-Text
+              - PdfKitCore-PdfLogicalStructure-TextLimit
+            tests:
+              - StructureSubsystem_LogicalOrder_TypesAndTextPreserved
+          - id: PdfKitCore-Structure-Usability
+            title: >-
+              The Structure subsystem shall judge whether a structure tree is usable (present, not flagged as suspect,
+              with elements and content references, and read completely) and measure how much of each page's text it
+              references, judging each page and the whole usable when the share reaches a configurable minimum and,
+              when it has references to the pages, at least one of them found content.
+            justification: |
+              Consumers choose between the structure tree and layout analysis and need a documented verdict to do so.
+            children:
+              - PdfKitCore-PdfStructureTree-Usability
+              - PdfKitCore-PdfStructureContent-Coverage
+              - PdfKitCore-PdfLogicalStructure-Usability
+            tests:
+              - StructureSubsystem_RoleMapAttributesLanguage_Resolved
+              - StructureSubsystem_TaggedDocument_TreeLinkedToContent
+              - StructureSubsystem_Usability_FallbackDecision
+              - StructureSubsystem_HostileTrees_BoundedAndReported
+
+          - id: PdfKitCore-Structure-Limits
+            title: >-
+              The Structure subsystem shall read hostile structure trees in bounded time and memory, cutting cycles,
+              reading shared elements once, limiting depth and nodes, and sharing the content of references to the same
+              content, report every defect with its kind, and refuse invalid arguments.
+            justification: |
+              Hostile files must not exhaust the reader, and callers must be able to audit what was left out.
+            children:
+              - PdfKitCore-PdfStructureTree-Limits
+              - PdfKitCore-PdfStructureTree-Issues
+              - PdfKitCore-PdfStructureTree-Arguments
+              - PdfKitCore-PdfStructureContent-Arguments
+              - PdfKitCore-PdfLogicalStructure-Arguments
+            tests:
+              - StructureSubsystem_HostileTrees_BoundedAndReported

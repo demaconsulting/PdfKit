@@ -1272,3 +1272,86 @@ sections:
           - PdfKitCore-Document-NamedDestinations
         tests:
           - PdfKitCore_Links_BuiltDocument_DestinationsResolvedAfterReopen
+
+      - id: PdfKitCore-StructureTree
+        title: >-
+          The library shall read the logical structure of a tagged document: its mark information, the structure
+          elements in logical order with their kids, standard types resolved through the role maps, properties with the
+          page and language inherited, attributes with their classes and the standard table, list, and layout
+          attributes, and lookups of elements by identifier.
+        tags: [system]
+        justification: |
+          Tagged documents describe their headings, paragraphs, lists, tables, figures, and links (ISO 32000-2 §14.7,
+          §14.8); conversion and accessibility tools such as DocDown need that structure instead of guessing it from
+          the layout.
+        children:
+          - PdfKitCore-Structure-MarkInfo
+          - PdfKitCore-Structure-Elements
+          - PdfKitCore-Structure-Roles
+          - PdfKitCore-Structure-Properties
+          - PdfKitCore-Structure-Attributes
+          - PdfKitCore-Structure-IdLookup
+        tests:
+          - PdfKitCore_StructureTree_BuiltTaggedDocument_SavedAndReopened
+
+      - id: PdfKitCore-StructureContent
+        title: >-
+          The library shall link the structure of a tagged document to the content of each page: the letters and images
+          of each element in logical order, including content of form XObjects and elements continued across pages,
+          the annotations and XObjects of object references, the element of each letter, image, and annotation, the
+          artifacts with their declared types, and the content and references the structure misses.
+        tags: [system]
+        justification: |
+          A structure tree is only useful for conversion together with the text and images it describes; the way back
+          from content to its element serves consumers that walk the content, and artifacts and unreferenced content
+          must be told apart from real, described content.
+        children:
+          - PdfKitCore-Structure-ContentLinking
+          - PdfKitCore-Structure-ReverseLookup
+          - PdfKitCore-Structure-Artifacts
+          - PdfKitCore-Document-NumberTrees
+        tests:
+          - PdfKitCore_StructureContent_LettersImagesAnnotationsLinked
+
+      - id: PdfKitCore-LogicalReadingOrder
+        title: >-
+          The library shall give the logical reading order of a tagged document or page: its structure elements in
+          tree order with their standard types and heading levels, each with its content (child elements, text, images,
+          and annotations) in logical order across pages, its alternate description, and its text by documented rules
+          (replacement text applied, alternate descriptions never substituted, nothing inserted, within a length
+          limit), artifacts left out.
+        tags: [system]
+        justification: |
+          Converters such as DocDown write a tagged document as headings, paragraphs, lists, tables, and figures in
+          its declared order instead of inferring that order from the layout.
+        children:
+          - PdfKitCore-Structure-ReadingOrder
+          - PdfKitCore-Structure-Text
+        tests:
+          - PdfKitCore_LogicalReadingOrder_MarkdownRelevantTypesAndText
+      - id: PdfKitCore-StructureUsability
+        title: >-
+          The library shall tell whether a document claims to be tagged and judge, by documented rules, whether its
+          structure tree is usable and how much of each page's text it covers, so that callers can fall back to layout
+          analysis for the documents or pages where it is not.
+        tags: [system]
+        justification: |
+          Many files claim tags that are missing, incomplete, or flagged as suspect by their producer; a conversion tool
+          must know when not to trust them.
+        children:
+          - PdfKitCore-Structure-Usability
+        tests:
+          - PdfKitCore_StructureUsability_UntaggedSuspectAndTagged
+
+      - id: PdfKitCore-StructureLimits
+        title: >-
+          The library shall read hostile structure trees (cycles, shared elements, deep nesting, huge trees, and role
+          map cycles) in bounded time and memory, reporting what it left out and marking the tree truncated.
+        tags: [system]
+        justification: |
+          Hostile files must not exhaust the reader's stack, memory, or time, and callers must know when a tree is
+          incomplete.
+        children:
+          - PdfKitCore-Structure-Limits
+        tests:
+          - PdfKitCore_StructureLimits_HostileTree_Bounded

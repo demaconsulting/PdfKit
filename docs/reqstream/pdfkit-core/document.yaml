@@ -581,7 +581,7 @@ sections:
             title: >-
               The Document subsystem shall resolve named destinations through the catalog's /Dests dictionary and the
               /Names /Dests name tree with kids and limits, searching both for names and strings, within bounds of depth
-              and nodes visited and safely against cycles.
+              and tree entries examined and safely against cycles.
             justification: |
               Producers write internal links by name in either structure (ISO 32000-2 §12.3.2.4); hostile name trees
               must not exhaust the stack or the time of the reader.
@@ -591,3 +591,17 @@ sections:
               - PdfKitCore-NameTreeReader-Limits
             tests:
               - DocumentSubsystem_Links_HandWrittenFile_ActionsAndDestinationsResolved
+
+          - id: PdfKitCore-Document-NumberTrees
+            title: >-
+              The Document subsystem shall read the key and value pairs of number trees of a document, with kids,
+              through the document's objects, within bounds of depth and of tree entries read and safely against
+              cycles and shared nodes.
+            justification: |
+              Tagged documents link page content back to its structure through the parent tree, a number tree
+              (ISO 32000-2 §14.7.5.4); hostile number trees must not exhaust the stack or the time of the reader.
+            children:
+              - PdfKitCore-NumberTreeReader-Lookup
+              - PdfKitCore-NumberTreeReader-Limits
+            tests:
+              - DocumentSubsystem_NumberTrees_HandWrittenTree_LookupBounded

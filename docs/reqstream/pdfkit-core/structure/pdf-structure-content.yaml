@@ -1,0 +1,126 @@
+---
+# PdfStructureContent Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfStructureContent unit of the Structure subsystem: linking a structure tree to the
+#   extracted letters, images, and annotations of a page, in both directions, with artifacts, unreferenced content,
+#   coverage, and element text
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Structure Subsystem Requirements
+        sections:
+          - title: PdfStructureContent Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfStructureContent-PageMcids
+                title: >-
+                  The PdfStructureContent unit shall give the letters and drawn images of each marked-content reference
+                  to the page's own content, in content order, and those of an element and its descendants in logical
+                  order, linking only references whose page is the linked page.
+                justification: |
+                  Elements refer to page content by MCID (ISO 32000-2 §14.7.5.2); converting an element needs its
+                  content, and an element may continue on another page.
+                tests:
+                  - PdfStructureContent_Link_PageMcids_LettersAndImagesPerElement
+                  - PdfStructureContent_Link_McrOnOtherPage_NotLinkedHere
+
+              - id: PdfKitCore-PdfStructureContent-FormMcids
+                title: >-
+                  The PdfStructureContent unit shall match a marked-content reference with a stream to the MCIDs of that
+                  form XObject only, including every draw of the form, and give content drawn by a form without MCIDs
+                  inside a page sequence with an MCID to that sequence, the innermost sequence that is an artifact or
+                  has an MCID deciding.
+                justification: |
+                  MCIDs are unique only within one content stream; forms are drawn repeatedly and inside tagged page
+                  content.
+                tests:
+                  - PdfStructureContent_Link_FormMcr_ScopedToStream
+                  - PdfStructureContent_Link_PageMcidAroundForm_FormContentToPageMcid
+
+              - id: PdfKitCore-PdfStructureContent-ObjectReferences
+                title: >-
+                  The PdfStructureContent unit shall link an object reference to the page's annotation it names, to the
+                  draws of the image XObject it names, or to the content without MCIDs of the form XObject it names.
+                justification: |
+                  Links, figures, and other objects are referenced as whole objects (ISO 32000-2 §14.7.5.3).
+                tests:
+                  - PdfStructureContent_Link_ObjrAnnotationAndImage_Linked
+
+              - id: PdfKitCore-PdfStructureContent-ReverseLookup
+                title: >-
+                  The PdfStructureContent unit shall find the element of a letter, drawn image, or annotation of the
+                  page through the reference that owns it, else through the parent tree, and find none for artifacts.
+                justification: |
+                  Consumers that walk content (for example by position) need the element each piece belongs to.
+                tests:
+                  - PdfStructureContent_FindElement_LetterImageAnnotation_ForwardThenParentTree
+
+              - id: PdfKitCore-PdfStructureContent-Artifacts
+                title: >-
+                  The PdfStructureContent unit shall give the page's artifacts, one per artifact sequence in content
+                  order, each with its type, subtype, bounding box, attached edges (the distinct page edges among the
+                  first 16 entries of /Attached, each array read once per page), letters, images, and text.
+                justification: |
+                  Running headers, page numbers, and watermarks are marked as artifacts (ISO 32000-2 §14.8.2.2) and
+                  must be told apart from real content; a huge /Attached array shared by many artifacts must not
+                  multiply the work or memory.
+                tests:
+                  - PdfStructureContent_Artifacts_TypeSubtypeBBoxAttached
+                  - PdfStructureContent_Artifacts_InnermostOfArtifactAndMcidDecides
+                  - PdfStructureContent_Artifacts_SharedHugeAttached_Bounded
+
+              - id: PdfKitCore-PdfStructureContent-Unreferenced
+                title: >-
+                  The PdfStructureContent unit shall give the letters and drawn images that are neither linked nor
+                  artifacts, the annotations no object reference names, and the references to the page that found no
+                  content.
+                justification: |
+                  Content the structure misses must not be lost by consumers, and references that find nothing reveal
+                  a damaged tree.
+                tests:
+                  - PdfStructureContent_Unreferenced_LettersImagesAnnotationsAndEmptyReferences
+
+              - id: PdfKitCore-PdfStructureContent-Coverage
+                title: >-
+                  The PdfStructureContent unit shall count the page's letters and drawn images as referenced, artifact,
+                  or unreferenced, count the references and empty references, and give the share of the non-artifact
+                  letters that is referenced (1 when there are none).
+                justification: |
+                  Whether the structure describes a page is measured by how much of its real text it references.
+                tests:
+                  - PdfStructureContent_Coverage_CountsAndRatio
+
+              - id: PdfKitCore-PdfStructureContent-Text
+                title: >-
+                  The PdfStructureContent unit shall give an element's text on the page as its replacement text when it
+                  has one, else its kids' text in logical order with the unmapped-character text for unknown letters and
+                  each marked-content replacement span written once (as the text options say), never substituting the
+                  alternate description or expansion, inserting nothing between elements, and cutting the text at the
+                  text length limit, telling when it did.
+                justification: |
+                  Element replacement text stands for the whole subtree (ISO 32000-2 §14.9.4); the joining of elements
+                  is left to the consumer, who knows their types.
+                tests:
+                  - PdfStructureContent_GetText_ElementAndMarkedContentActualText
+
+              - id: PdfKitCore-PdfStructureContent-CallerResults
+                title: >-
+                  The PdfStructureContent unit shall link the caller's own text, image, and annotation results of the
+                  page without extracting the page again.
+                justification: |
+                  Callers that already extracted a page must not pay for a second extraction.
+                tests:
+                  - PdfStructureContent_Link_CallerExtractionResults_Used
+
+              - id: PdfKitCore-PdfStructureContent-Arguments
+                title: >-
+                  The PdfStructureContent unit shall give content referenced by several references to the first in tree
+                  order, share content lists among the references instead of copying them, and refuse null arguments, a
+                  page of another document, and invalid text options with the documented exceptions.
+                justification: |
+                  A hostile fan-out of references to one sequence must not multiply the work or memory; invalid calls
+                  are programming errors that must fail at once.
+                tests:
+                  - PdfStructureContent_Link_HostileSharedMcidFanOut_ListsShared
+                  - PdfStructureContent_Link_InvalidArguments_Throw

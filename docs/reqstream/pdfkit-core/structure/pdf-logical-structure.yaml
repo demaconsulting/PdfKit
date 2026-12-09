@@ -1,0 +1,91 @@
+---
+# PdfLogicalStructure Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfLogicalStructure unit of the Structure subsystem: the logical reading order of a
+#   tagged document or page, with element content, text, and a usability verdict per page and for the whole
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Structure Subsystem Requirements
+        sections:
+          - title: PdfLogicalStructure Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfLogicalStructure-TreeOrder
+                title: >-
+                  The PdfLogicalStructure unit shall give a document's structure elements in tree order, whatever order
+                  their pages are in, each with its type, standard type, heading level, depth, parent, children, the
+                  pages its own content is on, alternate description, replacement text, and effective language, and
+                  enumerate them depth first.
+                justification: |
+                  The logical reading order is the order of the structure tree (ISO 32000-2 §14.8.2.3), not the order
+                  of the pages or of the content.
+                tests:
+                  - PdfLogicalStructure_Read_ElementsInTreeOrderAcrossPages
+
+              - id: PdfKitCore-PdfLogicalStructure-Content
+                title: >-
+                  The PdfLogicalStructure unit shall give each element's content in kid order as child elements, the
+                  letters and text of each marked-content sequence, the drawn images, and the annotations, each with its
+                  page and the reference it comes from, content referenced several times appearing only at the first
+                  reference.
+                justification: |
+                  A converter walks each element's content in order to write it.
+                tests:
+                  - PdfLogicalStructure_Read_ContentInKidOrder_TextImagesAnnotations
+
+              - id: PdfKitCore-PdfLogicalStructure-Pages
+                title: >-
+                  The PdfLogicalStructure unit shall extract each page read once, in page order, read one page keeping
+                  only the elements with content on it and their ancestors, and give each page its coverage and, on
+                  request only, its artifacts and unreferenced letters, images, and annotations.
+                justification: |
+                  Consumers convert one page or a whole document, and keep artifacts only when they need them.
+                tests:
+                  - PdfLogicalStructure_ReadPage_PrunedToPageWithAncestors
+                  - PdfLogicalStructure_Read_ArtifactsKeptOnlyWhenRequested
+
+              - id: PdfKitCore-PdfLogicalStructure-Text
+                title: >-
+                  The PdfLogicalStructure unit shall give an element's text as its replacement text when it has one,
+                  else its content's text in logical order across pages with each marked-content replacement span
+                  written once, never substituting the alternate description, inserting nothing between elements.
+                justification: |
+                  Element replacement text stands for its subtree (ISO 32000-2 §14.9.4); the alternate description is a
+                  description, not the content.
+                tests:
+                  - PdfLogicalStructure_GetText_ActualTextReplacesSubtreeAltNotSubstituted
+
+              - id: PdfKitCore-PdfLogicalStructure-TextLimit
+                title: >-
+                  The PdfLogicalStructure unit shall cut an element's text at the reading's text length limit
+                  (16,000,000 by default) and tell when it did.
+                justification: |
+                  Replacement text can be shared by many elements, so a hostile file could otherwise make one text call
+                  grow without bound.
+                tests:
+                  - PdfLogicalStructure_GetText_MaxTextLength_Truncated
+
+              - id: PdfKitCore-PdfLogicalStructure-Usability
+                title: >-
+                  The PdfLogicalStructure unit shall judge each page usable when the tree is usable, references at least
+                  the minimum share (0.9 by default) of the page's non-artifact text, and, when it has references to the
+                  page, found content for at least one of them, and the whole by the same rule over the summed coverage
+                  of the pages read.
+                justification: |
+                  Consumers fall back to layout analysis for the pages, or the documents, the structure does not
+                  describe; a page without real text (an image-only page) whose references all found nothing is not
+                  described either.
+                tests:
+                  - PdfLogicalStructure_IsUsable_CoverageThresholdPerPageAndDocument
+                  - PdfLogicalStructure_IsUsable_AllReferencesEmpty_NotUsable
+
+              - id: PdfKitCore-PdfLogicalStructure-Arguments
+                title: >-
+                  The PdfLogicalStructure unit shall refuse null arguments, a negative text length limit, a minimum
+                  coverage outside 0 to 1, and invalid structure options with the documented exceptions.
+                justification: |
+                  Invalid calls are programming errors that must fail at once.
+                tests:
+                  - PdfLogicalStructure_Read_InvalidArguments_Throw

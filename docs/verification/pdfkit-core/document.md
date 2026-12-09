@@ -60,6 +60,8 @@ afterwards; otherwise N/A - standard test environment.
   rotated page, with their entries, oriented quadrilaterals, and popup, parent, and reply relationships.
 - Its links give the URI, an explicit destination, named destinations from `/Dests` and from the name tree resolved to
   page indexes and views, and remote and launch files as written.
+- A page label number tree with kids, a repeated kid, and a kid listing the root is read completely through the
+  document's objects, and a small budget cuts the read and reports it.
 
 ### Test Scenarios
 
@@ -253,3 +255,8 @@ tested by `DocumentSubsystem_Annotations_HandWrittenFile_TypedPlacedAndLinked`.
 page 2, the `/Dests` name `chap1` (`Fit`, page 2), the name tree string `sec-b` in the second kid (`FitH` 500, page 2,
 through a `/D` dictionary), the remote file `other.pdf` with its raw destination, and the launch file `run.bat`. This
 scenario is tested by `DocumentSubsystem_Links_HandWrittenFile_ActionsAndDestinationsResolved`.
+
+**DocumentSubsystem_NumberTrees_HandWrittenTree_LookupBounded** (boundary): the `/PageLabels` tree of a hand-written
+file, a root with two kids (the second listed twice and listing the root again), gives keys 0, 3, and 9 with key 3's
+style `/D` read through the document; a budget of two tree entries gives fewer keys and reports truncation. This
+scenario is tested by `DocumentSubsystem_NumberTrees_HandWrittenTree_LookupBounded`.

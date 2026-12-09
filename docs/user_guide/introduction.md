@@ -3,7 +3,7 @@
 The following diagram shows how an application uses the `DemaConsulting.PdfKit.Core` library and how a user or CI
 pipeline runs the `pdfkit` tool. Capabilities drawn dashed are planned and not yet available.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), and is built on the .NET Base Class Library; tagged PDF and layout, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Core library, which reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; layout and tagged writing, and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
 
 ## Purpose
 
@@ -32,14 +32,17 @@ Today the packages provide:
     glyph, path, clip, image, shading, and marked-content sequence to a device the application writes; its own devices
     extract the text of a page (positioned letters and plain text in content order, with replacement text applied) and
     list the images a page draws.
+  - **Tagged structure**: it reads the logical structure of tagged documents (the structure tree with its roles,
+    attributes, and languages), links it to the letters, images, and annotations of each page, reports artifacts,
+    gives the logical reading order with each element's text, and judges page by page whether the tags are usable.
 - `DemaConsulting.PdfKit.Tool`: the `pdfkit` command with the standard options, built-in help, and self-validation.
 
-Layout (grouping extracted letters into words and lines, and reading order), tagged PDF, digital signing, and the PDF
-commands of the tool are planned and are not available yet. PdfKit does not shape text: it embeds fonts and draws the
-glyphs it is given, and scripts that need shaping are shaped by the application (see *Embedded Fonts*). Until layout
-arrives, the application decides where text goes: the library measures text, and the application breaks it into lines
-(see *Text and Fonts*). PdfKit does not decode image pixels or render pages, and it does not include the predefined CJK
-character maps (see *Decoded Fonts*).
+Layout (grouping extracted letters into words and lines, and reading order for untagged pages), writing tagged PDF,
+digital signing, and the PDF commands of the tool are planned and are not available yet. PdfKit does not shape text: it
+embeds fonts and draws the glyphs it is given, and scripts that need shaping are shaped by the application (see
+*Embedded Fonts*). Until layout arrives, the application decides where text goes: the library measures text, and the
+application breaks it into lines (see *Text and Fonts*). PdfKit does not decode image pixels or render pages, and it
+does not include the predefined CJK character maps (see *Decoded Fonts*).
 
 ## Scope
 
@@ -49,6 +52,7 @@ This user guide covers:
 - Reading PDF documents with the library, including XMP metadata, annotations, and links
 - Extracting the text and images of pages, editing the content operations of a page, and interpreting content with
   devices of the application's own
+- Reading the logical structure and reading order of tagged documents
 - Creating, editing, merging, and saving PDF documents with the library, including incremental updates
 - Drawing page content with the library: shapes, text and fonts, embedded TrueType and OpenType fonts and glyph runs,
   images, form XObjects, transparency, and marked content
@@ -941,6 +945,173 @@ skipped, and `GetAnnotations(out var issues)` reports each skipped entry as a `P
 a `Message`. The annotations are a snapshot: read them again after changing the page's `/Annots`. PdfKit does not
 create annotations; add them as objects to the page's `/Annots` array (see *Editing Objects*).
 
+## Reading Tagged Structure
+
+A tagged PDF describes its logical content (headings, paragraphs, lists, tables, figures, links) as a structure tree
+whose elements refer to the marked content of the pages. When the tags are good, they give the reading order and the
+meaning of the content directly, which is far more reliable than guessing them from the layout. PdfKit reads the tags
+in three layers:
+
+- `PdfStructureTree.Read` reads the tree itself: elements, types, attributes, and properties.
+- `PdfStructureContent.Link` links the tree to one page's extracted letters, images, and annotations, in both
+  directions.
+- `PdfLogicalStructure.Read` gives the whole document (or `ReadPage` one page) in logical reading order, with each
+  element's content and text, and tells whether the tags are worth using.
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("report.pdf");
+var logical = PdfLogicalStructure.Read(document);
+Console.WriteLine($"tagged {logical.IsTagged}, usable {logical.IsUsable}");
+foreach (var element in logical.EnumerateElements())
+{
+    var indent = new string(' ', 2 * (element.Depth - 1));
+    Console.WriteLine($"{indent}{element.StandardType?.Value ?? element.Type.Value}: {element.GetText()}");
+}
+
+// tagged True, usable True
+// Document: Annual ReportSales grew.
+//   H1: Annual Report
+//   P: Sales grew.
+```
+
+Reading never throws for malformed or hostile structure: damaged parts are skipped and reported in
+`PdfStructureTree.Issues`, each a `PdfStructureIssue` with its `Kind`, `ObjectId`, and `Message`. Cycles are cut,
+elements listed under several parents are read once, nesting deeper than 256 levels and trees of more than 1,048,576
+nodes (kids, attribute objects, class names, and table header identifiers) are cut (`IsTruncated`; see
+`PdfStructureReadOptions`), role-map chains stop after 32 mappings, and content referenced many times is held once, so
+a hostile file costs bounded time and memory. In a truncated tree, the `TableHeaders` of the cell being read when the
+limit ran out, and the `GetClassAttributes` of a class first read then, may be cut short. The parent tree is read on
+the first reverse lookup within the same node limit; when the limit cuts it short, a `NodeLimitReached` issue is added
+to `Issues` then.
+
+### Structure Elements, Roles, and Attributes
+
+`PdfStructureTree` gives the mark information (`MarkInfo`: `Marked`, `Suspects`, `UserProperties`), whether the
+document has a tree (`IsPresent`) and claims to be tagged (`IsTagged`), the root's elements (`Children`, or all of
+them depth first with `EnumerateElements`), the role map, the PDF 2.0 namespaces, and the counts of elements and
+content references.
+
+Each `PdfStructureElement` has its `Type` as written (often the producer's own name, such as `/Heading1`) and its
+`StandardType`, resolved through the role map (and PDF 2.0 namespaces) to a standard type such as `/H1`;
+`HeadingLevel` gives the level of numbered headings. Its `Kids` are, in logical order, child elements,
+`PdfMarkedContentReference`s (an MCID of the page's content or, with `Stream`, of a form XObject) and
+`PdfObjectReference`s (an annotation or XObject). Its properties are `Id`, `Title`, `Language` and `EffectiveLanguage`
+(inherited from the ancestors and the document), `AlternateDescription` (`/Alt`, for example a figure's description),
+`ActualText`, and `Expansion` (`/E`, of an abbreviation); `Page` is inherited from the ancestors too.
+
+Attributes come from the element's own `/A` and from its classes (`/C` through the class map), own attributes first:
+`Attributes` lists them, `GetAttribute(owner, key)` finds a value with that precedence, and the typed properties give
+the standard ones with their defaults:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+var tree = PdfStructureTree.Read(document);
+foreach (var cell in tree.EnumerateElements().Where(element => element.StandardType?.Value is "TH" or "TD"))
+{
+    var headers = string.Join(", ", cell.TableHeaders.Select(id => tree.FindById(id.Bytes.Span)?.Title ?? id.ToText()));
+    Console.WriteLine($"{cell.StandardType}: spans {cell.RowSpan} by {cell.ColSpan}, scope {cell.TableScope}, headers {headers}");
+}
+```
+
+The table properties are `RowSpan` and `ColSpan` (1 by default), `TableHeaders` (the identifiers of the header cells,
+which `FindById` looks up in the ID tree), `TableScope`, and `TableSummary`; lists have `ListNumbering` (`/None` by
+default); and the layout attributes give `Placement` (`/Inline` by default) and `BoundingBox`.
+
+### Linking Structure to Content
+
+`PdfStructureContent.Link(tree, page)` extracts the page's letters and images and reads its annotations, then matches
+them with the tree's references to the page. Content belongs to the innermost enclosing marked-content sequence that is
+an artifact or has an MCID; MCIDs are matched within their own content stream, so content of a form XObject is matched
+by the form (`/Stm`), and a form drawn inside a tagged page sequence without MCIDs of its own belongs to that sequence:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+var tree = PdfStructureTree.Read(document);
+var page = document.Pages[0];
+var content = PdfStructureContent.Link(tree, page);
+foreach (var element in tree.EnumerateElements())
+{
+    var images = content.GetImages(element).Count;
+    Console.WriteLine($"{element.Type.Value}: \"{content.GetText(element)}\", {images} image(s)");
+}
+
+// The way back: the element of each letter, image, or annotation
+var first = content.Text.Letters[0];
+Console.WriteLine($"'{first.Text}' belongs to {content.FindElement(first)}");
+```
+
+`GetLetters` and `GetImages` give the content of a reference or of an element and its descendants in logical order;
+`GetAnnotations` and `GetAnnotation` the annotations of object references; `FindElement` goes from a letter, image, or
+annotation back to its element, through the tree's references and then the parent tree (`PdfStructureTree.FindElement`
+does the latter alone). Content referenced several times belongs to the first reference in tree order. To reuse
+extraction results you already have, pass them to the overload
+`Link(tree, page, text, images, annotations)`. References into annotation appearance streams find no content, because
+the page extraction does not run them; they are listed in `EmptyReferences`.
+
+### Artifacts
+
+Content that is not part of the document's logical content, such as running headers, page numbers, and watermarks, is
+marked as an artifact. `Artifacts` lists them in content order, each a `PdfArtifact` with its `Type` (for example
+`/Pagination`), `Subtype` (`/Header`, `/Footer`, `/PageNum`, `/Watermark`, ...), `BoundingBox`, `Attached` edges,
+`Letters`, `Images`, and `Text`. `Attached` holds each of `/Top`, `/Bottom`, `/Left`, and `/Right` at most once, as
+found among the first 16 entries of the artifact's `/Attached` array; other entries are ignored. Content that is
+neither linked nor an artifact is reported in `UnreferencedLetters`, `UnreferencedImages`, and
+`UnreferencedAnnotations`.
+
+### Logical Reading Order
+
+`PdfLogicalStructure.Read(document)` extracts each page once and gives the root `Elements` (or all of them with
+`EnumerateElements`) in the tree's order, whatever order the pages are in. Each `PdfLogicalElement` keeps the
+element's types, `HeadingLevel`, `AlternateDescription`, `ActualText`, and `Language`, its `Children`, the pages its
+content is on (`PageIndexes`), and its `Content` in logical order: `PdfLogicalContent` items of kind `Element`, `Text`
+(the `Letters` and `Text` of one marked-content sequence), `Image`, and `Annotation`, each with its `PageIndex` and
+`Source` reference. `ReadPage(page)` keeps only the elements with content on that page and their ancestors.
+
+`GetText()` gives the text of an element and its descendants by these rules:
+
+1. An element with `/ActualText` gives that text in place of its whole subtree.
+2. Otherwise the text of its content in logical order, across pages: child elements' text and the letters' text, with
+   each marked-content `/ActualText` span written once.
+3. `/Alt` and `/E` are never substituted; use `AlternateDescription` and `Expansion` for figures and abbreviations.
+4. No spaces or line breaks are inserted between elements and nothing is reordered: join by element type (for example
+   a line break after each `P`).
+5. Artifacts never contribute.
+
+The text is cut at `PdfLogicalReadingOptions.MaxTextLength` (16,000,000 by default); `GetText(out var truncated)` tells
+when it was.
+
+### Deciding When to Fall Back to Layout Analysis
+
+Many files claim tags that are missing, incomplete, or flagged by their producer as unreliable. PdfKit gives a
+documented, deliberately simple verdict:
+
+- `PdfStructureTree.IsUsable`: the tree is present, `/Suspects` is not true, it has elements and content references,
+  and it was read completely. `IsTagged` (the document claims to be tagged) is reported separately and not required.
+- `PdfLogicalPage.IsUsable`: the tree is usable, references at least `MinimumCoverage` (0.9 by default) of the
+  page's non-artifact text (`Coverage.TextCoverage`), and, when it has references to the page, at least one of them
+  found content. The last condition matters for pages without real text, such as image-only pages, whose text
+  coverage is always 1.
+- `PdfLogicalStructure.IsUsable`: the same over all pages read together.
+
+```csharp
+using DemaConsulting.PdfKit;
+
+var logical = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { MinimumCoverage = 0.95 });
+foreach (var page in logical.Pages)
+{
+    var source = page.IsUsable ? "structure" : "layout analysis";
+    Console.WriteLine($"page {page.PageIndex + 1}: {page.Coverage.TextCoverage:P0} of the text tagged, use {source}");
+}
+```
+
+The coverage counts (`PdfStructureCoverage`: letters and images referenced, artifacts, and unreferenced, and the
+references that found nothing) are exposed so you can apply your own rule. Set `IncludeArtifacts` to keep each page's
+artifacts and unreferenced content in the result.
+
 ## Creating a Document
 
 `PdfDocument.Create` starts a new, empty document: PDF version 1.7, a catalog, and a page tree without pages. Add
@@ -1811,8 +1982,9 @@ page.BeginContent()
 This writes `/Artifact <</Type /Pagination>> BDC` … `EMC` and `/P <</MCID 0>> BDC` … `EMC`. Sequences nest; one begun
 inside a text object must also end inside it, and `Finish` refuses a sequence left open. An inline property list may
 hold only direct values (no references or streams), and an MCID must not be negative and should be unique on the page.
-PdfKit writes the marked content only: it does not build the structure tree that refers to the identifiers. Tagged
-PDF is planned; until then, an application that needs a structure tree builds it with the object model. When reading,
+PdfKit writes the marked content only: it does not build the structure tree that refers to the identifiers. Writing
+tagged PDF is planned; until then, an application that needs a structure tree builds it with the object model (reading
+one is available, see *Reading Tagged Structure*). When reading,
 the extractors report the marked content around each letter and image (`MarkedContent`, `MarkedContentTags`, and
 `Mcid`; see *Extracting Text*).
 
@@ -2565,6 +2737,86 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 `FitR`, `FitB`, `FitBH`, or `FitBV`), `PageIndex`, `PageObjectId`, `Left`, `Top`, `Right`, `Bottom`, `Zoom`,
 `ExplicitDestination`, and `IsResolved`.
 
+### PdfStructureTree and PdfStructureElement
+
+`public sealed class PdfStructureTree`: the structure tree of a tagged document, read once.
+
+- `static PdfStructureTree Read(PdfDocument document, PdfStructureReadOptions? options = null)`.
+- `Document`, `MarkInfo`, `IsPresent`, `IsTagged`, `Dictionary`, `Children`, `RoleMap`, `Namespaces`,
+  `ParentTreeNextKey`, `ElementCount`, `ContentReferenceCount`, `IsTruncated`, `Issues`, and `IsUsable`.
+- `IEnumerable<PdfStructureElement> EnumerateElements()`, `PdfName? GetStandardType(PdfName type,
+  PdfStructureNamespace? ns = null)`, `IReadOnlyList<PdfStructureAttribute> GetClassAttributes(PdfName className)`,
+  `FindById(ReadOnlySpan<byte> id)`, `FindById(string id)`, and `FindElement` of a page and MCID, a form stream and
+  MCID, a `PdfAnnotation`, a `PdfLetter`, or a `PdfPageImage` (through the parent tree).
+
+`public readonly record struct PdfMarkInfo(bool IsPresent, bool Marked, bool Suspects, bool UserProperties)`.
+
+`public sealed record PdfStructureReadOptions`: `static Default`, `int MaxDepth` (256), and `int MaxNodes` (1,048,576).
+
+`public sealed record PdfStructureIssue(PdfStructureIssueKind Kind, PdfObjectId? ObjectId, string Message)`;
+`PdfStructureIssueKind`: `CyclicElement`, `SharedElement`, `DepthExceeded`, `NodeLimitReached`, `InvalidKid`,
+`MissingType`, `RoleMapCycle`, `MissingPage`, `InvalidAttribute`, and `UnresolvedObject`.
+
+`public abstract class PdfStructureNode`: `Parent`, `IndexInParent`, and `Page`.
+
+- `public sealed class PdfStructureElement : PdfStructureNode`: `Dictionary`, `ObjectId`, `Type`, `StandardType`,
+  `HeadingLevel`, `Namespace`, `Depth`, `Kids`, `Elements`, `Id`, `Title`, `Language`, `EffectiveLanguage`,
+  `AlternateDescription`, `ActualText`, `Expansion`, `Classes`, `Attributes`, `PdfObject? GetAttribute(PdfName owner,
+  PdfName key)`, `RowSpan`, `ColSpan`, `TableHeaders`, `TableScope`, `TableSummary`, `ListNumbering`, `Placement`, and
+  `BoundingBox`.
+- `public sealed class PdfMarkedContentReference : PdfStructureNode`: `Mcid`, `Dictionary`, `Stream`, `StreamId`,
+  `StreamOwner`, and `IsInPageContent`.
+- `public sealed class PdfObjectReference : PdfStructureNode`: `Dictionary`, `ObjectId`, and `Object`.
+
+`public sealed class PdfStructureAttribute`: `Owner`, `Namespace`, `Dictionary`, `Revision`, `ClassName`, and
+`PdfObject? Get(PdfName key)`. `public sealed class PdfStructureNamespace`: `Uri`, `Dictionary`, and `IsStandard`.
+
+### PdfStructureContent and PdfArtifact
+
+`public sealed class PdfStructureContent`: a structure tree linked to one page's content.
+
+- `static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfStructureContentOptions? options = null)`
+  and `static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfPageText text,
+  IReadOnlyList<PdfPageImage> images, IReadOnlyList<PdfAnnotation> annotations)`.
+- `Tree`, `Page`, `Text`, `Images`, `Annotations`, `Artifacts`, `UnreferencedLetters`, `UnreferencedImages`,
+  `UnreferencedAnnotations`, `EmptyReferences`, and `Coverage`.
+- `GetLetters` and `GetImages` of a `PdfMarkedContentReference`, a `PdfObjectReference`, or a `PdfStructureElement`;
+  `GetAnnotation(PdfObjectReference)`; `GetAnnotations(PdfStructureElement)`; `string GetText(PdfStructureElement
+  element)` and `GetText(element, out bool isTruncated)`; and `FindElement` of a `PdfLetter`, `PdfPageImage`, or
+  `PdfAnnotation`.
+
+`public sealed record PdfStructureContentOptions`: `static Default`, `PdfTextExtractionOptions? Text`, and
+`PdfImageExtractionOptions? Images`.
+
+`public sealed class PdfArtifact`: `Sequence`, `Type`, `Subtype`, `BoundingBox`, `Attached`, `Letters`, `Images`, and
+`Text`.
+
+`public readonly record struct PdfStructureCoverage`: `LetterCount`, `ReferencedLetterCount`, `ArtifactLetterCount`,
+`UnreferencedLetterCount`, `ImageCount`, `ReferencedImageCount`, `ArtifactImageCount`, `UnreferencedImageCount`,
+`ReferenceCount`, `EmptyReferenceCount`, `double TextCoverage`, and the `+` operator.
+
+### PdfLogicalStructure and PdfLogicalElement
+
+`public sealed class PdfLogicalStructure`: the logical reading order.
+
+- `static PdfLogicalStructure Read(PdfDocument document, PdfLogicalReadingOptions? options = null)` and
+  `static PdfLogicalStructure ReadPage(PdfPage page, PdfLogicalReadingOptions? options = null)`.
+- `Tree`, `Elements`, `Pages`, `Coverage`, `IsTagged`, `IsUsable`, `IsTruncated`, and
+  `IEnumerable<PdfLogicalElement> EnumerateElements()`.
+
+`public sealed class PdfLogicalElement`: `Element`, `Type`, `StandardType`, `HeadingLevel`, `Depth`, `Parent`,
+`Children`, `Content`, `PageIndexes`, `AlternateDescription`, `ActualText`, `Language`, `string GetText()`, and
+`GetText(out bool isTruncated)`.
+
+`public sealed class PdfLogicalContent`: `Kind` (`PdfLogicalContentKind`: `Element`, `Text`, `Image`, or
+`Annotation`), `Element`, `Letters`, `Text`, `Image`, `Annotation`, `PageIndex`, and `Source`.
+
+`public sealed class PdfLogicalPage`: `PageIndex`, `Coverage`, `IsUsable`, `IsTruncated`, `Artifacts`,
+`UnreferencedLetters`, `UnreferencedImages`, and `UnreferencedAnnotations`.
+
+`public sealed record PdfLogicalReadingOptions`: `static Default`, `Structure`, `Content`, `int MaxTextLength`
+(16,000,000), `double MinimumCoverage` (0.9), and `bool IncludeArtifacts` (`false`).
+
 ### Object Model
 
 The `DemaConsulting.PdfKit.Objects` namespace holds the PDF object types:
@@ -3045,6 +3297,50 @@ foreach (var page in document.Pages)
 
 The search is case-sensitive, so "Subtotal" on the line above does not match. Text with replacement text is matched as
 the glyphs show it; search `PdfPageText.Text` instead to match the replacement text.
+
+## Example 12: Tagged Document to Outline
+
+Write the outline of a tagged document from its structure, and fall back for the pages whose tags do not cover their
+text:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("manual.pdf");
+var logical = PdfLogicalStructure.Read(document);
+if (!logical.IsUsable)
+{
+    var pages = logical.Pages.Where(page => !page.IsUsable).Select(page => page.PageIndex + 1);
+    Console.WriteLine($"Tags not usable on pages {string.Join(", ", pages)}: use layout analysis there");
+}
+
+foreach (var element in logical.EnumerateElements())
+{
+    switch (element.StandardType?.Value)
+    {
+        case "H" or "H1" or "H2" or "H3" or "H4" or "H5" or "H6":
+            Console.WriteLine($"{new string('#', element.HeadingLevel ?? 1)} {element.GetText()}");
+            break;
+        case "P":
+            Console.WriteLine(element.GetText());
+            break;
+        case "LI":
+            Console.WriteLine($"- {element.Children.LastOrDefault()?.GetText()}");
+            break;
+        case "Figure":
+            Console.WriteLine($"![{element.AlternateDescription}]");
+            break;
+    }
+}
+
+// # Installation
+// Unpack the archive.
+// - Run the installer
+// ![Setup dialog]
+```
+
+Paragraphs inside list items and table cells are printed as `P` elements too; a real converter tracks the parent of
+each element (`Parent`) and writes lists, tables, and links by their structure.
 
 # References
 

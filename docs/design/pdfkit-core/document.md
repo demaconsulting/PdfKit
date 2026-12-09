@@ -15,7 +15,7 @@ decodes and encodes streams, the `Security` subsystem decrypts encrypted documen
 saved file, and the `Objects` subsystem is the vocabulary in which all of them exchange values.
 
 The subsystem lives in the `Document/` source folder but uses the root `DemaConsulting.PdfKit` namespace, so that a
-consumer needs a single `using` directive for the common types. It contains twelve units:
+consumer needs a single `using` directive for the common types. It contains thirteen units:
 
 - **PdfDocument** — the public entry point: the `Open` overloads, `Create`, versions, trailer, catalog, revisions,
   object access, adding and replacing objects, saving, the lazily built page list and document information, the XMP
@@ -44,6 +44,8 @@ consumer needs a single `using` directive for the common types. It contains twel
   `PdfLaunchAction`, `PdfNamedAction`) and destinations (`PdfDestination`, `PdfDestinationKind`).
 - **NameTreeReader** — the internal, bounded, cycle-safe lookup of a key in a name tree, and the tolerant resolution
   shared by the readers of document structure.
+- **NumberTreeReader** — the internal, bounded, cycle-safe read of all key and value pairs of a number tree, used by the
+  `Structure` subsystem for the parent tree of tagged documents.
 
 Not covered here: the syntax of the saved file, which is the `Writing` subsystem's; the syntax of content operations,
 which is the `Content` subsystem's; interpreting content streams and extracting text and images, which are the
@@ -275,14 +277,15 @@ Metadata and annotations work as follows:
 Robustness limits: the page tree is walked to a depth of 64 below the root and each node is visited once; reference
 chains, `/Prev` chains, and `/Extends` chains are followed with visited sets; object loads nest at most 32 deep, every
 recursive walk refuses to go deeper when the stack space left on the calling thread runs low, and loads that failed
-because of damage are remembered; the joined content of a page and the cached object streams are each limited to
-512 MiB (the object stream cache evicting the least recently used stream), the object stream decodes of a document to
-4 GiB in total, and the parsed objects of a document to 16 Mi units of about 50 bytes; name trees are searched at most
-32 levels deep and 1,048,576 nodes per lookup, each node once per pass; nesting and decoded sizes are
-limited by the Parsing and Filters subsystems. Damage is tolerated where the intent is clear: junk before the header,
-broken or missing cross-reference data, wrong offsets, wrong stream lengths, invalid page
-attributes, invalid kids, cycles in the page tree, a missing media box (US Letter), and invalid information entries
-(null).
+because of damage are remembered; the joined content of a page and the cached object streams are each limited to 512 MiB
+(the object stream cache evicting the least recently used stream), the object stream decodes of a document to 4 GiB in
+total, and the parsed objects of a document to 16 Mi units of about 50 bytes; name trees are searched at most 32 levels
+deep and 1,048,576 tree entries (the root, each kid entry, and each pair) per lookup, each node once per pass; number
+trees are read at most 32 levels deep and 1,048,576 tree entries (the root, each kid entry, and each pair) per read,
+each node once, every kid entry charged before it is resolved; nesting and decoded sizes are limited by the Parsing and
+Filters subsystems. Damage is tolerated where the intent is clear: junk before the header, broken or missing
+cross-reference data, wrong offsets, wrong stream lengths, invalid page attributes, invalid kids, cycles in the page
+tree, a missing media box (US Letter), and invalid information entries (null).
 
 The following diagram shows how a save is dispatched:
 

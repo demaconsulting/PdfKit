@@ -69,6 +69,10 @@ package PdfKitDesignViews {
         expose ExtractionSubsystem;
     }
 
+    view StructureView {
+        expose StructureSubsystem;
+    }
+
     view CliView {
         expose CliSubsystem;
     }

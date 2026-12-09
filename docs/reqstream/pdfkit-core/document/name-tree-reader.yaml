@@ -30,11 +30,16 @@ sections:
               - id: PdfKitCore-NameTreeReader-Limits
                 title: >-
                   The NameTreeReader unit shall visit each node at most once per search, follow the tree at most 32
-                  levels below the root, and visit at most 1,048,576 nodes per lookup, so that cyclic, deep, and huge
+                  levels below the root, and examine at most 1,048,576 tree entries (the root, each kid entry, and each
+                  name and value pair, each charged before it is resolved) per lookup, so that cyclic, deep, and huge
                   trees end.
                 justification: |
-                  Hostile trees must not exhaust the stack, memory, or time of the reader.
+                  Hostile trees must not exhaust the stack, memory, or time of the reader; charging every kid entry,
+                  including repeated references and entries that are not nodes, keeps a huge /Kids array within the
+                  budget, and charging every pair keeps many leaves sharing one huge /Names array within the budget.
                 tests:
                   - NameTreeReader_Find_Cycle_Terminates
                   - NameTreeReader_Find_DepthLimit_DeeperLeavesIgnored
                   - NameTreeReader_Find_NodeBudget_StopsSearch
+                  - NameTreeReader_Find_ManyDuplicateKids_BudgetStopsSearch
+                  - NameTreeReader_Find_LeavesSharingHugeNames_BudgetStopsSearch

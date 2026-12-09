@@ -7,9 +7,10 @@ This document contains the requirements for the PdfKit project.
 PdfKit is a foundational .NET library for reading, building, modifying, extracting content from, and digitally
 signing PDF files, with a companion `pdfkit` dotnet tool for command-line PDF manipulation. The library reads, creates,
 edits, merges, and saves PDF documents, builds page content, parses and edits existing content, interprets content,
-extracts the text and images of pages, reads and writes XMP metadata, and reads annotations and links today; the
-requirements below cover these capabilities and the tool's standard options, built-in help, and self-validation.
-Layout, tagged PDF, signing, and the PDF commands of the tool are planned.
+extracts the text and images of pages, reads and writes XMP metadata, reads annotations and links, and reads the
+logical structure of tagged documents today; the requirements below cover these capabilities and the tool's standard
+options, built-in help, and self-validation. Layout, writing tagged PDF, signing, and the PDF commands of the tool are
+planned.
 
 ## Scope
 

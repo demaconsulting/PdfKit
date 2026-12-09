@@ -127,6 +127,7 @@ words:
   - notdef
   - notdefchar
   - notdefrange
+  - OBJR
   - ogonek
   - Paeth
   - Parms
@@ -155,11 +156,13 @@ words:
   - subtables
   - Syside
   - thirdparty
+  - TOCI
   - Trise
   - undrawn
   - Undrawn
   - unrotated
   - ttcf
+  - Warichu
   - unidirectionality
   - usecmap
   - Unmappable

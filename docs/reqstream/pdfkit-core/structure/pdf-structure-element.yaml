@@ -1,0 +1,59 @@
+---
+# PdfStructureElement Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfStructureElement unit of the Structure subsystem: structure elements with their
+#   kids (marked-content and object references), types, namespaces, properties, and inherited values
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Structure Subsystem Requirements
+        sections:
+          - title: PdfStructureElement Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfStructureElement-Kids
+                title: >-
+                  The PdfStructureElement unit shall give an element's kids in order as child elements, marked-content
+                  references (an integer MCID, or a marked-content reference dictionary with its page and, for content
+                  of another stream, the stream, its identifier, and its owner), and object references (with the
+                  referenced object and its identifier), each with its parent and position.
+                justification: |
+                  The kids give the logical order and link the element to page content, form content, annotations, and
+                  XObjects (ISO 32000-2 §14.7.2, §14.7.5).
+                tests:
+                  - PdfStructureElement_Kids_McidMcrObjr_Typed
+                  - PdfStructureElement_MarkedContentReference_StmAndStmOwn
+
+              - id: PdfKitCore-PdfStructureElement-Properties
+                title: >-
+                  The PdfStructureElement unit shall give an element's dictionary, object identifier, depth, identifier,
+                  title, language, alternate description, replacement text, and expansion.
+                justification: |
+                  Accessibility and conversion use the alternate description of figures, the replacement text of
+                  content, the expansion of abbreviations, and the identifiers that table headers refer to (ISO 32000-2
+                  §14.7.2, §14.9).
+                tests:
+                  - PdfStructureElement_Properties_IdTitleAltActualTextExpansion
+
+              - id: PdfKitCore-PdfStructureElement-Inheritance
+                title: >-
+                  The PdfStructureElement unit shall give each element and content reference its page, its own or else
+                  the nearest ancestor's, and each element its effective language, its own or else the nearest
+                  ancestor's or else the document's.
+                justification: |
+                  Pages and languages are inherited down the structure tree (ISO 32000-2 §14.7.2, §14.9.2.1).
+                tests:
+                  - PdfStructureElement_Language_InheritedFromAncestorsAndCatalog
+                  - PdfStructureElement_Page_InheritedByKids
+
+              - id: PdfKitCore-PdfStructureElement-Roles
+                title: >-
+                  The PdfStructureElement unit shall give an element's type as written, its standard type resolved
+                  through the role maps, the level of a numbered heading, and its PDF 2.0 namespace.
+                justification: |
+                  Consumers act on the standard type and heading level, while the written type and namespace are kept
+                  for producers' own semantics.
+                tests:
+                  - PdfStructureElement_StandardType_RoleMappedWithHeadingLevel
+                  - PdfStructureElement_Namespace_Pdf2Read

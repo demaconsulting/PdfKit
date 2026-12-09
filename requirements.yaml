@@ -48,6 +48,7 @@ includes:
   - docs/reqstream/pdfkit-core/document/pdf-annotation.yaml
   - docs/reqstream/pdfkit-core/document/pdf-action.yaml
   - docs/reqstream/pdfkit-core/document/name-tree-reader.yaml
+  - docs/reqstream/pdfkit-core/document/number-tree-reader.yaml
   - docs/reqstream/pdfkit-core/writing.yaml
   - docs/reqstream/pdfkit-core/writing/object-serializer.yaml
   - docs/reqstream/pdfkit-core/writing/cross-reference-writer.yaml
@@ -96,6 +97,13 @@ includes:
   - docs/reqstream/pdfkit-core/extraction.yaml
   - docs/reqstream/pdfkit-core/extraction/pdf-text-extractor.yaml
   - docs/reqstream/pdfkit-core/extraction/pdf-image-extractor.yaml
+  - docs/reqstream/pdfkit-core/structure.yaml
+  - docs/reqstream/pdfkit-core/structure/pdf-structure-tree.yaml
+  - docs/reqstream/pdfkit-core/structure/pdf-structure-element.yaml
+  - docs/reqstream/pdfkit-core/structure/pdf-structure-attribute.yaml
+  - docs/reqstream/pdfkit-core/structure/structure-role-map.yaml
+  - docs/reqstream/pdfkit-core/structure/pdf-structure-content.yaml
+  - docs/reqstream/pdfkit-core/structure/pdf-logical-structure.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml
