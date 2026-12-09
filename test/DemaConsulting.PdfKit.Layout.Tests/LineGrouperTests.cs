@@ -1,0 +1,255 @@
+using DemaConsulting.PdfKit.Layout.Tests.TestSupport;
+
+namespace DemaConsulting.PdfKit.Layout.Tests;
+
+/// <summary>
+///     Unit tests for the LineGrouper unit: <see cref="LineGrouper"/>, <see cref="PdfLayoutLine"/>, and
+///     <see cref="PdfLineOptions"/>.
+/// </summary>
+/// <remarks>
+///     Lines are tested on words grouped by the WordGrouper unit from letters of synthetic pages built with the
+///     PdfKitCore content builder and projected by the LayoutGeometry unit, all documented dependencies; ordering,
+///     text joining, and option checks are also tested with words built from glyphs stated directly.
+/// </remarks>
+public class LineGrouperTests
+{
+    /// <summary>
+    ///     Proves that the lines of a paragraph become one line each, ordered top to bottom, with their words' text
+    ///     joined by single spaces.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_ParagraphLines_OneLinePerBaseline()
+    {
+        // Arrange / Act: three lines of 10-point text with 12 points of leading
+        var lines = LayoutTestDocuments.Lines(content => content.TextLines(
+            PdfStandardFont.TimesRoman, 10, 72, 700, 12, "The first line of text", "the second line", "and the last"));
+
+        // Assert: three lines in order
+        Assert.Equal(["The first line of text", "the second line", "and the last"], lines.Select(line => line.Text));
+        Assert.True(lines[0].DisplayBounds.Bottom <= lines[1].DisplayBounds.Y + 1);
+    }
+
+    /// <summary>
+    ///     Proves that tightly leaded lines (leading smaller than the font size) are still separate lines.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_TightLeading_SeparateLines()
+    {
+        // Arrange / Act: two lines of 10-point text with 8 points of leading
+        var lines = LayoutTestDocuments.Lines(content => content.TextLines(
+            PdfStandardFont.Helvetica, 10, 72, 700, 8, "upper line", "lower line"));
+
+        // Assert: two lines
+        Assert.Equal(["upper line", "lower line"], lines.Select(line => line.Text));
+    }
+
+    /// <summary>
+    ///     Proves that text of two columns on the same baseline becomes two lines, split at the gutter.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_TwoColumnsSameBaseline_TwoLines()
+    {
+        // Arrange / Act: a left and a right column line on one baseline, 3 em apart
+        var lines = LayoutTestDocuments.Lines(content => content
+            .TextLines(PdfStandardFont.Helvetica, 10, 72, 700, 12, "left column text")
+            .TextLines(PdfStandardFont.Helvetica, 10, 72 + PdfStandardFont.Helvetica.MeasureWidth("left column text", 10) + 30, 700, 12, "right column text"));
+
+        // Assert: one line per column, left first
+        Assert.Equal(["left column text", "right column text"], lines.Select(line => line.Text));
+    }
+
+    /// <summary>
+    ///     Proves that a narrow gap between words (justified text) does not split a line.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_WideWordGap_StaysOneLine()
+    {
+        // Arrange / Act: words with 5 points (0.5 em) of extra word spacing at 10 points
+        var lines = LayoutTestDocuments.Lines(content => content
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 10).SetWordSpacing(5).MoveText(72, 700)
+            .ShowText("widely spaced justified words")
+            .EndText());
+
+        // Assert: one line
+        Assert.Equal("widely spaced justified words", Assert.Single(lines).Text);
+    }
+
+    /// <summary>
+    ///     Proves that a smaller raised word (a superscript) and a smaller lowered word (a subscript) stay in their line.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_SuperscriptAndSubscript_SameLine()
+    {
+        // Arrange / Act: "E = mc" with a raised 6-point "2", and "H" with a lowered 6-point "2" and "O"
+        var lines = LayoutTestDocuments.Lines(content => content
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 10).MoveText(72, 700)
+            .ShowText("E = mc")
+            .SetFont(PdfStandardFont.Helvetica, 6).SetTextRise(4).ShowText("2")
+            .SetFont(PdfStandardFont.Helvetica, 10).SetTextRise(0).ShowText(" and H")
+            .SetFont(PdfStandardFont.Helvetica, 6).SetTextRise(-2).ShowText("2")
+            .SetFont(PdfStandardFont.Helvetica, 10).SetTextRise(0).ShowText("O")
+            .EndText());
+
+        // Assert: one line; the raised and lowered digits are words of their own, joined without a space
+        var line = Assert.Single(lines);
+        Assert.Contains(line.Words, word => word.Text == "2" && Math.Abs(word.FontSize - 6) < 1e-9);
+        Assert.Equal("E = mc2 and H2O", line.Text);
+    }
+
+    /// <summary>
+    ///     Proves that a drop capital spanning three lines joins one of them without pulling the lines together.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_DropCapital_LinesStayApart()
+    {
+        // Arrange / Act: a 36-point "T" on the third baseline beside three 10-point lines
+        var lines = LayoutTestDocuments.Lines(content => content
+            .TextLines(PdfStandardFont.Helvetica, 36, 72, 676, 12, "T")
+            .TextLines(PdfStandardFont.Helvetica, 10, 100, 700, 12, "first body line", "second body line", "third body line"));
+
+        // Assert: three lines, each holding the words of one body line only
+        Assert.Equal(3, lines.Count);
+        Assert.EndsWith("first body line", lines[0].Text, StringComparison.Ordinal);
+        Assert.EndsWith("second body line", lines[1].Text, StringComparison.Ordinal);
+        Assert.EndsWith("third body line", lines[2].Text, StringComparison.Ordinal);
+        Assert.Single(lines, line => line.Words.Any(word => word.Text == "T"));
+    }
+
+    /// <summary>
+    ///     Proves that words are ordered along the baseline whatever order the content draws them in.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_ContentOutOfOrder_WordsAlongBaseline()
+    {
+        // Arrange / Act: the second word is drawn before the first
+        var lines = LayoutTestDocuments.Lines(content => content
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 10)
+            .SetTextMatrix(new PdfMatrix(1, 0, 0, 1, 92, 700)).ShowText("second")
+            .SetTextMatrix(new PdfMatrix(1, 0, 0, 1, 72, 700)).ShowText("first")
+            .EndText());
+
+        // Assert: the words in reading order
+        var line = Assert.Single(lines);
+        Assert.Equal("first second", line.Text);
+        Assert.Equal(["first", "second"], line.Words.Select(word => word.Text));
+    }
+
+    /// <summary>
+    ///     Proves that rotated text forms lines of its own direction, read in its writing direction, separate from
+    ///     upright text it crosses.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_RotatedText_SeparateLinesPerDirection()
+    {
+        // Arrange / Act: an upright line and a line running up the page across it
+        var lines = LayoutTestDocuments.Lines(content => content
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 10)
+            .SetTextMatrix(new PdfMatrix(1, 0, 0, 1, 72, 400)).ShowText("upright words here")
+            .SetTextMatrix(new PdfMatrix(0, 1, -1, 0, 120, 350)).ShowText("rotated words here")
+            .EndText());
+
+        // Assert: one line per direction
+        Assert.Equal([("upright words here", 0.0), ("rotated words here", 270.0)], lines.Select(line => (line.Text, line.Rotation)));
+    }
+
+    /// <summary>
+    ///     Proves that a line reports its letters, bounds, direction, and font statistics.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_LineProperties_LettersBoundsAndFont()
+    {
+        // Arrange / Act: one line with a bold word and two regular words
+        var lines = LayoutTestDocuments.Lines(content => content
+            .BeginText().MoveText(72, 700)
+            .SetFont(PdfStandardFont.HelveticaBold, 10).ShowText("Note: ")
+            .SetFont(PdfStandardFont.Helvetica, 10).ShowText("read this")
+            .EndText());
+
+        // Assert: all letters including spaces, bounds over the words, and the dominant font
+        var line = Assert.Single(lines);
+        Assert.Equal(15, line.Letters.Count);
+        Assert.Equal(72, line.DisplayBounds.X, 6);
+        Assert.Equal(line.Words[^1].DisplayBounds.Right, line.DisplayBounds.Right, 6);
+        Assert.Equal(0, line.Rotation);
+        Assert.Equal(("Helvetica", 10.0, 13), (line.Font.FontName, line.Font.FontSize, line.Font.LetterCount));
+        Assert.Equal(5.0 / 13.0, line.Font.BoldRatio, 9);
+        Assert.Equal("Note: read this", line.ToString());
+    }
+
+    /// <summary>
+    ///     Proves that words without text add no extra spaces to the line text.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_EmptyWords_NoDoubledSpaces()
+    {
+        // Arrange: "a", a word whose text is replaced by an earlier span (empty), and "b"
+        LayoutGlyph[] glyphs =
+        [
+            TestGlyphs.At("a", 0, 100, 0, actualText: "a", actualTextSpan: 0),
+            TestGlyphs.At("x", 10, 100, 1, actualText: "a", actualTextSpan: 0),
+            TestGlyphs.At("b", 20, 100, 2),
+        ];
+        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default);
+
+        // Act: group the words into lines
+        var lines = LineGrouper.Group(words, PdfLineOptions.Default);
+
+        // Assert: three words, single spaces
+        var line = Assert.Single(lines);
+        Assert.Equal(3, line.Words.Count);
+        Assert.Equal("a b", line.Text);
+    }
+
+    /// <summary>
+    ///     Proves that the result does not depend on the order of the input list: shuffled words give the same lines.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_ShuffledInput_SameLines()
+    {
+        // Arrange: words of four lines in two columns, and the same words shuffled
+        var glyphs = TestGlyphs.Run("one two three", 0, 100, 0);
+        glyphs.AddRange(TestGlyphs.Run("four five", 0, 112, 20));
+        glyphs.AddRange(TestGlyphs.Run("six seven", 200, 100, 40));
+        glyphs.AddRange(TestGlyphs.Run("eight", 200, 112, 60));
+        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default);
+        var random = new Random(42);
+        var shuffled = words.OrderBy(_ => random.Next()).ToList();
+
+        // Act: group both lists
+        var first = LineGrouper.Group(words, PdfLineOptions.Default);
+        var second = LineGrouper.Group(shuffled, PdfLineOptions.Default);
+
+        // Assert: identical lines, top to bottom and left to right
+        Assert.Equal(["one two three", "six seven", "four five", "eight"], first.Select(line => line.Text));
+        Assert.Equal(first.Select(line => line.Text), second.Select(line => line.Text));
+    }
+
+    /// <summary>
+    ///     Proves that unusable options and arguments are rejected with the name of the offending option or argument.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_InvalidOptions_Throws()
+    {
+        // Arrange: options each with one value out of range
+        var defaults = PdfLineOptions.Default;
+        (PdfLineOptions Options, string Name)[] invalid =
+        [
+            (defaults with { VerticalOverlap = 0 }, nameof(PdfLineOptions.VerticalOverlap)),
+            (defaults with { VerticalOverlap = 1.5 }, nameof(PdfLineOptions.VerticalOverlap)),
+            (defaults with { MaxWordGap = double.NaN }, nameof(PdfLineOptions.MaxWordGap)),
+        ];
+
+        // Act / Assert: each is rejected with the option's name
+        foreach (var (options, name) in invalid)
+        {
+            var error = Assert.Throws<ArgumentOutOfRangeException>(() => LineGrouper.Group([], options));
+            Assert.Equal(name, error.ParamName);
+        }
+
+        // Act / Assert: null arguments
+        Assert.Throws<ArgumentNullException>(() => LineGrouper.Group(null!, defaults));
+        Assert.Throws<ArgumentNullException>(() => LineGrouper.Group([], null!));
+        Assert.Throws<ArgumentNullException>(() => LineGrouper.Group([null!], defaults));
+        Assert.Empty(LineGrouper.Group([], defaults));
+    }
+}

@@ -1,0 +1,107 @@
+## LayoutGeometry
+
+### Verification Approach
+
+`LayoutGeometry` is verified with unit tests in `LayoutGeometryTests.cs`. Letter projection is tested on real letters:
+each test builds a one-page document with the PdfKitCore content builder and standard fonts, saves it, opens it again,
+and extracts its letters with the PdfKitCore text extractor, all documented dependencies, so nothing is mocked. Frames,
+sanitizing, the grid, the statistics, and the font statistics are tested with values stated directly, including glyphs
+built from frame values with the test factory.
+
+### Test Environment
+
+N/A - standard test environment; the synthetic pages are built in memory.
+
+### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- Frame conversions round-trip, quarter-turned frames are exact, and directions within the tolerance share a frame.
+- Letter directions follow the display advance (rotation only for a zero advance), with upright letters in display
+  coordinates.
+- Font style and name, text classes, and artifact sequences and subtypes are reported as specified.
+- Hostile values are bounded, and grid queries return intersecting items in insertion order within the candidate
+  limit.
+- Statistics and font statistics give the specified values and ignore unusable values.
+
+### Test Scenarios
+
+**TextFrame_ToFrame_AnyAngle_RoundTripsToDisplay**: a display point is converted into frames of 0, 30, 90, 180, 270,
+and 333.3 degrees and back; the result equals the point to nine decimal places. This scenario is tested by
+`TextFrame_ToFrame_AnyAngle_RoundTripsToDisplay`.
+
+**TextFrame_ToFrame_QuarterTurn_ExactAxes**: the frame of −90 degrees normalizes to 270, and the display point
+(10, 20) converts exactly to (−20, 10). This scenario is tested by `TextFrame_ToFrame_QuarterTurn_ExactAxes`.
+
+**TextFrame_FromDirection_WithinTolerance_SharesFrame**: 0.3 and 359.7 degrees give frame 0, 89.6 gives 90, 1.6 gives 2,
+8 with a 5-degree tolerance gives 10, NaN gives 0, and a zero or infinite tolerance throws. This scenario is tested by
+`TextFrame_FromDirection_WithinTolerance_SharesFrame`.
+
+**LayoutGlyph_From_UprightText_FrameEqualsDisplay**: "Hi" in 10-point Helvetica at (72, 700) projects to frame 0 with
+`U0` 72, baseline 92 (display), size 10, font Helvetica, the source letter and its display bounds, content indexes 0
+and 1, and abutting boxes. This scenario is tested by `LayoutGlyph_From_UprightText_FrameEqualsDisplay`.
+
+**LayoutGlyph_From_RotatedText_DirectionFromAdvance**: a word drawn upright, up the page, down the page, upside down,
+and rotated 30 degrees counterclockwise gives frames 0, 270, 90, 180, and 330, with letters abutting along the frame and
+sharing one baseline. This scenario is tested by `LayoutGlyph_From_RotatedText_DirectionFromAdvance`.
+
+**LayoutGlyph_ResolveDirection_ZeroAdvance_UsesRotation**: a zero or tiny advance takes the rotation (90, 180); a usable
+advance gives 0, 270, or 90 whatever the rotation. This scenario is tested by
+`LayoutGlyph_ResolveDirection_ZeroAdvance_UsesRotation`.
+
+**LayoutGlyph_IsBoldFont_DescriptorAndName_DecidesStyle**: weight 700, the ForceBold flag, and the names Arial-BoldMT
+and Futura-Demi are bold, weight 400 and no name are not; the italic flag, an italic angle of −12, and the names
+Times-Italic and Helvetica-Oblique are italic, a plain descriptor is not. This scenario is tested by
+`LayoutGlyph_IsBoldFont_DescriptorAndName_DecidesStyle`.
+
+**LayoutGlyph_From_StandardFontStyles_StyleFromName**: letters in Helvetica-Bold, Times-Italic, and Helvetica report
+their names and bold, italic, and regular style. This scenario is tested by
+`LayoutGlyph_From_StandardFontStyles_StyleFromName`.
+
+**LayoutGlyph_StripSubsetTag_TaggedName_RemovesTag**: `ABCDEF+Arial` becomes `Arial`; lowercase and five-letter tags
+and untagged names are kept; null gives an empty name. This scenario is tested by
+`LayoutGlyph_StripSubsetTag_TaggedName_RemovesTag`.
+
+**LayoutGlyph_Project_ArtifactLetters_SequenceAndSubtype**: a body letter is no artifact; the two letters of a footer
+artifact (one inside a nested artifact) share sequence 0 and subtype Footer; a later artifact without subtype is
+sequence 1 with no subtype. This scenario is tested by `LayoutGlyph_Project_ArtifactLetters_SequenceAndSubtype`.
+
+**LayoutGlyph_Create_HostileValues_Sanitized**: NaN coordinates become 0, infinite and ±10¹² coordinates are bounded to
+±10,000,000, a reversed box is reordered, a NaN size falls back to the box height, a size of 10⁹ is bounded to 100,000,
+and a zero size with a zero box becomes 0.1. This scenario is tested by `LayoutGlyph_Create_HostileValues_Sanitized`.
+
+**LayoutGlyph_Create_TextClasses_SpacesAndMarks**: a space and a no-break space are whitespace; U+0301 is a combining
+mark; a ligature, an empty text, and an unmapped glyph are neither. This scenario is tested by
+`LayoutGlyph_Create_TextClasses_SpacesAndMarks`.
+
+**SpatialGrid_Query_OverlappingBoxes_InsertionOrder**: of four boxes, the query returns the two overlapping and the one
+touching it in insertion order, not the distant one. This scenario is tested by
+`SpatialGrid_Query_OverlappingBoxes_InsertionOrder`.
+
+**SpatialGrid_Query_AllAtOnePoint_CappedCandidates**: with 10,000 items at one point, a query returns exactly the first
+64 items, and the first 3 with a limit of 3. This scenario is tested by
+`SpatialGrid_Query_AllAtOnePoint_CappedCandidates`.
+
+**SpatialGrid_Query_HugeBoxes_FoundWithBoundedCells**: an item two million units wide is found by a small query inside
+it, and a query over everything finds the huge item and two sparse items in insertion order. This scenario is tested
+by `SpatialGrid_Query_HugeBoxes_FoundWithBoundedCells`.
+
+**SpatialGrid_Constructor_InvalidArguments_Throws**: zero, negative, and NaN cell sizes and a candidate limit of 0
+throw. This scenario is tested by `SpatialGrid_Constructor_InvalidArguments_Throws`.
+
+**LayoutGeometry_Median_OddEvenAndEmpty_MiddleValue**: the medians of {3, 1, 2}, {4, 1, 3, 2}, {3, NaN, 1, 2}, and {}
+are 2, 2.5, 2, and 0. This scenario is tested by `LayoutGeometry_Median_OddEvenAndEmpty_MiddleValue`.
+
+**LayoutGeometry_WeightedMode_RoundedValues_HeaviestOrSmallest**: 10.04 and 9.96 round together and outweigh 12; equal
+weights give the smaller value; zero and non-finite weights and values are ignored; no sample gives 0. This scenario is
+tested by `LayoutGeometry_WeightedMode_RoundedValues_HeaviestOrSmallest`.
+
+**LayoutGeometry_TwoMeans_TwoClusters_ClusterMeans**: {0.1, 0.62, 0.12, 0.08, 0.6} splits into means 0.1 and 0.61; one
+value gives it twice; none gives zeros. This scenario is tested by `LayoutGeometry_TwoMeans_TwoClusters_ClusterMeans`.
+
+**LayoutGeometry_OverlapAndUnion_IntervalsAndRectangles**: overlapping, touching, and disjoint intervals give 5, 0, and
+0; the union of two rectangles bounds both and of none is empty; an option value of 0 throws naming the option. This
+scenario is tested by `LayoutGeometry_OverlapAndUnion_IntervalsAndRectangles`.
+
+**PdfFontStatistics_From_MixedGlyphs_DominantValues**: three 10-point Helvetica glyphs (one bold), a 14-point italic
+Times glyph, and a Courier space give Helvetica, 10, mean 11, ratios 0.25, and four letters; a space alone is counted;
+no glyph gives the empty statistics. This scenario is tested by `PdfFontStatistics_From_MixedGlyphs_DominantValues`.

@@ -1,4 +1,7 @@
 package PdfKitLayout {
+    public import PdfKitLayout_LayoutGeometry::*;
+    public import PdfKitLayout_WordGrouper::*;
+    public import PdfKitLayout_LineGrouper::*;
     private import SoftwareItemMetadata::*;
 
     doc
@@ -19,5 +22,9 @@ package PdfKitLayout {
             verificationFiles = ("docs/verification/pdfkit-layout.md");
             requirementFiles = ("docs/reqstream/pdfkit-layout.yaml");
         }
+
+        part layoutGeometry : LayoutGeometry;
+        part wordGrouper : WordGrouper;
+        part lineGrouper : LineGrouper;
     }
 }

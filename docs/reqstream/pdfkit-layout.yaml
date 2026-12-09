@@ -1,0 +1,130 @@
+---
+# Software System Requirements for PdfKitLayout (the DemaConsulting.PdfKit.Layout library)
+#
+# PURPOSE:
+# - Define the externally visible behavior of the layout analysis library from the perspective of its consumers,
+#   without specifying implementation details
+# - Each system requirement is decomposed into the unit requirements listed as its children, and is verified by the
+#   system tests in PdfKitLayoutTests.cs
+
+sections:
+  - title: PdfKitLayout Requirements
+    requirements:
+      - id: PdfKitLayout-Words
+        title: >-
+          The library shall group the letters of a page into words, splitting them at explicit spaces and at gaps that
+          are large relative to the font size (including words positioned without space letters), keeping ligatures,
+          combining marks, and repeated letters with their words, and reporting each word's text, bounds, direction,
+          and font.
+        tags: [system]
+        justification: |
+          Extracted letters carry no word boundaries: many producers position words with gaps instead of space
+          letters, track letters loosely, or draw text twice for a bold effect. Consumers converting a page to text
+          or markdown need correct words before anything else.
+        children:
+          - PdfKitLayout-LayoutGeometry-Directions
+          - PdfKitLayout-LayoutGeometry-Frames
+          - PdfKitLayout-LayoutGeometry-FontStyle
+          - PdfKitLayout-LayoutGeometry-TextClasses
+          - PdfKitLayout-LayoutGeometry-Statistics
+          - PdfKitLayout-LayoutGeometry-FontStatistics
+          - PdfKitLayout-WordGrouper-ExplicitSpaces
+          - PdfKitLayout-WordGrouper-Gaps
+          - PdfKitLayout-WordGrouper-AdaptiveGaps
+          - PdfKitLayout-WordGrouper-Ligatures
+          - PdfKitLayout-WordGrouper-CombiningMarks
+          - PdfKitLayout-WordGrouper-Duplicates
+          - PdfKitLayout-WordGrouper-ActualText
+          - PdfKitLayout-WordGrouper-Unmapped
+          - PdfKitLayout-WordGrouper-Properties
+          - PdfKitLayout-WordGrouper-Options
+        tests:
+          - PdfKitLayout_Analyze_SingleColumnPage_WordsLinesAndBlocks
+          - PdfKitLayout_Analyze_KernedAndTrackedText_WordsSplitAtGaps
+
+      - id: PdfKitLayout-Lines
+        title: >-
+          The library shall group words into lines of one text direction, ordered along the line, splitting a row of
+          words into separate lines at column gutters, and reporting each line's text, bounds, direction, and font
+          statistics.
+        tags: [system]
+        justification: |
+          Lines are the unit of reading inside a paragraph; a line must not run across a column gutter, or text of
+          two columns would be interleaved.
+        children:
+          - PdfKitLayout-LayoutGeometry-FontStatistics
+          - PdfKitLayout-LineGrouper-Rows
+          - PdfKitLayout-LineGrouper-Gutters
+          - PdfKitLayout-LineGrouper-Order
+          - PdfKitLayout-LineGrouper-Text
+          - PdfKitLayout-LineGrouper-Properties
+          - PdfKitLayout-LineGrouper-Options
+        tests:
+          - PdfKitLayout_Analyze_SingleColumnPage_WordsLinesAndBlocks
+
+      - id: PdfKitLayout-RotatedText
+        title: >-
+          The library shall group rotated and vertical text by its own direction, so that text of different directions
+          never shares a word or line and each reads in its writing direction.
+        tags: [system]
+        justification: |
+          Pages carry rotated text such as table headers, margin labels, and landscape figures; grouping it with
+          upright text would mix unrelated letters.
+        children:
+          - PdfKitLayout-LayoutGeometry-Directions
+          - PdfKitLayout-WordGrouper-Directions
+          - PdfKitLayout-LineGrouper-Directions
+        tests:
+          - PdfKitLayout_Analyze_RotatedText_GroupedPerDirection
+
+      - id: PdfKitLayout-Artifacts
+        title: >-
+          The library shall keep the letters a page marks as artifacts (such as running headers, footers, and page
+          numbers) out of the body text and report them as decorations.
+        tags: [system]
+        justification: |
+          Tagged producers mark page furniture as artifacts precisely so that readers can leave it out of the
+          content.
+        children:
+          - PdfKitLayout-LayoutGeometry-Artifacts
+        tests:
+          - PdfKitLayout_Analyze_ArtifactFooter_ReportedAsDecoration
+
+      - id: PdfKitLayout-Complete
+        title: The library shall account for every analyzed letter exactly once, in one block or one decoration.
+        tags: [system]
+        justification: |
+          A converter must not lose or duplicate text; every letter extracted from the page must appear in exactly
+          one place of the result.
+        children:
+          - PdfKitLayout-WordGrouper-Complete
+        tests:
+          - PdfKitLayout_Analyze_AnyPage_EveryLetterAccountedOnce
+
+      - id: PdfKitLayout-Bounded
+        title: >-
+          The library shall complete with bounded work on hostile or very large pages (letters at one point, extreme
+          sizes and coordinates, many items) and report when a limit cut the analysis short.
+        tags: [system]
+        justification: |
+          Layout analysis runs on untrusted documents; a crafted page must not exhaust time or memory.
+        children:
+          - PdfKitLayout-LayoutGeometry-HostileValues
+          - PdfKitLayout-LayoutGeometry-NeighborSearch
+          - PdfKitLayout-WordGrouper-Complete
+        tests:
+          - PdfKitLayout_Analyze_HostilePages_BoundedAndFlagged
+          - PdfKitLayout_Analyze_TableGrid_CompletesDeterministically
+
+      - id: PdfKitLayout-Deterministic
+        title: The library shall give the same result for the same document and options.
+        tags: [system]
+        justification: |
+          Conversions are compared and reviewed between runs; results that change from run to run cannot be
+          trusted or tested.
+        children:
+          - PdfKitLayout-LayoutGeometry-Statistics
+          - PdfKitLayout-WordGrouper-Deterministic
+          - PdfKitLayout-LineGrouper-Deterministic
+        tests:
+          - PdfKitLayout_Analyze_Twice_IdenticalResults

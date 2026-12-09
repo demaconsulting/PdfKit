@@ -105,6 +105,10 @@ includes:
   - docs/reqstream/pdfkit-core/structure/pdf-structure-content.yaml
   - docs/reqstream/pdfkit-core/structure/pdf-logical-structure.yaml
   - docs/reqstream/pdfkit-core/platform-requirements.yaml
+  - docs/reqstream/pdfkit-layout.yaml
+  - docs/reqstream/pdfkit-layout/layout-geometry.yaml
+  - docs/reqstream/pdfkit-layout/word-grouper.yaml
+  - docs/reqstream/pdfkit-layout/line-grouper.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml
   - docs/reqstream/pdfkit-tool/cli.yaml

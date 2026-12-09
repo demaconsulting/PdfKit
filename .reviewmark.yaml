@@ -1638,6 +1638,99 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Structure/PdfLogicalReadingOptions.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Structure/PdfLogicalStructureTests.cs"  # unit tests
 
+  # PdfKitLayout-Architecture Review (one per system)
+  - id: PdfKitLayout-Architecture
+    title: Review that PdfKitLayout Architecture Satisfies Requirements
+    context:
+      - "README.md"
+      - "docs/user_guide/**/*.md"
+    paths:
+      - "docs/reqstream/pdfkit-layout.yaml"                                 # system requirements
+      - "docs/design/introduction.md"                                       # design introduction
+      - "docs/design/pdfkit-layout.md"                                      # system design
+      - "docs/verification/introduction.md"                                 # verification introduction
+      - "docs/verification/pdfkit-layout.md"                                # system verification
+      - "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests*.cs"     # system integration tests
+      - "test/DemaConsulting.PdfKit.Layout.Tests/TestSupport/**/*.cs"       # shared test builders
+
+  # PdfKitLayout-Design Review (one per system)
+  - id: PdfKitLayout-Design
+    title: Review that PdfKitLayout Design is Consistent and Complete
+    context:
+      - "docs/reqstream/pdfkit-layout.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-layout/platform-requirements.yaml"           # platform requirements
+      - "docs/design/introduction.md"                                       # design introduction
+      - "docs/design/pdfkit-layout.md"                                      # system design
+      - "docs/design/pdfkit-layout/**/*.md"                                 # all system design documents
+      - "docs/design/ots.md"                                                # OTS overview
+
+  # PdfKitLayout-Verification Review (one per system)
+  - id: PdfKitLayout-Verification
+    title: Review that PdfKitLayout Verification is Consistent and Complete
+    context:
+      - "docs/reqstream/pdfkit-layout.yaml"
+    paths:
+      - "docs/verification/introduction.md"                                 # verification introduction
+      - "docs/verification/pdfkit-layout.md"                                # system verification
+      - "docs/verification/pdfkit-layout/**/*.md"                           # all verification documents
+      - "docs/verification/ots.md"                                          # OTS overview
+
+  # PdfKitLayout-AllRequirements Review (one per system)
+  - id: PdfKitLayout-AllRequirements
+    title: Review that All PdfKitLayout Requirements are Complete
+    context:
+      - "docs/design/pdfkit-layout.md"
+      - "docs/reqstream/pdfkit-layout.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-layout/**/*.yaml"                            # all unit requirements
+
+  # PdfKitLayout-LayoutGeometry Review (one per unit)
+  - id: PdfKitLayout-LayoutGeometry
+    title: Review that PdfKitLayout LayoutGeometry Implementation is Correct
+    context:
+      - "docs/design/pdfkit-layout.md"
+      - "docs/reqstream/pdfkit-layout.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-layout/layout-geometry.yaml"                 # unit requirements
+      - "docs/design/pdfkit-layout/layout-geometry.md"                      # unit design
+      - "docs/verification/pdfkit-layout/layout-geometry.md"                # unit verification
+      - "src/DemaConsulting.PdfKit.Layout/LayoutGeometry.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Layout/LayoutGlyph.cs"                   # unit source
+      - "src/DemaConsulting.PdfKit.Layout/TextFrame.cs"                     # unit source
+      - "src/DemaConsulting.PdfKit.Layout/SpatialGrid.cs"                   # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfFontStatistics.cs"             # unit source
+      - "test/DemaConsulting.PdfKit.Layout.Tests/LayoutGeometryTests.cs"    # unit tests
+
+  # PdfKitLayout-WordGrouper Review (one per unit)
+  - id: PdfKitLayout-WordGrouper
+    title: Review that PdfKitLayout WordGrouper Implementation is Correct
+    context:
+      - "docs/design/pdfkit-layout.md"
+      - "docs/reqstream/pdfkit-layout.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-layout/word-grouper.yaml"                    # unit requirements
+      - "docs/design/pdfkit-layout/word-grouper.md"                         # unit design
+      - "docs/verification/pdfkit-layout/word-grouper.md"                   # unit verification
+      - "src/DemaConsulting.PdfKit.Layout/WordGrouper.cs"                   # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutWord.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfWordOptions.cs"                # unit source
+      - "test/DemaConsulting.PdfKit.Layout.Tests/WordGrouperTests.cs"       # unit tests
+
+  # PdfKitLayout-LineGrouper Review (one per unit)
+  - id: PdfKitLayout-LineGrouper
+    title: Review that PdfKitLayout LineGrouper Implementation is Correct
+    context:
+      - "docs/design/pdfkit-layout.md"
+      - "docs/reqstream/pdfkit-layout.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-layout/line-grouper.yaml"                    # unit requirements
+      - "docs/design/pdfkit-layout/line-grouper.md"                         # unit design
+      - "docs/verification/pdfkit-layout/line-grouper.md"                   # unit verification
+      - "src/DemaConsulting.PdfKit.Layout/LineGrouper.cs"                   # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutLine.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLineOptions.cs"                # unit source
+      - "test/DemaConsulting.PdfKit.Layout.Tests/LineGrouperTests.cs"       # unit tests
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture
     title: Review that PdfKitTool Architecture Satisfies Requirements
