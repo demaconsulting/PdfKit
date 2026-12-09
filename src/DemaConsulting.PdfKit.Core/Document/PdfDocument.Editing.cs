@@ -365,8 +365,8 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
-    ///     Gives every page of a new page list the document's tracker and resource cache, so that its content
-    ///     methods can add objects and share resources.
+    ///     Gives every page of a new page list the document's tracker, resource cache, and the document itself, so that
+    ///     its content methods can add objects and share resources and its annotations can resolve destinations.
     /// </summary>
     /// <param name="pages">The page list.</param>
     /// <returns>The same page list.</returns>
@@ -376,6 +376,7 @@ public sealed partial class PdfDocument
         {
             page.Tracker = _tracker;
             page.ResourceCache = ResourceCache;
+            page.Document = this;
         }
 
         return pages;

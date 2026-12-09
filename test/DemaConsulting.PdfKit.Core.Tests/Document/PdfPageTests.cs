@@ -1015,6 +1015,76 @@ public class PdfPageTests
     }
 
     /// <summary>
+    ///     Proves that a page lists the annotations of its <c>/Annots</c> array, in order, with their display rectangles,
+    ///     and reports the entries it skips.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetAnnotations_AnnotsArray_ListedWithIssues()
+    {
+        // Arrange: a page rotated 90 with an indirect link, a direct note, and a number in /Annots
+        var resolver = new TestObjectResolver();
+        var link = resolver.Add(4, new PdfDictionary { [PdfName.Subtype] = new PdfName("Link"), ["Rect"] = Numbers(10, 20, 30, 40) });
+        var note = new PdfDictionary { [PdfName.Subtype] = new PdfName("Text"), ["Rect"] = Numbers(50, 60, 70, 80) };
+        var dictionary = new PdfDictionary { [PdfName.Annots] = new PdfArray([link, note, new PdfInteger(3)]) };
+        var box = new PdfRectangle(0, 0, 200, 100);
+        var page = new PdfPage(resolver, 0, null, dictionary, box, box, 90, []);
+
+        // Act: read the annotations, with and without the issues
+        var annotations = page.GetAnnotations(out var issues);
+        var again = page.GetAnnotations();
+
+        // Assert: the two annotations by type and position, rotated into display space; the number is reported
+        Assert.Equal(2, annotations.Count);
+        Assert.IsType<PdfLinkAnnotation>(annotations[0]);
+        Assert.Equal(new PdfObjectId(4, 0), annotations[0].ObjectId);
+        Assert.Equal(new PdfDisplayRectangle(20, 10, 20, 20), annotations[0].DisplayRectangle);
+        Assert.Equal(1, annotations[1].Index);
+        Assert.Equal(2, Assert.Single(issues).Index);
+        Assert.Equal(2, again.Count);
+        Assert.NotSame(annotations, again);
+    }
+
+    /// <summary>
+    ///     Proves that a page without <c>/Annots</c> has no annotations and no issues.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetAnnotations_NoAnnots_Empty()
+    {
+        // Arrange: a blank page
+        var box = new PdfRectangle(0, 0, 200, 100);
+        var page = new PdfPage(new TestObjectResolver(), 0, null, [], box, box, 0, []);
+
+        // Act: read the annotations
+        var annotations = page.GetAnnotations(out var issues);
+
+        // Assert: none
+        Assert.Empty(annotations);
+        Assert.Empty(issues);
+    }
+
+    /// <summary>
+    ///     Proves that reading annotations through a disposed document's resolver throws
+    ///     <see cref="ObjectDisposedException"/>.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetAnnotations_Disposed_ThrowsObjectDisposedException()
+    {
+        // Arrange: a page whose resolver refuses every request
+        var box = new PdfRectangle(0, 0, 200, 100);
+        var page = new PdfPage(new DisposedResolver(), 0, null, [], box, box, 0, []);
+
+        // Act / Assert: refused
+        Assert.Throws<ObjectDisposedException>(() => page.GetAnnotations());
+    }
+
+    /// <summary>
+    ///     Creates an array of integers.
+    /// </summary>
+    /// <param name="values">The values.</param>
+    /// <returns>The array.</returns>
+    private static PdfArray Numbers(params int[] values) => new(values.Select(value => (PdfObject)new PdfInteger(value)));
+
+    /// <summary>
     ///     A resolver that behaves like a disposed document: every request throws.
     /// </summary>
     private sealed class DisposedResolver : IPdfObjectResolver

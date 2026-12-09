@@ -24,9 +24,9 @@ This document covers the verification design for the two PdfKit systems and thei
 reads, creates, edits, merges, and saves PDF documents, provides the 14 standard fonts and embedded TrueType and
 OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped glyph runs, creates images
 from JPEG, PNG, and pixel data, builds page and form XObject content, parses and edits existing content, decodes the
-fonts of existing documents, interprets content for application devices, and extracts the text and images of pages,
-and these capabilities are verified here; the planned capabilities (tagged PDF and layout, and signing) and the planned
-PDF commands of PdfKitTool are not yet verified.
+fonts of existing documents, interprets content for application devices, extracts the text and images of pages, reads
+and writes XMP metadata, and reads annotations and links, and these capabilities are verified here; the planned
+capabilities (tagged PDF and layout, and signing) and the planned PDF commands of PdfKitTool are not yet verified.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
@@ -34,7 +34,7 @@ PDF commands of PdfKitTool are not yet verified.
   - **Document (Subsystem)** — opening or creating a document, presenting and editing its pages, information, and
     objects, and saving it
     - **PdfDocument (Unit)** — public entry point: open, create, versions, catalog, objects, revisions, pages, import,
-      and saving
+      saving, XMP metadata, and the page and named destination lookups
     - **ObjectStore (Unit)** — internal engine: cross-reference loading, decryption, caching, repair
     - **ChangeTracker (Unit)** — added and replaced objects, number allocation, and detection of edited objects
     - **PageTree (Unit)** — page tree walk with inherited attributes and ancestry
@@ -44,6 +44,9 @@ PDF commands of PdfKitTool are not yet verified.
     - **ObjectImporter (Unit)** — deep copy of pages and their objects from another document
     - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
     - **PdfDate (Unit)** — PDF date string parsing and formatting
+    - **PdfAnnotation (Unit)** — typed, read-only annotations of a page: links, text markup, popups, and others
+    - **PdfAction (Unit)** — link actions and destinations resolved to pages
+    - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
   - **Objects (Subsystem)** — the public PDF object model
     - **PdfObject (Unit)** — object hierarchy root, scalars, identifiers, references, and resolver
     - **PdfName (Unit)** — name objects with byte-exact value semantics

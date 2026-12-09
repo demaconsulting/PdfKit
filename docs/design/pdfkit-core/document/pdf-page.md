@@ -12,7 +12,7 @@ normalized rectangle used for the media box and crop box, `PdfQuadrilateral`, a 
 transformation that keeps its corners in their own order (the outline of a rotated glyph or placed image),
 `PdfDisplayRectangle`, a rectangle in the page's top-left-origin display space, and `PdfPageSize`, the common paper
 sizes. The page also gives its display transformation, which maps page space to the space of the page as a viewer shows
-it. The content
+it, and lists its annotations (read by the *PdfAnnotation* unit). The content
 concatenation logic was extracted from the CanvasNet content-stream reader (same owner, MIT).
 
 Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs`, `Document/PdfRectangle.cs`,
@@ -27,7 +27,8 @@ document), the immutable properties `Index`, `ObjectId` (null for a page written
 also keeps the crop box declared for the page before it was limited to the media box (null when none), the internal
 `Ancestors` (the `PageTreeNode` path from the root to the parent, recorded by `PageTree`), and the internal `Tracker`,
 the owning document's `ChangeTracker`, set by `PdfDocument` when it builds the page list (null for a page outside a
-document), and the internal `ResourceCache`, the owning document's `DocumentResourceCache`, set with the tracker.
+document), the internal `ResourceCache`, the owning document's `DocumentResourceCache`, set with the tracker, and the
+internal `Document`, the owning `PdfDocument`, set with them, through which annotations resolve destinations.
 `Resources` has a private setter: it starts as the effective (possibly inherited or detached) dictionary and becomes
 the page's own dictionary once `EnsureOwnResources` has run. The internal `Resolver` property exposes the resolver to
 content interpretation, which follows the references of the page's resources. Invariant: `CropBox` is the declared
@@ -171,6 +172,10 @@ the corners mapped by `DisplayTransform` and the smallest `PdfDisplayRectangle` 
 a rectangle, because the transformation only swaps and mirrors axes); `ArgumentOutOfRangeException` when a mapped value
 is not finite.
 
+**GetAnnotations()** and **GetAnnotations(out issues)**: delegate to `PdfAnnotation.ReadPage(this, out issues)` (see
+*PdfAnnotation*), which reads `/Annots` through the page's resolver, places each rectangle with `DisplayTransform`, and
+resolves link destinations through `Document`; each call reads afresh.
+
 **PdfDisplayRectangle(x, y, width, height)**: throws `ArgumentOutOfRangeException` for a value that is not finite or a
 negative size. **FromPoints** (internal): the bounds of four points. **TryCreate(transform, quadrilateral, out
 rectangle)** (internal): the bounds of a quadrilateral mapped by a transformation, refusing (false) any value or size
@@ -223,12 +228,15 @@ document's own mutable objects. Not thread-safe.
 - **PdfMatrix** (Content subsystem) — the transformation of `PdfQuadrilateral.FromRectangle` and the display
   transformation.
 - **PdfException** — `PdfFormatException`.
+- **PdfAnnotation** — reads the page's annotations (`GetAnnotations`); `PdfAnnotationIssue` reports skipped entries.
+- **PdfDocument** — the owning document (`Document`) passed to the annotation reader.
 
 #### Callers
 
 - **PageTree** — creates the pages and reads rectangles.
-- **PdfDocument** — returns the pages, sets their tracker and resource cache, and creates rectangles for new pages;
-  applications use them.
+- **PdfDocument** — returns the pages, sets their tracker, resource cache, and document, and creates rectangles for new
+  pages; applications use them.
+- **PdfAnnotation** — reads the page's dictionary, resolver, document, and display transformation.
 - **PdfContentBuilder** (Content subsystem) — through `PageContentTarget`, registers resources and stores content.
 - **PdfFont** and **PdfFormXObject** (Fonts and Content subsystems) — use `PdfRectangle` for bounding boxes.
 - **PageEditor** and **ObjectImporter** — read the pages' dictionaries and ancestors, and write rectangles.

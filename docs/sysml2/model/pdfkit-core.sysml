@@ -34,7 +34,8 @@ package PdfKitCore {
             testFiles = (
                 "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFonts.cs",
-                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Extraction.cs"
+                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Extraction.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Annotations.cs"
             );
             designFiles = ("docs/design/pdfkit-core.md");
             verificationFiles = ("docs/verification/pdfkit-core.md");

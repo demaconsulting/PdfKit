@@ -1,0 +1,55 @@
+### NameTreeReader
+
+![Document Structure](DocumentView.svg)
+
+#### Purpose
+
+The internal `NameTreeReader` unit looks a key up in a PDF name tree (ISO 32000-2 §7.9.6), the structure that holds
+the named destinations of a document (and, in later steps, embedded files and other named objects). It tolerates the
+damage found in real files (missing or wrong `/Limits`, shared nodes, cycles, damaged objects, name keys instead of
+string keys) and bounds the work a hostile tree can cause. It also provides the tolerant resolution shared by the
+readers of document structure. New in PdfKit.
+
+Source file: `src/DemaConsulting.PdfKit.Core/Document/NameTreeReader.cs`.
+
+#### Data Model
+
+A static class without state. Constants: `MaxDepth` = 32 (levels below the root that are followed) and `MaxNodes` =
+1,048,576 (nodes visited per lookup over both passes). A private `SearchBudget` counts the visited nodes against the
+limit across the passes of one lookup.
+
+#### Key Methods
+
+**Find(root, key, resolver)** and **Find(root, key, resolver, maxNodes)**: the first passes `MaxNodes`; the second
+lets tests prove the bound with small budgets.
+
+1. Resolve the root tolerantly; anything but a dictionary means there is no tree.
+2. Pass 1 (guided): depth-first in kid order with an explicit stack. Each node is visited once (a reference-identity
+   set); its `/Names` pairs are compared with the key as bytes (string or name keys, an odd last element ignored); its
+   `/Kids` are pushed in reverse order when the node is above `MaxDepth`, except kids whose `/Limits` are an array of
+   two string or name keys that exclude the key (a byte-wise ordinal comparison). Kids without valid limits are always
+   searched.
+3. Pass 2 (only when pass 1 found nothing and excluded some kid): the same search without the limits, so wrong limits
+   cannot hide a key.
+4. Both passes stop when the shared budget is spent; the value found is returned resolved.
+
+**TryResolve(value, resolver)**: resolves a value and returns `null` instead of throwing a `PdfException`; used here
+and by `PdfAnnotation`, `PdfAction`, `PdfDestination`, and `PdfDocument`'s destination lookups.
+
+#### Error Handling
+
+Never throws for malformed trees: nodes, keys, and values that cannot be loaded are absent, cycles and repeated nodes
+are visited once, and the depth and node limits end the search. Null arguments throw `ArgumentNullException` and a
+budget below 1 throws `ArgumentOutOfRangeException`; `ObjectDisposedException` from the resolver propagates. Stateless
+and thread-safe for a resolver that is safe on the calling thread.
+
+#### Dependencies
+
+- **Objects subsystem** — `PdfDictionary`, `PdfArray`, `PdfName`, `PdfString`, `IPdfObjectResolver`.
+- **PdfException** — the damage it tolerates.
+
+#### Callers
+
+- **PdfDocument** — `FindNamedDestination` searches the `/Names /Dests` tree; the destination lookups resolve
+  tolerantly.
+- **PdfAnnotation** and **PdfAction** — tolerant resolution.

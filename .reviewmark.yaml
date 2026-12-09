@@ -74,6 +74,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.cs"          # system integration tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFonts.cs"  # embedded-font system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Extraction.cs"  # content reading system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Annotations.cs"  # metadata and annotation system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
       - "test/DemaConsulting.PdfKit.Core.Tests/Fixtures/README.md"          # PDF fixture provenance
 
@@ -531,6 +532,8 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Editing.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Saving.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Metadata.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Destinations.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
 
@@ -658,6 +661,58 @@ reviews:
       - "docs/verification/pdfkit-core/document/pdf-date.md"                  # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDate.cs"                  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDateTests.cs"      # unit tests
+
+  # PdfKitCore-Document-PdfAnnotation Review (one per unit)
+  - id: PdfKitCore-Document-PdfAnnotation
+    title: Review that PdfKitCore Document PdfAnnotation Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-annotation.yaml"             # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-annotation.md"                  # unit design
+      - "docs/verification/pdfkit-core/document/pdf-annotation.md"            # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfLinkAnnotation.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfTextMarkupAnnotation.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPopupAnnotation.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationFlag.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationIssue.cs"       # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfAction Review (one per unit)
+  - id: PdfKitCore-Document-PdfAction
+    title: Review that PdfKitCore Document PdfAction Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-action.yaml"                 # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-action.md"                      # unit design
+      - "docs/verification/pdfkit-core/document/pdf-action.md"                # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAction.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDestination.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDestinationKind.cs"       # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfActionTests.cs"    # unit tests
+
+  # PdfKitCore-Document-NameTreeReader Review (one per unit)
+  - id: PdfKitCore-Document-NameTreeReader
+    title: Review that PdfKitCore Document NameTreeReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/name-tree-reader.yaml"           # unit requirements
+      - "docs/design/pdfkit-core/document/name-tree-reader.md"                # unit design
+      - "docs/verification/pdfkit-core/document/name-tree-reader.md"          # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/NameTreeReader.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/NameTreeReaderTests.cs"  # unit tests
 
   # PdfKitCore-Writing Review (one per subsystem)
   - id: PdfKitCore-Writing

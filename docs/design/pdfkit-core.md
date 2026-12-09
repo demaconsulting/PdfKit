@@ -8,7 +8,8 @@ This document provides the system-level design for PdfKitCore, the `DemaConsulti
 
 PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and digitally
 signing PDF files. Today it reads PDF documents at the structure level, creates and edits documents through the object
-model, edits, reorders, and merges pages, and saves documents in full or as incremental updates; tagged PDF and layout
+model, edits, reorders, and merges pages, reads and writes XMP metadata, reads annotations and links, and saves
+documents in full or as incremental updates; tagged PDF and layout
 (including grouping letters into words and lines) and signing are planned. It also provides the 14 standard fonts with
 their Adobe metrics and embeds TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text,
 creates images from JPEG, PNG, and pixel data, builds the content of pages and form XObjects with a checked content
@@ -19,7 +20,8 @@ with devices of its own. The system consists of eleven subsystems and one unit:
 - **Document Subsystem**: Opens or creates a document and presents its version, trailer, catalog, objects, revisions,
   pages, and document information; its internal object store loads, decrypts, and caches objects and repairs damaged
   files, its change tracker records added and replaced objects and finds edited ones for saving, its page editor
-  inserts, removes, and moves pages, and its object importer copies pages from other documents
+  inserts, removes, and moves pages, and its object importer copies pages from other documents; it reads and writes the
+  XMP metadata stream and lists each page's annotations with their links resolved to pages and named destinations
 - **Objects Subsystem**: The public PDF object model (null, boolean, numbers, strings, names, arrays, dictionaries,
   streams, references) through which all other parts exchange values
 - **Parsing Subsystem**: Reads PDF syntax, cross-reference tables and streams, incremental updates, and object
@@ -148,7 +150,10 @@ interpretation types `PdfContentInterpreter`, `PdfInterpreterOptions`, `PdfConte
 `PdfContentLocation`, `PdfMarkedContent`, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`,
 `PdfPathSegment`, and `PdfPathSegmentKind`, `PdfQuadrilateral`, `PdfDisplayRectangle`, the extraction types
 `PdfTextExtractor`, `PdfLetter`, `PdfPageText`, `PdfTextExtractionOptions`, `PdfImageExtractor`, `PdfPageImage`,
-`PdfPageImageSource`, and `PdfImageExtractionOptions`, and the exceptions)
+`PdfPageImageSource`, and `PdfImageExtractionOptions`, the annotation types `PdfAnnotation`, `PdfLinkAnnotation`,
+`PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfAnnotationFlag`, `PdfAnnotationIssue`, `PdfAction`,
+`PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`, `PdfDestination`, and
+`PdfDestinationKind`, and the exceptions)
 are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
 Filters, Security, Writing, Fonts, Images, Content, and Interpretation internals are in `DemaConsulting.PdfKit.Parsing`,
 `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`, and `.Interpretation`, so they can change without
@@ -165,14 +170,15 @@ The system exposes the following public API to external consumers:
   `Revisions`, `IsEncrypted`, `IsRepaired`, `GetObject`, `Resolve`, `Resolve<T>`, `AddObject`, `SetObject`,
   `AddPage`, `InsertPage`, `RemovePage`, `MovePage`, `ImportPages` (two overloads), `AppendDocument`,
   `CreateFormXObject`, `Save(Stream)`,
-  `Save(string)`, `ToArray`, and `Dispose`
+  `Save(string)`, `ToArray`, `GetXmpMetadata`, `GetXmpMetadataDocument`, `SetXmpMetadata` (text or `XDocument`),
+  `RemoveXmpMetadata`, and `Dispose`
 - **Saving**: `PdfSaveOptions` (`Mode`, `CrossReferenceFormat`, `UseObjectStreams`, `CompressStreams`,
   `RemoveEncryption`, `TrackedObjects`) and `PdfSaveResult` (`Length`, `StartOffset`, `CrossReferenceOffset`,
   `HasNewRevision`, `ObjectOffsets`, `ObjectIds`, `GetPositions`)
 - **PdfPage**: `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three settable), `Resources`,
   `GetContentStreams()`, `GetContentData()`, `GetContentOperations` (two overloads), `SetContent` (bytes or operations),
-  `AppendContent`, `BeginContent`, `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, and `ToDisplay` (a point, a
-  rectangle, or a quadrilateral)
+  `AppendContent`, `BeginContent`, `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, `ToDisplay` (a point, a
+  rectangle, or a quadrilateral), and `GetAnnotations` (two overloads)
 - **PdfPageSize**: the `Letter`, `Legal`, `A3`, `A4`, and `A5` media boxes
 - **PdfDocumentInfo**, **PdfDate**, **PdfRectangle**, **PdfQuadrilateral**, **PdfDisplayRectangle**, and
   **PdfRevision**: document information (settable), date parsing and formatting, rectangles, transformed rectangles,
@@ -214,6 +220,15 @@ The system exposes the following public API to external consumers:
   text, location), `PdfImageExtractor` (`Extract`, `GetResult`, a content device), `PdfImageExtractionOptions`
   (`IncludeUndrawnImages`), `PdfPageImage` (source, names, parameters, masks, data, `Decode`, placement, bounds,
   location), and `PdfPageImageSource`
+- **Annotations and links**: `PdfAnnotation` (`Subtype`, `Dictionary`, `ObjectId`, `Index`, `Rectangle`,
+  `DisplayRectangle`, `Contents`, `Name`, `ModifiedText`, `Modified`, `Flags`, `IsMarkup`, `Title`, `Subject`,
+  `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`, `ReplyType`), `PdfLinkAnnotation` (`Action`, `Destination`,
+  `QuadPoints`), `PdfTextMarkupAnnotation` (`QuadPoints`), `PdfPopupAnnotation` (`ParentId`, `Parent`, `IsOpen`),
+  `PdfAnnotationFlag`, `PdfAnnotationIssue`, `PdfAction` (`Type`, `Dictionary`, `ObjectId`), `PdfUriAction` (`Uri`,
+  `IsMap`), `PdfGoToAction` (`Destination`), `PdfRemoteGoToAction` and `PdfLaunchAction` (`FileSpecification`,
+  `FileName`, `NewWindow`; remote `Destination`), `PdfNamedAction` (`Name`), `PdfDestination` (`Name`, `Kind`,
+  `PageIndex`, `PageObjectId`, `Left`, `Top`, `Right`, `Bottom`, `Zoom`, `ExplicitDestination`, `IsResolved`), and
+  `PdfDestinationKind`
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |
@@ -235,6 +250,9 @@ The system exposes the following public API to external consumers:
 | `PdfContentDevice` events | Outbound | Located drawing events and issues | In content order |
 | `PdfTextExtractor.Extract` | Outbound | Letters and content-order text of a page | Never throws for content |
 | `PdfImageExtractor.Extract` | Outbound | Images drawn by a page, data decoded on request | Never throws for content |
+| `PdfDocument.GetXmpMetadata` | Outbound | XMP metadata as text or `XDocument` | DTDs refused; no resolver |
+| `PdfDocument.SetXmpMetadata` | Inbound | Well-formed XML text or `XDocument` | Stored uncompressed UTF-8 |
+| `PdfPage.GetAnnotations` | Outbound | Typed annotations, link targets, and issues | Never throws for annotation data |
 | `PdfImage.FromJpeg`, `FromPng` | Inbound | JPEG or PNG bytes from an array, span, or stream | Checked on creation |
 | `PdfImage.FromPixels` | Inbound | Gray, RGB, or RGBA pixels; optional alpha buffer | Lengths must match size |
 | `PdfContentBuilder` methods | Inbound | Drawing calls with fonts, images, forms | Checked per call; not thread-safe |
@@ -263,7 +281,8 @@ N/A - PdfKitCore is a general-purpose library with no safety-critical behavior r
 (IEC 62304 §5.3.3). Its security-relevant behavior is defensive reading of untrusted input: resource limits (nesting
 depth 64, page tree depth 64, object load depth 32, a stack check at every level of every recursive walk, decoded output
 512 MiB per filter, joined page content 512 MiB, cached object streams 512 MiB, object stream decoding 4 GiB per
-document, parsed values 16 Mi units per document and per parsed content, 4,096 operands per content operation, 64-byte
+document, parsed values 16 Mi units per document and per parsed content, name tree lookups 32 levels deep and 1,048,576
+nodes, XML parsing without DTDs or external resources, 4,096 operands per content operation, 64-byte
 content operators, 1,000 recorded content issues, 8,388,608 entries per cross-reference section, the image data a PNG
 header implies 512 MiB per image, interpretation limits of 256 saved graphics states and marked-content sequences, 32
 nested form XObjects, 4 nested Type 3 glyphs, and 50,000,000 operations per run), visited sets for every chain, a
@@ -328,6 +347,18 @@ rather than dropped. These are design measures within the library, not segregate
    names resolved through the resources of the drawing content
 4. **Output**: `PdfPageText` (letters and text) or the list of `PdfPageImage` (then the undrawn image resources when
    asked); `PdfPageImage.Decode` undoes the general-purpose filters on request
+
+**Metadata and annotation path:**
+
+1. **Input**: the catalog's `/Metadata` stream, or a page's `/Annots` array
+2. **Read**: the metadata is decoded through its filters and its text encoding, and parsed safely on request; each
+   annotation entry is checked (dictionary, rectangle), typed by subtype, and placed in display space by
+   `PdfPage.DisplayTransform`; link actions and destinations are resolved to page indexes through the page list, the
+   `/Dests` dictionary, and the `/Names /Dests` name tree
+3. **Output**: XMP text or an `XDocument`; the page's annotations with their relationships, and the skipped entries as
+   issues
+4. **Write**: new metadata becomes an uncompressed `/Type /Metadata /Subtype /XML` stream named by the catalog, saved by
+   the editing path
 
 **Editing path:**
 

@@ -45,6 +45,8 @@ N/A - standard test environment.
   issues reported with offsets into the joined content; a blank page has none.
 - Storing operations writes one new stream holding their serialized bytes, and is refused (leaving the page unchanged)
   outside a document, for a null list, and for a list holding null.
+- Annotations are listed from `/Annots` in order with display rectangles for the page's rotation and the skipped
+  entries reported; a page without `/Annots` has none; a disposed document refuses.
 
 #### Test Scenarios
 
@@ -205,3 +207,13 @@ to 90, the transformation is `[0 1 1 0 0 −50]` and (50, 0) maps to the origin.
 its right and bottom edges and its description, and refuses NaN and infinite values and negative sizes; the internal
 form refuses a quadrilateral whose width overflows. This scenario is tested by
 `PdfDisplayRectangle_Values_ValidatedAndExposed`.
+
+**PdfPage_GetAnnotations_AnnotsArray_ListedWithIssues**: an indirect link and a direct note on a page rotated by 90
+degrees are listed with their identifier, index, and display rectangle, and the number entry is reported; each call
+returns a new list. This scenario is tested by `PdfPage_GetAnnotations_AnnotsArray_ListedWithIssues`.
+
+**PdfPage_GetAnnotations_NoAnnots_Empty** (boundary): a blank page has no annotations and no issues. This scenario is
+tested by `PdfPage_GetAnnotations_NoAnnots_Empty`.
+
+**PdfPage_GetAnnotations_Disposed_ThrowsObjectDisposedException** (error path): a resolver that refuses every request
+makes the call throw. This scenario is tested by `PdfPage_GetAnnotations_Disposed_ThrowsObjectDisposedException`.

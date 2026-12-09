@@ -1,0 +1,88 @@
+---
+# PdfAction Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfAction unit of the Document subsystem: the actions of links (PdfAction and its URI,
+#   go-to, remote go-to, launch, and named subclasses) and destinations (PdfDestination, PdfDestinationKind)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfAction Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfAction-Uri
+                title: >-
+                  The PdfAction unit shall read a URI action's address, decoding bytes that start with a text string
+                  byte order mark as a text string, valid UTF-8 as UTF-8, and other bytes as PDFDocEncoding, and its map
+                  flag, with the action's type, dictionary, and object identifier.
+                justification: |
+                  The standard writes URIs as ASCII, but producers often write UTF-8 for international addresses, which
+                  PDFDocEncoding would garble.
+                tests:
+                  - PdfAction_Uri_DecodedAndMapFlag
+                  - PdfAction_Uri_IndirectWithoutUri_NullUri
+
+              - id: PdfKitCore-PdfAction-GoTo
+                title: >-
+                  The PdfAction unit shall read a go-to action's destination, explicit or named, resolved in the
+                  document.
+                justification: |
+                  Go-to actions are the action form of internal links and use the same destinations as /Dest.
+                tests:
+                  - PdfAction_GoTo_ExplicitDestinationKinds_ParametersAndPage
+                  - PdfAction_NamedDestination_NameTreeWithKids_Resolved
+
+              - id: PdfKitCore-PdfAction-Remote
+                title: >-
+                  The PdfAction unit shall report remote go-to actions (file specification, file name from a string or
+                  the /UF or /F of a file specification dictionary, destination as written, new-window flag) and launch
+                  actions (file specification, also from the Windows parameters, file name, new-window flag) without
+                  opening, resolving, or checking the files.
+                justification: |
+                  Targets outside the document cannot be resolved by the library and launching files is a security
+                  decision of the application.
+                tests:
+                  - PdfAction_RemoteGoTo_ReportedRaw
+                  - PdfAction_RemoteGoTo_StringFileNoDestination
+                  - PdfAction_Launch_ReportedRaw
+
+              - id: PdfKitCore-PdfAction-Generic
+                title: >-
+                  The PdfAction unit shall read named actions with their command, and actions of every other type or
+                  without a type generically with their type and dictionary.
+                justification: |
+                  Viewer commands are common link targets; other actions (JavaScript, forms, media) must remain
+                  available to applications that interpret them.
+                tests:
+                  - PdfAction_NamedAndOtherTypes_ReadGenerically
+
+              - id: PdfKitCore-PdfAction-Destinations
+                title: >-
+                  The PdfAction unit shall read explicit destinations of the XYZ, Fit, FitH, FitV, FitR, FitB, FitBH,
+                  and FitBV view types with their parameters (a null or non-numeric parameter read as absent), the
+                  target page's object identifier and index in the document, an integer page as a page index when such a
+                  page exists, and named destinations with their name and the explicit array (directly or as the /D of a
+                  dictionary) found under it.
+                justification: |
+                  Applications need the page and the view to show (ISO 32000-2 §12.3.2); some producers write integer
+                  pages in local destinations.
+                tests:
+                  - PdfAction_GoTo_ExplicitDestinationKinds_ParametersAndPage
+                  - PdfAction_NamedDestination_DestsDictionary_Resolved
+                  - PdfAction_NamedDestination_NameTreeWithKids_Resolved
+                  - PdfAction_Destination_IntegerPage_IndexWhenInRange
+
+              - id: PdfKitCore-PdfAction-UnresolvedDestinations
+                title: >-
+                  The PdfAction unit shall report destinations whose name is not found, whose page is not in the
+                  document, whose view type is unknown, whose array is empty, or whose value is not a destination, and
+                  every destination of a page without a document, as unresolved or of unknown kind without throwing.
+                justification: |
+                  Broken links are common and must not fail reading the annotation; the caller can still see what was
+                  written.
+                tests:
+                  - PdfAction_Destinations_Unresolvable_ReportedUnresolved
+                  - PdfAction_PageWithoutDocument_DestinationsUnresolved
+                  - PdfAction_GoTo_ExplicitDestinationKinds_ParametersAndPage

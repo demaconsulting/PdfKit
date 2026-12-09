@@ -40,6 +40,12 @@ environment.
   outside the page list are refused; imported pages are inserted in the requested order at the requested position,
   and invalid imports are refused before anything is copied.
 - Every member throws `ObjectDisposedException` after disposal.
+- XMP metadata reads as text from plain and Flate-compressed streams and from every byte order mark XMP allows, is
+  absent without a metadata stream, parses as XML, and is refused as malformed when not well-formed or holding a DTD;
+  set metadata (text or XML document) is saved uncompressed with its type and subtype, replaces earlier metadata, is
+  carried by an incremental save, and can be removed; invalid metadata is refused without changing the document.
+- Page indexes are found by page dictionary and follow page moves; named destinations are found in `/Dests` and the
+  name tree for names and strings alike.
 
 #### Test Scenarios
 
@@ -234,3 +240,55 @@ document leaves the font program placeholder empty. This scenario is tested by
 **PdfDocument_ImportPages_SourceWithEmbeddedFont_CopiesCompletedFont**: importing a page of a document that was never
 saved copies the completed subset of its embedded font. This scenario is tested by
 `PdfDocument_ImportPages_SourceWithEmbeddedFont_CopiesCompletedFont`.
+
+**PdfDocument_GetXmpMetadata_PlainAndFlateStreams_ReturnsText**: a hand-written file's plain and Flate-compressed XMP
+stream with non-ASCII text reads as the stored text. This scenario is tested by
+`PdfDocument_GetXmpMetadata_PlainAndFlateStreams_ReturnsText`.
+
+**PdfDocument_GetXmpMetadata_ByteOrderMarks_Decoded** (boundary): UTF-8, UTF-16BE, UTF-16LE, UTF-32BE, and UTF-32LE
+data with their byte order marks read as the same text without the mark. This scenario is tested by
+`PdfDocument_GetXmpMetadata_ByteOrderMarks_Decoded`.
+
+**PdfDocument_GetXmpMetadata_MissingOrNotStream_ReturnsNull** (boundary): no `/Metadata`, and a dictionary in its
+place, give no text and no XML document. This scenario is tested by
+`PdfDocument_GetXmpMetadata_MissingOrNotStream_ReturnsNull`.
+
+**PdfDocument_GetXmpMetadataDocument_WellFormed_Parsed**: a packet parses with its two processing instructions and the
+title element. This scenario is tested by `PdfDocument_GetXmpMetadataDocument_WellFormed_Parsed`.
+
+**PdfDocument_GetXmpMetadataDocument_MalformedOrDtd_ThrowsPdfFormatException** (error path): an unclosed element and a
+DTD with an entity read as text but are refused when parsed. This scenario is tested by
+`PdfDocument_GetXmpMetadataDocument_MalformedOrDtd_ThrowsPdfFormatException`.
+
+**PdfDocument_SetXmpMetadata_SaveAndReopen_UncompressedStream**: metadata saved with stream compression on is in the
+file as plain UTF-8, typed `/Metadata` `/XML` without a filter, and reads back. This scenario is tested by
+`PdfDocument_SetXmpMetadata_SaveAndReopen_UncompressedStream`.
+
+**PdfDocument_SetXmpMetadata_Replaced_OnlyCurrentStreamSaved**: metadata set twice saves only the second. This
+scenario is tested by `PdfDocument_SetXmpMetadata_Replaced_OnlyCurrentStreamSaved`.
+
+**PdfDocument_SetXmpMetadata_IncrementalSave_NewRevisionHasMetadata**: metadata replaced on an opened file is saved
+after the unchanged original bytes in a second revision. This scenario is tested by
+`PdfDocument_SetXmpMetadata_IncrementalSave_NewRevisionHasMetadata`.
+
+**PdfDocument_SetXmpMetadata_XDocument_Written**: an XML document is written without a declaration, starting with
+its packet instruction, and parses back to the same root. This scenario is tested by
+`PdfDocument_SetXmpMetadata_XDocument_Written`.
+
+**PdfDocument_SetXmpMetadata_InvalidArguments_Refused** (error path): null text and documents, an unclosed element, a
+DTD, and a document with a control character are refused and leave no `/Metadata`. This scenario is tested by
+`PdfDocument_SetXmpMetadata_InvalidArguments_Refused`.
+
+**PdfDocument_RemoveXmpMetadata_SaveAndReopen_Absent**: removing twice leaves no metadata in memory or after saving.
+This scenario is tested by `PdfDocument_RemoveXmpMetadata_SaveAndReopen_Absent`.
+
+**PdfDocument_XmpMetadata_Disposed_ThrowObjectDisposedException** (error path): every metadata member refuses a
+disposed document. This scenario is tested by `PdfDocument_XmpMetadata_Disposed_ThrowObjectDisposedException`.
+
+**PdfDocument_FindNamedDestination_NameAndStringForms_BothPlaces**: names and strings find a destination that is only
+in `/Dests` and one that is only in the name tree; an unknown name and a number find nothing. This scenario is tested
+by `PdfDocument_FindNamedDestination_NameAndStringForms_BothPlaces`.
+
+**PdfDocument_FindPageIndex_AfterPageEdit_FollowsNewOrder**: the last of three pages is found at index 2, then at 0
+after it is moved to the front; an unrelated dictionary is not found. This scenario is tested by
+`PdfDocument_FindPageIndex_AfterPageEdit_FollowsNewOrder`.

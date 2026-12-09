@@ -225,6 +225,12 @@ public sealed class PdfPage
     internal DocumentResourceCache? ResourceCache { get; set; }
 
     /// <summary>
+    ///     Gets or sets the document that owns the page, through which annotations resolve destinations to page
+    ///     indexes and named destinations; <see langword="null"/> for a page that does not belong to a document.
+    /// </summary>
+    internal PdfDocument? Document { get; set; }
+
+    /// <summary>
     ///     Gets the resolver that loads the page's objects: the document that owns the page.
     /// </summary>
     /// <remarks>
@@ -726,6 +732,40 @@ public sealed class PdfPage
         Resources = own;
         return own;
     }
+
+    /// <summary>
+    ///     Gets the page's annotations: links, notes, highlights, and the other objects of its <c>/Annots</c> array.
+    /// </summary>
+    /// <remarks>
+    ///     See <see cref="GetAnnotations(out IReadOnlyList{PdfAnnotationIssue})"/>, which also reports the entries that
+    ///     were skipped.
+    /// </remarks>
+    /// <returns>The annotations in <c>/Annots</c> order; empty when the page has none.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public IReadOnlyList<PdfAnnotation> GetAnnotations() => GetAnnotations(out _);
+
+    /// <summary>
+    ///     Gets the page's annotations and the defects found while reading them.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Each entry of <c>/Annots</c> becomes a <see cref="PdfAnnotation"/> of the class for its subtype
+    ///         (<see cref="PdfLinkAnnotation"/>, <see cref="PdfTextMarkupAnnotation"/>, <see cref="PdfPopupAnnotation"/>,
+    ///         or the base class for every other type), with its rectangle in page space and in display space (see
+    ///         <see cref="DisplayTransform"/>). Link destinations are resolved to page indexes of the owning document,
+    ///         including named destinations; popup and reply relationships are resolved among the page's annotations.
+    ///     </para>
+    ///     <para>
+    ///         Reading never throws for malformed data: an entry that is not a dictionary, has no valid <c>/Rect</c>, or
+    ///         cannot be loaded is skipped and reported in <paramref name="issues"/>, as is an <c>/Annots</c> value that is
+    ///         not an array. Each call reads afresh and returns new lists; reading never changes the document.
+    ///     </para>
+    /// </remarks>
+    /// <param name="issues">Receives the skipped entries and other defects, in order; empty when there were none.</param>
+    /// <returns>The annotations in <c>/Annots</c> order; empty when the page has none.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public IReadOnlyList<PdfAnnotation> GetAnnotations(out IReadOnlyList<PdfAnnotationIssue> issues) =>
+        PdfAnnotation.ReadPage(this, out issues);
 
     /// <summary>
     ///     Returns a short description of the page, for diagnostics.

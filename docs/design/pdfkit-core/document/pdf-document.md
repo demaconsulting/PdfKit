@@ -8,15 +8,17 @@ The `PdfDocument` unit is the public entry point of the library. It opens a docu
 array, or read-only memory, or creates an empty one, and exposes the document's versions, trailer, catalog, objects,
 pages, document information, and revisions. It adds and replaces objects, sets the version, adds, inserts, removes,
 moves, and imports pages, and saves the document in full or as an incremental update by assembling the input of the
-*Writing* subsystem. It also contains `PdfRevision`,
+*Writing* subsystem. It reads, writes, and removes the document's XMP metadata stream, and finds pages and named
+destinations for the annotation readers. It also contains `PdfRevision`,
 the public description of one revision of the file. The open pattern was ported from the CanvasNet reader (same
 owner, MIT); the memory overloads, the versions, the revisions, the public object access, creating, editing, and
 saving are new.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening, reading, creating, versions),
 `Document/PdfDocument.Editing.cs` (adding and replacing objects, page operations, and import),
-`Document/PdfDocument.Saving.cs` (saving), and `Document/PdfRevision.cs`. The three `PdfDocument` files are one partial
-class.
+`Document/PdfDocument.Saving.cs` (saving), `Document/PdfDocument.Metadata.cs` (XMP metadata),
+`Document/PdfDocument.Destinations.cs` (page and named destination lookups), and `Document/PdfRevision.cs`. The five
+`PdfDocument` files are one partial class.
 
 #### Data Model
 
@@ -36,7 +38,9 @@ class.
   their copies in this document, so that later imports from the same source reuse the copies without keeping the
   source alive;
 - the internal `ResourceCache`, a `DocumentResourceCache` (Content subsystem) created on first access with
-  `AddObject` as its callback and the document as its resolver, shared by every page and form of the document.
+  `AddObject` as its callback and the document as its resolver, shared by every page and form of the document;
+- the page index map: a dictionary from each page dictionary (by reference identity) to its index, built on first use
+  for one page list and rebuilt when the page list is replaced.
 
 `PdfRevision` is an immutable sealed class with an internal constructor: `Index` (0 for the original file),
 `CrossReferenceOffset`, `IsCrossReferenceStream`, `HybridStreamOffset` (nullable), `EndOffset` (just past the `%%EOF`
@@ -68,9 +72,10 @@ with `/Root 1 0 R`. No `/Info` is added until information is set.
 **Catalog**: the dictionary the trailer's `/Root` resolves to, so that a replaced catalog is seen; the catalog found
 when opening or creating when `/Root` no longer leads to a dictionary.
 
-**Pages**: on first access, `PageTree.Build(Catalog, this)`, with the tracker and the resource cache set on every page
-so that its content methods can add objects and its content builders share resources; cached (every rebuilt page list
-gets the same tracker and cache). **PageCount** is `Pages.Count`.
+**Pages**: on first access, `PageTree.Build(Catalog, this)`, with the tracker, the resource cache, and the document set
+on every page so that its content methods can add objects, its content builders share resources, and its annotations
+resolve destinations; cached (every rebuilt page list gets the same tracker, cache, and document). **PageCount** is
+`Pages.Count`.
 
 **InsertPage(index, mediaBox)** and **AddPage(mediaBox)** (at the end): find the insertion point with
 `PageEditor.FindInsertionPoint` first, so a refused insertion adds no object; add a new page dictionary
@@ -153,6 +158,32 @@ failed save leaves an existing file untouched and the document's own source file
 **Dispose()**: sets the disposed flag, closes the tracker, and drops the store, the page list, and the information.
 Every member then throws `ObjectDisposedException`.
 
+**GetXmpMetadata()**: resolves the catalog's `/Metadata`; anything but a stream is no metadata. The stream is decoded
+through all its filters (`GetDecodedData`) and the bytes decoded as text: UTF-32BE (`00 00 FE FF`), UTF-32LE
+(`FF FE 00 00`, checked before UTF-16LE, whose mark it starts with), UTF-16BE (`FE FF`), UTF-16LE (`FF FE`), UTF-8 with
+its mark, otherwise UTF-8 (invalid sequences become U+FFFD); the mark is dropped. The text is returned as stored.
+
+**GetXmpMetadataDocument()**: parses that text with an `XmlReader` with `DtdProcessing.Prohibit` and no resolver,
+loading the `XDocument` with whitespace preserved; an `XmlException` becomes `PdfFormatException`.
+
+**SetXmpMetadata(xml)**: parses the text the same way to check it (`XmlException` becomes `ArgumentException`), then
+encodes it as UTF-8 without a byte order mark. **SetXmpMetadata(XDocument)** writes the document with an `XmlWriter`
+that omits the declaration and keeps whitespace (writer failures become `ArgumentException`). Both create a stream with
+`PdfStream.Create` (no filters) and a dictionary `/Type /Metadata /Subtype /XML`, add it with `AddObject`, and set the
+catalog's `/Metadata` to the reference. Saving never compresses streams of type `/Metadata` (`ObjectSerializer`), so
+the text stays readable in the file; the catalog edit is found by incremental saves, and full saves drop the replaced
+stream when nothing else refers to it. **RemoveXmpMetadata()** removes the catalog's entry when present.
+
+**FindPageIndex(pageDictionary)** (internal): builds the page index map for the current `Pages` list when it is missing
+or was built for another list (the first page wins for a dictionary listed twice), then looks the dictionary up by
+reference identity, which works whether the destination wrote the page as a reference or directly, because loaded
+objects are cached instances.
+
+**FindNamedDestination(name)** (internal): takes the bytes of a name or string (anything else finds nothing). A name is
+looked up first in the catalog's `/Dests` dictionary (by a name with the same bytes) and then in the `/Names /Dests`
+name tree with `NameTreeReader.Find`; a string in the reverse order. Entries are resolved tolerantly and the null object
+is not a value.
+
 #### Error Handling
 
 - `ArgumentNullException` and `ArgumentException` for a null stream, path, or array, an empty path, or an unreadable
@@ -174,6 +205,12 @@ Every member then throws `ObjectDisposedException`.
   `PdfDocumentInfo` obtained before it, and, through `AddObject` and the closed tracker, from content builders that
   register a new resource or finish after it.
 - `InvalidOperationException` from `AddObject` when no object number below `int.MaxValue` is left.
+- XMP metadata: `PdfFormatException` and `PdfUnsupportedFeatureException` from decoding the stream,
+  `PdfFormatException` for metadata that is not well-formed XML or has a document type definition when parsed;
+  `ArgumentNullException` and `ArgumentException` for null, malformed, or unwritable XML when set, with the document
+  unchanged.
+- The destination lookups throw only what `Pages` and `Catalog` throw; their callers treat `PdfException` as an
+  unresolved destination.
 
 The class is not thread-safe: object loading updates shared caches.
 
@@ -189,6 +226,9 @@ The class is not thread-safe: object loading updates shared caches.
   (*Content* subsystem) — form XObjects and the per-document resource cache, through which the embedded fonts are
   completed.
 - **CrossReferenceReader** — `FindHeaderOffset`.
+- **NameTreeReader** — the `/Names /Dests` lookup and tolerant resolution.
+- **PdfStream** (*Objects* subsystem) — decoding and creating the metadata stream; `System.Xml` and `System.Xml.Linq`
+  (part of .NET) — parsing and writing XML.
 - **DocumentWriter** and **IncrementalWriter** (*Writing* subsystem) — the two save operations, with their inputs
   `FullSaveInput` and `IncrementalSaveInput`.
 - **PdfSaveOptions** and **PdfSaveResult** (*Writing* subsystem) — the public save options and result.
@@ -198,4 +238,5 @@ The class is not thread-safe: object loading updates shared caches.
 
 #### Callers
 
-Applications, and the later PdfKit steps that extract content from and sign documents.
+- Applications, and the later PdfKit steps that extract content from and sign documents.
+- **PdfAction** (`PdfDestination`) — `FindPageIndex` and `FindNamedDestination`.

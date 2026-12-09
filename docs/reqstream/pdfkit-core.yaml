@@ -1198,3 +1198,66 @@ sections:
           - PdfKitCore-Document-DisplaySpace
         tests:
           - PdfKitCore_DisplaySpace_RotatedPages_TopLeftOriginAfterRotation
+
+      - id: PdfKitCore-XmpMetadata
+        title: >-
+          The library shall read a document's XMP metadata stream as text, decoded through its filters and its UTF-8,
+          UTF-16, or UTF-32 encoding, and as a parsed XML document, refusing document type definitions and reporting
+          metadata that is not well-formed XML as malformed.
+        tags: [system]
+        justification: |
+          PDF 2.0 deprecates the document information dictionary in favor of XMP metadata (ISO 32000-2 §14.3.2);
+          archiving, cataloging, and conversion tools need the title, authors, and other properties it holds. Hostile
+          XML must not expand entities or reach external resources.
+        children:
+          - PdfKitCore-Document-ReadXmp
+        tests:
+          - PdfKitCore_XmpMetadata_OtherProducerFile_ReadAsTextAndXml
+
+      - id: PdfKitCore-EditXmpMetadata
+        title: >-
+          The library shall set a document's XMP metadata from well-formed XML text or an XML document, written as an
+          uncompressed UTF-8 metadata stream that replaces the previous one in full and incremental saves, and remove
+          it.
+        tags: [system]
+        justification: |
+          Producers, archiving tools (PDF/A requires XMP), and editors must write the metadata that describes a
+          document; uncompressed metadata stays readable by tools that scan files for XMP packets.
+        children:
+          - PdfKitCore-Document-WriteXmp
+        tests:
+          - PdfKitCore_EditXmpMetadata_SetReplaceRemove_SavedAndReopened
+
+      - id: PdfKitCore-Annotations
+        title: >-
+          The library shall list the annotations of a page in order, each with its type, rectangle in page space and in
+          display space, text, unique name, modification date, flags, and for markup annotations author, subject, popup,
+          and reply relationships; highlight, underline, squiggly, and strikeout annotations with their quadrilaterals;
+          annotations of other or unknown types with their dictionary; skipping and reporting malformed entries without
+          failing.
+        tags: [system]
+        justification: |
+          Review comments, highlights, and notes carry content that conversion, indexing, and review tools must show
+          and place next to the extracted text; damaged annotations, common in real files, must not prevent reading
+          the others.
+        children:
+          - PdfKitCore-Document-Annotations
+        tests:
+          - PdfKitCore_Annotations_BuiltDocument_SavedAndReopened
+
+      - id: PdfKitCore-Links
+        title: >-
+          The library shall read the target of each link annotation: its action (a URI; a go-to destination resolved to
+          a page index and position; remote go-to, launch, and named actions as written; other actions generically) or
+          its destination, with explicit destinations of every view type and named destinations looked up in the
+          catalog's destinations dictionary and name tree.
+        tags: [system]
+        justification: |
+          Conversion tools turn PDF links into hyperlinks and cross-references, which needs the URI or the target page
+          and position; named destinations are how most producers write internal links.
+        children:
+          - PdfKitCore-Document-LinkActions
+          - PdfKitCore-Document-Destinations
+          - PdfKitCore-Document-NamedDestinations
+        tests:
+          - PdfKitCore_Links_BuiltDocument_DestinationsResolvedAfterReopen

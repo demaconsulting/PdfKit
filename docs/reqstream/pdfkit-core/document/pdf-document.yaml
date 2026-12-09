@@ -3,7 +3,8 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfDocument unit of the Document subsystem: the public entry point that opens a
-#   PDF file and exposes its version, trailer, catalog, objects, pages, document information, and revisions
+#   PDF file and exposes its version, trailer, catalog, objects, pages, document information, and revisions, its XMP
+#   metadata, and the page and named destination lookups that annotations use
 
 sections:
   - title: PdfKitCore Requirements
@@ -316,3 +317,60 @@ sections:
                 tests:
                   - PdfDocument_ResourceReuse_SameResourcesOnPages_OneObjectEach
                   - PdfDocument_ResourceReuse_DisposedDocument_ThrowsObjectDisposedException
+
+              - id: PdfKitCore-PdfDocument-XmpRead
+                title: >-
+                  The PdfDocument unit shall return the catalog's metadata stream decoded through all its filters as
+                  text (UTF-8 by default, UTF-16 or UTF-32 when the data starts with their byte order mark, the mark
+                  removed), null when there is no metadata stream, and the text parsed as an XML document with
+                  whitespace preserved, refusing malformed XML and document type definitions as malformed data, and
+                  refuse both once the document is disposed.
+                justification: |
+                  XMP may be stored in any of these encodings and compressed; parsing must not process DTDs, which
+                  enable entity expansion attacks.
+                tests:
+                  - PdfDocument_GetXmpMetadata_PlainAndFlateStreams_ReturnsText
+                  - PdfDocument_GetXmpMetadata_ByteOrderMarks_Decoded
+                  - PdfDocument_GetXmpMetadata_MissingOrNotStream_ReturnsNull
+                  - PdfDocument_GetXmpMetadataDocument_WellFormed_Parsed
+                  - PdfDocument_GetXmpMetadataDocument_MalformedOrDtd_ThrowsPdfFormatException
+                  - PdfDocument_XmpMetadata_Disposed_ThrowObjectDisposedException
+
+              - id: PdfKitCore-PdfDocument-XmpWrite
+                title: >-
+                  The PdfDocument unit shall set the metadata from XML text, checked to be well-formed without a
+                  document type definition, or from an XML document written without a declaration, as a new unfiltered
+                  /Type /Metadata /Subtype /XML stream in UTF-8 without a byte order mark named by the catalog, which
+                  saves write uncompressed (full saves dropping the replaced stream, incremental saves adding the new
+                  one), remove the catalog's metadata entry, and refuse invalid arguments and a disposed document
+                  without changing the document.
+                justification: |
+                  Writers must produce metadata every XMP reader accepts and keep it readable by packet scanners; an
+                  opened document must be able to carry the change in an incremental update.
+                tests:
+                  - PdfDocument_SetXmpMetadata_SaveAndReopen_UncompressedStream
+                  - PdfDocument_SetXmpMetadata_Replaced_OnlyCurrentStreamSaved
+                  - PdfDocument_SetXmpMetadata_IncrementalSave_NewRevisionHasMetadata
+                  - PdfDocument_SetXmpMetadata_XDocument_Written
+                  - PdfDocument_SetXmpMetadata_InvalidArguments_Refused
+                  - PdfDocument_RemoveXmpMetadata_SaveAndReopen_Absent
+                  - PdfDocument_XmpMetadata_Disposed_ThrowObjectDisposedException
+
+              - id: PdfKitCore-PdfDocument-PageLookup
+                title: >-
+                  The PdfDocument unit shall find the index of the page with a given page dictionary in its current page
+                  list, following page edits, and report dictionaries that are not pages as not found.
+                justification: |
+                  Destinations name their page by object; the index must match the page list the caller sees.
+                tests:
+                  - PdfDocument_FindPageIndex_AfterPageEdit_FollowsNewOrder
+
+              - id: PdfKitCore-PdfDocument-NamedDestinationLookup
+                title: >-
+                  The PdfDocument unit shall look a named destination up in the catalog's /Dests dictionary and the
+                  /Names /Dests name tree, names first in the dictionary and strings first in the tree, each then in the
+                  other, and find nothing for unknown names and values that are neither names nor strings.
+                justification: |
+                  Files mix the PDF 1.1 and PDF 1.2 forms of named destinations; readers accept both.
+                tests:
+                  - PdfDocument_FindNamedDestination_NameAndStringForms_BothPlaces

@@ -27,7 +27,8 @@ glyph runs that callers produce with their own shaping engine, creates images fr
 page and form XObject content with checked operators and shared resources, parses existing content into editable content
 operations that it writes back, decodes the fonts of existing documents, interprets content, reporting the glyphs,
 paths, clips, images, shadings, and marked content it draws to an application-provided device, and extracts the text of
-a page (positioned letters and plain text in content order) and the images it draws; tagged PDF and layout (including
+a page (positioned letters and plain text in content order) and the images it draws, reads and writes XMP metadata, and
+reads the annotations of pages with their links; tagged PDF and layout (including
 grouping letters into words and lines) and signing are planned and not yet designed. PdfKit does not shape text (no
 OpenType `GSUB`, `GPOS`, or bidirectional processing), does not subset CFF outlines, and does not decode image pixels.
 PdfKitTool has its standard options, built-in help, and self-validation; its PDF commands are planned.
@@ -38,7 +39,7 @@ PdfKitTool has its standard options, built-in help, and self-validation; its PDF
   - **Document (Subsystem)** — opening or creating a document, presenting and editing its pages, information, and
     objects, and saving it
     - **PdfDocument (Unit)** — public entry point: open, create, versions, catalog, objects, revisions, pages, import,
-      and saving
+      saving, XMP metadata, and the page and named destination lookups
     - **ObjectStore (Unit)** — internal engine: cross-reference loading, decryption, caching, repair
     - **ChangeTracker (Unit)** — added and replaced objects, number allocation, and detection of edited objects
     - **PageTree (Unit)** — page tree walk with inherited attributes and ancestry
@@ -48,6 +49,9 @@ PdfKitTool has its standard options, built-in help, and self-validation; its PDF
     - **ObjectImporter (Unit)** — deep copy of pages and their objects from another document
     - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
     - **PdfDate (Unit)** — PDF date string parsing and formatting
+    - **PdfAnnotation (Unit)** — typed, read-only annotations of a page: links, text markup, popups, and others
+    - **PdfAction (Unit)** — link actions and destinations resolved to pages
+    - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
   - **Objects (Subsystem)** — the public PDF object model
     - **PdfObject (Unit)** — object hierarchy root, scalars, identifiers, references, and resolver
     - **PdfName (Unit)** — name objects with byte-exact value semantics
@@ -219,11 +223,14 @@ src/
 │   ├── PdfException.cs           — PdfException unit (also PdfFormatException.cs, PdfPasswordException.cs,
 │   │                               PdfUnsupportedFeatureException.cs, PdfFontLicenseException.cs)
 │   ├── Document/                 — Document subsystem (PdfDocument.cs, PdfDocument.Editing.cs,
-│   │                               PdfDocument.Saving.cs, PdfRevision.cs, ObjectStore.cs, ChangeTracker.cs,
+│   │                               PdfDocument.Saving.cs, PdfDocument.Metadata.cs, PdfDocument.Destinations.cs,
+│   │                               PdfRevision.cs, ObjectStore.cs, ChangeTracker.cs,
 │   │                               PageTree.cs, PdfPage.cs, PdfRectangle.cs, PdfQuadrilateral.cs,
 │   │                               PdfDisplayRectangle.cs, PdfPageSize.cs,
 │   │                               PageEditor.cs, PageContentTarget.cs, ObjectImporter.cs, PdfDocumentInfo.cs,
-│   │                               PdfDate.cs)
+│   │                               PdfDate.cs, PdfAnnotation.cs, PdfLinkAnnotation.cs, PdfTextMarkupAnnotation.cs,
+│   │                               PdfPopupAnnotation.cs, PdfAnnotationFlag.cs, PdfAnnotationIssue.cs,
+│   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, NameTreeReader.cs)
 │   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs,
 │   │                               PdfString.cs, PdfArray.cs, PdfDictionary.cs, PdfStream.cs, ...)
 │   ├── Filters/                  — Filters subsystem (FilterPipeline.cs and one file per filter)

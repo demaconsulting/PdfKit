@@ -13,7 +13,8 @@ saved file with the `ParsedPdf` test helper, which reads it with the Parsing sub
 The input files come from three sources: the hand-authored fixtures imported from CanvasNet (cross-reference kinds,
 damaged files, page trees, filtered content), the seven pypdf-encrypted fixtures, which were produced by a separate
 implementation (see `Fixtures/README.md`), and files built by the independent `PdfTestFileBuilder` for incremental
-updates, versions, and document information.
+updates, versions, and document information, and for a file with compressed XMP metadata and annotations of every
+kind on a cropped and rotated page, with named destinations in a `/Dests` dictionary and a name tree with kids.
 
 ### Test Environment
 
@@ -53,6 +54,12 @@ afterwards; otherwise N/A - standard test environment.
   another page that shares its content array, after a full and an incremental save.
 - A page whose content is split over two streams is read as one list of operations without issues, and the edited list
   is saved incrementally as one content stream that reads back as the edited operations.
+- Compressed XMP metadata reads as the stored text and parses; replaced metadata survives an incremental save as plain
+  text after the original bytes, and removed metadata is gone after a further save.
+- A file's annotations are read by type with one malformed entry reported, placed in display space on a cropped and
+  rotated page, with their entries, oriented quadrilaterals, and popup, parent, and reply relationships.
+- Its links give the URI, an explicit destination, named destinations from `/Dests` and from the name tree resolved to
+  page indexes and views, and remote and launch files as written.
 
 ### Test Scenarios
 
@@ -227,3 +234,22 @@ fixture, its first page cropped to (10, 20, 110, 220) and rotated by 270 degrees
 width and height of its crop box (swapped for quarter turns) and maps the crop box to the display rectangle from the
 origin; the edited page shows its upper-right crop corner at the origin. This scenario is tested by
 `DocumentSubsystem_DisplaySpace_MixedRotations_EachPageFromTopLeft`.
+
+**DocumentSubsystem_ReadXmp_HandWrittenFile_TextAndXml**: the hand-written annotated file's Flate-compressed metadata
+reads as the stored packet and parses to its element's text. This scenario is tested by
+`DocumentSubsystem_ReadXmp_HandWrittenFile_TextAndXml`.
+
+**DocumentSubsystem_WriteXmp_IncrementalSaveThenRemove_Persisted**: replaced metadata is saved incrementally after the
+unchanged original bytes as plain text, reads back after reopening, and is absent after removing it and saving in
+full. This scenario is tested by `DocumentSubsystem_WriteXmp_IncrementalSaveThenRemove_Persisted`.
+
+**DocumentSubsystem_Annotations_HandWrittenFile_TypedPlacedAndLinked** (error path included): nine annotations (six
+links, a highlight, its popup, and a reply note) are typed and the string entry is reported; the first link's
+rectangle on the page cropped to (36, 36, 576, 756) and rotated by 90 degrees is displayed at (664, 36) with size 20 by
+100; the highlight's author, text, date with offset, oriented quadrilateral, popup, and reply are read. This scenario is
+tested by `DocumentSubsystem_Annotations_HandWrittenFile_TypedPlacedAndLinked`.
+
+**DocumentSubsystem_Links_HandWrittenFile_ActionsAndDestinationsResolved**: the URI, the explicit `XYZ` destination on
+page 2, the `/Dests` name `chap1` (`Fit`, page 2), the name tree string `sec-b` in the second kid (`FitH` 500, page 2,
+through a `/D` dictionary), the remote file `other.pdf` with its raw destination, and the launch file `run.bat`. This
+scenario is tested by `DocumentSubsystem_Links_HandWrittenFile_ActionsAndDestinationsResolved`.

@@ -58,6 +58,11 @@ are:
   tests reside in `PdfKitCoreTests.Extraction.cs`. Their results were also compared by hand with PyMuPDF, pdfplumber,
   and pypdf outside the suite (identical text; identical horizontal positions; vertical extents differ only by each
   tool's choice of font ascent and descent).
+- **Metadata and annotations**: XMP metadata in a hand-written cross-reference stream file and set on built documents
+  (saved in full and incrementally), and annotations and links added as low-level objects (PdfKit writes no
+  annotations) to built documents with text, saved, and reopened; expected values are the entries written, the page
+  indexes of the targets, and display rectangles compared with the extracted letters. The tests reside in
+  `PdfKitCoreTests.Annotations.cs`.
 
 Robustness is verified by opening every truncation of three fixtures and requiring that only PDF exceptions occur,
 and by timeouts on the tests whose input could make a careless reader loop.
@@ -790,3 +795,38 @@ the display bounds (10, 30, 60, 60).
 Reads the display geometry of the CanvasNet page of 200 by 100 points rotated by 90 degrees (100 by 200 displayed, the
 page-space origin at the top left) and extracts a letter from a saved page cropped to 300 by 400 and rotated by 180
 degrees. Asserts the letter's display bounds mirrored in both axes and its baseline direction of 180 degrees.
+
+### XMP Metadata: File from Another Producer
+
+**Test**: `PdfKitCore_XmpMetadata_OtherProducerFile_ReadAsTextAndXml`
+
+Opens a hand-written file with a cross-reference stream whose catalog names a Flate-compressed XMP packet with
+non-ASCII text. Asserts the text equals the stored packet and the parsed XML gives the element's text.
+
+### Edit XMP Metadata: Set, Replace, and Remove
+
+**Test**: `PdfKitCore_EditXmpMetadata_SetReplaceRemove_SavedAndReopened`
+
+Sets metadata on a built document with text and saves it; reopens it, replaces the metadata with an XML document
+through an incremental save, and removes it with a full save. Asserts the first packet is stored as plain UTF-8 in the
+file and reads back, the incremental update adds a revision with the replacement, the removed metadata is gone, and the
+page text is unaffected.
+
+### Annotations: Built Document Saved and Reopened
+
+**Test**: `PdfKitCore_Annotations_BuiltDocument_SavedAndReopened`
+
+Builds a page rotated by 90 degrees with text, adds as low-level objects a highlight over the extracted letters (with
+QuadPoints in the order most producers write, author, text, and date), its popup, a reply, a vendor-specific
+annotation, and a number in `/Annots`, then saves and reopens. Asserts four typed annotations and one reported entry,
+the highlight's display rectangle containing every letter's display bounds and equal to its quadrilateral's display
+bounds, its entries, and the popup, parent, and reply relationships.
+
+### Links: Destinations Resolved After Reopening
+
+**Test**: `PdfKitCore_Links_BuiltDocument_DestinationsResolvedAfterReopen`
+
+Builds a three-page document with named destinations in `/Dests` and in a name tree with two limited kids, and links
+with a URI, an explicit `XYZ` go-to, named destinations of both forms (one through a `/D` dictionary), a remote go-to,
+and a launch action; saves and reopens. Asserts the URI, every destination's page index, view type, and parameters,
+and the remote and launch file names and destination as written.

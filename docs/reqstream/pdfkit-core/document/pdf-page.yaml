@@ -4,7 +4,7 @@
 # PURPOSE:
 # - Define requirements for the PdfPage unit of the Document subsystem: one page with its dictionary, effective
 #   geometry (PdfRectangle), resources, and content streams, the page-space quadrilateral (PdfQuadrilateral), and the
-#   display transformation with its display rectangle (PdfDisplayRectangle)
+#   display transformation with its display rectangle (PdfDisplayRectangle), and the list of its annotations
 
 sections:
   - title: PdfKitCore Requirements
@@ -237,3 +237,14 @@ sections:
                   A y-down rectangle cannot be a normalized page rectangle; invalid values cannot describe a region.
                 tests:
                   - PdfDisplayRectangle_Values_ValidatedAndExposed
+
+              - id: PdfKitCore-PdfPage-Annotations
+                title: >-
+                  The PdfPage unit shall list its annotations from its /Annots array in order, with the entries skipped
+                  and the defects found, reading afresh on each call, and refuse once the document is disposed.
+                justification: |
+                  Annotations are page content; the caller decides whether skipped entries matter.
+                tests:
+                  - PdfPage_GetAnnotations_AnnotsArray_ListedWithIssues
+                  - PdfPage_GetAnnotations_NoAnnots_Empty
+                  - PdfPage_GetAnnotations_Disposed_ThrowsObjectDisposedException

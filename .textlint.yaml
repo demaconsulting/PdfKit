@@ -79,6 +79,7 @@ words:
   - defineresource
   - DEMA
   - demaconsulting
+  - Dests
   - distinguishability
   - eexec
   - Eexec
@@ -96,6 +97,7 @@ words:
   - FDICT
   - FEFF
   - FFFD
+  - Filespec
   - findresource
   - Flate
   - fpgm
@@ -162,7 +164,9 @@ words:
   - usecmap
   - Unmappable
   - venv
+  - xmpmeta
   - xobject
+  - xpacket
   - yamlfix
   - YCCK
   - zapfdingbats
