@@ -20,7 +20,7 @@ This document is intended for:
 
 ## Scope
 
-This document covers the detailed design of the three PdfKit systems and their constituent software items. PdfKitCore
+This document covers the detailed design of the four PdfKit systems and their constituent software items. PdfKitCore
 reads, creates, edits, merges, and saves PDF documents, including incremental updates, provides the 14 standard fonts
 and embedded TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped
 glyph runs that callers produce with their own shaping engine, creates images from JPEG, PNG, and pixel data, and builds
@@ -28,15 +28,19 @@ page and form XObject content with checked operators and shared resources, parse
 operations that it writes back, decodes the fonts of existing documents, interprets content, reporting the glyphs,
 paths, clips, images, shadings, and marked content it draws to an application-provided device, and extracts the text of
 a page (positioned letters and plain text in content order) and the images it draws, reads and writes XMP metadata, and
-reads the annotations of pages with their links, and reads the logical structure of tagged documents (the structure
-tree linked to the pages' content, in logical reading order, with a usability verdict); writing tagged PDF and signing
-are planned and not yet designed. PdfKitLayout, built on the public API of PdfKitCore, groups the letters of a page into
-words, lines, and blocks, detects columns, figures, and running headers, footers, and page numbers, and orders blocks
-and figures together for reading, laying out each page from the tagged structure where PdfKitCore reports it usable and
-by geometry elsewhere. PdfKit does not shape text (no OpenType `GSUB`, `GPOS`, or
-bidirectional processing), does not subset CFF outlines, does not decode image pixels or render pages, and does not
-include the predefined CJK character maps.
-PdfKitTool has its standard options, built-in help, and self-validation; its PDF commands are planned.
+reads the annotations of pages with their links, and reads the logical structure of tagged documents (the structure tree
+linked to the pages' content, in logical reading order, with a usability verdict); writing tagged PDF is planned and not
+yet designed. PdfKitLayout, built on the public API of PdfKitCore, groups the letters of a page into words, lines, and
+blocks, detects columns, figures, and running headers, footers, and page numbers, and orders blocks and figures together
+for reading, laying out each page from the tagged structure where PdfKitCore reports it usable and by geometry
+elsewhere. PdfKitSigning, built on the public API of PdfKitCore, signs documents by incremental update (PAdES baseline
+and adbe.pkcs7.detached signatures, invisible or visible, certification and field locks, sequential signers, local
+certificates or external asynchronous signers, and RFC 3161 signature and document timestamps) and verifies the
+signatures and timestamps of a document (integrity, certificates, trust under a caller policy, covered revision, and the
+changes made after each signature); long-term validation data is planned. PdfKit does not shape text (no OpenType
+`GSUB`, `GPOS`, or bidirectional processing), does not subset CFF outlines, does not decode image pixels or render
+pages, and does not include the predefined CJK character maps. PdfKitTool has its standard options, built-in help, and
+self-validation; its PDF commands are planned.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
@@ -163,6 +167,18 @@ PdfKitTool has its standard options, built-in help, and self-validation; its PDF
   - **HeaderFooterDetector (Unit)** — repeating headers, footers, page numbers, and artifacts as decorations
   - **StructureLayout (Unit)** — the layout of a page from the tagged structure
   - **PdfLayoutAnalyzer (Unit)** — public facade: path selection, extraction, options, and the result model
+- **PdfKitSigning (System)** — the `DemaConsulting.PdfKit.Signing` library package
+  - **PdfCertificateSigner (Unit)** — the signer contract and the local-certificate signer, with the algorithms
+  - **CmsSignatureBuilder (Unit)** — the detached CMS SignedData around an asynchronous signature value
+  - **CmsSignatureReader (Unit)** — decoding and checking the CMS of a signature
+  - **PdfHttpTimestampClient (Unit)** — the timestamp client contract, the RFC 3161 HTTP client, and token checks
+  - **SignatureByteRange (Unit)** — byte range placeholders, patching, digests, and checks
+  - **SignatureFieldReader (Unit)** — the bounded field walk, certification, and field locks
+  - **SignatureFieldBuilder (Unit)** — signature fields and widgets, the form, and permission transforms
+  - **SignatureAppearanceBuilder (Unit)** — the appearance of signature widgets, with its public options
+  - **RevisionChangeAnalyzer (Unit)** — what later revisions changed, and its classification
+  - **PdfSignatureVerifier (Unit)** — public verification facade, options, and result model
+  - **PdfDocumentSigner (Unit)** — public signing facade, options, result, and exception
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -174,11 +190,12 @@ PdfKitTool has its standard options, built-in help, and self-validation; its PDF
     - **PathHelpers (Unit)** — safe path combination and output-folder creation
 
 The following OTS items are also covered. HelpCards and TestResults are runtime OTS items that ship
-with the `pdfkit` tool; all the others are OTS tools that build, test, and document the library and
-the tool but never ship (PdfKitCore and PdfKitLayout have no runtime OTS items):
+with the `pdfkit` tool, and CryptographyPkcs ships with the Signing library; all the others are OTS tools that build,
+test, and document the libraries and the tool but never ship (PdfKitCore and PdfKitLayout have no runtime OTS items):
 
 - **BuildMark** — build-notes documentation tool
 - **CanvasNet** — Pandoc-filter diagram rendering tool
+- **CryptographyPkcs** — CMS and RFC 3161 timestamp library (runtime, PdfKitSigning)
 - **FileAssert** — document assertion tool
 - **HelpCards** — built-in help library (runtime, PdfKitTool)
 - **LintMark** — Markdown lint and auto-fix tool
@@ -213,7 +230,7 @@ The software structure is modeled in SysML2 under `docs/sysml2/` and rendered to
 diagram below by SysML2Tools as part of the build pipeline. AI agents should query the
 SysML2 model directly (see the `sysml2tools-query` skill) rather than parsing this
 diagram or the prose below. The systems capture the shipped runtime composition only: their
-subsystems, units, and the runtime OTS libraries HelpCards and TestResults
+subsystems, units, and the runtime OTS libraries HelpCards, TestResults, and CryptographyPkcs
 (`docs/sysml2/model/ots.sysml`). The other OTS items listed in Scope never ship, so they are the
 parts of the `Toolchain` in `docs/sysml2/model/tools.sysml`, drawn in *OTS Integration Design*.
 
@@ -228,7 +245,13 @@ subsystem (see *System Design*). The planned capabilities will add further subsy
 nine units directly under the system: the public `PdfLayoutAnalyzer` facade, `StructureLayout` for tagged pages, and the
 geometric pipeline `LayoutGeometry`, `WordGrouper`, `LineGrouper`, `BlockSegmenter`, `FigureDetector`,
 `ReadingOrderDetector`, and `HeaderFooterDetector`. It depends only on the public API of PdfKitCore; its units name the
-PdfKitCore units they use as model dependencies, and PdfKitCore depends on nothing of PdfKitLayout. PdfKitTool is
+PdfKitCore units they use as model dependencies, and PdfKitCore depends on nothing of PdfKitLayout. PdfKitSigning is
+structured as eleven units directly under the system: the public `PdfDocumentSigner` and `PdfSignatureVerifier`
+facades, the signer and timestamp contracts with their implementations (`PdfCertificateSigner`,
+`PdfHttpTimestampClient`), the CMS units (`CmsSignatureBuilder`, `CmsSignatureReader`), the PDF structure units
+(`SignatureByteRange`, `SignatureFieldReader`, `SignatureFieldBuilder`, `SignatureAppearanceBuilder`), and
+`RevisionChangeAnalyzer`. It depends on the public API of PdfKitCore and on the runtime OTS item CryptographyPkcs, a
+part of the system that its CMS and timestamp units depend on. PdfKitTool is
 structured as the `Program` entry point plus the Cli, SelfTest, and Utilities subsystems. The tool project references
 the PdfKitCore project so that the library ships inside the tool package, but no tool unit uses a PdfKitCore type yet,
 so the model shows no dependency between the systems.
@@ -238,7 +261,7 @@ how an application calls the library, how a user or CI pipeline runs the `pdfkit
 inputs, outputs, and dependencies they involve. Capabilities that are planned but not yet
 implemented are drawn dashed and labeled as planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; tagged writing and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library; tagged writing is drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
 
 ## Folder Layout
 
@@ -331,6 +354,25 @@ src/
 │   ├── StructureLayout.cs        — StructureLayout unit (also StructurePage.cs, LayoutSettings.cs)
 │   └── PdfLayoutAnalyzer.cs      — PdfLayoutAnalyzer unit (also PdfLayoutOptions.cs, PdfLayoutMode.cs,
 │                                   PdfLayoutSource.cs, PdfLayoutDocument.cs, PdfLayoutPage.cs)
+├── DemaConsulting.PdfKit.Signing/ — PdfKitSigning library (one folder; units by file)
+│   ├── PdfCertificateSigner.cs   — PdfCertificateSigner unit (also IPdfSigner.cs, PdfSignatureAlgorithm.cs,
+│   │                               PdfDigestAlgorithm.cs)
+│   ├── CmsSignatureBuilder.cs    — CmsSignatureBuilder unit (also CmsObjectIdentifiers.cs)
+│   ├── CmsSignatureReader.cs     — CmsSignatureReader unit
+│   ├── PdfHttpTimestampClient.cs — PdfHttpTimestampClient unit (also IPdfTimestampClient.cs, TimestampToken.cs)
+│   ├── SignatureByteRange.cs     — SignatureByteRange unit
+│   ├── SignatureFieldReader.cs   — SignatureFieldReader unit
+│   ├── SignatureFieldBuilder.cs  — SignatureFieldBuilder unit
+│   ├── SignatureAppearanceBuilder.cs — SignatureAppearanceBuilder unit (also PdfSignatureAppearance.cs,
+│   │                               PdfSignatureAppearanceContext.cs)
+│   ├── RevisionChangeAnalyzer.cs — RevisionChangeAnalyzer unit (also PdfRevisionChanges.cs, PdfModificationLevel.cs)
+│   ├── PdfSignatureVerifier.cs   — PdfSignatureVerifier unit (also PdfVerificationOptions.cs,
+│   │                               PdfSignatureVerification.cs, PdfSignatureInfo.cs, PdfSignatureKind.cs,
+│   │                               PdfTimestampInfo.cs, PdfChainValidation.cs, PdfSignatureIssue.cs)
+│   └── PdfDocumentSigner.cs      — PdfDocumentSigner unit (also PdfSignatureOptions.cs,
+│                                   PdfDocumentTimestampOptions.cs, PdfSubFilter.cs, PdfCertificationLevel.cs,
+│                                   PdfFieldLock.cs, PdfFieldLockAction.cs, PdfSigningResult.cs,
+│                                   PdfSigningException.cs)
 └── DemaConsulting.PdfKit.Tool/   — PdfKitTool dotnet tool (command pdfkit)
     ├── Program.cs                — entry point and execution orchestrator
     ├── Cli/                      — command-line interface subsystem (Context.cs, HelpCommand.cs)
@@ -354,6 +396,10 @@ public; the algorithm units (`LayoutGeometry`, `WordGrouper`, `LineGrouper`, `Bl
 `ReadingOrderDetector`, `HeaderFooterDetector`, and `StructureLayout`) are `internal`, so the tunable algorithms can
 change without breaking consumers, and the test project reaches them through `InternalsVisibleTo`.
 
+PdfKitSigning is one folder in the namespace `DemaConsulting.PdfKit.Signing`. Its facades, signer and timestamp
+contracts and implementations, options, and result models are public; the CMS, byte range, field, appearance builder,
+and change analysis units are `internal`, and the test project reaches them through `InternalsVisibleTo`.
+
 ## Document Conventions
 
 Throughout this document:
@@ -368,12 +414,12 @@ Throughout this document:
 
 Each local software item has corresponding artifacts in parallel directory trees:
 
-- Requirements: `docs/reqstream/{system}/.../{item}.yaml` (kebab-case, `pdfkit-core`, `pdfkit-layout`, or
-  `pdfkit-tool`)
+- Requirements: `docs/reqstream/{system}/.../{item}.yaml` (kebab-case, `pdfkit-core`, `pdfkit-layout`,
+  `pdfkit-signing`, or `pdfkit-tool`)
 - Design docs: `docs/design/{system}/.../{item}.md` (kebab-case)
 - Verification design: `docs/verification/{system}/.../{item}.md` (kebab-case)
-- Source code: `src/DemaConsulting.PdfKit.{Core|Layout|Tool}/.../{Item}.cs` (PascalCase for C#)
-- Tests: `test/DemaConsulting.PdfKit.{Core|Layout|Tool}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
+- Source code: `src/DemaConsulting.PdfKit.{Core|Layout|Signing|Tool}/.../{Item}.cs` (PascalCase for C#)
+- Tests: `test/DemaConsulting.PdfKit.{Core|Layout|Signing|Tool}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
 - SysML2 model: `docs/sysml2/model/{system}/.../{item}.sysml` (kebab-case)
 
 OTS items have integration and usage documentation parallel to the system folders:
@@ -420,3 +466,12 @@ Review-sets: defined in `.reviewmark.yaml`
   Analysis Systems VII, Lecture Notes in Computer Science 3872, 129–140. Header and footer detection by repetition.
 - O'Gorman, L. (1993) — The document spectrum for page layout analysis. IEEE Transactions on Pattern Analysis and
   Machine Intelligence 15(11), 1162–1173. The Docstrum method, considered and not chosen for block segmentation.
+- ETSI EN 319 142-1 — Electronic Signatures and Infrastructures (ESI); PAdES digital signatures; Part 1: Building blocks
+  and PAdES baseline signatures.
+- RFC 5652 — Cryptographic Message Syntax (CMS).
+- RFC 5035 — Enhanced Security Services (ESS) Update: Adding CertID Algorithm Agility (signing-certificate-v2).
+- RFC 3161 — Internet X.509 Public Key Infrastructure Time-Stamp Protocol (TSP).
+- RFC 4055 and RFC 8017 — RSASSA-PKCS1-v1_5 and RSASSA-PSS signatures and their algorithm identifiers.
+- RFC 5758 — Internet X.509 Public Key Infrastructure: Additional Algorithms and Identifiers for DSA and ECDSA.
+- 21 CFR Part 11 — Electronic Records; Electronic Signatures (US Food and Drug Administration), in particular §11.50
+  Signature manifestations.

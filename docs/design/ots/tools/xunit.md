@@ -9,9 +9,10 @@ by downstream tooling.
 
 ### Features Used
 
-- Test discovery and execution of `[Fact]`-annotated test methods in all four test projects:
+- Test discovery and execution of `[Fact]`-annotated test methods in all five test projects:
   `DemaConsulting.PdfKit.Core.Tests` (PdfKitCore), `DemaConsulting.PdfKit.Layout.Tests` (PdfKitLayout),
-  `DemaConsulting.PdfKit.Tool.Tests` (PdfKitTool), and `OtsSoftwareTests` (runtime OTS integration tests)
+  `DemaConsulting.PdfKit.Signing.Tests` (PdfKitSigning), `DemaConsulting.PdfKit.Tool.Tests` (PdfKitTool), and
+  `OtsSoftwareTests` (runtime OTS integration tests)
 - TRX result-file generation, consumed by ReqStream for requirements-to-test traceability
 
 ### Integration Pattern

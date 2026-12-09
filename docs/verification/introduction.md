@@ -20,7 +20,7 @@ This document is intended for:
 
 ## Scope
 
-This document covers the verification design for the three PdfKit systems and their constituent software items.
+This document covers the verification design for the four PdfKit systems and their constituent software items.
 PdfKitCore reads, creates, edits, merges, and saves PDF documents, provides the 14 standard fonts and embedded TrueType
 and OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped glyph runs, creates images
 from JPEG, PNG, and pixel data, builds page and form XObject content, parses and edits existing content, decodes the
@@ -28,8 +28,11 @@ fonts of existing documents, interprets content for application devices, extract
 and writes XMP metadata, reads annotations and links, and reads the logical structure of tagged documents, and these
 capabilities are verified here. PdfKitLayout groups the letters of a page into words, lines, and blocks, detects
 columns, figures, and running headers, footers, and page numbers, and orders blocks and figures for reading, from the
-tagged structure where it is usable and by geometry elsewhere, and is verified here too. The planned capabilities
-(writing tagged PDF and signing) and the planned PDF commands of PdfKitTool are not yet verified.
+tagged structure where it is usable and by geometry elsewhere, and is verified here too. PdfKitSigning signs documents
+by incremental update (PAdES baseline and adbe.pkcs7.detached, visible or invisible, certification, field locks,
+sequential signers, local or external signers, and signature and document timestamps) and verifies signatures and
+timestamps, and is verified here as well. The planned capabilities (writing tagged PDF and long-term validation data)
+and the planned PDF commands of PdfKitTool are not yet verified.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
@@ -156,6 +159,18 @@ tagged structure where it is usable and by geometry elsewhere, and is verified h
   - **HeaderFooterDetector (Unit)** — repeating headers, footers, page numbers, and artifacts as decorations
   - **StructureLayout (Unit)** — the layout of a page from the tagged structure
   - **PdfLayoutAnalyzer (Unit)** — public facade: path selection, extraction, options, and the result model
+- **PdfKitSigning (System)** — the `DemaConsulting.PdfKit.Signing` library package
+  - **PdfCertificateSigner (Unit)** — the signer contract and the local-certificate signer, with the algorithms
+  - **CmsSignatureBuilder (Unit)** — the detached CMS SignedData around an asynchronous signature value
+  - **CmsSignatureReader (Unit)** — decoding and checking the CMS of a signature
+  - **PdfHttpTimestampClient (Unit)** — the timestamp client contract, the RFC 3161 HTTP client, and token checks
+  - **SignatureByteRange (Unit)** — byte range placeholders, patching, digests, and checks
+  - **SignatureFieldReader (Unit)** — the bounded field walk, certification, and field locks
+  - **SignatureFieldBuilder (Unit)** — signature fields and widgets, the form, and permission transforms
+  - **SignatureAppearanceBuilder (Unit)** — the appearance of signature widgets, with its public options
+  - **RevisionChangeAnalyzer (Unit)** — what later revisions changed, and its classification
+  - **PdfSignatureVerifier (Unit)** — public verification facade, options, and result model
+  - **PdfDocumentSigner (Unit)** — public signing facade, options, result, and exception
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -167,11 +182,12 @@ tagged structure where it is usable and by geometry elsewhere, and is verified h
     - **PathHelpers (Unit)** — safe path combination and output-folder creation
 
 The following OTS items are also covered. HelpCards and TestResults are runtime OTS items that ship
-with the `pdfkit` tool; all the others are OTS tools that build, test, and document the library and
-the tool but never ship (PdfKitCore and PdfKitLayout have no runtime OTS items):
+with the `pdfkit` tool, and CryptographyPkcs ships with the Signing library; all the others are OTS tools that build,
+test, and document the libraries and the tool but never ship (PdfKitCore and PdfKitLayout have no runtime OTS items):
 
 - **BuildMark** — build-notes documentation tool
 - **CanvasNet** — Pandoc-filter diagram rendering tool
+- **CryptographyPkcs** — CMS and RFC 3161 timestamp library (runtime, PdfKitSigning)
 - **FileAssert** — document assertion tool
 - **HelpCards** — built-in help library (runtime, PdfKitTool)
 - **LintMark** — Markdown lint and auto-fix tool
@@ -203,12 +219,12 @@ The following topics are explicitly excluded from this verification documentatio
 Each software item covered by this document has corresponding artifacts in parallel directory
 trees. In-house items have artifacts in these parallel locations:
 
-- Requirements: `docs/reqstream/{system}/.../{item}.yaml` (kebab-case, `pdfkit-core`, `pdfkit-layout`, or
-  `pdfkit-tool`)
+- Requirements: `docs/reqstream/{system}/.../{item}.yaml` (kebab-case, `pdfkit-core`, `pdfkit-layout`,
+  `pdfkit-signing`, or `pdfkit-tool`)
 - Design docs: `docs/design/{system}/.../{item}.md` (kebab-case)
 - Verification design: `docs/verification/{system}/.../{item}.md` (kebab-case)
-- Source code: `src/DemaConsulting.PdfKit.{Core|Layout|Tool}/.../{Item}.cs` (PascalCase for C#)
-- Tests: `test/DemaConsulting.PdfKit.{Core|Layout|Tool}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
+- Source code: `src/DemaConsulting.PdfKit.{Core|Layout|Signing|Tool}/.../{Item}.cs` (PascalCase for C#)
+- Tests: `test/DemaConsulting.PdfKit.{Core|Layout|Signing|Tool}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
 
 Runtime OTS items have parallel artifacts in:
 

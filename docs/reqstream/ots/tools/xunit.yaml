@@ -13,9 +13,9 @@ sections:
             justification: |
               xUnit v3 (xunit.v3 and xunit.runner.visualstudio) is the unit-testing framework used
               by the project. It discovers and runs all test methods annotated with [Fact] or
-              [Theory] in the four test projects (DemaConsulting.PdfKit.Core.Tests,
-              DemaConsulting.PdfKit.Layout.Tests, DemaConsulting.PdfKit.Tool.Tests, and
-              OtsSoftwareTests); the linked tests include
+              [Theory] in the five test projects (DemaConsulting.PdfKit.Core.Tests,
+              DemaConsulting.PdfKit.Layout.Tests, DemaConsulting.PdfKit.Signing.Tests,
+              DemaConsulting.PdfKit.Tool.Tests, and OtsSoftwareTests); the linked tests include
               at least one from each project. Passing tests confirm the framework correctly
               identifies and executes each test method.
             tags: [ots]
@@ -30,6 +30,7 @@ sections:
               - PdfDate_TryParse_CompleteDate_ParsesAllFields
               - PageTree_Build_NestedTree_ListsPagesInDocumentOrder
               - PdfKitLayout_Analyze_TwoColumnPage_ReadsColumnByColumn
+              - PdfKitSigning_Workflow_ThreeSequentialSigners_AllSignaturesValid
               - Context_Create_NoArguments_ReturnsDefaultContext
               - TestResults_TrxSerializer_PassedAndFailedResults_WritesValidTrx
           - id: PdfKit-OTS-xUnit-Report
@@ -51,5 +52,6 @@ sections:
               - PdfDate_TryParse_CompleteDate_ParsesAllFields
               - PageTree_Build_NestedTree_ListsPagesInDocumentOrder
               - PdfKitLayout_Analyze_TwoColumnPage_ReadsColumnByColumn
+              - PdfKitSigning_Workflow_ThreeSequentialSigners_AllSignaturesValid
               - Context_Create_NoArguments_ReturnsDefaultContext
               - TestResults_TrxSerializer_PassedAndFailedResults_WritesValidTrx

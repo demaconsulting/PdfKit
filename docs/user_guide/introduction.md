@@ -3,7 +3,7 @@
 The following diagram shows how an application uses the `DemaConsulting.PdfKit.Core` library and how a user or CI
 pipeline runs the `pdfkit` tool. Capabilities drawn dashed are planned and not yet available.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; tagged writing and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library; tagged writing is drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
 
 ## Purpose
 
@@ -39,9 +39,17 @@ Today the packages provide:
   page into words, lines, and paragraph blocks, detects columns, figures, and running headers, footers, and page
   numbers, and orders blocks and figures together for reading, laying out each page from its tags where they are usable
   and by geometry elsewhere.
+- `DemaConsulting.PdfKit.Signing`: the signing library, built on the Core package and on
+  `System.Security.Cryptography.Pkcs`. It signs documents by incremental update, leaving the earlier bytes untouched
+  so that several signers can sign in turn: PAdES or `adbe.pkcs7.detached` signatures, invisible or visible, with
+  optional RFC 3161 timestamps, certification, and field locks, made with a local certificate or through an
+  asynchronous signer of the application's own for external key stores. It adds document timestamps and verifies every
+  signature: byte range, digest, CMS signature, timestamp, the certificate chain against trust roots the application
+  supplies, and what later revisions changed.
 - `DemaConsulting.PdfKit.Tool`: the `pdfkit` command with the standard options, built-in help, and self-validation.
 
-Writing tagged PDF, digital signing, and the PDF commands of the tool are planned and are not available yet. PdfKit does
+Writing tagged PDF, long-term validation data for signatures, and the PDF commands of the tool are planned and are not
+available yet. PdfKit does
 not shape text: it embeds fonts and draws the glyphs it is given, and scripts that need shaping are shaped by the
 application (see *Embedded Fonts*). When writing, the application decides where text goes: the library measures text,
 and the application breaks it into lines (see *Text and Fonts*). PdfKit does not decode image pixels or render pages,
@@ -58,6 +66,7 @@ This user guide covers:
 - Reading the logical structure and reading order of tagged documents
 - Analyzing the layout of pages: words, lines, blocks, columns, figures, headers and footers, and reading order
 - Creating, editing, merging, and saving PDF documents with the library, including incremental updates
+- Signing documents, adding timestamps, and verifying signatures with the signing library
 - Drawing page content with the library: shapes, text and fonts, embedded TrueType and OpenType fonts and glyph runs,
   images, form XObjects, transparency, and marked content
 - The API reference of the library
@@ -100,6 +109,13 @@ the Core package of the same version:
 
 ```bash
 dotnet add package DemaConsulting.PdfKit.Layout
+```
+
+To sign documents and verify signatures (see *Digital Signatures*), also install the signing library. It has the same
+targets and depends on the Core package of the same version and on `System.Security.Cryptography.Pkcs`:
+
+```bash
+dotnet add package DemaConsulting.PdfKit.Signing
 ```
 
 ## Tool
@@ -2347,7 +2363,7 @@ an incremental update to an empty stream or a file they are positions in the com
 - `GetPositions(value)`: the byte ranges at which a value listed in `PdfSaveOptions.TrackedObjects` was written.
 
 Tracked positions let a caller reserve a placeholder of fixed length, save, and then overwrite it with a value of the
-same length without breaking the file. Digital signatures, which are planned, work this way. Track distinct
+same length without breaking the file. Digital signatures work this way (see *Digital Signatures*). Track distinct
 instances, compared by reference, rather than shared values such as `PdfNull.Instance`:
 
 ```csharp
@@ -2376,6 +2392,300 @@ var hash = SHA256.HashData(bytes.AsSpan(0, (int)range.Offset))[..16];
 Encoding.ASCII.GetBytes($"<{Convert.ToHexString(hash)}>").CopyTo(bytes, range.Offset);
 File.WriteAllBytes("contract-fingerprinted.pdf", bytes);
 ```
+
+## Digital Signatures
+
+The `DemaConsulting.PdfKit.Signing` package signs documents and verifies their signatures. Install it next to the Core
+package (see *Installation*); its types are in the `DemaConsulting.PdfKit.Signing` namespace. A signature is added in a
+new incremental update (see *Incremental Updates*): the bytes of the document are copied unchanged, and the update adds
+the signature field, its signature dictionary, and the signature itself. Because earlier bytes never change, several
+signers can sign one after another, each in a revision of its own, and every earlier signature stays valid.
+
+### Signing with a Certificate
+
+`PdfCertificateSigner` signs with an `X509Certificate2` that has a private key, such as one loaded from a PKCS #12
+file or taken from a certificate store. RSA keys of at least 2048 bits (PKCS #1 v1.5 by default, or PSS) and ECDSA keys
+on the P-256, P-384, or P-521 curves are supported. `PdfDocumentSigner.SignAsync` writes the signed file to a stream:
+
+```csharp
+using System.Security.Cryptography.X509Certificates;
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Signing;
+
+using var certificate = X509CertificateLoader.LoadPkcs12FromFile("signer.pfx", password);
+var signer = new PdfCertificateSigner(certificate);
+
+using var document = PdfDocument.Open("report.pdf");
+using var output = File.Create("report-signed.pdf");
+var result = await PdfDocumentSigner.SignAsync(document, output, signer, new PdfSignatureOptions
+{
+    Reason = "Approved",
+    Location = "Ottawa",
+});
+Console.WriteLine($"{result.FieldName} signed at {result.SigningTime:u}, {result.SignatureSize} bytes");
+```
+
+Give the intermediate certificates as the `chain` argument so that a verifier can build the path to its trust root;
+they are embedded in the signature. `new PdfCertificateSigner(certificate, chain, PdfSignatureAlgorithm.RsaPss)` chooses
+PSS padding for an RSA key, and the constructor that takes a separate `AsymmetricAlgorithm` private key signs with a key
+held apart from the certificate. A second overload, `SignAsync(pdf, signer, options)`, takes the bytes of a document
+and returns the bytes of the signed file.
+
+The document passed in is never changed: the signer copies it first (pending edits of an opened document become an
+update of their own, before the signature's), then signs the copy. A document created in memory is saved in full and
+signed as revision 1. Encrypted documents cannot be signed, because PdfKit does not write encryption; they throw
+`PdfUnsupportedFeatureException`. A repaired document throws `InvalidOperationException`, because its byte offsets are
+not reliable: save it in full, open the saved file, and sign that.
+
+### Signature Options
+
+`PdfSignatureOptions` holds the choices of a signature; every one has a default:
+
+- `FieldName`: the name of a new signature field (`Signature1`, `Signature2`, and so on by default), or the full name
+  of an existing empty signature field to sign.
+- `SubFilter`: `PdfSubFilter.CadesDetached` (the default, `/ETSI.CAdES.detached`, PAdES baseline B-B) or
+  `Pkcs7Detached` (`/adbe.pkcs7.detached`, for older readers). A PAdES signature binds the signer certificate with a
+  signing-certificate-v2 attribute and carries its signing time only in the signature dictionary's `/M`.
+- `DigestAlgorithm`: `Sha256` (the default), `Sha384`, or `Sha512`.
+- `SignerName`, `Reason`, `Location`, and `ContactInfo`: written as `/Name`, `/Reason`, `/Location`, and
+  `/ContactInfo`. The name defaults to the common name of the certificate. For a 21 CFR Part 11 signature manifestation,
+  put the meaning of the signature, such as "Approved", in `Reason`.
+- `SigningTime`: the time written as `/M` and shown in the appearance; the current time by default. It is the claim of
+  the signer; a timestamp proves the time.
+- `PageIndex` and `Appearance`: where and how a visible signature is shown (see *Visible Signatures*).
+- `Certification` and `FieldLock`: what later changes the signature permits (see *Certification and Field Locks*).
+- `TimestampClient`: a time-stamping authority for a signature timestamp (see *Timestamps*).
+- `ContentsSize`: the bytes reserved for the signature (see *Reserved Space*).
+
+### Visible Signatures
+
+Without `Appearance`, the signature is invisible: its widget has an empty rectangle. Set `Appearance` with a
+`Rectangle` in default user space to show the signature on the page `PageIndex` (0 by default):
+
+```csharp
+var options = new PdfSignatureOptions
+{
+    Reason = "Approved",
+    PageIndex = document.Pages.Count - 1,
+    Appearance = new PdfSignatureAppearance { Rectangle = new PdfRectangle(72, 72, 300, 132) },
+};
+```
+
+The default appearance draws a border and the lines "Signed by:", "Date:", "Meaning:" (the reason), and "Location:"
+when they are given, in Helvetica at the largest size up to 12 points that fits. `Font` and `FontSize` change the font,
+for example to an embedded font for names outside the Latin character set; text that the font cannot encode, or that
+does not fit, throws `PdfSigningException`. `ShowBorder = false` drops the border. For a custom appearance, set `Draw`:
+it receives a `PdfContentBuilder` for a form XObject of the rectangle's size and a `PdfSignatureAppearanceContext` with
+the `Width`, `Height`, `SignerName`, `SigningTime`, `Reason`, `Location`, and `Certificate`:
+
+```csharp
+Appearance = new PdfSignatureAppearance
+{
+    Rectangle = new PdfRectangle(72, 72, 300, 132),
+    Draw = (content, context) => content
+        .SetFillColor(PdfColor.FromRgb(0, 0, 0.5))
+        .BeginText()
+        .SetFont(PdfStandardFont.HelveticaBold, 10)
+        .MoveText(6, context.Height - 16)
+        .ShowText($"{context.SignerName}: {context.Reason}")
+        .EndText(),
+},
+```
+
+To sign an empty signature field that is already in the document, name it in `FieldName`. Its widget and rectangle are
+used as they are, so leave `Appearance.Rectangle` unset; an appearance without a rectangle draws the default or custom
+content in the field's own rectangle. A field that is already signed, or that is not a signature field, throws
+`PdfSigningException`.
+
+### Certification and Field Locks
+
+The first signature of a document can certify it with `Certification` (a DocMDP signature), which states what later
+changes keep the certification valid:
+
+- `PdfCertificationLevel.NoChanges` (`/P 1`): no later changes at all, not even further signatures. A later signature
+  throws `PdfSigningException`.
+- `FormFilling` (`/P 2`): filling in form fields, signing, and document timestamps. Use this level for a multi-step
+  approval workflow in which later signers add their approvals.
+- `FormFillingAndAnnotations` (`/P 3`): as `FormFilling`, plus adding, changing, and deleting annotations.
+
+Certification is refused with `PdfSigningException` when the document already has a signature. `FieldLock`
+(`PdfFieldLock`, a FieldMDP lock) locks form fields once the signature is made: `Action` is `All`, `Include` (the
+`Fields` named), or `Exclude` (all but the `Fields` named). An existing signature field that carries its own `/Lock`
+applies it when signed.
+
+### Timestamps
+
+A signature timestamp proves that the signature existed at a given time (PAdES baseline B-T). Set `TimestampClient` to
+an `IPdfTimestampClient`; `PdfHttpTimestampClient` asks an RFC 3161 time-stamping authority over HTTP with the
+`HttpClient` you supply:
+
+```csharp
+using var http = new HttpClient();
+var options = new PdfSignatureOptions
+{
+    Reason = "Approved",
+    TimestampClient = new PdfHttpTimestampClient(new Uri("https://timestamp.example.com/tsa"), http),
+};
+```
+
+The token is checked before it is embedded: it must decode, cover the signature value, and verify. Its time is
+reported as `PdfSigningResult.TimestampTime`. `PdfHttpTimestampClient` limits the response to `MaxResponseSize`
+(1 MiB by default) and can ask for a `PolicyOid`; `EstimatedTokenSize` (8,192 bytes by default) is the room reserved for
+the token.
+
+A document timestamp (`/DocTimeStamp`, `/ETSI.RFC3161`) timestamps the whole document as it is, with no signer:
+`PdfDocumentSigner.AddDocumentTimestampAsync(document, output, client, options)` adds one in a new revision, with
+`PdfDocumentTimestampOptions` for its `FieldName`, `DigestAlgorithm`, and `ContentsSize`. Document timestamps are
+invisible.
+
+### External Signers and Key Stores
+
+A key that never leaves its key store, such as an Azure Key Vault key or a hardware token, signs through an
+`IPdfSigner` of the application's own. The signer gives its `Certificate`, its `CertificateChain` (without the signer
+certificate), and its `SignatureAlgorithm`, and `SignHashAsync` signs a digest of the signed attributes with that
+algorithm. It is awaited, so a remote call never blocks a thread. RSA PKCS #1 v1.5 and PSS signatures are returned as
+is; an ECDSA signature may be returned in IEEE P1363 form (`r` followed by `s`, as most key stores and .NET return it)
+or DER encoded. The value is verified against the certificate's public key before it is used:
+
+```csharp
+using System.Security.Cryptography.X509Certificates;
+using Azure.Security.KeyVault.Keys.Cryptography;
+using DemaConsulting.PdfKit.Signing;
+using KeyVaultAlgorithm = Azure.Security.KeyVault.Keys.Cryptography.SignatureAlgorithm;
+
+public sealed class KeyVaultSigner(CryptographyClient client, X509Certificate2 certificate) : IPdfSigner
+{
+    public X509Certificate2 Certificate => certificate;
+
+    public IReadOnlyList<X509Certificate2> CertificateChain => [];
+
+    public PdfSignatureAlgorithm SignatureAlgorithm => PdfSignatureAlgorithm.RsaPkcs1;
+
+    public async Task<byte[]> SignHashAsync(
+        ReadOnlyMemory<byte> hash,
+        PdfDigestAlgorithm digestAlgorithm,
+        CancellationToken cancellationToken)
+    {
+        var algorithm = digestAlgorithm switch
+        {
+            PdfDigestAlgorithm.Sha384 => KeyVaultAlgorithm.RS384,
+            PdfDigestAlgorithm.Sha512 => KeyVaultAlgorithm.RS512,
+            _ => KeyVaultAlgorithm.RS256,
+        };
+        var result = await client.SignAsync(algorithm, hash.ToArray(), cancellationToken);
+        return result.Signature;
+    }
+}
+```
+
+Exceptions that the signer or the timestamp client throws, other than cancellation, are wrapped in
+`PdfSigningException`.
+
+### Reserved Space
+
+The signature is written into space reserved before the file is saved, as the `/Contents` hexadecimal string. By
+default the space is estimated from the certificates, the key size, and the timestamp client's `EstimatedTokenSize`.
+When the signature turns out larger than the estimate, the file is built again with the measured size and the signer is
+asked once more, so an external signer may be called twice. Set `ContentsSize` (1,024 bytes to 4 MiB) to reserve an
+exact amount and sign once; if the signature does not fit, `PdfSigningException` says how many bytes to reserve.
+
+### Multi-Step Approval Workflows
+
+Each signer signs the output of the previous one. For example, an author certifies a report with `FormFilling`, and a
+reviewer and an approver add their signatures in later revisions; see *Example 14: Three-Step Approval Workflow*. The
+certification must allow the later signatures: `NoChanges` refuses them. Changes other than signatures between the
+steps, such as an edited page, are reported by verification as changes the certification does not permit.
+
+### Verifying Signatures
+
+`PdfSignatureVerifier.Verify` checks every signature and document timestamp of a document, given as bytes or a
+readable stream, and never throws for a bad signature: problems are reported. It also reads encrypted documents (give
+the password in `PdfVerificationOptions.Password` when one is needed), because the signed bytes are read from the file
+itself:
+
+```csharp
+using DemaConsulting.PdfKit.Signing;
+
+var verification = PdfSignatureVerifier.Verify(File.ReadAllBytes("report-signed.pdf"));
+Console.WriteLine($"{verification.Signatures.Count} signatures in {verification.RevisionCount} revisions");
+foreach (var signature in verification.Signatures)
+{
+    Console.WriteLine($"{signature.FieldName} ({signature.Kind}): {signature.Name}, {signature.Reason}");
+    Console.WriteLine($"  signed {signature.SigningTime:u} by {signature.SignerCertificate?.Subject}");
+    Console.WriteLine($"  intact {signature.IsIntact}, covers revision {signature.CoveredRevisionIndex}");
+    foreach (var issue in signature.Issues)
+    {
+        Console.WriteLine($"  {issue.Kind}: {issue.Message}");
+    }
+}
+```
+
+`PdfSignatureVerification` gives the `Signatures` in the order they were signed, the `RevisionCount`, whether the
+document `IsEncrypted`, document-level `Issues`, and `AreAllIntact`. Each `PdfSignatureInfo` reports:
+
+- What was signed: `FieldName`, `Kind` (`Approval`, `Certification`, or `DocumentTimestamp`), `Filter`, `SubFilter`,
+  `Name`, `Reason`, `Location`, `ContactInfo`, `SigningTime` (`/M`), and `CmsSigningTime` (the signing-time attribute,
+  when present).
+- The signer: `SignerCertificate` and the embedded `Certificates`, with their subject, issuer, serial number, and
+  validity.
+- The checks: `ByteRange` and `IsByteRangeValid` (the range starts at 0, leaves out exactly the `/Contents` string, and
+  ends at the end of a revision), `IsDigestValid`, `IsSignatureValid`, `IsSigningCertificateBound` (the
+  signing-certificate attribute names the signer certificate; `null` when there is none), `DigestAlgorithmOid`,
+  `SignatureAlgorithmOid`, and `Timestamp` (`PdfTimestampInfo`: `Time`, `Authority`, `PolicyOid`, and `IsValid`).
+- The revisions: `CoveredRevisionIndex`, `CoversWholeFile`, `LaterRevisions` (`PdfRevisionChanges` for each later
+  revision: the `AddedObjects`, `ModifiedObjects`, and `FreedObjectNumbers`, the `AddedSignatureFields` and
+  `ChangedFields`, and the `Level` of the change), and `Modifications`, the highest level of change after the
+  signature: `None`, `DocumentSecurity`, `Signatures`, `FormFilling`, `Annotations`, or `Other`.
+- The verdict: `CertificationLevel` and `FieldLock` of the signature, `AreChangesPermitted`, `Issues`
+  (`PdfSignatureIssue`: `Kind` and `Message`), and `IsIntact`, which is true when the byte range, digest, and signature
+  are valid, a PAdES signer certificate is bound, a timestamp, when present, is valid, and later changes are permitted.
+
+A signature without certification permits later signatures, form filling, and annotations, but not other changes. With
+certification, the level decides; a field lock also forbids changes to the locked fields. An edited page after a
+signature leaves the signature itself valid (`IsDigestValid` and `IsSignatureValid` stay true for the revision it
+covers) but makes `AreChangesPermitted` and `IsIntact` false with a `DisallowedChanges` issue.
+
+### Trust
+
+Verification never trusts a certificate on its own: `IsIntact` says the document is unchanged since a key signed it,
+not whose key it was. To check the signer, give an `X509ChainPolicy` with the trust roots of your choice:
+
+```csharp
+using System.Security.Cryptography.X509Certificates;
+using DemaConsulting.PdfKit.Signing;
+
+var policy = new X509ChainPolicy
+{
+    TrustMode = X509ChainTrustMode.CustomRootTrust,
+    RevocationMode = X509RevocationMode.NoCheck,
+};
+policy.CustomTrustStore.Add(X509CertificateLoader.LoadCertificateFromFile("company-root.cer"));
+
+var verification = PdfSignatureVerifier.Verify(bytes, new PdfVerificationOptions { ChainPolicy = policy });
+var trusted = verification.Signatures.All(signature => signature.IsTrusted);
+```
+
+`PdfSignatureInfo.Chain` (`PdfChainValidation`: `IsValid`, `Elements`, and `Status`) reports the result, and
+`IsTrusted` is `IsIntact` with a valid chain. The chain is built as the policy says, at its `VerificationTime` (the
+current time unless you set one, for example to the timestamp time); the certificates embedded in the signature are
+added to its extra store. `TimestampChainPolicy` checks the chain of the time-stamping authority in the same way, and
+`ChainPolicy` is used for it when `TimestampChainPolicy` is not set.
+
+### Verification Limits
+
+Verification is bounded so that a hostile file cannot exhaust memory or time: `MaxSignatureContentsSize` (1 MiB),
+`MaxSignatures` (1,000), `MaxRevisionsAnalyzed` (100), and `MaxChangedObjects` (10,000) in `PdfVerificationOptions`.
+A signature over a limit is reported with an issue; a change analysis cut short is reported with a
+`ChangeAnalysisIncomplete` issue and does not count as permitted. `AnalyzeChanges = false` skips the change analysis.
+
+### Interoperability and Limitations
+
+Signatures, timestamps, and certifications made by PdfKit validate with pyHanko. pyHanko is stricter than some other
+readers in one case: by default it does not accept a new visible signature field after a certification signature. For a
+certified document that pyHanko must also accept, sign the later approvals invisibly, or certify a document whose empty
+signature fields already exist. Long-term validation (embedding revocation data in a document security store, PAdES B-LT
+and B-LTA) is not supported yet, nor are revocation checks beyond what the chain policy asks for, signing encrypted
+documents, or creating empty signature fields for later signers.
 
 ## Handling Errors
 
@@ -2569,6 +2879,9 @@ new.
 - `long? HybridStreamOffset`: the offset of the `/XRefStm` stream of a hybrid-reference file, or `null`.
 - `long EndOffset`: the offset just past the revision's `%%EOF` marker, or -1.
 - `PdfDictionary Trailer`: the revision's trailer dictionary.
+- `IReadOnlyList<PdfObjectId> DefinedObjects`: the objects the revision's cross-reference section marks in use, by
+  object number; for an update, the objects it added or changed.
+- `IReadOnlyList<int> FreedObjectNumbers`: the object numbers the revision's cross-reference section marks free.
 
 ### PdfSaveOptions and PdfSaveResult
 
@@ -3068,6 +3381,104 @@ Each is a `public sealed record` with `static Default`; ratios are of the font s
 - `PdfHeaderFooterOptions`: `CandidatesPerEdge` (5), `Threshold` (0.5), `UseParity` (`true`), and `MaxCompareLength`
   (64).
 
+### PdfDocumentSigner and PdfSignatureOptions
+
+Namespace `DemaConsulting.PdfKit.Signing`, package `DemaConsulting.PdfKit.Signing`.
+
+`public static class PdfDocumentSigner`: signs and timestamps documents by incremental update.
+
+- `static Task<PdfSigningResult> SignAsync(PdfDocument document, Stream output, IPdfSigner signer,
+  PdfSignatureOptions? options = null, CancellationToken cancellationToken = default)`.
+- `static Task<byte[]> SignAsync(ReadOnlyMemory<byte> pdf, IPdfSigner signer, PdfSignatureOptions? options = null,
+  CancellationToken cancellationToken = default)`.
+- `static Task<PdfSigningResult> AddDocumentTimestampAsync(PdfDocument document, Stream output,
+  IPdfTimestampClient client, PdfDocumentTimestampOptions? options = null, CancellationToken cancellationToken = default)`
+  and the overload that takes and returns bytes.
+
+`public sealed class PdfSignatureOptions`: `FieldName`, `PageIndex` (0), `Appearance` (null: invisible), `SubFilter`
+(`CadesDetached`), `DigestAlgorithm` (`Sha256`), `SignerName`, `Reason`, `Location`, `ContactInfo`, `SigningTime`
+(now), `Certification` (null), `FieldLock` (null), `TimestampClient` (null), and `ContentsSize` (null: estimated).
+
+`public sealed class PdfDocumentTimestampOptions`: `FieldName`, `DigestAlgorithm` (`Sha256`), and `ContentsSize`.
+
+`public sealed class PdfSigningResult`: `FieldName`, `ByteRange`, `ContentsSize` (bytes reserved), `SignatureSize`
+(bytes used), `Length` (of the signed file), `SigningTime`, and `TimestampTime`.
+
+`public enum PdfSubFilter`: `CadesDetached` and `Pkcs7Detached`. `public enum PdfDigestAlgorithm`: `Sha256`,
+`Sha384`, and `Sha512`. `public enum PdfCertificationLevel`: `NoChanges` (1), `FormFilling` (2), and
+`FormFillingAndAnnotations` (3).
+
+`public sealed class PdfFieldLock`: `PdfFieldLockAction Action` (`All`, `Include`, or `Exclude`), `Fields`, and
+`bool Locks(string fieldName)`.
+
+### PdfSignatureAppearance
+
+`public sealed class PdfSignatureAppearance`: `PdfRectangle? Rectangle` (required for a new field, unset for an
+existing one), `PdfFont Font` (Helvetica), `double? FontSize` (null: fitted up to 12 points), `bool ShowBorder`
+(`true`), and `Action<PdfContentBuilder, PdfSignatureAppearanceContext>? Draw` (null: the default text).
+
+`public sealed class PdfSignatureAppearanceContext`: `Width`, `Height`, `SignerName`, `SigningTime`, `Reason`,
+`Location`, and `Certificate`.
+
+### IPdfSigner and PdfCertificateSigner
+
+`public interface IPdfSigner`: `X509Certificate2 Certificate`, `IReadOnlyList<X509Certificate2> CertificateChain`,
+`PdfSignatureAlgorithm SignatureAlgorithm`, and `Task<byte[]> SignHashAsync(ReadOnlyMemory<byte> hash,
+PdfDigestAlgorithm digestAlgorithm, CancellationToken cancellationToken)`.
+
+`public sealed class PdfCertificateSigner : IPdfSigner`: `PdfCertificateSigner(X509Certificate2 certificate,
+IEnumerable<X509Certificate2>? chain = null, PdfSignatureAlgorithm? algorithm = null)` and
+`PdfCertificateSigner(X509Certificate2 certificate, AsymmetricAlgorithm privateKey, IEnumerable<X509Certificate2>?
+chain = null, PdfSignatureAlgorithm? algorithm = null)`.
+
+`public enum PdfSignatureAlgorithm`: `RsaPkcs1`, `RsaPss`, and `Ecdsa`.
+
+### IPdfTimestampClient and PdfHttpTimestampClient
+
+`public interface IPdfTimestampClient`: `int EstimatedTokenSize` and `Task<byte[]> GetTimestampTokenAsync(
+ReadOnlyMemory<byte> hash, PdfDigestAlgorithm digestAlgorithm, CancellationToken cancellationToken)`, which returns an
+RFC 3161 timestamp token.
+
+`public sealed class PdfHttpTimestampClient : IPdfTimestampClient`: `PdfHttpTimestampClient(Uri serviceUri,
+HttpClient httpClient)`, `ServiceUri`, `PolicyOid`, `EstimatedTokenSize` (8,192), and `MaxResponseSize` (1 MiB).
+
+### PdfSignatureVerifier and PdfVerificationOptions
+
+`public static class PdfSignatureVerifier`: `static PdfSignatureVerification Verify(ReadOnlyMemory<byte> pdf,
+PdfVerificationOptions? options = null)` and `Verify(Stream stream, PdfVerificationOptions? options = null)`.
+
+`public sealed class PdfVerificationOptions`: `Password`, `X509ChainPolicy? ChainPolicy` and `TimestampChainPolicy`
+(null: no chain validation), `AnalyzeChanges` (`true`), `MaxSignatureContentsSize` (1 MiB), `MaxRevisionsAnalyzed`
+(100), `MaxChangedObjects` (10,000), and `MaxSignatures` (1,000).
+
+`public sealed class PdfSignatureVerification`: `Signatures`, `RevisionCount`, `IsEncrypted`, `Issues`, and
+`AreAllIntact`.
+
+### PdfSignatureInfo and Its Parts
+
+`public sealed class PdfSignatureInfo`: `FieldName`, `PdfSignatureKind Kind` (`Approval`, `Certification`, or
+`DocumentTimestamp`), `Filter`, `SubFilter`, `Name`, `Reason`, `Location`, `ContactInfo`, `SigningTime`,
+`CmsSigningTime`, `SignerCertificate`, `Certificates`, `DigestAlgorithmOid`, `SignatureAlgorithmOid`, `ByteRange`,
+`IsByteRangeValid`, `CoveredRevisionIndex`, `CoversWholeFile`, `IsDigestValid`, `IsSignatureValid`,
+`IsSigningCertificateBound`, `Timestamp`, `Chain`, `CertificationLevel`, `FieldLock`, `LaterRevisions`,
+`PdfModificationLevel Modifications`, `AreChangesPermitted`, `Issues`, `IsIntact`, and `IsTrusted`.
+
+`public sealed class PdfTimestampInfo`: `Time`, `Authority`, `PolicyOid`, `IsDecoded`, `IsImprintValid`,
+`IsSignatureValid`, `Chain`, and `IsValid`.
+
+`public sealed class PdfChainValidation`: `IsValid`, `Elements`, and `Status`.
+
+`public sealed class PdfRevisionChanges`: `RevisionIndex`, `AddedObjects`, `ModifiedObjects`, `FreedObjectNumbers`,
+`PdfModificationLevel Level`, `AddedSignatureFields`, `ChangedFields`, and `IsTruncated`.
+
+`public enum PdfModificationLevel`: `None`, `DocumentSecurity`, `Signatures`, `FormFilling`, `Annotations`, and
+`Other`, in increasing order.
+
+`public sealed record PdfSignatureIssue(PdfSignatureIssueKind Kind, string Message)`. `public enum
+PdfSignatureIssueKind`: `MalformedSignature`, `InvalidByteRange`, `ContentsMismatch`, `MalformedCms`, `Unsupported`,
+`WeakAlgorithm`, `DigestMismatch`, `InvalidSignature`, `SigningCertificateNotBound`, `InvalidTimestamp`,
+`UntrustedCertificate`, `DisallowedChanges`, and `ChangeAnalysisIncomplete`.
+
 ### Object Model
 
 The `DemaConsulting.PdfKit.Objects` namespace holds the PDF object types:
@@ -3103,6 +3514,8 @@ belongs to a document is saved with it.
 - `PdfUnsupportedFeatureException`: a feature PdfKit does not support.
 - `PdfFontLicenseException`: a font whose embedding permissions forbid embedding; `int EmbeddingPermissions` is the
   font's `fsType` value.
+- `PdfSigningException` (signing package): a signature or document timestamp that cannot be made, such as a signer
+  that fails, a reserved space that is too small, or a field that is already signed.
 
 # Command-Line Tool
 
@@ -3652,6 +4065,64 @@ Tagged pages use their structure.
 
 Every letter lands in exactly one block or decoration.
 ```
+
+## Example 14: Three-Step Approval Workflow
+
+An author certifies a report so that later signatures are the only changes allowed, then a reviewer and an approver sign
+it in turn, each in a new revision; finally every signature is verified against the company's own root certificate:
+
+```csharp
+using System.Security.Cryptography.X509Certificates;
+using DemaConsulting.PdfKit.Signing;
+
+(string File, string Meaning, PdfCertificationLevel? Certification)[] steps =
+[
+    ("alice.pfx", "Authored", PdfCertificationLevel.FormFilling),
+    ("rob.pfx", "Reviewed", null),
+    ("ann.pfx", "Approved", null),
+];
+
+// Each signer signs the output of the previous step in a new revision
+var pdf = File.ReadAllBytes("report.pdf");
+foreach (var step in steps)
+{
+    using var certificate = X509CertificateLoader.LoadPkcs12FromFile(step.File, password);
+    pdf = await PdfDocumentSigner.SignAsync(pdf, new PdfCertificateSigner(certificate), new PdfSignatureOptions
+    {
+        Reason = step.Meaning,
+        Certification = step.Certification,
+    });
+}
+
+File.WriteAllBytes("report-approved.pdf", pdf);
+
+// Verify every signature against the company root
+var policy = new X509ChainPolicy
+{
+    TrustMode = X509ChainTrustMode.CustomRootTrust,
+    RevocationMode = X509RevocationMode.NoCheck,
+};
+policy.CustomTrustStore.Add(X509CertificateLoader.LoadCertificateFromFile("company-root.cer"));
+var verification = PdfSignatureVerifier.Verify(pdf, new PdfVerificationOptions { ChainPolicy = policy });
+foreach (var signature in verification.Signatures)
+{
+    Console.WriteLine($"{signature.FieldName} {signature.Kind} by {signature.Name} ({signature.Reason}): " +
+        $"revision {signature.CoveredRevisionIndex}, later {signature.Modifications}, trusted {signature.IsTrusted}");
+}
+```
+
+The output is:
+
+```text
+Signature1 Certification by Alice Author (Authored): revision 1, later Signatures, trusted True
+Signature2 Approval by Rob Reviewer (Reviewed): revision 2, later Signatures, trusted True
+Signature3 Approval by Ann Approver (Approved): revision 3, later None, trusted True
+```
+
+The meaning of each signature is its reason, shown by PDF readers in the signature panel. To also print it on the page,
+give each step an `Appearance` with its own rectangle; see *Visible Signatures* and *Interoperability and
+Limitations*. Had anything other than a signature changed between the steps, `Modifications` would be `Other`, and
+`IsIntact` would be false for the certification and every signature made before the change.
 
 # References
 

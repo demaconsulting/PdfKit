@@ -64,9 +64,10 @@ public class SignatureByteRangeTests
         var digest = SignatureByteRange.Digest(file, values, HashAlgorithmName.SHA256);
         var signed = SignatureByteRange.GetSignedBytes(file, values);
 
-        // Assert: "abcxyz"
-        Assert.Equal("abcxyz", Encoding.ASCII.GetString(signed));
-        Assert.Equal(SHA256.HashData("abcxyz"u8), digest);
+        // Assert: the two parts joined
+        var joined = Encoding.ASCII.GetBytes("abc" + "xyz");
+        Assert.Equal(joined, signed);
+        Assert.Equal(SHA256.HashData(joined), digest);
     }
 
     /// <summary>

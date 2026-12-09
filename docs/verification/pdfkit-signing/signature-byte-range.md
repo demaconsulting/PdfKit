@@ -23,8 +23,9 @@ array 45 bytes; the patched values read back, cover everything except the string
 file is not repaired, and contents of 1025 bytes are refused. This scenario is tested by
 `SignatureByteRange_Patch_SavedPlaceholders_CoversAllButContents`.
 
-**SignatureByteRange_Digest_TwoRanges_MatchesConcatenation**: the two parts around a gap give "abcxyz" and its
-SHA-256 digest. This scenario is tested by `SignatureByteRange_Digest_TwoRanges_MatchesConcatenation`.
+**SignatureByteRange_Digest_TwoRanges_MatchesConcatenation**: the two parts around a gap, "abc" and "xyz", give the
+SHA-256 digest of their concatenation. This scenario is tested by
+`SignatureByteRange_Digest_TwoRanges_MatchesConcatenation`.
 
 **SignatureByteRange_Check_SignedFile_FindsRevisionAndContents**: a signed file's byte range is valid, covers revision 1
 and the whole file, and yields the CMS (a SEQUENCE) without the zero padding. This scenario is tested by

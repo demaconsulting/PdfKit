@@ -9,6 +9,7 @@
 [![Security][badge-security]][link-security]
 [![NuGet Core][badge-nuget-core]][link-nuget-core]
 [![NuGet Layout][badge-nuget-layout]][link-nuget-layout]
+[![NuGet Signing][badge-nuget-signing]][link-nuget-signing]
 [![NuGet Tool][badge-nuget-tool]][link-nuget-tool]
 
 <!-- IMPORTANT: All links in this file must be absolute URLs.
@@ -29,14 +30,16 @@ manipulation.
 > letters and as plain text in content order, lists the images a page draws, reads annotations and links, and reads the
 > logical structure of tagged documents in reading order. The companion layout library groups the letters of a page into
 > words, lines, and blocks, finds columns, figures, running headers, footers, and page numbers, and orders blocks and
-> figures for reading, using the tagged structure where it is usable. Writing tagged PDF and signing are planned. The
-> `pdfkit` tool
-> has its standard options, built-in help, and self-validation, but no PDF commands yet.
+> figures for reading, using the tagged structure where it is usable. The companion signing library signs documents
+> by incremental update (PAdES with optional timestamps, certification, and field locks, using local certificates or
+> external key stores), adds document timestamps, and verifies every signature and what later revisions changed.
+> Writing tagged PDF is planned. The `pdfkit` tool has its standard options, built-in help, and self-validation, but no
+> PDF commands yet.
 
 The diagram below shows how an application calls the library and how a user or CI pipeline runs the `pdfkit` tool;
 dashed parts are planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; tagged writing and signing are drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library; tagged writing is drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
 
 ## Features
 
@@ -123,8 +126,21 @@ Available today:
   statistics; detect columns, figures, and running headers, footers, and page numbers; and read blocks and images in one
   reading order, column by column, using the tagged structure first where it is usable (the
   `DemaConsulting.PdfKit.Layout` package)
-- 📦 **Three Packages**: `DemaConsulting.PdfKit.Core` (library),
-  `DemaConsulting.PdfKit.Layout` (layout analysis library), and `DemaConsulting.PdfKit.Tool` (`pdfkit` command)
+- 🔏 **Digital Signatures**: Sign documents by incremental update without touching earlier bytes, so several
+  signers can sign one after another and every signature stays valid; PAdES (`ETSI.CAdES.detached`) or
+  `adbe.pkcs7.detached` with SHA-256, SHA-384, or SHA-512, RSA (PKCS#1 v1.5 and PSS) and ECDSA keys, invisible or
+  visible signatures with a default or custom appearance, existing empty signature fields, certification (DocMDP), and
+  field locks; sign with an `X509Certificate2` or through your own asynchronous signer for external key stores such as
+  Azure Key Vault or hardware tokens (the `DemaConsulting.PdfKit.Signing` package)
+- ⏱️ **Timestamps**: Add RFC 3161 signature timestamps (PAdES B-T) and document timestamps from a time-stamping
+  authority over HTTP or through your own client
+- ✔️ **Signature Verification**: Check every signature and document timestamp, including encrypted documents: the
+  byte range, digest, CMS signature, signing certificate, timestamp, and optionally the certificate chain against the
+  trust roots you supply; report the revision each signature covers and what later revisions changed, and whether the
+  certification and field locks permit those changes
+- 📦 **Four Packages**: `DemaConsulting.PdfKit.Core` (library),
+  `DemaConsulting.PdfKit.Layout` (layout analysis library), `DemaConsulting.PdfKit.Signing` (signing and verification
+  library), and `DemaConsulting.PdfKit.Tool` (`pdfkit` command)
 - 🧭 **Standard Options**: `pdfkit` handles `--version`, `--help`, `--silent`, `--log`, and `--depth`
 - 💡 **Built-in Help**: `pdfkit help` serves help topics with runnable examples, searchable and as JSON
 - ✅ **Self-Validation**: `pdfkit --validate` proves the installed tool works and saves TRX or JUnit results
@@ -138,7 +154,7 @@ Available today:
 Planned (not available yet):
 
 - 🗺️ **Tagged Writing**: Writing tagged, accessible documents with a structure tree, and automatic text and page layout
-- 🔏 **Signing**: Digitally sign PDF files
+- 🔗 **Long-Term Validation**: Embedding revocation data (a document security store) for PAdES B-LT and B-LTA
 - 🛠️ **Tool Commands**: Command-line PDF manipulation with `pdfkit`
 
 Out of scope: PdfKit does not decode image pixels or render pages (use an imaging library such as CanvasNet), and it
@@ -158,6 +174,13 @@ layout library, which depends on the Core package of the same version:
 
 ```bash
 dotnet add package DemaConsulting.PdfKit.Layout
+```
+
+To sign documents and verify their signatures, also install the signing library, which depends on the Core package of
+the same version and on `System.Security.Cryptography.Pkcs`:
+
+```bash
+dotnet add package DemaConsulting.PdfKit.Signing
 ```
 
 The tool requires the .NET 10 SDK or later. Install it globally using the .NET CLI:
@@ -347,6 +370,45 @@ carries its structure type, such as `H1`, `P`, or `Figure`. See [Layout Analysis
 The User Guide also shows how to [list images, edit content operations, write your own content device, and read XMP
 metadata and annotations][link-guide-extraction].
 
+To sign a document, add a signature in a new incremental revision with the `DemaConsulting.PdfKit.Signing` package, then
+verify it:
+
+```csharp
+using System.Security.Cryptography.X509Certificates;
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Signing;
+
+using var certificate = X509CertificateLoader.LoadPkcs12FromFile("signer.pfx", password);
+var signer = new PdfCertificateSigner(certificate);
+
+using (var document = PdfDocument.Open("report.pdf"))
+using (var output = File.Create("report-signed.pdf"))
+{
+    await PdfDocumentSigner.SignAsync(document, output, signer, new PdfSignatureOptions
+    {
+        Reason = "Approved",
+        Location = "Ottawa",
+        Appearance = new PdfSignatureAppearance { Rectangle = new PdfRectangle(72, 72, 272, 132) },
+    });
+}
+
+var verification = PdfSignatureVerifier.Verify(File.ReadAllBytes("report-signed.pdf"));
+foreach (var signature in verification.Signatures)
+{
+    Console.WriteLine($"{signature.FieldName}: {signature.Name}, intact {signature.IsIntact}");
+}
+```
+
+The output is:
+
+```text
+Signature1: Jane Doe, intact True
+```
+
+Each further signer signs the signed file the same way, and the earlier signatures stay valid. See
+[Digital Signatures][link-guide-signing] in the User Guide for timestamps, certification, external key stores, and
+trust checks.
+
 Run the tool:
 
 ```bash
@@ -375,6 +437,7 @@ The [User Guide][link-guide] covers everything else:
 
 - [Library usage][link-guide-usage], [extracting text and images][link-guide-extraction],
   [reading tagged structure][link-guide-structure], [layout analysis][link-guide-layout],
+  [digital signatures][link-guide-signing],
   [creating, editing, and saving documents][link-guide-writing], [writing page content][link-guide-content],
   [embedded fonts and glyph runs][link-guide-fonts], and the [API reference][link-guide-api]
 - [Command-line options][link-guide-options] and [built-in help][link-guide-help]
@@ -436,6 +499,7 @@ Open Sans and Source Sans 3 fonts under the SIL Open Font License 1.1; they are 
 [badge-security]: https://sonarcloud.io/api/project_badges/measure?project=demaconsulting_PdfKit&metric=security_rating
 [badge-nuget-core]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.Core?style=plastic&label=PdfKit.Core
 [badge-nuget-layout]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.Layout?style=plastic&label=PdfKit.Layout
+[badge-nuget-signing]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.Signing?style=plastic&label=PdfKit.Signing
 [badge-nuget-tool]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.Tool?style=plastic&label=PdfKit.Tool
 
 <!-- Link References -->
@@ -448,6 +512,7 @@ Open Sans and Source Sans 3 fonts under the SIL Open Font License 1.1; they are 
 [link-security]: https://sonarcloud.io/dashboard?id=demaconsulting_PdfKit
 [link-nuget-core]: https://www.nuget.org/packages/DemaConsulting.PdfKit.Core
 [link-nuget-layout]: https://www.nuget.org/packages/DemaConsulting.PdfKit.Layout
+[link-nuget-signing]: https://www.nuget.org/packages/DemaConsulting.PdfKit.Signing
 [link-nuget-tool]: https://www.nuget.org/packages/DemaConsulting.PdfKit.Tool
 [link-continuous-compliance]: https://github.com/demaconsulting/ContinuousCompliance
 [link-contributing]: https://github.com/demaconsulting/PdfKit/blob/main/CONTRIBUTING.md
@@ -460,6 +525,7 @@ Open Sans and Source Sans 3 fonts under the SIL Open Font License 1.1; they are 
 [link-guide-extraction]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#extracting-text
 [link-guide-structure]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#reading-tagged-structure
 [link-guide-layout]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#layout-analysis
+[link-guide-signing]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#digital-signatures
 [link-agl]: https://github.com/adobe-type-tools/agl-aglfn
 [link-thirdparty]: https://github.com/demaconsulting/PdfKit/blob/main/src/DemaConsulting.PdfKit.Core/Fonts/thirdparty/README.md
 [link-guide-options]: https://github.com/demaconsulting/PdfKit/blob/main/docs/user_guide/introduction.md#command-line-options

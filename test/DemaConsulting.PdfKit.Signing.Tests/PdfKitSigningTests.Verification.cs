@@ -49,7 +49,7 @@ public partial class PdfKitSigningTests
         // Act: verify
         var signature = Assert.Single(PdfSignatureVerifier.Verify(changed).Signatures);
 
-        // Assert: digest and signature still valid over revision 1; the later revision is an unpermitted other change
+        // Assert: digest and signature still valid over revision 1; the later revision is a not-permitted other change
         Assert.True(signature.IsDigestValid);
         Assert.True(signature.IsSignatureValid);
         Assert.False(signature.CoversWholeFile);

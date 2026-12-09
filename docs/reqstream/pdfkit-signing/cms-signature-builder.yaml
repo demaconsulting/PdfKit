@@ -68,7 +68,8 @@ sections:
               given and add the token as the signature-timestamp unsigned attribute, refusing a token that does not
               decode, does not cover the signature value, or does not verify.
             justification: |
-              A signature timestamp (PAdES B-T) proves when the signature existed; an invalid token must not be embedded.
+              A signature timestamp (PAdES B-T) proves when the signature existed; an invalid token must not be
+              embedded.
             tests:
               - CmsSignatureBuilder_BuildAsync_TimestampClient_AddsTokenAttribute
               - CmsSignatureBuilder_BuildAsync_InvalidToken_Throws

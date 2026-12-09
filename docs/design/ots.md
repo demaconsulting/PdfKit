@@ -35,7 +35,7 @@ dependency on it:
 | --- | --- |
 | HelpCards | Built-in help library, used by `HelpCommand` (see *help-cards.md*) |
 | TestResults | Test-results serialization library, used by `Validation` (see *test-results.md*) |
-| CryptographyPkcs | CMS and RFC 3161 timestamp library, used by the PdfKitSigning CMS and timestamp units (see *cryptography-pkcs.md*) |
+| CryptographyPkcs | CMS and RFC 3161 library, used by PdfKitSigning (see *cryptography-pkcs.md*) |
 
 Each item's requirements and verification evidence are recorded in `docs/reqstream/ots/{ots-name}.yaml`
 and `docs/verification/ots/{ots-name}.md` respectively.
