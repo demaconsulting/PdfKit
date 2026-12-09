@@ -265,6 +265,48 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that each revision lists the objects its section marks in use (compressed ones with generation 0,
+    ///     hybrid stream entries included) and the object numbers it marks free.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Revisions_IncrementalUpdates_ListDefinedAndFreedObjects()
+    {
+        // Arrange: a classic original with objects 1 to 3; a hybrid update with object 5 compressed in object
+        // stream 6; then a hand-written classic update that rewrites object 2, frees object 3, and adds object 4
+        var builder = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Object(3, "(to be freed)")
+            .ClassicXref("/Root 1 0 R")
+            .ObjectStream(6, (5, "(compressed)"))
+            .HybridXref(7, "/Root 1 0 R");
+        var object2Offset = builder.Position;
+        builder.Raw("2 0 obj\n<< /Type /Pages /Kids [] /Count 0 /Changed true >>\nendobj\n");
+        var object4Offset = builder.Position;
+        builder.Raw("4 0 obj\n(added)\nendobj\n");
+        var updateOffset = builder.Position;
+        builder.Raw(
+            $"xref\n0 1\n0000000003 65535 f\r\n2 3\n{object2Offset:D10} 00000 n\r\n0000000000 00001 f\r\n" +
+            $"{object4Offset:D10} 00000 n\r\ntrailer\n<< /Size 8 /Root 1 0 R /Prev {builder.CrossReferenceOffsets[1]} >>\n" +
+            $"startxref\n{updateOffset}\n%%EOF\n");
+
+        // Act: open the document
+        using var document = PdfDocument.Open(builder.Build());
+        var revisions = document.Revisions;
+
+        // Assert: the original lists its objects, the hybrid update its object stream and the compressed object
+        // (generation 0) from the hybrid stream, and the last update its rewrite, addition, and freed number
+        Assert.Equal(3, revisions.Count);
+        Assert.Equal([new PdfObjectId(1, 0), new PdfObjectId(2, 0), new PdfObjectId(3, 0)], revisions[0].DefinedObjects);
+        Assert.Empty(revisions[0].FreedObjectNumbers);
+        Assert.Contains(new PdfObjectId(5, 0), revisions[1].DefinedObjects);
+        Assert.Contains(new PdfObjectId(6, 0), revisions[1].DefinedObjects);
+        Assert.Equal([new PdfObjectId(2, 0), new PdfObjectId(4, 0)], revisions[2].DefinedObjects);
+        Assert.Equal([3], revisions[2].FreedObjectNumbers);
+        Assert.All(revisions, revision => Assert.DoesNotContain(revision.DefinedObjects, id => id.Number == 0));
+    }
+
+    /// <summary>
     ///     Proves that a repaired document reports the repair and has no revisions.
     /// </summary>
     [Fact]

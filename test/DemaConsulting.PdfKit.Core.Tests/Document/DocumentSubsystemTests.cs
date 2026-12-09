@@ -288,6 +288,34 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that an incremental update saved by the document lists the objects it rewrote and added in its
+    ///     revision, and nothing it left unchanged.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_RevisionObjects_IncrementalUpdate_ListsChangedObjects()
+    {
+        // Arrange: an original with a page, opened and edited (page rotated, one object added), saved incrementally
+        var original = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var editor = PdfDocument.Open(original);
+        editor.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(90);
+        var added = editor.AddObject(PdfString.FromText("added"));
+        var updated = editor.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+
+        // Act: open the updated file
+        using var document = PdfDocument.Open(updated);
+
+        // Assert: the update lists exactly the page and the added object
+        Assert.Equal(2, document.Revisions.Count);
+        Assert.Equal([new PdfObjectId(3, 0), added.Id], document.Revisions[1].DefinedObjects);
+        Assert.Empty(document.Revisions[1].FreedObjectNumbers);
+    }
+
+    /// <summary>
     ///     Proves that a page tree that contains itself is walked without hanging.
     /// </summary>
     /// <returns>A task that completes when the test has run.</returns>

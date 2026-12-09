@@ -170,6 +170,20 @@ sections:
         tests:
           - PdfKitCore_Revisions_UpdatedFile_ReportsEachRevision
 
+      - id: PdfKitCore-RevisionObjects
+        title: >-
+          The library shall report, for each revision of a file, the objects its cross-reference section defines and
+          the object numbers it frees.
+        tags: [system]
+        justification: |
+          Signature verification must report what an incremental update made after a signature changed, so that a
+          permitted change (a later signature, a filled form field) can be told apart from a change to signed
+          content.
+        children:
+          - PdfKitCore-Document-RevisionObjects
+        tests:
+          - PdfKitCore_RevisionObjects_UpdatedFile_ListsObjectsPerRevision
+
       - id: PdfKitCore-ObjectStreams
         title: The library shall read objects stored in compressed object streams.
         tags: [system]

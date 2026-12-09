@@ -273,6 +273,32 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that the objects each revision of an updated file wrote are listed per revision.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_RevisionObjects_UpdatedFile_ListsObjectsPerRevision()
+    {
+        // Arrange: an original and two updates, each adding or rewriting one object
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .ClassicXref("/Root 1 0 R")
+            .Object(3, "(update one)")
+            .ClassicXref("/Root 1 0 R")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 /Changed true >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+        // Act: open the document
+        using var document = PdfDocument.Open(data);
+
+        // Assert: the objects of each revision, in object number order
+        Assert.Equal(
+            [[new PdfObjectId(1, 0), new PdfObjectId(2, 0)], [new PdfObjectId(3, 0)], [new PdfObjectId(2, 0)]],
+            document.Revisions.Select(revision => revision.DefinedObjects.ToArray()));
+    }
+
+    /// <summary>
     ///     Proves that a page stored in an object stream is read.
     /// </summary>
     [Fact]

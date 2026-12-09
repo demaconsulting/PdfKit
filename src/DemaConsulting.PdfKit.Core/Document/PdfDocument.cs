@@ -138,7 +138,11 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
                 section.IsStream,
                 section.HybridStreamOffset,
                 section.EndOffset,
-                section.Trailer))
+                section.Trailer,
+                DefinedObjects(section),
+                section.Entries
+                    .Where(entry => entry.Key != 0 && entry.Value.Type == CrossReferenceEntryType.Free)
+                    .Select(entry => entry.Key)))
             .ToList()
             .AsReadOnly();
 
@@ -668,6 +672,22 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
         version = new Version(major, minor);
         return true;
     }
+
+    /// <summary>
+    ///     Lists the identities a cross-reference section marks in use, for <see cref="PdfRevision.DefinedObjects"/>.
+    /// </summary>
+    /// <remarks>
+    ///     Uncompressed entries keep their generation; compressed entries always have generation 0 (ISO 32000-2
+    ///     §7.5.8.3). Object 0 is the head of the free list and never an object.
+    /// </remarks>
+    /// <param name="section">The section.</param>
+    /// <returns>The identities, in the section's order.</returns>
+    private static IEnumerable<PdfObjectId> DefinedObjects(CrossReferenceSection section) =>
+        section.Entries
+            .Where(entry => entry.Key != 0 && entry.Value.Type != CrossReferenceEntryType.Free)
+            .Select(entry => new PdfObjectId(
+                entry.Key,
+                entry.Value.Type == CrossReferenceEntryType.InUse ? entry.Value.Generation : 0));
 
     /// <summary>
     ///     Computes one more than the highest object number an opened file uses or declares: the larger of its

@@ -23,7 +23,8 @@ environment.
   released; an array and memory are shared without copying; invalid arguments and a missing file are reported.
 - Header and catalog versions combine as specified; a catalog version that cannot be loaded is ignored; junk before
   the header is tolerated; data without a valid header is refused with `PdfFormatException`.
-- Revisions match the builder's offsets and kinds; a repaired document has none.
+- Revisions match the builder's offsets and kinds and list the objects their sections define and free; a repaired
+  document has none.
 - Objects, references, typed resolution, and cycles behave as specified; pages and information are cached.
 - A created document has the documented minimal structure and saves to a valid empty document.
 - Added objects are numbered past the file's numbers and resolve at once; set objects replace loaded ones and refresh
@@ -87,6 +88,12 @@ object. This scenario is tested by `PdfDocument_TrailerAndCatalog_Read_ReturnDic
 **PdfDocument_Revisions_IncrementalUpdates_DescribesEachRevision**: a classic original, a cross-reference stream
 update, and a hybrid update give three revisions with the builder's offsets, kinds, hybrid offset, end offsets, and
 `/Prev` links. This scenario is tested by `PdfDocument_Revisions_IncrementalUpdates_DescribesEachRevision`.
+
+**PdfDocument_Revisions_IncrementalUpdates_ListDefinedAndFreedObjects**: a classic original, a hybrid update with a
+compressed object, and a hand-written classic update that rewrites one object, frees one, and adds one list the
+original's objects, the object stream and compressed object (generation 0) of the hybrid stream, and the last update's
+rewrite and addition with the freed number, never object 0. This scenario is tested by
+`PdfDocument_Revisions_IncrementalUpdates_ListDefinedAndFreedObjects`.
 
 **PdfDocument_Revisions_RepairedDocument_IsEmpty** (boundary): a file without cross-reference data is repaired and has
 no revisions. This scenario is tested by `PdfDocument_Revisions_RepairedDocument_IsEmpty`.

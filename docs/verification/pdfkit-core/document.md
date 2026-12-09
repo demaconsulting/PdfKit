@@ -108,6 +108,10 @@ is tested by `DocumentSubsystem_Repair_DamagedFixtures_FindsPages`.
 rotation and content, and both revisions end where the builder ended them. This scenario is tested by
 `DocumentSubsystem_IncrementalUpdate_ReplacedPage_ReadsNewestVersion`.
 
+**DocumentSubsystem_RevisionObjects_IncrementalUpdate_ListsChangedObjects**: a page rotated and an object added on an
+opened file, saved incrementally and reopened, give a second revision that lists exactly the page and the added object
+and frees nothing. This scenario is tested by `DocumentSubsystem_RevisionObjects_IncrementalUpdate_ListsChangedObjects`.
+
 **DocumentSubsystem_MalformedInput_CyclicPageTree_EndsWalk** (error path): the cyclic page tree fixture yields no
 pages within the timeout. This scenario is tested by `DocumentSubsystem_MalformedInput_CyclicPageTree_EndsWalk`.
 

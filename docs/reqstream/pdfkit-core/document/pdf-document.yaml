@@ -135,6 +135,17 @@ sections:
                   - PdfDocument_Revisions_IncrementalUpdates_DescribesEachRevision
                   - PdfDocument_Revisions_RepairedDocument_IsEmpty
 
+              - id: PdfKitCore-PdfDocument-RevisionObjects
+                title: >-
+                  The PdfDocument unit shall list, for each revision, the object identities its cross-reference
+                  section (including a hybrid stream) marks in use, with generation 0 for compressed objects, and the
+                  object numbers other than 0 it marks free, each sorted by object number.
+                justification: |
+                  The identities let signature verification load each object before and after an update and compare
+                  them; freed numbers reveal deleted objects.
+                tests:
+                  - PdfDocument_Revisions_IncrementalUpdates_ListDefinedAndFreedObjects
+
               - id: PdfKitCore-PdfDocument-EncryptionAndRepair
                 title: >-
                   The PdfDocument unit shall report whether the document is encrypted and whether it had to be
