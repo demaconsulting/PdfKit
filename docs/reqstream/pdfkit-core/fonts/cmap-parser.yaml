@@ -98,3 +98,4 @@ sections:
                 tests:
                   - CMapParser_Parse_MalformedEntries_SkippedWithWarnings
                   - CMapParser_Parse_UnterminatedStringAndGarbage_NeverThrows
+                  - CMapParser_Parse_ReversedBfRange_IgnoredWithWarning

@@ -287,6 +287,12 @@ public sealed partial class PdfContentInterpreter
         var reportedOther = false;
         foreach (var item in array)
         {
+            // Every element is work, so a fan-out of forms showing long arrays stays within the operation limit
+            if (_stopped || !TryCountOperation())
+            {
+                return;
+            }
+
             switch (item)
             {
                 case PdfString text:
@@ -333,6 +339,13 @@ public sealed partial class PdfContentInterpreter
         var offset = 0;
         while (offset < bytes.Length && !_stopped)
         {
+            // Every glyph is counted, also one that is skipped, so a fan-out of forms showing long strings stays
+            // within the glyph limit
+            if (!TryCountGlyph())
+            {
+                return;
+            }
+
             var code = font.ReadCode(bytes.Span[offset..], out var length);
             ShowGlyph(font, bytes.Slice(offset, length), code, glyphIndex++);
             offset += length;

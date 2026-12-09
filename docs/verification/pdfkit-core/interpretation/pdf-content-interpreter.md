@@ -29,7 +29,7 @@ N/A - standard test environment; all inputs are created in memory.
 - Invisible text is flagged or skipped; clipping text is reported at `ET`.
 - Marked content nests, resolves property lists, and stays balanced.
 - Forms and Type 3 glyph procedures run with their matrices, clips, resources, and scopes; cycles and depth limits are
-  refused; the operation limit stops a fan-out.
+  refused; the operation limit (counting `TJ` array elements) and the glyph limit stop a fan-out.
 - Images, inline images, and shadings are reported as defined.
 - Arguments are checked; device exceptions propagate; the interpreter stays usable.
 
@@ -162,6 +162,16 @@ is refused. This scenario is tested by `PdfContentInterpreter_Run_FormDepthLimit
 operations with one issue, and every begun run ends. This scenario is tested by
 `PdfContentInterpreter_Run_OperationLimit_FanOutStopped`.
 
+**PdfContentInterpreter_Run_GlyphFanOut_Stopped** (boundary): three levels of forms fanning out to 1,000 leaf runs
+that each show 2,000 glyphs stop at a glyph limit of 5,000 with exactly 5,000 glyphs, one `OperationLimitReached`
+issue naming the glyph limit, every begun run ended, and fewer than 100 operations. This scenario is tested by
+`PdfContentInterpreter_Run_GlyphFanOut_Stopped`.
+
+**PdfContentInterpreter_Run_TextArrayElements_CountedAgainstLimits** (boundary): a `TJ` array of 100 adjustments and
+100 one-glyph strings stops after 50 elements (25 glyphs) at an operation limit of 53, and after 30 glyphs at a glyph
+limit of 30, each with one `OperationLimitReached` issue and `ET` never run. This scenario is tested by
+`PdfContentInterpreter_Run_TextArrayElements_CountedAgainstLimits`.
+
 **PdfContentInterpreter_Run_Images_XObjectAndInline**: an image mask XObject and an inline image are reported with
 their stream or operation, dictionary (expanded), name, identifier, data, placement, and outline; a PostScript XObject
 is ignored; a number and an unknown subtype are reported. This scenario is tested by
@@ -195,7 +205,8 @@ matrices applied and its location path [2]. This scenario is tested by
 `PdfContentInterpreter_RunForm_FormOnItsOwn_RootScope`.
 
 **PdfContentInterpreter_Arguments_Invalid_Throw** (error path): null devices, pages, operations, resolvers, and forms,
-negative limits, and operation lists holding null are refused. This scenario is tested by
+negative limits (including a negative glyph limit), and operation lists holding null are refused; the default
+operation and glyph limits are 50,000,000 and 2,000,000. This scenario is tested by
 `PdfContentInterpreter_Arguments_Invalid_Throw`.
 
 **PdfContentInterpreter_Run_DeviceExceptions_PropagateAndInterpreterReusable** (error path): a device's exception

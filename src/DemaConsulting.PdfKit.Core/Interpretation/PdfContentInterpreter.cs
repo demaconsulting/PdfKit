@@ -86,7 +86,12 @@ public sealed partial class PdfContentInterpreter
     private long _operationCount;
 
     /// <summary>
-    ///     Whether the current run stopped at the operation limit.
+    ///     The number of glyphs shown in the current run.
+    /// </summary>
+    private long _glyphCount;
+
+    /// <summary>
+    ///     Whether the current run stopped at the operation or glyph limit.
     /// </summary>
     private bool _stopped;
 
@@ -116,7 +121,8 @@ public sealed partial class PdfContentInterpreter
     {
         ArgumentNullException.ThrowIfNull(device);
         options ??= PdfInterpreterOptions.Default;
-        if (options.MaxStateDepth < 0 || options.MaxFormDepth < 0 || options.MaxType3Depth < 0 || options.MaxOperations < 0)
+        if (options.MaxStateDepth < 0 || options.MaxFormDepth < 0 || options.MaxType3Depth < 0 || options.MaxOperations < 0 ||
+            options.MaxGlyphs < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The limits of the interpreter options must not be negative.");
         }
@@ -269,6 +275,7 @@ public sealed partial class PdfContentInterpreter
         _state = PdfGraphicsState.Initial;
         _frame = null;
         _operationCount = 0;
+        _glyphCount = 0;
         _stopped = false;
         _stateDepthReported = false;
         _markedContentDepthReported = false;
@@ -360,10 +367,8 @@ public sealed partial class PdfContentInterpreter
     private void Step(ExecutionFrame frame, int index)
     {
         frame.OperationIndex = index;
-        if (++_operationCount > _options.MaxOperations)
+        if (!TryCountOperation())
         {
-            Report(PdfContentIssueKind.OperationLimitReached, $"More than {_options.MaxOperations} operations were executed; the run stops here.");
-            _stopped = true;
             return;
         }
 
@@ -407,6 +412,41 @@ public sealed partial class PdfContentInterpreter
         }
 
         Execute(info.Family, operation, new Operands(operation.Operands, start));
+    }
+
+    /// <summary>
+    ///     Counts one unit of work (an operation or an element of a <c>TJ</c> array) against the operation limit,
+    ///     stopping the run when the limit is exceeded.
+    /// </summary>
+    /// <returns><see langword="true"/> when the work may be done; <see langword="false"/> when the run stops.</returns>
+    private bool TryCountOperation()
+    {
+        if (++_operationCount <= _options.MaxOperations)
+        {
+            return true;
+        }
+
+        Report(
+            PdfContentIssueKind.OperationLimitReached,
+            $"More than {_options.MaxOperations} operations (counting TJ array elements) were executed; the run stops here.");
+        _stopped = true;
+        return false;
+    }
+
+    /// <summary>
+    ///     Counts one shown glyph against the glyph limit, stopping the run when the limit is exceeded.
+    /// </summary>
+    /// <returns><see langword="true"/> when the glyph may be shown; <see langword="false"/> when the run stops.</returns>
+    private bool TryCountGlyph()
+    {
+        if (++_glyphCount <= _options.MaxGlyphs)
+        {
+            return true;
+        }
+
+        Report(PdfContentIssueKind.OperationLimitReached, $"More than {_options.MaxGlyphs} glyphs were shown; the run stops here.");
+        _stopped = true;
+        return false;
     }
 
     /// <summary>

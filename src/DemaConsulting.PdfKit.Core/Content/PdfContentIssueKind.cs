@@ -100,7 +100,7 @@ public enum PdfContentIssueKind
     RecursionDepthExceeded,
 
     /// <summary>
-    ///     More operations executed in one run than the interpretation limit.
+    ///     More operations executed, or more glyphs shown, in one run than the interpretation limits allow; the run stops.
     /// </summary>
     OperationLimitReached,
 

@@ -34,7 +34,7 @@ operand rules with typed accessors; `ParsedContent` and `NestedContent` (private
 the parameters of a nested run; `GlyphCode` (private record struct) one code being shown.
 
 `PdfInterpreterOptions` (public sealed record): `SkipInvisibleText`, `InterpretType3Glyphs`, `ReportOperations`,
-`MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, and the static `Default`.
+`MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, `MaxGlyphs`, and the static `Default`.
 
 `OperatorTable` (internal static class) maps each of the 71 operators of ISO 32000-2 Table 50 (its 73 less `ID` and
 `EI`, with `BI` standing for a whole inline image) to an `OperatorInfo` record: its `OperatorFamily` and operand
@@ -44,7 +44,8 @@ many, invalid) with the index of the first operand used.
 
 Invariants: the frame's operation index is -1 outside an operation; `_savedStates.Count` never drops below the running
 frame's base depth; the marked-content stack never ends a node below the frame's base; every `BeginContent` and
-`BeginMarkedContent` has its end event, even when the run stops at the operation limit.
+`BeginMarkedContent` has its end event, even when the run stops at the operation or glyph limit; the operation and
+glyph counters only grow during a run and are reset when a run begins.
 
 #### Key Methods
 
@@ -61,9 +62,11 @@ and runs the root.
 **RunRoot / RunFrame / Step / Execute**: `RunRoot` sets the initial state (`Transform` = the initial transformation),
 reports `BeginContent`, runs the frame, and reports `EndContent`. `RunFrame` reports the parser's issues with their
 location, executes the operations until the end or the stop, ends marked content left open (reporting it unless the run
-stopped), and pops the frame's leftover saves. `Step` counts the operation (stopping with `OperationLimitReached`
-beyond `MaxOperations`), reports it to `Operation`, reports unknown operators outside compatibility sections, applies
-`OperatorTable.Check`, and calls `Execute`, which dispatches by family.
+stopped), and pops the frame's leftover saves. `Step` counts the operation with `TryCountOperation`, reports it to
+`Operation`, reports unknown operators outside compatibility sections, applies `OperatorTable.Check`, and calls
+`Execute`, which dispatches by family. `TryCountOperation` and `TryCountGlyph` charge one unit to the run's operation
+or glyph counter; beyond `MaxOperations` or `MaxGlyphs` they report `OperationLimitReached` (naming the limit), set
+the stopped flag that ends every loop of the run, and return false.
 
 **Graphics state**: `q` pushes (beyond `MaxStateDepth` it counts `ExcessSaves` and reports `StateDepthExceeded` once);
 `Q` decrements the excess count, or reports `UnbalancedRestore` at the frame's base, or pops. `cm` multiplies M × CTM
@@ -85,7 +88,9 @@ fills or strokes, reports a pending `W`/`W*` as a `Path` clip, and clears the pa
 **Text**: `BT` resets the text matrices (a nested `BT` is reported); `ET` reports a `Text` clip of the glyph boxes
 shown in clipping modes (`ET` without `BT` is reported). `Tf` selects a font through `GetFont` (the fallback for a
 missing or non-dictionary resource); `Tr` accepts 0 to 7. Positioning and showing operators outside a text object are
-reported and executed. `ShowString` splits a string with `PdfDocumentFont.ReadCode` and calls `ShowGlyph`, which
+reported and executed. `ShowArray` charges every element of a `TJ` array to `TryCountOperation` before showing a
+string or applying an adjustment. `ShowString` charges every code to `TryCountGlyph`, then splits it from the string
+with `PdfDocumentFont.ReadCode` and calls `ShowGlyph`, which
 computes the displacement, reports the glyph unless it is invisible and skipped, records its box for text clips, runs a
 Type 3 glyph procedure, and advances Tm. `TryCreateGlyphEvent` computes the box with `GetVerticalExtent` (Type 3:
 `/FontBBox` × font matrix; else descriptor descent and ascent, else descriptor font bounding box, else standard font
@@ -120,7 +125,8 @@ is disposed. Exceptions of the device propagate unchanged; the `finally` of each
 interpreter stays usable. Every content defect is handled locally and reported to `ReportIssue` as a
 `PdfContentIssue` with `Location`: operand mismatches, unknown operators, operators out of context, unbalanced
 restores and marked content, missing resources (`PdfException` from the resolver included), font defects,
-unreadable content streams (`PdfException` from decoding), cycles, depth limits, and the operation limit. Matrix
+unreadable content streams (`PdfException` from decoding), cycles, depth limits, and the operation and glyph limits.
+Matrix
 products, transformed points, and glyph outlines that are not finite are refused with an `OperandMismatch` issue
 rather than thrown.
 

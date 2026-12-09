@@ -733,9 +733,11 @@ path, the form's operations under the index of its `Do`, and the custom operator
 
 Interprets a hand-written page that nests 300 states and 300 marked-content sequences, draws a chain of 40 forms, shows
 a Type 3 glyph whose procedure shows itself, and draws six levels of forms that each draw the next ten times, with an
-operation limit of 100,000. Asserts no exception, 32 nested forms run, exactly 100,000 operations, every begun content
-run ended, the state and marked-content depth limits reported once each, the recursion depth and recursive form
-issues, and the operation limit reported last.
+operation limit of 100,000. A second page draws two levels of forms that each draw the next ten times, the leaf showing
+1,000 glyphs (100,000 glyphs), interpreted and text-extracted with a glyph limit of 10,000. Asserts no exception, 32
+nested forms run, exactly 100,000 operations, every begun content run ended, the state and marked-content depth limits
+reported once each, the recursion depth and recursive form issues, and the operation limit reported last; on the second
+page exactly 10,000 glyphs, the limit reported once, every begun content run ended, and 10,000 extracted letters.
 
 ### Extract Text: Standard and Embedded Fonts
 

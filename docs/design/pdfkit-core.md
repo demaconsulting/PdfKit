@@ -209,8 +209,8 @@ The system exposes the following public API to external consumers:
   `Serialize`), `PdfContentIssue` (with `Location`), and `PdfContentIssueKind`
 - **Interpretation**: `PdfContentInterpreter` (`Run` for a page, with or without an initial transformation, `RunForm`,
   `Run` for an operation list, `Options`), `PdfInterpreterOptions` (`SkipInvisibleText`, `InterpretType3Glyphs`,
-  `ReportOperations`, `MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`), `PdfContentDevice`
-  (`BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`,
+  `ReportOperations`, `MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, `MaxGlyphs`),
+  `PdfContentDevice` (`BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`,
   `BeginMarkedContent`, `EndMarkedContent`, `MarkPoint`, `Operation`, `ReportIssue`), the event values, scopes,
   locations, marked content, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`, `PdfPathSegment`, and
   `PdfPathSegmentKind`

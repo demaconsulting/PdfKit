@@ -415,18 +415,25 @@ public partial class PdfKitCoreTests
 
     /// <summary>
     ///     Proves that hostile content — forms nested 40 deep, a fan-out of forms worth a million operations, states and
-    ///     marked content nested 300 deep, and a self-showing Type 3 glyph — is interpreted within the limits, with each
-    ///     limit reported, and never throws.
+    ///     marked content nested 300 deep, a self-showing Type 3 glyph, and a fan-out of forms that multiplies one long
+    ///     string into 100,000 glyphs — is interpreted within the limits, with each limit reported, and never throws.
     /// </summary>
     [Fact]
     public void PdfKitCore_InterpretationLimits_HostileFile_BoundedAndReported()
     {
-        // Arrange: forms D0 to D39 each drawing the next; forms W0 to W5 each drawing the next ten times; a Type 3
-        // font whose glyph shows itself; content that nests 300 states and 300 marked-content sequences
+        // Arrange: on the first page, forms D0 to D39 each drawing the next; forms W0 to W5 each drawing the next ten
+        // times; a Type 3 font whose glyph shows itself; content that nests 300 states and 300 marked-content
+        // sequences. On the second page, form G0 drawn ten times draws G1 ten times, which shows 1,000 glyphs
         var builder = new PdfTestFileBuilder()
             .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
-            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
-            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources 5 0 R >>");
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 9 0 R] /Count 2 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources 5 0 R >>")
+            .Object(9, "<< /Type /Page /Parent 2 0 R /Contents 10 0 R /Resources << /XObject << /G0 300 0 R /G1 301 0 R >> " +
+                       "/Font << /F 11 0 R >> >> >>")
+            .Stream(10, string.Empty, Encoding.Latin1.GetBytes(string.Concat(Enumerable.Repeat("/G0 Do ", 10))))
+            .Object(11, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+            .Stream(300, "/Type /XObject /Subtype /Form /BBox [0 0 1 1]", Encoding.Latin1.GetBytes(string.Concat(Enumerable.Repeat("/G1 Do ", 10))))
+            .Stream(301, "/Type /XObject /Subtype /Form /BBox [0 0 1 1]", Encoding.Latin1.GetBytes($"BT /F 1 Tf ({new string('A', 1000)}) Tj ET"));
         var forms = string.Join(' ', Enumerable.Range(0, 40).Select(index => $"/D{index} {100 + index} 0 R")) + " " +
                        string.Join(' ', Enumerable.Range(0, 6).Select(index => $"/W{index} {200 + index} 0 R"));
         builder.Object(5, $"<< /XObject << {forms} >> /Font << /T3 6 0 R >> >>")
@@ -449,10 +456,18 @@ public partial class PdfKitCoreTests
                       string.Concat(Enumerable.Repeat("EMC Q ", 300));
         using var document = PdfDocument.Open(builder.Stream(4, string.Empty, Encoding.Latin1.GetBytes(content)).ClassicXref("/Root 1 0 R").Build());
         var device = new RecordingContentDevice();
+        var options = new PdfInterpreterOptions { MaxOperations = 100_000, MaxGlyphs = 10_000 };
+        var fanOutDevice = new RecordingContentDevice();
+        var extractor = new PdfTextExtractor(document.Pages[1]);
 
-        // Act: interpret the page with an operation limit of 100,000
+        // Act: interpret the first page with an operation limit of 100,000; interpret the second page, and extract its
+        // text, with a glyph limit of 10,000
         var exception = Record.Exception(() =>
-            new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxOperations = 100_000 }).Run(document.Pages[0]));
+        {
+            new PdfContentInterpreter(device, options).Run(document.Pages[0]);
+            new PdfContentInterpreter(fanOutDevice, options).Run(document.Pages[1]);
+            new PdfContentInterpreter(extractor, options).Run(document.Pages[1]);
+        });
 
         // Assert: no exception; 32 nested forms ran; the fan-out stopped at the limit; every limit was reported
         Assert.Null(exception);
@@ -463,6 +478,14 @@ public partial class PdfKitCoreTests
         Assert.Contains(PdfContentIssueKind.RecursionDepthExceeded, device.IssueKinds);
         Assert.Contains(PdfContentIssueKind.RecursiveForm, device.IssueKinds);
         Assert.Equal(PdfContentIssueKind.OperationLimitReached, device.IssueKinds.Last());
+
+        // Assert: the glyph fan-out stopped at 10,000 glyphs, reported once, and the text holds just those letters
+        Assert.Equal(10_000, fanOutDevice.Glyphs.Count);
+        Assert.Equal([PdfContentIssueKind.OperationLimitReached], fanOutDevice.IssueKinds);
+        Assert.Equal(fanOutDevice.ContentBegun.Count, fanOutDevice.ContentEnded.Count);
+        var text = extractor.GetResult();
+        Assert.Equal(10_000, text.Letters.Count);
+        Assert.Equal(new string('A', 10_000), text.Text);
     }
 
     /// <summary>

@@ -18,7 +18,8 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>Letters.</b> Every glyph the content shows on the page and in the form XObjects it draws becomes one
 ///         <see cref="PdfLetter"/>, in content order. Glyphs shown inside Type 3 glyph procedures are part of the
-///         Type 3 glyph's drawing, not text of the page, and are not extracted (the Type 3 glyph itself is).
+///         Type 3 glyph's drawing, not text of the page, and are not extracted (the Type 3 glyph itself is); the
+///         replacement text of marked content inside a glyph procedure is ignored for the same reason.
 ///         Invisible text (rendering mode 3) is extracted unless
 ///         <see cref="PdfTextExtractionOptions.IncludeInvisibleText"/> is false.
 ///     </para>
@@ -139,8 +140,10 @@ public sealed class PdfTextExtractor : PdfContentDevice
     /// <param name="e">The event.</param>
     public override void BeginMarkedContent(in PdfMarkedContentEvent e)
     {
-        // Only the outermost sequence with replacement text opens a span: nested ones are covered by it
-        if (_span is not null || e.MarkedContent is not { } node || ReadActualText(node) is not { } text || FindOutermost(node.Parent) is not null)
+        // Marked content inside a Type 3 glyph procedure belongs to the glyph's drawing, whose glyphs are not
+        // extracted; only the outermost sequence with replacement text opens a span: nested ones are covered by it
+        if (IsInsideType3Glyph(e.Location.Scope) || _span is not null || e.MarkedContent is not { } node ||
+            ReadActualText(node) is not { } text || FindOutermost(node.Parent) is not null)
         {
             return;
         }

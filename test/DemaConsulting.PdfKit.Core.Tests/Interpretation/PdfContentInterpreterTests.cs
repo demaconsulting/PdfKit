@@ -845,6 +845,62 @@ public class PdfContentInterpreterTests
     }
 
     /// <summary>
+    ///     Proves that the glyph limit stops a fan-out of forms whose leaf shows a long string — few operations but
+    ///     many glyphs — with one issue, ending every open content run.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_GlyphFanOut_Stopped()
+    {
+        // Arrange: three levels of forms, each drawing the next ten times, whose leaf shows 2,000 glyphs (2,000,000
+        // glyphs from about 1,100 operations), and a glyph limit of 5,000
+        var world = new ContentTestWorld();
+        world.AddResource("Font", "F1", ContentTestWorld.TestFont());
+        var drawTen = (string name) => string.Concat(Enumerable.Repeat($"/{name} Do ", 10));
+        world.AddResource("XObject", "L1", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", drawTen("L2")));
+        world.AddResource("XObject", "L2", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", drawTen("L3")));
+        world.AddResource("XObject", "L3", ContentTestWorld.Stream(
+            "<< /Subtype /Form /BBox [0 0 1 1] >>", $"BT /F1 1 Tf ({new string('A', 2000)}) Tj ET"));
+
+        // Act: draw the top level ten times
+        var device = world.Run(drawTen("L1"), new PdfInterpreterOptions { MaxGlyphs = 5_000 });
+
+        // Assert: 5,000 glyphs were shown, the limit was reported once with the glyph count, and every begun run
+        // ended; far fewer operations ran than the operation limit allows
+        Assert.Equal(5_000, device.Glyphs.Count);
+        var issue = Assert.Single(device.Issues);
+        Assert.Equal(PdfContentIssueKind.OperationLimitReached, issue.Kind);
+        Assert.Contains("5000 glyphs", issue.Message, StringComparison.Ordinal);
+        Assert.Equal(device.ContentBegun.Count, device.ContentEnded.Count);
+        Assert.True(device.Operations.Count < 100);
+    }
+
+    /// <summary>
+    ///     Proves that every element of a <c>TJ</c> array, string or number, counts against the operation limit, and
+    ///     that the glyphs of its strings count against the glyph limit.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_TextArrayElements_CountedAgainstLimits()
+    {
+        // Arrange: a TJ array of 100 adjustments and 100 one-glyph strings, after BT and Tf (2 operations)
+        var world = new ContentTestWorld();
+        world.AddResource("Font", "F1", ContentTestWorld.TestFont());
+        var content = $"BT /F1 1 Tf [{string.Concat(Enumerable.Repeat("-10 (A) ", 100))}] TJ ET";
+
+        // Act: run it with an operation limit of 53 (BT, Tf, TJ, and 50 elements) and with a glyph limit of 30
+        var byOperations = world.Run(content, new PdfInterpreterOptions { MaxOperations = 53 });
+        var byGlyphs = world.Run(content, new PdfInterpreterOptions { MaxGlyphs = 30 });
+
+        // Assert: the operation limit stopped the array after 50 elements (25 glyphs); the glyph limit after 30
+        // glyphs; each reported once, with ET never run
+        Assert.Equal(25, byOperations.Glyphs.Count);
+        Assert.Equal([PdfContentIssueKind.OperationLimitReached], byOperations.IssueKinds);
+        Assert.Equal(3, byOperations.Operations.Count);
+        Assert.Equal(30, byGlyphs.Glyphs.Count);
+        Assert.Equal([PdfContentIssueKind.OperationLimitReached], byGlyphs.IssueKinds);
+        Assert.Equal(3, byGlyphs.Operations.Count);
+    }
+
+    /// <summary>
     ///     Proves that an image XObject and an inline image are reported with their dictionaries, still-encoded data,
     ///     and placement, and that unusable XObjects are reported.
     /// </summary>
@@ -1102,6 +1158,7 @@ public class PdfContentInterpreterTests
         // Act / Assert: null and negative arguments are refused
         Assert.Throws<ArgumentNullException>(() => new PdfContentInterpreter(null!));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxFormDepth = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxGlyphs = -1 }));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run((PdfPage)null!));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run(null!, null, resolver, PdfMatrix.Identity));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run([], null, null!, PdfMatrix.Identity));
@@ -1109,6 +1166,7 @@ public class PdfContentInterpreterTests
         Assert.Throws<ArgumentNullException>(() => interpreter.RunForm(null!, resolver, PdfMatrix.Identity));
         Assert.Throws<ArgumentNullException>(() => interpreter.RunForm(new PdfStream([], ReadOnlyMemory<byte>.Empty), null!, PdfMatrix.Identity));
         Assert.Same(PdfInterpreterOptions.Default, interpreter.Options);
+        Assert.Equal((50_000_000L, 2_000_000L), (interpreter.Options.MaxOperations, interpreter.Options.MaxGlyphs));
     }
 
     /// <summary>

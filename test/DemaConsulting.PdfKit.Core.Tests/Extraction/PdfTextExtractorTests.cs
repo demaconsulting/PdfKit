@@ -264,6 +264,32 @@ public class PdfTextExtractorTests
     }
 
     /// <summary>
+    ///     Proves that replacement text inside a Type 3 glyph procedure is ignored, however often the glyph is drawn.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_Type3GlyphProcedureActualText_Ignored()
+    {
+        // Arrange: a Type 3 glyph "a" whose procedure marks its drawing with /ActualText (X), shown three times
+        var procedure = PdfTestFileBuilder.Latin1("500 0 d0 /Span <</ActualText (X)>> BDC 0 0 500 500 re f EMC");
+        using var document = ExtractionTestFile.Open(
+            "BT /T3 10 Tf (aaa) Tj ET",
+            "/Font << /T3 6 0 R >>",
+            objects: builder => builder
+                .Object(6, "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] " +
+                    "/CharProcs << /a 7 0 R >> /Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 " +
+                    "/Widths [500] >>")
+                .Stream(7, string.Empty, procedure));
+
+        // Act: extract the text
+        var text = PdfTextExtractor.Extract(document.Pages[0]);
+
+        // Assert: the three Type 3 glyphs without any replacement text
+        Assert.Equal("aaa", text.Text);
+        Assert.Equal(3, text.Letters.Count);
+        Assert.All(text.Letters, letter => Assert.Null(letter.ActualText));
+    }
+
+    /// <summary>
     ///     Proves that an extractor run with an interpreter of the caller's gives the same result as
     ///     <see cref="PdfTextExtractor.Extract"/>, and that the result is a snapshot.
     /// </summary>

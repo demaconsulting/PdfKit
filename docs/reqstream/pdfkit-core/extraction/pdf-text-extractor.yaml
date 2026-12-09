@@ -60,11 +60,13 @@ sections:
               - id: PdfKitCore-PdfTextExtractor-Type3Glyphs
                 title: >-
                   The PdfTextExtractor unit shall give a letter for a Type 3 glyph but none for text shown inside a Type
-                  3 glyph procedure.
+                  3 glyph procedure, and shall ignore the replacement text of marked content inside a glyph procedure.
                 justification: |
-                  A glyph procedure draws the glyph; text it shows is part of that drawing, not text of the page.
+                  A glyph procedure draws the glyph; text it shows, and replacement text it marks, is part of that
+                  drawing, not text of the page, and would otherwise repeat each time the glyph is drawn.
                 tests:
                   - PdfTextExtractor_Extract_Type3GlyphProcedureText_NotExtracted
+                  - PdfTextExtractor_Extract_Type3GlyphProcedureActualText_Ignored
 
               - id: PdfKitCore-PdfTextExtractor-PlainText
                 title: >-

@@ -70,7 +70,8 @@ structure tree is not applied (marked-content `/ActualText` is).
 **Text.** For each glyph event the text extractor skips glyphs inside Type 3 glyph procedures (the scope chain holds a
 `Type3Glyph` scope) and, when asked, invisible glyphs; it builds a `PdfLetter` from the event (display bounds through
 the page's display transformation, captured once per extractor) and appends the letter's text, or the unmapped-character
-text, to the plain text. Marked-content begin and end events track the outermost sequence with a string `/ActualText`:
+text, to the plain text. Marked-content begin and end events outside Type 3 glyph procedures track the outermost
+sequence with a string `/ActualText`:
 its letters report the replacement and the span's number, and the plain text receives the replacement once, at the
 span's first extracted letter, or when the span ends if it extracted none.
 

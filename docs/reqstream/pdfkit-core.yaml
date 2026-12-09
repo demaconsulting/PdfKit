@@ -1116,7 +1116,7 @@ sections:
         title: >-
           The library shall interpret malformed or hostile content without failing, reporting each defect with its
           location, and shall bound saved graphics states, marked-content nesting, form XObject and Type 3 glyph
-          nesting, self-drawing content, and the total number of operations executed.
+          nesting, self-drawing content, and the total numbers of operations executed and glyphs shown.
         tags: [system]
         justification: |
           Content in real files is often damaged and may be crafted to exhaust a reader (forms drawing each other in

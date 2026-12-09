@@ -221,13 +221,17 @@ sections:
                 title: >-
                   The PdfContentInterpreter unit shall count saves and marked-content sequences beyond the depth limit
                   without storing them, so that their ends stay balanced, report each limit once per run, and stop a
-                  run that executes more operations than the limit, ending every open content run.
+                  run that executes more operations (counting each element of a TJ array) or shows more glyphs than
+                  the limits, ending every open content run.
                 justification: |
-                  Hostile content may nest without end or fan out exponentially through forms.
+                  Hostile content may nest without end or fan out exponentially through forms; a form that shows a
+                  long string multiplies glyphs, and the memory devices keep for them, far beyond its operations.
                 tests:
                   - PdfContentInterpreter_Run_StateDepthLimit_CountedAndReportedOnce
                   - PdfContentInterpreter_Run_MarkedContentDepthLimit_CountedAndReportedOnce
                   - PdfContentInterpreter_Run_OperationLimit_FanOutStopped
+                  - PdfContentInterpreter_Run_GlyphFanOut_Stopped
+                  - PdfContentInterpreter_Run_TextArrayElements_CountedAgainstLimits
 
               - id: PdfKitCore-PdfContentInterpreter-Issues
                 title: >-

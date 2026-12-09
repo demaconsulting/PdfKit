@@ -244,6 +244,25 @@ public class CMapParserTests
     }
 
     /// <summary>
+    ///     Proves that a reversed bfrange is ignored with a warning whether its destination is a string or an array,
+    ///     while the next entries are still read.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_ReversedBfRange_IgnoredWithWarning()
+    {
+        // Arrange: a reversed range with an array destination, one with a string destination, and a valid range
+        var cmap = Parse(Wrap(
+            "3 beginbfrange <0010> <0005> [<0041> <0042>] <0020> <0018> <0043> <0001> <0001> <0061> endbfrange"));
+
+        // Act / Assert: the reversed ranges map nothing, the valid one is kept, and each reversed range is reported
+        Assert.Null(cmap.GetUnicode(0x10));
+        Assert.Null(cmap.GetUnicode(0x05));
+        Assert.Null(cmap.GetUnicode(0x20));
+        Assert.Equal("a", cmap.GetUnicode(1));
+        Assert.Equal(2, cmap.Warnings.Count(warning => warning.Contains("reversed", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
     ///     Proves that no more than 1,048,576 mappings are kept and that the limit is reported.
     /// </summary>
     [Fact]

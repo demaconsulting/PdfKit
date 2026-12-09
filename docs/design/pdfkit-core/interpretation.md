@@ -48,8 +48,8 @@ identity, the page's default user space (y up, crop box and rotation not applied
   are cached per interpreter, so one interpreter should run the pages of one document.
 
 **PdfInterpreterOptions**: an immutable record of `SkipInvisibleText` (default false), `InterpretType3Glyphs` (true),
-`ReportOperations` (true), `MaxStateDepth` (256), `MaxFormDepth` (32), `MaxType3Depth` (4), and `MaxOperations`
-(50,000,000), with `Default`.
+`ReportOperations` (true), `MaxStateDepth` (256), `MaxFormDepth` (32), `MaxType3Depth` (4), `MaxOperations`
+(50,000,000), and `MaxGlyphs` (2,000,000), with `Default`.
 
 **PdfContentDevice**: the public device base class.
 
@@ -115,9 +115,17 @@ chain and a depth check against `MaxFormDepth` or `MaxType3Depth`. Its operation
 invoking graphics state is restored afterwards, and marked content it left open is ended.
 
 **Limits.** Saves and marked-content sequences beyond `MaxStateDepth`, forms beyond `MaxFormDepth`, Type 3 glyphs
-beyond `MaxType3Depth`, cycles, and runs beyond `MaxOperations` are reported once each (the operation limit stops the
-run, and every open content run still ends). Matrix products and transformed points that are not finite are refused
-and reported, so hostile numbers never throw.
+beyond `MaxType3Depth`, cycles, and runs beyond `MaxOperations` or `MaxGlyphs` are reported once each (the operation
+and glyph limits stop the run with `OperationLimitReached`, and every open content run still ends). Matrix products and
+transformed points that are not finite are refused and reported, so hostile numbers never throw.
+
+**Work bound.** Both time and memory of a run are bounded by two counters that every execution of nested content
+charges. Every operation and every element of a `TJ` array counts against `MaxOperations`; every glyph shown (also one
+skipped as invisible) counts against `MaxGlyphs`. The glyph limit is needed because one operation can show a long
+string: a fan-out of forms whose leaf shows 2,000 glyphs gives 2,000,000 glyph events from about 5,000 operations, and
+the devices keep something per glyph (a text extractor letter is about 0.3 KB). The default of 2,000,000 glyphs bounds
+the text of one page at roughly 0.6 GB while staying far above real pages (a dense page shows tens of thousands of
+glyphs, a large drawing or map a few hundred thousand).
 
 ```mermaid
 flowchart LR

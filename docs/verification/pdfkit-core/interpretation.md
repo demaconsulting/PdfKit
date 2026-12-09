@@ -29,6 +29,8 @@ fonts of the `SyntheticFontBuilder` test helper.
 - A device overriding only the glyph event receives the glyphs and nothing fails.
 - Hostile content (1,000 saves, a self-drawing form, a missing font, short operands, a stray token, an unknown
   operator, an extra `EMC`, an extra `Q`) is interpreted without an exception, with every defect reported.
+- A fan-out of forms that multiplies one long string into more glyphs than the default glyph limit stops at that
+  limit, from only a few thousand operations, with the limit reported once.
 - The location of a glyph addresses the operation to remove from the page's operations.
 
 ### Test Scenarios
@@ -67,6 +69,12 @@ and 1,001 restores is interpreted without an exception; the unknown operator is 
 the text uses the fallback font; the issues are, in order, the stray token, the state depth, the recursive form, the
 missing font, the operand mismatch, the unknown operator, the unbalanced marked content, and the unbalanced restore.
 This scenario is tested by `InterpretationSubsystem_HostileContent_ReportedNeverThrows`.
+
+**InterpretationSubsystem_GlyphFanOut_DefaultLimitStopsRun** (boundary): a hand-written page draws three levels of
+forms that each draw the next ten times, the leaf showing 3,000 glyphs (3,000,000 glyphs from about 5,000 operations);
+with the default options, into a device that only counts, exactly `MaxGlyphs` (2,000,000) glyphs are shown, the only
+issue is `OperationLimitReached`, and fewer than 5,000 operations run. This scenario is tested by
+`InterpretationSubsystem_GlyphFanOut_DefaultLimitStopsRun`.
 
 **InterpretationSubsystem_Location_AddressesEditableOperation**: removing the operation at the location of glyph B
 from the page's operations and storing them leaves only A, at the same origin. This scenario is tested by

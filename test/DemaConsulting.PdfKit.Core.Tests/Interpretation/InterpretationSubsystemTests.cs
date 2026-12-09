@@ -199,6 +199,41 @@ public class InterpretationSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the default glyph limit stops a fan-out of forms that multiplies one long string into more
+    ///     glyphs than the limit, from only a few thousand operations, reporting the limit once.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_GlyphFanOut_DefaultLimitStopsRun()
+    {
+        // Arrange: a page drawing form A ten times, A drawing B ten times, B drawing the leaf ten times, and the leaf
+        // showing 3,000 glyphs: 3,000,000 glyphs from about 5,000 operations
+        var drawTen = (string name) => Encoding.Latin1.GetBytes(string.Concat(Enumerable.Repeat($"/{name} Do ", 10)));
+        const string Form = "/Type /XObject /Subtype /Form /BBox [0 0 10 10]";
+        using var document = PdfDocument.Open(new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /A 5 0 R /B 6 0 R /L 7 0 R >> " +
+                       "/Font << /F 8 0 R >> >> >>")
+            .Stream(4, string.Empty, drawTen("A"))
+            .Stream(5, Form, drawTen("B"))
+            .Stream(6, Form, drawTen("L"))
+            .Stream(7, Form, Encoding.Latin1.GetBytes($"BT /F 1 Tf ({new string('A', 3000)}) Tj ET"))
+            .Object(8, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build());
+        var device = new CountingDevice();
+
+        // Act: interpret the page with the default options
+        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0]));
+
+        // Assert: no exception; exactly the default number of glyphs shown; the limit reported once
+        Assert.Null(exception);
+        Assert.Equal(PdfInterpreterOptions.Default.MaxGlyphs, device.GlyphCount);
+        Assert.Equal([PdfContentIssueKind.OperationLimitReached], device.IssueKinds);
+        Assert.True(device.OperationCount < 5_000);
+    }
+
+    /// <summary>
     ///     Proves that the location of a reported glyph addresses the operation that showed it, so the operation can be
     ///     removed from the page's operations and the edited page interpreted again.
     /// </summary>
@@ -327,5 +362,36 @@ public class InterpretationSubsystemTests
         // Assert: the three glyphs arrived; the other events were ignored without error
         Assert.Null(exception);
         Assert.Equal(3, device.Glyphs);
+    }
+
+    /// <summary>
+    ///     A device that counts glyphs and operations and keeps only the issues, so that millions of glyphs cost no
+    ///     memory.
+    /// </summary>
+    private sealed class CountingDevice : PdfContentDevice
+    {
+        /// <summary>
+        ///     Gets the number of glyphs received.
+        /// </summary>
+        public long GlyphCount { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of operations received.
+        /// </summary>
+        public long OperationCount { get; private set; }
+
+        /// <summary>
+        ///     Gets the kinds of the issues received, in order.
+        /// </summary>
+        public List<PdfContentIssueKind> IssueKinds { get; } = [];
+
+        /// <inheritdoc/>
+        public override void ShowGlyph(in PdfGlyphEvent e) => GlyphCount++;
+
+        /// <inheritdoc/>
+        public override void Operation(in PdfOperationEvent e) => OperationCount++;
+
+        /// <inheritdoc/>
+        public override void ReportIssue(PdfContentIssue issue) => IssueKinds.Add(issue.Kind);
     }
 }

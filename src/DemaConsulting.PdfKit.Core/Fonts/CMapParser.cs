@@ -356,7 +356,8 @@ internal static class CMapParser
     /// <returns><see langword="true"/> when the range was accepted.</returns>
     private static bool AddArrayRange(CMap cmap, uint low, uint high, List<byte[]> items)
     {
-        if ((long)high - low + 1 > CMap.MaxRangeSpan)
+        // A reversed or oversized range is refused, so that the caller reports it as for a string destination
+        if (high < low || (long)high - low + 1 > CMap.MaxRangeSpan)
         {
             return false;
         }

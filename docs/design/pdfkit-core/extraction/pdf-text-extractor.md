@@ -45,9 +45,11 @@ of the display transformation, `atan2(dy, dx)` in degrees, negative angles plus 
 the span's replacement when the span exists, replacement text is applied, and it was not yet written; nothing more for
 the span's other letters; otherwise the letter's text or the unmapped-character text.
 
-**BeginMarkedContent(e)**: when no span is open and the sequence has a string `/ActualText` and no enclosing sequence
-has one, opens a span with the next number. **EndMarkedContent(e)**: when the ending sequence is the open span's,
-writes the replacement if replacement text is applied and no letter wrote it, and closes the span.
+**BeginMarkedContent(e)**: when the sequence is not inside a Type 3 glyph procedure (whose marked content belongs to the
+glyph's drawing and would otherwise add its replacement each time the glyph is drawn), no span is open, the sequence has
+a string `/ActualText`, and no enclosing sequence has one, opens a span with the next number. **EndMarkedContent(e)**:
+when the ending sequence is the open span's, writes the replacement if replacement text is applied and no letter wrote
+it, and closes the span.
 
 **FindSpan(markedContent)**: the open span when its node encloses the glyph; otherwise the outermost enclosing
 sequence with replacement text opens a span (a defensive path for sequences that began without an event), or null.

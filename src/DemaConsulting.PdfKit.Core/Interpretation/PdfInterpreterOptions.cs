@@ -6,9 +6,11 @@ namespace DemaConsulting.PdfKit;
 /// <remarks>
 ///     <para>
 ///         The limits protect against hostile content: deep <c>q</c> nesting, forms that draw each other in a fan-out
-///         (each form drawing the next one many times multiplies the work exponentially), and Type 3 glyphs that show
-///         Type 3 text. When a limit is reached the interpreter reports an issue and continues where it safely can
-///         (see <see cref="PdfContentIssueKind"/>); it never throws.
+///         (each form drawing the next one many times multiplies the work exponentially, and the glyphs of the text
+///         the forms show with it), and Type 3 glyphs that show Type 3 text. When a limit is reached the interpreter
+///         reports an issue and continues where it safely can (see <see cref="PdfContentIssueKind"/>); it never throws.
+///         The operation and glyph limits bound the time and the memory of a run together: a run stops at whichever
+///         it reaches first.
 ///     </para>
 ///     <para>
 ///         An immutable record; use <see langword="with"/> to change a copy.
@@ -59,7 +61,27 @@ public sealed record PdfInterpreterOptions
 
     /// <summary>
     ///     Gets the largest number of operations executed by one run, counting every execution of the operations of
-    ///     forms and glyph procedures; 50,000,000 by default. The run stops when it is reached.
+    ///     forms and glyph procedures and every element of a <c>TJ</c> array; 50,000,000 by default. The run stops when
+    ///     it is reached.
     /// </summary>
     public long MaxOperations { get; init; } = 50_000_000;
+
+    /// <summary>
+    ///     Gets the largest number of glyphs shown by one run, counting every glyph of every execution of the
+    ///     operations of forms and glyph procedures, including invisible glyphs that are skipped; 2,000,000 by default.
+    ///     The run stops when it is reached.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         One operation can show a long string, so a fan-out of forms that each show a long string reports far
+    ///         more glyphs than operations. Devices typically keep something for every glyph: a text extractor keeps
+    ///         a letter of about 0.3 KB, so the default bounds the text of one page at roughly 0.6 GB.
+    ///     </para>
+    ///     <para>
+    ///         Real pages show far fewer glyphs: a dense page of small text shows tens of thousands, and a large
+    ///         drawing or map a few hundred thousand. Raise the limit only for content known to show more, and lower
+    ///         it to bound memory further.
+    ///     </para>
+    /// </remarks>
+    public long MaxGlyphs { get; init; } = 2_000_000;
 }

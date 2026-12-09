@@ -440,7 +440,7 @@ The glyph box is estimated from the font's metrics: horizontally from the origin
 from the font's descent to its ascent (from the font descriptor, else its bounding box, else the metrics of the
 standard font, else -0.2 to 0.8 of the font size). A font without `/Widths` gives its letters no width, because widths
 are not read from font programs. Glyphs shown inside the procedures of Type 3 glyphs are part of the glyph's drawing and
-are not letters; the Type 3 glyph itself is.
+are not letters, and replacement text marked inside those procedures is ignored; the Type 3 glyph itself is a letter.
 
 ### Page Space and Display Space
 
@@ -719,8 +719,12 @@ operator outside its context, unbalanced `Q` or `EMC` operators, missing resourc
 forms are reported to `ReportIssue`, and the run continues; an operator PdfKit does not know is passed to `Operation`
 and otherwise ignored. A missing font is replaced by a fallback font with Helvetica metrics. `PdfInterpreterOptions`
 bounds the work hostile content can cause: `MaxStateDepth` (256 nested `q` operators or marked-content sequences),
-`MaxFormDepth` (32 nested forms), `MaxType3Depth` (4 nested Type 3 glyphs), and `MaxOperations` (50,000,000 operations
-per run, the operations of forms included each time they run). `SkipInvisibleText` leaves out glyphs in rendering mode
+`MaxFormDepth` (32 nested forms), `MaxType3Depth` (4 nested Type 3 glyphs), `MaxOperations` (50,000,000 operations
+per run, the operations of forms included each time they run and each element of a `TJ` array counted), and `MaxGlyphs`
+(2,000,000 glyphs per run, counted the same way). A run that reaches either of the last two stops and reports
+`OperationLimitReached`. The glyph limit bounds memory as well as time: a form drawn many times can show one long
+string millions of times, and a text extractor keeps about 0.3 KB per letter, so the default caps the text of a page at
+roughly 0.6 GB while staying far above what real pages show. `SkipInvisibleText` leaves out glyphs in rendering mode
 3, `InterpretType3Glyphs` (`true` by default) runs the procedures of Type 3 glyphs, and `ReportOperations` (`true` by
 default) raises the `Operation` events. `Run` throws only for null arguments, a disposed document, and exceptions
 thrown by the device; a content stream that cannot be loaded or decoded is skipped and reported as `UnreadableContent`.
@@ -732,7 +736,7 @@ transformation:
 
 ```csharp
 var extractor = new PdfTextExtractor(page);
-new PdfContentInterpreter(extractor, new PdfInterpreterOptions { MaxOperations = 100_000 }).Run(page);
+new PdfContentInterpreter(extractor, new PdfInterpreterOptions { MaxOperations = 100_000, MaxGlyphs = 50_000 }).Run(page);
 var text = extractor.GetResult();
 ```
 
@@ -2364,7 +2368,7 @@ problem found in content, with `PdfContentLocation? Location` when the interpret
 
 `public sealed record PdfInterpreterOptions`: `static Default`, `bool SkipInvisibleText`, `bool InterpretType3Glyphs`
 (`true`), `bool ReportOperations` (`true`), `int MaxStateDepth` (256), `int MaxFormDepth` (32), `int MaxType3Depth`
-(4), and `long MaxOperations` (50,000,000).
+(4), `long MaxOperations` (50,000,000), and `long MaxGlyphs` (2,000,000).
 
 ### PdfContentDevice and Its Events
 

@@ -22,7 +22,7 @@ N/A - standard test environment; all inputs are created in memory.
   ignored; replacement can be turned off.
 - Unknown text gives null letters and the configurable unmapped text; invisible text is included or excluded.
 - Rotated pages and text report display-space geometry; form text is located in the form's scope; Type 3 procedure text
-  is not extracted.
+  is not extracted, and replacement text inside a Type 3 procedure is ignored.
 - The extractor works with an interpreter of the caller's and refuses invalid arguments.
 
 #### Test Scenarios
@@ -68,6 +68,10 @@ letters in form scopes with paths [0, 2] and [2, 2], 50 points apart. This scena
 
 **PdfTextExtractor_Extract_Type3GlyphProcedureText_NotExtracted**: a Type 3 glyph "a" whose procedure shows "z" gives
 the text "a" and one letter. This scenario is tested by `PdfTextExtractor_Extract_Type3GlyphProcedureText_NotExtracted`.
+
+**PdfTextExtractor_Extract_Type3GlyphProcedureActualText_Ignored**: a Type 3 glyph "a" whose procedure marks its
+drawing with `/ActualText` (X), shown three times, gives the text "aaa" and three letters without replacement text.
+This scenario is tested by `PdfTextExtractor_Extract_Type3GlyphProcedureActualText_Ignored`.
 
 **PdfTextExtractor_GetResult_OwnInterpreter_SnapshotOfRun**: the result before a run is empty; after the caller's
 interpreter runs the page it equals `Extract`'s. This scenario is tested by

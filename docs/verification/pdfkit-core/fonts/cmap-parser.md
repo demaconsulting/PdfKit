@@ -63,6 +63,10 @@ UniJIS-UCS2-V has a two-byte range, no CIDs, vertical writing, and one warning n
 naming 65536 and the next range is kept. This scenario is tested by
 `CMapParser_Parse_OversizedRange_IgnoredWithWarning`.
 
+**CMapParser_Parse_ReversedBfRange_IgnoredWithWarning** (error path): a reversed `bfrange` with an array destination
+and one with a string destination map nothing and are each reported as reversed, while the valid range after them is
+kept. This scenario is tested by `CMapParser_Parse_ReversedBfRange_IgnoredWithWarning`.
+
 **CMapParser_Parse_TooManyMappings_StopsAtLimit** (boundary): of 17 ranges of 65,536 codes, 16 are kept (1,048,576
 mappings) and the 17th is refused with a warning. This scenario is tested by
 `CMapParser_Parse_TooManyMappings_StopsAtLimit`.

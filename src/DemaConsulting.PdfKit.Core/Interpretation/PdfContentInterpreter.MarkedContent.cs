@@ -116,7 +116,7 @@ public sealed partial class PdfContentInterpreter
 
     /// <summary>
     ///     Ends the marked-content sequences a content stream left open, reporting each (unless the run stopped at the
-    ///     operation limit, which leaves sequences open that the content may well have ended).
+    ///     operation or glyph limit, which leaves sequences open that the content may well have ended).
     /// </summary>
     /// <param name="frame">The content stream that ended.</param>
     private void CloseOpenMarkedContent(ExecutionFrame frame)
