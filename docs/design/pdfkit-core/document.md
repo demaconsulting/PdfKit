@@ -280,12 +280,12 @@ recursive walk refuses to go deeper when the stack space left on the calling thr
 because of damage are remembered; the joined content of a page and the cached object streams are each limited to 512 MiB
 (the object stream cache evicting the least recently used stream), the object stream decodes of a document to 4 GiB in
 total, and the parsed objects of a document to 16 Mi units of about 50 bytes; name trees are searched at most 32 levels
-deep and 1,048,576 tree entries (the root and each kid entry) per lookup, each node once per pass; number trees are read
-at most 32 levels deep and 1,048,576 tree entries (the root, each kid entry, and each pair) per read, each node once,
-every kid entry charged before it is resolved; nesting and decoded sizes are limited by the Parsing and Filters
-subsystems. Damage is tolerated where the intent is clear: junk before the header, broken or missing cross-reference
-data, wrong offsets, wrong stream lengths, invalid page attributes, invalid kids, cycles in the page tree, a missing
-media box (US Letter), and invalid information entries (null).
+deep and 1,048,576 tree entries (the root, each kid entry, and each pair) per lookup, each node once per pass; number
+trees are read at most 32 levels deep and 1,048,576 tree entries (the root, each kid entry, and each pair) per read,
+each node once, every kid entry charged before it is resolved; nesting and decoded sizes are limited by the Parsing and
+Filters subsystems. Damage is tolerated where the intent is clear: junk before the header, broken or missing
+cross-reference data, wrong offsets, wrong stream lengths, invalid page attributes, invalid kids, cycles in the page
+tree, a missing media box (US Letter), and invalid information entries (null).
 
 The following diagram shows how a save is dispatched:
 

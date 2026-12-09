@@ -18,11 +18,13 @@ namespace DemaConsulting.PdfKit;
 ///         valid <c>/Limits</c> admit the key (a child without valid limits is always searched), and when that finds
 ///         nothing and some child was skipped because of its limits, searches the whole tree once more ignoring them.
 ///         Every node is visited at most once per pass (cycles end), the tree is followed at most
-///         <see cref="MaxDepth"/> levels below the root, and at most <see cref="MaxNodes"/> tree entries (the root and
-///         each <c>/Kids</c> entry, whether or not it leads to a new node) are examined in total, each charged before
-///         it is resolved, so hostile trees (including huge <c>/Kids</c> arrays of one repeated reference) cannot
-///         exhaust the stack, the memory, or the time of the caller. A child that cannot be loaded is skipped. The
-///         search walks the <c>/Kids</c> arrays lazily with an explicit stack of one frame per level, not recursion.
+///         <see cref="MaxDepth"/> levels below the root, and at most <see cref="MaxNodes"/> tree entries (the root,
+///         each <c>/Kids</c> entry whether or not it leads to a new node, and each <c>/Names</c> pair) are examined in
+///         total, each charged before it is resolved, so hostile trees (including huge <c>/Kids</c> arrays of one
+///         repeated reference, and many distinct leaves sharing one huge <c>/Names</c> array) cannot exhaust the
+///         stack, the memory, or the time of the caller. A spent budget ends the search, which then finds nothing. A
+///         child that cannot be loaded is skipped. The search walks the <c>/Kids</c> arrays lazily with an explicit
+///         stack of one frame per level, not recursion.
 ///     </para>
 ///     <para>
 ///         The reader is stateless and thread-safe; the resolver it is given must be safe for the calling thread.
@@ -36,8 +38,8 @@ internal static class NameTreeReader
     internal const int MaxDepth = 32;
 
     /// <summary>
-    ///     The largest number of tree entries (the root and each <c>/Kids</c> entry) examined by one lookup, over both
-    ///     passes.
+    ///     The largest number of tree entries (the root, each <c>/Kids</c> entry, and each <c>/Names</c> pair) examined
+    ///     by one lookup, over both passes.
     /// </summary>
     internal const int MaxNodes = 1_048_576;
 
@@ -77,8 +79,8 @@ internal static class NameTreeReader
     /// <param name="key">The key as bytes; must not be null.</param>
     /// <param name="resolver">The resolver for indirect nodes, keys, and values; must not be null.</param>
     /// <param name="maxNodes">
-    ///     The largest number of tree entries (the root and each <c>/Kids</c> entry) examined over both passes; at
-    ///     least 1.
+    ///     The largest number of tree entries (the root, each <c>/Kids</c> entry, and each <c>/Names</c> pair) examined
+    ///     over both passes; at least 1.
     /// </param>
     /// <returns>The value found, or <see langword="null"/>.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="key"/> or <paramref name="resolver"/> is null.</exception>
@@ -114,15 +116,22 @@ internal static class NameTreeReader
     ///     The <c>/Kids</c> arrays are walked lazily with one <see cref="KidsFrame"/> per level, and each kid entry is
     ///     charged to the budget before it is resolved, so a huge <c>/Kids</c> array (for example one reference repeated
     ///     millions of times) costs at most the remaining budget in time and one frame in memory. A kid entry that is
-    ///     not a dictionary, is already visited, or is excluded by its limits has still cost its unit.
+    ///     not a dictionary, is already visited, or is excluded by its limits has still cost its unit. The
+    ///     <c>/Names</c> pairs of the root and of each node visited are charged too, one unit per pair, so many
+    ///     distinct leaves sharing one huge <c>/Names</c> array pay for every pair they scan; when the budget runs out
+    ///     during a scan the search ends.
     /// </remarks>
     /// <param name="root">The root node.</param>
     /// <param name="key">The key.</param>
     /// <param name="resolver">The resolver.</param>
     /// <param name="useLimits">Whether children whose valid limits exclude the key are skipped.</param>
-    /// <param name="budget">The entry budget shared by both passes (the root and each kid entry cost one unit).</param>
+    /// <param name="budget">
+    ///     The entry budget shared by both passes (the root, each kid entry, and each <c>/Names</c> pair cost one unit).
+    /// </param>
     /// <param name="pruned">Set when a child was skipped because of its limits.</param>
-    /// <returns>The value found, or <see langword="null"/>.</returns>
+    /// <returns>
+    ///     The value found, or <see langword="null"/> when the key is not found or the budget is spent first.
+    /// </returns>
     /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
     private static PdfObject? Search(
         PdfDictionary root,
@@ -140,8 +149,10 @@ internal static class NameTreeReader
             return null;
         }
 
+        // Its pairs are charged too; a budget spent on them ends the search
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance) { root };
-        if (FindInLeaf(root, key, resolver) is { } rootValue)
+        var rootValue = FindInLeaf(root, key, resolver, budget, out var exhausted);
+        if (rootValue is not null || exhausted)
         {
             return rootValue;
         }
@@ -182,8 +193,10 @@ internal static class NameTreeReader
                 continue;
             }
 
-            // A leaf answers directly; an intermediate node's kids are searched next, in order
-            if (FindInLeaf(kid, key, resolver) is { } value)
+            // A leaf answers directly, or ends the search when its pairs spend the budget; an intermediate node's
+            // kids are searched next, in order
+            var value = FindInLeaf(kid, key, resolver, budget, out exhausted);
+            if (value is not null || exhausted)
             {
                 return value;
             }
@@ -201,15 +214,31 @@ internal static class NameTreeReader
     ///     Looks for the key among the pairs of a node's <c>/Names</c> array.
     /// </summary>
     /// <remarks>
-    ///     Pairs whose key is neither a string nor a name are skipped; an odd last element is ignored.
+    ///     Pairs whose key is neither a string nor a name are skipped; an odd last element is ignored. Each pair is
+    ///     charged one unit of the budget before its key is resolved, as <see cref="NumberTreeReader"/> charges its
+    ///     pairs, so a huge <c>/Names</c> array, even one shared by many distinct leaves, costs at most the remaining
+    ///     budget.
     /// </remarks>
     /// <param name="node">The node.</param>
     /// <param name="key">The key.</param>
     /// <param name="resolver">The resolver.</param>
-    /// <returns>The resolved value, or <see langword="null"/> when the node has no such key.</returns>
+    /// <param name="budget">The entry budget of the lookup, charged one unit per pair scanned.</param>
+    /// <param name="exhausted">
+    ///     Set when the budget was spent before the scan ended, in which case the lookup must stop; cleared otherwise.
+    /// </param>
+    /// <returns>
+    ///     The resolved value, or <see langword="null"/> when the node has no such key or the budget is spent before
+    ///     it is reached.
+    /// </returns>
     /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
-    private static PdfObject? FindInLeaf(PdfDictionary node, byte[] key, IPdfObjectResolver resolver)
+    private static PdfObject? FindInLeaf(
+        PdfDictionary node,
+        byte[] key,
+        IPdfObjectResolver resolver,
+        SearchBudget budget,
+        out bool exhausted)
     {
+        exhausted = false;
         if (TryResolve(node.Get(NamesKey), resolver) is not PdfArray names)
         {
             return null;
@@ -217,6 +246,13 @@ internal static class NameTreeReader
 
         for (var index = 0; index + 1 < names.Count; index += 2)
         {
+            // Every pair costs one unit before its key is resolved, so a shared huge array is never scanned for free
+            if (!budget.TryCharge())
+            {
+                exhausted = true;
+                return null;
+            }
+
             if (KeyBytes(TryResolve(names[index], resolver)) is { } candidate && candidate.Span.SequenceEqual(key))
             {
                 return TryResolve(names[index + 1], resolver);
@@ -288,8 +324,8 @@ internal static class NameTreeReader
     }
 
     /// <summary>
-    ///     The count of tree entries (the root and each kid entry) examined by one lookup, shared by its passes, and
-    ///     its limit.
+    ///     The count of tree entries (the root, each kid entry, and each <c>/Names</c> pair) examined by one lookup,
+    ///     shared by its passes, and its limit.
     /// </summary>
     /// <param name="limit">The largest number of entries the lookup may examine.</param>
     private sealed class SearchBudget(int limit)

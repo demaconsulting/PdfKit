@@ -15,10 +15,10 @@ Source file: `src/DemaConsulting.PdfKit.Core/Document/NameTreeReader.cs`.
 #### Data Model
 
 A static class without state. Constants: `MaxDepth` = 32 (levels below the root that are followed) and `MaxNodes` =
-1,048,576 (tree entries examined per lookup over both passes: the root and each `/Kids` entry). A private `SearchBudget`
-counts the examined entries against the limit across the passes of one lookup. The internal nested `KidsFrame` (a
-`/Kids` array, the depth of its kids, and the index of the next entry) is one level of a lazy walk, shared with
-`NumberTreeReader`; a walk holds at most `MaxDepth` frames however long the arrays are.
+1,048,576 (tree entries examined per lookup over both passes: the root, each `/Kids` entry, and each `/Names` pair). A
+private `SearchBudget` counts the examined entries against the limit across the passes of one lookup. The internal
+nested `KidsFrame` (a `/Kids` array, the depth of its kids, and the index of the next entry) is one level of a lazy
+walk, shared with `NumberTreeReader`; a walk holds at most `MaxDepth` frames however long the arrays are.
 
 #### Key Methods
 
@@ -27,16 +27,19 @@ lets tests prove the bound with small budgets.
 
 1. Resolve the root tolerantly; anything but a dictionary means there is no tree.
 2. Pass 1 (guided): the root costs one unit and its `/Names` pairs are compared with the key as bytes (string or name
-   keys, an odd last element ignored). Then depth first in kid order with an explicit stack of lazy kids frames: each
-   `/Kids` entry is charged one unit **before** it is resolved (so repeated references, entries that are not
-   dictionaries, and kids excluded by their limits all cost their unit, and a huge `/Kids` array is never
-   materialized); an entry that resolves to a node not yet visited in this pass (a reference-identity set) is skipped
-   when its `/Limits` are an array of two string or name keys that exclude the key (a byte-wise ordinal comparison),
-   otherwise its `/Names` pairs are compared with the key and, when it is above `MaxDepth`, a frame for its `/Kids` is
-   pushed so its kids are searched next. Kids without valid limits are always searched.
+   keys, an odd last element ignored), each pair charged one unit **before** its key is resolved, so many distinct
+   leaves sharing one huge `/Names` array pay for every pair they scan, and a budget spent during a scan ends the scan
+   and the search. Then depth first in kid order with an explicit stack of lazy kids frames: each `/Kids` entry is
+   charged one unit **before** it is resolved (so repeated references, entries that are not dictionaries, and kids
+   excluded by their limits all cost their unit, and a huge `/Kids` array is never materialized); an entry that
+   resolves to a node not yet visited in this pass (a reference-identity set) is skipped when its `/Limits` are an
+   array of two string or name keys that exclude the key (a byte-wise ordinal comparison), otherwise its `/Names` pairs
+   are compared with the key (charged as above) and, when it is above `MaxDepth`, a frame for its `/Kids` is pushed so
+   its kids are searched next. Kids without valid limits are always searched.
 3. Pass 2 (only when pass 1 found nothing and excluded some kid): the same search without the limits, so wrong limits
    cannot hide a key.
-4. Both passes stop when the shared budget is spent; the value found is returned resolved.
+4. Both passes stop when the shared budget is spent, whether on a kid entry or on a pair, and the lookup then finds
+   nothing; the value found is returned resolved.
 
 **TryResolve(value, resolver)**: resolves a value and returns `null` instead of throwing a `PdfException`; used here
 and by `PdfAnnotation`, `PdfAction`, `PdfDestination`, and `PdfDocument`'s destination lookups.
