@@ -26,6 +26,10 @@ N/A - standard test environment; all inputs are created in memory.
   and reports its untagged page number, with exact coverage counts.
 - Content of a form XObject with its own MCIDs and an annotation are linked to their elements and back, through the
   references and through the parent tree.
+- The logical reading order of a built document keeps every element type a converter needs in tree order with each
+  leaf's text, the figure's image and description, and is usable.
+- A page with untagged text is not usable while a tagged page is; the document's summed coverage decides the whole; an
+  untagged document gives no elements and is not usable.
 - A hostile file with a cyclic element, a shared element, a role-map cycle, and 10,000 levels of nesting is read to
   256 levels with every defect reported, the tree truncated and unusable; a small node budget stops the read early and
   is reported; a missing parent tree gives no reverse lookups; 100,000 references to one MCID share its content, which
@@ -53,10 +57,23 @@ and a parent tree for the page, the form, and the annotation, saved and reopened
 and the annotation; the first and last letters and the annotation find their elements through the content and the
 tree; nothing is unreferenced. This scenario is tested by `StructureSubsystem_FormXObjectAndAnnotations_LinkedBothWays`.
 
+**StructureSubsystem_LogicalOrder_TypesAndTextPreserved**: a built page whose ten leaf texts are drawn in reverse order
+and a figure, under `H1`, `P`, `L`/`LI`/`Lbl`/`LBody`, `Table`/`TR`/`TH`/`TD`, `Note`, `Code`, `BlockQuote`, `Link`,
+and `Figure` (with `/Alt (Logo)`), saved and reopened: the elements come in tree order with these standard types, the
+heading has level 1, each leaf gives its text, the root gives them joined in tree order, the figure gives one image
+item and its description, and the structure is usable. This scenario is tested by
+`StructureSubsystem_LogicalOrder_TypesAndTextPreserved`.
+
+**StructureSubsystem_Usability_FallbackDecision** (boundary): a built two-page document whose first page is tagged
+("Tagged") and whose second has untagged text ("Untagged"): page 1 is usable, page 2 is not, the document at 6 of 14
+letters is not although its tree is; reading page 2 alone gives no elements and is not usable; the same pages without
+structure are not tagged, give no elements, and are not usable. This scenario is tested by
+`StructureSubsystem_Usability_FallbackDecision`.
+
 **StructureSubsystem_HostileTrees_BoundedAndReported** (boundary, error path): a root listing a `Sect` that lists
 itself, a `Div` that lists the `Sect` again, an element of a role-map cycle, and a chain of 10,000 nested `Div`s:
 cyclic, shared, role-map cycle, and depth issues are reported; 259 elements are read (3 and 256 of the chain); the tree
 is truncated and unusable; with a budget of 50 nodes fewer than 50 elements are read and the limit is reported; the page
 MCID has no element without a parent tree; a paragraph listing MCID 0 100,000 times gives "Shared" once, counts 100,000
-references, and none is empty. This scenario is tested by
+references, and none is empty; its logical element has a single text item. This scenario is tested by
 `StructureSubsystem_HostileTrees_BoundedAndReported`.

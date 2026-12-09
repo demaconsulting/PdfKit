@@ -187,6 +187,116 @@ public class StructureSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the logical reading order of a built document keeps the element types a converter needs (headings,
+    ///     paragraphs, lists, tables, figures, links, notes, code, and quotations), in tree order, with their text.
+    /// </summary>
+    [Fact]
+    public void StructureSubsystem_LogicalOrder_TypesAndTextPreserved()
+    {
+        // Arrange: one text sequence per leaf element, in a page order different from the tree order
+        string[] texts = ["Title", "Intro", "1.", "Item", "Name", "Ada", "Note", "x = 1", "Quote", "Site"];
+        using var built = PdfDocument.Create();
+        var page = built.AddPage(PdfPageSize.A4);
+        var builder = page.BeginContent();
+        for (var index = texts.Length - 1; index >= 0; index--)
+        {
+            builder.BeginMarkedContent(new PdfName("Span"), index)
+                .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 100 + (index * 40)).ShowText(texts[index]).EndText()
+                .EndMarkedContent();
+        }
+
+        builder.BeginMarkedContent(new PdfName("Figure"), texts.Length)
+            .DrawImage(PdfImage.FromPixels([0, 0, 0], 1, 1, PdfPixelFormat.Rgb24), 300, 500, 20, 20)
+            .EndMarkedContent()
+            .Finish();
+        var structure = new TestStructureBuilder(built);
+        var root = structure.Element(null, "Document", page);
+        void Leaf(PdfReference parent, string type, int mcid) => structure.Mcid(structure.Element(parent, type), mcid);
+        Leaf(root, "H1", 0);
+        Leaf(root, "P", 1);
+        var item = structure.Element(structure.Element(root, "L"), "LI");
+        Leaf(item, "Lbl", 2);
+        Leaf(item, "LBody", 3);
+        var row = structure.Element(structure.Element(root, "Table"), "TR");
+        Leaf(row, "TH", 4);
+        Leaf(row, "TD", 5);
+        Leaf(root, "Note", 6);
+        Leaf(root, "Code", 7);
+        Leaf(root, "BlockQuote", 8);
+        Leaf(root, "Link", 9);
+        structure.Mcid(structure.Element(root, "Figure", entries: new PdfDictionary { ["Alt"] = PdfString.FromText("Logo") }), texts.Length);
+        structure.Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Act: read the logical structure
+        var logical = PdfLogicalStructure.Read(document);
+        var elements = logical.EnumerateElements().ToList();
+
+        // Assert: every type in tree order, the leaves' text, the heading level, and the figure's image and description
+        Assert.Equal(
+            ["Document", "H1", "P", "L", "LI", "Lbl", "LBody", "Table", "TR", "TH", "TD", "Note", "Code", "BlockQuote", "Link", "Figure"],
+            elements.Select(element => element.StandardType?.Value));
+        Assert.Equal(1, elements[1].HeadingLevel);
+        Assert.Equal(texts, elements.Where(element => element.Children.Count == 0 && element.Type.Value != "Figure").Select(element => element.GetText()));
+        Assert.Equal(string.Concat(texts), logical.Elements[0].GetText());
+        Assert.Equal(PdfLogicalContentKind.Image, Assert.Single(elements[^1].Content).Kind);
+        Assert.Equal("Logo", elements[^1].AlternateDescription);
+        Assert.True(logical.IsUsable);
+    }
+
+    /// <summary>
+    ///     Proves the fallback decision: a page whose text the structure references is usable, a page with untagged text
+    ///     is not, and an untagged document gives no elements and is not usable.
+    /// </summary>
+    [Fact]
+    public void StructureSubsystem_Usability_FallbackDecision()
+    {
+        // Arrange: page 1 tagged, page 2 with untagged text; and the same pages without structure
+        static PdfDocument Build(bool tagged)
+        {
+            using var built = PdfDocument.Create();
+            var first = built.AddPage(PdfPageSize.A4);
+            var second = built.AddPage(PdfPageSize.A4);
+            first.BeginContent()
+                .BeginMarkedContent(new PdfName("P"), 0)
+                .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Tagged").EndText()
+                .EndMarkedContent()
+                .Finish();
+            second.BeginContent()
+                .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Untagged").EndText()
+                .Finish();
+            if (tagged)
+            {
+                var structure = new TestStructureBuilder(built);
+                structure.Mcid(structure.Element(null, "P", first), 0);
+                structure.Finish();
+            }
+
+            return PdfDocument.Open(built.ToArray());
+        }
+
+        using var tagged = Build(tagged: true);
+        using var untagged = Build(tagged: false);
+
+        // Act: read both documents and the tagged one's pages alone
+        var taggedStructure = PdfLogicalStructure.Read(tagged);
+        var untaggedStructure = PdfLogicalStructure.Read(untagged);
+        var secondPage = PdfLogicalStructure.ReadPage(tagged.Pages[1]);
+
+        // Assert: page 1 usable, page 2 not, the document not (6 of 14 letters); the untagged document has no elements
+        Assert.Equal([true, false], taggedStructure.Pages.Select(page => page.IsUsable));
+        Assert.Equal(6.0 / 14, taggedStructure.Coverage.TextCoverage, 10);
+        Assert.False(taggedStructure.IsUsable);
+        Assert.True(taggedStructure.Tree.IsUsable);
+        Assert.False(secondPage.IsUsable);
+        Assert.Empty(secondPage.Elements);
+        Assert.False(untaggedStructure.IsTagged);
+        Assert.Empty(untaggedStructure.Elements);
+        Assert.False(untaggedStructure.IsUsable);
+        Assert.Equal(0.0, untaggedStructure.Coverage.TextCoverage);
+    }
+
+    /// <summary>
     ///     Proves that hostile trees are read within bounds and reported: cycles through kids, shared elements, nesting
     ///     10,000 levels deep, a role-map cycle, and a node budget; that a missing parent tree gives no reverse
     ///     lookups; and that 100,000 references to one MCID share its content.
@@ -246,5 +356,6 @@ public class StructureSubsystemTests
         Assert.Equal("Shared", fanOut.GetText(fanOutTree.Children[0]));
         Assert.Equal(100_000, fanOut.Coverage.ReferenceCount);
         Assert.Empty(fanOut.EmptyReferences);
+        Assert.Equal(PdfLogicalContentKind.Text, Assert.Single(PdfLogicalStructure.Read(fanOutDocument).Elements[0].Content).Kind);
     }
 }

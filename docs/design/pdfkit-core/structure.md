@@ -29,6 +29,9 @@ The subsystem lives in the `Structure/` source folder. Its public types are in t
 - **PdfStructureContent** — the linking of the tree to one page's extracted letters, images, and annotations in both
   directions (`PdfStructureContent`, `PdfStructureContentOptions`), the page's artifacts (`PdfArtifact`), and its
   coverage (`PdfStructureCoverage`).
+- **PdfLogicalStructure** — the logical reading order of a document or page (`PdfLogicalStructure`,
+  `PdfLogicalElement`, `PdfLogicalContent`, `PdfLogicalContentKind`, `PdfLogicalPage`, `PdfLogicalReadingOptions`)
+  with element text and the usability verdict per page and for the whole.
 
 **Boundary.** The tree is read only: no structure is written or edited. No geometric grouping, header and footer
 detection, or reading-order inference for untagged documents is done here; that is layout analysis, a later step that
@@ -88,6 +91,22 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
 - *Constraints*: `ArgumentNullException` for null arguments, `ArgumentException` for a page of another document and
   invalid text options, `ArgumentOutOfRangeException` for a negative text limit, `ObjectDisposedException` when the
   document is disposed; never throws for malformed structure or content. Not thread-safe.
+
+**PdfLogicalStructure**: the logical reading order.
+
+- *Type*: Public sealed class.
+- *Role*: Provider, consumed by applications.
+- *Contract*: `Read(PdfDocument, PdfLogicalReadingOptions?)` and `ReadPage(PdfPage, PdfLogicalReadingOptions?)`.
+  Properties: `Tree`, `Elements`, `Pages` (`PdfLogicalPage`: `PageIndex`, `Coverage`, `IsUsable`, `IsTruncated`, and on
+  request `Artifacts` and the unreferenced letters, images, and annotations), `Coverage`, `IsTagged`, `IsUsable`, and
+  `IsTruncated`; `EnumerateElements()`. `PdfLogicalElement` has `Element`, `Type`, `StandardType`, `HeadingLevel`,
+  `Depth`, `Parent`, `Children`, `Content`, `PageIndexes`, `AlternateDescription`, `ActualText`, `Language`, and
+  `GetText()` (with an overload telling truncation). `PdfLogicalContent` has `Kind` (`PdfLogicalContentKind`),
+  `Element`, `Letters`, `Text`, `Image`, `Annotation`, `PageIndex`, and `Source`. `PdfLogicalReadingOptions` has
+  `Structure`, `Content`, `MaxTextLength` (16,000,000), `MinimumCoverage` (0.9), and `IncludeArtifacts` (false).
+- *Constraints*: `ArgumentNullException`, `ArgumentException` (a page without a document, invalid text options), and
+  `ArgumentOutOfRangeException` (options out of range); `ObjectDisposedException` and the document's
+  `PdfFormatException` propagate. Reading is not thread-safe; the result may be read from several threads.
 
 **Consumed interfaces**:
 
@@ -164,6 +183,16 @@ flowchart LR
     OBJR --> Element
 ```
 
+**Logical reading.** `PdfLogicalStructure.Read` reads the tree, then extracts and links every page exactly once, in
+page order (not in tree order, which a hostile tree could make alternate between pages), and mirrors the tree as
+logical elements, without recursion. Each element's content follows its kids: child elements, and for each reference
+the content it owns on its page (one text item with its letters, one item per image, or the annotation). Content owned
+by an earlier reference appears only there, so memory grows with references plus content, not their product.
+`ReadPage` keeps only the elements with content on the page and their ancestors. Element text is computed on demand:
+an element's `/ActualText` replaces its subtree, marked-content replacement spans are written once, `/Alt` and `/E` are
+never substituted, nothing is inserted between elements, artifacts never contribute, and the text is cut at
+`MaxTextLength`.
+
 **Work bound.** Hostile files repeat structure cheaply; every cost is bounded by a limit or by the size of the file:
 
 | Input | Bound |
@@ -179,8 +208,12 @@ flowchart LR
 | Page content | the extractors' limits; each letter and image classified once (memoized per sequence) |
 | References to one sequence | one shared list; only the first reference contributes to aggregates |
 | Element text | cut at the text length limit |
+| Logical reading | each page extracted once in page order; items grow with references plus content |
 
 **Usability.** `IsUsable` is true when the tree is present, `/Suspects` is not true, it has at least one element and
 one content reference, and it was not truncated. `IsTagged` (present and `/Marked true`) is reported separately and not
 required, because some producers omit `/MarkInfo`. Per page, `PdfStructureCoverage.TextCoverage` gives the share of the
-page's non-artifact letters that the tree references.
+page's non-artifact letters that the tree references; a page is usable (`PdfLogicalPage.IsUsable`) when the tree is
+usable and that share is at least `MinimumCoverage` (0.9 by default), and the whole (`PdfLogicalStructure.IsUsable`) by
+the same rule over the pages' summed coverage. A consumer falls back to layout analysis where it is not. The rule is a
+deliberately simple heuristic; the counts are exposed so callers can apply their own.

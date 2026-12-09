@@ -1313,10 +1313,27 @@ sections:
         tests:
           - PdfKitCore_StructureContent_LettersImagesAnnotationsLinked
 
+      - id: PdfKitCore-LogicalReadingOrder
+        title: >-
+          The library shall give the logical reading order of a tagged document or page: its structure elements in
+          tree order with their standard types and heading levels, each with its content (child elements, text, images,
+          and annotations) in logical order across pages, its alternate description, and its text by documented rules
+          (replacement text applied, alternate descriptions never substituted, nothing inserted, within a length
+          limit), artifacts left out.
+        tags: [system]
+        justification: |
+          Converters such as DocDown write a tagged document as headings, paragraphs, lists, tables, and figures in
+          its declared order instead of inferring that order from the layout.
+        children:
+          - PdfKitCore-Structure-ReadingOrder
+          - PdfKitCore-Structure-Text
+        tests:
+          - PdfKitCore_LogicalReadingOrder_MarkdownRelevantTypesAndText
       - id: PdfKitCore-StructureUsability
         title: >-
-          The library shall tell whether a document claims to be tagged and judge, by a documented rule, whether its
-          structure tree is usable, so that callers can fall back to layout analysis when it is not.
+          The library shall tell whether a document claims to be tagged and judge, by documented rules, whether its
+          structure tree is usable and how much of each page's text it covers, so that callers can fall back to layout
+          analysis for the documents or pages where it is not.
         tags: [system]
         justification: |
           Many files claim tags that are missing, incomplete, or flagged as suspect by their producer; a conversion tool

@@ -1618,6 +1618,26 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureCoverage.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Structure/PdfStructureContentTests.cs"  # unit tests
 
+  # PdfKitCore-Structure-PdfLogicalStructure Review (one per unit)
+  - id: PdfKitCore-Structure-PdfLogicalStructure
+    title: Review that PdfKitCore Structure PdfLogicalStructure Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/structure.md"
+      - "docs/reqstream/pdfkit-core/structure.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/structure/pdf-logical-structure.yaml"   # unit requirements
+      - "docs/design/pdfkit-core/structure/pdf-logical-structure.md"        # unit design
+      - "docs/verification/pdfkit-core/structure/pdf-logical-structure.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfLogicalStructure.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfLogicalElement.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfLogicalContent.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfLogicalContentKind.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfLogicalPage.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/PdfLogicalReadingOptions.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Structure/PdfLogicalStructureTests.cs"  # unit tests
+
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture
     title: Review that PdfKitTool Architecture Satisfies Requirements

@@ -116,8 +116,8 @@ sections:
                   order, share content lists among the references instead of copying them, and refuse null arguments, a
                   page of another document, and invalid text options with the documented exceptions.
                 justification: |
-                  A hostile fan-out of references to one sequence must not multiply the work or memory; invalid calls are
-                  programming errors that must fail at once.
+                  A hostile fan-out of references to one sequence must not multiply the work or memory; invalid calls
+                  are programming errors that must fail at once.
                 tests:
                   - PdfStructureContent_Link_HostileSharedMcidFanOut_ListsShared
                   - PdfStructureContent_Link_InvalidArguments_Throw

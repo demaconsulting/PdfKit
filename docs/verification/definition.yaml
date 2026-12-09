@@ -100,6 +100,7 @@ input-files:
   - docs/verification/pdfkit-core/structure/pdf-structure-attribute.md
   - docs/verification/pdfkit-core/structure/structure-role-map.md
   - docs/verification/pdfkit-core/structure/pdf-structure-content.md
+  - docs/verification/pdfkit-core/structure/pdf-logical-structure.md
   - docs/verification/pdfkit-tool.md
   - docs/verification/pdfkit-tool/program.md
   - docs/verification/pdfkit-tool/cli.md

@@ -140,6 +140,91 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that the logical reading order of a built two-page document gives a converter what it needs: element
+    ///     types in tree order (headings with levels, paragraphs, a list, a table, a figure with its description), the
+    ///     text of each element across pages, and the header artifacts left out, enough to write an outline.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_LogicalReadingOrder_MarkdownRelevantTypesAndText()
+    {
+        // Arrange: page 1 has a header artifact, the title, and the start of a paragraph; page 2 the paragraph's end,
+        // a section heading, a list item, a table row, and a figure
+        using var built = PdfDocument.Create();
+        var first = built.AddPage(PdfPageSize.A4);
+        var second = built.AddPage(PdfPageSize.A4);
+        static void Text(PdfContentBuilder content, int mcid, string text, double y) =>
+            content.BeginMarkedContent(new PdfName("Span"), mcid)
+                .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, y).ShowText(text).EndText()
+                .EndMarkedContent();
+        var page1 = first.BeginContent()
+            .BeginMarkedContent(new PdfName("Artifact"))
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 9).MoveText(72, 810).ShowText("Header").EndText()
+            .EndMarkedContent();
+        Text(page1, 0, "Guide", 760);
+        Text(page1, 1, "Tagged PDF ", 60);
+        page1.Finish();
+        var page2 = second.BeginContent();
+        Text(page2, 0, "keeps order.", 780);
+        Text(page2, 1, "Usage", 740);
+        Text(page2, 2, "-", 700);
+        Text(page2, 3, "Read it", 700);
+        Text(page2, 4, "Pages", 660);
+        Text(page2, 5, "2", 660);
+        page2.BeginMarkedContent(new PdfName("Figure"), 6)
+            .DrawImage(PdfImage.FromPixels([9], 1, 1, PdfPixelFormat.Gray8), 72, 500, 30, 30)
+            .EndMarkedContent()
+            .Finish();
+        var structure = new TestStructureBuilder(built);
+        var root = structure.Element(null, "Document", first);
+        structure.Mcid(structure.Element(root, "H1"), 0);
+        var paragraph = structure.Element(root, "P");
+        structure.Mcid(paragraph, 1).Mcr(paragraph, 0, second);
+        var section = structure.Element(root, "Sect", second);
+        structure.Mcid(structure.Element(section, "H2"), 1);
+        var item = structure.Element(structure.Element(section, "L"), "LI");
+        structure.Mcid(structure.Element(item, "Lbl"), 2);
+        structure.Mcid(structure.Element(item, "LBody"), 3);
+        var row = structure.Element(structure.Element(section, "Table"), "TR");
+        structure.Mcid(structure.Element(row, "TH"), 4);
+        structure.Mcid(structure.Element(row, "TD"), 5);
+        structure.Mcid(structure.Element(section, "Figure", entries: new PdfDictionary { ["Alt"] = PdfString.FromText("Diagram") }), 6);
+        structure.Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Act: read the logical structure and write an outline from it, as a converter would
+        var logical = PdfLogicalStructure.Read(document);
+        var outline = new List<string>();
+        foreach (var element in logical.EnumerateElements())
+        {
+            switch (element.StandardType?.Value)
+            {
+                case "H1" or "H2":
+                    outline.Add($"{new string('#', element.HeadingLevel!.Value)} {element.GetText()}");
+                    break;
+                case "P":
+                    outline.Add(element.GetText());
+                    break;
+                case "LI":
+                    outline.Add($"{element.Children[0].GetText()} {element.Children[1].GetText()}");
+                    break;
+                case "TR":
+                    outline.Add($"| {string.Join(" | ", element.Children.Select(cell => cell.GetText()))} |");
+                    break;
+                case "Figure":
+                    outline.Add($"![{element.AlternateDescription}]");
+                    break;
+            }
+        }
+
+        // Assert: the outline in logical order, the paragraph joined across pages, the header left out
+        Assert.Equal(["# Guide", "Tagged PDF keeps order.", "## Usage", "- Read it", "| Pages | 2 |", "![Diagram]"], outline);
+        Assert.Equal([0, 1], logical.EnumerateElements().First(element => element.StandardType?.Value == "P").PageIndexes);
+        Assert.True(logical.IsUsable);
+        Assert.False(logical.IsTruncated);
+        Assert.Equal(1.0, logical.Coverage.TextCoverage);
+    }
+
+    /// <summary>
     ///     Proves the usability verdict on built documents: an untagged document and one whose tags are flagged as
     ///     suspect are not usable, a tagged one is.
     /// </summary>
@@ -179,6 +264,13 @@ public partial class PdfKitCoreTests
         Assert.Equal((false, false), (untaggedTree.IsTagged, untaggedTree.IsUsable));
         Assert.Equal((true, true, false), (suspectTree.IsTagged, suspectTree.MarkInfo.Suspects, suspectTree.IsUsable));
         Assert.Equal((true, true), (taggedTree.IsTagged, taggedTree.IsUsable));
+
+        // Assert: the logical reading agrees, page by page
+        Assert.False(PdfLogicalStructure.Read(untagged).IsUsable);
+        Assert.False(PdfLogicalStructure.Read(suspect).Pages[0].IsUsable);
+        var logical = PdfLogicalStructure.Read(tagged);
+        Assert.True(logical.IsUsable);
+        Assert.True(logical.Pages[0].IsUsable);
     }
 
     /// <summary>

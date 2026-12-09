@@ -16,7 +16,7 @@ namespace DemaConsulting.PdfKit;
 ///         elements, each <see cref="PdfStructureElement"/> lists its kids in logical order, and
 ///         <see cref="EnumerateElements"/> walks them all. To get the text and images of the elements, link the tree
 ///         to a page's extracted content with <see cref="PdfStructureContent.Link(PdfStructureTree, PdfPage, PdfStructureContentOptions?)"/>,
-///         or read the whole logical reading order with <c>PdfLogicalStructure.Read</c>.
+///         or read the whole logical reading order with <see cref="PdfLogicalStructure.Read"/>.
 ///     </para>
 ///     <para>
 ///         <b>Reverse lookups.</b> The <c>FindElement</c> methods go from content to its element through the parent
@@ -202,7 +202,7 @@ public sealed class PdfStructureTree
     ///     <c>/Suspects true</c>, it has at least one element and one content reference, and it was read completely
     ///     (not <see cref="IsTruncated"/>). <see cref="IsTagged"/> is not required, because some producers omit
     ///     <c>/MarkInfo</c>. Whether the tree covers a page's text is a separate question, answered by
-    ///     <see cref="PdfStructureContent.Coverage"/> and <c>PdfLogicalPage.IsUsable</c>; a caller falls back to
+    ///     <see cref="PdfStructureContent.Coverage"/> and <see cref="PdfLogicalPage.IsUsable"/>; a caller falls back to
     ///     layout analysis for the pages where it does not.
     /// </remarks>
     public bool IsUsable => IsPresent && !MarkInfo.Suspects && ElementCount > 0 && ContentReferenceCount > 0 && !IsTruncated;

@@ -5,7 +5,7 @@ namespace DemaConsulting.PdfKit;
 ///     as artifacts, and those it misses, with the references that found no content.
 /// </summary>
 /// <remarks>
-///     Given by <see cref="PdfStructureContent.Coverage"/> per page and summed by <c>PdfLogicalStructure</c>.
+///     Given by <see cref="PdfStructureContent.Coverage"/> per page and summed by <see cref="PdfLogicalStructure"/>.
 ///     Every letter and every drawn image of the page is counted exactly once as referenced, artifact, or
 ///     unreferenced. An immutable value, thread-safe.
 /// </remarks>
@@ -38,7 +38,7 @@ public readonly record struct PdfStructureCoverage(
     /// </summary>
     /// <remarks>
     ///     A page whose text is mostly unreferenced is not described by its structure; a consumer then falls back to
-    ///     layout analysis for it (see <c>PdfLogicalReadingOptions.MinimumCoverage</c>).
+    ///     layout analysis for it (see <see cref="PdfLogicalReadingOptions.MinimumCoverage"/>).
     /// </remarks>
     public double TextCoverage =>
         ReferencedLetterCount + UnreferencedLetterCount == 0
