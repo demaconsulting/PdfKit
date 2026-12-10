@@ -16,7 +16,7 @@ owner, MIT); the memory overloads, the versions, the revisions, the public objec
 saving are new.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening, reading, creating, versions),
-`Document/PdfDocument.Editing.cs` (adding and replacing objects, page operations, and import),
+`Document/PdfDocument.Editing.cs` (adding and replacing objects, page operations, and import with its options),
 `Document/PdfDocument.Saving.cs` (saving), `Document/PdfDocument.Metadata.cs` (XMP metadata),
 `Document/PdfDocument.Destinations.cs` (page and named destination lookups), `Document/PdfDocument.Structure.cs` (the
 structure builder and its completion at save), and `Document/PdfRevision.cs`. The six
@@ -91,16 +91,23 @@ resolve destinations; cached (every rebuilt page list gets the same tracker, cac
 then rebuild the page list with `PageEditor.UpdateCounts` and return the page at `index`.
 
 **RemovePage(index)** and **MovePage(fromIndex, toIndex)**: delegate to `PageEditor.Remove` and `PageEditor.Move` and
-rebuild the page list.
+rebuild the page list. `RemovePage` first calls `PageFeatureEditor.RemovePage` for the page, so that the outline items
+that lead to it, its widgets in the form, and the structure content that refers to it leave the document with it (see
+*PageFeatureEditor*); `MovePage` needs no such change, because the page keeps its identity.
 
-**ImportPages(source, indexes, insertIndex)**: checks the arguments (null, the same document, disposal through the
-source's `Pages`, each source index, and the insertion point) before copying anything; returns an empty list for no
+**ImportPages(source, indexes, insertIndex, options)**: checks the arguments (null, the same document, disposal through
+the source's `Pages`, each source index, and the insertion point) before copying anything; returns an empty list for no
 indexes. It then completes the source's embedded fonts (`CompleteEmbeddedFonts` of the source), so that the copies
-hold font programs rather than placeholders, gets or creates the mapping for the source, calls `ObjectImporter.Import`
-with the chosen source pages, inserts the copies with `PageEditor.InsertAt`, rebuilds the page list, and returns the
-new pages. Text the source shows with an embedded font after its pages were imported does not reach the copies already
-made of that font, because later imports reuse those copies.
-**ImportPages(source, indexes)** inserts at the end and **AppendDocument(source)** imports every source page in order.
+hold font programs rather than placeholders, gets or creates the mapping for the source, creates an `ObjectImporter`
+and runs it with the chosen source pages, inserts the copies with `PageEditor.InsertAt`, rebuilds the page list, calls
+`PageFeatureEditor.Import` with the importer, the new page list, and the options (`PdfImportOptions.Default` when the
+options are null) to bring the outline items, form fields, structure, and (when asked) document information of the
+pages, and returns the new pages. Text the source shows with an embedded font after its pages were imported does not
+reach the copies already made of that font, because later imports reuse those copies.
+**ImportPages(source, indexes, insertIndex)** passes no options, **ImportPages(source, indexes)** inserts at the end,
+**ImportPages(source, indexes, options)** inserts at the end with options that must not be null,
+**AppendDocument(source)** imports every source page in order, and **AppendDocument(source, options)** does so with
+options that must not be null.
 
 **CreateFormXObject(boundingBox, matrix, group)**: checks disposal and returns a new `PdfFormXObject` bound to the
 resource cache, with the identity matrix when none is given. Nothing is added to the document until the form's content
@@ -220,6 +227,9 @@ is not a value.
 - `ArgumentOutOfRangeException` for a version that is not a PDF version, for object number 0, and for page positions
   outside the page lists; `ArgumentNullException` for null values; `ArgumentException` for importing from the same
   document; `PdfUnsupportedFeatureException` for page edits that need a direct page tree node to be referred to.
+- `InvalidOperationException` from an import with structure when the target's structure tree cannot be appended to
+  (the caller imports with `ImportStructure` off), or when a copied value is nested too deeply; the pages are already
+  inserted then, with what the earlier steps of the import added.
 - On save: `ArgumentException` for an unwritable stream, a seekable stream not at position 0, an empty path, or
   invalid options; `InvalidOperationException` for an incremental save of a created or repaired document, for an
   incremental update that would need an object number or `/Size` past `int.MaxValue`, and for objects that cannot be
@@ -243,12 +253,14 @@ The class is not thread-safe: object loading updates shared caches.
 
 #### Dependencies
 
-- **ObjectStore** — objects, trailer, catalog, sections, original data, loaded objects, offset base, encryption, and
-  repair state.
+- **ObjectStore** — objects, trailer, catalog, sections, original data, loaded objects, offset base, encryption (and
+  its public `PdfEncryptionInfo`, which `Encryption` returns after the disposal check), and repair state.
 - **ChangeTracker** — added and replaced objects, number allocation, the changes of an incremental save, and the
   replacement of completed font streams.
 - **PageTree**, **PdfPage**, and **PdfDocumentInfo** — the page list and document information.
-- **PageEditor** and **ObjectImporter** — page operations and page import.
+- **PageEditor**, **ObjectImporter**, and **PageFeatureEditor** — page operations, page import, and the outline items,
+  form fields, structure, and information that go with imported and removed pages.
+- **PdfImportOptions** — the choices of an import.
 - **PdfFormXObject**, **ResourceRegistry** (`DocumentResourceCache`), **PdfMatrix**, and **PdfTransparencyGroup**
   (*Content* subsystem) — form XObjects and the per-document resource cache, through which the embedded fonts are
   completed.

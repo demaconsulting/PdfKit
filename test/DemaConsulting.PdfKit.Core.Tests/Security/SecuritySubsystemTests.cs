@@ -221,6 +221,89 @@ public class SecuritySubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the encryption details of independently generated documents of every revision are
+    ///     reported with the credential that opened them.
+    /// </summary>
+    /// <param name="fileName">The fixture.</param>
+    /// <param name="version">The expected algorithm version.</param>
+    /// <param name="revision">The expected revision.</param>
+    /// <param name="algorithm">The expected algorithm.</param>
+    /// <param name="keyBits">The expected key length in bits.</param>
+    [Theory]
+    [InlineData("encrypted-rc4-40-r2-user-password.pdf", 1, 2, PdfEncryptionAlgorithm.Rc4, 40)]
+    [InlineData("encrypted-rc4-128-r3-user-password.pdf", 2, 3, PdfEncryptionAlgorithm.Rc4, 128)]
+    [InlineData("encrypted-aes128-r4-user-password.pdf", 4, 4, PdfEncryptionAlgorithm.Aes128, 128)]
+    [InlineData("encrypted-aes256-r5-user-password.pdf", 5, 5, PdfEncryptionAlgorithm.Aes256, 256)]
+    [InlineData("encrypted-aes256-r6-user-password.pdf", 5, 6, PdfEncryptionAlgorithm.Aes256, 256)]
+    public void SecuritySubsystem_PypdfFixtures_Info_ReportsDetailsAndCredential(
+        string fileName,
+        int version,
+        int revision,
+        PdfEncryptionAlgorithm algorithm,
+        int keyBits)
+    {
+        // Arrange: the trailer and objects of the fixture
+        var fixture = FixtureObjectReader.Load(fileName);
+
+        // Act: open with the user password and with the owner password
+        var user = StandardSecurityHandler.FromTrailer(fixture.Trailer, "user-secret", fixture.CreateResolver())!.Info;
+        var owner = StandardSecurityHandler.FromTrailer(fixture.Trailer, "owner-secret", fixture.CreateResolver())!.Info;
+
+        // Assert: the same details either way, with the credential that was used
+        Assert.Equal(version, user.Version);
+        Assert.Equal(revision, user.Revision);
+        Assert.Equal(algorithm, user.Algorithm);
+        Assert.Equal(keyBits, user.KeyLengthBits);
+        Assert.Equal(user.RawPermissions, owner.RawPermissions);
+        Assert.Equal(PdfEncryptionCredential.UserPassword, user.Credential);
+        Assert.Equal(PdfEncryptionCredential.OwnerPassword, owner.Credential);
+    }
+
+    /// <summary>
+    ///     Proves that a document with an empty user password is reported as opened with the empty user password.
+    /// </summary>
+    [Fact]
+    public void SecuritySubsystem_PypdfFixtures_EmptyUserPassword_ReportsEmptyUserCredential()
+    {
+        // Arrange: the fixture with an empty user password
+        var fixture = FixtureObjectReader.Load("encrypted-aes256-r6-empty-user-password.pdf");
+
+        // Act: open without a password
+        var info = StandardSecurityHandler.FromTrailer(fixture.Trailer, null, fixture.CreateResolver())!.Info;
+
+        // Assert: opened by the empty user password
+        Assert.Equal(PdfEncryptionCredential.EmptyUserPassword, info.Credential);
+        Assert.Equal(PdfEncryptionAlgorithm.Aes256, info.Algorithm);
+    }
+
+    /// <summary>
+    ///     Proves that the details of documents built by the independent encryptor are reported for every
+    ///     configuration, and that <c>/EncryptMetadata false</c> is reported.
+    /// </summary>
+    [Fact]
+    public void SecuritySubsystem_AllRevisions_Info_ReportsAlgorithmMetadataAndPermissions()
+    {
+        // Arrange: one document per cipher, one without metadata encryption, and one with chosen permissions
+        var permissions = unchecked((int)0xFFFFF0C0) | (int)(PdfPermissions.Modify | PdfPermissions.Annotate);
+        var rc4 = PdfTestEncryptor.CreateRc4(3, 128, "user", "owner", permissions);
+        var aes128 = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner", encryptMetadata: false);
+        var aes256 = PdfTestEncryptor.CreateAes256(6, "user", "owner");
+
+        // Act: open them through their trailers
+        var rc4Info = StandardSecurityHandler.FromTrailer(CreateTrailer(rc4).Trailer, "user", CreateTrailer(rc4).Resolver)!.Info;
+        var aes128Info = StandardSecurityHandler.FromTrailer(CreateTrailer(aes128).Trailer, "user", CreateTrailer(aes128).Resolver)!.Info;
+        var aes256Info = StandardSecurityHandler.FromTrailer(CreateTrailer(aes256).Trailer, "owner", CreateTrailer(aes256).Resolver)!.Info;
+
+        // Assert: algorithms, metadata flag, permissions, and credentials
+        Assert.Equal(PdfEncryptionAlgorithm.Rc4, rc4Info.Algorithm);
+        Assert.Equal(PdfPermissions.Modify | PdfPermissions.Annotate, rc4Info.Permissions);
+        Assert.True(rc4Info.EncryptMetadata);
+        Assert.Equal(PdfEncryptionAlgorithm.Aes128, aes128Info.Algorithm);
+        Assert.False(aes128Info.EncryptMetadata);
+        Assert.Equal(PdfEncryptionAlgorithm.Aes256, aes256Info.Algorithm);
+        Assert.Equal(PdfEncryptionCredential.OwnerPassword, aes256Info.Credential);
+    }
+    /// <summary>
     ///     Builds a trailer whose <c>/Encrypt</c> refers to the encryptor's dictionary as object 50.
     /// </summary>
     /// <param name="encryptor">The encryptor.</param>

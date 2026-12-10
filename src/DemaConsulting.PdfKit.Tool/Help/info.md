@@ -27,7 +27,11 @@ examples:
 - **PDF version**, and a note when the file was damaged and the tool rebuilt its structure in memory.
 - **Pages**: the page count, then one line per group of pages with the same size and rotation, as `pages 1-2,5:
   MediaBox 612 x 792 pt, CropBox 612 x 792 pt, rotation 0`. Sizes are in points (1/72 inch).
-- **Encrypted** and the number of **revisions** (incremental updates) of the file.
+- **Encrypted** and the number of **revisions** (incremental updates) of the file. For an encrypted file the lines
+  below `Encrypted: yes` show the security handler (with `/V` and `/R`), the algorithm and key length, the crypt
+  filters, whether metadata is encrypted, the permissions with the raw `/P` value, and which password opened the file
+  (`owner password`, `user password`, or `empty user password`). Permissions are reported only; the tool does not
+  enforce them.
 - **Tagged**: whether the file has a tag tree, and whether that structure is usable for reading order.
 - **Signatures**: how many, and how many are intact. Use `verify` for the details.
 - **Document information**: title, author, subject, keywords, creator, producer, dates, and custom entries.

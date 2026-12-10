@@ -228,6 +228,19 @@ Opens an AES-128 fixture with a wrong password and without a password, and asser
 
 Opens the fixture encrypted for the public-key handler and asserts `PdfUnsupportedFeatureException`.
 
+### Encryption Details: Algorithm, Permissions, and Credential
+
+**Tests**: `PdfKitCore_EncryptionInfo_EncryptedFixture_ReportsDetails`,
+`PdfKitCore_EncryptionInfo_UnencryptedDocument_IsNull`,
+`PdfKitCore_EncryptionInfo_PermissionsAndEncryptMetadataFalse_AreReported`, and
+`PdfKitCore_EncryptionInfo_DisposedDocument_ThrowsObjectDisposedException`
+
+Opens the pypdf fixtures (RC4-40, RC4-128, AES-128, AES-256 revisions 5 and 6, and the empty user password) with a user,
+owner, or empty password and asserts the handler name, algorithm, key length, credential, and encrypted metadata;
+asserts null for an unencrypted fixture and a created document; builds documents with chosen permissions and
+`/EncryptMetadata false` and asserts the decoded flags, the signed raw value, and the metadata flag; and asserts
+`ObjectDisposedException` after disposal.
+
 ### Pages: Document Order
 
 **Test**: `PdfKitCore_Pages_MultiPageDocument_ListsPagesInOrder`
@@ -407,6 +420,26 @@ Replaces the LZW fixture's content, appends to it, saves incrementally, and asse
 Appends the three-page fixture to a created document, imports the two pages of a source that share a font in
 separate calls at the front and the end, saves, and asserts five pages in order with their geometry and content and
 one shared font.
+
+### Import Features: Outlines, Forms, and Structure Follow Imported and Removed Pages
+
+**Test**: `PdfKitCore_ImportFeatures_OutlinesFormsStructure_FollowImportedAndRemovedPages`
+
+Builds a three-page source with outline items (one leading to each page, one with a child), a form with a text field
+on the first page and a radio group on the first and second pages, and tagged content on every page, and a target with
+its own outline item, field, and tagged page. Imports the first and second source pages with the default options, saves
+and reopens. Asserts that the outline lists the target's own item first, then the imported items with explicit
+destinations to the page copies and without the item of the third page; that the form holds the target's field and the
+imported fields (a name the target used renamed with a suffix); and that the structure tree holds the target's own
+elements and the imported ones, which the reader finds for the imported pages. Removes an imported page, saves and
+reopens, and asserts that its outline item, widgets, and structure content are gone and the other pages keep theirs.
+
+### Import Features: Signed Signature Field Imported Empty
+
+**Test**: `PdfKitCore_ImportFeatures_SignedSignatureField_ImportedEmpty`
+
+Imports a page whose widget belongs to a signature field with a value and an appearance into a created document, saves
+and reopens. Asserts that the field is in the target's form, still of type `/Sig`, and has neither `/V` nor `/AP`.
 
 ### No Crypt Filters: Pages Imported from an Encrypted Document
 

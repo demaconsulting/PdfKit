@@ -59,6 +59,32 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that the info command prints the encryption details of an encrypted file and no details for a
+    ///     decrypted copy of it.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_InfoCommand_EncryptedFile_PrintsEncryptionDetails()
+    {
+        // Arrange: an AES-128 encrypted file
+        using var folder = new TempFolder();
+        folder.Write("secret.pdf", LoadEncryptedFixture("encrypted-aes128-r4-user-password.pdf"));
+
+        // Act: run info with the owner password, decrypt a copy, and run info on the copy
+        var infoExit = RunTool(folder, out var output, "info", "secret.pdf", "--password", "owner-secret");
+        var decryptExit = RunTool(folder, out _, "decrypt", "secret.pdf", "-o", "plain.pdf", "--password", "owner-secret");
+        var copyExit = RunTool(folder, out var copy, "info", "plain.pdf");
+
+        // Assert: the details name the algorithm and the owner credential; the copy is not encrypted
+        Assert.Equal(0, infoExit);
+        Assert.Equal(0, decryptExit);
+        Assert.Equal(0, copyExit);
+        Assert.Contains("Encrypted: yes", output, StringComparison.Ordinal);
+        Assert.Contains("Algorithm: Aes128 (128-bit key)", output, StringComparison.Ordinal);
+        Assert.Contains("Opened with: owner password", output, StringComparison.Ordinal);
+        Assert.Contains("Encrypted: no", copy, StringComparison.Ordinal);
+        Assert.DoesNotContain("Algorithm:", copy, StringComparison.Ordinal);
+    }
+    /// <summary>
     ///     Test that the text command prints the text of the selected pages.
     /// </summary>
     [Fact]
@@ -124,6 +150,37 @@ public partial class PdfKitToolTests
         Assert.Contains("Pages: 3", info, StringComparison.Ordinal);
         Assert.Contains("rotation 90", info, StringComparison.Ordinal);
         Assert.Contains("Title: Final", info, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that merge and pages carry bookmarks, form fields, and tag structure with the pages.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_MergeAndPages_BookmarksFieldsAndStructure_FollowPages()
+    {
+        // Arrange: a two-page file with bookmarks and fields, and a tagged file
+        using var folder = new TempFolder();
+        folder.Write("a.pdf", CreateFeatureDocument(2));
+        folder.Write("tagged.pdf", CreateTaggedDocument());
+
+        // Act: merge the file twice, select pages from the merge, delete a page, and merge a tagged file with and
+        // without its structure
+        var merge = RunTool(folder, out _, "merge", "-o", "merged.pdf", "a.pdf", "a.pdf");
+        var select = RunTool(folder, out _, "pages", "merged.pdf", "-o", "selected.pdf", "--select", "4,1");
+        var delete = RunTool(folder, out _, "pages", "merged.pdf", "-o", "deleted.pdf", "--delete", "1-2");
+        var tagged = RunTool(folder, out _, "merge", "-o", "tagged-out.pdf", "tagged.pdf");
+        var plain = RunTool(folder, out _, "merge", "-o", "plain-out.pdf", "tagged.pdf", "--no-structure");
+
+        // Assert: every step succeeded and the features followed the pages
+        Assert.Equal([0, 0, 0, 0, 0], [merge, select, delete, tagged, plain]);
+        AssertFeatures(
+            folder.File("merged.pdf"),
+            ["Chapter 1", "Chapter 2", "Chapter 1", "Chapter 2"],
+            ["Field 1", "Field 2", "Field 1_2", "Field 2_2"]);
+        AssertFeatures(folder.File("selected.pdf"), ["Chapter 1", "Chapter 2"], ["Field 2_2", "Field 1"]);
+        AssertFeatures(folder.File("deleted.pdf"), ["Chapter 1", "Chapter 2"], ["Field 1_2", "Field 2_2"]);
+        Assert.Equal(["Tagged heading", "Tagged paragraph text"], ReadTaggedText(folder.File("tagged-out.pdf")));
+        Assert.Empty(ReadTaggedText(folder.File("plain-out.pdf")));
     }
 
     /// <summary>

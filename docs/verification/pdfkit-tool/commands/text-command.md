@@ -19,6 +19,8 @@ temporary folder and deletes it afterward.
 - Each selected page is printed after a `--- Page N ---` separator line, followed by its text.
 - The default output is in reading order, and a tagged document is read through its structure.
 - With `--raw` the output is in content order.
+- Running headers, footers, and page numbers are omitted by default and kept in their reading position with
+  `--include-decorations`.
 - With `--pages` only the listed pages are printed, with their own page numbers.
 - A page range that names a page the document does not have causes `ArgumentException`.
 
@@ -36,6 +38,11 @@ text of page 3 are absent. This scenario is tested by `TextCommand_Run_PageRange
 **TextCommand_Run_RawOption_PrintsContentOrderText**: A two-page document is read with `--raw`;
 the exit code is 0 and the output has the first separator and the text of both pages. This
 scenario is tested by `TextCommand_Run_RawOption_PrintsContentOrderText`.
+
+**TextCommand_Run_IncludeDecorations_KeepsDecorationsInPosition**: A four-page document with a running header, a
+footer, and a page number on every page is read without and with `--include-decorations`. Page 2 of the first output has
+the body line and none of the three decorations; page 2 of the second has the header, the body line, the footer, and the
+page number, in that order. This scenario is tested by `TextCommand_Run_IncludeDecorations_KeepsDecorationsInPosition`.
 
 **TextCommand_Run_TaggedDocument_PrintsStructureText**: A tagged document is read; the heading
 text appears before the paragraph text, confirming the text follows the structure. This scenario is

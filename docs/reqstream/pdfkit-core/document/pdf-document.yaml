@@ -158,6 +158,15 @@ sections:
                   - PdfDocument_Open_EncryptedDocument_ReportsEncryption
                   - PdfDocument_Revisions_RepairedDocument_IsEmpty
 
+              - id: PdfKitCore-PdfDocument-EncryptionInfo
+                title: >-
+                  The PdfDocument unit shall provide the encryption details of an encrypted document, null for a
+                  document that is not encrypted or was created, and refuse the property after disposal.
+                justification: |
+                  Applications read how a document is protected and which credential opened it from the document they
+                  opened.
+                tests:
+                  - PdfDocument_Encryption_EncryptedPlainAndDisposed_ReportsNullsOrThrows
               - id: PdfKitCore-PdfDocument-Create
                 title: >-
                   The PdfDocument unit shall create an empty document of version 1.7 whose trailer names a catalog
@@ -308,6 +317,32 @@ sections:
                 tests:
                   - PdfDocument_ImportPages_OtherDocument_InsertsCopies
                   - PdfDocument_ImportPages_InvalidArguments_Throw
+
+              - id: PdfKitCore-PdfDocument-ImportOptions
+                title: >-
+                  The PdfDocument unit shall import pages and append whole documents with import options that choose
+                  which outline items, form fields, structure, and document information come with the pages, using the
+                  default options when none are given, and shall refuse null options before copying anything.
+                justification: |
+                  Callers decide what an assembled document keeps of its sources; a missing choice must mean the same
+                  for every caller, and an invalid one must not leave half-imported pages.
+                tests:
+                  - PageFeatureEditor_Import_Outlines_KeepsItemsOfImportedPages
+                  - PageFeatureEditor_Import_Outlines_OptionOff_NothingImported
+                  - PageFeatureEditor_Import_NullOptions_Refused
+
+              - id: PdfKitCore-PdfDocument-RemovePageFeatures
+                title: >-
+                  The PdfDocument unit shall, when it removes a page, also remove the outline items, form field
+                  widgets, and structure content that belong to the page, and shall keep all of them when it moves a
+                  page.
+                justification: |
+                  Removing a page must not leave bookmarks, fields, or tagged content that refer to a page that is gone,
+                  and moving a page changes only its position, not what belongs to it.
+                tests:
+                  - PageFeatureEditor_RemovePage_Outlines_DropsItemsOfRemovedPage
+                  - PageFeatureEditor_RemovePage_Forms_RemovesFieldsOfRemovedPage
+                  - PageFeatureEditor_RemovePage_Structure_PrunesEmptiedElementsAndKeepsOthersUsable
 
               - id: PdfKitCore-PdfDocument-CreateFormXObject
                 title: >-

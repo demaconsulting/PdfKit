@@ -22,6 +22,9 @@ N/A - standard test environment.
   an existing file whose name ends in a colon and digits stay paths.
 - An output equal to an input, a missing output, no input, and a range past the end of an input each
   cause `ArgumentException`, and an output equal to an input leaves that input unchanged.
+- The bookmarks, form fields (a repeated name renamed with a suffix), and tag structure of the copied pages come
+  with them, the document information is that of the first input, and `--no-outlines`, `--no-forms`,
+  `--no-structure`, and `--no-info` each leave their feature out.
 
 #### Test Scenarios
 
@@ -44,6 +47,19 @@ in a colon and digits is passed to `SplitRanges`; the whole argument is returned
 ranges. On Windows, where a colon is not valid in a file name, the file has a plain name and the
 scenario only shows that an existing file is never split. This scenario is tested
 by `MergeCommand_SplitRanges_ExistingFile_IsNotSplit`.
+
+**MergeCommand_Run_BookmarksAndFields_FollowPagesUnlessSwitchedOff**: A two-page and a one-page file, each page with a
+bookmark and a form field, are merged by default and with `--no-outlines --no-forms`. The default output has the
+bookmarks `Chapter 1`, `Chapter 2`, `Chapter 1` and the fields `Field 1`, `Field 2`, `Field 1_2`; the other has
+neither. This scenario is tested by `MergeCommand_Run_BookmarksAndFields_FollowPagesUnlessSwitchedOff`.
+
+**MergeCommand_Run_DocumentInfo_FromFirstInputUnlessSwitchedOff**: Two files with different titles are merged by
+default and with `--no-info`. The default output has the title of the first input; the other has no title. This
+scenario is tested by `MergeCommand_Run_DocumentInfo_FromFirstInputUnlessSwitchedOff`.
+
+**MergeCommand_Run_Structure_KeptUnlessSwitchedOff**: A tagged file is named twice and merged by default and with
+`--no-structure`. The default output's tag tree holds the heading and paragraph text twice; the other output has no
+tag tree. This scenario is tested by `MergeCommand_Run_Structure_KeptUnlessSwitchedOff`.
 
 **MergeCommand_Run_OutputIsInput_ThrowsArgumentException**: The output is the input file. An
 `ArgumentException` mentioning the input file is thrown and the input is byte-for-byte unchanged.

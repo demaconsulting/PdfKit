@@ -109,6 +109,37 @@ internal sealed class StructureBookkeeper
     }
 
     /// <summary>
+    ///     Records the elements of the marked content of an imported page under a new key.
+    /// </summary>
+    /// <param name="elements">The element of each MCID of the page, null for an MCID no element uses.</param>
+    /// <returns>The key, for the page's <c>/StructParents</c>.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when no parent tree key is left to hand out.</exception>
+    internal long AddPageEntry(IEnumerable<PdfObject> elements)
+    {
+        var key = AllocateKey();
+        _fixedEntries[key] = new PdfArray(elements);
+        return key;
+    }
+
+    /// <summary>
+    ///     Removes the entry of a parent tree key, for example of a page or annotation that left the document.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    internal void RemoveKey(long key) => _fixedEntries.Remove(key);
+
+    /// <summary>
+    ///     Forgets a page or form this bookkeeper numbered, together with its parent tree entry.
+    /// </summary>
+    /// <param name="ownerKey">The page's dictionary, or the form.</param>
+    internal void RemoveOwner(object ownerKey)
+    {
+        if (_owners.Remove(ownerKey, out var entry))
+        {
+            _ownerOrder.Remove(entry);
+        }
+    }
+
+    /// <summary>
     ///     Hands out the next parent tree key, before anything is recorded under it.
     /// </summary>
     /// <remarks>

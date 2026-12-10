@@ -56,8 +56,10 @@ sections:
                   The ObjectImporter unit shall not copy /Parent entries, structure parent entries, or a page's article
                   beads.
                 justification: |
-                  The page tree, form field hierarchy, structure tree, and article threads of the source are not merged
-                  into the target, so these entries would refer to objects that are not copied.
+                  The page tree of the source and its article threads are not merged into the target, and the form
+                  field parents and structure parent keys belong to document-level features that the page feature
+                  editor rebuilds in the target, so these entries would refer to objects that are not copied or to
+                  keys of the source.
                 tests:
                   - ObjectImporter_Import_Pages_DeepCopiesWithInheritedAttributes
                   - ObjectImporter_Import_PageReferences_RemappedOrRemoved
@@ -105,3 +107,30 @@ sections:
                 tests:
                   - ObjectImporter_Import_CryptFilteredStreams_CopiesWithoutCryptFilters
                   - ObjectImporter_Import_IndirectCryptFilterEntries_CopiesWithoutCryptFilters
+
+              - id: PdfKitCore-ObjectImporter-SignatureValues
+                title: >-
+                  The ObjectImporter unit shall copy a signature field that holds a signature value, directly or
+                  inherited from its parent fields, without its value and appearance, and copy an unsigned signature
+                  field and fields of other types unchanged.
+                justification: |
+                  A signature cannot survive a merge, and a copy that kept the value would claim a valid signature the
+                  target does not have; unsigned fields lose nothing by the import.
+                tests:
+                  - ObjectImporter_Import_SignedSignatureField_DropsValueAndAppearance
+                  - ObjectImporter_Import_SignatureFieldWithInheritedValue_DropsValueAndAppearance
+                  - ObjectImporter_Import_UnsignedSignatureField_KeepsValueAndAppearance
+
+              - id: PdfKitCore-ObjectImporter-FeatureCopying
+                title: >-
+                  The ObjectImporter unit shall report, after an import, the copy of each imported page and of each
+                  annotation of those pages, and shall copy values and form field nodes of document-level features with
+                  the same mapping as the pages, so that they share fonts and resources with the copied pages, a field
+                  node being copied without its kids and parent.
+                justification: |
+                  Outline destinations, form fields, and structure elements must lead to the copies of the pages and
+                  annotations they belong to, and must not duplicate the fonts and resources the pages already copied.
+                tests:
+                  - ObjectImporter_Run_ImportedPagesAndAnnotations_MapSourceToCopies
+                  - ObjectImporter_CopyValue_Reference_CopiesWithSharedMapping
+                  - ObjectImporter_CopyFieldNode_NonTerminalField_CopiesWithoutKidsAndParent

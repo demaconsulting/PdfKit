@@ -42,3 +42,19 @@ sections:
                   - MergeCommand_Run_OutputIsInput_ThrowsArgumentException
                   - MergeCommand_Run_MissingOutputOrInputs_ThrowsArgumentException
                   - MergeCommand_Run_RangeOutOfRange_ThrowsArgumentException
+
+              - id: PdfKitTool-MergeCommand-Features
+                title: >-
+                  The MergeCommand class shall import the bookmarks, form fields, and tag structure of the
+                  copied pages and the document information of the first input, and shall leave them out
+                  with --no-outlines, --no-forms, --no-structure, and --no-info.
+                justification: |
+                  A merge that drops the navigation, the form, and the tag structure of its inputs
+                  produces a poorer document than its parts, so they are imported by default. A form
+                  field name used twice gets a numeric suffix and a signature is copied empty, because
+                  both follow from the library import. Each switch gives plain pages without that
+                  feature.
+                tests:
+                  - MergeCommand_Run_BookmarksAndFields_FollowPagesUnlessSwitchedOff
+                  - MergeCommand_Run_DocumentInfo_FromFirstInputUnlessSwitchedOff
+                  - MergeCommand_Run_Structure_KeptUnlessSwitchedOff

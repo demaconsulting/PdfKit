@@ -175,6 +175,9 @@ sections:
           - PdfKitLayout-HeaderFooterDetector-Threshold
           - PdfKitLayout-HeaderFooterDetector-Kinds
           - PdfKitLayout-HeaderFooterDetector-SinglePage
+          - PdfKitLayout-HeaderFooterDetector-Position
+          - PdfKitLayout-HeaderFooterDetector-MinPages
+          - PdfKitLayout-HeaderFooterDetector-KeepBody
           - PdfKitLayout-HeaderFooterDetector-Options
           - PdfKitLayout-PdfLayoutAnalyzer-HeadersFooters
         tests:

@@ -28,8 +28,10 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 /// <remarks>
 ///     Each input is a file path, optionally followed by <c>:ranges</c> (a page-range list such as
 ///     <c>report.pdf:1-3,5</c>); an input without ranges contributes all its pages. The pages are copied into a new
-///     document with <see cref="PdfDocument.ImportPages(PdfDocument, IEnumerable{int})"/> in the order given. The
-///     output must differ from every input.
+///     document with <see cref="PdfDocument.ImportPages(PdfDocument, IEnumerable{int}, PdfImportOptions)"/> in the
+///     order given, with their bookmarks, form fields, and tag structure, and the document information of the first
+///     input; the <c>--no-outlines</c>, <c>--no-forms</c>, <c>--no-structure</c>, and <c>--no-info</c> flags leave the
+///     matching feature out. The output must differ from every input.
 /// </remarks>
 internal static class MergeCommand
 {
@@ -53,7 +55,7 @@ internal static class MergeCommand
     public static void Run(Context context, IReadOnlyList<string> args)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var reader = ArgumentReader.Parse(Name, args, ValueOptions, []);
+        var reader = ArgumentReader.Parse(Name, args, ValueOptions, [.. PdfFile.ImportFlags, "--no-info"]);
         if (reader.Positionals.Count == 0)
         {
             throw new ArgumentException("Command 'merge' requires at least one input file");
@@ -64,6 +66,7 @@ internal static class MergeCommand
         var password = reader.GetValue("--password");
 
         // Copy the pages of each input, in order, into a new document
+        var options = PdfFile.ReadImportOptions(reader, copyDocumentInfo: !reader.HasFlag("--no-info"));
         using var merged = PdfDocument.Create();
         foreach (var (path, ranges) in inputs)
         {
@@ -71,7 +74,7 @@ internal static class MergeCommand
             var indexes = ranges == null
                 ? Enumerable.Range(0, source.PageCount).ToList()
                 : PageRangeParser.Parse(ranges, source.PageCount);
-            merged.ImportPages(source, indexes);
+            merged.ImportPages(source, indexes, options);
         }
 
         PdfFile.Save(merged, output);

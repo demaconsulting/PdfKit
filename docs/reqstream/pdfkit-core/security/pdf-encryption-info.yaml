@@ -1,0 +1,48 @@
+---
+# PdfEncryptionInfo Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfEncryptionInfo unit of the Security subsystem: the public, immutable
+#   description of a document's encryption with its decoded permissions and algorithm
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Security Subsystem Requirements
+        sections:
+          - title: PdfEncryptionInfo Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfEncryptionInfo-Details
+                title: >-
+                  The PdfEncryptionInfo unit shall report the security handler name, the optional sub-filter, the
+                  algorithm version and revision, the key length in bits, the string, stream, and embedded file crypt
+                  filter methods, whether metadata is encrypted, the raw permission value as a signed 32-bit integer,
+                  and the credential that opened the document, and shall refuse a null handler name.
+                justification: |
+                  These are the values of the encryption dictionary (ISO 32000-2 Table 20 and Table 21) and of the
+                  password authentication that applications and reports need.
+                tests:
+                  - PdfEncryptionInfo_Constructor_Values_AreReported
+                  - PdfEncryptionInfo_Constructor_NullFilter_ThrowsArgumentNullException
+
+              - id: PdfKitCore-PdfEncryptionInfo-Permissions
+                title: >-
+                  The PdfEncryptionInfo unit shall decode the permission bits of /P into print, modify, copy,
+                  annotate, fill forms, accessibility extract, assemble, and high-quality print flags at the bit
+                  positions of ISO 32000-2 Table 22, and shall not report reserved or unknown bits as permissions.
+                justification: |
+                  Applications decide what to allow from named flags rather than from bit positions, and the reserved
+                  bits that every writer sets must not appear as permissions.
+                tests:
+                  - PdfEncryptionInfo_Permissions_SingleBit_DecodesFlag
+                  - PdfEncryptionInfo_Permissions_NegativeValueWithReservedBits_DecodesOnlyKnownFlags
+
+              - id: PdfKitCore-PdfEncryptionInfo-Algorithm
+                title: >-
+                  The PdfEncryptionInfo unit shall summarize the algorithm from the crypt filter methods as AES-256,
+                  AES-128, RC4, or none, the strongest cipher first.
+                justification: |
+                  Readers of the details want one answer to how the document is protected, even when strings and
+                  streams use different filters.
+                tests:
+                  - PdfEncryptionInfo_Algorithm_Methods_SummarizesStrongestCipher

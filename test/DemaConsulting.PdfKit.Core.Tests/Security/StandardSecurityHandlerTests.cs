@@ -704,6 +704,161 @@ public class StandardSecurityHandlerTests
     }
 
     /// <summary>
+    ///     Proves that the public description of RC4 documents reports the handler, key length, and ciphers.
+    /// </summary>
+    /// <param name="revision">The revision.</param>
+    /// <param name="keyBits">The key length in bits.</param>
+    [Theory]
+    [InlineData(2, 40)]
+    [InlineData(3, 64)]
+    [InlineData(3, 128)]
+    public void StandardSecurityHandler_Info_Rc4Document_ReportsRc4WithKeyLength(int revision, int keyBits)
+    {
+        // Arrange: an RC4 document
+        var encryptor = PdfTestEncryptor.CreateRc4(revision, keyBits, "user", "owner");
+
+        // Act: open with the user password
+        var info = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user").Info;
+
+        // Assert: RC4 with the stated key length for strings, streams, and embedded files
+        Assert.Equal("Standard", info.Filter);
+        Assert.Null(info.SubFilter);
+        Assert.Equal(revision == 2 ? 1 : 2, info.Version);
+        Assert.Equal(revision, info.Revision);
+        Assert.Equal(keyBits, info.KeyLengthBits);
+        Assert.Equal(PdfEncryptionAlgorithm.Rc4, info.Algorithm);
+        Assert.Equal(PdfCryptMethod.Rc4, info.StringMethod);
+        Assert.Equal(PdfCryptMethod.Rc4, info.StreamMethod);
+        Assert.Equal(PdfCryptMethod.Rc4, info.EmbeddedFileMethod);
+        Assert.True(info.EncryptMetadata);
+    }
+
+    /// <summary>
+    ///     Proves that the public description of crypt filter documents reports the algorithm of each revision.
+    /// </summary>
+    /// <param name="configuration">The encryption configuration.</param>
+    /// <param name="expected">The expected algorithm.</param>
+    /// <param name="keyBits">The expected key length in bits.</param>
+    /// <param name="method">The expected string and stream method.</param>
+    [Theory]
+    [InlineData("R4-RC4-128", PdfEncryptionAlgorithm.Rc4, 128, PdfCryptMethod.Rc4)]
+    [InlineData("R4-AESV2", PdfEncryptionAlgorithm.Aes128, 128, PdfCryptMethod.AesV2)]
+    [InlineData("R5-AESV3", PdfEncryptionAlgorithm.Aes256, 256, PdfCryptMethod.AesV3)]
+    [InlineData("R6-AESV3", PdfEncryptionAlgorithm.Aes256, 256, PdfCryptMethod.AesV3)]
+    public void StandardSecurityHandler_Info_CryptFilterDocument_ReportsAlgorithm(
+        string configuration,
+        PdfEncryptionAlgorithm expected,
+        int keyBits,
+        PdfCryptMethod method)
+    {
+        // Arrange: a document of the configuration
+        var encryptor = configuration switch
+        {
+            "R4-RC4-128" => PdfTestEncryptor.CreateVersion4("V2", "user", "owner"),
+            "R4-AESV2" => PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner"),
+            "R5-AESV3" => PdfTestEncryptor.CreateAes256(5, "user", "owner"),
+            _ => PdfTestEncryptor.CreateAes256(6, "user", "owner"),
+        };
+
+        // Act: open with the user password
+        var info = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user").Info;
+
+        // Assert: the algorithm, key length, and filter methods
+        Assert.Equal(expected, info.Algorithm);
+        Assert.Equal(keyBits, info.KeyLengthBits);
+        Assert.Equal(method, info.StringMethod);
+        Assert.Equal(method, info.StreamMethod);
+        Assert.Equal(method, info.EmbeddedFileMethod);
+    }
+
+    /// <summary>
+    ///     Proves that identity crypt filters are reported as no cipher, per filter and as a whole.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_Info_IdentityFilters_ReportsNoCipher()
+    {
+        // Arrange: strings use AES, streams are in the clear; and a document where both are in the clear
+        var mixed = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner", streamFilter: "Identity");
+        var clear = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner", stringFilter: "Identity", streamFilter: "Identity");
+
+        // Act: open both
+        var mixedInfo = StandardSecurityHandler.Create(mixed.EncryptDictionary, PdfTestEncryptor.DocumentId, "user").Info;
+        var clearInfo = StandardSecurityHandler.Create(clear.EncryptDictionary, PdfTestEncryptor.DocumentId, "user").Info;
+
+        // Assert: the mixed document is AES-128 with clear streams; the other has no cipher
+        Assert.Equal(PdfCryptMethod.AesV2, mixedInfo.StringMethod);
+        Assert.Equal(PdfCryptMethod.None, mixedInfo.StreamMethod);
+        Assert.Equal(PdfEncryptionAlgorithm.Aes128, mixedInfo.Algorithm);
+        Assert.Equal(PdfEncryptionAlgorithm.None, clearInfo.Algorithm);
+    }
+
+    /// <summary>
+    ///     Proves that the public description reports which credential opened the document.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_Info_Credentials_ReportsOwnerUserAndEmptyUser()
+    {
+        // Arrange: documents with a user password and with an empty one
+        var secret = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner");
+        var open = PdfTestEncryptor.CreateAes256(6, string.Empty, "owner");
+
+        // Act: open them with each password
+        var owner = StandardSecurityHandler.Create(secret.EncryptDictionary, PdfTestEncryptor.DocumentId, "owner").Info;
+        var user = StandardSecurityHandler.Create(secret.EncryptDictionary, PdfTestEncryptor.DocumentId, "user").Info;
+        var empty = StandardSecurityHandler.Create(open.EncryptDictionary, PdfTestEncryptor.DocumentId, null).Info;
+        var emptyText = StandardSecurityHandler.Create(open.EncryptDictionary, PdfTestEncryptor.DocumentId, string.Empty).Info;
+        var ownerOfOpen = StandardSecurityHandler.Create(open.EncryptDictionary, PdfTestEncryptor.DocumentId, "owner").Info;
+
+        // Assert: the credential of each
+        Assert.Equal(PdfEncryptionCredential.OwnerPassword, owner.Credential);
+        Assert.Equal(PdfEncryptionCredential.UserPassword, user.Credential);
+        Assert.Equal(PdfEncryptionCredential.EmptyUserPassword, empty.Credential);
+        Assert.Equal(PdfEncryptionCredential.EmptyUserPassword, emptyText.Credential);
+        Assert.Equal(PdfEncryptionCredential.OwnerPassword, ownerOfOpen.Credential);
+    }
+
+    /// <summary>
+    ///     Proves that the permissions of <c>/P</c>, signed or unsigned, are decoded and the raw value is kept.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_Info_Permissions_DecodesFlagsAndRawValue()
+    {
+        // Arrange: a document that allows printing, copying, and high-quality printing, written signed
+        var allowed = PdfPermissions.Print | PdfPermissions.Copy | PdfPermissions.HighQualityPrint;
+        var raw = unchecked((int)0xFFFFF0C0) | (int)allowed;
+        var encryptor = PdfTestEncryptor.CreateRc4(3, 128, "user", "owner", raw);
+
+        // Act: open it, and again with /P rewritten in unsigned form
+        var signed = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user").Info;
+        encryptor.EncryptDictionary["P"] = new PdfInteger(unchecked((uint)raw));
+        var unsigned = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user").Info;
+
+        // Assert: both decode to the same flags and the same signed raw value
+        Assert.Equal(allowed, signed.Permissions);
+        Assert.Equal(raw, signed.RawPermissions);
+        Assert.True(signed.RawPermissions < 0);
+        Assert.Equal(allowed, unsigned.Permissions);
+        Assert.Equal(raw, unsigned.RawPermissions);
+    }
+
+    /// <summary>
+    ///     Proves that <c>/EncryptMetadata false</c> and a <c>/SubFilter</c> name are reported.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_Info_EncryptMetadataFalseAndSubFilter_AreReported()
+    {
+        // Arrange: a revision 4 document without metadata encryption, with a sub-filter name
+        var encryptor = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner", encryptMetadata: false);
+        encryptor.EncryptDictionary["SubFilter"] = new PdfName("Example.SubFilter");
+
+        // Act: open it
+        var info = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user").Info;
+
+        // Assert: metadata is reported as not encrypted, and the sub-filter is kept
+        Assert.False(info.EncryptMetadata);
+        Assert.Equal("Example.SubFilter", info.SubFilter);
+    }
+    /// <summary>
     ///     Encrypts the plain text as a hexadecimal string of an object.
     /// </summary>
     /// <param name="encryptor">The encryptor.</param>

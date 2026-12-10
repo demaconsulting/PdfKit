@@ -46,7 +46,8 @@ each candidate B of ordering *e* on page *p* is scored (`Score`): for each dista
 `UseParity` and more than three pages), with *next* = ordering *e* of page (*p* + *d*) mod *n* and *previous* =
 ordering *e* of page (*p* − *d*) mod *n* (circular), score = max over *i* of ½ (sim(B, next[*i*]) + sim(B,
 previous[*i*])), a missing *i*-th block counting 0; the larger score over the distances counts. A block keeps its best
-score over the orderings; above `Threshold` it is a decoration. Cost per page: 4 orderings × *N* candidates × *N*
+score over the orderings; above `Threshold` it is a candidate, and a candidate that passes the position and page-count
+tests of `Restrict` (below) is a decoration. Cost per page: 4 orderings × *N* candidates × *N*
 positions × 2 neighbors × 2 distances similarity evaluations, each at most `MaxCompareLength²` steps; normalized texts
 are cached per block.
 
@@ -55,6 +56,30 @@ areas (0 when disjoint or both areas are 0, and then the text is not compared); 
 distance / longer length of the normalized texts (1 for two empty texts); sim = product. `Normalize` replaces every
 digit with `@`, collapses white-space runs into one space, trims, and keeps at most `MaxCompareLength` characters, so
 "Page 3" and "Page 4" are equal. `Levenshtein` uses two rows of the dynamic programming table.
+
+**Restrict (position and page-count tests)**: repetition alone does not make a decoration, because a line repeated at
+the same place on every page can be body content (the same line on each page of a two-page document, a repeated note, a
+form field). After scoring, the candidates above the threshold are filtered per page with these named constants:
+
+- **`MinPagesForRepetition` = 3**: on two pages a block repeats on exactly one other page, which is too little
+  evidence to tell page furniture from repeating body text. From three pages a header must repeat on two other pages.
+- **`MinPagesForPageNumbers` = 2**: a text that matches the page number pattern in an edge band is unambiguous enough
+  for two pages, so a two-page document still loses its page numbers; a two-page running head is kept as body.
+- **`EdgeBandFraction` = 0.15**: the top and bottom 15 percent of the page height form the header and footer bands.
+  Page margins are usually 6 to 12 percent of the height (1 inch of a letter page, 2 cm of an A4 page), so 15
+  percent covers a tall header or a footer set well above the edge and still excludes body text in the middle of
+  the page.
+
+A candidate is kept only when all of these hold: (1) the page count is at least `MinPagesForRepetition`, or at least
+`MinPagesForPageNumbers` and the text is a page number; (2) it lies outside the body's extent, where the body is the
+page's blocks that are not kept: its center is in the top band and its bottom is at or above the top of the body, or its
+center is in the bottom band and its top is at or below the bottom of the body, or it lies entirely left or right of the
+body (margin text); and (3) the page keeps at least one body block, so a page whose every block would be a decoration
+keeps all of them as body (the only content of a page is never page furniture). A rejected candidate joins the body,
+which can change the body's extent, so the test is repeated until it is stable; each round rejects at least one
+candidate, so it ends. Every test errs toward body: losing body text as a decoration is worse than keeping a decoration
+in the text. The page's position inside the band is tested on its display bounds, so rotated pages and text are handled
+by their displayed position.
 
 **Kind**: `PageNumber` when the text (lines joined) matches the page number pattern; else `Margin` when the block lies
 entirely left of the leftmost or right of the rightmost body block of its page; else `Header` when its center is in the
@@ -72,7 +97,7 @@ number, else `Artifact`. `IsArtifact` is true and the score 1. Non-artifact glyp
 
 `ArgumentNullException` for null pages, page block lists, glyphs, options, or entries; `ArgumentOutOfRangeException`
 naming the option for values outside the ranges above. With fewer than two pages nothing repeats and every block stays
-in the body.
+in the body; with two pages only page numbers can be decorations (see `Restrict`).
 
 ### Dependencies
 

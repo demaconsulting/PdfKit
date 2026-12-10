@@ -63,6 +63,13 @@
     </PackageReference>
   </ItemGroup>
 
+  <!-- Encrypted PDF fixtures shared with the Core tests (see the Core test project's Fixtures/README.md for their
+       provenance); embedded so the info tests read them from the assembly -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\DemaConsulting.PdfKit.Core.Tests\Fixtures\encrypted-rc4-40-r2-user-password.pdf" LogicalName="Fixtures.encrypted-rc4-40-r2-user-password.pdf" />
+    <EmbeddedResource Include="..\DemaConsulting.PdfKit.Core.Tests\Fixtures\encrypted-aes128-r4-user-password.pdf" LogicalName="Fixtures.encrypted-aes128-r4-user-password.pdf" />
+    <EmbeddedResource Include="..\DemaConsulting.PdfKit.Core.Tests\Fixtures\encrypted-aes256-r6-empty-user-password.pdf" LogicalName="Fixtures.encrypted-aes256-r6-empty-user-password.pdf" />
+  </ItemGroup>
   <!-- Project References -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\DemaConsulting.PdfKit.Tool\DemaConsulting.PdfKit.Tool.csproj" />

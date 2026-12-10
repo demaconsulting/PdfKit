@@ -33,8 +33,23 @@ N/A - standard test environment.
   streams are returned unchanged.
 - The public-key handler is reported as `PdfUnsupportedFeatureException`; a dangling or incomplete encryption
   dictionary as `PdfFormatException`.
+- The encryption details of every fixture and of documents of every cipher are reported with the credential used
+  (user, owner, or empty user password), the decoded permissions, and `/EncryptMetadata false`.
 
 ### Test Scenarios
+
+**SecuritySubsystem_PypdfFixtures_Info_ReportsDetailsAndCredential**: five pypdf fixtures (revisions 2 to 6) are opened
+with the user and the owner password; the version, revision, algorithm, and key length are as generated, the
+permissions agree, and the credential is the password used. This scenario is tested by
+`SecuritySubsystem_PypdfFixtures_Info_ReportsDetailsAndCredential`.
+
+**SecuritySubsystem_PypdfFixtures_EmptyUserPassword_ReportsEmptyUserCredential**: the empty-password fixture opens
+without a password and reports the empty user password. This scenario is tested by
+`SecuritySubsystem_PypdfFixtures_EmptyUserPassword_ReportsEmptyUserCredential`.
+
+**SecuritySubsystem_AllRevisions_Info_ReportsAlgorithmMetadataAndPermissions**: RC4-128 with chosen permissions,
+AES-128 without metadata encryption, and AES-256 opened by the owner report their algorithm, permissions, metadata flag,
+and credential. This scenario is tested by `SecuritySubsystem_AllRevisions_Info_ReportsAlgorithmMetadataAndPermissions`.
 
 **SecuritySubsystem_PypdfFixtures_UserPassword_DecryptsContentAndInfo**: each of the seven pypdf fixtures opens with
 its user password (none for the empty-password file), and its content stream and `/Producer` decrypt. This scenario

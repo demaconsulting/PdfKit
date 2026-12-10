@@ -24,6 +24,8 @@ N/A - standard test environment.
 - `Save` creates a missing output folder and replaces an existing file.
 - `DescribeInfo` lists the standard entries in a fixed order with ISO 8601 dates, then the custom text
   entries, or a single line when there are none.
+- `ImportFlags` holds the three feature flags, and `ReadImportOptions` imports every feature unless its flag is given
+  and passes the document-information choice of the command through.
 
 #### Test Scenarios
 
@@ -88,3 +90,13 @@ a creation date, and a custom entry is described; the lines are `Title: Report`,
 
 **PdfFile_DescribeInfo_NoEntries_ReportsNone**: A new document is described; the only line is
 `(no document information)`. This scenario is tested by `PdfFile_DescribeInfo_NoEntries_ReportsNone`.
+
+**PdfFile_ImportFlags_Names_AreTheThreeFeatureSwitches**: The flag list is read; it is `--no-outlines`, `--no-forms`,
+`--no-structure`. This scenario is tested by `PdfFile_ImportFlags_Names_AreTheThreeFeatureSwitches`.
+
+**PdfFile_ReadImportOptions_NoFlags_ImportsEveryFeature**: Arguments without a feature flag are read with the
+document-information choice off and on. Outlines, form fields, and structure are imported, and `CopyDocumentInfo`
+equals the choice. This scenario is tested by `PdfFile_ReadImportOptions_NoFlags_ImportsEveryFeature`.
+
+**PdfFile_ReadImportOptions_Flag_LeavesOutOnlyThatFeature**: Each of the three flags is read alone. Only the feature of
+that flag is switched off. This scenario is tested by `PdfFile_ReadImportOptions_Flag_LeavesOutOnlyThatFeature`.

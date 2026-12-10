@@ -291,6 +291,252 @@ public class ObjectImporterTests
     }
 
     /// <summary>
+    ///     Proves that a signature field that holds a signature loses its value and appearance in the copy, keeps its
+    ///     other entries, and leaves the source widget unchanged.
+    /// </summary>
+    [Fact]
+    public void ObjectImporter_Import_SignedSignatureField_DropsValueAndAppearance()
+    {
+        // Arrange: a page whose widget is a signed signature field
+        var resolver = new TestObjectResolver();
+        var widget = SignatureWidget(resolver, withValue: true);
+        var pages = BuildPageWithAnnotations(resolver, widget);
+        var target = new TrackingTestResolver();
+
+        // Act
+        var copies = ObjectImporter.Import(resolver, pages, pages, target, target.Tracker, []);
+
+        // Assert: the copy has the field's other entries but neither value nor appearance
+        var copy = CopiedAnnotation(target, copies[0].Page, 0);
+        Assert.Equal(new PdfName("Sig"), copy["FT"]);
+        Assert.Equal("Sign", Assert.IsType<PdfString>(copy["T"]).ToText());
+        Assert.False(copy.ContainsKey("V"));
+        Assert.False(copy.ContainsKey("AP"));
+
+        // Assert: the source widget is unchanged
+        Assert.True(widget.ContainsKey("V"));
+        Assert.True(widget.ContainsKey("AP"));
+    }
+
+    /// <summary>
+    ///     Proves that a signature widget whose type and value are inherited from its parent field also loses its own
+    ///     appearance and value entries in the copy.
+    /// </summary>
+    [Fact]
+    public void ObjectImporter_Import_SignatureFieldWithInheritedValue_DropsValueAndAppearance()
+    {
+        // Arrange: a widget whose parent field is the signature field with the value, and that has an appearance
+        var resolver = new TestObjectResolver();
+        var parent = resolver.Add(
+            61,
+            new PdfDictionary
+            {
+                ["FT"] = new PdfName("Sig"),
+                ["T"] = PdfString.FromText("Sign"),
+                ["V"] = new PdfDictionary { ["Type"] = new PdfName("Sig") },
+            });
+        var widget = new PdfDictionary
+        {
+            [PdfName.Subtype] = new PdfName("Widget"),
+            [PdfName.Parent] = parent,
+            ["V"] = new PdfDictionary { ["Type"] = new PdfName("Sig") },
+            ["AP"] = new PdfDictionary { ["N"] = new PdfDictionary() },
+        };
+        var pages = BuildPageWithAnnotations(resolver, widget);
+        var target = new TrackingTestResolver();
+
+        // Act
+        var copies = ObjectImporter.Import(resolver, pages, pages, target, target.Tracker, []);
+
+        // Assert
+        var copy = CopiedAnnotation(target, copies[0].Page, 0);
+        Assert.False(copy.ContainsKey("V"));
+        Assert.False(copy.ContainsKey("AP"));
+        Assert.False(copy.ContainsKey(PdfName.Parent));
+    }
+
+    /// <summary>
+    ///     Proves that a signature field without a value, and a field of another type with a value, are copied with
+    ///     their value and appearance.
+    /// </summary>
+    [Fact]
+    public void ObjectImporter_Import_UnsignedSignatureField_KeepsValueAndAppearance()
+    {
+        // Arrange: an empty signature field, and a text field with a value and an appearance
+        var resolver = new TestObjectResolver();
+        var empty = SignatureWidget(resolver, withValue: false);
+        var text = new PdfDictionary
+        {
+            [PdfName.Subtype] = new PdfName("Widget"),
+            ["FT"] = new PdfName("Tx"),
+            ["V"] = PdfString.FromText("Ada"),
+            ["AP"] = new PdfDictionary { ["N"] = new PdfDictionary() },
+        };
+        var pages = BuildPageWithAnnotations(resolver, empty, text);
+        var target = new TrackingTestResolver();
+
+        // Act
+        var copies = ObjectImporter.Import(resolver, pages, pages, target, target.Tracker, []);
+
+        // Assert: the appearance of the empty signature field and the value of the text field are kept
+        Assert.True(CopiedAnnotation(target, copies[0].Page, 0).ContainsKey("AP"));
+        var copiedText = CopiedAnnotation(target, copies[0].Page, 1);
+        Assert.Equal("Ada", Assert.IsType<PdfString>(copiedText["V"]).ToText());
+        Assert.True(copiedText.ContainsKey("AP"));
+    }
+
+    /// <summary>
+    ///     Proves that after a run the importer maps the imported pages and the annotations of those pages to their
+    ///     copies.
+    /// </summary>
+    [Fact]
+    public void ObjectImporter_Run_ImportedPagesAndAnnotations_MapSourceToCopies()
+    {
+        // Arrange: the source tree, an importer created for it, and an empty target
+        var source = BuildSource();
+        var sourcePages = PageTree.Build(source.Catalog, source.Resolver);
+        var target = new TrackingTestResolver();
+        var importer = ObjectImporter.Create(source.Resolver, sourcePages, target, target.Tracker, []);
+
+        // Act: import pages 10 and 12
+        var copies = importer.Run([sourcePages[0], sourcePages[2]]);
+
+        // Assert: both imported pages map to their copies, and the page that was not imported has no copy
+        Assert.Equal(copies[0].Reference, importer.ImportedPages[new PdfObjectId(10, 0)]);
+        Assert.Equal(copies[1].Reference, importer.ImportedPages[new PdfObjectId(12, 0)]);
+        Assert.False(importer.ImportedPages.ContainsKey(new PdfObjectId(11, 0)));
+
+        // Assert: the annotations of page 10 map to the entries of the copied /Annots; the link to page 11 was removed
+        // after it was copied, so it is still mapped but no longer listed
+        var annotations = Assert.IsType<PdfArray>(copies[0].Page[PdfName.Annots]);
+        Assert.Equal(importer.ImportedAnnotations[new PdfObjectId(51, 0)], annotations[0]);
+        Assert.Equal(importer.ImportedAnnotations[new PdfObjectId(52, 0)], annotations[1]);
+        Assert.True(importer.ImportedAnnotations.ContainsKey(new PdfObjectId(50, 0)));
+    }
+
+    /// <summary>
+    ///     Proves that a value copied after a run leads to the copies the imported pages use for the same source
+    ///     objects, and that a new object is copied once.
+    /// </summary>
+    [Fact]
+    public void ObjectImporter_CopyValue_Reference_CopiesWithSharedMapping()
+    {
+        // Arrange: the source tree with an extra object, imported page 10
+        var source = BuildSource();
+        source.Resolver.Add(81, new PdfDictionary { ["X"] = new PdfInteger(1), ["Font"] = new PdfReference(30, 0) });
+        var sourcePages = PageTree.Build(source.Catalog, source.Resolver);
+        var target = new TrackingTestResolver();
+        var importer = ObjectImporter.Create(source.Resolver, sourcePages, target, target.Tracker, []);
+        var copies = importer.Run([sourcePages[0]]);
+        var resources = Assert.IsType<PdfDictionary>(target.Resolve(copies[0].Page[PdfName.Resources]));
+        var pageFont = resources.Get<PdfDictionary>("Font")!["F1"];
+
+        // Act: copy a reference to the font of the page, and twice a reference to the new object
+        var font = importer.CopyValue(new PdfReference(30, 0));
+        var first = importer.CopyValue(new PdfReference(81, 0));
+        var second = importer.CopyValue(new PdfArray([new PdfReference(81, 0)]));
+
+        // Assert: the font is the page's copy; the new object is copied once, with its reference to that same font
+        Assert.Equal(pageFont, font);
+        var copied = Assert.IsType<PdfDictionary>(target.Resolve(first));
+        Assert.Equal(1, Assert.IsType<PdfInteger>(copied["X"]).Value);
+        Assert.Equal(pageFont, copied["Font"]);
+        Assert.Equal(first, Assert.IsType<PdfArray>(second)[0]);
+    }
+
+    /// <summary>
+    ///     Proves that a non-terminal field node is copied without its kids and parent, with its other entries copied
+    ///     like those of a page.
+    /// </summary>
+    [Fact]
+    public void ObjectImporter_CopyFieldNode_NonTerminalField_CopiesWithoutKidsAndParent()
+    {
+        // Arrange: the source tree imported, and a field node with kids, a parent, and resources that use the page font
+        var source = BuildSource();
+        var sourcePages = PageTree.Build(source.Catalog, source.Resolver);
+        var target = new TrackingTestResolver();
+        var importer = ObjectImporter.Create(source.Resolver, sourcePages, target, target.Tracker, []);
+        var copies = importer.Run([sourcePages[0]]);
+        var node = new PdfDictionary
+        {
+            ["FT"] = new PdfName("Btn"),
+            ["T"] = PdfString.FromText("Group"),
+            [PdfName.Kids] = new PdfArray([new PdfReference(52, 0)]),
+            [PdfName.Parent] = new PdfReference(60, 0),
+            ["DR"] = new PdfDictionary { ["Font"] = new PdfDictionary { ["F1"] = new PdfReference(30, 0) } },
+        };
+
+        // Act
+        var copy = importer.CopyFieldNode(node);
+
+        // Assert: no kids or parent; the name is kept; the font is the page's copy; the source node is unchanged
+        Assert.False(copy.ContainsKey(PdfName.Kids));
+        Assert.False(copy.ContainsKey(PdfName.Parent));
+        Assert.Equal("Group", Assert.IsType<PdfString>(copy["T"]).ToText());
+        var resources = Assert.IsType<PdfDictionary>(target.Resolve(copies[0].Page[PdfName.Resources]));
+        Assert.Equal(resources.Get<PdfDictionary>("Font")!["F1"], copy.Get<PdfDictionary>("DR")!.Get<PdfDictionary>("Font")!["F1"]);
+        Assert.True(node.ContainsKey(PdfName.Kids));
+        Assert.True(node.ContainsKey(PdfName.Parent));
+    }
+
+    /// <summary>
+    ///     Builds a signature widget with an appearance, with or without a signature value.
+    /// </summary>
+    /// <param name="resolver">The source resolver.</param>
+    /// <param name="withValue">Whether the field holds a signature value.</param>
+    /// <returns>The widget (a field and its widget in one dictionary).</returns>
+    private static PdfDictionary SignatureWidget(TestObjectResolver resolver, bool withValue)
+    {
+        var appearance = resolver.Add(60, new PdfDictionary { ["Type"] = new PdfName("XObject") });
+        var widget = new PdfDictionary
+        {
+            [PdfName.Subtype] = new PdfName("Widget"),
+            ["FT"] = new PdfName("Sig"),
+            ["T"] = PdfString.FromText("Sign"),
+            ["AP"] = new PdfDictionary { ["N"] = appearance },
+        };
+        if (withValue)
+        {
+            widget["V"] = new PdfDictionary { ["Type"] = new PdfName("Sig"), ["Filter"] = new PdfName("Adobe.PPKLite") };
+        }
+
+        return widget;
+    }
+
+    /// <summary>
+    ///     Builds a source of one page (object 10) that has the given annotations as the objects 50 and up.
+    /// </summary>
+    /// <param name="resolver">The source resolver.</param>
+    /// <param name="annotations">The annotation dictionaries.</param>
+    /// <returns>The pages of the source.</returns>
+    private static IReadOnlyList<PdfPage> BuildPageWithAnnotations(TestObjectResolver resolver, params PdfDictionary[] annotations)
+    {
+        var references = annotations.Select((annotation, index) => (PdfObject)resolver.Add(50 + index, annotation));
+        var page = resolver.Add(
+            10,
+            new PdfDictionary
+            {
+                [PdfName.Type] = PdfName.Page,
+                [PdfName.Annots] = new PdfArray(references),
+            });
+        var catalog = new PdfDictionary
+        {
+            [PdfName.Pages] = resolver.Add(1, new PdfDictionary { [PdfName.Type] = PdfName.Pages, [PdfName.Kids] = new PdfArray([page]) }),
+        };
+        return PageTree.Build(catalog, resolver);
+    }
+
+    /// <summary>
+    ///     Gets the copy of an annotation of an imported page.
+    /// </summary>
+    /// <param name="target">The target resolver.</param>
+    /// <param name="page">The copied page.</param>
+    /// <param name="index">The position in the page's <c>/Annots</c>.</param>
+    /// <returns>The annotation dictionary.</returns>
+    private static PdfDictionary CopiedAnnotation(TrackingTestResolver target, PdfDictionary page, int index) =>
+        Assert.IsType<PdfDictionary>(target.Resolve(Assert.IsType<PdfArray>(page[PdfName.Annots])[index]));
+
+    /// <summary>
     ///     Builds the source document: root 1 (media box, resources 20, rotation 90) with pages 10, 11, and 12.
     /// </summary>
     /// <returns>The source objects.</returns>

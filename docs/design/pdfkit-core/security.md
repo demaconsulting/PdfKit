@@ -11,13 +11,16 @@ authenticate the password. The subsystem authenticates a password against that d
 stream data so that the rest of PdfKit sees plain objects.
 
 The subsystem lives in the internal `DemaConsulting.PdfKit.Security` namespace and the `Security/` source folder. It
-contains three units:
+contains four units:
 
 - **StandardSecurityHandler** — reads the encryption dictionary, authenticates the password, selects the crypt filter
   for each string and stream, and decrypts them. It is the subsystem's entry point.
 - **StandardKeyDerivation** — the password encodings, key derivations, and password checks of the standard
   (Algorithms 1 to 7, 2.A, and 2.B) as pure functions over bytes.
 - **Rc4** — the RC4 stream cipher, which .NET does not provide.
+- **PdfEncryptionInfo** — the public, immutable description of the encryption of an opened document (handler,
+  algorithm, key length, crypt filters, permissions, and the credential that opened it) with its public enumerations;
+  the one unit of the subsystem that is public, in the `DemaConsulting.PdfKit` namespace.
 
 Supported: the Standard security handler with revisions 2 to 6 — RC4 with 40-bit to 128-bit keys (`/V` 1, 2, and 4),
 AES-128 (`/V 4`, `/AESV2`), and AES-256 (`/V 5`, `/AESV3`, revisions 5 and 6) — with user and owner passwords, named
@@ -51,6 +54,16 @@ from the .NET base class library; the subsystem has no package dependencies.
   changed, with arrays and dictionaries updated in place. The exempt objects (below) are returned unchanged.
 - *Constraints*: The value must be freshly parsed and not shared. Objects read from inside an object stream and the
   trailer must not be passed. Thread-safe for concurrent calls on distinct values.
+
+**StandardSecurityHandler.Info**: the public description of the encryption.
+
+- *Type*: In-process internal property of type `PdfEncryptionInfo`, created once when the handler authenticates.
+- *Role*: Provider; the object store exposes it as `Encryption`, and `PdfDocument.Encryption` and the `pdfkit info`
+  command show it to applications and users.
+- *Contract*: Reports the dictionary values and which credential opened the document: the owner password, a non-empty
+  user password, or the empty user password. Keys, password data, and the `/O`, `/U`, `/OE`, `/UE`, and `/Perms` values
+  are not exposed, and creating the description does not change decryption.
+- *Constraints*: Immutable and thread-safe.
 
 **Object model** (consumed): `PdfDictionary`, `PdfArray`, `PdfName`, `PdfString`, `PdfStream`, `PdfInteger`,
 `PdfReal`, `PdfBoolean`, `PdfNull`, `PdfReference`, `PdfObjectId`, and `IPdfObjectResolver` to read the encryption

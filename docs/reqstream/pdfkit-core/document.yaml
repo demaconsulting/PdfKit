@@ -146,6 +146,18 @@ sections:
             tests:
               - DocumentSubsystem_Decryption_PypdfFixtures_DecryptsContentAndInfo
 
+          - id: PdfKitCore-Document-EncryptionInfo
+            title: >-
+              The Document subsystem shall expose the encryption details of an opened encrypted document, and none for
+              a document that is not encrypted or was created.
+            justification: |
+              The document is the application's entry point; the details come from the security handler created when
+              the document is opened.
+            children:
+              - PdfKitCore-ObjectStore-EncryptionInfo
+              - PdfKitCore-PdfDocument-EncryptionInfo
+            tests:
+              - DocumentSubsystem_Encryption_PypdfFixtures_ReportsDetailsAndCredential
           - id: PdfKitCore-Document-Pages
             title: The Document subsystem shall list a document's pages in document order.
             justification: |
@@ -420,7 +432,7 @@ sections:
             title: >-
               The Document subsystem shall copy pages of another document, with every object they use, into a
               document, copying objects shared by pages imported from the same source once, and copying nothing of the
-              source's page tree, structure tree, links to pages that were not imported, or crypt filters.
+              source's page tree, links to pages that were not imported, or crypt filters.
             justification: |
               Merged documents must be complete, compact, and valid: shared fonts once, no hidden copy of the source
               document, no links that lead nowhere, and no crypt filter that only the source's encryption defines.
@@ -438,6 +450,35 @@ sections:
             tests:
               - DocumentSubsystem_ImportPages_SharedFont_CopiedOnce
               - DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters
+
+          - id: PdfKitCore-Document-ImportFeatures
+            title: >-
+              The Document subsystem shall, as the import options choose, carry the outline items, form fields, and
+              tagged structure that belong to imported pages (and the document information) to the target, renaming
+              colliding field names, merging the form defaults and the role and class maps, and importing signature
+              fields empty, and shall remove what belongs to a page from the outline, form, and structure when the page
+              is removed, keeping what belongs to a moved page.
+            justification: |
+              A document assembled from pages of others, or cut down, must keep its bookmarks, forms, and accessibility
+              structure working for the pages it holds, and must not keep any that refer to pages it does not.
+            children:
+              - PdfKitCore-PdfDocument-ImportOptions
+              - PdfKitCore-PdfDocument-RemovePageFeatures
+              - PdfKitCore-PdfImportOptions-Options
+              - PdfKitCore-PageFeatureEditor-Outlines
+              - PdfKitCore-PageFeatureEditor-Forms
+              - PdfKitCore-PageFeatureEditor-Signatures
+              - PdfKitCore-PageFeatureEditor-Structure
+              - PdfKitCore-PageFeatureEditor-RoleAndClassMaps
+              - PdfKitCore-PageFeatureEditor-Info
+              - PdfKitCore-PageFeatureEditor-Removal
+              - PdfKitCore-PageFeatureEditor-Bounded
+              - PdfKitCore-PageFeatureEditor-Refusals
+              - PdfKitCore-ObjectImporter-SignatureValues
+              - PdfKitCore-ObjectImporter-FeatureCopying
+            tests:
+              - DocumentSubsystem_ImportPages_OutlinesFormsStructure_FollowPages
+              - DocumentSubsystem_RemovePage_OutlinesFormsStructure_Removed
 
           - id: PdfKitCore-Document-BuildPageContent
             title: >-

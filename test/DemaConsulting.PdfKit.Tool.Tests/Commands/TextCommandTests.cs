@@ -110,6 +110,36 @@ public class TextCommandTests
     }
 
     /// <summary>
+    ///     Test that headers, footers, and page numbers are omitted by default and kept in their reading position with
+    ///     the include-decorations option.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_IncludeDecorations_KeepsDecorationsInPosition()
+    {
+        // Arrange: a four-page document with a header, a footer, and a page number on every page
+        using var folder = new TempFolder();
+        var path = folder.Write("decorated.pdf", CreateDecoratedDocument(4));
+
+        // Act: run the command without and with the option, for all pages (detection needs the neighboring pages)
+        var (plainAll, _) = Run(folder, TextCommand.Run, path);
+        var (includedAll, exitCode) = Run(folder, TextCommand.Run, path, "--include-decorations");
+        var plain = PageText(plainAll, 2);
+        var included = PageText(includedAll, 2);
+
+        // Assert: omitted by default; with the option the header comes first, then the body, then footer and number
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Body line of page 2", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("Quarterly Report", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("Confidential draft", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("Page 2", plain, StringComparison.Ordinal);
+        var header = included.IndexOf("Quarterly Report", StringComparison.Ordinal);
+        var body = included.IndexOf("Body line of page 2", StringComparison.Ordinal);
+        var footer = included.IndexOf("Confidential draft", StringComparison.Ordinal);
+        var number = included.IndexOf("Page 2", StringComparison.Ordinal);
+        Assert.True(header >= 0 && header < body && body < footer && footer < number, included);
+    }
+
+    /// <summary>
     ///     Test that an invalid page range is an argument error.
     /// </summary>
     [Fact]
@@ -122,5 +152,18 @@ public class TextCommandTests
         // Act / Assert: page 2 does not exist
         var exception = Assert.Throws<ArgumentException>(() => Run(folder, TextCommand.Run, path, "--pages", "2"));
         Assert.Contains("out of range", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Returns the part of the output that belongs to one page.
+    /// </summary>
+    /// <param name="output">The output of the command.</param>
+    /// <param name="page">The one-based page number.</param>
+    /// <returns>The text between the separator line of the page and the next separator, without the separator.</returns>
+    private static string PageText(string output, int page)
+    {
+        var start = output.IndexOf($"--- Page {page} ---", StringComparison.Ordinal) + $"--- Page {page} ---".Length;
+        var end = output.IndexOf($"--- Page {page + 1} ---", start, StringComparison.Ordinal);
+        return output[start..(end < 0 ? output.Length : end)];
     }
 }

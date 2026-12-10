@@ -48,6 +48,7 @@ input-files:
   - docs/design/pdfkit-core/parsing/cross-reference-repair.md
   - docs/design/pdfkit-core/security.md
   - docs/design/pdfkit-core/security/standard-security-handler.md
+  - docs/design/pdfkit-core/security/pdf-encryption-info.md
   - docs/design/pdfkit-core/security/standard-key-derivation.md
   - docs/design/pdfkit-core/security/rc4.md
   - docs/design/pdfkit-core/writing.md

@@ -38,6 +38,15 @@ sections:
             tests:
               - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument
 
+          - id: PdfKitTool-Commands-InfoEncryption
+            title: The Commands subsystem shall show the encryption details of an encrypted file with the info command.
+            justification: |
+              The details come from the library and are shown with the rest of the summary; the decrypt command
+              produces a copy for which none are shown.
+            children:
+              - PdfKitTool-InfoCommand-Encryption
+            tests:
+              - CommandsSubsystem_InfoEncrypted_UserAndOwnerPassword_ReportsCredentialThenDecryptedCopy
           - id: PdfKitTool-Commands-Text
             title: The Commands subsystem shall print the text of selected pages of a PDF file with the text command.
             justification: |
@@ -46,6 +55,7 @@ sections:
             children:
               - PdfKitTool-TextCommand-ReadingOrder
               - PdfKitTool-TextCommand-PageSelection
+              - PdfKitTool-TextCommand-IncludeDecorations
             tests:
               - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument
 
@@ -78,6 +88,20 @@ sections:
               - PdfKitTool-PagesCommand-SingleOperation
             tests:
               - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument
+
+          - id: PdfKitTool-Commands-ImportFeatures
+            title: >-
+              The Commands subsystem shall carry the bookmarks, form fields, and tag structure of the pages with the
+              pages in the merge and pages commands, and leave a kind of feature out on request.
+            justification: |
+              The features belong to the pages. Merging and selecting import them with the pages, deleting removes
+              them with the pages, and the switches give plain pages when the features are not wanted.
+            children:
+              - PdfKitTool-MergeCommand-Features
+              - PdfKitTool-PagesCommand-Features
+              - PdfKitTool-PdfFile-ImportOptions
+            tests:
+              - CommandsSubsystem_MergeAndPages_CarryFeaturesWithPages
 
           - id: PdfKitTool-Commands-Metadata
             title: The Commands subsystem shall show and change the document information and XMP metadata with the

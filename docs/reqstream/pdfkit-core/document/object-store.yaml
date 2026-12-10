@@ -190,6 +190,14 @@ sections:
                   - ObjectStore_GetObject_EncryptedFile_DecryptsEachObjectOnce
                   - ObjectStore_Open_WrongPassword_ThrowsPdfPasswordException
 
+              - id: PdfKitCore-ObjectStore-EncryptionInfo
+                title: >-
+                  The ObjectStore unit shall provide the encryption details that its security handler reports, and none
+                  when the file is not encrypted.
+                justification: |
+                  The store owns the handler, so the document reaches the details through it.
+                tests:
+                  - ObjectStore_Encryption_EncryptedAndPlainFiles_ReportsDetailsOrNull
               - id: PdfKitCore-ObjectStore-ErrorMapping
                 title: >-
                   The ObjectStore unit shall report an unexpected failure of the parsing code on malformed data as

@@ -21,7 +21,9 @@ This document is intended for:
 ## Scope
 
 This document covers the detailed design of the four PdfKit systems and their constituent software items. PdfKitCore
-reads, creates, edits, merges, and saves PDF documents, including incremental updates, provides the 14 standard fonts
+reads, creates, edits, merges, and saves PDF documents, including incremental updates and merging pages with the
+outline items, form fields, and tagged structure that belong to them (removing pages takes them away again), provides
+the 14 standard fonts
 and embedded TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped
 glyph runs that callers produce with their own shaping engine, creates images from JPEG, PNG, and pixel data, and builds
 page and form XObject content with checked operators and shared resources, parses existing content into editable content
@@ -62,6 +64,9 @@ here.
       standard page sizes; page-space quadrilaterals; the display transformation and display-space rectangles
     - **PageEditor (Unit)** — page insertion, removal, and moves with count maintenance
     - **ObjectImporter (Unit)** — deep copy of pages and their objects from another document
+    - **PageFeatureEditor (Unit)** — outline items, form fields, structure, and information that go with imported and
+      removed pages
+    - **PdfImportOptions (Unit)** — public choices of which features an import carries
     - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
     - **PdfDate (Unit)** — PDF date string parsing and formatting
     - **PdfAnnotation (Unit)** — typed, read-only annotations of a page: links, text markup, popups, and others
@@ -92,6 +97,7 @@ here.
     - **CrossReferenceRepair (Unit)** — rebuilds damaged cross-reference data by scanning
   - **Security (Subsystem)** — decryption of encrypted documents
     - **StandardSecurityHandler (Unit)** — password authentication and decryption
+    - **PdfEncryptionInfo (Unit)** — public description of a document's encryption, permissions, and credential
     - **StandardKeyDerivation (Unit)** — key derivation and password algorithms
     - **Rc4 (Unit)** — RC4 stream cipher
   - **Writing (Subsystem)** — serializing objects and writing PDF files
@@ -306,7 +312,10 @@ src/
 │   │                               PdfRevision.cs, ObjectStore.cs, ChangeTracker.cs,
 │   │                               PageTree.cs, PdfPage.cs, PdfPage.Links.cs, PdfRectangle.cs, PdfQuadrilateral.cs,
 │   │                               PdfDisplayRectangle.cs, PdfPageSize.cs,
-│   │                               PageEditor.cs, PageContentTarget.cs, ObjectImporter.cs, PdfDocumentInfo.cs,
+│   │                               PageEditor.cs, PageContentTarget.cs, ObjectImporter.cs,
+│   │                               PageFeatureEditor.cs, PageFeatureEditor.Forms.cs,
+│   │                               PageFeatureEditor.Structure.cs, PageFeatureEditor.Removal.cs,
+│   │                               PdfImportOptions.cs, PdfDocumentInfo.cs,
 │   │                               PdfDate.cs, PdfAnnotation.cs, PdfLinkAnnotation.cs, PdfTextMarkupAnnotation.cs,
 │   │                               PdfPopupAnnotation.cs, PdfAnnotationFlag.cs, PdfAnnotationIssue.cs,
 │   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, NameTreeReader.cs,
@@ -317,7 +326,7 @@ src/
 │   ├── Parsing/                  — Parsing subsystem (Lexer.cs, ObjectParser.cs, CrossReferenceReader.cs,
 │   │                               ObjectStreamReader.cs, CrossReferenceRepair.cs, and their data types)
 │   ├── Security/                 — Security subsystem (StandardSecurityHandler.cs, StandardKeyDerivation.cs,
-│   │                               Rc4.cs)
+│   │                               Rc4.cs, PdfEncryptionInfo.cs, PdfEncryptionEnums.cs)
 │   ├── Writing/                  — Writing subsystem (ObjectSerializer.cs, PdfOutput.cs, CrossReferenceWriter.cs,
 │   │                               ObjectStreamWriter.cs, TrailerBuilder.cs, DocumentWriter.cs, FullSaveInput.cs,
 │   │                               IncrementalWriter.cs, IncrementalSaveInput.cs, PdfSaveOptions.cs,
@@ -367,6 +376,7 @@ src/
 │   │                               PdfLogicalElement.cs, PdfLogicalContent.cs, PdfLogicalContentKind.cs,
 │   │                               PdfLogicalPage.cs, PdfLogicalReadingOptions.cs)
 │   └── StructureWriting/         — StructureWriting subsystem (PdfStructureBuilder.cs,
+│                                   PdfStructureBuilder.Import.cs,
 │                                   PdfStandardStructureType.cs, PdfStructureWritingEnums.cs,
 │                                   PdfStructureElementBuilder.cs, StructureBookkeeper.cs, PdfUaChecker.cs,
 │                                   PdfUaIssue.cs, PdfUaIssueKind.cs, PdfUaMetadata.cs)

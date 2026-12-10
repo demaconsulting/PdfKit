@@ -20,6 +20,9 @@ N/A - standard test environment.
   information of the input.
 - `--delete` removes exactly the listed pages and refuses to remove every page.
 - `--rotate` adds the angle to the rotation each page already has.
+- A selection keeps the bookmarks, form fields, and tag structure of the selected pages, a deletion removes those of
+  the deleted pages, the `--no-outlines`, `--no-forms`, and `--no-structure` flags leave a kind of feature out of a
+  selection, and the merge-only `--no-info` is an unsupported option.
 - No operation, or more than one, an output equal to the input, and an invalid range each cause
   `ArgumentException`; the input is unchanged and no output is written.
 
@@ -29,6 +32,19 @@ N/A - standard test environment.
 document with a title. The command exits with 0, reports `4 pages`, the output pages are 3, 1, 2,
 and 3 in that order, and the output keeps the title of the input. This scenario is tested by
 `PagesCommand_Run_Select_KeepsListedPagesInOrder`.
+
+**PagesCommand_Run_BookmarksAndFields_FollowThePages**: A three-page file with a bookmark and a field per page is
+selected with `3,1`, reduced with `--delete 2`, and selected with `1 --no-outlines --no-forms`. The selection and the
+deletion hold the bookmarks `Chapter 1`, `Chapter 3` and the fields `Field 1`, `Field 3`; the last output has none. This
+scenario is tested by `PagesCommand_Run_BookmarksAndFields_FollowThePages`.
+
+**PagesCommand_Run_Structure_FollowsSelectionUnlessSwitchedOff**: The page of a tagged file is selected by default and
+with `--no-structure`. The first output's tag tree holds the heading and paragraph text; the other has no tag tree.
+This scenario is tested by `PagesCommand_Run_Structure_FollowsSelectionUnlessSwitchedOff`.
+
+**PagesCommand_Run_NoInfoFlag_ThrowsArgumentException**: A page is selected with the merge-only `--no-info`. An
+`ArgumentException` stating `Unsupported option '--no-info'` is thrown and no output is written. This scenario is
+tested by `PagesCommand_Run_NoInfoFlag_ThrowsArgumentException`.
 
 **PagesCommand_Run_Delete_RemovesListedPages**: Pages `2,4-5` are deleted from a five-page
 document. Pages 1 and 3 remain. This scenario is tested by

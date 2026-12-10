@@ -11,7 +11,8 @@ the command again on its output. It is a thin layer over the PdfKitCore library.
 
 `PagesCommand` holds no instance state. The class is `internal static`. It has the constant `Name`
 (`"pages"`) and the private array `ValueOptions` (`--output|-o`, `--select`, `--delete`, `--rotate`,
-`--password`) that lists the options taking a value.
+`--password`) that lists the options taking a value. The flags it accepts are `PdfFile.ImportFlags`
+(`--no-outlines`, `--no-forms`, `--no-structure`); the merge-only `--no-info` is an unsupported option.
 
 #### Key Methods
 
@@ -34,18 +35,24 @@ specifications are resolved before the output is written, so an invalid range wr
 
 **Select**: Keeps the listed pages in the listed order, repeats allowed.
 
-- *Parameters*: the document, its path, the password, and the zero-based indexes to keep.
+- *Parameters*: the document, its path, the password, the zero-based indexes to keep, and the
+  `PdfImportOptions` read from the flags (with `CopyDocumentInfo` off, because the document keeps its own
+  information).
 - *Postconditions*: The document holds exactly the listed pages, and its document information and
-  catalog are those of the input.
+  catalog are those of the input; the bookmarks, form fields, and tag structure of the listed pages are
+  kept unless a flag leaves a kind out.
 
-A document cannot import from itself, so the input is opened a second time as the source: the listed
-pages are appended with `PdfDocument.ImportPages`, and the original pages are then removed from the
-end with `PdfDocument.RemovePage`.
+A document cannot import from itself, so the input is opened a second time as the source. The original
+pages are removed first, from the end with `PdfDocument.RemovePage`, which takes their bookmarks, form
+fields, and structure content with them; the listed pages are then imported with `PdfDocument.ImportPages`
+and the options. The imported features therefore meet an empty outline, form, and structure tree, so no
+field is renamed. Signature fields are imported empty.
 
 **Delete**: Removes the listed pages.
 
 - *Parameters*: the document and the zero-based indexes to remove.
-- *Postconditions*: The listed pages are removed; duplicate indexes are ignored.
+- *Postconditions*: The listed pages are removed, with the bookmarks, form fields, and structure content
+  that belong to them; duplicate indexes are ignored.
 - *Preconditions*: At least one page remains after the removal.
 
 The distinct indexes are removed from the highest to the lowest with `PdfDocument.RemovePage`, so the
@@ -69,11 +76,12 @@ It propagates `InvalidDataException` when the input cannot be read or the output
 #### Dependencies
 
 - **ArgumentReader** — parses the command line and provides the input and option values.
-- **PdfFile** — validates the output path, opens the input, and saves the document.
+- **PdfFile** — validates the output path, opens the input, saves the document, and reads the import options
+  from the flags.
 - **PageRangeParser** — resolves page lists and rotation specifications to page indexes and angles.
 - **Context** — receives the result line.
-- **PdfKitCore library** — `PdfDocument.ImportPages`, `PdfDocument.RemovePage`, `PdfDocument.Pages`,
-  and `PdfPage.Rotation` perform the operations.
+- **PdfKitCore library** — `PdfDocument.ImportPages`, `PdfImportOptions`, `PdfDocument.RemovePage`,
+  `PdfDocument.Pages`, and `PdfPage.Rotation` perform the operations.
 
 #### Callers
 

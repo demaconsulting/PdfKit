@@ -1,0 +1,27 @@
+---
+# PdfImportOptions Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfImportOptions unit of the Document subsystem: the choices that control which
+#   document-level features travel with imported pages
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfImportOptions Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfImportOptions-Options
+                title: >-
+                  The PdfImportOptions unit shall let a caller choose whether outlines, form fields, and structure are
+                  imported (by default they are) and whether the document information is copied (by default it is not),
+                  name a title for the group of imported outline items and a type for the wrapper element of imported
+                  structure (by default none), and provide a shared default instance that initializing other instances
+                  does not change.
+                justification: |
+                  Callers assemble documents for different purposes; some want the features of the pages and some want
+                  bare pages, and the defaults must be the same for every caller.
+                tests:
+                  - PdfImportOptions_Default_ImportsFeaturesButNotInfo
+                  - PdfImportOptions_Init_ValuesSetAndImmutableDefaultUnchanged

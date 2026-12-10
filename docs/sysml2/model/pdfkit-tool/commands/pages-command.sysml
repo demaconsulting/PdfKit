@@ -6,7 +6,7 @@ package PdfKitTool_PagesCommand {
     private import PdfKitTool_Context::*;
 
     part def PagesCommand {
-        doc /* The pages command: selects, deletes, or rotates the pages of a PDF file. */
+        doc /* The pages command: selects, deletes, or rotates the pages of a PDF file; the bookmarks, form fields, and tag structure follow the pages. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Tool/Commands/PagesCommand.cs");

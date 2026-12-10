@@ -162,6 +162,10 @@ not a dictionary are refused. This scenario is tested by `ObjectStore_Open_NoCat
 inside an encrypted object stream decrypt to their plain text, and the encryption dictionary is unchanged. This
 scenario is tested by `ObjectStore_GetObject_EncryptedFile_DecryptsEachObjectOnce`.
 
+**ObjectStore_Encryption_EncryptedAndPlainFiles_ReportsDetailsOrNull**: an RC4-128 file opened with the user and the
+owner password reports RC4, 128 bits, and the credential used; a plain file reports null. This scenario is tested by
+`ObjectStore_Encryption_EncryptedAndPlainFiles_ReportsDetailsOrNull`.
+
 **ObjectStore_Open_WrongPassword_ThrowsPdfPasswordException** (error path): a wrong password is refused. This scenario
 is tested by `ObjectStore_Open_WrongPassword_ThrowsPdfPasswordException`.
 

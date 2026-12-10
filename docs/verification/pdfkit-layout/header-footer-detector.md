@@ -18,6 +18,8 @@ N/A - standard test environment; the synthetic pages are built in memory.
 - Repeating headers, footers, page numbers, odd and even headers (with parity only), and margin texts are found with
   their kinds, and body paragraphs at the same place with different text stay in the body.
 - A single page has no repeating decorations; artifacts become decorations by subtype or text.
+- A repeated block is body, not a decoration, when the document has only two pages (page numbers excepted), when it is
+  not in the top or bottom margin band beyond the body, or when it is the only content of its page.
 - Similarity treats digits as equal and needs overlapping bounds; page-number patterns are recognized as specified.
 - Work is bounded on many long blocks, the result does not depend on the block order, and invalid options are rejected
   naming the option.
@@ -40,6 +42,26 @@ and different text give no decoration. This scenario is tested by
 **HeaderFooterDetector_Detect_RotatedMarginStamp_MarginKind**: four pages with an identifier running up the left margin
 give one margin decoration per page. This scenario is tested by
 `HeaderFooterDetector_Detect_RotatedMarginStamp_MarginKind`.
+
+**HeaderFooterDetector_Detect_TwoPagesSameSingleLine_StaysBody**: two pages with the same single line near the top give
+no decoration and keep the line as the body of both pages. This scenario is tested by
+`HeaderFooterDetector_Detect_TwoPagesSameSingleLine_StaysBody`.
+
+**HeaderFooterDetector_Detect_TwoPagesPageNumbers_OnlyPageNumbersFound**: two pages with a repeated running head, a
+paragraph, and "Page n" at the foot give one page number per page and keep the head and the paragraph in the body. This
+scenario is tested by `HeaderFooterDetector_Detect_TwoPagesPageNumbers_OnlyPageNumbersFound`.
+
+**HeaderFooterDetector_Detect_RepeatedMidPageLine_StaysBody**: four pages with the same line in the middle between two
+different paragraphs give no decoration and keep all three blocks. This scenario is tested by
+`HeaderFooterDetector_Detect_RepeatedMidPageLine_StaysBody`.
+
+**HeaderFooterDetector_Detect_RepeatedLineBelowBodyStart_StaysBody**: four pages whose first line differs and whose
+second line, still in the top band, repeats give no decoration, because other body starts above the repeated line. This
+scenario is tested by `HeaderFooterDetector_Detect_RepeatedLineBelowBodyStart_StaysBody`.
+
+**HeaderFooterDetector_Detect_PageOnlyRepeatedLine_KeepsItAsBody**: four pages with a running head, where page three
+holds the head only, give a header on the other pages and keep the head as the only body block of page three. This
+scenario is tested by `HeaderFooterDetector_Detect_PageOnlyRepeatedLine_KeepsItAsBody`.
 
 **HeaderFooterDetector_Detect_SinglePage_NoDecorations**: one page with a header and a body gives no decoration and
 keeps every block. This scenario is tested by `HeaderFooterDetector_Detect_SinglePage_NoDecorations`.

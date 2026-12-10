@@ -28,6 +28,11 @@ N/A - standard test environment.
 - Streams keep their encoded data and filter, without the length.
 - Streams lose their crypt filters and the decode parameters that belong to them, keep their data and other filters,
   and still decode; the source streams are unchanged.
+- A signature field that holds a signature, directly or by inheritance, is copied without its value and appearance; an
+  unsigned signature field is copied as it is.
+- After a run, the mappings of the imported pages and annotations are available, values of document-level features are
+  copied with the same mapping (references shared with the copied pages), and a field node is copied without its kids
+  and parent.
 
 #### Test Scenarios
 
@@ -69,3 +74,29 @@ by `ObjectImporter_Import_IndirectCryptFilterEntries_CopiesWithoutCryptFilters`.
 
 **ObjectImporter_Import_TooDeepValue_ThrowsInvalidOperationException** (error path): a page holding arrays nested 70
 deep is refused. This scenario is tested by `ObjectImporter_Import_TooDeepValue_ThrowsInvalidOperationException`.
+
+**ObjectImporter_Import_SignedSignatureField_DropsValueAndAppearance**: a page whose widget is a signature field with a
+value and an appearance is imported; the copy of the widget has neither `/V` nor `/AP`, keeps its other entries, and
+the source widget is unchanged. This scenario is tested by
+`ObjectImporter_Import_SignedSignatureField_DropsValueAndAppearance`.
+
+**ObjectImporter_Import_SignatureFieldWithInheritedValue_DropsValueAndAppearance**: a signature widget that gets its
+type and value from its parent field is imported; the copy has no `/V` or `/AP` of its own either. This scenario is
+tested by `ObjectImporter_Import_SignatureFieldWithInheritedValue_DropsValueAndAppearance`.
+
+**ObjectImporter_Import_UnsignedSignatureField_KeepsValueAndAppearance** (boundary): a signature widget without a value
+keeps its appearance, and a widget of another field type keeps its value, in the copy. This scenario is tested by
+`ObjectImporter_Import_UnsignedSignatureField_KeepsValueAndAppearance`.
+
+**ObjectImporter_Run_ImportedPagesAndAnnotations_MapSourceToCopies**: after a run of an importer created with `Create`,
+`ImportedPages` maps each imported source page to the reference of its copy and `ImportedAnnotations` maps each source
+annotation of those pages to its copy. This scenario is tested by
+`ObjectImporter_Run_ImportedPagesAndAnnotations_MapSourceToCopies`.
+
+**ObjectImporter_CopyValue_Reference_CopiesWithSharedMapping**: a reference to a source object that an imported page
+also uses is copied with `CopyValue` to the copy the page uses, and a reference to a new object is copied once. This
+scenario is tested by `ObjectImporter_CopyValue_Reference_CopiesWithSharedMapping`.
+
+**ObjectImporter_CopyFieldNode_NonTerminalField_CopiesWithoutKidsAndParent**: a non-terminal field copied with
+`CopyFieldNode` keeps its other entries (shared fonts mapped like page resources) but has neither `/Kids` nor
+`/Parent`. This scenario is tested by `ObjectImporter_CopyFieldNode_NonTerminalField_CopiesWithoutKidsAndParent`.

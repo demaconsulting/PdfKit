@@ -38,6 +38,8 @@ combinations. Temporary files and directories are created and cleaned up within 
 - Each PDF command (`info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, `check-ua`)
   runs on files generated with PdfKit and gives the report and exit code that its help card states.
 - A command that writes a PDF file never overwrites its input.
+- `merge` and `pages` carry the bookmarks, form fields, and tag structure of the pages with the pages and leave a
+  kind of feature out when its flag is given.
 - A failed command prints one `Error:` line and exits with code 1.
 
 ## Test Scenarios
@@ -143,6 +145,10 @@ tested by `PdfKitTool_HelpExamples_AllCommandExamples_GiveStatedResults`.
 in its folder. The output has no banner, shows `Pages: 2` and the title, and the exit code is 0. This scenario is
 tested by `PdfKitTool_InfoCommand_File_PrintsSummary`.
 
+**PdfKitTool_InfoCommand_EncryptedFile_PrintsEncryptionDetails**: `info secret.pdf --password owner-secret` is run on an
+AES-128 encrypted file, and the file is decrypted and inspected again. The first output has `Encrypted: yes`, the
+algorithm `Aes128 (128-bit key)`, and `Opened with: owner password`; the copy shows `Encrypted: no` and no algorithm
+line. This scenario is tested by `PdfKitTool_InfoCommand_EncryptedFile_PrintsEncryptionDetails`.
 **PdfKitTool_TextCommand_PageRange_PrintsSelectedPages**: `text a.pdf --pages 2-` is run on a three-page file, in
 reading order and with `--raw`. Both outputs hold the `--- Page 2 ---` separator and the text of page 3 and not the
 text of page 1, and the exit code is 0. This scenario is tested by
@@ -156,6 +162,13 @@ shows the `H1` element with its text and the exit code is 0. This scenario is te
 is deleted, a page is rotated, and a title is set, each step reading the file that the step before wrote; `info`
 on the last file shows three pages, a page with rotation 90, and the title. This scenario is tested by
 `PdfKitTool_ModifyCommands_MergeAndPages_WriteNewFiles`.
+
+**PdfKitTool_MergeAndPages_BookmarksFieldsAndStructure_FollowPages**: A two-page file with a bookmark and a form
+field per page is merged with itself; pages are then selected from and deleted from the result, and a tagged file is
+merged with and without `--no-structure`. Every run exits with 0. The merged file has the four bookmarks and four
+fields, the repeated field names with the suffixes `_2`; the selection and the deletion keep exactly the bookmarks and
+fields of their pages; the tagged merge has the heading and paragraph in its tag tree and the `--no-structure` merge has
+no tag tree. This scenario is tested by `PdfKitTool_MergeAndPages_BookmarksFieldsAndStructure_FollowPages`.
 
 **PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput**: `pages`, `merge`, `metadata`, and `decrypt` are run
 with the input file as the output file. Each exits with code 1 and says `is the input file`, and the input file is

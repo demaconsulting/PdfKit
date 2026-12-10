@@ -19,7 +19,10 @@ enumeration).
 - The handler instance, immutable after creation: `Version`, `Revision`, `Permissions` (signed 32-bit),
   `EncryptMetadata`, `IsOwnerAuthenticated`, `EncryptDictionaryId`, the methods `StringMethod`, `StreamMethod`, and
   `EmbeddedFileMethod`, the private file key, the crypt filters by name, and the optional resolver.
-- `EncryptionSettings` — a private record holding the validated dictionary values while authenticating.
+- `Info` — the public `PdfEncryptionInfo` built once at the end of authentication from the validated settings, the
+  authentication result, and whether the password tried was empty (see below).
+- `EncryptionSettings` — a private record holding the validated dictionary values while authenticating, including the
+  handler name and the optional `/SubFilter` name.
 - `MaxNestingDepth` = 128, twice the parser's limit, bounds the decryption walk; each level also makes the stack
   check `PdfFormatException.EnsureSufficientStack`, because decryption runs inside nested object loads.
 
@@ -46,6 +49,13 @@ resolves the entry (keeping its object identifier when it is a reference), requi
    otherwise bits), the dictionary `/Length`, or 128 bits; 32 bytes for V 5. Lengths must be multiples of 8 from 40 to
    128 bits.
 4. *Authenticate*: owner password first, then user password, as described in the subsystem design.
+
+**Info** (built by the private constructor): `PdfEncryptionInfo` receives the handler name, `/SubFilter` (null when
+absent), `/V`, `/R`, the key length in bits (the key length in bytes times 8), the three methods converted to the
+public `PdfCryptMethod`, the metadata flag, the signed `/P` value, and the credential: `OwnerPassword` when the owner
+check succeeded (an empty password that matches the owner password counts), otherwise `EmptyUserPassword` when the
+password tried was null or empty, otherwise `UserPassword`. It reads values the handler already parsed and changes
+neither authentication nor decryption.
 
 **DecryptObject(id, value)**: returns the value unchanged for the encryption dictionary's identifier; otherwise walks
 it. Strings become new `PdfString` instances with the same format (unless strings use `None`); arrays and dictionaries

@@ -62,3 +62,17 @@ sections:
                 tests:
                   - PdfFile_DescribeInfo_StandardAndCustomEntries_ListsThemInOrder
                   - PdfFile_DescribeInfo_NoEntries_ReportsNone
+
+              - id: PdfKitTool-PdfFile-ImportOptions
+                title: >-
+                  The PdfFile class shall provide the flags --no-outlines, --no-forms, and --no-structure for
+                  the commands that import pages and read them into import options that import every
+                  feature unless its flag is given.
+                justification: |
+                  The merge and pages commands share one definition of the flags and of the options they
+                  select, so both leave features out in the same way and the document information is
+                  copied only when the calling command asks for it.
+                tests:
+                  - PdfFile_ImportFlags_Names_AreTheThreeFeatureSwitches
+                  - PdfFile_ReadImportOptions_NoFlags_ImportsEveryFeature
+                  - PdfFile_ReadImportOptions_Flag_LeavesOutOnlyThatFeature

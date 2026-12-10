@@ -293,6 +293,12 @@ internal sealed class ObjectStore : IPdfObjectResolver
     public bool IsEncrypted => _handler is not null;
 
     /// <summary>
+    ///     Gets the encryption details and the credential that opened the document; <see langword="null"/> when the
+    ///     document is not encrypted.
+    /// </summary>
+    public PdfEncryptionInfo? Encryption => _handler?.Info;
+
+    /// <summary>
     ///     Gets a value indicating whether the cross-reference table was rebuilt by repair, or an object has been
     ///     found by the per-object fallback.
     /// </summary>

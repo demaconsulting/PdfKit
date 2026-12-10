@@ -35,8 +35,8 @@ examples:
     exit: 1
     expect: 'exactly one'
 ---
-`{{tool}} pages <file> -o <out.pdf> (--select <list> | --delete <list> | --rotate <list>) [--password <text>]`
-changes the pages of one file and writes a new file.
+`{{tool}} pages <file> -o <out.pdf> (--select <list> | --delete <list> | --rotate <list>) [--password <text>]
+[--no-outlines] [--no-forms] [--no-structure]` changes the pages of one file and writes a new file.
 
 Give **exactly one** operation per run ([[#two-operations]]). All page numbers then refer to the pages of the
 input file, which keeps the meaning of every run clear. To combine operations, run the command again on its
@@ -48,5 +48,7 @@ output.
 - `--rotate <entries>` ([[#rotate]]) turns pages clockwise: entries are `angle:pages` with the angle 90, 180, or 270,
   such as `90:2-5,180:7`. The angle is added to the rotation the page already has.
 
-The list syntax is in [[page-ranges]]. The output must not be the input. The tag tree of a tagged file is not
-adjusted to the changed pages.
+The list syntax is in [[page-ranges]]. The output must not be the input. Bookmarks, form fields, and tag structure
+follow the pages: a deleted page takes its bookmarks, its form fields, and its tagged content with it, and a
+selection keeps those of the selected pages. `--no-outlines`, `--no-forms`, and `--no-structure` leave a kind of
+feature out of a selection.

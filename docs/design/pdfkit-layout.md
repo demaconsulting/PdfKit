@@ -170,7 +170,9 @@ data and works on the positioned letters a PDF provides, adapted where noted:
   broken by the fewest unread predecessors.
 - **Headers and footers**: the first five blocks from each page edge are scored against the neighboring pages by
   geometric overlap times edit similarity with digits treated as equal, with parity for odd and even pages (Déjean and
-  Meunier 2006, as adapted by Klampfl et al. 2014).
+  Meunier 2006, as adapted by Klampfl et al. 2014). A repeating block is a decoration only in the top or bottom 15
+  percent of the page beyond the body, in documents of three or more pages (two for page numbers), and never when it
+  would leave the page without body; see the HeaderFooterDetector design for the rationale.
 - **Structure first**: the tagged logical structure (ISO 32000-2, sections 14.7 and 14.8) is used where PdfKitCore
   reports it usable for the page.
 

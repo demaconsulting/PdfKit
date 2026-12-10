@@ -21,6 +21,39 @@ sections:
             tests:
               - HeaderFooterDetector_Detect_RepeatingHeaderFooterAndPageNumbers_Detected
 
+          - id: PdfKitLayout-HeaderFooterDetector-Position
+            title: >-
+              The HeaderFooterDetector unit shall report a repeating block as a decoration only when its center is in
+              the top or bottom 15 percent of the page height and it lies beyond the body's first or last block, or it
+              lies beside the body, and otherwise keep it in the body.
+            justification: |
+              A line repeated at the same place on every page is not always page furniture; body content in the middle
+              of the page or inside the body's extent must not be lost as a decoration.
+            tests:
+              - HeaderFooterDetector_Detect_RepeatedMidPageLine_StaysBody
+              - HeaderFooterDetector_Detect_RepeatedLineBelowBodyStart_StaysBody
+              - HeaderFooterDetector_Detect_RepeatingHeaderFooterAndPageNumbers_Detected
+
+          - id: PdfKitLayout-HeaderFooterDetector-MinPages
+            title: >-
+              The HeaderFooterDetector unit shall report repeating blocks as decorations only in documents of at least
+              three pages, except that a block whose text is a page number is also reported on two pages.
+            justification: |
+              On two pages a block repeats on exactly one other page, which cannot tell page furniture from body
+              content that repeats; a page number pattern in a margin band is unambiguous.
+            tests:
+              - HeaderFooterDetector_Detect_TwoPagesSameSingleLine_StaysBody
+              - HeaderFooterDetector_Detect_TwoPagesPageNumbers_OnlyPageNumbersFound
+
+          - id: PdfKitLayout-HeaderFooterDetector-KeepBody
+            title: >-
+              The HeaderFooterDetector unit shall keep every block of a page as body when all of the page's blocks
+              would be decorations.
+            justification: |
+              The only content of a page is never page furniture; dropping it would lose text.
+            tests:
+              - HeaderFooterDetector_Detect_PageOnlyRepeatedLine_KeepsItAsBody
+
           - id: PdfKitLayout-HeaderFooterDetector-Similarity
             title: >-
               The HeaderFooterDetector unit shall compare two blocks by the overlap of their bounds and the edit

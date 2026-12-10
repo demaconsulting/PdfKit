@@ -151,3 +151,19 @@ sections:
                   be wrong.
                 tests:
                   - PdfStructureBuilder_TaggedForm_PaintingRules_Enforced
+
+              - id: PdfKitCore-PdfStructureBuilder-ImportSupport
+                title: >-
+                  The PdfStructureBuilder unit shall open the structure tree of its document for editing by the page
+                  import and removal, creating it (and marking the document as tagged) when the document has none and
+                  opening an existing one for appending, provide the role map and class map of the root, creating them
+                  when missing, add the objects of imported elements to the document, and give the pages it is told of
+                  their tab order at the next save.
+                justification: |
+                  Importing the structure of pages into a document extends the same tree and maps that the builder
+                  writes; going through the builder keeps its bookkeeping, keys, and save-time completion consistent.
+                tests:
+                  - PdfStructureBuilder_OpenForEditing_NewAndExistingTree_ReturnsRootKidsAndBookkeeper
+                  - PdfStructureBuilder_GetMap_CreatesAndReusesMap
+                  - PdfStructureBuilder_AddElementObject_AddsObjectToDocument
+                  - PdfStructureBuilder_NotePage_PageGetsTabOrderAtSave

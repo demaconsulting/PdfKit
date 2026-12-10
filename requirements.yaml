@@ -33,6 +33,7 @@ includes:
   - docs/reqstream/pdfkit-core/parsing/cross-reference-repair.yaml
   - docs/reqstream/pdfkit-core/security.yaml
   - docs/reqstream/pdfkit-core/security/standard-security-handler.yaml
+  - docs/reqstream/pdfkit-core/security/pdf-encryption-info.yaml
   - docs/reqstream/pdfkit-core/security/standard-key-derivation.yaml
   - docs/reqstream/pdfkit-core/security/rc4.yaml
   - docs/reqstream/pdfkit-core/document.yaml
@@ -45,6 +46,8 @@ includes:
   - docs/reqstream/pdfkit-core/document/change-tracker.yaml
   - docs/reqstream/pdfkit-core/document/page-editor.yaml
   - docs/reqstream/pdfkit-core/document/object-importer.yaml
+  - docs/reqstream/pdfkit-core/document/page-feature-editor.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-import-options.yaml
   - docs/reqstream/pdfkit-core/document/pdf-annotation.yaml
   - docs/reqstream/pdfkit-core/document/pdf-action.yaml
   - docs/reqstream/pdfkit-core/document/name-tree-reader.yaml

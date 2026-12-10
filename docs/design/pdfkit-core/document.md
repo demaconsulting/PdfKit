@@ -16,7 +16,7 @@ decodes and encodes streams, the `Security` subsystem decrypts encrypted documen
 saved file, and the `Objects` subsystem is the vocabulary in which all of them exchange values.
 
 The subsystem lives in the `Document/` source folder but uses the root `DemaConsulting.PdfKit` namespace, so that a
-consumer needs a single `using` directive for the common types. It contains fourteen units:
+consumer needs a single `using` directive for the common types. It contains sixteen units:
 
 - **PdfDocument** — the public entry point: the `Open` overloads, `Create`, versions, trailer, catalog, revisions,
   object access, adding and replacing objects, saving, the lazily built page list and document information, the XMP
@@ -35,7 +35,11 @@ consumer needs a single `using` directive for the common types. It contains four
   gives its display transformation for its crop box and rotation, and adds link annotations to a URI or to a page.
 - **PageEditor** — the internal page tree editing: insertion, removal with pruning, moves with materialized inherited
   attributes, and count maintenance.
-- **ObjectImporter** — the internal deep copy of pages and the objects they use from another document.
+- **ObjectImporter** — the internal deep copy of pages and the objects they use from another document, whose mappings
+  of the imported pages and annotations serve the next unit.
+- **PageFeatureEditor** — the internal import of the outline items, form fields, structure, and information that
+  belong to imported pages, and their removal with a removed page.
+- **PdfImportOptions** — the public, immutable choices of which of those features an import carries.
 - **PdfDocumentInfo** — the document information dictionary with decoded text and parsed dates, and setters that
   write them.
 - **PdfDate** — the parser and formatter of PDF date strings.
@@ -56,7 +60,8 @@ which is the `Content` subsystem's; interpreting content streams and extracting 
 `Interpretation` and `Extraction` subsystems' (they use the page, not the other way round); the meaning of XMP
 properties (the metadata is exchanged as XML text or an XML document, without schema modeling); writing annotations
 other than links; the logical structure of a tagged document, which is the `StructureWriting` subsystem's (the document
-only gives its builder and completes it at save);
+only gives its builder and completes it at save, and imports and removes the structure of whole pages with the
+builder's help);
 and signatures, a later step. The object model, revisions, stable object
 instances, and the positions reported by saves are already shaped for them.
 
@@ -87,11 +92,15 @@ instances, and the positions reported by saves are already shaped for them.
 **PdfDocument members**: the opened or created document.
 
 - *Type*: Public instance members: `HeaderVersion`, `Version` (get and set), `Trailer`, `Catalog`, `Info`, `Pages`,
-  `PageCount`, `Revisions`, `IsEncrypted`, `IsRepaired`, `GetObject(PdfObjectId)`, `Resolve(PdfObject?)`,
+  `PageCount`, `Revisions`, `IsEncrypted`, `Encryption` (the `PdfEncryptionInfo` of the Security subsystem; null when
+  not encrypted or created; refused after disposal), `IsRepaired`, `GetObject(PdfObjectId)`, `Resolve(PdfObject?)`,
   `Resolve<T>(PdfObject?)`, `AddObject(PdfObject)`, `SetObject(PdfObjectId, PdfObject)`, `AddPage(PdfRectangle)`,
   `InsertPage(int, PdfRectangle)`, `RemovePage(int)`, `MovePage(int, int)`,
   `ImportPages(PdfDocument, IEnumerable<int>)`, `ImportPages(PdfDocument, IEnumerable<int>, int)`,
-  `AppendDocument(PdfDocument)`, `CreateFormXObject(PdfRectangle, PdfMatrix?, PdfTransparencyGroup?)`,
+  `ImportPages(PdfDocument, IEnumerable<int>, PdfImportOptions)`,
+  `ImportPages(PdfDocument, IEnumerable<int>, int, PdfImportOptions?)`,
+  `AppendDocument(PdfDocument)`, `AppendDocument(PdfDocument, PdfImportOptions)`,
+  `CreateFormXObject(PdfRectangle, PdfMatrix?, PdfTransparencyGroup?)`,
   `Save(Stream, PdfSaveOptions?)`, `Save(string, PdfSaveOptions?)`,
   `ToArray(PdfSaveOptions?)`, `GetXmpMetadata()`, `GetXmpMetadataDocument()`, `SetXmpMetadata(string)`,
   `SetXmpMetadata(XDocument)`, `RemoveXmpMetadata()`, `StructureBuilder`, and `Dispose()`.
@@ -100,7 +109,10 @@ instances, and the positions reported by saves are already shaped for them.
 - *Contract*: Objects are loaded on first access and the same instance is returned every time; added and replaced
   objects take precedence over the file's; missing objects are `PdfNull.Instance`. The page list and information are
   built on first access and rebuilt after every page operation, which makes earlier `PdfPage` instances out of date.
-  Page operations keep counts and effective attributes; imports copy shared objects once per source document. Edits
+  Page operations keep counts and effective attributes; imports copy shared objects once per source document, and
+  bring the outline items, form fields, and structure of the imported pages as `PdfImportOptions` asks (by default
+  all three, not the document information); a removed page takes its outline items, widgets, and structure content
+  with it. Edits
   to loaded objects are found when saving. A full save writes the reachable objects
   renumbered; an incremental save writes the original bytes, then the changed objects; neither changes the document
   in memory. After `Dispose` every member throws `ObjectDisposedException`. `StructureBuilder` creates the builder of
@@ -161,8 +173,10 @@ and `PdfSaveResult`. **Content subsystem** (consumed): `PdfContentBuilder` with 
 `PdfContentParser.Parse`, and `PdfContentOperation.Serialize`.
 **StructureWriting subsystem** (consumed): `PdfStructureBuilder`, created by `PdfDocument.StructureBuilder` and
 completed by every save (`Complete`), and `PdfStructureElementBuilder.AddAnnotation`, which takes the reference
-`PdfPage.AddLinkAnnotation` returns. The subsystem in turn consumes the document's objects, pages, and `TreeWriter`
-(internal), which writes the number tree and name tree of the structure.
+`PdfPage.AddLinkAnnotation` returns, and the internal `OpenForEditing`, `GetMap`, `AddElementObject`, and `NotePage` of
+the builder and `AddPageEntry`, `RemoveKey`, and `RemoveOwner` of its `StructureBookkeeper`, with which
+`PageFeatureEditor` imports and removes the structure of pages. The subsystem in turn consumes the document's objects,
+pages, and `TreeWriter` (internal), which writes the number tree and name tree of the structure.
 **Objects subsystem** (consumed): the object model, `IPdfObjectResolver`, the containers'
 modification flags, `PdfString.FromText`, and `PdfStream.Create`.
 
@@ -246,9 +260,18 @@ Pages are edited as follows:
    pages that were not imported are removed; inherited attributes are made the page's own. Copied streams keep their
    (already decrypted) data but lose their `/Crypt` filters and the decode parameters that belong to them, including
    filters given as indirect references (whose objects are then not copied), so pages imported from an encrypted
-   document name no crypt filter the target does not define. The copies are then inserted
-   with `PageEditor`.
-6. **Content building.** `PdfDocument` creates one `DocumentResourceCache` on first use, with its `AddObject` as the
+   document name no crypt filter the target does not define. A signature field that holds a signature is copied
+   empty. The copies are then inserted with `PageEditor`.
+6. **Page features.** After the pages are inserted, `PageFeatureEditor` brings what belongs to them beyond their own
+   objects, as `PdfImportOptions` asks (outlines, form fields, and structure by default; the document information
+   only on request). The outline items of the source that lead to imported pages are appended to the target's outline
+   with explicit destinations to the page copies (an item that leads to a page that was not imported is dropped unless
+   it has kept descendants); the form fields whose widgets are on imported pages join the target's form, renamed
+   when the name is taken; the structure elements that refer to the imported pages' content become new elements of the
+   target's structure tree, whose parent tree keys come from the `StructureBookkeeper` of the target's
+   `PdfStructureBuilder`. A removed page takes the same features with it: its outline items, widgets, and structure
+   content leave the document, and the elements, fields, and items they leave empty are pruned.
+7. **Content building.** `PdfDocument` creates one `DocumentResourceCache` on first use, with its `AddObject` as the
    callback, and gives it to every page of each page list (with the tracker) and to every form it creates, so a font,
    image, or graphics state is one object per document across pages, page list rebuilds, and forms.
    `PdfPage.BeginContent` returns a `PdfContentBuilder` over a `PageContentTarget`. Before the first resource is
@@ -259,11 +282,11 @@ Pages are edited as follows:
    then appends `Q` followed by the new content, so the new content starts from the default graphics state. The new
    content is itself wrapped in `q` and `Q`, so a later append in the same session adds only its own wrapped part and
    the nesting stays at one level (see *PdfPage*). `CreateFormXObject` returns a `PdfFormXObject` bound to the cache.
-7. **Content operations.** `PdfPage.GetContentOperations` parses the page's joined content (all `/Contents` parts
+8. **Content operations.** `PdfPage.GetContentOperations` parses the page's joined content (all `/Contents` parts
    decoded and joined, as `GetContentData` returns them) with `PdfContentParser`, so the index of an operation is its
    position in the page's content as a whole. `PdfPage.SetContent(operations)` serializes an edited list with
    `PdfContentOperation.Serialize` and stores it like raw content, in one new stream that replaces every part.
-8. **Font completion.** Embedded fonts reserve their objects when first used but write their font programs, widths,
+9. **Font completion.** Embedded fonts reserve their objects when first used but write their font programs, widths,
    and ToUnicode maps only when the glyphs shown are known. `PdfDocument` therefore calls
    `DocumentResourceCache.CompleteFonts` with `ChangeTracker.Set` before every full save, before every incremental save
    that passes its checks (before the changes are collected), and on the source document before pages are imported

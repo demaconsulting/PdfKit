@@ -23,7 +23,9 @@ thirteen subsystems and one unit:
 - **Document Subsystem**: Opens or creates a document and presents its version, trailer, catalog, objects, revisions,
   pages, and document information; its internal object store loads, decrypts, and caches objects and repairs damaged
   files, its change tracker records added and replaced objects and finds edited ones for saving, its page editor
-  inserts, removes, and moves pages, and its object importer copies pages from other documents; it reads and writes the
+  inserts, removes, and moves pages, and its object importer copies pages from other documents, with the outline
+  items, form fields, and structure of the pages that `PdfImportOptions` selects, brought by its page feature editor;
+  it reads and writes the
   XMP metadata stream and lists each page's annotations with their links resolved to pages and named destinations
 - **Objects Subsystem**: The public PDF object model (null, boolean, numbers, strings, names, arrays, dictionaries,
   streams, references) through which all other parts exchange values
@@ -214,9 +216,12 @@ The system exposes the following public API to external consumers:
 - **PdfDocument.Open**: Opens a document from a `Stream`, a file path, a `byte[]`, or `ReadOnlyMemory<byte>`, with an
   optional password
 - **PdfDocument.Create**: Creates an empty document
+- **PdfImportOptions**: `Default`, `ImportOutlines`, `OutlineTitle`, `ImportFormFields`, `ImportStructure`,
+  `StructureWrapper`, `CopyDocumentInfo` (which features travel with imported pages)
 - **PdfDocument**: `HeaderVersion`, `Version` (settable), `Trailer`, `Catalog`, `Info`, `Pages`, `PageCount`,
   `Revisions`, `IsEncrypted`, `IsRepaired`, `GetObject`, `Resolve`, `Resolve<T>`, `AddObject`, `SetObject`,
-  `AddPage`, `InsertPage`, `RemovePage`, `MovePage`, `ImportPages` (two overloads), `AppendDocument`,
+  `AddPage`, `InsertPage`, `RemovePage`, `MovePage`, `ImportPages` (four overloads, two with `PdfImportOptions`),
+  `AppendDocument` (two overloads),
   `CreateFormXObject`, `Save(Stream)`,
   `Save(string)`, `ToArray`, `GetXmpMetadata`, `GetXmpMetadataDocument`, `SetXmpMetadata` (text or `XDocument`),
   `RemoveXmpMetadata`, and `Dispose`
@@ -468,7 +473,9 @@ not segregated items.
 
 1. **Input**: a page operation (add, insert, remove, move) or an import of pages from another document
 2. **Edit**: the page tree is changed in place; moved and imported pages receive their inherited attributes as their
-   own entries; imported pages are deep-copied with shared objects copied once per source document
+   own entries; imported pages are deep-copied with shared objects copied once per source document, and the outline
+   items, form fields, and structure that belong to imported pages are brought into the target's (a removed page takes
+   them with it), as the import options choose
 3. **Output**: the page tree with updated counts and a rebuilt page list
 
 **Font path:**

@@ -46,3 +46,15 @@ sections:
                   earlier saves behind and the file from growing.
                 tests:
                   - StructureBookkeeper_WriteParentTree_WrittenAgain_ReusesObjects
+
+              - id: PdfKitCore-StructureBookkeeper-ImportedEntries
+                title: >-
+                  The StructureBookkeeper unit shall record the elements of the marked content of an imported page under
+                  a new key from the same counter as the other keys, and shall forget the entry of a key, or of a page
+                  it numbered, so that the parent tree written afterwards holds no pair for it.
+                justification: |
+                  Imported and removed pages change the parent tree after it was read; the keys must not collide with
+                  existing ones, and a removed page must leave no entry that leads to elements that are gone.
+                tests:
+                  - StructureBookkeeper_AddPageEntry_RecordsElementsUnderNewKey
+                  - StructureBookkeeper_RemoveKeyAndOwner_DropEntriesAndNumbering

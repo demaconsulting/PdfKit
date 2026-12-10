@@ -375,6 +375,25 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     }
 
     /// <summary>
+    ///     Gets the encryption details of the document: the security handler, algorithm, crypt filters, permissions,
+    ///     and the credential that opened it; <see langword="null"/> when the document is not encrypted, and always
+    ///     for a created document.
+    /// </summary>
+    /// <remarks>
+    ///     Permissions are reported and not enforced. The value describes the file as opened: saving with
+    ///     <see cref="PdfSaveOptions.RemoveEncryption"/> writes a decrypted copy and does not change it.
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public PdfEncryptionInfo? Encryption
+    {
+        get
+        {
+            ThrowIfDisposed();
+            return _store?.Encryption;
+        }
+    }
+
+    /// <summary>
     ///     Gets a value indicating whether the document had to be repaired: its cross-reference data was rebuilt
     ///     by scanning the file, or an object was found by scanning because its cross-reference entry was wrong.
     /// </summary>

@@ -236,6 +236,27 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the document reports the encryption details and credential of every pypdf-encrypted
+    ///     fixture, and none for an unencrypted fixture.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Encryption_PypdfFixtures_ReportsDetailsAndCredential()
+    {
+        // Arrange / Act: open an RC4-40 fixture with its user password, an AES-128 fixture with its owner password,
+        // and an unencrypted fixture
+        using var rc4 = PdfDocument.Open(FixtureLoader.Load("encrypted-rc4-40-r2-user-password.pdf"), "user-secret");
+        using var aes = PdfDocument.Open(FixtureLoader.Load("encrypted-aes128-r4-user-password.pdf"), "owner-secret");
+        using var plain = PdfDocument.Open(FixtureLoader.Load("classic-xref-single-page.pdf"));
+
+        // Assert: algorithm, key length, and credential agree with each file; the plain file has none
+        Assert.Equal(PdfEncryptionAlgorithm.Rc4, rc4.Encryption!.Algorithm);
+        Assert.Equal(40, rc4.Encryption.KeyLengthBits);
+        Assert.Equal(PdfEncryptionCredential.UserPassword, rc4.Encryption.Credential);
+        Assert.Equal(PdfEncryptionAlgorithm.Aes128, aes.Encryption!.Algorithm);
+        Assert.Equal(PdfEncryptionCredential.OwnerPassword, aes.Encryption.Credential);
+        Assert.Null(plain.Encryption);
+    }
+    /// <summary>
     ///     Proves that damaged files are repaired and their pages found.
     /// </summary>
     /// <param name="fileName">The fixture.</param>
@@ -1191,6 +1212,75 @@ public class DocumentSubsystemTests
         Assert.Equal("other.pdf", remote.FileName);
         Assert.IsType<PdfArray>(remote.Destination);
         Assert.Equal("run.bat", launch.FileName);
+    }
+
+    /// <summary>
+    ///     Proves that the outline items, form fields, and structure of imported pages follow them to the target, at the
+    ///     positions the copies take, while what belongs to the pages that were not imported stays behind.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_ImportPages_OutlinesFormsStructure_FollowPages()
+    {
+        // Arrange: a saved source of three pages with an outline, a form, and structure; a target with one blank page
+        using var source = PdfDocument.Open(ImportFeatureFixture.Build().ToArray());
+        using var target = PdfDocument.Create();
+        target.AddPage(PdfPageSize.A4);
+
+        // Act: import the first two pages, save, and open the result
+        target.ImportPages(source, [0, 1]);
+        using var reopened = PdfDocument.Open(target.ToArray());
+
+        // Assert: Ch2 and its page stayed behind; the items lead to the copies at positions 1 and 2
+        Assert.Equal(3, reopened.PageCount);
+        Assert.Equal(["Ch1@1", "Ch1/S1@2"], ImportFeatureFixture.Outline(reopened));
+        Assert.Equal(2, Assert.IsType<PdfInteger>(Assert.IsType<PdfDictionary>(reopened.Resolve(reopened.Catalog["Outlines"]))["Count"]).Value);
+
+        // Assert: the fields of the imported pages, with widgets on the copies of their pages
+        Assert.Equal(["Name", "Other"], ImportFeatureFixture.FieldNames(reopened));
+        Assert.Equal(reopened.Pages[1].ObjectId, Assert.IsType<PdfReference>(ImportFeatureFixture.Field(reopened, "Name")["P"]).Id);
+        Assert.Equal(reopened.Pages[2].ObjectId, Assert.IsType<PdfReference>(ImportFeatureFixture.Field(reopened, "Other")["P"]).Id);
+
+        // Assert: a tagged document of the Document element and two paragraphs, with a parent tree entry per page
+        Assert.True(Assert.IsType<PdfBoolean>(Assert.IsType<PdfDictionary>(reopened.Catalog["MarkInfo"])["Marked"]).Value);
+        Assert.Equal(3, ImportFeatureFixture.StructureElementCount(reopened));
+        Assert.Equal(2, ImportFeatureFixture.ParentTreeEntryCount(reopened));
+        Assert.False(reopened.Pages[0].Dictionary.ContainsKey("StructParents"));
+        Assert.True(reopened.Pages[1].Dictionary.ContainsKey("StructParents"));
+        Assert.True(reopened.Pages[2].Dictionary.ContainsKey("StructParents"));
+    }
+
+    /// <summary>
+    ///     Proves that removing a page removes the outline items that lead to it, takes its widgets out of the form, and
+    ///     removes its structure content with the elements that it leaves empty.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_RemovePage_OutlinesFormsStructure_Removed()
+    {
+        // Arrange: a saved document of three pages with an outline, a form, and structure
+        using var document = PdfDocument.Open(ImportFeatureFixture.Build().ToArray());
+        Assert.Equal(4, ImportFeatureFixture.StructureElementCount(document));
+        Assert.Equal(3, ImportFeatureFixture.ParentTreeEntryCount(document));
+
+        // Act: remove the middle page
+        document.RemovePage(1);
+        using var reopened = PdfDocument.Open(document.ToArray());
+
+        // Assert: the section of the page is gone, the chapter that has no other item stays, and so do the others
+        Assert.Equal(2, reopened.PageCount);
+        Assert.Equal(["Ch1@0", "Ch2@1"], ImportFeatureFixture.Outline(reopened));
+        Assert.Equal(["Name", "Third"], ImportFeatureFixture.FieldNames(reopened));
+        Assert.Equal(3, ImportFeatureFixture.StructureElementCount(reopened));
+        Assert.Equal(2, ImportFeatureFixture.ParentTreeEntryCount(reopened));
+
+        // Act: remove the page the first chapter leads to
+        reopened.RemovePage(0);
+        using var again = PdfDocument.Open(reopened.ToArray());
+
+        // Assert: only what belongs to the last page is left
+        Assert.Equal(["Ch2@0"], ImportFeatureFixture.Outline(again));
+        Assert.Equal(["Third"], ImportFeatureFixture.FieldNames(again));
+        Assert.Equal(2, ImportFeatureFixture.StructureElementCount(again));
+        Assert.Equal(1, ImportFeatureFixture.ParentTreeEntryCount(again));
     }
 
     /// <summary>

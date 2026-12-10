@@ -281,6 +281,115 @@ public class PdfStructureBuilderTests
     }
 
     /// <summary>
+    ///     Proves that opening for editing creates the root of a document without structure (marking the document as
+    ///     tagged), and opens the existing root of a tagged document with its kids and its next key.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_OpenForEditing_NewAndExistingTree_ReturnsRootKidsAndBookkeeper()
+    {
+        // Arrange: a document without structure, and a tagged document that was saved and opened again
+        using var plain = PdfDocument.Create();
+        using var tagged = PdfDocument.Create();
+        var page = tagged.AddPage(PdfPageSize.A4);
+        var content = page.BeginContent();
+        using (var element = tagged.StructureBuilder.BeginElement(PdfStandardStructureType.P))
+        {
+            using (content.Tag(element))
+            {
+                Text(content);
+            }
+
+            content.Finish();
+        }
+
+        using var reopened = PdfDocument.Open(tagged.ToArray());
+
+        // Act
+        var created = plain.StructureBuilder.OpenForEditing();
+        var existing = reopened.StructureBuilder.OpenForEditing();
+
+        // Assert: a new empty root is in the catalog and the document is marked
+        Assert.Equal(plain.Catalog["StructTreeRoot"], created.Root);
+        Assert.Empty(created.Kids);
+        Assert.Equal(0, created.Bookkeeper.NextKey);
+        Assert.True(Assert.IsType<PdfBoolean>(Assert.IsType<PdfDictionary>(plain.Catalog["MarkInfo"])["Marked"]).Value);
+
+        // Assert: the existing root, with its one kid, and keys that continue after the page's key
+        Assert.Equal(reopened.Catalog["StructTreeRoot"], existing.Root);
+        Assert.Single(existing.Kids);
+        Assert.Equal(1, existing.Bookkeeper.NextKey);
+    }
+
+    /// <summary>
+    ///     Proves that a map of the root is created when missing and is the same dictionary the next time, for both the
+    ///     role map and the class map.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_GetMap_CreatesAndReusesMap()
+    {
+        // Arrange: a document whose structure tree is open for editing
+        using var document = PdfDocument.Create();
+        var builder = document.StructureBuilder;
+        builder.OpenForEditing();
+        Assert.False(Root(document).ContainsKey("RoleMap"));
+
+        // Act
+        var roleMap = builder.GetMap(new PdfName("RoleMap"));
+        roleMap["Callout"] = new PdfName("P");
+        var again = builder.GetMap(new PdfName("RoleMap"));
+        var classMap = builder.GetMap(new PdfName("ClassMap"));
+
+        // Assert: the maps are the root's own entries, created once
+        Assert.Same(roleMap, again);
+        Assert.Same(roleMap, document.Resolve(Root(document)["RoleMap"]));
+        Assert.Same(classMap, document.Resolve(Root(document)["ClassMap"]));
+        Assert.NotSame(roleMap, classMap);
+    }
+
+    /// <summary>
+    ///     Proves that an object passed to the builder for an imported element is added to the document.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_AddElementObject_AddsObjectToDocument()
+    {
+        // Arrange
+        using var document = PdfDocument.Create();
+        var element = new PdfDictionary { [PdfName.Type] = new PdfName("StructElem"), ["S"] = new PdfName("P") };
+
+        // Act
+        var reference = document.StructureBuilder.AddElementObject(element);
+
+        // Assert: the reference resolves to the same dictionary, which is saved with the document once it is reachable
+        Assert.Same(element, document.Resolve(reference));
+        document.Catalog["TestElement"] = reference;
+        using var reopened = PdfDocument.Open(document.ToArray());
+        Assert.IsType<PdfDictionary>(reopened.Resolve(reopened.Catalog["TestElement"]));
+    }
+
+    /// <summary>
+    ///     Proves that a page noted with the builder gets its tab order from the structure at the next save, and that
+    ///     a page that was not noted does not.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_NotePage_PageGetsTabOrderAtSave()
+    {
+        // Arrange: two pages, one noted
+        using var document = PdfDocument.Create();
+        var noted = document.AddPage(PdfPageSize.A4);
+        var other = document.AddPage(PdfPageSize.A4);
+        var builder = document.StructureBuilder;
+        builder.OpenForEditing();
+
+        // Act
+        builder.NotePage(noted);
+        _ = document.ToArray();
+
+        // Assert
+        Assert.Equal("S", Assert.IsType<PdfName>(noted.Dictionary["Tabs"]).Value);
+        Assert.False(other.Dictionary.ContainsKey("Tabs"));
+    }
+
+    /// <summary>
     ///     Proves that the title preference and the tab order are not written when switched off, and that the language
     ///     can be removed.
     /// </summary>
