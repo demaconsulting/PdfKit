@@ -370,7 +370,7 @@ public sealed class PdfStructureElementBuilder : IDisposable
 
     /// <summary>
     ///     Sets the number of rows and columns a table cell spans (the <c>/RowSpan</c> and <c>/ColSpan</c> table
-    ///     attributes); a span of 1, the default, is not written.
+    ///     attributes); a span of 1, the default, is not written, and removes the value set earlier.
     /// </summary>
     /// <param name="rowSpan">The number of rows; at least 1.</param>
     /// <param name="colSpan">The number of columns; at least 1.</param>
@@ -379,14 +379,58 @@ public sealed class PdfStructureElementBuilder : IDisposable
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(rowSpan, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(colSpan, 1);
-        if (rowSpan > 1)
+        SetOrRemoveSpan(new PdfName("RowSpan"), rowSpan);
+        SetOrRemoveSpan(new PdfName("ColSpan"), colSpan);
+    }
+
+    /// <summary>
+    ///     Writes a span attribute, or removes it when the span is the default of 1.
+    /// </summary>
+    /// <param name="key">The attribute name.</param>
+    /// <param name="span">The span.</param>
+    private void SetOrRemoveSpan(PdfName key, int span)
+    {
+        if (span > 1)
         {
-            SetAttribute(TableOwner, new PdfName("RowSpan"), new PdfInteger(rowSpan));
+            SetAttribute(TableOwner, key, new PdfInteger(span));
+        }
+        else
+        {
+            RemoveAttribute(TableOwner, key);
+        }
+    }
+
+    /// <summary>
+    ///     Removes an attribute of an attribute owner, and the owner's dictionary when nothing but the owner is left.
+    /// </summary>
+    /// <param name="owner">The attribute owner.</param>
+    /// <param name="key">The attribute name.</param>
+    private void RemoveAttribute(PdfName owner, PdfName key)
+    {
+        var attributes = _attributes.Find(item => item.Get(OwnerKey) is PdfName existing && existing == owner);
+        if (attributes is null || !attributes.Remove(key))
+        {
+            return;
         }
 
-        if (colSpan > 1)
+        if (attributes.Count > 1)
         {
-            SetAttribute(TableOwner, new PdfName("ColSpan"), new PdfInteger(colSpan));
+            return;
+        }
+
+        // Only the owner entry is left: drop the dictionary, and with it /A when it was the last
+        _attributes.Remove(attributes);
+        switch (_attributes.Count)
+        {
+            case 0:
+                _dictionary.Remove(AttributesKey);
+                break;
+            case 1:
+                _dictionary[AttributesKey] = _attributes[0];
+                break;
+            default:
+                _dictionary[AttributesKey] = new PdfArray(_attributes);
+                break;
         }
     }
 
@@ -444,7 +488,10 @@ public sealed class PdfStructureElementBuilder : IDisposable
     /// <param name="page">The page that holds the annotation; must not be null.</param>
     /// <param name="annotation">The reference to the annotation dictionary; must not be null.</param>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when the reference does not lead to a dictionary.</exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the reference does not lead to a dictionary, or the annotation is not in the page's
+    ///     <c>/Annots</c> array.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     ///     Thrown when the element has ended, the annotation already belongs to the structure, or the page is not a page
     ///     of the document.

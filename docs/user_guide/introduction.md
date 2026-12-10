@@ -2357,9 +2357,9 @@ The builder also works for an opened document, and with `PdfSaveMode.Incremental
 When the document already has a structure tree, the builder *appends* to it: new top-level elements become further kids
 of the structure tree root, the existing parent tree entries are kept, new keys start after `/ParentTreeNextKey`, and
 role map and class map entries are added to the existing maps. It refuses, with `InvalidOperationException`, what it
-cannot merge safely: a structure tree root that is not an indirect object, a parent tree that cannot be read completely,
-more tagged content on a page that already has structure, a custom type that the existing role map maps differently, and
-identifiers when the document already has an ID tree (name trees are not merged).
+cannot merge safely: a structure tree root that is not an indirect object or not a dictionary, a parent tree that cannot
+be read completely, more tagged content on a page that already has structure, a custom type that the existing role map
+maps differently, and identifiers when the document already has an ID tree (name trees are not merged).
 
 ### Guarding Against Untagged Content
 

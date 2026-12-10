@@ -40,12 +40,13 @@ type through the builder, as the next kid of this element.
 **AddClass(className)**: adds a class (`/C`, a name for one class and an array for several) that must be defined with
 `DefineClass`.
 
-**SetAttribute(owner, key, value)**: sets an attribute for an attribute owner. One attribute dictionary (`/O` names
-the owner) is kept per owner; the element's `/A` is that dictionary, or an array of them when several owners are used.
-A value that is set again replaces the old one. The typed methods call it with the standard owners: **SetBoundingBox**
+**SetAttribute(owner, key, value)**: sets an attribute for an attribute owner. One attribute dictionary (`/O` names the
+owner) is kept per owner; the element's `/A` is that dictionary, or an array of them when several owners are used. A
+value that is set again replaces the old one. The typed methods call it with the standard owners: **SetBoundingBox**
 (`/BBox`) and **SetPlacement** (`/Placement`) for `Layout`, **SetTableScope** (`/Scope`), **SetCellSpan** (`/RowSpan`
-and `/ColSpan`, a span of 1 not written), **SetTableHeaders** (`/Headers`, the identifiers of header cells), and
-**SetTableSummary** (`/Summary`) for `Table`, and **SetListNumbering** (`/ListNumbering`) for `List`.
+and `/ColSpan`, a span of 1 not written and an earlier value removed, with an owner dictionary left empty),
+**SetTableHeaders** (`/Headers`, the identifiers of header cells), and **SetTableSummary** (`/Summary`) for `Table`, and
+**SetListNumbering** (`/ListNumbering`) for `List`.
 
 **AddAnnotation(page, annotation)**: adds an annotation of a page, given as a reference or as a `PdfAnnotation` read
 from the page, by way of the builder: the element gets an object reference kid (`/OBJR` with `/Pg` and `/Obj`) and the
@@ -57,10 +58,10 @@ element reference to the kids, in the order attached, which is the logical readi
 #### Error Handling
 
 Invalid arguments throw `ArgumentNullException` (a null owner, key, value, list, identifier, summary, page, or
-annotation), `ArgumentException` (the owner entry `/O` as an attribute key, a class name that is empty or already
-added, an annotation reference that does not lead to a dictionary, an annotation that is not an indirect object, a
-custom type that is empty or a standard type name, and an identifier another element already has), and
-`ArgumentOutOfRangeException` (an enumeration value or a type that is not defined, a span below 1).
+annotation), `ArgumentException` (the owner entry `/O` as an attribute key, a class name that is empty or already added,
+an annotation reference that does not lead to a dictionary or is not in the page's `/Annots`, an annotation that is not
+an indirect object, a custom type that is empty or a standard type name, and an identifier another element already has),
+and `ArgumentOutOfRangeException` (an enumeration value or a type that is not defined, a span below 1).
 `InvalidOperationException` is thrown for a state that cannot work: a child, kid, or annotation added to an ended
 element, ending an element while a child is still open, a class that the class map does not define, an annotation that
 already belongs to the structure, a page of another document, a custom type the role map maps elsewhere, and an

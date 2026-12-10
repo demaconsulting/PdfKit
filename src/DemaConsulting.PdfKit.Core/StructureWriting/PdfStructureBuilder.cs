@@ -33,7 +33,7 @@ namespace DemaConsulting.PdfKit;
 ///         further kids of the structure tree root, the existing parent tree entries are kept and new keys start after
 ///         them (<c>/ParentTreeNextKey</c> is honored), and role map and class map entries are added to the existing
 ///         maps. It refuses what it cannot merge safely, with <see cref="InvalidOperationException"/>: a structure tree
-///         root or parent tree that cannot be read completely, a page that already has structure (<c>/StructParents</c>)
+///         root that is not a dictionary, or a structure tree root or parent tree that cannot be read completely, a page that already has structure (<c>/StructParents</c>)
 ///         getting more tagged content, an element of a type that the existing role map maps differently, and
 ///         identifiers when an ID tree exists. An incremental save then writes the new objects and the changed root,
 ///         catalog, and pages, and keeps existing signatures valid.
@@ -101,6 +101,16 @@ public sealed class PdfStructureBuilder
     private static readonly PdfName TabsKey = new("Tabs");
 
     /// <summary>
+    ///     The viewer preferences entry of the catalog.
+    /// </summary>
+    private static readonly PdfName ViewerPreferencesKey = new("ViewerPreferences");
+
+    /// <summary>
+    ///     The title display entry of the viewer preferences.
+    /// </summary>
+    private static readonly PdfName DisplayDocTitleKey = new("DisplayDocTitle");
+
+    /// <summary>
     ///     The structure type names, by standard type.
     /// </summary>
     private static readonly PdfName[] TypeNames = [.. Enum.GetNames<PdfStandardStructureType>().Select(name => new PdfName(name))];
@@ -134,6 +144,32 @@ public sealed class PdfStructureBuilder
     ///     The pages that have structure, by dictionary identity, for their tab order.
     /// </summary>
     private readonly Dictionary<PdfDictionary, PdfPage> _pages = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The pages whose <c>/Tabs</c> this builder set to <c>S</c>, by dictionary identity, with the value it replaced
+    ///     (null when there was none).
+    /// </summary>
+    private readonly Dictionary<PdfDictionary, PdfObject?> _tabsEarlier = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     Whether this builder wrote the <c>/DisplayDocTitle</c> entry (it was not already true).
+    /// </summary>
+    private bool _titleOwned;
+
+    /// <summary>
+    ///     The value of <c>/DisplayDocTitle</c> that this builder replaced, or null when there was none.
+    /// </summary>
+    private PdfObject? _titleEarlier;
+
+    /// <summary>
+    ///     The viewer preferences dictionary this builder created, or null when it did not create one.
+    /// </summary>
+    private PdfDictionary? _createdPreferences;
+
+    /// <summary>
+    ///     Whether this builder wrote the ID tree currently in the root.
+    /// </summary>
+    private bool _idTreeWritten;
 
     /// <summary>
     ///     The untagged content found while drawing, under <see cref="PdfUntaggedContentHandling.Report"/>.
@@ -435,26 +471,101 @@ public sealed class PdfStructureBuilder
         root[ParentTreeNextKeyKey] = new PdfInteger(_bookkeeper.NextKey);
         WriteIdTree(root);
 
-        // The tab order of the pages that have structure
+        // The tab order of the pages that have structure; a page this builder changed gets its earlier value back when
+        // the option is turned off before a later save
         if (TabOrderFollowsStructure)
         {
-            foreach (var page in _pages.Values)
+            foreach (var dictionary in _pages.Values.Select(page => page.Dictionary))
             {
-                page.Dictionary[TabsKey] = new PdfName("S");
+                var earlier = dictionary.Get(TabsKey);
+                if (!_tabsEarlier.ContainsKey(dictionary) && earlier is not PdfName { Value: "S" })
+                {
+                    _tabsEarlier[dictionary] = earlier;
+                }
+
+                dictionary[TabsKey] = new PdfName("S");
             }
+        }
+        else
+        {
+            foreach (var (page, earlier) in _tabsEarlier)
+            {
+                if (page.Get(TabsKey) is PdfName { Value: "S" })
+                {
+                    RestoreEntry(page, TabsKey, earlier);
+                }
+            }
+
+            _tabsEarlier.Clear();
         }
 
         // The catalog: the title preference and the language are the caller's; the structure entries are ours
+        WriteDisplayDocTitle();
+    }
+
+    /// <summary>
+    ///     Writes <c>/DisplayDocTitle</c> when <see cref="DisplayDocumentTitle"/> is set; otherwise removes the entry
+    ///     this builder wrote earlier, keeping the other viewer preferences.
+    /// </summary>
+    private void WriteDisplayDocTitle()
+    {
+        var catalog = _document.Catalog;
+        var preferences = _document.Resolve(catalog.Get(ViewerPreferencesKey)) as PdfDictionary;
         if (DisplayDocumentTitle)
         {
-            var preferences = _document.Resolve(_document.Catalog.Get("ViewerPreferences")) as PdfDictionary;
             if (preferences is null)
             {
                 preferences = [];
-                _document.Catalog["ViewerPreferences"] = preferences;
+                catalog[ViewerPreferencesKey] = preferences;
+                _createdPreferences = preferences;
             }
 
-            preferences["DisplayDocTitle"] = PdfBoolean.True;
+            if (!_titleOwned && preferences.Get(DisplayDocTitleKey) is not PdfBoolean { Value: true })
+            {
+                _titleOwned = true;
+                _titleEarlier = preferences.Get(DisplayDocTitleKey);
+            }
+
+            preferences[DisplayDocTitleKey] = PdfBoolean.True;
+            return;
+        }
+
+        if (preferences is null || !_titleOwned)
+        {
+            return;
+        }
+
+        _titleOwned = false;
+        if (preferences.Get(DisplayDocTitleKey) is PdfBoolean { Value: true })
+        {
+            RestoreEntry(preferences, DisplayDocTitleKey, _titleEarlier);
+        }
+
+        _titleEarlier = null;
+
+        // A preferences dictionary this builder created and nothing else uses goes away with its entry
+        if (ReferenceEquals(preferences, _createdPreferences) && preferences.Count == 0)
+        {
+            catalog.Remove(ViewerPreferencesKey);
+            _createdPreferences = null;
+        }
+    }
+
+    /// <summary>
+    ///     Gives an entry its earlier value back, or removes it when it had none.
+    /// </summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <param name="key">The entry.</param>
+    /// <param name="earlier">The earlier value, or null.</param>
+    private static void RestoreEntry(PdfDictionary dictionary, PdfName key, PdfObject? earlier)
+    {
+        if (earlier is null)
+        {
+            dictionary.Remove(key);
+        }
+        else
+        {
+            dictionary[key] = earlier;
         }
     }
 
@@ -609,7 +720,7 @@ public sealed class PdfStructureBuilder
     /// <param name="element">The element.</param>
     /// <param name="page">The page that holds the annotation.</param>
     /// <param name="annotation">The annotation.</param>
-    /// <exception cref="ArgumentException">Thrown when the reference does not lead to a dictionary.</exception>
+    /// <exception cref="ArgumentException">Thrown when the reference does not lead to a dictionary, or is not in the page's <c>/Annots</c>.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the element has ended, the annotation has structure already, or the page belongs to another document.</exception>
     internal void AddAnnotation(PdfStructureElementBuilder element, PdfPage page, PdfReference annotation)
     {
@@ -628,6 +739,13 @@ public sealed class PdfStructureBuilder
         if (_document.Resolve(annotation) is not PdfDictionary dictionary)
         {
             throw new ArgumentException("The reference does not lead to an annotation dictionary.", nameof(annotation));
+        }
+
+        // Only an annotation of this page can be reached through it, so any other dictionary is refused
+        if (_document.Resolve(page.Dictionary.Get("Annots")) is not PdfArray annotations ||
+            !annotations.Any(item => item is PdfReference listed && listed.Id == annotation.Id))
+        {
+            throw new ArgumentException("The annotation is not in the page's /Annots array.", nameof(annotation));
         }
 
         if (dictionary.ContainsKey(PdfName.StructParent))
@@ -795,6 +913,13 @@ public sealed class PdfStructureBuilder
         long nextKey = 0;
         IReadOnlyDictionary<long, PdfObject> existingPairs = new Dictionary<long, PdfObject>();
         var entry = catalog.Get(StructTreeRootKey);
+
+        // A present entry that is not a dictionary is damage that appending cannot repair, and replacing it would hide it
+        if (entry is not null && entry is not PdfNull && _document.Resolve(entry) is not PdfDictionary)
+        {
+            throw new InvalidOperationException("The document's structure tree root is not a dictionary; it cannot be appended to.");
+        }
+
         if (entry is not null && _document.Resolve(entry) is PdfDictionary existing)
         {
             // Append to the existing tree: its root must be an indirect object, so that the change is an object update
@@ -885,6 +1010,19 @@ public sealed class PdfStructureBuilder
     {
         if (_ids.Count == 0)
         {
+            // Without identifiers the tree this builder wrote goes away, and its objects are retired; a tree it did not
+            // write is not its to remove
+            if (_idTreeWritten)
+            {
+                root.Remove(IdTreeKey);
+                foreach (var id in _idTreePool)
+                {
+                    _set(id, PdfNull.Instance);
+                }
+
+                _idTreeWritten = false;
+            }
+
             return;
         }
 
@@ -911,6 +1049,7 @@ public sealed class PdfStructureBuilder
         }
 
         root[IdTreeKey] = TreeWriter.WriteNameTree(pairs, Node);
+        _idTreeWritten = true;
         for (var index = used; index < _idTreePool.Count; index++)
         {
             _set(_idTreePool[index], PdfNull.Instance);

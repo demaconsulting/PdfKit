@@ -520,4 +520,202 @@ public class PdfStructureBuilderTests
         var outerContent = outer.BeginContent();
         Assert.Throws<InvalidOperationException>(() => outerContent.DrawForm(form));
     }
+
+    /// <summary>
+    ///     Builds a saved-ready document with one tagged page.
+    /// </summary>
+    /// <param name="document">The new document.</param>
+    /// <param name="page">The tagged page.</param>
+    /// <param name="id">The identifier of the element, or null.</param>
+    /// <returns>The builder of the document.</returns>
+    private static PdfStructureBuilder TaggedPage(out PdfDocument document, out PdfPage page, string? id = null)
+    {
+        document = PdfDocument.Create();
+        page = document.AddPage(PdfPageSize.A4);
+        var builder = document.StructureBuilder;
+        using var element = builder.BeginElement(PdfStandardStructureType.P);
+        element.Id = id;
+        var content = page.BeginContent();
+        using (content.Tag(element))
+        {
+            Text(content);
+        }
+
+        content.Finish();
+        return builder;
+    }
+
+    /// <summary>
+    ///     Proves that a structure tree root that is present but not a dictionary, direct or through a reference, is
+    ///     refused and left in the catalog instead of being replaced.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_BeginElement_NonDictionaryRoot_RefusedAndKept()
+    {
+        // Arrange and act: a direct name, and a reference to an integer
+        using var direct = PdfDocument.Create();
+        var name = new PdfName("Broken");
+        direct.Catalog["StructTreeRoot"] = name;
+        using var indirect = PdfDocument.Create();
+        var reference = indirect.AddObject(new PdfInteger(7));
+        indirect.Catalog["StructTreeRoot"] = reference;
+
+        // Assert: refused, and the entries are unchanged
+        Assert.Throws<InvalidOperationException>(() => direct.StructureBuilder.BeginElement(PdfStandardStructureType.P));
+        Assert.Throws<InvalidOperationException>(() => indirect.StructureBuilder.BeginElement(PdfStandardStructureType.P));
+        Assert.Same(name, direct.Catalog["StructTreeRoot"]);
+        Assert.Equal(reference, indirect.Catalog["StructTreeRoot"]);
+        Assert.False(direct.StructureBuilder.IsStarted);
+    }
+
+    /// <summary>
+    ///     Proves that a drawing call that is refused for its content records no untagged content under reporting, and
+    ///     that a valid call afterwards still does.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_UntaggedContent_RefusedCall_NotRecorded()
+    {
+        // Arrange: reporting, and a text object whose font cannot encode the text
+        using var document = PdfDocument.Create();
+        var builder = document.StructureBuilder;
+        builder.UntaggedContent = PdfUntaggedContentHandling.Report;
+        var content = document.AddPage(PdfPageSize.A4).BeginContent();
+        content.UnmappableCharacters = PdfUnmappableCharacterHandling.Throw;
+        content.BeginText().SetFont(PdfStandardFont.Helvetica, 12);
+
+        // Act: both text forms throw for the character
+        Assert.Throws<ArgumentException>(() => content.ShowText("\u4E2D"));
+        Assert.Throws<ArgumentException>(() => content.ShowText(PdfTextItem.FromString("\u4E2D")));
+
+        // Assert: nothing recorded by the refused calls; the valid call records
+        Assert.Empty(builder.UntaggedContentIssues);
+        content.ShowText("x");
+        Assert.Single(builder.UntaggedContentIssues);
+    }
+
+    /// <summary>
+    ///     Proves that turning the tab order off after a save removes the entry the builder wrote and restores a value
+    ///     that was there before, so the next save does not keep it.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_TabOrderFollowsStructure_TurnedOffAfterSave_RemovesOwnedEntry()
+    {
+        // Arrange: one page without a tab order, one with another
+        var builder = TaggedPage(out var document, out var page);
+        using var disposer = document;
+        var other = document.AddPage(PdfPageSize.A4);
+        other.Dictionary["Tabs"] = new PdfName("R");
+        using (var element = builder.BeginElement(PdfStandardStructureType.P))
+        {
+            var content = other.BeginContent();
+            using (content.Tag(element))
+            {
+                Text(content);
+            }
+
+            content.Finish();
+        }
+
+        // Act: save with the option on, then off
+        _ = document.ToArray();
+        Assert.Equal("S", ((PdfName)page.Dictionary["Tabs"]).Value);
+        Assert.Equal("S", ((PdfName)other.Dictionary["Tabs"]).Value);
+        builder.TabOrderFollowsStructure = false;
+        _ = document.ToArray();
+
+        // Assert: removed where it was ours alone, restored where it replaced a value
+        Assert.False(page.Dictionary.ContainsKey("Tabs"));
+        Assert.Equal("R", ((PdfName)other.Dictionary["Tabs"]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that turning the title display off after a save removes only the entry the builder wrote, keeps the
+    ///     other viewer preferences, and removes a preferences dictionary the builder created.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_DisplayDocumentTitle_TurnedOffAfterSave_RemovesOwnedEntry()
+    {
+        // Arrange: one document with viewer preferences of its own, one without
+        var kept = TaggedPage(out var withPreferences, out _);
+        using var firstDisposer = withPreferences;
+        withPreferences.Catalog["ViewerPreferences"] = new PdfDictionary { ["HideToolbar"] = PdfBoolean.True };
+        var created = TaggedPage(out var without, out _);
+        using var secondDisposer = without;
+
+        // Act: save with the option on, then off
+        _ = withPreferences.ToArray();
+        _ = without.ToArray();
+        Assert.True(((PdfBoolean)((PdfDictionary)withPreferences.Catalog["ViewerPreferences"])["DisplayDocTitle"]).Value);
+        Assert.True(without.Catalog.ContainsKey("ViewerPreferences"));
+        kept.DisplayDocumentTitle = false;
+        created.DisplayDocumentTitle = false;
+        _ = withPreferences.ToArray();
+        _ = without.ToArray();
+
+        // Assert: the foreign preference stays, ours is gone, and the dictionary we created is gone
+        var preferences = Assert.IsType<PdfDictionary>(withPreferences.Catalog["ViewerPreferences"]);
+        Assert.False(preferences.ContainsKey("DisplayDocTitle"));
+        Assert.True(((PdfBoolean)preferences["HideToolbar"]).Value);
+        Assert.False(without.Catalog.ContainsKey("ViewerPreferences"));
+    }
+
+    /// <summary>
+    ///     Proves that removing identifiers after a save rewrites the ID tree the builder wrote, and removing every
+    ///     one removes the tree and retires its objects.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_IdTree_AllIdsRemovedAfterSave_RemovedAndRetired()
+    {
+        // Arrange: a document whose elements have identifiers, saved
+        using var document = PdfDocument.Create();
+        var builder = document.StructureBuilder;
+        using var first = builder.BeginElement(PdfStandardStructureType.Div);
+        using var second = builder.BeginElement(PdfStandardStructureType.Div);
+        first.Id = "a";
+        second.Id = "b";
+        first.End();
+        second.End();
+        _ = document.ToArray();
+        var oldTree = Assert.IsType<PdfReference>(Root(document)["IDTree"]);
+        Assert.IsType<PdfDictionary>(document.GetObject(oldTree.Id));
+
+        // Act: remove one identifier, then the other, saving each time
+        first.Id = null;
+        _ = document.ToArray();
+        var names = Assert.IsType<PdfArray>(Assert.IsType<PdfDictionary>(document.Resolve(Root(document)["IDTree"]))["Names"]);
+        Assert.Equal(["b"], names.Where(item => item is PdfString).Select(item => ((PdfString)item).ToText()));
+        second.Id = null;
+        _ = document.ToArray();
+
+        // Assert: no tree is left in the root, and its objects are retired
+        Assert.False(Root(document).ContainsKey("IDTree"));
+        Assert.IsType<PdfNull>(document.GetObject(oldTree.Id));
+    }
+
+    /// <summary>
+    ///     Proves that an ID tree that the builder did not write is left alone when it adds elements without
+    ///     identifiers.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_IdTree_ForeignTree_Kept()
+    {
+        // Arrange: a saved document with an ID tree, opened again
+        byte[] saved;
+        using (var built = PdfDocument.Create())
+        {
+            using var element = built.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+            element.Id = "f";
+            element.End();
+            saved = built.ToArray();
+        }
+
+        // Act: append an element without an identifier and save
+        using var opened = PdfDocument.Open(saved);
+        opened.StructureBuilder.BeginElement(PdfStandardStructureType.P).End();
+        _ = opened.ToArray();
+
+        // Assert: the tree of the file is still there
+        var names = Assert.IsType<PdfArray>(Assert.IsType<PdfDictionary>(opened.Resolve(Root(opened)["IDTree"]))["Names"]);
+        Assert.Equal("f", ((PdfString)names[0]).ToText());
+    }
 }

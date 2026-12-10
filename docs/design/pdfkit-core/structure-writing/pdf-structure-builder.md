@@ -88,9 +88,13 @@ the annotation a key from the bookkeeper (`/StructParent`) and the element an `/
 3. Write the parent tree with the bookkeeper and set `/ParentTree` and `/ParentTreeNextKey` on the root.
 4. Write the ID tree of the identifiers in use with `TreeWriter`, in the byte order of their UTF-8 keys, reusing the
    objects of the earlier write and emptying (replacing with null) the ones no longer needed; nothing is written when
-   no identifier is in use.
-5. Set `/Tabs /S` on the pages that have structure when `TabOrderFollowsStructure` is on.
-6. Set `/ViewerPreferences` `/DisplayDocTitle true` when `DisplayDocumentTitle` is on.
+   no identifier is in use. When none is left after an earlier write, the `/IDTree` the builder wrote is removed from
+   the root and its objects are retired; an ID tree the builder did not write is never touched.
+5. Set `/Tabs /S` on the pages that have structure when `TabOrderFollowsStructure` is on, remembering the value each
+   page had; when it is off, give the pages the builder changed their earlier value back (or remove `/Tabs`).
+6. Set `/ViewerPreferences` `/DisplayDocTitle true` when `DisplayDocumentTitle` is on, remembering the earlier value;
+   when it is off, restore or remove only the entry the builder wrote, keeping the other preferences, and remove a
+   preferences dictionary the builder created once it is empty.
 
 **EnablePdfUa(title)**: writes the PDF/UA identification and the title with the unit's metadata helper and sets
 `DisplayDocumentTitle`. **Language** reads and writes the catalog's `/Lang`.
@@ -101,7 +105,8 @@ Invalid arguments throw `ArgumentNullException`, `ArgumentException` (an empty c
 name used as a custom type, an element or parent of another document's builder, a class defined twice, a duplicate
 identifier), or `ArgumentOutOfRangeException` (an undefined enumeration value). State errors throw
 `InvalidOperationException`: a parent or element that has ended, a role mapped to another standard type, a page of
-another document, a save with open elements, and the append refusals (a root that is not an indirect object, a parent
+another document, a save with open elements, and the append refusals (a root that is not an indirect object or not a
+dictionary, a parent
 tree that cannot be read completely, a page that already has `/StructParents`, an identifier while an ID tree not
 written by the builder exists), the untagged drawing under `Throw`, and a tagged form that is not finished, not painted,
 painted more than once, or painted inside another form. `PdfFormatException` is thrown when existing XMP metadata

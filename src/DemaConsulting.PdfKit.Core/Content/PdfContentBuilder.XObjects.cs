@@ -26,8 +26,9 @@ public sealed partial class PdfContentBuilder
     {
         ArgumentNullException.ThrowIfNull(image);
         RequirePageLevel("Do");
+        var name = RegisterImage(image);
         NoteDrawing();
-        _writer.Name(RegisterImage(image));
+        _writer.Name(name);
         _writer.Operator("Do");
         return this;
     }
@@ -57,8 +58,9 @@ public sealed partial class PdfContentBuilder
         RequireFinite(width);
         RequireFinite(height);
         RequirePageLevel("Do");
+        var name = RegisterImage(image);
         NoteDrawing();
-        return WritePlaced(RegisterImage(image), new PdfMatrix(width, 0, 0, height, x, y));
+        return WritePlaced(name, new PdfMatrix(width, 0, 0, height, x, y));
     }
 
     /// <summary>

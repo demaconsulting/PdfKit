@@ -179,4 +179,62 @@ public class PdfStructureElementBuilderTests
         element.End();
         Assert.Throws<InvalidOperationException>(() => element.AddAnnotation(page, third));
     }
+
+    /// <summary>
+    ///     Proves that a dictionary that is not in the page's annotations is refused and changed in no way.
+    /// </summary>
+    [Fact]
+    public void PdfStructureElementBuilder_AddAnnotation_NotInPageAnnots_RefusedUnchanged()
+    {
+        // Arrange: a dictionary that is an object of the document but not an annotation of the page
+        var element = Begin(out var owner, PdfStandardStructureType.Link);
+        using var _ = owner;
+        var page = owner.AddPage(PdfPageSize.A4);
+        page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), "https://a.example/");
+        var foreign = new PdfDictionary { [PdfName.Type] = new PdfName("Annot") };
+        var reference = owner.AddObject(foreign);
+
+        // Act and assert: refused, with no key and no kid
+        Assert.Throws<ArgumentException>(() => element.AddAnnotation(page, reference));
+        Assert.False(foreign.ContainsKey("StructParent"));
+        Assert.False(element.Dictionary.ContainsKey("K"));
+
+        // A page without annotations refuses as well
+        Assert.Throws<ArgumentException>(() => element.AddAnnotation(owner.AddPage(PdfPageSize.A4), reference));
+    }
+
+    /// <summary>
+    ///     Proves that setting a span back to 1 removes the attribute written earlier, and the attribute dictionary and
+    ///     entry when nothing else is left in them.
+    /// </summary>
+    [Fact]
+    public void PdfStructureElementBuilder_SetCellSpan_BackToOne_RemovesAttributes()
+    {
+        // Arrange: spans of 2 and another owner's attribute
+        var element = Begin(out var owner, PdfStandardStructureType.TD);
+        using var _ = owner;
+        element.SetCellSpan(2, 3);
+        element.SetBoundingBox(new PdfRectangle(1, 2, 3, 4));
+        var table = Assert.IsType<PdfDictionary>(Assert.IsType<PdfArray>(element.Dictionary["A"])[0]);
+
+        // Act and assert: one span removed, the other kept
+        element.SetCellSpan(1, 3);
+        Assert.False(table.ContainsKey("RowSpan"));
+        Assert.Equal(3L, ((PdfInteger)table["ColSpan"]).Value);
+
+        // Both removed: the table dictionary goes, the layout dictionary is the entry
+        element.SetCellSpan(1, 1);
+        var layout = Assert.IsType<PdfDictionary>(element.Dictionary["A"]);
+        Assert.Equal("Layout", ((PdfName)layout["O"]).Value);
+
+        // The last owner's dictionary goes with its entry
+        element.SetCellSpan(4, 1);
+        element.SetCellSpan(1, 1);
+        Assert.Equal("Layout", ((PdfName)Assert.IsType<PdfDictionary>(element.Dictionary["A"])["O"]).Value);
+        var only = Begin(out var second, PdfStandardStructureType.TD);
+        using var __ = second;
+        only.SetCellSpan(2, 2);
+        only.SetCellSpan(1, 1);
+        Assert.False(only.Dictionary.ContainsKey("A"));
+    }
 }

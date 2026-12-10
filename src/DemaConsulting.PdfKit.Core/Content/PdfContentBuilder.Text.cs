@@ -350,6 +350,9 @@ public sealed partial class PdfContentBuilder
             mapped[index] = MapItem(font, items[index]);
         }
 
+        // The items are valid, so the call will draw: apply the untagged content handling before anything is recorded
+        NoteDrawing();
+
         // Only now record the glyphs as used, since a font that embeds a subset includes exactly these glyphs
         foreach (var glyphs in mapped.OfType<PdfGlyph[]>())
         {
@@ -510,6 +513,9 @@ public sealed partial class PdfContentBuilder
     private PdfGlyph[] MapAndRecord(FontState font, string text)
     {
         var glyphs = font.Font.MapText(text, _unmappableCharacters);
+
+        // The text is valid, so the call will draw: apply the untagged content handling before anything is recorded
+        NoteDrawing();
         font.Resource.RecordUse(glyphs);
         return glyphs;
     }
@@ -628,11 +634,7 @@ public sealed partial class PdfContentBuilder
     private FontState RequireFont(string name)
     {
         RequireText(name);
-        var font = _font ?? throw new InvalidOperationException($"The {name} operator needs a font; set one with SetFont first.");
-
-        // Every caller shows text next
-        NoteDrawing();
-        return font;
+        return _font ?? throw new InvalidOperationException($"The {name} operator needs a font; set one with SetFont first.");
     }
 
     /// <summary>
