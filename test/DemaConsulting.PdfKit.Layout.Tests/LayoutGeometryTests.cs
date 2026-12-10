@@ -399,6 +399,34 @@ public class LayoutGeometryTests
     }
 
     /// <summary>
+    ///     Proves that when a query box is larger than the occupied area, occupied cells outside the box do not use up
+    ///     the scan budget, so items inside the box are all found and the result is not reported as truncated.
+    /// </summary>
+    [Fact]
+    public void SpatialGrid_Query_ManyOccupiedCellsOutsideBox_InRangeItemsFoundWithoutTruncation()
+    {
+        // Arrange: more occupied cells outside the query box than the scan budget allows, which come first in the
+        // grid's row-by-row order, and three items inside it
+        var grid = new SpatialGrid<string>(1);
+        var outside = SpatialGrid<string>.DefaultMaxCandidates * SpatialGrid<string>.ScanBudgetFactor * 2;
+        for (var index = 0; index < outside; index++)
+        {
+            grid.Add($"outside{index}", index, -5000, index + 0.5, -4999.5);
+        }
+
+        grid.Add("inside0", 0, 0, 0.5, 0.5);
+        grid.Add("inside1", 1, 0, 1.5, 0.5);
+        grid.Add("inside2", 2, 0, 2.5, 0.5);
+
+        // Act: a query box that is larger than the occupied area, so only occupied cells are visited
+        var found = grid.Query(-1000, -1000, 10, 10, out var isTruncated);
+
+        // Assert: every item inside the box, in insertion order, and no truncation
+        Assert.Equal(["inside0", "inside1", "inside2"], found);
+        Assert.False(isTruncated);
+    }
+
+    /// <summary>
     ///     Proves that the grid rejects an unusable cell size and candidate limit.
     /// </summary>
     [Fact]

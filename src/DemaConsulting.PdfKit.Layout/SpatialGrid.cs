@@ -233,11 +233,20 @@ internal sealed class SpatialGrid<T>
                 break;
             }
 
-            search.Visit();
-            if (cell.X >= x0 && cell.X <= x1 && cell.Y >= y0 && cell.Y <= y1)
+            // Cells outside the box are skipped without charging the scan budget, so they cannot hide items inside it;
+            // the cells are sorted by row, so the scan ends at the first row past the box
+            if (cell.Y > y1)
             {
-                search.Scan(_cells[cell]);
+                break;
             }
+
+            if (cell.Y < y0 || cell.X < x0 || cell.X > x1)
+            {
+                continue;
+            }
+
+            search.Visit();
+            search.Scan(_cells[cell]);
         }
     }
 
