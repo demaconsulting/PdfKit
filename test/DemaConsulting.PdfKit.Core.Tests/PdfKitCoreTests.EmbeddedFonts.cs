@@ -322,7 +322,7 @@ public partial class PdfKitCoreTests
         {
             var exception = Assert.Throws<PdfFontLicenseException>(() => PdfEmbeddedFont.Load(SyntheticFontBuilder.Font(fsType: fsType).Build()));
             Assert.Equal(fsType, exception.EmbeddingPermissions);
-            Assert.IsAssignableFrom<PdfException>(exception);
+            Assert.IsType<PdfException>(exception, exactMatch: false);
         }
 
         // Act / Assert: restricted fonts that also permit preview and print or editing load

@@ -68,8 +68,8 @@ public class CryptographyPkcsTests
         cms.CheckSignature(verifySignatureOnly: true);
 
         // Assert: one signer with the certificate
-        Assert.Single(cms.SignerInfos);
-        Assert.Equal(certificate.Thumbprint, cms.SignerInfos[0].Certificate!.Thumbprint);
+        var item = Assert.Single(cms.SignerInfos.Cast<SignerInfo>());
+        Assert.Equal(certificate.Thumbprint, item.Certificate!.Thumbprint);
     }
 
     /// <summary>

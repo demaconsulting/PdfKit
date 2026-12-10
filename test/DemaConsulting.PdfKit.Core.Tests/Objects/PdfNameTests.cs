@@ -43,7 +43,7 @@ public class PdfNameTests
         Assert.False(parsed != PdfName.Type);
         Assert.True(parsed != PdfName.Pages);
         Assert.False(parsed == missing);
-        Assert.True(missing == null);
+        Assert.Null(missing);
     }
 
     /// <summary>

@@ -250,7 +250,7 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <summary>
     ///     Gets the document catalog, found when the store was opened.
     /// </summary>
-    public PdfDictionary Catalog { get; private set; } = new();
+    public PdfDictionary Catalog { get; private set; } = [];
 
     /// <summary>
     ///     Gets the cross-reference sections, oldest first; empty when the table was rebuilt by repair.

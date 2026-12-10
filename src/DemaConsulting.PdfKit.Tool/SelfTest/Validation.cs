@@ -533,7 +533,7 @@ internal static class Validation
         for (var number = 1; number <= pageCount; number++)
         {
             var content = document.AddPage(PdfPageSize.Letter).BeginContent();
-            DrawLine(content, 700 - (60 * (number - 1)), $"Self-test page {number}");
+            DrawLine(content, 700 - (60.0 * (number - 1)), $"Self-test page {number}");
             content.Finish();
         }
 
@@ -619,11 +619,10 @@ internal static class Validation
             File.WriteAllText(context.ResultsFile, content);
             context.WriteLine($"Results written to {context.ResultsFile}");
         }
-        // Generic catch is justified here as a top-level handler that reports any failure to write the
-        // results file as an 'Error:' line with exit code 1. Expected exceptions from
-        // PathHelpers.CreateParentDirectory and the write are IOException, UnauthorizedAccessException,
-        // NotSupportedException, and ArgumentException (a malformed path, such as one with a NUL character).
-        catch (Exception ex)
+        // Only the exceptions that PathHelpers.CreateParentDirectory and the write document are reported as an
+        // 'Error:' line with exit code 1; a malformed path, such as one with a NUL character, raises ArgumentException.
+        // Anything else is a defect and must not be disguised.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
             context.WriteError($"Error: Failed to write results file: {ex.Message}");
         }

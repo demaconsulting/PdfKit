@@ -187,7 +187,7 @@ internal sealed class ObjectSerializer
 
         // Round away sub-precision noise; zero of either sign is written without a sign
         var rounded = Math.Round(value, RealDecimals, MidpointRounding.AwayFromZero);
-        if (rounded == 0)
+        if (rounded is 0)
         {
             return "0.0";
         }

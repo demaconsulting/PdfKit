@@ -181,25 +181,67 @@ internal static class StructureAttributeReader
         // A single attribute object
         if (value is not PdfArray array)
         {
-            if (AttributeDictionary(value) is { } single)
-            {
-                if (!reader.TryCharge())
-                {
-                    return false;
-                }
-
-                target.Add(Create(single, 0, className, reader));
-            }
-            else if (value is not null and not PdfNull)
-            {
-                reader.Report(PdfStructureIssueKind.InvalidAttribute, elementId, "An attribute entry is not an attribute object; it is ignored.");
-            }
-
-            return true;
+            return ReadSingleObject(value, className, target, reader, elementId);
         }
 
-        // An array of attribute objects, each optionally followed by its revision number; every entry costs a node, so
-        // classes sharing one huge array cannot multiply the work
+        return ReadObjectArray(array, className, target, reader, elementId, keepRevisions);
+    }
+
+    /// <summary>
+    ///     Reads a value that is not an array: one attribute object, or an ignored entry that is reported unless it is
+    ///     absent or null.
+    /// </summary>
+    /// <param name="value">The resolved <c>/A</c> or class map value.</param>
+    /// <param name="className">The class the object belongs to, or null for own attributes.</param>
+    /// <param name="target">The list the attribute is added to.</param>
+    /// <param name="reader">The read.</param>
+    /// <param name="elementId">The element's identifier, for issues.</param>
+    /// <returns><see langword="false"/> when the node budget ran out.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private static bool ReadSingleObject(
+        PdfObject? value,
+        PdfName? className,
+        List<PdfStructureAttribute> target,
+        StructureTreeReader reader,
+        PdfObjectId? elementId)
+    {
+        if (AttributeDictionary(value) is { } single)
+        {
+            if (!reader.TryCharge())
+            {
+                return false;
+            }
+
+            target.Add(Create(single, 0, className, reader));
+        }
+        else if (value is not null and not PdfNull)
+        {
+            reader.Report(PdfStructureIssueKind.InvalidAttribute, elementId, "An attribute entry is not an attribute object; it is ignored.");
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Reads an array of attribute objects, each optionally followed by its revision number.
+    /// </summary>
+    /// <param name="array">The resolved <c>/A</c> or class map array.</param>
+    /// <param name="className">The class the objects belong to, or null for own attributes.</param>
+    /// <param name="target">The list the attributes are added to.</param>
+    /// <param name="reader">The read.</param>
+    /// <param name="elementId">The element's identifier, for issues.</param>
+    /// <param name="keepRevisions">Whether revision numbers are kept (own attributes) or set to 0 (class attributes).</param>
+    /// <returns><see langword="false"/> when the node budget ran out.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private static bool ReadObjectArray(
+        PdfArray array,
+        PdfName? className,
+        List<PdfStructureAttribute> target,
+        StructureTreeReader reader,
+        PdfObjectId? elementId,
+        bool keepRevisions)
+    {
+        // Every entry costs a node, so classes sharing one huge array cannot multiply the work
         var index = 0;
         while (index < array.Count)
         {
@@ -217,18 +259,33 @@ internal static class StructureAttributeReader
             }
 
             // A revision number after the object belongs to it and is consumed with it
-            var revision = 0;
             index++;
-            if (index < array.Count && reader.Resolve(array[index], elementId) is PdfInteger { Value: >= 0 and <= int.MaxValue } number)
-            {
-                revision = keepRevisions ? (int)number.Value : 0;
-                index++;
-            }
-
+            var revision = ReadRevision(array, ref index, reader, elementId, keepRevisions);
             target.Add(Create(dictionary, revision, className, reader));
         }
 
         return true;
+    }
+
+    /// <summary>
+    ///     Reads the revision number that may follow an attribute object in an array, consuming it when present.
+    /// </summary>
+    /// <param name="array">The array of attribute objects.</param>
+    /// <param name="index">The index after the object; advanced past a revision number.</param>
+    /// <param name="reader">The read.</param>
+    /// <param name="elementId">The element's identifier, for issues.</param>
+    /// <param name="keepRevisions">Whether revision numbers are kept (own attributes) or set to 0 (class attributes).</param>
+    /// <returns>The revision number, or 0 when there is none or revisions are not kept.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private static int ReadRevision(PdfArray array, ref int index, StructureTreeReader reader, PdfObjectId? elementId, bool keepRevisions)
+    {
+        if (index < array.Count && reader.Resolve(array[index], elementId) is PdfInteger { Value: >= 0 and <= int.MaxValue } number)
+        {
+            index++;
+            return keepRevisions ? (int)number.Value : 0;
+        }
+
+        return 0;
     }
 
     /// <summary>

@@ -609,6 +609,30 @@ public sealed class PdfStructureContent
         var found = new HashSet<PdfStructureNode>(ReferenceEqualityComparer.Instance);
 
         // Marked-content references own the groups of their keys
+        MatchMarkedContentReferences(found);
+
+        // Object references own annotations, then image XObjects not already owned through marked content, then forms
+        MatchObjectReferences(found);
+
+        // The elements with content here, each marked once with its ancestors
+        foreach (var parent in found.Select(reference => reference.Parent))
+        {
+            for (var element = parent; element is not null && _elementsOnPage.Add(element); element = element.Parent)
+            {
+                // Marked by the loop condition
+            }
+        }
+
+        return References.Where(reference => !found.Contains(reference)).ToList();
+    }
+
+    /// <summary>
+    ///     Matches the marked-content references with the content groups of their keys; the first reference to a key
+    ///     owns its group.
+    /// </summary>
+    /// <param name="found">Receives the references that found content.</param>
+    private void MatchMarkedContentReferences(HashSet<PdfStructureNode> found)
+    {
         foreach (var reference in References.OfType<PdfMarkedContentReference>())
         {
             var key = KeyOf(reference);
@@ -623,8 +647,15 @@ public sealed class PdfStructureContent
                 _owned[reference] = group;
             }
         }
+    }
 
-        // Object references own annotations, then image XObjects not already owned through marked content, then forms
+    /// <summary>
+    ///     Matches the object references with annotations first, then with image XObjects not already owned through
+    ///     marked content, then with forms; the first reference to an object owns it.
+    /// </summary>
+    /// <param name="found">Receives the references that found content.</param>
+    private void MatchObjectReferences(HashSet<PdfStructureNode> found)
+    {
         var annotationsById = new Dictionary<PdfObjectId, PdfAnnotation>();
         var annotationsByDictionary = new Dictionary<PdfDictionary, PdfAnnotation>(ReferenceEqualityComparer.Instance);
         foreach (var annotation in Annotations)
@@ -640,15 +671,8 @@ public sealed class PdfStructureContent
         Dictionary<PdfObjectId, ContentGroup>? imageGroups = null;
         foreach (var reference in References.OfType<PdfObjectReference>())
         {
-            if ((reference.ObjectId is { } id && annotationsById.TryGetValue(id, out var annotation)) ||
-                (reference.Object is PdfDictionary dictionary && annotationsByDictionary.TryGetValue(dictionary, out annotation)))
+            if (TryMatchAnnotation(reference, annotationsById, annotationsByDictionary, found))
             {
-                found.Add(reference);
-                if (_annotationOwners.TryAdd(annotation, reference))
-                {
-                    _annotationOf[reference] = annotation;
-                }
-
                 continue;
             }
 
@@ -670,17 +694,35 @@ public sealed class PdfStructureContent
                 _owned[reference] = group;
             }
         }
+    }
 
-        // The elements with content here, each marked once with its ancestors
-        foreach (var parent in found.Select(reference => reference.Parent))
+    /// <summary>
+    ///     Matches an object reference with an annotation of the page, by identifier or by dictionary.
+    /// </summary>
+    /// <param name="reference">The object reference.</param>
+    /// <param name="annotationsById">The annotations by object identifier.</param>
+    /// <param name="annotationsByDictionary">The annotations by dictionary.</param>
+    /// <param name="found">Receives the reference when it names an annotation.</param>
+    /// <returns><see langword="true"/> when the reference names an annotation of the page.</returns>
+    private bool TryMatchAnnotation(
+        PdfObjectReference reference,
+        Dictionary<PdfObjectId, PdfAnnotation> annotationsById,
+        Dictionary<PdfDictionary, PdfAnnotation> annotationsByDictionary,
+        HashSet<PdfStructureNode> found)
+    {
+        if ((reference.ObjectId is { } id && annotationsById.TryGetValue(id, out var annotation)) ||
+            (reference.Object is PdfDictionary dictionary && annotationsByDictionary.TryGetValue(dictionary, out annotation)))
         {
-            for (var element = parent; element is not null && _elementsOnPage.Add(element); element = element.Parent)
+            found.Add(reference);
+            if (_annotationOwners.TryAdd(annotation, reference))
             {
-                // Marked by the loop condition
+                _annotationOf[reference] = annotation;
             }
+
+            return true;
         }
 
-        return References.Where(reference => !found.Contains(reference)).ToList();
+        return false;
     }
 
     /// <summary>

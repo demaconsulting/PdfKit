@@ -97,7 +97,7 @@ public class PdfSigningTypesTests
         var withCause = new PdfSigningException("signer failed", cause);
 
         // Assert: PdfKit exceptions with the message and cause
-        Assert.IsAssignableFrom<PdfException>(withDefault);
+        Assert.IsType<PdfException>(withDefault, exactMatch: false);
         Assert.False(string.IsNullOrEmpty(withDefault.Message));
         Assert.Equal("no space", withMessage.Message);
         Assert.Equal("signer failed", withCause.Message);

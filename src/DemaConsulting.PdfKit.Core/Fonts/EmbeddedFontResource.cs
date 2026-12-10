@@ -482,7 +482,7 @@ internal sealed class EmbeddedFontResource : PdfFontResource
             flags |= SerifFlag;
         }
 
-        if (face.ItalicAngle != 0 || (face.Os2 is { } selection && (selection.Selection & ItalicSelectionFlag) != 0))
+        if (face.ItalicAngle is not 0 || (face.Os2 is { } selection && (selection.Selection & ItalicSelectionFlag) != 0))
         {
             flags |= ItalicFlag;
         }
@@ -500,7 +500,7 @@ internal sealed class EmbeddedFontResource : PdfFontResource
     /// <param name="weight">The weight class.</param>
     /// <returns>The stem width in glyph space units, at least 10.</returns>
     private static int EstimateStemV(int weight) =>
-        Math.Max(10, (int)Math.Round(10 + 220 * (weight - 50) / 900.0, MidpointRounding.AwayFromZero));
+        Math.Max(10, (int)Math.Round(10 + 220.0 * (weight - 50) / 900.0, MidpointRounding.AwayFromZero));
 
     /// <summary>
     ///     Rounds a value to a whole number of glyph space units.

@@ -47,6 +47,11 @@ internal static class PagesCommand
     private static readonly string[] ValueOptions = ["--output|-o", "--select", "--delete", "--rotate", "--password"];
 
     /// <summary>
+    ///     The options that name the operation to apply; exactly one is required.
+    /// </summary>
+    private static readonly string[] OperationOptions = ["--select", "--delete", "--rotate"];
+
+    /// <summary>
     ///     Runs the command.
     /// </summary>
     /// <param name="context">The context for output.</param>
@@ -59,7 +64,7 @@ internal static class PagesCommand
         var reader = ArgumentReader.Parse(Name, args, ValueOptions, PdfFile.ImportFlags);
         var path = reader.RequireSingleInput(Name);
 
-        var operations = new[] { "--select", "--delete", "--rotate" }.Where(name => reader.GetValue(name) != null).ToList();
+        var operations = OperationOptions.Where(name => reader.GetValue(name) != null).ToList();
         if (operations.Count != 1)
         {
             throw new ArgumentException("Command 'pages' requires exactly one of --select, --delete, or --rotate");

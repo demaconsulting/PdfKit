@@ -163,34 +163,47 @@ internal static class GlyphNames
     /// <returns>The character U+00XX, or null when the component does not have one of these forms or is below 0x20.</returns>
     private static string? ParseProducerName(string component)
     {
-        int value;
-        if (component.Length == 3 && component[0] is 'g' or 'G')
+        if (!TryParseProducerValue(component, out var value))
         {
-            if (!int.TryParse(component.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value))
-            {
-                return null;
-            }
-        }
-        else
-        {
-            var digits = ReadOnlySpan<char>.Empty;
-            if (component.StartsWith("cid", StringComparison.Ordinal))
-            {
-                digits = component.AsSpan(3);
-            }
-            else if (component[0] is 'c' or 'C')
-            {
-                digits = component.AsSpan(1);
-            }
-
-            if (digits.Length is < 2 or > 3 || !IsDecimal(digits) ||
-                !int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out value))
-            {
-                return null;
-            }
+            return null;
         }
 
         return value is >= 0x20 and <= 0xFF ? ((char)value).ToString() : null;
+    }
+
+    /// <summary>
+    ///     Reads the number of a producer convention name: two hexadecimal digits after <c>g</c> or <c>G</c>, or two or
+    ///     three decimal digits after <c>c</c>, <c>C</c>, or <c>cid</c>.
+    /// </summary>
+    /// <param name="component">The name component, not empty.</param>
+    /// <param name="value">The number; 0 when the component does not have one of these forms.</param>
+    /// <returns><see langword="true"/> when the component has one of these forms.</returns>
+    private static bool TryParseProducerValue(string component, out int value)
+    {
+        // gXX and GXX carry two hexadecimal digits
+        if (component.Length == 3 && component[0] is 'g' or 'G')
+        {
+            return int.TryParse(component.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value);
+        }
+
+        // cDD, CDD, and cidDD carry decimal digits
+        var digits = ReadOnlySpan<char>.Empty;
+        if (component.StartsWith("cid", StringComparison.Ordinal))
+        {
+            digits = component.AsSpan(3);
+        }
+        else if (component[0] is 'c' or 'C')
+        {
+            digits = component.AsSpan(1);
+        }
+
+        if (digits.Length is < 2 or > 3 || !IsDecimal(digits))
+        {
+            value = 0;
+            return false;
+        }
+
+        return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out value);
     }
 
     /// <summary>

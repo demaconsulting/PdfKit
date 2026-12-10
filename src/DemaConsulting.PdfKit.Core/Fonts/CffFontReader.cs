@@ -155,7 +155,7 @@ internal sealed class CffFontReader
 
         // Index a CID-keyed charset for lookups by CID, the lowest GID first; names are indexed while reading
         _nameToGlyphId = parts.NameToGlyphId;
-        _cidToGlyphId = new Dictionary<int, int>();
+        _cidToGlyphId = [];
         if (IsCidKeyed)
         {
             for (var glyphId = 0; glyphId < _charset.Length; glyphId++)
@@ -416,7 +416,7 @@ internal sealed class CffFontReader
         var charsetId = topDict.TryGetValue(CharsetOperator, out var operands) && operands.Length > 0
             ? operands[^1]
             : IsoAdobeCharset;
-        if (charsetId == IsoAdobeCharset)
+        if (charsetId is IsoAdobeCharset)
         {
             for (var glyphId = 1; glyphId < charset.Length; glyphId++)
             {
@@ -468,33 +468,16 @@ internal sealed class CffFontReader
 
         var position = (int)offset;
         var format = data[position++];
-        var glyphId = 1;
+        int glyphId;
         switch (format)
         {
             case 0:
-                // One two-byte SID per glyph
-                for (; glyphId < charset.Length && position + 2L <= data.Length; glyphId++, position += 2)
-                {
-                    charset[glyphId] = (data[position] << 8) | data[position + 1];
-                }
-
+                glyphId = ReadCharsetSids(data, position, charset);
                 break;
 
             case 1:
             case 2:
-                // Ranges of consecutive SIDs: first SID and a one-byte (format 1) or two-byte (format 2) count
-                var rangeLength = format == 1 ? 3 : 4;
-                while (glyphId < charset.Length && position + (long)rangeLength <= data.Length)
-                {
-                    var first = (data[position] << 8) | data[position + 1];
-                    var left = format == 1 ? data[position + 2] : (data[position + 2] << 8) | data[position + 3];
-                    position += rangeLength;
-                    for (var step = 0; step <= left && glyphId < charset.Length; step++)
-                    {
-                        charset[glyphId++] = first + step;
-                    }
-                }
-
+                glyphId = ReadCharsetRanges(data, position, format, charset);
                 break;
 
             default:
@@ -508,6 +491,51 @@ internal sealed class CffFontReader
         }
 
         return true;
+    }
+
+    /// <summary>
+    ///     Reads the glyph SIDs of a format 0 charset: one two-byte SID per glyph, from GID 1.
+    /// </summary>
+    /// <param name="data">The program bytes.</param>
+    /// <param name="position">The position of the first SID.</param>
+    /// <param name="charset">Receives the SID of each glyph from GID 1.</param>
+    /// <returns>The first GID that received no SID because the data or the glyphs ran out.</returns>
+    private static int ReadCharsetSids(ReadOnlySpan<byte> data, int position, int[] charset)
+    {
+        var glyphId = 1;
+        for (; glyphId < charset.Length && position + 2L <= data.Length; glyphId++, position += 2)
+        {
+            charset[glyphId] = (data[position] << 8) | data[position + 1];
+        }
+
+        return glyphId;
+    }
+
+    /// <summary>
+    ///     Reads the ranges of a format 1 or 2 charset: ranges of consecutive SIDs, each a first SID and a one-byte
+    ///     (format 1) or two-byte (format 2) count of further SIDs.
+    /// </summary>
+    /// <param name="data">The program bytes.</param>
+    /// <param name="position">The position of the first range.</param>
+    /// <param name="format">The charset format, 1 or 2.</param>
+    /// <param name="charset">Receives the SID of each glyph from GID 1.</param>
+    /// <returns>The first GID that received no SID because the data or the glyphs ran out.</returns>
+    private static int ReadCharsetRanges(ReadOnlySpan<byte> data, int position, int format, int[] charset)
+    {
+        var glyphId = 1;
+        var rangeLength = format == 1 ? 3 : 4;
+        while (glyphId < charset.Length && position + (long)rangeLength <= data.Length)
+        {
+            var first = (data[position] << 8) | data[position + 1];
+            var left = format == 1 ? data[position + 2] : (data[position + 2] << 8) | data[position + 3];
+            position += rangeLength;
+            for (var step = 0; step <= left && glyphId < charset.Length; step++)
+            {
+                charset[glyphId++] = first + step;
+            }
+        }
+
+        return glyphId;
     }
 
     /// <summary>
@@ -533,15 +561,7 @@ internal sealed class CffFontReader
         {
             case StandardEncodingId:
                 // The Standard encoding names codes; each name selects the glyph the charset gives it
-                parts.EncodingNames = new string?[256];
-                for (var code = 0; code < 256; code++)
-                {
-                    var name = StandardEncodings.Standard.GetGlyphName(code);
-                    parts.EncodingNames[code] = name;
-                    glyphIds[code] = name is not null && FindGlyph(parts, name) is { } glyphId ? glyphId : 0;
-                }
-
-                parts.EncodingGlyphIds = glyphIds;
+                ReadStandardEncoding(parts, glyphIds);
                 return;
 
             case ExpertEncodingId:
@@ -555,17 +575,44 @@ internal sealed class CffFontReader
                     return;
                 }
 
-                // Name each code after the glyph it selects
-                parts.EncodingGlyphIds = glyphIds;
-                parts.EncodingNames ??= new string?[256];
-                for (var code = 0; code < 256; code++)
-                {
-                    parts.EncodingNames[code] ??= glyphIds[code] > 0 && glyphIds[code] < parts.GlyphNames.Length
-                        ? parts.GlyphNames[glyphIds[code]]
-                        : null;
-                }
-
+                NameEncodedCodes(parts, glyphIds);
                 return;
+        }
+    }
+
+    /// <summary>
+    ///     Builds the built-in encoding of a program that uses the Standard encoding.
+    /// </summary>
+    /// <param name="parts">The parsed program; receives the encoding's glyph names and glyph IDs.</param>
+    /// <param name="glyphIds">Receives the GID of each code, 0 when the charset has no glyph of the code's name.</param>
+    private static void ReadStandardEncoding(Parts parts, int[] glyphIds)
+    {
+        parts.EncodingNames = new string?[256];
+        for (var code = 0; code < 256; code++)
+        {
+            var name = StandardEncodings.Standard.GetGlyphName(code);
+            parts.EncodingNames[code] = name;
+            glyphIds[code] = name is not null && FindGlyph(parts, name) is { } glyphId ? glyphId : 0;
+        }
+
+        parts.EncodingGlyphIds = glyphIds;
+    }
+
+    /// <summary>
+    ///     Completes the built-in encoding of a program with a custom encoding by naming each code after the glyph it
+    ///     selects, where a supplement has not named it already.
+    /// </summary>
+    /// <param name="parts">The parsed program; receives the encoding's glyph names and glyph IDs.</param>
+    /// <param name="glyphIds">The GID of each code.</param>
+    private static void NameEncodedCodes(Parts parts, int[] glyphIds)
+    {
+        parts.EncodingGlyphIds = glyphIds;
+        parts.EncodingNames ??= new string?[256];
+        for (var code = 0; code < 256; code++)
+        {
+            parts.EncodingNames[code] ??= glyphIds[code] > 0 && glyphIds[code] < parts.GlyphNames.Length
+                ? parts.GlyphNames[glyphIds[code]]
+                : null;
         }
     }
 
@@ -884,12 +931,12 @@ internal sealed class CffFontReader
             case >= 247 and <= 250:
                 Require(end, position, 2);
                 position += 2;
-                return ((first - 247) * 256) + data[position - 1] + 108;
+                return ((first - 247) * 256.0) + data[position - 1] + 108;
 
             case >= 251 and <= 254:
                 Require(end, position, 2);
                 position += 2;
-                return (-(first - 251) * 256) - data[position - 1] - 108;
+                return (-(first - 251) * 256.0) - data[position - 1] - 108;
 
             default:
                 throw new PdfFormatException(

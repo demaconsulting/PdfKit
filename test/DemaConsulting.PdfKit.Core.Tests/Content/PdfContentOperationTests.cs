@@ -33,7 +33,7 @@ public class PdfContentOperationTests
         // Assert: the operands kept their values and cannot be changed through the operation
         Assert.Equal("m", operation.Operator);
         Assert.Equal("m int:10 real:20.5000000000", ContentOperationText.Describe(operation));
-        Assert.IsAssignableFrom<IReadOnlyList<PdfObject>>(operation.Operands);
+        Assert.IsType<IReadOnlyList<PdfObject>>(operation.Operands, exactMatch: false);
         Assert.Throws<NotSupportedException>(() => ((IList<PdfObject>)operation.Operands).Add(PdfNull.Instance));
         Assert.Equal(-1, operation.Offset);
         Assert.False(operation.IsInlineImage);

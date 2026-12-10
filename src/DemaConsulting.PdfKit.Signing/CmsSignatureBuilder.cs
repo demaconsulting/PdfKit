@@ -106,7 +106,7 @@ internal static class CmsSignatureBuilder
         var certificate = signer.Certificate;
 
         // Digest the DER SET OF signed attributes and have the signer sign that digest
-        var signedAttributes = EncodeSignedAttributes(certificate, digestAlgorithm, contentDigest.Span, signingTime);
+        var signedAttributes = EncodeSignedAttributes(certificate, contentDigest.Span, signingTime);
         var attributesDigest = digestAlgorithm.Hash(signedAttributes);
         var value = await signer.SignHashAsync(attributesDigest, digestAlgorithm, cancellationToken).ConfigureAwait(false)
                     ?? throw new PdfSigningException("The signer returned no signature value.");
@@ -152,13 +152,11 @@ internal static class CmsSignatureBuilder
     ///     Encodes the signed attributes as a DER SET OF, the form that is digested and signed (RFC 5652 §5.4).
     /// </summary>
     /// <param name="certificate">The signer certificate, bound by the signing-certificate-v2 attribute.</param>
-    /// <param name="digestAlgorithm">The digest algorithm.</param>
     /// <param name="contentDigest">The digest of the signed content.</param>
     /// <param name="signingTime">The signing time attribute value, or null for none.</param>
     /// <returns>The DER encoding with the universal SET tag.</returns>
     internal static byte[] EncodeSignedAttributes(
         X509Certificate2 certificate,
-        PdfDigestAlgorithm digestAlgorithm,
         ReadOnlySpan<byte> contentDigest,
         DateTimeOffset? signingTime)
     {

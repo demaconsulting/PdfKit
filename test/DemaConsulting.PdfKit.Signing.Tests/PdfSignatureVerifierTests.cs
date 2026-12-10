@@ -152,8 +152,8 @@ public class PdfSignatureVerifierTests
         // Assert: the full run is complete and intact; the limited one verified an intact signature but is incomplete
         Assert.True(complete.IsComplete);
         Assert.True(complete.AreAllIntact);
-        Assert.Single(limited.Signatures);
-        Assert.True(limited.Signatures[0].IsIntact);
+        var item = Assert.Single(limited.Signatures);
+        Assert.True(item.IsIntact);
         Assert.False(limited.IsComplete);
         Assert.False(limited.AreAllIntact);
         Assert.NotEmpty(limited.Issues);

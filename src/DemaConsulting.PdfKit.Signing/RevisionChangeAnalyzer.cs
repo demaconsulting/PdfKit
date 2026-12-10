@@ -202,32 +202,7 @@ internal static class RevisionChangeAnalyzer
         var budget = new WorkBudget(maxValues);
         var added = new List<PdfObjectId>();
         var modified = new List<PdfObjectId>();
-        foreach (var id in revision.DefinedObjects)
-        {
-            var newValue = after.GetObject(id);
-            if (IsStructural(newValue))
-            {
-                continue;
-            }
-
-            var oldValue = before.GetObject(id);
-            if (newValue is PdfNull)
-            {
-                // Redefining a live object as null deletes its content; it is a modification, never a no-op
-                if (oldValue is not PdfNull)
-                {
-                    modified.Add(id);
-                }
-            }
-            else if (oldValue is PdfNull)
-            {
-                added.Add(id);
-            }
-            else if (!DeepEquals(oldValue, newValue, 0, budget))
-            {
-                modified.Add(id);
-            }
-        }
+        CollectAddedAndModified(before, after, revision, budget, added, modified);
 
         // A freed number is a deletion when the object existed before; it is probed with the generation it last had
         // (a generation of 1 or more is common after earlier reuse), not a fixed 0
@@ -278,6 +253,51 @@ internal static class RevisionChangeAnalyzer
             CreatedSignatureFields = context.CreatedSignatureFields.Distinct().ToList().AsReadOnly(),
             ChangedFields = context.ChangedFields.Distinct().ToList().AsReadOnly(),
         };
+    }
+
+    /// <summary>
+    ///     Sorts the objects a revision defines into added and modified ones, skipping structure and identical rewrites.
+    /// </summary>
+    /// <param name="before">The document ending at the previous revision.</param>
+    /// <param name="after">The document ending at the revision.</param>
+    /// <param name="revision">The revision.</param>
+    /// <param name="budget">The work budget of the revision.</param>
+    /// <param name="added">Receives the objects that did not exist before, in definition order.</param>
+    /// <param name="modified">Receives the objects whose value changed, in definition order.</param>
+    private static void CollectAddedAndModified(
+        PdfDocument before,
+        PdfDocument after,
+        PdfRevision revision,
+        WorkBudget budget,
+        List<PdfObjectId> added,
+        List<PdfObjectId> modified)
+    {
+        foreach (var id in revision.DefinedObjects)
+        {
+            var newValue = after.GetObject(id);
+            if (IsStructural(newValue))
+            {
+                continue;
+            }
+
+            var oldValue = before.GetObject(id);
+            if (newValue is PdfNull)
+            {
+                // Redefining a live object as null deletes its content; it is a modification, never a no-op
+                if (oldValue is not PdfNull)
+                {
+                    modified.Add(id);
+                }
+            }
+            else if (oldValue is PdfNull)
+            {
+                added.Add(id);
+            }
+            else if (!DeepEquals(oldValue, newValue, 0, budget))
+            {
+                modified.Add(id);
+            }
+        }
     }
 
     /// <summary>
@@ -676,12 +696,7 @@ internal static class RevisionChangeAnalyzer
 
             if (id == _permissions)
             {
-                if (!isAdded)
-                {
-                    return ClassifyExistingPermissions(value as PdfDictionary, old as PdfDictionary);
-                }
-
-                return IsFirstCertification() ? PdfModificationLevel.Signatures : PdfModificationLevel.Other;
+                return ClassifyPermissionsObject(value as PdfDictionary, old as PdfDictionary, isAdded);
             }
 
             if (id == _securityStore)
@@ -695,8 +710,40 @@ internal static class RevisionChangeAnalyzer
                 return ClassifyField(field, value as PdfDictionary, old as PdfDictionary);
             }
 
-            // Signature values and annotations; other dictionaries and streams have no role of their own
-            // A signature value added by an update must sign that update; a copy of an earlier signature is not one
+            return ClassifyByDictionaryRole(value, isAdded);
+        }
+
+        /// <summary>
+        ///     Classifies a change of the permissions dictionary: an added one is a signature's only when it names this
+        ///     revision's own first certification, a modified one is judged entry by entry.
+        /// </summary>
+        /// <param name="value">The new permissions dictionary.</param>
+        /// <param name="old">The previous permissions dictionary.</param>
+        /// <param name="isAdded">Whether the object was added (rather than modified).</param>
+        /// <returns>The class.</returns>
+        private PdfModificationLevel ClassifyPermissionsObject(PdfDictionary? value, PdfDictionary? old, bool isAdded)
+        {
+            if (!isAdded)
+            {
+                return ClassifyExistingPermissions(value, old);
+            }
+
+            return IsFirstCertification() ? PdfModificationLevel.Signatures : PdfModificationLevel.Other;
+        }
+
+        /// <summary>
+        ///     Classifies a changed object that is not a known container or field by its own dictionary: a signature
+        ///     value, a document timestamp, or an annotation.
+        /// </summary>
+        /// <remarks>
+        ///     A signature value added by an update must sign that update; a copy of an earlier signature is not one.
+        ///     Other dictionaries and streams have no role of their own.
+        /// </remarks>
+        /// <param name="value">The new object value.</param>
+        /// <param name="isAdded">Whether the object was added (rather than modified).</param>
+        /// <returns>The class, or null when the object has no role of its own.</returns>
+        private PdfModificationLevel? ClassifyByDictionaryRole(PdfObject value, bool isAdded)
+        {
             if (value is PdfDictionary dictionary && dictionary.Get(PdfName.Type) is PdfName type)
             {
                 if (type == SignatureNames.Sig)
@@ -822,7 +869,7 @@ internal static class RevisionChangeAnalyzer
                 return PdfModificationLevel.Other;
             }
 
-            old ??= new PdfDictionary();
+            old ??= [];
             var level = PdfModificationLevel.None;
             foreach (var key in ChangedKeys(value, old))
             {
@@ -925,7 +972,7 @@ internal static class RevisionChangeAnalyzer
         /// <param name="entry">The previous entry, or null when absent.</param>
         /// <returns>An empty list when absent, the list, or null when the entry was not a list.</returns>
         private PdfArray? PreviousList(PdfObject? entry) =>
-            entry is null ? new PdfArray() : _before.Resolve(entry) as PdfArray;
+            entry is null ? [] : _before.Resolve(entry) as PdfArray;
 
         /// <summary>
         ///     Classifies an item added to a field or annotation list.
@@ -968,20 +1015,7 @@ internal static class RevisionChangeAnalyzer
             // A new signature field and widget; other new fields are not form filling
             if (old is null)
             {
-                if (!field.IsSignature || !HasOwnValue(field))
-                {
-                    return PdfModificationLevel.Other;
-                }
-
-                // Creating a field (or widget) is recorded apart from signing an existing one, because a certification
-                // that permits form filling and signing does not permit new signature fields
-                if (!IsDocumentTimestamp(field))
-                {
-                    CreatedSignatureFields.Add(field.FullName);
-                }
-
-                AddSignedField(field);
-                return signatureLevel;
+                return ClassifyNewField(field, signatureLevel);
             }
 
             // An existing field may only change its value and appearance
@@ -993,23 +1027,7 @@ internal static class RevisionChangeAnalyzer
 
             if (field.IsSignature)
             {
-                // A signature field may be signed once, by a signature of this update; an existing value must not change.
-                // Only that empty-to-signed transition is a signature change
-                var wasSigned = WasSigned(field, old);
-                if (keys.Contains(SignatureNames.V))
-                {
-                    if (wasSigned || !HasOwnValue(field))
-                    {
-                        return PdfModificationLevel.Other;
-                    }
-
-                    AddSignedField(field);
-                    return signatureLevel;
-                }
-
-                // Rewriting the appearance of a signed field could disguise what was signed; of an empty field, it is
-                // form filling
-                return wasSigned ? PdfModificationLevel.Other : PdfModificationLevel.FormFilling;
+                return ClassifyExistingSignatureField(field, old, keys, signatureLevel);
             }
 
             if (keys.Count > 0)
@@ -1018,6 +1036,66 @@ internal static class RevisionChangeAnalyzer
             }
 
             return PdfModificationLevel.FormFilling;
+        }
+
+        /// <summary>
+        ///     Classifies a field or widget the revision added: only a signature field carrying this revision's own
+        ///     signature (or none) is accepted, because other new fields are not form filling.
+        /// </summary>
+        /// <param name="field">The field it belongs to.</param>
+        /// <param name="signatureLevel">The class of a signature of this kind: signature or document security.</param>
+        /// <returns>The class.</returns>
+        private PdfModificationLevel ClassifyNewField(SignatureFieldEntry field, PdfModificationLevel signatureLevel)
+        {
+            if (!field.IsSignature || !HasOwnValue(field))
+            {
+                return PdfModificationLevel.Other;
+            }
+
+            // Creating a field (or widget) is recorded apart from signing an existing one, because a certification
+            // that permits form filling and signing does not permit new signature fields
+            if (!IsDocumentTimestamp(field))
+            {
+                CreatedSignatureFields.Add(field.FullName);
+            }
+
+            AddSignedField(field);
+            return signatureLevel;
+        }
+
+        /// <summary>
+        ///     Classifies a change of an existing signature field whose changed keys are all value or appearance keys.
+        /// </summary>
+        /// <remarks>
+        ///     A signature field may be signed once, by a signature of this update; an existing value must not change.
+        ///     Only that empty-to-signed transition is a signature change.
+        /// </remarks>
+        /// <param name="field">The field it belongs to.</param>
+        /// <param name="old">The previous dictionary.</param>
+        /// <param name="keys">The changed keys.</param>
+        /// <param name="signatureLevel">The class of a signature of this kind: signature or document security.</param>
+        /// <returns>The class.</returns>
+        private PdfModificationLevel ClassifyExistingSignatureField(
+            SignatureFieldEntry field,
+            PdfDictionary old,
+            List<PdfName> keys,
+            PdfModificationLevel signatureLevel)
+        {
+            var wasSigned = WasSigned(field, old);
+            if (keys.Contains(SignatureNames.V))
+            {
+                if (wasSigned || !HasOwnValue(field))
+                {
+                    return PdfModificationLevel.Other;
+                }
+
+                AddSignedField(field);
+                return signatureLevel;
+            }
+
+            // Rewriting the appearance of a signed field could disguise what was signed; of an empty field, it is
+            // form filling
+            return wasSigned ? PdfModificationLevel.Other : PdfModificationLevel.FormFilling;
         }
 
         /// <summary>

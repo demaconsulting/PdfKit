@@ -452,7 +452,40 @@ public sealed partial class PdfStructureBuilder
         }
 
         // Tagged forms: their marked-content references name the form and the page, and the form needs its key
-        foreach (var owner in _bookkeeper.Owners.Where(entry => entry.Owner is PdfFormXObject))
+        CompleteTaggedForms();
+
+        // The root's entries
+        var root = _root;
+        root[ParentTreeKey] = _bookkeeper.WriteParentTree(_add, _set);
+        root[ParentTreeNextKeyKey] = new PdfInteger(_bookkeeper.NextKey);
+        WriteIdTree(root);
+
+        // The tab order of the pages that have structure; a page this builder changed gets its earlier value back when
+        // the option is turned off before a later save
+        if (TabOrderFollowsStructure)
+        {
+            SetStructureTabOrder();
+        }
+        else
+        {
+            RestoreTabOrder();
+        }
+
+        // The catalog: the title preference and the language are the caller's; the structure entries are ours
+        WriteDisplayDocTitle();
+    }
+
+    /// <summary>
+    ///     Finishes the tagged forms: points each marked-content reference at its form and page, and gives the form its
+    ///     structure parent key, so the parent tree can resolve content painted through the form.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when a tagged form is not finished, was not painted on a page, or was painted on a page that is not an
+    ///     indirect object.
+    /// </exception>
+    private void CompleteTaggedForms()
+    {
+        foreach (var owner in _bookkeeper!.Owners.Where(entry => entry.Owner is PdfFormXObject))
         {
             var form = (PdfFormXObject)owner.Owner;
             var reference = form.Reference
@@ -471,43 +504,40 @@ public sealed partial class PdfStructureBuilder
                 stream.Dictionary[PdfName.StructParents] = new PdfInteger(owner.Key);
             }
         }
+    }
 
-        // The root's entries
-        var root = _root;
-        root[ParentTreeKey] = _bookkeeper.WriteParentTree(_add, _set);
-        root[ParentTreeNextKeyKey] = new PdfInteger(_bookkeeper.NextKey);
-        WriteIdTree(root);
-
-        // The tab order of the pages that have structure; a page this builder changed gets its earlier value back when
-        // the option is turned off before a later save
-        if (TabOrderFollowsStructure)
+    /// <summary>
+    ///     Sets the tab order of every page that has structure to follow the structure, remembering the earlier value of
+    ///     a page this builder changes so that it can be restored.
+    /// </summary>
+    private void SetStructureTabOrder()
+    {
+        foreach (var dictionary in _pages.Values.Select(page => page.Dictionary))
         {
-            foreach (var dictionary in _pages.Values.Select(page => page.Dictionary))
+            var earlier = dictionary.Get(TabsKey);
+            if (!_tabsEarlier.ContainsKey(dictionary) && earlier is not PdfName { Value: "S" })
             {
-                var earlier = dictionary.Get(TabsKey);
-                if (!_tabsEarlier.ContainsKey(dictionary) && earlier is not PdfName { Value: "S" })
-                {
-                    _tabsEarlier[dictionary] = earlier;
-                }
-
-                dictionary[TabsKey] = new PdfName("S");
-            }
-        }
-        else
-        {
-            foreach (var (page, earlier) in _tabsEarlier)
-            {
-                if (page.Get(TabsKey) is PdfName { Value: "S" })
-                {
-                    RestoreEntry(page, TabsKey, earlier);
-                }
+                _tabsEarlier[dictionary] = earlier;
             }
 
-            _tabsEarlier.Clear();
+            dictionary[TabsKey] = new PdfName("S");
+        }
+    }
+
+    /// <summary>
+    ///     Gives the pages this builder changed their earlier tab order back, after the option was turned off.
+    /// </summary>
+    private void RestoreTabOrder()
+    {
+        foreach (var (page, earlier) in _tabsEarlier)
+        {
+            if (page.Get(TabsKey) is PdfName { Value: "S" })
+            {
+                RestoreEntry(page, TabsKey, earlier);
+            }
         }
 
-        // The catalog: the title preference and the language are the caller's; the structure entries are ours
-        WriteDisplayDocTitle();
+        _tabsEarlier.Clear();
     }
 
     /// <summary>
@@ -929,31 +959,7 @@ public sealed partial class PdfStructureBuilder
 
         if (entry is not null && _document.Resolve(entry) is PdfDictionary existing)
         {
-            // Append to the existing tree: its root must be an indirect object, so that the change is an object update
-            if (entry is not PdfReference existingReference)
-            {
-                throw new InvalidOperationException("The document's structure tree root is not an indirect object; it cannot be appended to.");
-            }
-
-            existingPairs = NumberTreeReader.ReadAll(existing.Get(ParentTreeKey), _document, out var truncated);
-            if (truncated)
-            {
-                throw new InvalidOperationException("The document's parent tree is too large to read completely; it cannot be appended to.");
-            }
-
-            // The next key follows the highest one; with none left (Int64.MaxValue is taken) it stays at the maximum
-            // and the bookkeeper refuses to hand out keys
-            var highestKey = existingPairs.Count == 0 ? -1 : existingPairs.Keys.Max();
-            nextKey = highestKey == long.MaxValue ? long.MaxValue : Math.Max(0, highestKey + 1);
-            if (_document.Resolve(existing.Get(ParentTreeNextKeyKey)) is PdfInteger { Value: >= 0 } declared)
-            {
-                nextKey = Math.Max(nextKey, declared.Value);
-            }
-
-            _rootKids = OpenKids(existing);
-            _foreignIdTree = existing.ContainsKey(IdTreeKey);
-            _root = existing;
-            _rootReference = existingReference;
+            nextKey = OpenExistingRoot(existing, entry, out existingPairs);
         }
         else
         {
@@ -974,6 +980,50 @@ public sealed partial class PdfStructureBuilder
         }
 
         markInfo["Marked"] = PdfBoolean.True;
+    }
+
+    /// <summary>
+    ///     Opens an existing structure tree root for appending: reads its parent tree, works out the next key, and adopts
+    ///     the root and its kids.
+    /// </summary>
+    /// <param name="existing">The existing root dictionary.</param>
+    /// <param name="entry">The catalog entry that names the root, which must be an indirect reference.</param>
+    /// <param name="existingPairs">Receives the key and value pairs of the existing parent tree.</param>
+    /// <returns>The next structure parent key to hand out.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when the root is not an indirect object or the parent tree is too large to read completely.
+    /// </exception>
+    private long OpenExistingRoot(
+        PdfDictionary existing,
+        PdfObject entry,
+        out IReadOnlyDictionary<long, PdfObject> existingPairs)
+    {
+        // Append to the existing tree: its root must be an indirect object, so that the change is an object update
+        if (entry is not PdfReference existingReference)
+        {
+            throw new InvalidOperationException("The document's structure tree root is not an indirect object; it cannot be appended to.");
+        }
+
+        existingPairs = NumberTreeReader.ReadAll(existing.Get(ParentTreeKey), _document, out var truncated);
+        if (truncated)
+        {
+            throw new InvalidOperationException("The document's parent tree is too large to read completely; it cannot be appended to.");
+        }
+
+        // The next key follows the highest one; with none left (Int64.MaxValue is taken) it stays at the maximum
+        // and the bookkeeper refuses to hand out keys
+        var highestKey = existingPairs.Count == 0 ? -1 : existingPairs.Keys.Max();
+        var nextKey = highestKey == long.MaxValue ? long.MaxValue : Math.Max(0, highestKey + 1);
+        if (_document.Resolve(existing.Get(ParentTreeNextKeyKey)) is PdfInteger { Value: >= 0 } declared)
+        {
+            nextKey = Math.Max(nextKey, declared.Value);
+        }
+
+        _rootKids = OpenKids(existing);
+        _foreignIdTree = existing.ContainsKey(IdTreeKey);
+        _root = existing;
+        _rootReference = existingReference;
+        return nextKey;
     }
 
     /// <summary>

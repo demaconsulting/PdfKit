@@ -67,7 +67,7 @@ public partial class PdfKitCoreTests
     public void PdfKitCore_Open_FilePath_ReadsDocumentWithoutLockingFile()
     {
         // Arrange: a fixture written to a temporary file
-        var path = Path.Combine(Path.GetTempPath(), $"pdfkit-system-{Guid.NewGuid():N}.pdf");
+        var path = Path.Join(Path.GetTempPath(), $"pdfkit-system-{Guid.NewGuid():N}.pdf");
         File.WriteAllBytes(path, FixtureLoader.Load("contents-array-two-streams.pdf"));
         try
         {
@@ -448,7 +448,7 @@ public partial class PdfKitCoreTests
 
         // Act / Assert: opening is refused with a password exception, which is a PDF exception
         var exception = Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(data, password));
-        Assert.IsAssignableFrom<PdfException>(exception);
+        Assert.IsType<PdfException>(exception, exactMatch: false);
     }
 
     /// <summary>
@@ -799,7 +799,7 @@ public partial class PdfKitCoreTests
         // Arrange: an opened multi-page fixture with an edit, and a temporary path
         using var document = PdfDocument.Open(FixtureLoader.Load("multi-page-mixed-mediabox-rotate.pdf"));
         document.Catalog["PageLabelsNote"] = document.AddObject(new PdfString(Encoding.ASCII.GetBytes("edited")));
-        var path = Path.Combine(Path.GetTempPath(), $"pdfkit-system-save-{Guid.NewGuid():N}.pdf");
+        var path = Path.Join(Path.GetTempPath(), $"pdfkit-system-save-{Guid.NewGuid():N}.pdf");
         using var stream = new MemoryStream();
         try
         {

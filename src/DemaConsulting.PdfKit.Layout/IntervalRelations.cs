@@ -68,6 +68,27 @@ internal static class IntervalRelations
             return IntervalRelation.PrecededBy;
         }
 
+        // The intervals neither coincide nor lie apart, so they touch, share an end, or overlap
+        return ClassifyOverlapping(a0, a1, b0, b1, t, sameStart, sameEnd);
+    }
+
+    /// <summary>
+    ///     Classifies two ordered intervals that are neither equal nor apart by more than the tolerance.
+    /// </summary>
+    /// <remarks>
+    ///     Split from <see cref="Of"/> so the early exits for equal and separated intervals stay apart from the finer
+    ///     tests, which keeps the fixed order of tests that guarantees exactly one relation per pair.
+    /// </remarks>
+    /// <param name="a0">The start of the first interval.</param>
+    /// <param name="a1">The end of the first interval.</param>
+    /// <param name="b0">The start of the second interval.</param>
+    /// <param name="b1">The end of the second interval.</param>
+    /// <param name="t">The sanitized tolerance.</param>
+    /// <param name="sameStart">Whether the starts coincide.</param>
+    /// <param name="sameEnd">Whether the ends coincide.</param>
+    /// <returns>The relation of the first interval to the second.</returns>
+    private static IntervalRelation ClassifyOverlapping(double a0, double a1, double b0, double b1, double t, bool sameStart, bool sameEnd)
+    {
         // The end of one coincides with the start of the other; the earlier center decides when both do
         var meets = Math.Abs(a1 - b0) <= t;
         var metBy = Math.Abs(b1 - a0) <= t;

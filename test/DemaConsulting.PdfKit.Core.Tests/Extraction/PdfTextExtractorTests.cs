@@ -313,7 +313,7 @@ public class PdfTextExtractorTests
         Assert.Equal(2, after.Letters.Count);
 
         // Assert: the letters cannot be changed through the list, which stays what the run gave
-        var list = Assert.IsAssignableFrom<IList<PdfLetter>>(after.Letters);
+        var list = Assert.IsType<IList<PdfLetter>>(after.Letters, exactMatch: false);
         Assert.Throws<NotSupportedException>(() => list[0] = list[1]);
         Assert.Equal(2, extractor.GetResult().Letters.Count);
     }

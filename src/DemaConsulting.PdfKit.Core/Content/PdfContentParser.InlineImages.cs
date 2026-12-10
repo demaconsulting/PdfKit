@@ -107,16 +107,8 @@ public sealed partial class PdfContentParser
                 return parameters;
             }
 
-            if (token.Kind == TokenKind.EndOfInput || (token.Kind == TokenKind.Keyword && !IsOperandKeyword(token)))
+            if (TryDropInlineImage(token, offset))
             {
-                Report(
-                    PdfContentIssueKind.SyntaxError,
-                    token.Kind == TokenKind.EndOfInput
-                        ? "The inline image has no ID before the end of the content; it is dropped."
-                        : $"The operator '{token.Text}' appears before the ID of the inline image; the image is dropped.",
-                    token.Kind == TokenKind.EndOfInput ? offset : token.Offset,
-                    -1);
-                _lexer.Position = token.Offset;
                 return null;
             }
 
@@ -128,16 +120,54 @@ public sealed partial class PdfContentParser
             }
 
             // The value of the pending key
-            if (token.Kind is TokenKind.ArrayEnd or TokenKind.DictionaryEnd)
-            {
-                ReportUnexpectedParameter(token);
-            }
-            else if (TryReadValue(token, out var value, out _))
-            {
-                parameters[key] = value;
-            }
-
+            ReadInlineImageValue(token, key, parameters);
             key = null;
+        }
+    }
+
+    /// <summary>
+    ///     Drops an inline image when the token shows that no <c>ID</c> will come: the content ends or an operator appears.
+    /// </summary>
+    /// <param name="token">The token read among the parameters, not <c>ID</c>.</param>
+    /// <param name="offset">The byte offset of <c>BI</c>, for issues.</param>
+    /// <returns>
+    ///     <see langword="true"/> after reporting the drop, with the lexer at the token; <see langword="false"/> when the
+    ///     token is a legitimate part of the parameters.
+    /// </returns>
+    private bool TryDropInlineImage(Token token, int offset)
+    {
+        if (token.Kind != TokenKind.EndOfInput && (token.Kind != TokenKind.Keyword || IsOperandKeyword(token)))
+        {
+            return false;
+        }
+
+        Report(
+            PdfContentIssueKind.SyntaxError,
+            token.Kind == TokenKind.EndOfInput
+                ? "The inline image has no ID before the end of the content; it is dropped."
+                : $"The operator '{token.Text}' appears before the ID of the inline image; the image is dropped.",
+            token.Kind == TokenKind.EndOfInput ? offset : token.Offset,
+            -1);
+        _lexer.Position = token.Offset;
+        return true;
+    }
+
+    /// <summary>
+    ///     Reads the value of the pending key of an inline image parameter, starting at the given token.
+    /// </summary>
+    /// <param name="token">The first token of the value.</param>
+    /// <param name="key">The pending key.</param>
+    /// <param name="parameters">The parameters, which receive the pair when the value reads.</param>
+    /// <exception cref="PdfFormatException">Thrown when the value budget is exceeded or the stack runs low.</exception>
+    private void ReadInlineImageValue(Token token, PdfName key, PdfDictionary parameters)
+    {
+        if (token.Kind is TokenKind.ArrayEnd or TokenKind.DictionaryEnd)
+        {
+            ReportUnexpectedParameter(token);
+        }
+        else if (TryReadValue(token, out var value, out _))
+        {
+            parameters[key] = value;
         }
     }
 

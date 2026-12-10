@@ -17,7 +17,7 @@ public sealed partial class PdfDocument
     /// <remarks>
     ///     A weak table, so that the mappings do not keep source documents alive.
     /// </remarks>
-    private readonly ConditionalWeakTable<PdfDocument, Dictionary<PdfObjectId, PdfReference>> _importMaps = new();
+    private readonly ConditionalWeakTable<PdfDocument, Dictionary<PdfObjectId, PdfReference>> _importMaps = [];
 
     /// <summary>
     ///     The resource cache shared by the content builders of every page and form of the document, created on

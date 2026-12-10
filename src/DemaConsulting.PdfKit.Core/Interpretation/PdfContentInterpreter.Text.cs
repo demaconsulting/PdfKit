@@ -500,7 +500,7 @@ public sealed partial class PdfContentInterpreter
 
         if (font.Descriptor is { } descriptor)
         {
-            if (descriptor.Ascent != 0 || descriptor.Descent != 0)
+            if (descriptor.Ascent is not 0 || descriptor.Descent is not 0)
             {
                 return (descriptor.Descent / 1000.0, descriptor.Ascent / 1000.0);
             }

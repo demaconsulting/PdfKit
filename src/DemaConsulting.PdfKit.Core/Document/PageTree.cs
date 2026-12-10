@@ -240,7 +240,7 @@ internal static class PageTree
             // Default the media box, then limit the crop box to it (falling back to the media box)
             var mediaBox = attributes.MediaBox ?? DefaultMediaBox;
             var cropBox = attributes.CropBox?.Intersect(mediaBox) ?? mediaBox;
-            var resources = attributes.Resources ?? new PdfDictionary();
+            var resources = attributes.Resources ?? [];
             Pages.Add(new PdfPage(
                 resolver,
                 Pages.Count,

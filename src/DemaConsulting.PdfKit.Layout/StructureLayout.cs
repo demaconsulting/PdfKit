@@ -114,7 +114,26 @@ internal sealed class StructureLayout
         _roots = roots;
         _settings = settings;
 
-        // List the elements depth first, parents before children, without recursion
+        // Children come after their parents, so walking backwards gives every child's range before its parent's
+        var parentsFirst = ListParentsFirst(roots);
+        for (var index = parentsFirst.Count - 1; index >= 0; index--)
+        {
+            var element = parentsFirst[index];
+            var (first, last) = ContentPageRange(element);
+            if (first <= last)
+            {
+                _pageRanges[element] = (first, last);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Lists the elements of a structure depth first, parents before children, without recursion.
+    /// </summary>
+    /// <param name="roots">The root elements, in logical order.</param>
+    /// <returns>Every element of the structure, each after its parent.</returns>
+    private static List<PdfLogicalElement> ListParentsFirst(IReadOnlyList<PdfLogicalElement> roots)
+    {
         var parentsFirst = new List<PdfLogicalElement>();
         var stack = new Stack<PdfLogicalElement>();
         for (var index = roots.Count - 1; index >= 0; index--)
@@ -131,31 +150,38 @@ internal sealed class StructureLayout
             }
         }
 
-        // Children come after their parents, so walking backwards gives every child's range before its parent's
-        for (var index = parentsFirst.Count - 1; index >= 0; index--)
+        return parentsFirst;
+    }
+
+    /// <summary>
+    ///     Computes the range of pages an element's content reaches, from its own content and the ranges already
+    ///     recorded for its child elements.
+    /// </summary>
+    /// <remarks>
+    ///     The ranges of the children must already be in the page range table, so the elements must be visited
+    ///     children first.
+    /// </remarks>
+    /// <param name="element">The element.</param>
+    /// <returns>The first and last page index; the first exceeds the last when the element has no content.</returns>
+    private (int First, int Last) ContentPageRange(PdfLogicalElement element)
+    {
+        var (first, last) = (int.MaxValue, int.MinValue);
+        foreach (var content in element.Content)
         {
-            var element = parentsFirst[index];
-            var (first, last) = (int.MaxValue, int.MinValue);
-            foreach (var content in element.Content)
+            if (content.Kind == PdfLogicalContentKind.Element)
             {
-                if (content.Kind == PdfLogicalContentKind.Element)
+                if (content.Element is { } child && _pageRanges.TryGetValue(child, out var range))
                 {
-                    if (content.Element is { } child && _pageRanges.TryGetValue(child, out var range))
-                    {
-                        (first, last) = (Math.Min(first, range.First), Math.Max(last, range.Last));
-                    }
-                }
-                else if (content.PageIndex >= 0)
-                {
-                    (first, last) = (Math.Min(first, content.PageIndex), Math.Max(last, content.PageIndex));
+                    (first, last) = (Math.Min(first, range.First), Math.Max(last, range.Last));
                 }
             }
-
-            if (first <= last)
+            else if (content.PageIndex >= 0)
             {
-                _pageRanges[element] = (first, last);
+                (first, last) = (Math.Min(first, content.PageIndex), Math.Max(last, content.PageIndex));
             }
         }
+
+        return (first, last);
     }
 
     /// <summary>

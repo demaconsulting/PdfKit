@@ -182,15 +182,7 @@ internal static class Ascii85Filter
 
             if (b == ZeroGroup)
             {
-                // 'z' abbreviates a whole zero group, so it may only stand between groups
-                if (digits != 0)
-                {
-                    throw new PdfFormatException("The ASCII85Decode data has 'z' inside a group.", i);
-                }
-
-                EnsureRoom(ref output, count, 4, maxOutputBytes);
-                output.AsSpan(count, 4).Clear();
-                count += 4;
+                count = WriteZeroGroup(ref output, count, digits, i, maxOutputBytes);
                 continue;
             }
 
@@ -219,6 +211,29 @@ internal static class Ascii85Filter
         }
 
         return output.AsSpan(0, count).ToArray();
+    }
+
+    /// <summary>
+    ///     Writes the four zero bytes that a <c>z</c> character abbreviates.
+    /// </summary>
+    /// <param name="output">The output buffer; replaced by a larger copy when it is too small.</param>
+    /// <param name="count">The number of bytes already written.</param>
+    /// <param name="digits">The number of digits collected for the current group; must be 0.</param>
+    /// <param name="offset">The input position of the <c>z</c>, to report when it is invalid.</param>
+    /// <param name="maxOutputBytes">The output limit.</param>
+    /// <returns>The number of bytes written once the zero group is added.</returns>
+    /// <exception cref="PdfFormatException">Thrown when the <c>z</c> is inside a group or the output limit is exceeded.</exception>
+    private static int WriteZeroGroup(ref byte[] output, int count, int digits, int offset, long maxOutputBytes)
+    {
+        // 'z' abbreviates a whole zero group, so it may only stand between groups
+        if (digits != 0)
+        {
+            throw new PdfFormatException("The ASCII85Decode data has 'z' inside a group.", offset);
+        }
+
+        EnsureRoom(ref output, count, 4, maxOutputBytes);
+        output.AsSpan(count, 4).Clear();
+        return count + 4;
     }
 
     /// <summary>

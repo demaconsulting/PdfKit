@@ -78,7 +78,7 @@ public partial class PdfEmbeddedFontTests
         Assert.Throws<ArgumentException>(() => PdfEmbeddedFont.Load(closed));
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfEmbeddedFont.Load(data, -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfEmbeddedFont.Load(data, 1));
-        Assert.Throws<FileNotFoundException>(() => PdfEmbeddedFont.Load(Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ttf")));
+        Assert.Throws<FileNotFoundException>(() => PdfEmbeddedFont.Load(Path.Join(Path.GetTempPath(), Guid.NewGuid() + ".ttf")));
     }
 
     /// <summary>

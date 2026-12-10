@@ -36,6 +36,12 @@ internal static class PdfUaMetadata
     private static readonly XNamespace Rdf = RdfUri;
 
     /// <summary>
+    ///     The name of the RDF <c>Description</c> element, which holds the properties of the XMP packet.
+    /// </summary>
+    private static readonly XName RdfDescription = Rdf + "Description";
+
+
+    /// <summary>
     ///     The Dublin Core namespace.
     /// </summary>
     [SuppressMessage("Security", "S5332:Using clear-text protocols is security-sensitive",
@@ -93,20 +99,20 @@ internal static class PdfUaMetadata
             wrapper.Add(rdf);
         }
 
-        var description = rdf.Elements(Rdf + "Description").FirstOrDefault();
+        var description = rdf.Elements(RdfDescription).FirstOrDefault();
         if (description is null)
         {
-            description = new XElement(Rdf + "Description", new XAttribute(Rdf + "about", string.Empty));
+            description = new XElement(RdfDescription, new XAttribute(Rdf + "about", string.Empty));
             rdf.Add(description);
         }
 
         // Replace the identification and the title, however the earlier ones were written
-        foreach (var node in rdf.Elements(Rdf + "Description").SelectMany(item => item.Elements(PdfUaId + "part").Concat(item.Elements(DublinCore + "title"))).ToList())
+        foreach (var node in rdf.Elements(RdfDescription).SelectMany(item => item.Elements(PdfUaId + "part").Concat(item.Elements(DublinCore + "title"))).ToList())
         {
             node.Remove();
         }
 
-        foreach (var item in rdf.Elements(Rdf + "Description"))
+        foreach (var item in rdf.Elements(RdfDescription))
         {
             item.Attribute(PdfUaId + "part")?.Remove();
             item.Attribute(DublinCore + "title")?.Remove();
@@ -146,7 +152,7 @@ internal static class PdfUaMetadata
     /// <param name="name">The property name.</param>
     /// <returns>The trimmed texts.</returns>
     private static IEnumerable<string> Values(XDocument xmp, XName name) =>
-        xmp.Descendants(Rdf + "Description")
+        xmp.Descendants(RdfDescription)
             .SelectMany(description => description.Attributes(name).Select(attribute => attribute.Value)
                 .Concat(description.Elements(name).Select(element => element.Value)))
             .Select(value => value.Trim());
@@ -163,6 +169,6 @@ internal static class PdfUaMetadata
             new XElement(
                 Rdf + "RDF",
                 new XAttribute(XNamespace.Xmlns + "rdf", Rdf.NamespaceName),
-                new XElement(Rdf + "Description", new XAttribute(Rdf + "about", string.Empty)))),
+                new XElement(RdfDescription, new XAttribute(Rdf + "about", string.Empty)))),
         new XProcessingInstruction("xpacket", "end=\"w\""));
 }

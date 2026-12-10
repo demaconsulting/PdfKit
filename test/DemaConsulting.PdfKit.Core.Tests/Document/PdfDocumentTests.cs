@@ -23,7 +23,7 @@ public class PdfDocumentTests
     {
         // Arrange: a stream holding a prefix the caller has already consumed, then the file
         var file = SimpleFile();
-        var stream = new MemoryStream();
+        using var stream = new MemoryStream();
         stream.Write(Encoding.ASCII.GetBytes("consumed by the caller"));
         var start = stream.Position;
         stream.Write(file);
@@ -47,7 +47,7 @@ public class PdfDocumentTests
     public void PdfDocument_Open_FilePath_ReadsFileAndReleasesIt()
     {
         // Arrange: the file on disk
-        var path = Path.Combine(Path.GetTempPath(), $"pdfkit-{Guid.NewGuid():N}.pdf");
+        var path = Path.Join(Path.GetTempPath(), $"pdfkit-{Guid.NewGuid():N}.pdf");
         File.WriteAllBytes(path, SimpleFile());
         try
         {
@@ -110,7 +110,7 @@ public class PdfDocumentTests
     public void PdfDocument_Open_MissingFile_ThrowsFileNotFoundException()
     {
         // Arrange: a path that does not exist
-        var path = Path.Combine(Path.GetTempPath(), $"pdfkit-missing-{Guid.NewGuid():N}.pdf");
+        var path = Path.Join(Path.GetTempPath(), $"pdfkit-missing-{Guid.NewGuid():N}.pdf");
 
         // Act / Assert: the file system error propagates
         Assert.Throws<FileNotFoundException>(() => PdfDocument.Open(path));
@@ -661,7 +661,7 @@ public class PdfDocumentTests
         // Arrange: an opened file with an edited page and a temporary path
         using var document = PdfDocument.Open(SimpleFile());
         document.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(90);
-        var path = Path.Combine(Path.GetTempPath(), $"pdfkit-save-{Guid.NewGuid():N}.pdf");
+        var path = Path.Join(Path.GetTempPath(), $"pdfkit-save-{Guid.NewGuid():N}.pdf");
         using var stream = new MemoryStream();
         try
         {

@@ -152,11 +152,10 @@ internal sealed class Context : IDisposable
             // even if the application terminates unexpectedly before Dispose is called
             _logWriter = new StreamWriter(logFile, append: false) { AutoFlush = true };
         }
-        // Generic catch is justified here to wrap any file system exception with context, which Main
-        // then reports as an expected 'Error:' line with exit code 1. Expected exceptions from
-        // PathHelpers.CreateParentDirectory and the open are IOException, UnauthorizedAccessException,
-        // NotSupportedException, and ArgumentException (a malformed path, such as one with a NUL character).
-        catch (Exception ex)
+        // Only the exceptions that PathHelpers.CreateParentDirectory and the open document are wrapped with context,
+        // which Main then reports as an expected 'Error:' line with exit code 1; a malformed path, such as one with a
+        // NUL character, raises ArgumentException. Anything else is a defect and must not be disguised.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
             throw new InvalidOperationException($"Failed to open log file '{logFile}': {ex.Message}", ex);
         }

@@ -26,7 +26,7 @@ public class DocumentSubsystemTests
         // Arrange: the same fixture as a stream, a file, an array, and memory
         var data = FixtureLoader.Load("multi-page-mixed-mediabox-rotate.pdf");
         using var stream = new MemoryStream(data);
-        var path = Path.Combine(Path.GetTempPath(), $"pdfkit-subsystem-{Guid.NewGuid():N}.pdf");
+        var path = Path.Join(Path.GetTempPath(), $"pdfkit-subsystem-{Guid.NewGuid():N}.pdf");
         File.WriteAllBytes(path, data);
         try
         {

@@ -35,6 +35,11 @@ namespace DemaConsulting.PdfKit.Fonts;
 internal static class CMapParser
 {
     /// <summary>
+    ///     The warning recorded when the CMap reaches its limits and the rest of its mappings are dropped.
+    /// </summary>
+    private const string TooManyMappingsWarning = "The CMap holds too many mappings; the remaining ones are ignored.";
+
+    /// <summary>
     ///     The largest number of elements read from one destination array.
     /// </summary>
     private const int MaxArrayElements = CMap.MaxRangeSpan;
@@ -200,23 +205,38 @@ internal static class CMapParser
             }
 
             // Read the entry, then keep the operands it did not use for the next one
-            var used = readEntry(cmap, operands);
-            if (used == 0)
-            {
-                full = true;
-                count = 0;
-                continue;
-            }
-
-            count = arity - used;
-            for (var index = 0; index < count; index++)
-            {
-                operands[index] = operands[index + used];
-            }
+            full = ReadCompleteEntry(cmap, operands, ref count, arity, readEntry);
         }
 
         cmap.AddWarning($"The CMap ended inside a block that {endKeyword} should end.");
         WarnLeftOver(cmap, full ? 0 : count, entry);
+    }
+
+    /// <summary>
+    ///     Reads one entry from a full set of operands and moves the operands it did not use to the front.
+    /// </summary>
+    /// <param name="cmap">The CMap being built.</param>
+    /// <param name="operands">The operands of the block; the first <paramref name="arity"/> hold the entry.</param>
+    /// <param name="count">Receives the number of operands kept for the next entry.</param>
+    /// <param name="arity">The number of operands of one entry: 2 or 3.</param>
+    /// <param name="readEntry">Reads one entry from the first <paramref name="arity"/> operands.</param>
+    /// <returns><see langword="true"/> when the CMap is full and the rest of the block is to be dropped.</returns>
+    private static bool ReadCompleteEntry(CMap cmap, Operand[] operands, ref int count, int arity, EntryReader readEntry)
+    {
+        var used = readEntry(cmap, operands);
+        if (used == 0)
+        {
+            count = 0;
+            return true;
+        }
+
+        count = arity - used;
+        for (var index = 0; index < count; index++)
+        {
+            operands[index] = operands[index + used];
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -235,7 +255,7 @@ internal static class CMapParser
 
         if (!cmap.AddCodespaceRange(new CodespaceRange(length, low, high)))
         {
-            cmap.AddWarning("The CMap holds too many mappings; the remaining ones are ignored.");
+            cmap.AddWarning(TooManyMappingsWarning);
             return 0;
         }
 
@@ -265,7 +285,7 @@ internal static class CMapParser
             : cmap.AddCidChar((int)value, (int)cid.Integer);
         if (!added)
         {
-            cmap.AddWarning("The CMap holds too many mappings; the remaining ones are ignored.");
+            cmap.AddWarning(TooManyMappingsWarning);
             return 0;
         }
 
@@ -320,7 +340,7 @@ internal static class CMapParser
 
         if (!cmap.AddUnicodeChar(CMap.CodeValue(code.Bytes), text))
         {
-            cmap.AddWarning("The CMap holds too many mappings; the remaining ones are ignored.");
+            cmap.AddWarning(TooManyMappingsWarning);
             return 0;
         }
 
@@ -401,7 +421,7 @@ internal static class CMapParser
             return true;
         }
 
-        cmap.AddWarning("The CMap holds too many mappings; the remaining ones are ignored.");
+        cmap.AddWarning(TooManyMappingsWarning);
         return false;
     }
 

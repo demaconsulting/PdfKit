@@ -294,22 +294,9 @@ internal static class SfntReader
         }
 
         // A collection's first face offset leads to the offset table to read
-        var faceOffset = 0L;
-        var signature = ReadUInt32(data, 0);
-        if (signature == CollectionTag)
+        if (!TryLocateFace(data, out var faceOffset, out var signature))
         {
-            if (data.Length < CollectionHeaderSize + 4 || ReadUInt32(data, 8) == 0)
-            {
-                return null;
-            }
-
-            faceOffset = ReadUInt32(data, CollectionHeaderSize);
-            if (faceOffset + OffsetTableSize > data.Length)
-            {
-                return null;
-            }
-
-            signature = ReadUInt32(data, (int)faceOffset);
+            return null;
         }
 
         if (signature is not (TrueTypeVersion or AppleTrueTypeVersion or CffVersion))
@@ -342,6 +329,37 @@ internal static class SfntReader
             ? ReadUInt16(data, maxp.Offset + 4)
             : null;
         return new SfntTableDirectory(data, tables, glyphCount);
+    }
+
+    /// <summary>
+    ///     Finds the offset table of the face to read: the start of the data, or the first face of a collection.
+    /// </summary>
+    /// <param name="data">The font program bytes, at least <see cref="OffsetTableSize"/> long.</param>
+    /// <param name="faceOffset">Receives the position of the offset table.</param>
+    /// <param name="signature">Receives the signature at that position.</param>
+    /// <returns><see langword="false"/> when a collection has no first face inside the data.</returns>
+    private static bool TryLocateFace(byte[] data, out long faceOffset, out uint signature)
+    {
+        faceOffset = 0;
+        signature = ReadUInt32(data, 0);
+        if (signature != CollectionTag)
+        {
+            return true;
+        }
+
+        if (data.Length < CollectionHeaderSize + 4 || ReadUInt32(data, 8) == 0)
+        {
+            return false;
+        }
+
+        faceOffset = ReadUInt32(data, CollectionHeaderSize);
+        if (faceOffset + OffsetTableSize > data.Length)
+        {
+            return false;
+        }
+
+        signature = ReadUInt32(data, (int)faceOffset);
+        return true;
     }
 
     /// <summary>

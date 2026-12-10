@@ -604,6 +604,21 @@ public sealed partial class PdfDocumentFont
     }
 
     /// <summary>
+    ///     Runs one loading step that yields a value, recording a failure to read the document as a warning.
+    /// </summary>
+    /// <typeparam name="T">The type of the value the step yields.</typeparam>
+    /// <param name="part">The part of the font the step reads, for the message.</param>
+    /// <param name="step">The step.</param>
+    /// <returns>The value the step yielded, or null when the step failed or found nothing.</returns>
+    private T? GuardResult<T>(string part, Func<T?> step)
+        where T : class
+    {
+        T? result = null;
+        Guard(part, () => result = step());
+        return result;
+    }
+
+    /// <summary>
     ///     Records a defect found while loading.
     /// </summary>
     /// <param name="message">The description of the defect.</param>
