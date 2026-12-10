@@ -202,7 +202,7 @@ sections:
               - PdfKitCore-PdfContentBuilder-TagScopes
               - PdfKitCore-PdfContentBuilder-TagForms
             tests:
-              - StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks
+              - ContentSubsystem_Tagging_ElementOnTwoPagesAndForm_NumberedPerPageAndFound
 
           - id: PdfKitCore-Content-Artifacts
             title: >-
@@ -210,12 +210,11 @@ sections:
               and attached edges, so that readers leave it out of the logical structure.
             justification: |
               Running headers and footers, watermarks, and decoration are not part of the logical structure
-              (ISO 32000-2 §14.8.2.2); a table header repeated on a continuation page must not be read twice. No
-              subsystem-level test exists yet; the artifacts are verified by the unit tests of the artifact writing.
+              (ISO 32000-2 §14.8.2.2); a table header repeated on a continuation page must not be read twice.
             children:
               - PdfKitCore-PdfContentBuilder-Artifacts
             tests:
-              - PdfContentBuilderTagging_Artifact_Properties_WritesPropertyList
+              - ContentSubsystem_Artifacts_PaginationHeader_WrittenAndLeftOutOfStructure
 
           - id: PdfKitCore-Content-UntaggedGuard
             title: >-
@@ -223,11 +222,11 @@ sections:
               to the drawing of page content outside any tag or artifact.
             justification: |
               A tagged document must not silently hold content that no structure element or artifact covers; the
-              caller learns where. No subsystem-level test exists yet; the guard is verified by the unit tests.
+              caller learns where.
             children:
               - PdfKitCore-PdfContentBuilder-UntaggedGuard
             tests:
-              - PdfContentBuilderTagging_Guard_DrawingOutsideTags_ThrowsExceptInsideTags
+              - ContentSubsystem_UntaggedGuard_AllowReportThrow_AppliedToDrawing
 
           - id: PdfKitCore-Content-Forms
             title: >-

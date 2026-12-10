@@ -231,3 +231,16 @@ sections:
           - PdfKitTool-Cli-ResultAlias
         tests:
           - PdfKitTool_ResultAlias_LegacyFlag_WritesResultsFile
+
+      - id: PdfKitTool-SafePaths
+        title: >-
+          The tool shall confine a file path it builds from a caller-supplied relative path to the
+          intended base folder.
+        tags: [system]
+        justification: |
+          A relative path that contains traversal sequences or is absolute can reach files outside the
+          folder the tool is meant to use. Rejecting such paths keeps every file the tool builds from
+          caller input inside the intended folder. The guarantee is delivered by the Utilities
+          subsystem, whose tests are the evidence.
+        children:
+          - PdfKitTool-Utilities-SafePaths

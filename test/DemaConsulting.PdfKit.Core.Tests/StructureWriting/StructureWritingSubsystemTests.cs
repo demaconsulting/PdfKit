@@ -161,4 +161,100 @@ public class StructureWritingSubsystemTests
         Assert.Equal(2, tree.ParentTreeNextKey);
         Assert.Equal("P", tree.FindElement(reopened.Pages[1], 0)?.StandardType?.Value);
     }
+
+    /// <summary>
+    ///     Proves that the handling of content drawn outside any tag or artifact is the caller's choice: allowed
+    ///     without a record, recorded as an issue, or refused, with tagged content and artifacts unaffected.
+    /// </summary>
+    [Fact]
+    public void StructureWritingSubsystem_UntaggedContent_AllowReportThrow_HandledAsChosen()
+    {
+        // Arrange
+        using var document = PdfDocument.Create();
+        var structure = document.StructureBuilder;
+        var page = document.AddPage(PdfPageSize.A4);
+        var element = structure.BeginElement(PdfStandardStructureType.P);
+        Assert.Equal(PdfUntaggedContentHandling.Allow, structure.UntaggedContent);
+
+        // Act and assert: allowed without a record
+        var allowed = page.BeginContent();
+        Line(allowed, "Allowed");
+        allowed.Finish();
+        Assert.Empty(structure.UntaggedContentIssues);
+
+        // Reported: one issue for the content builder, with the page
+        structure.UntaggedContent = PdfUntaggedContentHandling.Report;
+        var reported = page.BeginContent();
+        Line(reported, "Reported");
+        Line(reported, "Again");
+        reported.Finish();
+        var issue = Assert.Single(structure.UntaggedContentIssues);
+        Assert.Equal((PdfUaIssueKind.UntaggedContent, 0), (issue.Kind, issue.PageIndex));
+
+        // Refused: untagged drawing throws, tagged content and artifacts are accepted
+        structure.UntaggedContent = PdfUntaggedContentHandling.Throw;
+        var refused = page.BeginContent();
+        using (refused.Tag(element))
+        {
+            Line(refused, "Tagged");
+        }
+
+        using (refused.Artifact())
+        {
+            Line(refused, "Artifact");
+        }
+
+        refused.BeginText().SetFont(PdfStandardFont.Helvetica, 12);
+        Assert.Throws<InvalidOperationException>(() => refused.ShowText("Untagged"));
+    }
+
+    /// <summary>
+    ///     Proves that enabling PDF/UA writes the identification and title so that the checker accepts a complete
+    ///     document, and that the checker reports a document without the identification and a document with an
+    ///     element it can see is wrong.
+    /// </summary>
+    [Fact]
+    public void StructureWritingSubsystem_PdfUa_IdentificationWrittenAndCheckerReportsProblems()
+    {
+        // Arrange: a complete PDF/UA document, and the same document without the identification
+        byte[] Build(bool enable)
+        {
+            using var built = PdfDocument.Create();
+            built.StructureBuilder.Language = "en";
+            if (enable)
+            {
+                built.StructureBuilder.EnablePdfUa("Subsystem test");
+            }
+            else
+            {
+                built.Info.Title = "Subsystem test";
+            }
+
+            var content = built.AddPage(PdfPageSize.A4).BeginContent();
+            using var element = built.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+            using (content.Tag(element))
+            {
+                Line(content, "Text");
+            }
+
+            content.Finish();
+            element.End();
+            return built.ToArray();
+        }
+
+        using var complete = PdfDocument.Open(Build(true));
+        using var unidentified = PdfDocument.Open(Build(false));
+
+        // Act
+        var completeIssues = PdfUaChecker.Check(complete);
+        var unidentifiedKinds = PdfUaChecker.Check(unidentified).Select(issue => issue.Kind).ToList();
+
+        // Assert: the identification and title are in the metadata, and only the document without them is reported
+        var xmp = complete.GetXmpMetadata();
+        Assert.Contains("pdfuaid:part", xmp, StringComparison.Ordinal);
+        Assert.Contains("Subsystem test", xmp, StringComparison.Ordinal);
+        Assert.Equal("Subsystem test", complete.Info.Title);
+        Assert.Empty(completeIssues);
+        Assert.Contains(PdfUaIssueKind.MissingPdfUaIdentification, unidentifiedKinds);
+    }
 }

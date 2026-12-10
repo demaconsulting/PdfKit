@@ -476,4 +476,50 @@ public partial class PdfKitCoreTests
 
         return count;
     }
+
+    /// <summary>
+    ///     Proves through the public API that the caller chooses what happens to content drawn outside any tag or
+    ///     artifact: allowed, reported as an issue, or refused, with tagged content and artifacts accepted under every handling.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_StructureWriting_UntaggedContent_AllowReportThrow_HandledAsChosen()
+    {
+        // Arrange: a page, a paragraph element, and the default handling
+        using var built = PdfDocument.Create();
+        var structure = built.StructureBuilder;
+        structure.Language = "en";
+        var page = built.AddPage(PdfPageSize.A4);
+        using var paragraph = structure.BeginElement(PdfStandardStructureType.P);
+        Assert.Equal(PdfUntaggedContentHandling.Allow, structure.UntaggedContent);
+
+        // Act and assert: allow draws without a record
+        var allowed = page.BeginContent();
+        DrawLine(allowed, 72, 700, "Allowed");
+        allowed.Finish();
+        Assert.Empty(structure.UntaggedContentIssues);
+
+        // Report records the drawing, with the kind and the page, and still draws
+        structure.UntaggedContent = PdfUntaggedContentHandling.Report;
+        var reported = page.BeginContent();
+        DrawLine(reported, 72, 680, "Reported");
+        reported.Finish();
+        var issue = Assert.Single(structure.UntaggedContentIssues);
+        Assert.Equal((PdfUaIssueKind.UntaggedContent, 0), (issue.Kind, issue.PageIndex));
+
+        // Throw refuses drawing outside a tag or artifact, and accepts content inside either
+        structure.UntaggedContent = PdfUntaggedContentHandling.Throw;
+        var refused = page.BeginContent();
+        using (refused.Tag(paragraph))
+        {
+            DrawLine(refused, 72, 660, "Tagged");
+        }
+
+        using (refused.Artifact())
+        {
+            DrawLine(refused, 72, 640, "Artifact");
+        }
+
+        refused.BeginText().SetFont(PdfStandardFont.Helvetica, 12);
+        Assert.Throws<InvalidOperationException>(() => refused.ShowText("Untagged"));
+    }
 }

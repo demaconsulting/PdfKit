@@ -1400,6 +1400,7 @@ sections:
           - PdfKitCore-StructureWriting-Content
           - PdfKitCore-Content-Tagging
         tests:
+          - PdfKitCore_StructureWriting_UntaggedContent_AllowReportThrow_HandledAsChosen
           - PdfKitCore_StructureWriting_TableAcrossPages_ReadsBackAsOneTable
           - PdfKitCore_StructureWriting_FormXObjectContent_LinkedThroughStream
 
@@ -1476,6 +1477,7 @@ sections:
           - PdfKitCore-StructureWriting-UntaggedContent
           - PdfKitCore-Content-UntaggedGuard
         tests:
+          - PdfKitCore_StructureWriting_UntaggedContent_AllowReportThrow_HandledAsChosen
           - PdfKitCore_StructureWriting_TableAcrossPages_ReadsBackAsOneTable
           - PdfKitCore_StructureWriting_FormXObjectContent_LinkedThroughStream
 

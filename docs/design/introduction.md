@@ -44,6 +44,9 @@ changes made after each signature); long-term validation data is planned. PdfKit
 pages, and does not include the predefined CJK character maps. PdfKitTool has its standard options, built-in help, and
 self-validation; its PDF commands are planned.
 
+Test projects and test fixtures are outside the scope of this document: they are not software items and have no\ndesign
+here.
+
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported
     features
