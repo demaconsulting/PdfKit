@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
@@ -190,7 +191,7 @@ public sealed class PdfCertificateSigner : IPdfSigner
     /// <param name="chain">The chain, or null.</param>
     /// <returns>A read-only copy.</returns>
     /// <exception cref="ArgumentException">Thrown when an entry is null.</exception>
-    private static IReadOnlyList<X509Certificate2> CopyChain(IEnumerable<X509Certificate2>? chain)
+    private static ReadOnlyCollection<X509Certificate2> CopyChain(IEnumerable<X509Certificate2>? chain)
     {
         var copy = chain?.ToList() ?? [];
         if (copy.Any(item => item is null))

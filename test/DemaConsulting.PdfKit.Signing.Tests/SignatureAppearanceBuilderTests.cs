@@ -78,7 +78,7 @@ public class SignatureAppearanceBuilderTests
 
         // Act: build the default appearance
         var reference = SignatureAppearanceBuilder.Build(
-            document, rectangle, rotation, new PdfSignatureAppearance { Rectangle = rectangle }, Context(width, height, "Approved", null));
+            document, rotation, new PdfSignatureAppearance { Rectangle = rectangle }, Context(width, height, "Approved", null));
         var form = document.Resolve<PdfStream>(reference)!;
 
         // Assert: the bounding box as displayed, the matrix, and the text
@@ -109,7 +109,7 @@ public class SignatureAppearanceBuilderTests
 
         // Act: build
         var reference = SignatureAppearanceBuilder.Build(
-            document, new PdfRectangle(0, 0, 50, 20), 0, appearance, Context(50, 20, "Reviewed", null));
+            document, 0, appearance, Context(50, 20, "Reviewed", null));
         var content = Encoding.Latin1.GetString(document.Resolve<PdfStream>(reference)!.GetDecodedData(document));
 
         // Assert: the callback's content only, with the details
@@ -131,8 +131,8 @@ public class SignatureAppearanceBuilderTests
         var cjk = new PdfSignatureAppearanceContext(200, 60, "山田太郎", Time, null, null, TestCertificates.Rsa2048);
 
         // Act / Assert: both are refused
-        Assert.Throws<PdfSigningException>(() => SignatureAppearanceBuilder.Build(document, new PdfRectangle(0, 0, 200, 60), 0, appearance, cjk));
-        Assert.Throws<PdfSigningException>(() => SignatureAppearanceBuilder.Build(document, new PdfRectangle(0, 0, 20, 8), 0, appearance, Context(20, 8, "Approved", null)));
+        Assert.Throws<PdfSigningException>(() => SignatureAppearanceBuilder.Build(document, 0, appearance, cjk));
+        Assert.Throws<PdfSigningException>(() => SignatureAppearanceBuilder.Build(document, 0, appearance, Context(20, 8, "Approved", null)));
     }
 
     /// <summary>

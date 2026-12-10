@@ -58,10 +58,15 @@ internal static class MetadataCommand
         ["--output|-o", "--set", "--remove", "--xmp", "--xmp-out", "--password"];
 
     /// <summary>
+    ///     The canonical name of the modification date entry of the document information.
+    /// </summary>
+    private const string ModDateKey = "ModDate";
+
+    /// <summary>
     ///     The standard entries of the document information, in their canonical spelling.
     /// </summary>
     private static readonly string[] StandardKeys =
-        ["Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", "ModDate"];
+        ["Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", ModDateKey];
 
     /// <summary>
     ///     The ISO 8601 formats a date is accepted in: a date, or a date and time to the minute, second, or fraction of
@@ -197,7 +202,7 @@ internal static class MetadataCommand
             case "Creator": info.Creator = value; break;
             case "Producer": info.Producer = value; break;
             case "CreationDate": info.CreationDate = ParseDate(key, value); break;
-            case "ModDate": info.ModificationDate = ParseDate(key, value); break;
+            case ModDateKey: info.ModificationDate = ParseDate(key, value); break;
             default: info.Dictionary[new PdfName(key)] = PdfString.FromText(value); break;
         }
     }
@@ -218,7 +223,7 @@ internal static class MetadataCommand
             case "Creator": info.Creator = null; break;
             case "Producer": info.Producer = null; break;
             case "CreationDate": info.CreationDate = null; break;
-            case "ModDate": info.ModificationDate = null; break;
+            case ModDateKey: info.ModificationDate = null; break;
             default: info.Dictionary.Remove(new PdfName(key)); break;
         }
     }
@@ -233,7 +238,7 @@ internal static class MetadataCommand
     /// </returns>
     private static string? CanonicalKey(string key) =>
         StandardKeys.FirstOrDefault(standard => string.Equals(standard, key, StringComparison.OrdinalIgnoreCase)) ??
-        (string.Equals(key, "ModificationDate", StringComparison.OrdinalIgnoreCase) ? "ModDate" : null);
+        (string.Equals(key, "ModificationDate", StringComparison.OrdinalIgnoreCase) ? ModDateKey : null);
 
     /// <summary>
     ///     Parses an ISO 8601 date and time; a value without an offset is read as UTC.

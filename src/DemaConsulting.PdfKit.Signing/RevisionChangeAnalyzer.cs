@@ -822,7 +822,7 @@ internal static class RevisionChangeAnalyzer
                 return PdfModificationLevel.Other;
             }
 
-            old ??= new PdfDictionary();
+            old ??= [];
             var level = PdfModificationLevel.None;
             foreach (var key in ChangedKeys(value, old))
             {
@@ -925,7 +925,7 @@ internal static class RevisionChangeAnalyzer
         /// <param name="entry">The previous entry, or null when absent.</param>
         /// <returns>An empty list when absent, the list, or null when the entry was not a list.</returns>
         private PdfArray? PreviousList(PdfObject? entry) =>
-            entry is null ? new PdfArray() : _before.Resolve(entry) as PdfArray;
+            entry is null ? [] : _before.Resolve(entry) as PdfArray;
 
         /// <summary>
         ///     Classifies an item added to a field or annotation list.

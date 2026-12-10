@@ -15,7 +15,7 @@ namespace DemaConsulting.PdfKit.Core.Tests.Writing;
 ///     written files are read back with <see cref="ParsedPdf"/>, which uses the Parsing subsystem as an independent
 ///     read-back oracle. The other Writing units are the writer's documented dependencies and are used as they are.
 /// </remarks>
-public class DocumentWriterTests
+public partial class DocumentWriterTests
 {
     /// <summary>
     ///     Proves that the header holds the document version and a binary comment line, raised to 1.5 for a
@@ -310,7 +310,7 @@ public class DocumentWriterTests
         Assert.Equal(content, writtenPlain.GetDecodedData());
 
         // Assert: only the catalog, the page tree, and the two streams are written; no crypt filter is named
-        Assert.Equal(4, Regex.Matches(text, @"\d+ 0 obj\n").Count);
+        Assert.Equal(4, ObjectHeaderPattern().Count(text));
         Assert.DoesNotContain("/Crypt", text, StringComparison.Ordinal);
         Assert.DoesNotContain("/StdCF", text, StringComparison.Ordinal);
 
@@ -421,4 +421,11 @@ public class DocumentWriterTests
         /// <inheritdoc />
         public PdfObject Resolve(PdfObject? value) => value is PdfReference reference ? GetObject(reference.Id) : value ?? PdfNull.Instance;
     }
+
+    /// <summary>
+    ///     Matches the header line of an indirect object of generation 0 in the text of a written file.
+    /// </summary>
+    /// <returns>The pattern.</returns>
+    [GeneratedRegex(@"\d+ 0 obj\n")]
+    private static partial Regex ObjectHeaderPattern();
 }

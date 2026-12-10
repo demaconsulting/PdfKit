@@ -758,7 +758,7 @@ internal sealed class StructureTreeReader
     /// <param name="id">Its identifier, for issues.</param>
     /// <returns>The kids as written (references unresolved, so their identifiers are kept).</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private IReadOnlyList<PdfObject> KidsOf(PdfDictionary dictionary, PdfObjectId? id)
+    private PdfArray KidsOf(PdfDictionary dictionary, PdfObjectId? id)
     {
         var raw = dictionary.Get(KidsKey);
         return Resolve(raw, id) switch

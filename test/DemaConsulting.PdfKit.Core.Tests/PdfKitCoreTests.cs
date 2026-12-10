@@ -448,7 +448,7 @@ public partial class PdfKitCoreTests
 
         // Act / Assert: opening is refused with a password exception, which is a PDF exception
         var exception = Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(data, password));
-        Assert.IsAssignableFrom<PdfException>(exception);
+        Assert.IsType<PdfException>(exception, exactMatch: false);
     }
 
     /// <summary>

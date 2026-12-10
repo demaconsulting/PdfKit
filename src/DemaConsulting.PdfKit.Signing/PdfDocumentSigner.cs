@@ -453,7 +453,7 @@ public static class PdfDocumentSigner
             var (width, height) = SignatureAppearanceBuilder.DisplayedSize(target.Rectangle, target.Rotation);
             var context = new PdfSignatureAppearanceContext(
                 width, height, signerName, signingTime, options.Reason, options.Location, certificate);
-            appearance = SignatureAppearanceBuilder.Build(document, target.Rectangle, target.Rotation, options.Appearance, context);
+            appearance = SignatureAppearanceBuilder.Build(document, target.Rotation, options.Appearance, context);
         }
 
         SignatureFieldBuilder.Apply(document, target, signatureReference, appearance, options.FieldLock);

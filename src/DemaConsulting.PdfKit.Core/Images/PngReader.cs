@@ -473,10 +473,13 @@ internal static class PngReader
                     return true;
                 default:
                     // Bit 5 of the first type byte clear marks a critical chunk, which cannot be skipped safely
-                    return (type & 0x20000000) == 0
-                        ? throw new PdfUnsupportedFeatureException(
-                            $"The PNG critical chunk '{FormatType(type)}' is not supported.")
-                        : false;
+                    if ((type & 0x20000000) == 0)
+                    {
+                        throw new PdfUnsupportedFeatureException(
+                            $"The PNG critical chunk '{FormatType(type)}' is not supported.");
+                    }
+
+                    return false;
             }
         }
 

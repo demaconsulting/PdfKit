@@ -155,7 +155,7 @@ internal sealed class CffFontReader
 
         // Index a CID-keyed charset for lookups by CID, the lowest GID first; names are indexed while reading
         _nameToGlyphId = parts.NameToGlyphId;
-        _cidToGlyphId = new Dictionary<int, int>();
+        _cidToGlyphId = [];
         if (IsCidKeyed)
         {
             for (var glyphId = 0; glyphId < _charset.Length; glyphId++)

@@ -62,7 +62,6 @@ internal static class SignatureAppearanceBuilder
     ///     Creates the visible appearance of a signature widget.
     /// </summary>
     /// <param name="document">The document.</param>
-    /// <param name="rectangle">The widget rectangle in page space; positive width and height.</param>
     /// <param name="rotation">The page rotation: 0, 90, 180, or 270.</param>
     /// <param name="appearance">The appearance options.</param>
     /// <param name="context">The signature details; its size must be the displayed size of the rectangle.</param>
@@ -73,7 +72,6 @@ internal static class SignatureAppearanceBuilder
     /// </exception>
     public static PdfReference Build(
         PdfDocument document,
-        PdfRectangle rectangle,
         int rotation,
         PdfSignatureAppearance appearance,
         PdfSignatureAppearanceContext context)

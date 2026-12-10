@@ -809,7 +809,7 @@ public class PdfPageTests
         }
 
         var box = new PdfRectangle(0, 0, 612, 792);
-        return new PdfPage(resolver, 0, null, dictionary, box, box, 0, resources ?? new PdfDictionary())
+        return new PdfPage(resolver, 0, null, dictionary, box, box, 0, resources ?? [])
         {
             Tracker = resolver.Tracker,
             ResourceCache = new DemaConsulting.PdfKit.Content.DocumentResourceCache(resolver.Tracker.Add, resolver),
@@ -840,7 +840,7 @@ public class PdfPageTests
     /// <param name="resolver">The resolver.</param>
     /// <param name="page">The page.</param>
     /// <returns>The parts.</returns>
-    private static IEnumerable<PdfObject> ContentEntries(TrackingTestResolver resolver, PdfPage page)
+    private static PdfArray ContentEntries(TrackingTestResolver resolver, PdfPage page)
     {
         var contents = page.Dictionary[PdfName.Contents];
         return resolver.Resolve(contents) is PdfArray array ? array : [contents];

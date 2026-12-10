@@ -31,7 +31,7 @@ namespace OtsSoftwareTests;
 ///     that PdfKitTool uses, with sample cards that the package build targets embed in this test assembly the same
 ///     way they embed the cards of the tool in the tool assembly.
 /// </summary>
-public class HelpCardsTests
+public partial class HelpCardsTests
 {
     /// <summary>
     ///     The name of the sample tool, as its usage lines and the <c>{{tool}}</c> token give it.
@@ -126,7 +126,7 @@ public class HelpCardsTests
         // collapsed) with its title and the tool name in place of the token
         Assert.True(answered);
         Assert.Equal(0, exitCode);
-        var text = Regex.Replace(output.ToString(), @"\s+", " ");
+        var text = WhiteSpaceRun().Replace(output.ToString(), " ");
         Assert.Contains("# Getting started", text, StringComparison.Ordinal);
         Assert.Contains($"shows the version of {ToolName}.", text, StringComparison.Ordinal);
         Assert.DoesNotContain("{{tool}}", text, StringComparison.Ordinal);
@@ -254,4 +254,12 @@ public class HelpCardsTests
         Assert.Contains(report.Problems, problem => problem.RuleId == "example-output");
         Assert.NotNull(exception);
     }
+
+    /// <summary>
+    ///     Matches a run of white space, which the word wrapping of a printed card turns into any mix of blanks and
+    ///     line breaks.
+    /// </summary>
+    /// <returns>The pattern.</returns>
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhiteSpaceRun();
 }

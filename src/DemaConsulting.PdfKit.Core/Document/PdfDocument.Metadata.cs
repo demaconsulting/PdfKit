@@ -171,10 +171,8 @@ public sealed partial class PdfDocument
         using var output = new MemoryStream();
         try
         {
-            using (var writer = XmlWriter.Create(output, settings))
-            {
-                document.Save(writer);
-            }
+            using var writer = XmlWriter.Create(output, settings);
+            document.Save(writer);
         }
         catch (Exception exception) when (exception is XmlException or InvalidOperationException or ArgumentException)
         {

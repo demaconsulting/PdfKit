@@ -26,7 +26,7 @@ public sealed class PdfSaveResult
     /// <summary>
     ///     The written ranges of each tracked value, by reference identity.
     /// </summary>
-    private readonly IReadOnlyDictionary<PdfObject, IReadOnlyList<PdfByteRange>> _positions;
+    private readonly Dictionary<PdfObject, IReadOnlyList<PdfByteRange>> _positions;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfSaveResult"/> class.

@@ -273,8 +273,9 @@ internal static class SignatureFieldBuilder
                 "An existing signature field keeps its own rectangle; the appearance rectangle must be null.", nameof(rectangle));
         }
 
-        var widget = existing.Widgets.FirstOrDefault()
-                     ?? throw new PdfSigningException($"The signature field \"{existing.FullName}\" has no widget.");
+        var widget = existing.Widgets.Count > 0
+            ? existing.Widgets[0]
+            : throw new PdfSigningException($"The signature field \"{existing.FullName}\" has no widget.");
         var lockDictionary = existing.Field.Get<PdfDictionary>(SignatureNames.Lock, document);
         return new SignatureFieldTarget
         {
@@ -406,7 +407,7 @@ internal static class SignatureFieldBuilder
     {
         if (signature.Get(SignatureNames.Reference) is not PdfArray references)
         {
-            references = new PdfArray();
+            references = [];
             signature[SignatureNames.Reference] = references;
         }
 

@@ -415,7 +415,7 @@ public class StandardKeyDerivationTests
         // Act / Assert: wrong revisions, key lengths, and value lengths are refused
         Assert.Throws<ArgumentOutOfRangeException>(() => StandardKeyDerivation.ComputeFileKey(padded, padded, 0, [], 5, 5, true));
         Assert.Throws<ArgumentOutOfRangeException>(() => StandardKeyDerivation.ComputeFileKey(padded, padded, 0, [], 4, 3, true));
-        Assert.Throws<ArgumentException>(() => StandardKeyDerivation.ComputeFileKey(padded[..31], padded, 0, [], 5, 2, true));
+        Assert.Throws<ArgumentException>(() => StandardKeyDerivation.ComputeFileKey(padded.AsSpan()[..31], padded, 0, [], 5, 2, true));
         Assert.Throws<ArgumentOutOfRangeException>(() => StandardKeyDerivation.ComputeHash([], new byte[8], [], 4));
         Assert.Throws<ArgumentException>(() => StandardKeyDerivation.TryComputeFileKeyFromUserPassword([], new byte[47], new byte[32], 6));
         Assert.Throws<ArgumentException>(() => StandardKeyDerivation.ComputeObjectKey([], new PdfObjectId(1, 0), aes: false));

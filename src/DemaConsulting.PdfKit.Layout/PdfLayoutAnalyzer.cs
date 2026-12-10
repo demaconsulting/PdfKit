@@ -65,7 +65,7 @@ public static class PdfLayoutAnalyzer
         var tree = PdfStructureTree.Read(document, reading.Structure);
         var structure = options.Mode == PdfLayoutMode.Automatic && tree.IsUsable
             ? ReadStructure(document, indexes, reading, settings)
-            : new Dictionary<int, (StructureLayout Layout, PdfLogicalPage? Page)>();
+            : [];
 
         // Lay out the pages whose structure is usable; prepare the others for the geometry path
         var results = new PdfLayoutPage[indexes.Count];

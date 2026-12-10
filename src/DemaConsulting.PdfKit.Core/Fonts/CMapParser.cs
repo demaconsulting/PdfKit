@@ -35,6 +35,11 @@ namespace DemaConsulting.PdfKit.Fonts;
 internal static class CMapParser
 {
     /// <summary>
+    ///     The warning recorded when the CMap reaches its limits and the rest of its mappings are dropped.
+    /// </summary>
+    private const string TooManyMappingsWarning = "The CMap holds too many mappings; the remaining ones are ignored.";
+
+    /// <summary>
     ///     The largest number of elements read from one destination array.
     /// </summary>
     private const int MaxArrayElements = CMap.MaxRangeSpan;
@@ -235,7 +240,7 @@ internal static class CMapParser
 
         if (!cmap.AddCodespaceRange(new CodespaceRange(length, low, high)))
         {
-            cmap.AddWarning("The CMap holds too many mappings; the remaining ones are ignored.");
+            cmap.AddWarning(TooManyMappingsWarning);
             return 0;
         }
 
@@ -265,7 +270,7 @@ internal static class CMapParser
             : cmap.AddCidChar((int)value, (int)cid.Integer);
         if (!added)
         {
-            cmap.AddWarning("The CMap holds too many mappings; the remaining ones are ignored.");
+            cmap.AddWarning(TooManyMappingsWarning);
             return 0;
         }
 
@@ -320,7 +325,7 @@ internal static class CMapParser
 
         if (!cmap.AddUnicodeChar(CMap.CodeValue(code.Bytes), text))
         {
-            cmap.AddWarning("The CMap holds too many mappings; the remaining ones are ignored.");
+            cmap.AddWarning(TooManyMappingsWarning);
             return 0;
         }
 
@@ -401,7 +406,7 @@ internal static class CMapParser
             return true;
         }
 
-        cmap.AddWarning("The CMap holds too many mappings; the remaining ones are ignored.");
+        cmap.AddWarning(TooManyMappingsWarning);
         return false;
     }
 

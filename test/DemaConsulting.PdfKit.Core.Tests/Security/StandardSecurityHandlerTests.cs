@@ -463,9 +463,9 @@ public class StandardSecurityHandlerTests
         var id = new PdfObjectId(2, 0);
 
         // Act: decrypt short data, data with a partial block, and data whose padding block is missing
-        var tooShort = handler.DecryptString(id, cipher[..10]);
-        var partial = handler.DecryptString(id, cipher[..^5]);
-        var withoutPadding = handler.DecryptString(id, cipher[..^16]);
+        var tooShort = handler.DecryptString(id, cipher.AsSpan()[..10]);
+        var partial = handler.DecryptString(id, cipher.AsSpan()[..^5]);
+        var withoutPadding = handler.DecryptString(id, cipher.AsSpan()[..^16]);
 
         // Assert: nothing, the first two blocks, and the first two blocks (no valid padding to remove)
         Assert.Empty(tooShort);

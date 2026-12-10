@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Text;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Structure;
@@ -553,7 +554,7 @@ public sealed class PdfStructureTree
     /// <param name="resolver">The resolver.</param>
     /// <returns>The mappings.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private static IReadOnlyDictionary<PdfName, PdfName> ReadRoleMap(PdfDictionary? root, IPdfObjectResolver resolver)
+    private static ReadOnlyDictionary<PdfName, PdfName> ReadRoleMap(PdfDictionary? root, IPdfObjectResolver resolver)
     {
         var map = new Dictionary<PdfName, PdfName>();
         if (NameTreeReader.TryResolve(root?.Get(RoleMapKey), resolver) is PdfDictionary roleMap)

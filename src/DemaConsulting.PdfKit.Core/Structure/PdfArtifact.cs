@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Structure;
 
@@ -152,7 +153,7 @@ public sealed class PdfArtifact
     /// <param name="resolver">The resolver for its entries.</param>
     /// <returns>The edges in the order first written; at most four.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private static IReadOnlyList<PdfName> ReadAttached(PdfArray attached, IPdfObjectResolver resolver)
+    private static ReadOnlyCollection<PdfName> ReadAttached(PdfArray attached, IPdfObjectResolver resolver)
     {
         var edges = new List<PdfName>(Edges.Count);
         var count = Math.Min(attached.Count, MaxAttachedEntries);

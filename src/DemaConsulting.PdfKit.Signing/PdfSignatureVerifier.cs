@@ -598,7 +598,7 @@ public static class PdfSignatureVerifier
         /// </summary>
         /// <param name="number">The object number.</param>
         /// <returns>The events; empty when no revision lists the number.</returns>
-        private IReadOnlyList<ObjectEvent> EventsOf(int number)
+        private List<ObjectEvent> EventsOf(int number)
         {
             if (_definitions is null)
             {
@@ -898,7 +898,7 @@ public static class PdfSignatureVerifier
             IReadOnlyList<PdfRevisionChanges> later,
             PdfModificationLevel modifications,
             PdfCertificationLevel? certification,
-            IReadOnlyList<PdfFieldLock> fieldLocks,
+            List<PdfFieldLock> fieldLocks,
             List<PdfSignatureIssue> issues)
         {
             if (later.Any(change => change.IsTruncated))
