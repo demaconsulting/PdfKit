@@ -33,6 +33,7 @@ includes:
   - docs/reqstream/pdfkit-core/parsing/cross-reference-repair.yaml
   - docs/reqstream/pdfkit-core/security.yaml
   - docs/reqstream/pdfkit-core/security/standard-security-handler.yaml
+  - docs/reqstream/pdfkit-core/security/pdf-encryption-info.yaml
   - docs/reqstream/pdfkit-core/security/standard-key-derivation.yaml
   - docs/reqstream/pdfkit-core/security/rc4.yaml
   - docs/reqstream/pdfkit-core/document.yaml

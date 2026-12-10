@@ -92,6 +92,7 @@ here.
     - **CrossReferenceRepair (Unit)** — rebuilds damaged cross-reference data by scanning
   - **Security (Subsystem)** — decryption of encrypted documents
     - **StandardSecurityHandler (Unit)** — password authentication and decryption
+    - **PdfEncryptionInfo (Unit)** — public description of a document's encryption, permissions, and credential
     - **StandardKeyDerivation (Unit)** — key derivation and password algorithms
     - **Rc4 (Unit)** — RC4 stream cipher
   - **Writing (Subsystem)** — serializing objects and writing PDF files
@@ -317,7 +318,7 @@ src/
 │   ├── Parsing/                  — Parsing subsystem (Lexer.cs, ObjectParser.cs, CrossReferenceReader.cs,
 │   │                               ObjectStreamReader.cs, CrossReferenceRepair.cs, and their data types)
 │   ├── Security/                 — Security subsystem (StandardSecurityHandler.cs, StandardKeyDerivation.cs,
-│   │                               Rc4.cs)
+│   │                               Rc4.cs, PdfEncryptionInfo.cs, PdfEncryptionEnums.cs)
 │   ├── Writing/                  — Writing subsystem (ObjectSerializer.cs, PdfOutput.cs, CrossReferenceWriter.cs,
 │   │                               ObjectStreamWriter.cs, TrailerBuilder.cs, DocumentWriter.cs, FullSaveInput.cs,
 │   │                               IncrementalWriter.cs, IncrementalSaveInput.cs, PdfSaveOptions.cs,

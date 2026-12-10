@@ -29,7 +29,7 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 /// </summary>
 /// <remarks>
 ///     The summary has the PDF version, the page count and page sizes (identical pages are collapsed into one line),
-///     the encryption and revision counts, the tagged status, the signature summary, and the document information.
+///     the encryption status with its details for an encrypted document, the revision count, the tagged status, the signature summary, and the document information.
 ///     The command only reads the file and reports through <see cref="Context.WriteLine"/>.
 /// </remarks>
 internal static class InfoCommand
@@ -70,6 +70,7 @@ internal static class InfoCommand
 
         WritePages(context, document);
         context.WriteLine($"Encrypted: {(document.IsEncrypted ? "yes" : "no")}");
+        WriteEncryption(context, document.Encryption);
         context.WriteLine($"Revisions: {document.Revisions.Count}");
         WriteTagged(context, document);
         WriteSignatures(context, bytes, password);
@@ -103,6 +104,42 @@ internal static class InfoCommand
             context.WriteLine($"  {label} {pages}: MediaBox {Size(mediaBox)}, CropBox {Size(cropBox)}, rotation {rotation}");
         }
     }
+
+    /// <summary>
+    ///     Writes the encryption details of an encrypted document, indented below the <c>Encrypted</c> line.
+    /// </summary>
+    /// <param name="context">The context for output.</param>
+    /// <param name="encryption">The encryption details; <see langword="null"/> for a document that is not encrypted.</param>
+    private static void WriteEncryption(Context context, PdfEncryptionInfo? encryption)
+    {
+        if (encryption is null)
+        {
+            return;
+        }
+
+        var subFilter = encryption.SubFilter is null ? string.Empty : $", sub-filter {encryption.SubFilter}";
+        context.WriteLine($"  Security handler: {encryption.Filter} (V {encryption.Version}, R {encryption.Revision}{subFilter})");
+        context.WriteLine($"  Algorithm: {encryption.Algorithm} ({encryption.KeyLengthBits}-bit key)");
+        context.WriteLine(
+            $"  Crypt filters: strings {encryption.StringMethod}, streams {encryption.StreamMethod}, " +
+            $"embedded files {encryption.EmbeddedFileMethod}");
+        context.WriteLine($"  Metadata encrypted: {(encryption.EncryptMetadata ? "yes" : "no")}");
+        context.WriteLine($"  Permissions: {encryption.Permissions} (P = {encryption.RawPermissions})");
+        context.WriteLine($"  Opened with: {DescribeCredential(encryption.Credential)}");
+    }
+
+    /// <summary>
+    ///     Describes the credential that opened the document.
+    /// </summary>
+    /// <param name="credential">The credential.</param>
+    /// <returns>The text.</returns>
+    private static string DescribeCredential(PdfEncryptionCredential credential) =>
+        credential switch
+        {
+            PdfEncryptionCredential.OwnerPassword => "owner password",
+            PdfEncryptionCredential.UserPassword => "user password",
+            _ => "empty user password",
+        };
 
     /// <summary>
     ///     Writes whether the document is tagged and its structure usable.

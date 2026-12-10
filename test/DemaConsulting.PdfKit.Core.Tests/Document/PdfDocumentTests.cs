@@ -441,6 +441,33 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that the encryption details are reported for an encrypted document, are null for a plain or
+    ///     created document, and are refused after disposal.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Encryption_EncryptedPlainAndDisposed_ReportsNullsOrThrows()
+    {
+        // Arrange: an AES-256 fixture opened with its owner password, a plain file, and a created document
+        var data = FixtureLoader.Load("encrypted-aes256-r6-user-password.pdf");
+        var encrypted = PdfDocument.Open(data, "owner-secret");
+        using var plain = PdfDocument.Open(SimpleFile());
+        using var created = PdfDocument.Create();
+
+        // Act: read the details of each
+        var details = encrypted.Encryption;
+        var plainDetails = plain.Encryption;
+        var createdDetails = created.Encryption;
+        encrypted.Dispose();
+
+        // Assert: details for the encrypted document only, refused once disposed
+        Assert.NotNull(details);
+        Assert.Equal(PdfEncryptionAlgorithm.Aes256, details.Algorithm);
+        Assert.Equal(PdfEncryptionCredential.OwnerPassword, details.Credential);
+        Assert.Null(plainDetails);
+        Assert.Null(createdDetails);
+        Assert.Throws<ObjectDisposedException>(() => encrypted.Encryption);
+    }
+    /// <summary>
     ///     Proves that every member refuses use after disposal, and that disposing twice is harmless.
     /// </summary>
     [Fact]

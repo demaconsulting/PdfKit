@@ -290,6 +290,26 @@ sections:
         tests:
           - PdfKitCore_UnsupportedEncryption_PublicKeyHandler_ThrowsPdfUnsupportedFeatureException
 
+      - id: PdfKitCore-EncryptionInfo
+        title: >-
+          The library shall report, for an opened encrypted document, its security handler and sub-filter, algorithm
+          version and revision, key length and algorithm, string and stream crypt filter methods, whether metadata is
+          encrypted, its permissions with the raw permission value, and the credential that opened it, and shall
+          report no encryption details for a document that is not encrypted.
+        tags: [system]
+        justification: |
+          Applications that open protected documents need to know how a document is protected and what its owner
+          allows (ISO 32000-2 §7.6) to decide what to offer, for example whether copying or printing is permitted,
+          which PdfKit reports and does not enforce; compliance checks and the pdfkit tool also show the algorithm
+          and which password opened the file. Decryption alone hides all of this.
+        children:
+          - PdfKitCore-Security-EncryptionInfo
+          - PdfKitCore-Document-EncryptionInfo
+        tests:
+          - PdfKitCore_EncryptionInfo_EncryptedFixture_ReportsDetails
+          - PdfKitCore_EncryptionInfo_UnencryptedDocument_IsNull
+          - PdfKitCore_EncryptionInfo_PermissionsAndEncryptMetadataFalse_AreReported
+          - PdfKitCore_EncryptionInfo_DisposedDocument_ThrowsObjectDisposedException
       - id: PdfKitCore-Pages
         title: The library shall report a document's pages in document order and their number.
         tags: [system]

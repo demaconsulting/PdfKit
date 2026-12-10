@@ -32,7 +32,8 @@ An instance per document holds:
 - the lazily computed scan table for the per-object fallback, and whether it was used;
 - the catalog found when the store was opened.
 
-Exposed: `Trailer`, `Catalog`, `Sections`, `IsEncrypted`, `IsRepaired` (the table was rebuilt or the fallback was
+Exposed: `Trailer`, `Catalog`, `Sections`, `IsEncrypted`, `Encryption` (the handler's `PdfEncryptionInfo`, null when
+not encrypted), `IsRepaired` (the table was rebuilt or the fallback was
 used), `CachedObjectStreamBytes`, `DecodedObjectStreamBytes`, and `ParsedValues` (the units charged to the value
 budget).
 

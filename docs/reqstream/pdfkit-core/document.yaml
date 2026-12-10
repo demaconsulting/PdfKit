@@ -146,6 +146,18 @@ sections:
             tests:
               - DocumentSubsystem_Decryption_PypdfFixtures_DecryptsContentAndInfo
 
+          - id: PdfKitCore-Document-EncryptionInfo
+            title: >-
+              The Document subsystem shall expose the encryption details of an opened encrypted document, and none for
+              a document that is not encrypted or was created.
+            justification: |
+              The document is the application's entry point; the details come from the security handler created when
+              the document is opened.
+            children:
+              - PdfKitCore-ObjectStore-EncryptionInfo
+              - PdfKitCore-PdfDocument-EncryptionInfo
+            tests:
+              - DocumentSubsystem_Encryption_PypdfFixtures_ReportsDetailsAndCredential
           - id: PdfKitCore-Document-Pages
             title: The Document subsystem shall list a document's pages in document order.
             justification: |

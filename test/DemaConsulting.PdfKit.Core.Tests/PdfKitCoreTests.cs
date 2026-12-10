@@ -452,6 +452,112 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that the encryption details of every pypdf-encrypted fixture are public, with the credential
+    ///     that opened the document.
+    /// </summary>
+    /// <param name="fileName">The fixture.</param>
+    /// <param name="password">The password; null for the empty password.</param>
+    /// <param name="algorithm">The expected algorithm.</param>
+    /// <param name="keyBits">The expected key length in bits.</param>
+    /// <param name="credential">The expected credential.</param>
+    [Theory]
+    [InlineData("encrypted-rc4-40-r2-user-password.pdf", "user-secret", PdfEncryptionAlgorithm.Rc4, 40, PdfEncryptionCredential.UserPassword)]
+    [InlineData("encrypted-rc4-128-r3-user-password.pdf", "owner-secret", PdfEncryptionAlgorithm.Rc4, 128, PdfEncryptionCredential.OwnerPassword)]
+    [InlineData("encrypted-aes128-r4-user-password.pdf", "user-secret", PdfEncryptionAlgorithm.Aes128, 128, PdfEncryptionCredential.UserPassword)]
+    [InlineData("encrypted-aes256-r5-user-password.pdf", "owner-secret", PdfEncryptionAlgorithm.Aes256, 256, PdfEncryptionCredential.OwnerPassword)]
+    [InlineData("encrypted-aes256-r6-user-password.pdf", "user-secret", PdfEncryptionAlgorithm.Aes256, 256, PdfEncryptionCredential.UserPassword)]
+    [InlineData("encrypted-aes256-r6-empty-user-password.pdf", null, PdfEncryptionAlgorithm.Aes256, 256, PdfEncryptionCredential.EmptyUserPassword)]
+    public void PdfKitCore_EncryptionInfo_EncryptedFixture_ReportsDetails(
+        string fileName,
+        string? password,
+        PdfEncryptionAlgorithm algorithm,
+        int keyBits,
+        PdfEncryptionCredential credential)
+    {
+        // Arrange / Act: open the fixture with the password
+        using var document = PdfDocument.Open(FixtureLoader.Load(fileName), password);
+        var encryption = document.Encryption;
+
+        // Assert: the details agree with the document
+        Assert.NotNull(encryption);
+        Assert.True(document.IsEncrypted);
+        Assert.Equal("Standard", encryption.Filter);
+        Assert.Equal(algorithm, encryption.Algorithm);
+        Assert.Equal(keyBits, encryption.KeyLengthBits);
+        Assert.Equal(credential, encryption.Credential);
+        Assert.True(encryption.EncryptMetadata);
+        Assert.Same(encryption, document.Encryption);
+    }
+
+    /// <summary>
+    ///     Proves that a document that is not encrypted has no encryption details.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_EncryptionInfo_UnencryptedDocument_IsNull()
+    {
+        // Arrange / Act: open an unencrypted fixture, and create a new document
+        using var opened = PdfDocument.Open(FixtureLoader.Load("classic-xref-single-page.pdf"));
+        using var created = PdfDocument.Create();
+
+        // Assert: no encryption details
+        Assert.False(opened.IsEncrypted);
+        Assert.Null(opened.Encryption);
+        Assert.Null(created.Encryption);
+    }
+
+    /// <summary>
+    ///     Proves that the details of a built document with chosen permissions and <c>/EncryptMetadata false</c>
+    ///     are public.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_EncryptionInfo_PermissionsAndEncryptMetadataFalse_AreReported()
+    {
+        // Arrange: a revision 3 RC4 document that allows printing and filling forms but not copying, and an AES-128 one
+        var allowed = PdfPermissions.Print | PdfPermissions.FillForms;
+        var permissions = unchecked((int)0xFFFFF0C0) | (int)allowed;
+        var encryptor = PdfTestEncryptor.CreateRc4(3, 128, "user", "owner", permissions);
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(4, encryptor.EncryptDictionaryText)
+            .ClassicXref("/Root 1 0 R /Encrypt 4 0 R " + PdfTestEncryptor.TrailerId)
+            .Build();
+        var noMetadata = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner", encryptMetadata: false);
+        var noMetadataData = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(4, noMetadata.EncryptDictionaryText)
+            .ClassicXref("/Root 1 0 R /Encrypt 4 0 R " + PdfTestEncryptor.TrailerId)
+            .Build();
+
+        // Act: open both with the user password
+        using var document = PdfDocument.Open(data, "user");
+        using var noMetadataDocument = PdfDocument.Open(noMetadataData, "user");
+
+        // Assert: permissions decoded with the signed raw value; metadata flag reported
+        Assert.Equal(allowed, document.Encryption!.Permissions);
+        Assert.Equal(permissions, document.Encryption.RawPermissions);
+        Assert.False(document.Encryption.Permissions.HasFlag(PdfPermissions.Copy));
+        Assert.False(noMetadataDocument.Encryption!.EncryptMetadata);
+        Assert.Equal(PdfCryptMethod.AesV2, noMetadataDocument.Encryption.StreamMethod);
+    }
+
+    /// <summary>
+    ///     Proves that reading the encryption details of a disposed document is refused.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_EncryptionInfo_DisposedDocument_ThrowsObjectDisposedException()
+    {
+        // Arrange: a disposed encrypted document
+        var document = PdfDocument.Open(FixtureLoader.Load("encrypted-aes128-r4-user-password.pdf"), "user-secret");
+        document.Dispose();
+
+        // Act / Assert: the details are no longer available
+        Assert.Throws<ObjectDisposedException>(() => document.Encryption);
+    }
+    /// <summary>
     ///     Proves that encryption with a security handler other than the Standard one is reported as unsupported.
     /// </summary>
     [Fact]

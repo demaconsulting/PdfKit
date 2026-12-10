@@ -80,7 +80,8 @@ Available today:
 - 💾 **Saving**: Write a complete new file with a classic cross-reference table, or a compact one with
   cross-reference and object streams; unfiltered streams are compressed, new streams can be encoded with
   `FlateDecode`, `ASCIIHexDecode`, or `ASCII85Decode`, and an encrypted document can be saved as a decrypted copy
-  (writing encryption is not supported)
+  (writing encryption is not supported); the encryption details of an opened document (algorithm, key length, crypt
+  filters, permissions, and which password opened it) are public, and the permissions are reported, not enforced
 - 🧾 **Incremental Updates**: Append changes after the original bytes, which keeps existing signatures valid, and
   report where chosen values were written so that fixed-length placeholders can be filled in afterwards
 - 🎨 **Content Building**: Draw page content with a fluent builder: rectangles, rounded rectangles, ellipses, lines,

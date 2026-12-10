@@ -243,8 +243,8 @@ The class is not thread-safe: object loading updates shared caches.
 
 #### Dependencies
 
-- **ObjectStore** — objects, trailer, catalog, sections, original data, loaded objects, offset base, encryption, and
-  repair state.
+- **ObjectStore** — objects, trailer, catalog, sections, original data, loaded objects, offset base, encryption (and
+  its public `PdfEncryptionInfo`, which `Encryption` returns after the disposal check), and repair state.
 - **ChangeTracker** — added and replaced objects, number allocation, the changes of an incremental save, and the
   replacement of completed font streams.
 - **PageTree**, **PdfPage**, and **PdfDocumentInfo** — the page list and document information.

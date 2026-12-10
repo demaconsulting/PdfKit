@@ -236,6 +236,27 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the document reports the encryption details and credential of every pypdf-encrypted
+    ///     fixture, and none for an unencrypted fixture.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Encryption_PypdfFixtures_ReportsDetailsAndCredential()
+    {
+        // Arrange / Act: open an RC4-40 fixture with its user password, an AES-128 fixture with its owner password,
+        // and an unencrypted fixture
+        using var rc4 = PdfDocument.Open(FixtureLoader.Load("encrypted-rc4-40-r2-user-password.pdf"), "user-secret");
+        using var aes = PdfDocument.Open(FixtureLoader.Load("encrypted-aes128-r4-user-password.pdf"), "owner-secret");
+        using var plain = PdfDocument.Open(FixtureLoader.Load("classic-xref-single-page.pdf"));
+
+        // Assert: algorithm, key length, and credential agree with each file; the plain file has none
+        Assert.Equal(PdfEncryptionAlgorithm.Rc4, rc4.Encryption!.Algorithm);
+        Assert.Equal(40, rc4.Encryption.KeyLengthBits);
+        Assert.Equal(PdfEncryptionCredential.UserPassword, rc4.Encryption.Credential);
+        Assert.Equal(PdfEncryptionAlgorithm.Aes128, aes.Encryption!.Algorithm);
+        Assert.Equal(PdfEncryptionCredential.OwnerPassword, aes.Encryption.Credential);
+        Assert.Null(plain.Encryption);
+    }
+    /// <summary>
     ///     Proves that damaged files are repaired and their pages found.
     /// </summary>
     /// <param name="fileName">The fixture.</param>

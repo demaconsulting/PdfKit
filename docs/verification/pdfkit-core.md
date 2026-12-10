@@ -228,6 +228,19 @@ Opens an AES-128 fixture with a wrong password and without a password, and asser
 
 Opens the fixture encrypted for the public-key handler and asserts `PdfUnsupportedFeatureException`.
 
+### Encryption Details: Algorithm, Permissions, and Credential
+
+**Tests**: `PdfKitCore_EncryptionInfo_EncryptedFixture_ReportsDetails`,
+`PdfKitCore_EncryptionInfo_UnencryptedDocument_IsNull`,
+`PdfKitCore_EncryptionInfo_PermissionsAndEncryptMetadataFalse_AreReported`, and
+`PdfKitCore_EncryptionInfo_DisposedDocument_ThrowsObjectDisposedException`
+
+Opens the pypdf fixtures (RC4-40, RC4-128, AES-128, AES-256 revisions 5 and 6, and the empty user password) with a user,
+owner, or empty password and asserts the handler name, algorithm, key length, credential, and encrypted metadata;
+asserts null for an unencrypted fixture and a created document; builds documents with chosen permissions and
+`/EncryptMetadata false` and asserts the decoded flags, the signed raw value, and the metadata flag; and asserts
+`ObjectDisposedException` after disposal.
+
 ### Pages: Document Order
 
 **Test**: `PdfKitCore_Pages_MultiPageDocument_ListsPagesInOrder`

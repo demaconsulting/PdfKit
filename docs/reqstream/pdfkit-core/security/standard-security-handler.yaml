@@ -184,3 +184,20 @@ sections:
                 tests:
                   - StandardSecurityHandler_DecryptObject_NestingBeyondLimit_ThrowsPdfFormatException
                   - StandardSecurityHandler_DecryptObject_StackNearlyExhausted_ThrowsPdfFormatException
+
+              - id: PdfKitCore-StandardSecurityHandler-EncryptionInfo
+                title: >-
+                  The StandardSecurityHandler unit shall provide the public encryption description of the document it
+                  authenticated: the handler name and sub-filter, version, revision, key length in bits, the string,
+                  stream, and embedded file methods, the metadata flag, the signed permission value, and whether the
+                  owner password, a non-empty user password, or the empty user password opened it.
+                justification: |
+                  The handler is the only place that knows both the parsed dictionary and which password matched, so
+                  it must report both; the values are read-only copies and decryption is unchanged.
+                tests:
+                  - StandardSecurityHandler_Info_Rc4Document_ReportsRc4WithKeyLength
+                  - StandardSecurityHandler_Info_CryptFilterDocument_ReportsAlgorithm
+                  - StandardSecurityHandler_Info_IdentityFilters_ReportsNoCipher
+                  - StandardSecurityHandler_Info_Credentials_ReportsOwnerUserAndEmptyUser
+                  - StandardSecurityHandler_Info_Permissions_DecodesFlagsAndRawValue
+                  - StandardSecurityHandler_Info_EncryptMetadataFalseAndSubFilter_AreReported

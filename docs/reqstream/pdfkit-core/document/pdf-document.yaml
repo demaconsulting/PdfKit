@@ -158,6 +158,15 @@ sections:
                   - PdfDocument_Open_EncryptedDocument_ReportsEncryption
                   - PdfDocument_Revisions_RepairedDocument_IsEmpty
 
+              - id: PdfKitCore-PdfDocument-EncryptionInfo
+                title: >-
+                  The PdfDocument unit shall provide the encryption details of an encrypted document, null for a
+                  document that is not encrypted or was created, and refuse the property after disposal.
+                justification: |
+                  Applications read how a document is protected and which credential opened it from the document they
+                  opened.
+                tests:
+                  - PdfDocument_Encryption_EncryptedPlainAndDisposed_ReportsNullsOrThrows
               - id: PdfKitCore-PdfDocument-Create
                 title: >-
                   The PdfDocument unit shall create an empty document of version 1.7 whose trailer names a catalog

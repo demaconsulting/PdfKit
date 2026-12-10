@@ -126,6 +126,11 @@ information. This scenario is tested by `PdfDocument_Info_NoInfoDictionary_Retur
 encryption, an unencrypted file does not, and a missing password is refused. This scenario is tested by
 `PdfDocument_Open_EncryptedDocument_ReportsEncryption`.
 
+**PdfDocument_Encryption_EncryptedPlainAndDisposed_ReportsNullsOrThrows**: an AES-256 fixture opened with its owner
+password reports AES-256 and the owner credential, a plain file and a created document report null, and the property
+is refused with `ObjectDisposedException` after disposal. This scenario is tested by
+`PdfDocument_Encryption_EncryptedPlainAndDisposed_ReportsNullsOrThrows`.
+
 **PdfDocument_Dispose_Members_ThrowObjectDisposedException** (error path): after two calls to `Dispose`, every member
 throws, including adding and replacing objects, saving, and setting the version. This scenario is tested by
 `PdfDocument_Dispose_Members_ThrowObjectDisposedException`.

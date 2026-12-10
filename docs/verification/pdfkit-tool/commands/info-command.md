@@ -6,8 +6,9 @@
 PDF document with PdfKit through `CommandTestSupport` (a plain document, a document with pages of
 different sizes, a tagged document, and a signed document with a tampered copy), writes it to a
 temporary folder, and runs `InfoCommand.Run` with a `Context` that writes to a log file. The tests
-assert on the captured output and the exit code. No PDF fixture files are used and no test double
-is needed; the signing library runs for real against a throwaway certificate.
+assert on the captured output and the exit code. Encrypted documents come from the pypdf fixtures of the Core test
+project (RC4-40, AES-128, and AES-256 with an empty user password), which the test project embeds as resources. No
+test double is needed; the signing library runs for real against a throwaway certificate.
 
 #### Test Environment
 
@@ -17,12 +18,16 @@ temporary folder and deletes it afterward.
 #### Acceptance Criteria
 
 - All unit tests pass with zero failures.
-- The summary shows the file path, the PDF version, the page count, the page sizes, `Encrypted:`,
+- The summary shows the file path, the PDF version, the page count, the page sizes, `Encrypted:` (with the encryption
+  details for an encrypted document),
   `Revisions:`, `Tagged:`, `Signatures:`, and the document information.
 - Pages with the same MediaBox, CropBox, and rotation share one line, even when not adjacent.
 - A tagged document is reported as tagged with a usable structure.
 - A signed document reports its signature as intact, and a tampered copy reports it as not intact.
 - Invalid arguments cause `ArgumentException` and a missing file causes `FileNotFoundException`.
+- An encrypted document lists its security handler, algorithm and key length, crypt filters, metadata flag,
+  permissions with the raw value, and the credential that opened it, below the `Encrypted: yes` line; a document that is
+  not encrypted has no such lines.
 
 #### Test Scenarios
 
@@ -58,3 +63,13 @@ scenario is tested by `InfoCommand_Run_InvalidArguments_ThrowsArgumentException`
 **InfoCommand_Run_MissingFile_ThrowsFileNotFoundException**: The command is run on a path that
 does not exist; a `FileNotFoundException` is thrown, so the caller can report the failure. This
 scenario is tested by `InfoCommand_Run_MissingFile_ThrowsFileNotFoundException`.
+
+**InfoCommand_Run_EncryptedDocument_PrintsEncryptionDetails**: an RC4-40 fixture opened with its user password, an
+AES-128 fixture opened with its owner password, and an AES-256 fixture with an empty user password are summarized; below
+`Encrypted: yes` the output has the security handler with its version and revision, the algorithm with its key length,
+the crypt filters, the metadata flag, the permissions with the raw value, and the credential, and the revision count
+follows. This scenario is tested by `InfoCommand_Run_EncryptedDocument_PrintsEncryptionDetails`.
+
+**InfoCommand_Run_PlainDocument_PrintsNoEncryptionDetails**: a plain document is summarized; `Encrypted: no` is
+followed directly by `Revisions: 1`, with no algorithm or credential lines. This scenario is tested by
+`InfoCommand_Run_PlainDocument_PrintsNoEncryptionDetails`.

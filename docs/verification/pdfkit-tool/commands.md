@@ -43,3 +43,9 @@ and the input file is byte-for-byte unchanged. This scenario is tested by
 **CommandsSubsystem_Decrypt_CopyOfDocument_CanBeInspected**: A document is copied with `decrypt` and the copy is
 inspected with `info`; the copy has the pages and the title of the input. This scenario is tested by
 `CommandsSubsystem_Decrypt_CopyOfDocument_CanBeInspected`.
+
+**CommandsSubsystem_InfoEncrypted_UserAndOwnerPassword_ReportsCredentialThenDecryptedCopy**: an RC4-40 encrypted file is
+inspected with `info` using the user password and then the owner password, decrypted with `decrypt`, and the copy is
+inspected. Both inspections show the same algorithm and the credential used; the copy shows `Encrypted: no` and no
+details. This scenario is tested by
+`CommandsSubsystem_InfoEncrypted_UserAndOwnerPassword_ReportsCredentialThenDecryptedCopy`.

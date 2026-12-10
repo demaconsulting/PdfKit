@@ -143,3 +143,28 @@ malformed. This scenario is tested by `StandardSecurityHandler_Create_MalformedD
 **StandardSecurityHandler_Create_UnsignedPermissions_ReadAsSigned** (boundary): `/P` written as an unsigned number
 authenticates and is reported as the signed value. This scenario is tested by
 `StandardSecurityHandler_Create_UnsignedPermissions_ReadAsSigned`.
+
+**StandardSecurityHandler_Info_Rc4Document_ReportsRc4WithKeyLength**: RC4 documents of revision 2 (40 bits) and revision
+3 (64 and 128 bits) report the handler, version, revision, key length, RC4 for every method, and encrypted metadata.
+This scenario is tested by `StandardSecurityHandler_Info_Rc4Document_ReportsRc4WithKeyLength`.
+
+**StandardSecurityHandler_Info_CryptFilterDocument_ReportsAlgorithm**: RC4 and AES-128 crypt filters (revision 4) and
+AES-256 (revisions 5 and 6) report the algorithm, key length, and method. This scenario is tested by
+`StandardSecurityHandler_Info_CryptFilterDocument_ReportsAlgorithm`.
+
+**StandardSecurityHandler_Info_IdentityFilters_ReportsNoCipher** (boundary): identity streams with AES strings report
+AES-128 with clear streams, and identity everywhere reports no algorithm. This scenario is tested by
+`StandardSecurityHandler_Info_IdentityFilters_ReportsNoCipher`.
+
+**StandardSecurityHandler_Info_Credentials_ReportsOwnerUserAndEmptyUser**: the owner password, a non-empty user
+password, a null and an empty password for an empty user password, and the owner password of such a document report
+owner, user, empty user, empty user, and owner. This scenario is tested by
+`StandardSecurityHandler_Info_Credentials_ReportsOwnerUserAndEmptyUser`.
+
+**StandardSecurityHandler_Info_Permissions_DecodesFlagsAndRawValue** (boundary): print, copy, and high-quality print
+written signed and as an unsigned number decode to the same flags and the same negative raw value. This scenario is
+tested by `StandardSecurityHandler_Info_Permissions_DecodesFlagsAndRawValue`.
+
+**StandardSecurityHandler_Info_EncryptMetadataFalseAndSubFilter_AreReported**: `/EncryptMetadata false` and a
+`/SubFilter` name are reported. This scenario is tested by
+`StandardSecurityHandler_Info_EncryptMetadataFalseAndSubFilter_AreReported`.

@@ -126,3 +126,23 @@ sections:
               - PdfKitCore-StandardSecurityHandler-NestingLimit
             tests:
               - SecuritySubsystem_MalformedEncryption_ThrowsPdfFormatException
+
+          - id: PdfKitCore-Security-EncryptionInfo
+            title: >-
+              The Security subsystem shall describe the encryption of an opened document as a public, immutable value:
+              the handler, version, revision, key length, algorithm, crypt filter methods, metadata flag, decoded
+              permissions with the raw value, and the credential that authenticated, without exposing keys or
+              password data and without changing decryption.
+            justification: |
+              The encryption dictionary and the authentication result are already parsed to decrypt the document;
+              reporting them lets applications inspect the protection and honor the permissions, which PdfKit leaves
+              to the application. Keys and password data must never leave the subsystem.
+            children:
+              - PdfKitCore-PdfEncryptionInfo-Details
+              - PdfKitCore-PdfEncryptionInfo-Permissions
+              - PdfKitCore-PdfEncryptionInfo-Algorithm
+              - PdfKitCore-StandardSecurityHandler-EncryptionInfo
+            tests:
+              - SecuritySubsystem_PypdfFixtures_Info_ReportsDetailsAndCredential
+              - SecuritySubsystem_PypdfFixtures_EmptyUserPassword_ReportsEmptyUserCredential
+              - SecuritySubsystem_AllRevisions_Info_ReportsAlgorithmMetadataAndPermissions

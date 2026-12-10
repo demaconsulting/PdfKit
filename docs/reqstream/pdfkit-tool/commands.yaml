@@ -38,6 +38,15 @@ sections:
             tests:
               - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument
 
+          - id: PdfKitTool-Commands-InfoEncryption
+            title: The Commands subsystem shall show the encryption details of an encrypted file with the info command.
+            justification: |
+              The details come from the library and are shown with the rest of the summary; the decrypt command
+              produces a copy for which none are shown.
+            children:
+              - PdfKitTool-InfoCommand-Encryption
+            tests:
+              - CommandsSubsystem_InfoEncrypted_UserAndOwnerPassword_ReportsCredentialThenDecryptedCopy
           - id: PdfKitTool-Commands-Text
             title: The Commands subsystem shall print the text of selected pages of a PDF file with the text command.
             justification: |

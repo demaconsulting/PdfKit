@@ -177,7 +177,9 @@ page that the file does not have are errors, and nothing is written.
 
 `pdfkit info <file>` prints a summary: the PDF version; the page count and, for each group of pages with the same size,
 the MediaBox, CropBox, and rotation (for example
-`pages 1-2,5: MediaBox 612 x 792 pt, CropBox 612 x 792 pt, rotation 0`); whether the file is encrypted; the number of
+`pages 1-2,5: MediaBox 612 x 792 pt, CropBox 612 x 792 pt, rotation 0`); whether the file is encrypted and, if it is,
+how (the security handler, algorithm and key length, crypt filters, permissions, and which password opened it); the
+number of
 revisions; whether it is tagged and the structure usable; the number of signatures and how many are intact; and the
 document information, including custom entries.
 
@@ -495,8 +497,38 @@ Revisions 2 to 6 are supported: RC4 with 40-bit to 128-bit keys, AES-128, and AE
 and unencrypted metadata. Strings and streams are decrypted as they are loaded, so the rest of the API works as for
 an unencrypted document. A wrong or missing password throws `PdfPasswordException`; other security handlers, such as
 the public-key handlers, throw `PdfUnsupportedFeatureException`. PdfKit does not enforce the permissions in `/P`;
-an application that must honor them can read them from the encryption dictionary,
-`document.Trailer.Get<PdfDictionary>("Encrypt", document)`.
+`document.Encryption` reports them, with the rest of the encryption details, so that an application that must honor
+them can decide what to allow (see *Encryption Details* below).
+
+### Encryption Details
+
+`PdfDocument.Encryption` is `null` for a document that is not encrypted and for a created document. For an opened,
+encrypted document it is a `PdfEncryptionInfo`:
+
+```csharp
+using var document = PdfDocument.Open("protected.pdf", "secret");
+var encryption = document.Encryption!;
+Console.WriteLine($"{encryption.Algorithm} {encryption.KeyLengthBits}-bit, V{encryption.Version} R{encryption.Revision}");
+Console.WriteLine($"Opened with: {encryption.Credential}");
+if (!encryption.Permissions.HasFlag(PdfPermissions.Copy))
+{
+    Console.WriteLine("The owner does not allow copying text.");
+}
+```
+
+- `Filter` and `SubFilter`: the security handler name (always `Standard` for a document PdfKit opens) and the optional
+  sub-filter.
+- `Version` and `Revision`: the `/V` and `/R` values; `KeyLengthBits`: 40 to 128 for RC4, 128 for AES-128, 256 for
+  AES-256.
+- `Algorithm` (`PdfEncryptionAlgorithm`: `None`, `Rc4`, `Aes128`, `Aes256`), summarized from the crypt filters; and
+  `StringMethod`, `StreamMethod`, and `EmbeddedFileMethod` (`PdfCryptMethod`: `None`, `Rc4`, `AesV2`, `AesV3`).
+- `EncryptMetadata`: false when the metadata stream is stored in the clear.
+- `Permissions` (`PdfPermissions` flags: `Print`, `Modify`, `Copy`, `Annotate`, `FillForms`, `AccessibilityExtract`,
+  `Assemble`, `HighQualityPrint`) decoded from `/P`, and `RawPermissions`, the `/P` value as a signed 32-bit integer.
+  The flags tell what the owner allows a user who opened the document with the user password; PdfKit reports them and
+  does not enforce them, and a document opened with the owner password is not restricted by them.
+- `Credential` (`PdfEncryptionCredential`): `EmptyUserPassword`, `UserPassword`, or `OwnerPassword`, whichever
+  authenticated. No keys or password data are exposed.
 
 ## Revisions and Repair
 
@@ -3170,6 +3202,8 @@ new.
 - `IReadOnlyList<PdfPage> Pages` and `int PageCount`: the pages in document order.
 - `IReadOnlyList<PdfRevision> Revisions`: the revisions, oldest first; empty for a repaired or created document.
 - `bool IsEncrypted`: whether the document is encrypted.
+- `PdfEncryptionInfo? Encryption`: the encryption details and the credential that opened the document; `null` when the
+  document is not encrypted (see *Encryption Details*).
 - `PdfStructureBuilder StructureBuilder`: the builder that writes the logical structure of a tagged PDF for the
   document (see *Writing Tagged PDF*).
 - `bool IsRepaired`: whether the cross-reference data was rebuilt or an object was found by scanning.
@@ -3270,6 +3304,16 @@ new.
 - `IReadOnlyList<PdfObjectId> DefinedObjects`: the objects the revision's cross-reference section marks in use, by
   object number; for an update, the objects it added or changed.
 - `IReadOnlyList<int> FreedObjectNumbers`: the object numbers the revision's cross-reference section marks free.
+
+### PdfEncryptionInfo
+
+`public sealed class PdfEncryptionInfo`: the encryption details of an opened document, from `PdfDocument.Encryption`
+(see *Encryption Details*): `Filter`, `SubFilter`, `Version`, `Revision`, `KeyLengthBits`, `Algorithm`, `StringMethod`,
+`StreamMethod`, `EmbeddedFileMethod`, `EncryptMetadata`, `Permissions`, `RawPermissions`, and `Credential`. The
+enumerations are `PdfEncryptionAlgorithm` (`None`, `Rc4`, `Aes128`, `Aes256`), `PdfCryptMethod` (`None`, `Rc4`,
+`AesV2`, `AesV3`), `PdfPermissions` (flags: `Print`, `Modify`, `Copy`, `Annotate`, `FillForms`, `AccessibilityExtract`,
+`Assemble`, `HighQualityPrint`), and `PdfEncryptionCredential` (`EmptyUserPassword`, `UserPassword`, `OwnerPassword`).
+Instances are immutable.
 
 ### PdfSaveOptions and PdfSaveResult
 

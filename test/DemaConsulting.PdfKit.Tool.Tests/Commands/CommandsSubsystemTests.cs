@@ -79,6 +79,32 @@ public class CommandsSubsystemTests
     }
 
     /// <summary>
+    ///     Test that info reports the encryption details with the credential used, and that decrypt and info
+    ///     compose: the decrypted copy reports no encryption.
+    /// </summary>
+    [Fact]
+    public void CommandsSubsystem_InfoEncrypted_UserAndOwnerPassword_ReportsCredentialThenDecryptedCopy()
+    {
+        // Arrange: an RC4-40 encrypted file
+        using var folder = new TempFolder();
+        var path = folder.Write("secret.pdf", LoadEncryptedFixture("encrypted-rc4-40-r2-user-password.pdf"));
+        var copy = folder.File("plain.pdf");
+
+        // Act: inspect with each password, decrypt, and inspect the copy
+        var user = Dispatch(folder, "info", path, "--password", "user-secret");
+        var owner = Dispatch(folder, "info", path, "--password", "owner-secret");
+        Assert.Equal(0, Dispatch(folder, "decrypt", path, "-o", copy, "--password", "user-secret").ExitCode);
+        var plain = Dispatch(folder, "info", copy);
+
+        // Assert: the same cipher either way, the credential differs, and the copy is plain
+        Assert.Contains("Algorithm: Rc4 (40-bit key)", user.Output, StringComparison.Ordinal);
+        Assert.Contains("Opened with: user password", user.Output, StringComparison.Ordinal);
+        Assert.Contains("Algorithm: Rc4 (40-bit key)", owner.Output, StringComparison.Ordinal);
+        Assert.Contains("Opened with: owner password", owner.Output, StringComparison.Ordinal);
+        Assert.Contains("Encrypted: no", plain.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Opened with:", plain.Output, StringComparison.Ordinal);
+    }
+    /// <summary>
     ///     Test that the check commands give exit code 0 for a good file and 1 for a bad one.
     /// </summary>
     [Fact]

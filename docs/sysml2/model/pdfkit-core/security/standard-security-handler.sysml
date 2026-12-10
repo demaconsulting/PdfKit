@@ -9,6 +9,7 @@ package PdfKitCore_StandardSecurityHandler {
     private import PdfKitCore_PdfStream::*;
     private import PdfKitCore_StandardKeyDerivation::*;
     private import PdfKitCore_Rc4::*;
+    private import PdfKitCore_PdfEncryptionInfo::*;
 
     part def StandardSecurityHandler {
         doc /* Reads the encryption dictionary, authenticates the owner or user password, and decrypts the strings and streams of indirect objects with the crypt filter that applies to each, leaving exempt objects in the clear. */
@@ -24,6 +25,9 @@ package PdfKitCore_StandardSecurityHandler {
 
     // Encodes passwords, derives keys, and checks passwords
     dependency StandardSecurityHandler to StandardKeyDerivation;
+
+    // Creates the public description of the encryption it authenticated
+    dependency StandardSecurityHandler to PdfEncryptionInfo;
 
     // Decrypts RC4 strings and streams
     dependency StandardSecurityHandler to Rc4;

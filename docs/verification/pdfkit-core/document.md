@@ -114,6 +114,11 @@ producer, and both dates are reported. This scenario is tested by
 to 6, including an empty and a non-ASCII password) opens with its user password and decrypts its content and
 producer. This scenario is tested by `DocumentSubsystem_Decryption_PypdfFixtures_DecryptsContentAndInfo`.
 
+**DocumentSubsystem_Encryption_PypdfFixtures_ReportsDetailsAndCredential**: an RC4-40 fixture opened with its user
+password, an AES-128 fixture opened with its owner password, and an unencrypted fixture report their algorithm, key
+length, and credential, or no details. This scenario is tested by
+`DocumentSubsystem_Encryption_PypdfFixtures_ReportsDetailsAndCredential`.
+
 **DocumentSubsystem_Repair_DamagedFixtures_FindsPages** (error path): the fixtures without cross-reference data, with
 stream noise, and with a compressed page and no cross-reference data open as repaired with their page. This scenario
 is tested by `DocumentSubsystem_Repair_DamagedFixtures_FindsPages`.

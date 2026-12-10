@@ -257,6 +257,19 @@ sections:
         tests:
           - PdfKitTool_InfoCommand_File_PrintsSummary
 
+      - id: PdfKitTool-InfoEncryption
+        title: >-
+          The tool shall show the encryption details of an encrypted PDF file, including its algorithm, key length,
+          permissions, and the password that opened it, when run with the `info` command, and nothing extra for a file
+          that is not encrypted.
+        tags: [system]
+        justification: |
+          Users need to know how a file is protected and what its owner allows before they decide whether and how to
+          process it; the output for unencrypted files stays as it was so that scripts keep working.
+        children:
+          - PdfKitTool-Commands-InfoEncryption
+        tests:
+          - PdfKitTool_InfoCommand_EncryptedFile_PrintsEncryptionDetails
       - id: PdfKitTool-Text
         title: The tool shall print the text of selected pages of a PDF file when run with the `text` command.
         tags: [system]

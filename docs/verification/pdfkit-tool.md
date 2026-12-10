@@ -143,6 +143,10 @@ tested by `PdfKitTool_HelpExamples_AllCommandExamples_GiveStatedResults`.
 in its folder. The output has no banner, shows `Pages: 2` and the title, and the exit code is 0. This scenario is
 tested by `PdfKitTool_InfoCommand_File_PrintsSummary`.
 
+**PdfKitTool_InfoCommand_EncryptedFile_PrintsEncryptionDetails**: `info secret.pdf --password owner-secret` is run on an
+AES-128 encrypted file, and the file is decrypted and inspected again. The first output has `Encrypted: yes`, the
+algorithm `Aes128 (128-bit key)`, and `Opened with: owner password`; the copy shows `Encrypted: no` and no algorithm
+line. This scenario is tested by `PdfKitTool_InfoCommand_EncryptedFile_PrintsEncryptionDetails`.
 **PdfKitTool_TextCommand_PageRange_PrintsSelectedPages**: `text a.pdf --pages 2-` is run on a three-page file, in
 reading order and with `--raw`. Both outputs hold the `--- Page 2 ---` separator and the text of page 3 and not the
 text of page 1, and the exit code is 0. This scenario is tested by

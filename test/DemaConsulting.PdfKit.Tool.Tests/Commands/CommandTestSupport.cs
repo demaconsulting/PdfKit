@@ -182,6 +182,20 @@ internal static class CommandTestSupport
     }
 
     /// <summary>
+    ///     Loads an encrypted PDF fixture embedded in the test assembly (shared with the Core tests).
+    /// </summary>
+    /// <param name="fileName">The fixture file name, for example <c>encrypted-aes128-r4-user-password.pdf</c>.</param>
+    /// <returns>The fixture bytes.</returns>
+    /// <exception cref="FileNotFoundException">Thrown when no fixture has that name.</exception>
+    public static byte[] LoadEncryptedFixture(string fileName)
+    {
+        using var resource = typeof(CommandTestSupport).Assembly.GetManifestResourceStream($"Fixtures.{fileName}")
+            ?? throw new FileNotFoundException($"The fixture '{fileName}' is not embedded in the test assembly.", fileName);
+        using var buffer = new MemoryStream();
+        resource.CopyTo(buffer);
+        return buffer.ToArray();
+    }
+    /// <summary>
     ///     Gets the text of the page numbers of a document's pages as the text extractor reads it.
     /// </summary>
     /// <param name="path">The path of the file.</param>

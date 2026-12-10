@@ -170,4 +170,66 @@ public class InfoCommandTests
         // Act / Assert: the command reports the missing file
         Assert.Throws<FileNotFoundException>(() => Run(folder, InfoCommand.Run, folder.File("missing.pdf")));
     }
+
+    /// <summary>
+    ///     Test that an encrypted document reports its algorithm, key length, crypt filters, permissions, and the
+    ///     credential that opened it.
+    /// </summary>
+    /// <param name="fileName">The fixture.</param>
+    /// <param name="password">The password; null for none.</param>
+    /// <param name="algorithm">The expected algorithm line.</param>
+    /// <param name="handler">The expected security handler line.</param>
+    /// <param name="filters">The expected crypt filter line.</param>
+    /// <param name="openedWith">The expected credential line.</param>
+    [Theory]
+    [InlineData("encrypted-rc4-40-r2-user-password.pdf", "user-secret", "Algorithm: Rc4 (40-bit key)", "Security handler: Standard (V 1, R 2)", "Crypt filters: strings Rc4, streams Rc4, embedded files Rc4", "Opened with: user password")]
+    [InlineData("encrypted-aes128-r4-user-password.pdf", "owner-secret", "Algorithm: Aes128 (128-bit key)", "Security handler: Standard (V 4, R 4)", "Crypt filters: strings AesV2, streams AesV2, embedded files AesV2", "Opened with: owner password")]
+    [InlineData("encrypted-aes256-r6-empty-user-password.pdf", null, "Algorithm: Aes256 (256-bit key)", "Security handler: Standard (V 5, R 6)", "Crypt filters: strings AesV3, streams AesV3, embedded files AesV3", "Opened with: empty user password")]
+    public void InfoCommand_Run_EncryptedDocument_PrintsEncryptionDetails(
+        string fileName,
+        string? password,
+        string algorithm,
+        string handler,
+        string filters,
+        string openedWith)
+    {
+        // Arrange: an encrypted fixture on disk
+        using var folder = new TempFolder();
+        var path = folder.Write(fileName, LoadEncryptedFixture(fileName));
+        string[] args = password is null ? [path] : [path, "--password", password];
+
+        // Act: run the command with the password
+        var (output, exitCode) = Run(folder, InfoCommand.Run, args);
+
+        // Assert: the encryption details are listed below the Encrypted line, and the rest of the summary remains
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Encrypted: yes", output, StringComparison.Ordinal);
+        Assert.Contains($"  {handler}", output, StringComparison.Ordinal);
+        Assert.Contains($"  {algorithm}", output, StringComparison.Ordinal);
+        Assert.Contains($"  {filters}", output, StringComparison.Ordinal);
+        Assert.Contains("  Metadata encrypted: yes", output, StringComparison.Ordinal);
+        Assert.Contains("  Permissions: ", output, StringComparison.Ordinal);
+        Assert.Contains("(P = ", output, StringComparison.Ordinal);
+        Assert.Contains($"  {openedWith}", output, StringComparison.Ordinal);
+        Assert.Contains("Revisions: 1", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a document that is not encrypted prints no encryption details.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_PlainDocument_PrintsNoEncryptionDetails()
+    {
+        // Arrange: a plain document
+        using var folder = new TempFolder();
+        var path = folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the command
+        var (output, _) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: the encrypted line is followed directly by the revisions, with no detail lines
+        Assert.Contains($"Encrypted: no{Environment.NewLine}Revisions: 1", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Algorithm:", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Opened with:", output, StringComparison.Ordinal);
+    }
 }

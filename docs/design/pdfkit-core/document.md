@@ -87,7 +87,8 @@ instances, and the positions reported by saves are already shaped for them.
 **PdfDocument members**: the opened or created document.
 
 - *Type*: Public instance members: `HeaderVersion`, `Version` (get and set), `Trailer`, `Catalog`, `Info`, `Pages`,
-  `PageCount`, `Revisions`, `IsEncrypted`, `IsRepaired`, `GetObject(PdfObjectId)`, `Resolve(PdfObject?)`,
+  `PageCount`, `Revisions`, `IsEncrypted`, `Encryption` (the `PdfEncryptionInfo` of the Security subsystem; null when
+  not encrypted or created; refused after disposal), `IsRepaired`, `GetObject(PdfObjectId)`, `Resolve(PdfObject?)`,
   `Resolve<T>(PdfObject?)`, `AddObject(PdfObject)`, `SetObject(PdfObjectId, PdfObject)`, `AddPage(PdfRectangle)`,
   `InsertPage(int, PdfRectangle)`, `RemovePage(int)`, `MovePage(int, int)`,
   `ImportPages(PdfDocument, IEnumerable<int>)`, `ImportPages(PdfDocument, IEnumerable<int>, int)`,

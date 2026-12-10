@@ -74,6 +74,9 @@ internal sealed class StandardSecurityHandler
     /// <summary>The <c>/V</c> (algorithm version) key.</summary>
     private static readonly PdfName VKey = new("V");
 
+    /// <summary>The <c>/SubFilter</c> key.</summary>
+    private static readonly PdfName SubFilterKey = new("SubFilter");
+
     /// <summary>The <c>/R</c> (revision) key.</summary>
     private static readonly PdfName RKey = new("R");
 
@@ -153,12 +156,14 @@ internal sealed class StandardSecurityHandler
     /// <param name="settings">The parsed encryption dictionary.</param>
     /// <param name="fileKey">The authenticated file encryption key.</param>
     /// <param name="isOwnerAuthenticated">True when the password was the owner password.</param>
+    /// <param name="isPasswordEmpty">True when the password that was tried was null or empty.</param>
     /// <param name="resolver">The resolver for indirect references; may be null.</param>
     /// <param name="encryptDictionaryId">The identifier of the encryption dictionary; null when it is direct.</param>
     private StandardSecurityHandler(
         EncryptionSettings settings,
         byte[] fileKey,
         bool isOwnerAuthenticated,
+        bool isPasswordEmpty,
         IPdfObjectResolver? resolver,
         PdfObjectId? encryptDictionaryId)
     {
@@ -172,6 +177,18 @@ internal sealed class StandardSecurityHandler
         IsOwnerAuthenticated = isOwnerAuthenticated;
         EncryptDictionaryId = encryptDictionaryId;
         _cryptFilters = settings.CryptFilters;
+        Info = new PdfEncryptionInfo(
+            settings.Filter,
+            settings.SubFilter,
+            settings.Version,
+            settings.Revision,
+            settings.KeyLength * 8,
+            ToPublicMethod(settings.StringMethod),
+            ToPublicMethod(settings.StreamMethod),
+            ToPublicMethod(settings.EmbeddedFileMethod),
+            settings.EncryptMetadata,
+            settings.Permissions,
+            ToCredential(isOwnerAuthenticated, isPasswordEmpty));
         _fileKey = fileKey;
         _resolver = resolver;
     }
@@ -202,6 +219,12 @@ internal sealed class StandardSecurityHandler
     ///     Gets a value indicating whether the password was the owner password rather than the user password.
     /// </summary>
     public bool IsOwnerAuthenticated { get; }
+
+    /// <summary>
+    ///     Gets the public description of the encryption: the dictionary values and the credential that opened the
+    ///     document. It reports what was parsed and authenticated and never changes decryption.
+    /// </summary>
+    public PdfEncryptionInfo Info { get; }
 
     /// <summary>
     ///     Gets the identifier of the encryption dictionary, whose strings are never encrypted; null when the
@@ -318,7 +341,8 @@ internal sealed class StandardSecurityHandler
             ? AuthenticateLegacy(settings, documentId, password)
             : AuthenticateUnicode(settings, password);
 
-        return new StandardSecurityHandler(settings, fileKey, isOwner, resolver, encryptDictionaryId);
+        return new StandardSecurityHandler(
+            settings, fileKey, isOwner, string.IsNullOrEmpty(password), resolver, encryptDictionaryId);
     }
 
     /// <summary>
@@ -640,6 +664,36 @@ internal sealed class StandardSecurityHandler
     }
 
     /// <summary>
+    ///     Determines the public credential from the authentication result.
+    /// </summary>
+    /// <param name="isOwner">True when the password was the owner password.</param>
+    /// <param name="isPasswordEmpty">True when the password that was tried was null or empty.</param>
+    /// <returns>The credential that opened the document.</returns>
+    private static PdfEncryptionCredential ToCredential(bool isOwner, bool isPasswordEmpty)
+    {
+        if (isOwner)
+        {
+            return PdfEncryptionCredential.OwnerPassword;
+        }
+
+        return isPasswordEmpty ? PdfEncryptionCredential.EmptyUserPassword : PdfEncryptionCredential.UserPassword;
+    }
+
+    /// <summary>
+    ///     Converts an internal crypt filter method to the public one.
+    /// </summary>
+    /// <param name="method">The internal method.</param>
+    /// <returns>The public method.</returns>
+    private static PdfCryptMethod ToPublicMethod(CryptFilterMethod method) =>
+        method switch
+        {
+            CryptFilterMethod.Rc4 => PdfCryptMethod.Rc4,
+            CryptFilterMethod.AesV2 => PdfCryptMethod.AesV2,
+            CryptFilterMethod.AesV3 => PdfCryptMethod.AesV3,
+            _ => PdfCryptMethod.None,
+        };
+
+    /// <summary>
     ///     Authenticates a password for revisions 2 to 4 and derives the file encryption key.
     /// </summary>
     /// <param name="settings">The parsed encryption dictionary.</param>
@@ -814,6 +868,8 @@ internal sealed class StandardSecurityHandler
     /// <summary>
     ///     The validated contents of an encryption dictionary.
     /// </summary>
+    /// <param name="Filter">The security handler name (<c>/Filter</c>), without the slash.</param>
+    /// <param name="SubFilter">The <c>/SubFilter</c> name, without the slash; null when absent.</param>
     /// <param name="Version">The algorithm version (<c>/V</c>).</param>
     /// <param name="Revision">The revision (<c>/R</c>).</param>
     /// <param name="KeyLength">The file key length in bytes.</param>
@@ -828,6 +884,8 @@ internal sealed class StandardSecurityHandler
     /// <param name="EmbeddedFileMethod">The cipher for embedded file streams.</param>
     /// <param name="CryptFilters">The crypt filters by name.</param>
     private sealed record EncryptionSettings(
+        string Filter,
+        string? SubFilter,
         int Version,
         int Revision,
         int KeyLength,
@@ -861,6 +919,8 @@ internal sealed class StandardSecurityHandler
                     $"The document uses the security handler {filter}; only /Standard is supported.");
             }
 
+            var subFilter = (Resolve(dictionary.Get(SubFilterKey), resolver) as PdfName)?.Value;
+
             // /V selects the algorithm (absent means the undocumented version 0) and /R the revision
             var version = GetInt32(dictionary, VKey, resolver) ?? 0;
             var revision = GetInt32(dictionary, RKey, resolver)
@@ -880,7 +940,7 @@ internal sealed class StandardSecurityHandler
             if (version < 4)
             {
                 return new EncryptionSettings(
-                    version, revision, GetLegacyKeyLength(dictionary, resolver, version, revision), owner, user,
+                    filter.Value, subFilter, version, revision, GetLegacyKeyLength(dictionary, resolver, version, revision), owner, user,
                     ownerEncryptedKey, userEncryptedKey, permissions, encryptMetadata,
                     CryptFilterMethod.Rc4, CryptFilterMethod.Rc4, CryptFilterMethod.Rc4, []);
             }
@@ -894,7 +954,7 @@ internal sealed class StandardSecurityHandler
                 : GetVersion4KeyLength(dictionary, resolver, revision, stringMethod, streamMethod, embeddedFileMethod);
 
             return new EncryptionSettings(
-                version, revision, keyLength, owner, user, ownerEncryptedKey, userEncryptedKey, permissions,
+                filter.Value, subFilter, version, revision, keyLength, owner, user, ownerEncryptedKey, userEncryptedKey, permissions,
                 encryptMetadata, stringMethod, streamMethod, embeddedFileMethod, filters);
         }
 

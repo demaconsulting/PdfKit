@@ -59,6 +59,32 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that the info command prints the encryption details of an encrypted file and no details for a
+    ///     decrypted copy of it.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_InfoCommand_EncryptedFile_PrintsEncryptionDetails()
+    {
+        // Arrange: an AES-128 encrypted file
+        using var folder = new TempFolder();
+        folder.Write("secret.pdf", LoadEncryptedFixture("encrypted-aes128-r4-user-password.pdf"));
+
+        // Act: run info with the owner password, decrypt a copy, and run info on the copy
+        var infoExit = RunTool(folder, out var output, "info", "secret.pdf", "--password", "owner-secret");
+        var decryptExit = RunTool(folder, out _, "decrypt", "secret.pdf", "-o", "plain.pdf", "--password", "owner-secret");
+        var copyExit = RunTool(folder, out var copy, "info", "plain.pdf");
+
+        // Assert: the details name the algorithm and the owner credential; the copy is not encrypted
+        Assert.Equal(0, infoExit);
+        Assert.Equal(0, decryptExit);
+        Assert.Equal(0, copyExit);
+        Assert.Contains("Encrypted: yes", output, StringComparison.Ordinal);
+        Assert.Contains("Algorithm: Aes128 (128-bit key)", output, StringComparison.Ordinal);
+        Assert.Contains("Opened with: owner password", output, StringComparison.Ordinal);
+        Assert.Contains("Encrypted: no", copy, StringComparison.Ordinal);
+        Assert.DoesNotContain("Algorithm:", copy, StringComparison.Ordinal);
+    }
+    /// <summary>
     ///     Test that the text command prints the text of the selected pages.
     /// </summary>
     [Fact]

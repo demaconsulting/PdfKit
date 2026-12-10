@@ -10,6 +10,7 @@ package PdfKitCore_PdfDocument {
     private import PdfKitCore_PageTree::*;
     private import PdfKitCore_PdfPage::*;
     private import PdfKitCore_PdfDocumentInfo::*;
+    private import PdfKitCore_PdfEncryptionInfo::*;
     private import PdfKitCore_ChangeTracker::*;
     private import PdfKitCore_PageEditor::*;
     private import PdfKitCore_ObjectImporter::*;
@@ -45,6 +46,7 @@ package PdfKitCore_PdfDocument {
 
     // Loads, decrypts, and caches the objects, and supplies the trailer, catalog, and sections
     dependency PdfDocument to ObjectStore;
+    dependency PdfDocument to PdfEncryptionInfo;
 
     // Holds the added and replaced objects, allocates numbers, and collects the changes of an incremental save
     dependency PdfDocument to ChangeTracker;

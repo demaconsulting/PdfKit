@@ -744,6 +744,34 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that the store reports the encryption details and the credential for an encrypted file, and
+    ///     none for a plain file.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Encryption_EncryptedAndPlainFiles_ReportsDetailsOrNull()
+    {
+        // Arrange: an RC4-128 file, and a plain file
+        var data = BuildEncryptedFile(PdfTestEncryptor.CreateRc4(3, 128, "user", "owner"));
+        var plain = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, Pages)
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+        // Act: open the encrypted file with the user password and with the owner password, and the plain file
+        var user = ObjectStore.Open(data, "user").Encryption;
+        var owner = ObjectStore.Open(data, "owner").Encryption;
+        var none = ObjectStore.Open(plain, null).Encryption;
+
+        // Assert: the details name the cipher and the credential; the plain file has none
+        Assert.NotNull(user);
+        Assert.Equal(PdfEncryptionAlgorithm.Rc4, user.Algorithm);
+        Assert.Equal(128, user.KeyLengthBits);
+        Assert.Equal(PdfEncryptionCredential.UserPassword, user.Credential);
+        Assert.Equal(PdfEncryptionCredential.OwnerPassword, owner!.Credential);
+        Assert.Null(none);
+    }
+    /// <summary>
     ///     Proves that the store reports each loaded object with its identity, unmodified even when decryption
     ///     rewrote its strings, and that an edit made afterwards is visible on the reported instance.
     /// </summary>

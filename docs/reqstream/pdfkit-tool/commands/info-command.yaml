@@ -32,3 +32,16 @@ sections:
                   - InfoCommand_Run_SignedAndTamperedDocuments_SummarizesSignatures
                   - InfoCommand_Run_InvalidArguments_ThrowsArgumentException
                   - InfoCommand_Run_MissingFile_ThrowsFileNotFoundException
+
+              - id: PdfKitTool-InfoCommand-Encryption
+                title: >-
+                  The InfoCommand class shall, for an encrypted document, print below the encryption status the
+                  security handler with its version and revision, the algorithm with its key length, the crypt filter
+                  methods, whether metadata is encrypted, the permissions with the raw value, and the credential that
+                  opened the file, and shall print no such lines for a document that is not encrypted.
+                justification: |
+                  Users see how a file is protected and what its owner allows. The extra lines are indented under the
+                  Encrypted line, and the output for an unencrypted file is unchanged.
+                tests:
+                  - InfoCommand_Run_EncryptedDocument_PrintsEncryptionDetails
+                  - InfoCommand_Run_PlainDocument_PrintsNoEncryptionDetails

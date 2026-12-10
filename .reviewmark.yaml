@@ -507,6 +507,22 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Security/Rc4.cs"                     # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Security/Rc4Tests.cs"         # unit tests
 
+  # PdfKitCore-Security-PdfEncryptionInfo Review (one per unit)
+  - id: PdfKitCore-Security-PdfEncryptionInfo
+    title: Review that PdfKitCore Security PdfEncryptionInfo Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/security.md"
+      - "docs/reqstream/pdfkit-core/security.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/security/pdf-encryption-info.yaml"       # unit requirements
+      - "docs/design/pdfkit-core/security/pdf-encryption-info.md"            # unit design
+      - "docs/verification/pdfkit-core/security/pdf-encryption-info.md"      # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Security/PdfEncryptionInfo.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Security/PdfEncryptionEnums.cs"      # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Security/PdfEncryptionInfoTests.cs"  # unit tests
+
   # PdfKitCore-Document Review (one per subsystem)
   - id: PdfKitCore-Document
     title: Review that PdfKitCore Document Satisfies Subsystem Requirements
