@@ -115,23 +115,11 @@ internal static partial class HeaderFooterDetector
         var orderings = pages.Select(page => Orderings(page.Blocks, options.CandidatesPerEdge)).ToArray();
         var texts = new Dictionary<PdfLayoutBlock, string>(ReferenceEqualityComparer.Instance);
 
-        // Score the candidates of every page against the comparison pages
+        // Score the candidates of every page against the comparison pages, then report its decorations
         var results = new List<HeaderFooterResult>(pages.Count);
         for (var page = 0; page < pages.Count; page++)
         {
-            // Keep each candidate's best score over the four orderings
-            var best = new Dictionary<PdfLayoutBlock, double>(ReferenceEqualityComparer.Instance);
-            for (var edge = 0; edge < EdgeCount && pages.Count >= 2; edge++)
-            {
-                foreach (var block in orderings[page][edge])
-                {
-                    var score = Score(block, page, edge, orderings, texts, options);
-                    if (score > options.Threshold && score > best.GetValueOrDefault(block))
-                    {
-                        best[block] = score;
-                    }
-                }
-            }
+            var best = ScorePage(page, pages.Count, orderings, texts, options);
 
             // Keep only the candidates that are decoration by position, then the other blocks as the body; their
             // extent tells margin texts from headers and footers
@@ -153,6 +141,42 @@ internal static partial class HeaderFooterDetector
         return results;
     }
 
+    /// <summary>
+    ///     Scores the candidate blocks of one page against the comparison pages, keeping each candidate's best score.
+    /// </summary>
+    /// <remarks>
+    ///     Separated from <see cref="Detect"/> so that the per-page scoring reads as one step: a candidate that
+    ///     appears in several of the four edge orderings keeps the highest score, and only scores above the threshold
+    ///     count. With fewer than two pages nothing repeats, so nothing is scored.
+    /// </remarks>
+    /// <param name="page">The index of the page.</param>
+    /// <param name="pageCount">The number of pages.</param>
+    /// <param name="orderings">The edge orderings of every page's candidates.</param>
+    /// <param name="texts">The cache of normalized block texts; extended.</param>
+    /// <param name="options">The header and footer options.</param>
+    /// <returns>The best score above the threshold of each scoring candidate, by reference identity.</returns>
+    private static Dictionary<PdfLayoutBlock, double> ScorePage(
+        int page,
+        int pageCount,
+        List<PdfLayoutBlock>[][] orderings,
+        Dictionary<PdfLayoutBlock, string> texts,
+        PdfHeaderFooterOptions options)
+    {
+        var best = new Dictionary<PdfLayoutBlock, double>(ReferenceEqualityComparer.Instance);
+        for (var edge = 0; edge < EdgeCount && pageCount >= 2; edge++)
+        {
+            foreach (var block in orderings[page][edge])
+            {
+                var score = Score(block, page, edge, orderings, texts, options);
+                if (score > options.Threshold && score > best.GetValueOrDefault(block))
+                {
+                    best[block] = score;
+                }
+            }
+        }
+
+        return best;
+    }
     /// <summary>
     ///     Turns the glyphs a page marks as artifacts into decorations, one per artifact sequence.
     /// </summary>
@@ -443,7 +467,8 @@ internal static partial class HeaderFooterDetector
         var b = second.DisplayBounds;
         var larger = Math.Max(a.Width * a.Height, b.Width * b.Height);
         var intersection = LayoutGeometry.Overlap(a.X, a.Right, b.X, b.Right) * LayoutGeometry.Overlap(a.Y, a.Bottom, b.Y, b.Bottom);
-        if (!(larger > 0.0) || intersection <= 0.0)
+        // A NaN or zero area cannot be compared, so it is treated like disjoint blocks
+        if (double.IsNaN(larger) || larger <= 0.0 || intersection <= 0.0)
         {
             return 0.0;
         }
