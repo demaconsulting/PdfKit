@@ -109,6 +109,23 @@ sections:
           - PdfKitSigning_Sign_VisibleAppearance_ShowsNameDateAndMeaning
           - PdfKitSigning_Sign_UnsignedDocument_OriginalBytesUnchangedAndSignatureValid
 
+      - id: PdfKitSigning-EmptySignatureFields
+        title: >-
+          The library shall add empty signature fields (named, on a chosen page, visible or invisible, optionally with a
+          field lock) to a document for later signers, so that a document certified permitting form filling keeps its
+          certification and every signature intact when the later signers fill those fields, and shall refuse to add a
+          field that a certification forbids or that cannot be named or placed.
+        tags: [system]
+        justification: |
+          Multi-step approval workflows certify the document first and let later signers sign prepared fields; under a
+          form-filling certification a field created after it is a disallowed change, so the fields must be created
+          before certifying.
+        children:
+          - PdfKitSigning-SignatureFieldBuilder-EmptyField
+          - PdfKitSigning-PdfDocumentSigner-EmptyFields
+        tests:
+          - PdfKitSigning_Workflow_CertifyWithPreCreatedField_SecondSignerFillsField_AllIntactStrict
+
       - id: PdfKitSigning-SignatureProperties
         title: >-
           The library shall record the signing time, the signer's name (by default from the certificate), and the

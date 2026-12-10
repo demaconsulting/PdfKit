@@ -22,6 +22,20 @@ sections:
             tests:
               - SignatureFieldBuilder_Apply_NewField_AddsWidgetToFormAndPage
 
+          - id: PdfKitSigning-SignatureFieldBuilder-EmptyField
+            title: >-
+              The SignatureFieldBuilder unit shall add an empty signature field as a merged field and widget annotation
+              on the chosen page, with the print and locked flags, the page, the rectangle (empty for an invisible
+              field), and the lock when one is given, but without a value or appearance, append it to the interactive
+              form (created when missing) and the page's annotations, set the signature flags, and refuse a name that is
+              in use, empty, contains a period, or is the parent of other fields, and a page outside the document.
+            justification: |
+              A later signer signs a prepared field (ISO 32000-2 §12.7.5.5); under a form-filling certification the
+              field must exist before certifying, and its lock records what signing it locks.
+            tests:
+              - SignatureFieldBuilder_AddEmpty_NewField_AddsValuelessWidgetWithLock
+              - SignatureFieldBuilder_AddEmpty_UnusableNameOrPage_Throws
+
           - id: PdfKitSigning-SignatureFieldBuilder-ExistingStructures
             title: >-
               The SignatureFieldBuilder unit shall append to an interactive form and annotation list wherever they are

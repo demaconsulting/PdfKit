@@ -146,6 +146,67 @@ public class SignatureFieldBuilderTests
     }
 
     /// <summary>
+    ///     Proves that an empty field is a merged signature field and widget without a value or appearance, with its
+    ///     rectangle, page, and lock, added to a new interactive form with the signature flags and to the page's
+    ///     annotations, and that an invisible field has an empty rectangle.
+    /// </summary>
+    [Fact]
+    public void SignatureFieldBuilder_AddEmpty_NewField_AddsValuelessWidgetWithLock()
+    {
+        // Arrange: a two-page document without a form
+        using var document = PdfDocument.Open(SigningTestDocuments.SimpleDocument(pages: 2));
+        var fieldLock = new PdfFieldLock { Action = PdfFieldLockAction.Include, Fields = ["Notes"] };
+
+        // Act: add a visible locked field on page 2 and an invisible one, save, and reopen
+        SignatureFieldBuilder.AddEmpty(document, [], "Reviewer", 1, new PdfRectangle(10, 20, 110, 70), fieldLock);
+        SignatureFieldBuilder.AddEmpty(document, SignatureFieldReader.ReadFields(document, out _), "Hidden", 0, null, null);
+        using var saved = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+        var fields = SignatureFieldReader.ReadFields(saved, out _);
+        var reviewer = fields.Single(field => field.FullName == "Reviewer");
+        var hidden = fields.Single(field => field.FullName == "Hidden");
+
+        // Assert: both are empty signature fields with the flags; the visible one has its area, page, and lock
+        Assert.Equal(3, SignatureFieldReader.GetAcroForm(saved)!.Get<PdfInteger>("SigFlags")!.Value);
+        Assert.All(fields, field => Assert.True(field.IsSignature));
+        Assert.All(fields, field => Assert.Null(field.Value));
+        Assert.Null(reviewer.Field.Get<PdfDictionary>("AP"));
+        Assert.Equal(132, reviewer.Field.Get<PdfInteger>("F")!.Value);
+        Assert.Equal(saved.Pages[1].ObjectId, ((PdfReference)reviewer.Field[PdfName.P]).Id);
+        Assert.Equal([10.0, 20.0, 110.0, 70.0], reviewer.Field.Get<PdfArray>("Rect")!.Select(item => ((PdfNumber)item).ToDouble()));
+        Assert.Equal([0.0, 0.0, 0.0, 0.0], hidden.Field.Get<PdfArray>("Rect")!.Select(item => ((PdfNumber)item).ToDouble()));
+        Assert.Equal(["Notes"], SignatureFieldReader.ReadLock(saved, reviewer.Field.Get<PdfDictionary>("Lock")!).Fields);
+        Assert.Equal(reviewer.FieldId, ((PdfReference)Assert.Single(saved.Pages[1].Dictionary.Get<PdfArray>(PdfName.Annots, saved)!)).Id);
+    }
+
+    /// <summary>
+    ///     Proves that an empty field is refused when a field of that name exists, the name is empty or has a period or
+    ///     is the parent of other fields, or the page is outside the document.
+    /// </summary>
+    [Fact]
+    public void SignatureFieldBuilder_AddEmpty_UnusableNameOrPage_Throws()
+    {
+        // Arrange: the form document, whose fields are Comment and Approval
+        using var document = PdfDocument.Open(SigningTestDocuments.FormDocument());
+        var fields = SignatureFieldReader.ReadFields(document, out _);
+        var parent = fields.Select(field => new SignatureFieldEntry
+        {
+            FullName = "Group." + field.FullName,
+            Field = field.Field,
+            FieldType = field.FieldType,
+            Value = field.Value,
+            Widgets = field.Widgets,
+        }).ToList();
+
+        // Act / Assert: each is refused and nothing is added
+        Assert.Throws<PdfSigningException>(() => SignatureFieldBuilder.AddEmpty(document, fields, "Approval", 0, null, null));
+        Assert.Throws<PdfSigningException>(() => SignatureFieldBuilder.AddEmpty(document, parent, "Group", 0, null, null));
+        Assert.Throws<ArgumentException>(() => SignatureFieldBuilder.AddEmpty(document, fields, "", 0, null, null));
+        Assert.Throws<ArgumentException>(() => SignatureFieldBuilder.AddEmpty(document, fields, "a.b", 0, null, null));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SignatureFieldBuilder.AddEmpty(document, fields, "Late", 5, null, null));
+        Assert.Equal(2, SignatureFieldReader.ReadFields(document, out _).Count);
+    }
+
+    /// <summary>
     ///     Proves that certification adds a DocMDP signature reference with the level and names the signature in the
     ///     catalog, and that a field lock adds a FieldMDP signature reference and the field's lock.
     /// </summary>

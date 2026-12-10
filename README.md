@@ -143,12 +143,12 @@ Available today:
   statistics; detect columns, figures, and running headers, footers, and page numbers; and read blocks and images in one
   reading order, column by column, using the tagged structure first where it is usable (the
   `DemaConsulting.PdfKit.Layout` package)
-- 🔏 **Digital Signatures**: Sign documents by incremental update without touching earlier bytes, so several
-  signers can sign one after another and every signature stays valid; PAdES (`ETSI.CAdES.detached`) or
-  `adbe.pkcs7.detached` with SHA-256, SHA-384, or SHA-512, RSA (PKCS#1 v1.5 and PSS) and ECDSA keys, invisible or
-  visible signatures with a default or custom appearance, existing empty signature fields, certification (DocMDP), and
-  field locks; sign with an `X509Certificate2` or through your own asynchronous signer for external key stores such as
-  Azure Key Vault or hardware tokens (the `DemaConsulting.PdfKit.Signing` package)
+- 🔏 **Digital Signatures**: Sign documents by incremental update without touching earlier bytes, so several signers can
+  sign one after another and every signature stays valid; PAdES (`ETSI.CAdES.detached`) or `adbe.pkcs7.detached` with
+  SHA-256, SHA-384, or SHA-512, RSA (PKCS#1 v1.5 and PSS) and ECDSA keys, invisible or visible signatures with a default
+  or custom appearance, empty signature fields for later signers, certification (DocMDP), and field locks; sign with an
+  `X509Certificate2` or through your own asynchronous signer for external key stores such as Azure Key Vault or hardware
+  tokens (the `DemaConsulting.PdfKit.Signing` package)
 - ⏱️ **Timestamps**: Add RFC 3161 signature timestamps (PAdES B-T) and document timestamps from a time-stamping
   authority over HTTP or through your own client
 - ✔️ **Signature Verification**: Check every signature and document timestamp, including encrypted documents: the

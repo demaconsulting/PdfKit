@@ -227,4 +227,48 @@ public partial class PdfKitSigningTests
         Assert.Equal(!locked, signature.AreChangesPermitted);
         Assert.Equal(!locked, signature.IsIntact);
     }
+
+    /// <summary>
+    ///     Proves that a created document with a signature field added in advance can be certified permitting form
+    ///     filling, that a second signer then fills the pre-created field, and that the strict default verification
+    ///     reports both signatures intact, with the second signature the only later change and no new field created.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfKitSigning_Workflow_CertifyWithPreCreatedField_SecondSignerFillsField_AllIntactStrict()
+    {
+        // Arrange: a created document with an empty signature field for the reviewer
+        var token = TestContext.Current.CancellationToken;
+        using var document = PdfDocument.Create();
+        document.AddPage(SigningTestDocuments.PageSize);
+        PdfDocumentSigner.AddEmptySignatureField(document, "Reviewer", 0, new PdfRectangle(72, 72, 272, 132));
+
+        // Act: the author certifies with form filling permitted, then the reviewer signs the prepared field
+        using var certified = new MemoryStream();
+        await PdfDocumentSigner.SignAsync(
+            document,
+            certified,
+            TestCertificates.Signer(),
+            new PdfSignatureOptions { Certification = PdfCertificationLevel.FormFilling, FieldName = "Author", Reason = "Authored" },
+            token);
+        var signed = await PdfDocumentSigner.SignAsync(
+            certified.ToArray(),
+            TestCertificates.Signer(TestCertificates.EcP384),
+            new PdfSignatureOptions { FieldName = "Reviewer", Reason = "Reviewed", Appearance = new PdfSignatureAppearance() },
+            token);
+        var verification = PdfSignatureVerifier.Verify(signed, new PdfVerificationOptions { ChainPolicy = TestCertificates.TrustPolicy() });
+
+        // Assert: both signatures intact under the strict policy; the certification saw only the reviewer's signature
+        Assert.True(verification.AreAllIntact, string.Join("; ", verification.Signatures.SelectMany(item => item.Issues).Select(issue => issue.Message)));
+        Assert.Equal(2, verification.Signatures.Count);
+        var certification = verification.Signatures.Single(signature => signature.FieldName == "Author");
+        var review = verification.Signatures.Single(signature => signature.FieldName == "Reviewer");
+        Assert.Equal(PdfSignatureKind.Certification, certification.Kind);
+        Assert.Equal(PdfCertificationLevel.FormFilling, certification.CertificationLevel);
+        Assert.True(certification.AreChangesPermitted);
+        Assert.Equal(["Reviewer"], certification.LaterRevisions.SelectMany(change => change.AddedSignatureFields));
+        Assert.Empty(certification.LaterRevisions.SelectMany(change => change.CreatedSignatureFields));
+        Assert.Equal("Reviewed", review.Reason);
+        Assert.True(review.CoversWholeFile);
+    }
 }

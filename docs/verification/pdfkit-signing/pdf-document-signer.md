@@ -71,3 +71,14 @@ certified with form filling, a new signature field is refused with a signing exc
 called; an existing empty field signs and stays intact; with `AllowNewSignatureFieldsUnderFormFillCertification` the
 new field is created. This scenario is tested by
 `PdfDocumentSigner_SignAsync_NewFieldUnderFormFillCertification_RefusedUnlessAllowed`.
+
+**PdfDocumentSigner_AddEmptySignatureField_NewField_SavedAndFilledLater**: an empty field added to an opened document
+is saved incrementally as an empty signature field; signing it by name later fills it, in its own rectangle, without
+a second field, and the result verifies. This scenario is tested by
+`PdfDocumentSigner_AddEmptySignatureField_NewField_SavedAndFilledLater`.
+
+**PdfDocumentSigner_AddEmptySignatureField_InvalidRequests_RefusedWithoutEdit** (error path): a null document or name, a
+rectangle under one point, an invalid lock, a name with a period, page 3 of a one-page document, the name of an existing
+field, an encrypted document, and a document certified with form filling are refused and add no field; a document
+certified with form filling and annotations accepts the field. This scenario is tested by
+`PdfDocumentSigner_AddEmptySignatureField_InvalidRequests_RefusedWithoutEdit`.

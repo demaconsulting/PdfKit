@@ -41,6 +41,15 @@ filled with its rectangle, page, and lock. This scenario is tested by
 rectangle for an existing field, and page 5 of a one-page document are refused. This scenario is tested by
 `SignatureFieldBuilder_Resolve_UnusableTargets_Throw`.
 
+**SignatureFieldBuilder_AddEmpty_NewField_AddsValuelessWidgetWithLock**: a visible locked field on the second page of a
+document without a form and an invisible one are added; after saving, both are signature fields without a value, the
+form has flags 3, the visible one has flags 132, no appearance, the page, the rectangle, and its `/Lock`, the invisible
+one has an empty rectangle, and the page lists the widget. This scenario is tested by
+`SignatureFieldBuilder_AddEmpty_NewField_AddsValuelessWidgetWithLock`.
+
+**SignatureFieldBuilder_AddEmpty_UnusableNameOrPage_Throws** (error path): the name of an existing field, the parent of
+other fields, an empty name, the name `a.b`, and page 5 of a one-page document are refused and no field is added. This
+scenario is tested by `SignatureFieldBuilder_AddEmpty_UnusableNameOrPage_Throws`.
 **SignatureFieldBuilder_CertifyAndAddFieldLock_RecordTransforms**: certification at form filling and an exclusion lock
 read back through the reader, the catalog names the signature, and the new field carries a `/SigFieldLock`. This
 scenario is tested by `SignatureFieldBuilder_CertifyAndAddFieldLock_RecordTransforms`.

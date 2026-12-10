@@ -198,7 +198,7 @@ small PdfKitCore addition of the objects each revision defines.
 
 **Out of scope (future):** long-term validation (the document security store with certificates, CRLs, and OCSP
 responses, and PAdES B-LT and B-LTA), seed values (`/SV`), signing encrypted documents (needs encryption writing in
-PdfKitCore), a deferred two-phase signing API, creating empty signature fields for later signers, and `pdfkit` tool
+PdfKitCore), a deferred two-phase signing API, and `pdfkit` tool
 commands for signing and verification.
 
 **Interoperability note.** pyHanko by default rejects new visible signature fields added after a certification signature
