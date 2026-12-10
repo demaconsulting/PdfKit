@@ -90,12 +90,13 @@ public class MergeCommandTests
     ///     Test that an existing file whose name ends in a colon and digits is used as a path.
     /// </summary>
     [Fact]
-    public void MergeCommand_SplitRanges_ExistingFileWithColonName_IsNotSplit()
+    public void MergeCommand_SplitRanges_ExistingFile_IsNotSplit()
     {
-        // Arrange: a file whose name ends in a colon and digits (a colon is not valid in a Windows file name)
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "A colon is not valid in a Windows file name.");
+        // Arrange: a file whose name ends in a colon and digits; a colon is not valid in a Windows file name, so on
+        // Windows the file has a plain name and the test only shows that an existing file is never split
+        var name = OperatingSystem.IsWindows() ? "a.pdf" : "a.pdf:2";
         using var folder = new TempFolder();
-        var path = folder.File("a.pdf:2");
+        var path = folder.File(name);
         File.WriteAllBytes(path, CreateDocument(1));
 
         // Act / Assert: the whole argument is the path while the file exists

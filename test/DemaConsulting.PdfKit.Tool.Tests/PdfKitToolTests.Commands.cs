@@ -236,7 +236,7 @@ public partial class PdfKitToolTests
         var missing = RunTool(folder, out var missingOutput, "info", "missing.pdf");
         var range = RunTool(folder, out var rangeOutput, "text", "a.pdf", "--pages", "5");
         var malformed = RunTool(folder, out var malformedOutput, "info", "text.pdf");
-        var unknown = RunTool(folder, out var unknownOutput, "frobnicate");
+        var unknown = RunTool(folder, out var unknownOutput, "bogus");
         var silent = RunTool(folder, out var silentOutput, "info", "missing.pdf", "--silent", "--log", "tool.log");
 
         // Assert: exit code 1 and an Error line each, with no stack trace; silent hides the error but logs it
@@ -244,7 +244,7 @@ public partial class PdfKitToolTests
         Assert.Contains("Error: File not found", missingOutput, StringComparison.Ordinal);
         Assert.Contains("Error: Page range '5' is out of range", rangeOutput, StringComparison.Ordinal);
         Assert.Contains("Error: Cannot read 'text.pdf'", malformedOutput, StringComparison.Ordinal);
-        Assert.Contains("Error: Unknown command 'frobnicate'", unknownOutput, StringComparison.Ordinal);
+        Assert.Contains("Error: Unknown command 'bogus'", unknownOutput, StringComparison.Ordinal);
         Assert.DoesNotContain("   at ", missingOutput + rangeOutput + malformedOutput + unknownOutput, StringComparison.Ordinal);
         Assert.True(string.IsNullOrWhiteSpace(silentOutput), silentOutput);
         Assert.Contains("Error: File not found", File.ReadAllText(folder.File("tool.log")), StringComparison.Ordinal);

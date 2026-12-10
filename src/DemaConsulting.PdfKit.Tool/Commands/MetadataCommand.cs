@@ -58,6 +58,12 @@ internal static class MetadataCommand
         ["--output|-o", "--set", "--remove", "--xmp", "--xmp-out", "--password"];
 
     /// <summary>
+    ///     The standard entries of the document information, in their canonical spelling.
+    /// </summary>
+    private static readonly string[] StandardKeys =
+        ["Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", "ModDate"];
+
+    /// <summary>
     ///     Runs the command.
     /// </summary>
     /// <param name="context">The context for output.</param>
@@ -167,17 +173,16 @@ internal static class MetadataCommand
     /// <exception cref="ArgumentException">Thrown when a date value is not ISO 8601.</exception>
     private static void Set(PdfDocumentInfo info, string key, string value)
     {
-        switch (key.ToUpperInvariant())
+        switch (CanonicalKey(key))
         {
-            case "TITLE": info.Title = value; break;
-            case "AUTHOR": info.Author = value; break;
-            case "SUBJECT": info.Subject = value; break;
-            case "KEYWORDS": info.Keywords = value; break;
-            case "CREATOR": info.Creator = value; break;
-            case "PRODUCER": info.Producer = value; break;
-            case "CREATIONDATE": info.CreationDate = ParseDate(key, value); break;
-            case "MODDATE":
-            case "MODIFICATIONDATE": info.ModificationDate = ParseDate(key, value); break;
+            case "Title": info.Title = value; break;
+            case "Author": info.Author = value; break;
+            case "Subject": info.Subject = value; break;
+            case "Keywords": info.Keywords = value; break;
+            case "Creator": info.Creator = value; break;
+            case "Producer": info.Producer = value; break;
+            case "CreationDate": info.CreationDate = ParseDate(key, value); break;
+            case "ModDate": info.ModificationDate = ParseDate(key, value); break;
             default: info.Dictionary[new PdfName(key)] = PdfString.FromText(value); break;
         }
     }
@@ -189,20 +194,31 @@ internal static class MetadataCommand
     /// <param name="key">The entry name.</param>
     private static void Remove(PdfDocumentInfo info, string key)
     {
-        switch (key.ToUpperInvariant())
+        switch (CanonicalKey(key))
         {
-            case "TITLE": info.Title = null; break;
-            case "AUTHOR": info.Author = null; break;
-            case "SUBJECT": info.Subject = null; break;
-            case "KEYWORDS": info.Keywords = null; break;
-            case "CREATOR": info.Creator = null; break;
-            case "PRODUCER": info.Producer = null; break;
-            case "CREATIONDATE": info.CreationDate = null; break;
-            case "MODDATE":
-            case "MODIFICATIONDATE": info.ModificationDate = null; break;
+            case "Title": info.Title = null; break;
+            case "Author": info.Author = null; break;
+            case "Subject": info.Subject = null; break;
+            case "Keywords": info.Keywords = null; break;
+            case "Creator": info.Creator = null; break;
+            case "Producer": info.Producer = null; break;
+            case "CreationDate": info.CreationDate = null; break;
+            case "ModDate": info.ModificationDate = null; break;
             default: info.Dictionary.Remove(new PdfName(key)); break;
         }
     }
+
+    /// <summary>
+    ///     Maps a standard entry name, written in any case, to its canonical spelling.
+    /// </summary>
+    /// <param name="key">The entry name.</param>
+    /// <returns>
+    ///     The canonical name of a standard entry (<c>ModificationDate</c> maps to <c>ModDate</c>), or
+    ///     <see langword="null"/> for a custom entry.
+    /// </returns>
+    private static string? CanonicalKey(string key) =>
+        StandardKeys.FirstOrDefault(standard => string.Equals(standard, key, StringComparison.OrdinalIgnoreCase)) ??
+        (string.Equals(key, "ModificationDate", StringComparison.OrdinalIgnoreCase) ? "ModDate" : null);
 
     /// <summary>
     ///     Parses an ISO 8601 date and time; a value without an offset is read as UTC.

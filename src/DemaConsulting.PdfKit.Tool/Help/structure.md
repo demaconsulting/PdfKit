@@ -21,7 +21,7 @@ element per line:
 ```text
 Document
   H1  "Annual report"
-  P [Lang="de"] "Der Bericht ..."
+  P [Lang="en"] "The report ..."
   Figure [Alt="Revenue chart"]
 ```
 

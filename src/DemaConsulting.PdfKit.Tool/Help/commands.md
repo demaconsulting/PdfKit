@@ -22,9 +22,9 @@ examples:
     kind: command
     language: shell
     description: An unknown command is an error that lists the commands. Exits 1.
-    content: '{{tool}} frobnicate'
+    content: '{{tool}} bogus'
     exit: 1
-    expect: "Error: Unknown command 'frobnicate'"
+    expect: "Error: Unknown command 'bogus'"
 ---
 Every PDF command is the first argument that is not an option, followed by its own arguments:
 `{{tool}} <command> <file> [options]`. The commands are:

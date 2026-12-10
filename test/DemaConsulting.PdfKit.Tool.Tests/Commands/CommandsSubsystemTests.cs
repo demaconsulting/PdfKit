@@ -100,6 +100,35 @@ public class CommandsSubsystemTests
     }
 
     /// <summary>
+    ///     Test that every command that writes a PDF file refuses the input file as its output and leaves it unchanged.
+    /// </summary>
+    [Fact]
+    public void CommandsSubsystem_OutputProtection_InputAsOutput_RefusedByEveryWritingCommand()
+    {
+        // Arrange: an input file
+        using var folder = new TempFolder();
+        var path = folder.Write("a.pdf", CreateDocument(2));
+        var original = File.ReadAllBytes(path);
+
+        // Act: name the input as the output of each writing command
+        var results = new[]
+        {
+            Dispatch(folder, "merge", "-o", path, path),
+            Dispatch(folder, "pages", path, "-o", path, "--delete", "1"),
+            Dispatch(folder, "metadata", path, "-o", path, "--set", "Title=x"),
+            Dispatch(folder, "decrypt", path, "-o", path)
+        };
+
+        // Assert: each reports the error with exit code 1, and the input is unchanged
+        Assert.All(results, result =>
+        {
+            Assert.Equal(1, result.ExitCode);
+            Assert.Contains("is the input file", result.Output, StringComparison.Ordinal);
+        });
+        Assert.Equal(original, File.ReadAllBytes(path));
+    }
+
+    /// <summary>
     ///     Test that decrypt output can be read by the other commands.
     /// </summary>
     [Fact]

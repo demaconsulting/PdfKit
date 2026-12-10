@@ -216,5 +216,5 @@ internal static class PdfFile
     /// <param name="value">The date and time.</param>
     /// <returns>The ISO 8601 text.</returns>
     public static string FormatDate(DateTimeOffset value) =>
-        value.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
+        string.Create(CultureInfo.InvariantCulture, $"{value:yyyy-MM-dd'T'HH:mm:ss}{value:zzz}");
 }

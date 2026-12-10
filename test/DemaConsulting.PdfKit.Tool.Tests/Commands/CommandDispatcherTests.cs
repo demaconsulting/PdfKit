@@ -76,11 +76,11 @@ public class CommandDispatcherTests
         using var folder = new TempFolder();
 
         // Act: dispatch a command that does not exist
-        var (output, exitCode) = Dispatch(folder, "frobnicate");
+        var (output, exitCode) = Dispatch(folder, "bogus");
 
         // Assert: exit code 1 and a message that names the command and the valid ones
         Assert.Equal(1, exitCode);
-        Assert.Contains("Error: Unknown command 'frobnicate'", output, StringComparison.Ordinal);
+        Assert.Contains("Error: Unknown command 'bogus'", output, StringComparison.Ordinal);
         Assert.Contains("check-ua", output, StringComparison.Ordinal);
     }
 

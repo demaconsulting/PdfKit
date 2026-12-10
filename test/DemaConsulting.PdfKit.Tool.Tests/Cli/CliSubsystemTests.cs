@@ -447,6 +447,53 @@ public class CliSubsystemTests
     }
 
     /// <summary>
+    ///     Test that the help command prints the card of a PDF command from the built-in help cards.
+    /// </summary>
+    [Fact]
+    public void CliSubsystem_HelpCommand_CommandTopicRequested_PrintsCommandCard()
+    {
+        // Arrange: a help command that writes to memory
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var command = HelpCommand.Create(output, error);
+
+        // Act: ask for the topic of the verify command
+        var answered = command.TryRun(["help", "verify"], out var exitCode);
+
+        // Assert: the card is printed with its usage and the exit code is success
+        Assert.True(answered);
+        Assert.Equal(0, exitCode);
+        Assert.Contains("pdfkit verify <file>", output.ToString());
+    }
+
+    /// <summary>
+    ///     Test that Context and Program work together to run a PDF command without the banner.
+    /// </summary>
+    [Fact]
+    public void CliSubsystem_CommandFlow_ContextAndProgram_RunsCommandWithoutBanner()
+    {
+        // Arrange: a PDF file, and a log file that captures the silent output
+        using var folder = new Commands.CommandTestSupport.TempFolder();
+        var path = folder.Write("a.pdf", Commands.CommandTestSupport.CreateDocument(2));
+        var logFile = folder.File("command.log");
+
+        // Act: run the info command with the global options after the command
+        using (var context = Context.Create(["info", path, "--silent", "--log", logFile]))
+        {
+            Program.Run(context);
+
+            // Assert: the command ran with its arguments and the exit code is success
+            Assert.Equal("info", context.Command);
+            Assert.Equal(0, context.ExitCode);
+        }
+
+        // Assert: the log has the report and no banner
+        var logContent = File.ReadAllText(logFile);
+        Assert.Contains("Pages: 2", logContent);
+        Assert.DoesNotContain("Copyright", logContent);
+    }
+
+    /// <summary>
     ///     Test that the help command prints a requested topic from the built-in help cards.
     /// </summary>
     [Fact]

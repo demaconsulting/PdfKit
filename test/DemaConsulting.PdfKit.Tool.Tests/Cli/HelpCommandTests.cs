@@ -44,6 +44,22 @@ public class HelpCommandTests
     private const string RepresentativeVersion = "10.0.0-preview.123+0123456789abcdef0123456789abcdef01234567";
 
     /// <summary>
+    ///     Test that the shipped catalog has a root card for every PDF command and for the page ranges.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_CreateOptions_ShippedCatalog_HasCardForEveryCommand()
+    {
+        // Arrange: the catalog the tool ships
+        var catalog = HelpCatalog.Create(HelpCommand.CreateOptions().GetCatalogConfiguration());
+        var ids = catalog.Cards.Select(card => card.Id).ToList();
+
+        // Act / Assert: every command, the overview, and the page-range syntax have a card
+        Assert.All(DemaConsulting.PdfKit.Tool.Commands.CommandDispatcher.CommandNames, name => Assert.Contains(name, ids));
+        Assert.Contains("commands", ids);
+        Assert.Contains("page-ranges", ids);
+    }
+
+    /// <summary>
     ///     Test that the help verb alone prints the topic index and exits with code 0.
     /// </summary>
     [Fact]
