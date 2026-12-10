@@ -61,6 +61,10 @@ is in the class map and named by an element's `/C`; a second definition, an unde
 empty name, and null arguments are refused; a second class makes `/C` an array of both names. This scenario is tested
 by `PdfStructureBuilder_DefineClass_ClassMapEntry_UsableByElements`.
 
+**PdfStructureBuilder_DefineClass_AttributeNamedOwner_DoesNotOverwriteOwner** (boundary): a class defined with owner
+`Table` and attributes holding `/O /Layout` and `/Scope /Row` has `/O /Table` and keeps `/Scope`. This scenario is
+tested by `PdfStructureBuilder_DefineClass_AttributeNamedOwner_DoesNotOverwriteOwner`.
+
 **PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries**: a document with language `de-DE` and one tagged,
 identified paragraph on a page, saved: the parent tree's `/Nums` has key 0 with the paragraph, `/ParentTreeNextKey` is
 1, the root has an `/IDTree`, the page has `/StructParents 0` and `/Tabs /S`, and the catalog has the language and
@@ -83,6 +87,11 @@ is refused; changing the first element's identifier frees the old one for the se
 of the saved document holds only the first element's remaining identifier, and the cleared element has no `/ID`. This
 scenario is tested by `PdfStructureBuilder_RegisterId_Identifiers_UniqueAndInIdTree`.
 
+**PdfStructureBuilder_IdTree_NonAsciiIdentifier_FoundByStringThroughTreeReader** (boundary): an element with the
+identifier `café-中` and one with `plain` are saved and opened again; the structure tree reader finds the first by the
+string and by the bytes of its own `/ID`, finds `plain`, and does not find the prefix `café`. This scenario is tested by
+`PdfStructureBuilder_IdTree_NonAsciiIdentifier_FoundByStringThroughTreeReader`.
+
 **PdfStructureBuilder_UntaggedContent_Handling_AllowReportThrow** (boundary): the default is `Allow` and an undefined
 value is refused; drawing text outside a tag is not recorded under `Allow`; under `Report` two drawings on one content
 builder record one issue of kind `UntaggedContent` for page 0; under `Throw` showing text on a new content builder is
@@ -93,6 +102,11 @@ element and an identifier, opened again, gets a new page with a `Note2` element 
 kids, the role map both mappings, `/ParentTreeNextKey` is 2, and the new page has `/StructParents 1`; a new identifier
 (an ID tree exists), a conflicting role for `Callout`, and tagging the original page are refused. This scenario is
 tested by `PdfStructureBuilder_BeginElement_ExistingTree_AppendsOrRefuses`.
+
+**PdfStructureBuilder_Tag_ParentTreeAtLargestKey_RefusedWithoutChange** (boundary, error path): in a document whose
+parent tree has an entry at `Int64.MaxValue`, tagging content on a new page is refused with
+`InvalidOperationException`, the page gets no `/StructParents`, and the element gets no kid. This scenario is tested by
+`PdfStructureBuilder_Tag_ParentTreeAtLargestKey_RefusedWithoutChange`.
 
 **PdfStructureBuilder_BeginElement_UnmergeableRoot_Refused** (error path): a catalog whose structure tree root is a
 direct dictionary refuses a new element; a root whose single kid is an element reference becomes a two-entry array with

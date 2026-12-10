@@ -56,11 +56,14 @@ of a type of the caller's own that is mapped to a standard type in the role map.
 
 **EnsureRoot**: creates `/StructTreeRoot` in the catalog, or opens an existing one. For an existing tree, the root must
 be an indirect object (the change is an object update); the parent tree is read completely with `NumberTreeReader` (a
-truncated read is refused); the next key is the larger of the highest key plus one and `/ParentTreeNextKey`; the root's
+truncated read is refused); the next key is the larger of the highest key plus one and `/ParentTreeNextKey` (kept at
+`Int64.MaxValue` when the highest key is that large, after which no key is handed out and tagging more content is
+refused); the root's
 `/K` becomes an array of its own (a single kid, direct or indirect, is its first entry); an existing `/IDTree` is
 noted. In both cases the catalog's `/MarkInfo` gets `/Marked true`.
 
-**DefineClass(className, owner, attributes)**: adds a class dictionary (`/O` and the attributes) to the class map,
+**DefineClass(className, owner, attributes)**: adds a class dictionary (`/O` from the `owner` argument and the
+attributes; an attribute named `O` is ignored) to the class map,
 creating the map when missing, refusing a class that exists.
 
 **AllocateMarkedContent(element, owner)**: called by `PdfContentBuilder.Tag`. For a page, the entry of the page in the
@@ -86,7 +89,8 @@ the annotation a key from the bookkeeper (`/StructParent`) and the element an `/
 2. For each tagged form XObject of the bookkeeper: require that it is finished and painted on a page, complete its
    marked-content references with `/Stm` and `/Pg`, and give the form stream its `/StructParents` key.
 3. Write the parent tree with the bookkeeper and set `/ParentTree` and `/ParentTreeNextKey` on the root.
-4. Write the ID tree of the identifiers in use with `TreeWriter`, in the byte order of their UTF-8 keys, reusing the
+4. Write the ID tree of the identifiers in use with `TreeWriter`, in the byte order of their keys (the bytes of
+   `PdfString.FromText` of the identifier, equal to the element's `/ID` string), reusing the
    objects of the earlier write and emptying (replacing with null) the ones no longer needed; nothing is written when
    no identifier is in use. When none is left after an earlier write, the `/IDTree` the builder wrote is removed from
    the root and its objects are retired; an ID tree the builder did not write is never touched.

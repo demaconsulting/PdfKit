@@ -21,7 +21,8 @@ N/A - standard test environment.
 #### Test Scenarios
 
 **StructureRoleMap_IsStandardType_Pdf17AndPdf2Sets**: `P` and `H6` are standard in both sets, `H7` and `Aside` only in
-PDF 2.0, `Heading1` and `H0` in neither; `H7` has level 7, `H` and `H0` none. This scenario is tested by
+PDF 2.0, `Heading1` and `H0` in neither; `H7` has level 7, `H` and `H0` none; `H2147483647` is a PDF 2.0 heading of
+level `Int32.MaxValue`, while `H2147483648`, `H99999999999`, and `H01` have no level. This scenario is tested by
 `StructureRoleMap_IsStandardType_Pdf17AndPdf2Sets`.
 
 **StructureRoleMap_Resolve_CustomChain_ReturnsStandardType**: `Title` to `Heading1` to `H1` (indirect) resolves to

@@ -16,7 +16,7 @@ sections:
                 title: >-
                   The StructureRoleMap unit shall recognize the standard structure types of PDF 1.7, and for the PDF
                   2.0 standard namespace also the PDF 2.0 additions and numbered headings of any level of at least 1,
-                  and give the level of a numbered heading type.
+                  and give the level of a numbered heading type (any level up to Int32.MaxValue).
                 justification: |
                   Consumers act on the standard types (ISO 32000-2 §14.8.4); PDF 2.0 adds types and allows headings
                   beyond level 6.

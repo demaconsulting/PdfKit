@@ -17,12 +17,14 @@ sections:
                   The StructureBookkeeper unit shall give each page and form XObject with structure one parent tree
                   key, handed out in sequence from the first free key the first time it is asked for, record the
                   element of each of its marked-content identifiers by position, and take the keys of annotations from
-                  the same counter.
+                  the same counter, refusing, before recording anything, to hand out a key once none is left (keys
+                  never wrap or repeat).
                 justification: |
                   Marked-content identifiers are unique only within one content stream and parent tree keys must not
                   collide (ISO 32000-2 §14.7.4.4, §14.7.5.4), also with the keys of a tree that already exists.
                 tests:
                   - StructureBookkeeper_GetOrAdd_OwnersGetSequentialKeysOnce
+                  - StructureBookkeeper_KeyAllocation_AtInt64Boundary_RefusedWithoutChange
 
               - id: PdfKitCore-StructureBookkeeper-ParentTree
                 title: >-

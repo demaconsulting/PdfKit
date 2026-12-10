@@ -18,6 +18,38 @@ public class PdfContentDeviceTests
     private sealed class DefaultDevice : PdfContentDevice;
 
     /// <summary>
+    ///     A device that exposes the protected stop request.
+    /// </summary>
+    private sealed class StoppableDevice : PdfContentDevice
+    {
+        /// <summary>
+        ///     Asks the interpreter to stop the current run.
+        /// </summary>
+        public void Stop() => RequestStop();
+    }
+
+    /// <summary>
+    ///     Proves that a device can request a stop, that the request is noted until the interpreter clears it when the
+    ///     next run begins, and that a new device has none.
+    /// </summary>
+    [Fact]
+    public void PdfContentDevice_RequestStop_NotedUntilCleared()
+    {
+        // Arrange: a device that has not asked to stop
+        var device = new StoppableDevice();
+        Assert.False(device.IsStopRequested);
+
+        // Act: ask to stop, twice
+        device.Stop();
+        device.Stop();
+
+        // Assert: the request is noted once, and the interpreter's clearing at the start of a run removes it
+        Assert.True(device.IsStopRequested);
+        device.ClearStopRequest();
+        Assert.False(device.IsStopRequested);
+    }
+
+    /// <summary>
     ///     Proves that every method of the base class does nothing by default, so a device overrides only what it needs.
     /// </summary>
     [Fact]

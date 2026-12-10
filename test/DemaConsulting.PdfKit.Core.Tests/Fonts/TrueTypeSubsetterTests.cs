@@ -341,11 +341,19 @@ public class TrueTypeSubsetterTests
     [InlineData("ComponentRecordTruncated")]
     [InlineData("ComponentArgumentsTruncated")]
     [InlineData("ComponentTransformationTruncated")]
+    [InlineData("SimpleEndPointsTruncated")]
+    [InlineData("SimpleEndPointsDecrease")]
+    [InlineData("SimpleInstructionsTruncated")]
+    [InlineData("SimpleFlagsTruncated")]
+    [InlineData("SimpleCoordinatesTruncated")]
+    [InlineData("SimpleFlagsOverrunContours")]
     public void GlyfTable_Read_MalformedGlyphData_ThrowsPdfFormatException(string scenario)
     {
         // Arrange: the damaged font
         var simple = FillerGlyph(12);
         var composite = CompositeGlyph([new CompositeComponent(1, 0, 0)]);
+        var triangle = SimpleGlyph([(0, 0, true), (100, 0, true), (50, 80, true)]);
+        var twoContours = SimpleGlyph([(0, 0, true), (10, 0, true)], [(20, 0, true), (30, 0, true)]);
         var builder = scenario switch
         {
             "LocaTooShort" => GlyphFont([simple, simple, composite]).AddTable("loca", [0, 0, 0, 6, 0, 12]),
@@ -355,6 +363,12 @@ public class TrueTypeSubsetterTests
             "ComponentOutOfRange" => GlyphFont([simple, simple, CompositeGlyph([new CompositeComponent(3, 0, 0)])]),
             "ComponentRecordTruncated" => GlyphFont([simple, simple, composite[..12]]),
             "ComponentArgumentsTruncated" => GlyphFont([simple, simple, composite[..16]]),
+            "SimpleEndPointsTruncated" => GlyphFont([simple, triangle[..12]]),
+            "SimpleEndPointsDecrease" => GlyphFont([simple, PatchedCopy(twoContours, 10, 9)]),
+            "SimpleInstructionsTruncated" => GlyphFont([simple, PatchedCopy(triangle, 12, 100)]),
+            "SimpleFlagsTruncated" => GlyphFont([simple, triangle[..16]]),
+            "SimpleCoordinatesTruncated" => GlyphFont([simple, triangle[..20]]),
+            "SimpleFlagsOverrunContours" => GlyphFont([simple, PatchedCopy(PatchedCopy(triangle, 10, 1), 14, 0x0905)]),
             _ => GlyphFont([simple, simple, CompositeGlyph([new CompositeComponent(1, 0, 0, 0x0080)])[..20]]),
         };
         var face = SfntReader.ReadFace(builder.Build(), 0);
@@ -362,6 +376,45 @@ public class TrueTypeSubsetterTests
         // Act / Assert: the defect is reported as malformed font data
         var exception = Assert.Throws<PdfFormatException>(() => GlyfTable.Read(face));
         Assert.NotNull(exception.Offset);
+    }
+
+    /// <summary>
+    ///     Proves that a simple glyph using repeated flags, one-byte coordinates, and repeated coordinates is
+    ///     accepted, and that cutting its last coordinate bytes is rejected.
+    /// </summary>
+    [Fact]
+    public void GlyfTable_Read_SimpleGlyphWithRepeatedAndShortCoordinates_Accepted()
+    {
+        // Arrange: four points in one contour: two on-curve points with word coordinates (a repeated flag), one with
+        // positive one-byte coordinates, and one repeating both coordinates: 10 + 2 + 2 + 4 flag bytes + 10 coordinate bytes
+        var glyph = new byte[28];
+        PatchUInt16(glyph, 0, 1);
+        PatchUInt16(glyph, 10, 3);
+        byte[] flags = [0x09, 0x01, 0x36, 0x30];
+        flags.CopyTo(glyph, 14);
+        var simple = FillerGlyph(12);
+
+        // Act: read the table
+        var table = GlyfTable.Read(SfntReader.ReadFace(GlyphFont([simple, glyph]).Build(), 0));
+        var truncated = SfntReader.ReadFace(GlyphFont([simple, glyph[..26]]).Build(), 0);
+
+        // Assert: the glyph is accepted whole, and the cut one is not
+        Assert.Equal((12, 28), table.GetGlyphRange(1));
+        Assert.Throws<PdfFormatException>(() => GlyfTable.Read(truncated));
+    }
+
+    /// <summary>
+    ///     Copies a glyph and overwrites one big-endian 16-bit value.
+    /// </summary>
+    /// <param name="glyph">The glyph.</param>
+    /// <param name="offset">The position of the value.</param>
+    /// <param name="value">The new value.</param>
+    /// <returns>The patched copy.</returns>
+    private static byte[] PatchedCopy(byte[] glyph, int offset, int value)
+    {
+        var copy = (byte[])glyph.Clone();
+        PatchUInt16(copy, offset, value);
+        return copy;
     }
 
     /// <summary>

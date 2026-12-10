@@ -79,7 +79,8 @@ out stays cut short (only the attribute objects read before the limit), and late
 only happens in a tree whose `IsTruncated` is true.
 
 **FindById(id)**: `NameTreeReader.Find` in `/IDTree`, then the element of the dictionary found (string identifiers as
-Latin-1 bytes).
+the bytes of a PDF text string, `PdfString.FromText`, the same bytes the structure builder writes as an element's `/ID`
+and as the ID tree key).
 
 **FindElement(page | form, mcid)**: the parent tree value of the dictionary's `/StructParents`, an array; its entry at
 the MCID, resolved, mapped to the element read. **FindElement(annotation)**: the value of `/StructParent`, an element

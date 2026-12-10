@@ -193,6 +193,35 @@ public class ContentWriterTests
     }
 
     /// <summary>
+    ///     Proves that inline image data survives a write and a parse, including data that ends in a carriage return
+    ///     (which a line feed before EI would turn into a stripped CR LF end of line).
+    /// </summary>
+    /// <param name="data">The image data.</param>
+    [Theory]
+    [InlineData(new byte[] { 1, 2, 0x0D })]
+    [InlineData(new byte[] { 0x0D })]
+    [InlineData(new byte[] { 0x0D, 0x0A, 0x0D })]
+    [InlineData(new byte[] { 1, 2, 0x0A })]
+    [InlineData(new byte[] { 1, 2, 3 })]
+    public void ContentWriter_InlineImage_DataEndingInEndOfLineByte_RoundTrips(byte[] data)
+    {
+        // Arrange: an inline image followed by an operator
+        var writer = new ContentWriter();
+        var parameters = new PdfDictionary { ["W"] = new PdfInteger(data.Length), ["H"] = new PdfInteger(1), ["BPC"] = new PdfInteger(8) };
+        writer.InlineImage(parameters, data);
+        writer.Operator("Q");
+
+        // Act: parse what was written
+        var operations = PdfContentParser.Parse(writer.ToArray(), out var issues);
+
+        // Assert: the data is unchanged, with no issue, and the next operator follows
+        Assert.Empty(issues);
+        Assert.Equal(2, operations.Count);
+        Assert.Equal(data, operations[0].InlineImageData.ToArray());
+        Assert.Equal("Q", operations[1].Operator);
+    }
+
+    /// <summary>
     ///     Proves that an operation or inline image with an operand that cannot be written leaves the output
     ///     unchanged.
     /// </summary>

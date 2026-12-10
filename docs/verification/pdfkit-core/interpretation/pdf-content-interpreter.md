@@ -89,6 +89,11 @@ gives the expected segments and points (`v` from the current point, `y` to its c
 current point becomes a move with an issue. This scenario is tested by
 `PdfContentInterpreter_Run_PathConstruction_SegmentsInPageSpace`.
 
+**PdfContentInterpreter_Run_ClosePathWithoutSubpath_ReportedAsOutOfContext** (error path): `h` on an empty path and `h`
+after a painted path are each skipped with an `OperatorOutOfContext` issue, and `h` inside a subpath adds its close
+segment without an issue. This scenario is tested by
+`PdfContentInterpreter_Run_ClosePathWithoutSubpath_ReportedAsOutOfContext`.
+
 **PdfContentInterpreter_Run_PathPainting_EachOperatorReported**: the nine painting operators report their fill,
 stroke, close, and rule (closing ones add a close segment); `n` and painting with no path report nothing. This
 scenario is tested by `PdfContentInterpreter_Run_PathPainting_EachOperatorReported`.

@@ -313,6 +313,130 @@ public class ContentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that content of a page and of a form XObject is tagged as content of structure elements, with
+    ///     marked-content identifiers numbered per page and form.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_Tagging_PageAndFormContent_TaggedAsElementContent()
+    {
+        // Arrange: a document with two elements, a page, and a form (the Document subsystem and the structure builder
+        // are documented dependencies; the content targets here are real pages and forms)
+        using var document = PdfDocument.Create();
+        var heading = document.StructureBuilder.BeginElement(PdfStandardStructureType.H1);
+        var figure = document.StructureBuilder.BeginElement(PdfStandardStructureType.Figure);
+        var page = document.AddPage(PdfPageSize.A4);
+        var form = document.CreateFormXObject(new PdfRectangle(0, 0, 10, 10));
+
+        // Act: tag text and a rectangle on the page, and a rectangle in the form
+        var content = page.BeginContent();
+        using (content.Tag(heading))
+        {
+            content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).ShowText("Title").EndText();
+        }
+
+        using (content.Tag(figure))
+        {
+            content.Rectangle(0, 0, 5, 5).Fill();
+        }
+
+        content.Finish();
+        var formContent = form.BeginContent();
+        using (formContent.Tag(figure))
+        {
+            formContent.Rectangle(0, 0, 5, 5).Fill();
+        }
+
+        formContent.Finish();
+
+        // Assert: the page's marked-content identifiers count from 0 and the elements' kids follow the calls: the
+        // heading has one integer kid, the figure an integer kid on its page and a pending reference from the form
+        var text = System.Text.Encoding.Latin1.GetString(page.GetContentData());
+        Assert.Contains("/H1 <</MCID 0>> BDC", text, StringComparison.Ordinal);
+        Assert.Contains("/Figure <</MCID 1>> BDC", text, StringComparison.Ordinal);
+        Assert.Equal(0L, Assert.IsType<PdfInteger>(Assert.Single(Assert.IsType<PdfArray>(heading.Dictionary["K"]))).Value);
+        var figureKids = Assert.IsType<PdfArray>(figure.Dictionary["K"]);
+        Assert.Equal(2, figureKids.Count);
+        Assert.Equal(1L, Assert.IsType<PdfInteger>(figureKids[0]).Value);
+        var formKid = Assert.IsType<PdfDictionary>(figureKids[1]);
+        Assert.Equal(0L, Assert.IsType<PdfInteger>(formKid["MCID"]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that artifacts are written with their type, subtype, bounding box, and attached edges, on a page and
+    ///     in a form, and that artifact content needs no structure element.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_Artifacts_TypedArtifactsOnTargets_Written()
+    {
+        // Arrange: a target, and a form of a document
+        var target = new RecordingContentTarget();
+        using var document = PdfDocument.Create();
+        var form = document.CreateFormXObject(new PdfRectangle(0, 0, 10, 10));
+
+        // Act: a footer artifact on the target, and a background artifact in the form
+        var builder = new PdfContentBuilder(target);
+        using (builder.Artifact(PdfArtifactType.Pagination, PdfArtifactSubtype.Footer, new PdfRectangle(0, 0, 100, 20), PdfArtifactEdges.Bottom))
+        {
+            builder.Rectangle(0, 0, 100, 20).Fill();
+        }
+
+        builder.Finish();
+        var formContent = form.BeginContent();
+        using (formContent.Artifact(PdfArtifactType.Background))
+        {
+            formContent.Rectangle(0, 0, 10, 10).Fill();
+        }
+
+        formContent.Finish();
+
+        // Assert: the page's property list and sequence, and the form stream's sequence
+        Assert.Equal(
+            "/Artifact <</Type /Pagination /Subtype /Footer /BBox [0 0 100 20] /Attached [/Bottom]>> BDC\n0 0 100 20 re\nf\nEMC\n",
+            target.Text.Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.NotNull(form.Reference);
+    }
+
+    /// <summary>
+    ///     Proves that the document's untagged-content handling applies to every kind of drawing outside a tag or
+    ///     artifact: shown text, images, and forms are refused under the throwing handling, tagged and artifact
+    ///     content is not, and a refused image registers nothing.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_UntaggedGuard_ThrowHandling_RefusesTextImagesAndForms()
+    {
+        // Arrange: a document that throws on untagged content, a finished form, an image, and a page
+        using var document = PdfDocument.Create();
+        var form = document.CreateFormXObject(new PdfRectangle(0, 0, 10, 10));
+        form.BeginContent().Finish();
+        document.StructureBuilder.UntaggedContent = PdfUntaggedContentHandling.Throw;
+        var image = PdfImage.FromPixels([0, 255], 2, 1, PdfPixelFormat.Gray8);
+        var page = document.AddPage(PdfPageSize.A4);
+        var content = page.BeginContent();
+
+        // Act / Assert: images and forms are refused before they are registered
+        Assert.Throws<InvalidOperationException>(() => content.DrawImage(image, 0, 0, 10, 10));
+        Assert.Throws<InvalidOperationException>(() => content.DrawForm(form));
+        Assert.False(page.Resources.ContainsKey("XObject"));
+
+        // Act / Assert: inside an artifact the same drawing is allowed
+        using (content.Artifact())
+        {
+            content.DrawImage(image, 0, 0, 10, 10).DrawForm(form);
+        }
+
+        // Act / Assert: shown text is refused outside, and allowed in a text object inside an artifact
+        content.BeginText().SetFont(PdfStandardFont.Helvetica, 12);
+        Assert.Throws<InvalidOperationException>(() => content.ShowText("x"));
+        using (content.Artifact())
+        {
+            content.ShowText("x");
+        }
+
+        content.EndText().Finish();
+        Assert.Equal(2, Assert.IsType<PdfDictionary>(page.Resources["XObject"]).Count);
+    }
+
+    /// <summary>
     ///     Proves that misuse is refused with the documented exceptions and incomplete content is not stored.
     /// </summary>
     [Fact]

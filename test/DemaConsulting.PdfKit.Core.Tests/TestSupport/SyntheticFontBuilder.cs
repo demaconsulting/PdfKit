@@ -243,8 +243,8 @@ internal sealed class SyntheticFontBuilder
             .AddTable("glyf", [.. glyphs.SelectMany(glyph => glyph)]);
 
     /// <summary>
-    ///     Builds a simple glyph that is only a header (one contour and a bounding box) followed by zero bytes, for
-    ///     tests that need glyph data of a given size; PdfKit copies simple glyphs without reading their outlines.
+    ///     Builds a simple glyph that is only a header (no contours) followed by zero bytes, for tests that need glyph
+    ///     data of a given size; a glyph without contours has no payload, so PdfKit accepts and copies it as is.
     /// </summary>
     /// <param name="length">The total glyph length; at least 10 and even.</param>
     /// <param name="yMax">The top of the bounding box.</param>
@@ -252,7 +252,6 @@ internal sealed class SyntheticFontBuilder
     public static byte[] FillerGlyph(int length, int yMax = 700)
     {
         var glyph = new byte[length];
-        PatchUInt16(glyph, 0, 1);
         PatchUInt16(glyph, 8, yMax);
         return glyph;
     }

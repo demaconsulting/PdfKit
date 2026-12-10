@@ -159,9 +159,10 @@ is unknown and taken as 0, so a form drawn while a rise is in effect shows its r
 its own rise afterwards (documented in the method's XmlDoc). Character spacing (`Tc`) is added after every glyph by
 readers and shifts glyph runs; callers keep it at 0.
 
-**DrawImage(image[, x, y, width, height])** and **DrawForm(form[, x, y])**: at page level, register the image (cache,
-prefix `Im`) or the form (same cache instance as the target, else `ArgumentException`; finished, else
-`InvalidOperationException`; prefix `Fm`) and write `Do`, wrapped in `q`, the placing `cm`, and `Q` for a placement.
+**DrawImage(image[, x, y, width, height])** and **DrawForm(form[, x, y])**: at page level, check the form (same cache
+instance as the target, else `ArgumentException`; finished, else `InvalidOperationException`), apply the
+untagged-content guard, and only then register the image (cache, prefix `Im`) or the form (prefix `Fm`), so a refused
+drawing registers nothing; they write `Do`, wrapped in `q`, the placing `cm`, and `Q` for a placement.
 
 **SetGraphicsState(state)**: registers the state (cache by value, prefix `GS`) and writes `gs`.
 
@@ -199,7 +200,7 @@ by `DrawImage`, and by `DrawForm`, unless the form carries tagged content. When 
 was already noted, or there is no structure builder or its handling is `Allow`, it does nothing; otherwise it calls
 `NoteUntaggedDrawing(Owner)`, which under `Report` records one issue per content builder of a page (and under `Throw`
 throws before anything is written). Content builders of forms are exempt. **NoteFormDrawn(form)**, called by both
-`DrawForm` overloads after the form is registered, calls `NoteFormPainted(form, Owner)`, which returns whether the form
+`DrawForm` overloads before the form is registered, calls `NoteFormPainted(form, Owner)`, which returns whether the form
 carries tagged content and, for such a form, records the page it is painted on, refusing painting it inside another
 form or more than once.
 

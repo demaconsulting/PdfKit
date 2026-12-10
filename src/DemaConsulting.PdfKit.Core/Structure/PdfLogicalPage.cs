@@ -20,7 +20,7 @@ public sealed class PdfLogicalPage
         PageIndex = content.Page.Index;
         Coverage = content.Coverage;
         IsTruncated = content.Text.IsTruncated;
-        IsUsable = treeUsable && IsCovered(Coverage, options.MinimumCoverage);
+        IsUsable = treeUsable && !IsTruncated && IsCovered(Coverage, options.MinimumCoverage);
         if (options.IncludeArtifacts)
         {
             Artifacts = content.Artifacts;
@@ -42,7 +42,8 @@ public sealed class PdfLogicalPage
 
     /// <summary>
     ///     Gets a value indicating whether the structure is usable for this page: the tree is usable
-    ///     (<see cref="PdfStructureTree.IsUsable"/>), it references at least
+    ///     (<see cref="PdfStructureTree.IsUsable"/>), the page's text extraction was not cut short by a limit
+    ///     (<see cref="IsTruncated"/>), it references at least
     ///     <see cref="PdfLogicalReadingOptions.MinimumCoverage"/> of the page's non-artifact text, and, when it has
     ///     references to the page, at least one of them found content. When it is not, a consumer falls back to layout
     ///     analysis for the page.

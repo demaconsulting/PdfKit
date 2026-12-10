@@ -120,7 +120,8 @@ its initial color (0 per component of gray, RGB, Lab, indexed, and ICC-based spa
 replace the components of the current space; `G`/`g`/`RG`/`rg`/`K`/`k` set a device space and its components.
 
 **Paths**: `m`, `re`, and lines and curves go to the frame's `PathBuilder` under the CTM; a line or curve without a
-current point begins a subpath at its end point (`OperatorOutOfContext`); `h` closes the subpath. A painting operator
+current point begins a subpath at its end point (`OperatorOutOfContext`); `h` closes the subpath, or, when there is no
+subpath to close, is skipped with an `OperatorOutOfContext` issue. A painting operator
 builds the path (closing it for `s`, `b`, `b*`), reports `PaintPath` when the path is not empty and the operator
 fills or strokes, reports a pending `W`/`W*` as a `Path` clip, and clears the path. The segments of every painted path
 and every clip (`ReportClip`: path clips, form bounding boxes, and text clips) are charged to `TryCountPathSegments`

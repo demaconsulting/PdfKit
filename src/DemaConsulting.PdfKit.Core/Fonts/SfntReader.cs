@@ -889,8 +889,9 @@ internal static class SfntReader
     ///     Probes a <c>CFF </c> table for the outline kinds PdfKit cannot embed.
     /// </summary>
     /// <remarks>
-    ///     Only the header, the Name INDEX, and the first Top DICT are read: enough to find the <c>ROS</c> operator
-    ///     that marks a CID-keyed font. The glyph programs are never interpreted.
+    ///     Only the header, the Name INDEX, and the first Top DICT are read to find the <c>ROS</c> operator
+    ///     that marks a CID-keyed font; the remaining INDEXes and the CharStrings INDEX are then validated structurally
+    ///     (see <see cref="CffFontReader.ValidateStructure"/>). The glyph programs are never interpreted.
     /// </remarks>
     /// <param name="data">The font file contents.</param>
     /// <param name="table">The position of the <c>CFF </c> table.</param>
@@ -929,6 +930,16 @@ internal static class SfntReader
         {
             throw new PdfUnsupportedFeatureException(
                 "CID-keyed CFF fonts are not supported; use a name-keyed CFF font or a font with TrueType outlines.");
+        }
+
+        // The glyph programs are never interpreted, but their INDEX structure must be sound before the face is embedded
+        try
+        {
+            CffFontReader.ValidateStructure(cff);
+        }
+        catch (PdfFormatException exception)
+        {
+            throw Malformed($"the CFF data is invalid ({exception.Message.TrimEnd('.')})", table.Offset + (exception.Offset ?? 0));
         }
     }
 

@@ -18,12 +18,16 @@ N/A - standard test environment; all inputs are created in memory.
 - Events carry their payload, location, state, and marked content, and compare by value.
 - Scope chains give their invoking indexes from the root and detect running streams; locations append their index.
 - Marked-content nodes read their MCID and find the nearest one.
-- A device's stop request ends the current run without an issue and is cleared when the next run begins; this needs
-  an interpreter, so it is verified with the interpreter's unit tests
+- A device's stop request is noted when the device asks and is cleared by the interpreter when a run begins; the effect
+  on a run (it ends without an issue) is verified with the interpreter's unit test
   (`PdfContentInterpreter_Run_DeviceRequestsStop_RunEnds`) and the text extractor's
   (`PdfTextExtractor_Run_TextLengthLimit_StopsRun`).
 
 #### Test Scenarios
+
+**PdfContentDevice_RequestStop_NotedUntilCleared**: a new device has no stop request; after it asks to stop (twice) the
+request is noted, and clearing it, as the interpreter does when a run begins, removes it. This scenario is tested by
+`PdfContentDevice_RequestStop_NotedUntilCleared`.
 
 **PdfContentDevice_DefaultMethods_DoNothing**: a device without overrides receives one event of each kind and an issue
 without an exception. This scenario is tested by `PdfContentDevice_DefaultMethods_DoNothing`.

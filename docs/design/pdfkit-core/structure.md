@@ -212,12 +212,13 @@ never substituted, nothing is inserted between elements, artifacts never contrib
 | Element text | cut at the text length limit |
 | Logical reading | each page extracted once in page order; items grow with references plus content |
 
-**Usability.** `IsUsable` is true when the tree is present, `/Suspects` is not true, it has at least one element and
-one content reference, and it was not truncated. `IsTagged` (present and `/Marked true`) is reported separately and not
+**Usability.** `IsUsable` is true when the tree is present, `/Suspects` is not true, it has at least one element and one
+content reference, and it was not truncated. `IsTagged` (present and `/Marked true`) is reported separately and not
 required, because some producers omit `/MarkInfo`. Per page, `PdfStructureCoverage.TextCoverage` gives the share of the
 page's non-artifact letters that the tree references; a page is usable (`PdfLogicalPage.IsUsable`) when the tree is
-usable, that share is at least `MinimumCoverage` (0.9 by default), and, when the tree has references to the page, at
-least one of them found content; the whole (`PdfLogicalStructure.IsUsable`) by the same rule over the pages' summed
-coverage. The last condition catches pages without real text (image-only or artifact-only pages, whose coverage is 1)
-whose references all miss. A consumer falls back to layout analysis where it is not. The rule is a
-deliberately simple heuristic; the counts are exposed so callers can apply their own.
+usable, its text extraction was not cut short by a limit, that share is at least `MinimumCoverage` (0.9 by default),
+and, when the tree has references to the page, at least one of them found content; the whole
+(`PdfLogicalStructure.IsUsable`) by the same rule over the pages' summed coverage. The last condition catches pages
+without real text (image-only or artifact-only pages, whose coverage is 1) whose references all miss. A consumer falls
+back to layout analysis where it is not. The rule is a deliberately simple heuristic; the counts are exposed so callers
+can apply their own.

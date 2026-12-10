@@ -442,8 +442,12 @@ public class PdfImageTests
     [Fact]
     public void PdfImage_FromPixels_InvalidArguments_ThrowArgumentExceptions()
     {
-        // Act / Assert: a zero width and a short buffer
+        // Act / Assert: a zero, negative, and non-positive width or height, and a short buffer
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfImage.FromPixels([1], 0, 1, PdfPixelFormat.Gray8));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfImage.FromPixels([1], -1, 1, PdfPixelFormat.Gray8));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfImage.FromPixels([1], 1, 0, PdfPixelFormat.Gray8));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfImage.FromPixels([1], 1, -1, PdfPixelFormat.Gray8));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfImage.FromPixels([1], int.MinValue, int.MinValue, PdfPixelFormat.Gray8));
         Assert.Throws<ArgumentException>(() => PdfImage.FromPixels([1, 2], 1, 1, PdfPixelFormat.Rgb24));
     }
 

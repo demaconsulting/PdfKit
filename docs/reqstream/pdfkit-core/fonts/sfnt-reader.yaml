@@ -104,8 +104,10 @@ sections:
                   The SfntReader unit shall reject malformed font data with a PdfFormatException stating the byte
                   offset of the defect: data that is not a font, a truncated or empty table directory, a table outside
                   the data, overlapping or duplicate tables, a missing required table, only one of glyf and loca, an
-                  invalid head, hhea, maxp, hmtx, OS/2, or post table, a malformed CFF header, INDEX, or Top DICT, or
-                  an invalid collection header.
+                  invalid head, hhea, maxp, hmtx, OS/2, or post table, a malformed CFF header or INDEX (Name, Top
+                  DICT, String, global subroutine, or CharStrings), an empty or missing CharStrings INDEX, a
+                  malformed Top
+                  DICT, or an invalid collection header.
                 justification: |
                   Font files come from users and must be treated as hostile; every defect must be reported before any
                   value derived from it is used, so that later steps never read outside the data.

@@ -245,6 +245,26 @@ public class CffFontReaderTests
     }
 
     /// <summary>
+    ///     Proves that a CharStrings INDEX cut short after its count makes the glyph count unusable (0, with a
+    ///     warning) and maps nothing, rather than trusting the count.
+    /// </summary>
+    [Fact]
+    public void CffFontReader_Read_TruncatedCharStringsIndex_GlyphCountZeroWithWarning()
+    {
+        // Arrange: a program whose last glyph program is cut off
+        var truncated = CffProgram(3)[..^1];
+        var warnings = new List<string>();
+
+        // Act: read it
+        var program = ReadUsable(truncated, warnings);
+
+        // Assert: no glyphs and no charset, with a warning about the INDEX
+        Assert.Equal(0, program.GlyphCount);
+        Assert.False(program.HasCharset);
+        Assert.Contains(warnings, warning => warning.Contains("CharStrings", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     ///     Proves that programs whose header, INDEXes, or Top DICT are unusable are reported as unusable with a
     ///     warning, and that no prefix of a valid program makes the reader throw.
     /// </summary>

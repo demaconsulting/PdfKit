@@ -159,6 +159,34 @@ public class PdfLogicalStructureTests
     }
 
     /// <summary>
+    ///     Proves that a page whose text extraction was cut short by a limit is not usable, even when the letters it did
+    ///     extract are all covered by the structure, and that the document verdict follows.
+    /// </summary>
+    [Fact]
+    public void PdfLogicalStructure_IsUsable_TruncatedTextExtraction_NotUsable()
+    {
+        // Arrange: a fully tagged page, read with the default limit and with a limit of two letters
+        using var document = TaggedTestFile.Open(
+            "/StructTreeRoot << /K [101 0 R] >>",
+            [TaggedTestFile.Tagged("P", 0, "Hello")],
+            builder => builder.Object(101, $"<< /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >>"));
+
+        // Act
+        var complete = PdfLogicalStructure.Read(document);
+        var cut = PdfLogicalStructure.Read(
+            document,
+            new PdfLogicalReadingOptions { Content = new PdfStructureContentOptions { Text = new PdfTextExtractionOptions { MaxTextLength = 2 } } });
+
+        // Assert: complete extraction is usable; the truncated one is flagged and not usable, page and document
+        Assert.True(complete.IsUsable);
+        Assert.True(Assert.Single(complete.Pages).IsUsable);
+        Assert.True(cut.IsTruncated);
+        Assert.True(Assert.Single(cut.Pages).IsTruncated);
+        Assert.False(Assert.Single(cut.Pages).IsUsable);
+        Assert.False(cut.IsUsable);
+    }
+
+    /// <summary>
     ///     Proves the usability verdict: per page by its text coverage against the threshold, for the document by the
     ///     summed coverage, and never for a suspect tree.
     /// </summary>

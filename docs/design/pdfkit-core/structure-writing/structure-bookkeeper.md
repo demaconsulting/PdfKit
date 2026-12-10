@@ -18,7 +18,9 @@ Source file: `src/DemaConsulting.PdfKit.Core/StructureWriting/StructureBookkeepe
 A sealed class created by `PdfStructureBuilder` with the pairs of the document's existing parent tree (or none) and
 the first key to hand out; not thread-safe. State: the fixed entries (the existing pairs and the annotation entries,
 by key), the owners (pages and forms) by identity of their key object and in the order they got a key, the next key
-(`NextKey`, written as `/ParentTreeNextKey`), and a pool of the identities of the node objects written so far.
+(`NextKey`, written as `/ParentTreeNextKey`; it never exceeds `Int64.MaxValue`, and from there on `GetOrAdd` and
+`AddAnnotation` throw `InvalidOperationException` before recording anything instead of wrapping), and a pool of the
+identities of the node objects written so far.
 
 Each owner has a `ContentOwnerEntry`: the owner (a page or a form), its parent tree key, the references of the elements
 of its MCIDs (the position in the list is the MCID), the marked-content reference dictionaries of a form that still

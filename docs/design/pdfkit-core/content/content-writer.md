@@ -49,7 +49,8 @@ with their decimal point, so they read back as reals), then writes them as token
 **InlineImage(parameters, data)**: serializes every key and value first, then writes `BI` and a line feed, each key and
 value on a line of its own, `ID`, one space (the single white-space byte ISO 32000-2 §8.9.7 requires), the data
 unchanged, and `\nEI\n`. The line feed before `EI` is the end of line a reader strips when it scans for the end of the
-data.
+data. When the data ends in a carriage return, a space replaces the line feed (` EI\n`): a reader would take a carriage
+return and line feed as one end of line and drop the data's last byte.
 
 **ToArray()**: a copy of the written bytes.
 

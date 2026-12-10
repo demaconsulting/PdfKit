@@ -26,6 +26,12 @@ owners keys 5 and 6, gives the first owner the same entry again, finds it, finds
 the owners in order, and then hands out key 7 to an annotation, leaving 8 as the next key. This scenario is tested by
 `StructureBookkeeper_GetOrAdd_OwnersGetSequentialKeysOnce`.
 
+**StructureBookkeeper_KeyAllocation_AtInt64Boundary_RefusedWithoutChange** (boundary, error path): a bookkeeper starting
+at `Int64.MaxValue − 1` hands out that key once and then refuses owners and annotations with
+`InvalidOperationException`, recording nothing and leaving `NextKey` at `Int64.MaxValue`; one over a tree that already
+uses `Int64.MaxValue` refuses from the start. This scenario is tested by
+`StructureBookkeeper_KeyAllocation_AtInt64Boundary_RefusedWithoutChange`.
+
 **StructureBookkeeper_WriteParentTree_ExistingAnnotationAndOwnerEntries**: an existing entry at key 2, an owner with
 two elements, and an annotation are written as one leaf root whose pairs are in key order: the existing value as it
 was, the owner's array of two elements, and the annotation's element. This scenario is tested by

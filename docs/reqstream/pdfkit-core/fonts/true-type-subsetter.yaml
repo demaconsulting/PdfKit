@@ -95,6 +95,8 @@ sections:
                 title: >-
                   The TrueTypeSubsetter unit shall reject, with a PdfFormatException, glyph data whose loca table is too
                   short, decreases, or points past the glyf table, whose glyphs are shorter than their header, whose
+                  simple glyphs have end points that decrease or end points, instructions, flags, or coordinates that
+                  leave the glyph, whose
                   composite records are truncated or name a glyph the font does not have, or whose composite glyphs
                   form a cycle or nest more than 16 levels deep.
                 justification: |
@@ -103,6 +105,7 @@ sections:
                 tests:
                   - GlyfTable_Read_CompositeGlyphs_ReadsComponents
                   - GlyfTable_Read_MalformedGlyphData_ThrowsPdfFormatException
+                  - GlyfTable_Read_SimpleGlyphWithRepeatedAndShortCoordinates_Accepted
                   - GlyfTable_Read_CompositeCycle_ThrowsPdfFormatException
                   - GlyfTable_Read_CompositeTooDeep_ThrowsPdfFormatException
                   - GlyfTable_Read_CffFace_ThrowsArgumentException

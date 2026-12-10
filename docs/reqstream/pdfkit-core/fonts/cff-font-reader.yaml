@@ -75,7 +75,8 @@ sections:
 
               - id: PdfKitCore-CffFontReader-Limits
                 title: >-
-                  The CffFontReader unit shall never fail on malformed data: an unusable header, INDEX, or Top DICT
+                  The CffFontReader unit shall never fail on malformed data: an unusable header, INDEX (including the
+                  CharStrings INDEX, which then gives a glyph count of 0), or Top DICT
                   makes the program unusable with a warning; a malformed matrix, charset, or encoding is ignored with a
                   warning; and DICT operands (48 per operator), names (255 bytes), and all reads are bounded by the
                   data.
@@ -84,5 +85,6 @@ sections:
                   outside its data.
                 tests:
                   - CffFontReader_Read_MalformedParts_IgnoredWithWarnings
+                  - CffFontReader_Read_TruncatedCharStringsIndex_GlyphCountZeroWithWarning
                   - CffFontReader_Read_HostilePrograms_NeverThrow
                   - CffFontReader_Read_Limits_OperandsAndNamesBounded

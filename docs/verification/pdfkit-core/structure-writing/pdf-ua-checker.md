@@ -37,6 +37,10 @@ the missing display preference; a document with a language and a title only in t
 missing title but a missing identification. This scenario is tested by
 `PdfUaChecker_Check_DocumentLevelEntries_ReportedOneByOne`.
 
+**PdfUaChecker_Check_PdfUaPartNotOne_ReportsMissingIdentification** (error path): XMP metadata stating `pdfuaid:part` 2,
+an empty part, or the attribute value `two` still reports a missing identification, while part 1 as an element and as an
+attribute does not. This scenario is tested by `PdfUaChecker_Check_PdfUaPartNotOne_ReportsMissingIdentification`.
+
 **PdfUaChecker_Check_Annotations_ReportedUnlessStructured**: a link annotation that is not in the structure on a page
 whose tab order does not follow the structure is reported as unreferenced and for its tab order; the same link held by
 a link element with the default tab order is reported for neither. This scenario is tested by

@@ -78,8 +78,8 @@ drawing with `/ActualText` (X), shown three times, gives the text "aaa" and thre
 This scenario is tested by `PdfTextExtractor_Extract_Type3GlyphProcedureActualText_Ignored`.
 
 **PdfTextExtractor_GetResult_OwnInterpreter_SnapshotOfRun**: the result before a run is empty; after the caller's
-interpreter runs the page it equals `Extract`'s. This scenario is tested by
-`PdfTextExtractor_GetResult_OwnInterpreter_SnapshotOfRun`.
+interpreter runs the page it equals `Extract`'s, and its letter list cannot be changed through the list interface. This
+scenario is tested by `PdfTextExtractor_GetResult_OwnInterpreter_SnapshotOfRun`.
 
 **PdfTextExtractor_Extract_TextLengthLimit_TruncatedAndMarked** (boundary): ten one-character glyphs extract in full
 and unmarked with the default limit (16,000,000); with a text length limit of 4 they give "abcd", four letters, and

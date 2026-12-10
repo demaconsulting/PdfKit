@@ -112,6 +112,38 @@ public class InterpretationSubsystemTests
     }
 
     /// <summary>
+    ///     Proves vertical writing end to end: a saved page whose Identity-V font shows two glyphs has them move down
+    ///     with their boxes hanging from the vertical origin, while a horizontal font on the same page moves right.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_VerticalWritingPage_GlyphsMoveDownAndHorizontalMoveRight()
+    {
+        // Arrange: a file with an Identity-V Type 0 font (default widths of 1000) and an Identity-H one
+        const string Cid = "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>";
+        using var document = PdfDocument.Open(new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /V 5 0 R /H 6 0 R >> >> >>")
+            .Stream(4, string.Empty, "BT /V 10 Tf 100 200 Td <00010002> Tj /H 10 Tf 0 -50 Td <00010002> Tj ET"u8.ToArray())
+            .Object(5, $"<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding /Identity-V /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Test {Cid} >>] >>")
+            .Object(6, $"<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding /Identity-H /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Test /DW 1000 {Cid} >>] >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build());
+
+        // Act: interpret the page
+        var device = Run(document.Pages[0]);
+
+        // Assert: the vertical glyphs are 10 apart downwards from the origin, the horizontal ones 10 apart to the right
+        Assert.Equal(4, device.Glyphs.Count);
+        Assert.All(device.Glyphs.Take(2), glyph => Assert.True(glyph.IsVertical));
+        Assert.Equal([(100.0, 200.0), (100.0, 190.0)], device.Glyphs.Take(2).Select(glyph => glyph.Origin));
+        Assert.Equal((0.0, -10.0), device.Glyphs[0].Advance);
+        Assert.Equal(189.2, device.Glyphs[0].Bounds.Bottom, Precision);
+        Assert.All(device.Glyphs.Skip(2), glyph => Assert.False(glyph.IsVertical));
+        Assert.Equal([(100.0, 150.0), (110.0, 150.0)], device.Glyphs.Skip(2).Select(glyph => glyph.Origin));
+    }
+
+    /// <summary>
     ///     Proves that forms, images, colors, transparency, and marked content of a built page are reported in page
     ///     space with the graphics state in effect.
     /// </summary>
