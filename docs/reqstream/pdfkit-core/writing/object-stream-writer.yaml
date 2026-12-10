@@ -15,7 +15,8 @@ sections:
               - id: PdfKitCore-ObjectStreamWriter-Pack
                 title: >-
                   The ObjectStreamWriter unit shall pack objects into an object stream whose header lists each object
-                  number with the offset of its body, such that readers load each object by its index.
+                  number with the offset of its body, such that readers load each object by its index, and shall
+                  refuse a number that appears twice.
                 justification: |
                   ISO 32000-2 §7.5.7 defines how readers find objects inside an object stream; packed objects must be
                   found exactly where the cross-reference stream says they are.

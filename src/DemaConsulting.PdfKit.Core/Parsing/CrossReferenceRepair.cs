@@ -96,7 +96,9 @@ internal static class CrossReferenceRepair
         }
 
         var trailer = BuildTrailer(state);
-        return new CrossReferenceTable(state.Entries, trailer, [], isRepaired: true, state.ObjectStreams);
+        var catalogIds = state.Catalogs.Select(number => new PdfObjectId(number, state.Entries[number].Generation)).ToList();
+        return new CrossReferenceTable(
+            state.Entries, trailer, [], isRepaired: true, state.ObjectStreams, catalogIds: catalogIds);
     }
 
     /// <summary>
@@ -113,8 +115,9 @@ internal static class CrossReferenceRepair
     ///     <para>
     ///         The file position decides between versions, as for direct objects: a direct object that appears
     ///         after the object stream wins, otherwise the compressed object replaces it, and a later object
-    ///         stream replaces an earlier one. When the trailer has no <c>/Root</c>, or it names an object that
-    ///         still does not exist, the last catalog found in the object streams becomes the root.
+    ///         stream replaces an earlier one. When the trailer's <c>/Root</c> is missing or is not a verified
+    ///         catalog of the generation named (a scanned catalog, or a compressed object that is a catalog), the
+    ///         last catalog found in the object streams becomes the root.
     ///     </para>
     /// </remarks>
     /// <param name="table">The table produced by <see cref="Scan"/>; must not be null.</param>
@@ -155,20 +158,40 @@ internal static class CrossReferenceRepair
             }
         }
 
-        // Find a catalog among the compressed objects when the trailer still has no usable root
+        // Find a catalog among the compressed objects when the trailer's root is not a verified catalog: the
+        // root must be a catalog of the generation named, not merely an object with the right number
         var trailer = table.Trailer;
-        if (trailer.Get(PdfName.Root) is not PdfReference root || !entries.ContainsKey(root.Id.Number))
+        var currentRoot = trailer.Get(PdfName.Root) as PdfReference;
+        if (!IsVerifiedDirectCatalog(currentRoot, table, entries))
         {
-            var catalog = FindCompressedCatalog(opened, openObjectStream);
-            if (catalog is not null)
+            var catalogs = FindCompressedCatalogs(opened, openObjectStream, entries);
+            if (catalogs.Count > 0 && (currentRoot is null || !catalogs.Contains(currentRoot.Id)))
             {
                 trailer = CopyTrailer(trailer);
-                trailer[PdfName.Root] = catalog;
+                trailer[PdfName.Root] = new PdfReference(catalogs[^1].Number, 0);
             }
         }
 
-        return new CrossReferenceTable(entries, trailer, [], isRepaired: true, table.ObjectStreamIds);
+        return new CrossReferenceTable(
+            entries, trailer, [], isRepaired: true, table.ObjectStreamIds, catalogIds: table.CatalogIds);
     }
+
+    /// <summary>
+    ///     Determines whether a root reference names a direct catalog found by the scan, with the right generation.
+    /// </summary>
+    /// <param name="root">The trailer's root reference, or <see langword="null"/>.</param>
+    /// <param name="table">The scanned table.</param>
+    /// <param name="entries">The entries including the compressed objects added so far.</param>
+    /// <returns><see langword="true"/> when the root is a scanned catalog that no compressed version replaced.</returns>
+    private static bool IsVerifiedDirectCatalog(
+        PdfReference? root,
+        CrossReferenceTable table,
+        Dictionary<int, CrossReferenceEntry> entries) =>
+        root is not null &&
+        table.CatalogIds.Contains(root.Id) &&
+        entries.TryGetValue(root.Id.Number, out var entry) &&
+        entry.Type == CrossReferenceEntryType.InUse &&
+        entry.Generation == root.Id.Generation;
 
     /// <summary>
     ///     Finds a keyword as a standalone token, returning <see cref="int.MaxValue"/> when there is none.
@@ -336,7 +359,8 @@ internal static class CrossReferenceRepair
         PdfObject? root = newestFirst
             .Select(trailer => trailer.Get(PdfName.Root))
             .OfType<PdfReference>()
-            .FirstOrDefault(reference => state.Catalogs.Contains(reference.Id.Number));
+            .FirstOrDefault(reference => state.Catalogs.Contains(reference.Id.Number) &&
+                                         state.Entries[reference.Id.Number].Generation == reference.Id.Generation);
         if (root is null && state.ObjectStreams.Count > 0)
         {
             root = newestFirst
@@ -393,20 +417,23 @@ internal static class CrossReferenceRepair
     }
 
     /// <summary>
-    ///     Finds the last catalog among the objects of the object streams that could be opened.
+    ///     Finds the catalogs among the objects of the object streams that could be opened, in file order.
     /// </summary>
     /// <remarks>
     ///     The streams are opened again one at a time, so a file with many large object streams never holds more
-    ///     than one decoded stream; this search is only needed when the trailer has no usable root.
+    ///     than one decoded stream; this search is only needed when the trailer has no verified catalog root. A
+    ///     compressed object counts only when it is still the object's newest version.
     /// </remarks>
     /// <param name="ids">The identities of the object streams that could be opened, in file order.</param>
     /// <param name="openObjectStream">Opens the object stream with a given identity, or returns <see langword="null"/>.</param>
-    /// <returns>A reference to the catalog, or <see langword="null"/> when there is none.</returns>
-    private static PdfReference? FindCompressedCatalog(
+    /// <param name="entries">The entries, which say which compressed objects are the newest versions.</param>
+    /// <returns>The identities of the catalogs found (generation 0), in file order.</returns>
+    private static List<PdfObjectId> FindCompressedCatalogs(
         List<PdfObjectId> ids,
-        Func<PdfObjectId, ObjectStreamReader?> openObjectStream)
+        Func<PdfObjectId, ObjectStreamReader?> openObjectStream,
+        Dictionary<int, CrossReferenceEntry> entries)
     {
-        PdfReference? catalog = null;
+        var catalogs = new List<PdfObjectId>();
         foreach (var id in ids)
         {
             if (TryOpen(openObjectStream, id) is not { } reader)
@@ -416,12 +443,18 @@ internal static class CrossReferenceRepair
 
             for (var index = 0; index < reader.Count; index++)
             {
+                var number = reader.GetObjectNumber(index);
+                if (!entries.TryGetValue(number, out var entry) || entry != CrossReferenceEntry.Compressed(id.Number, index))
+                {
+                    continue;
+                }
+
                 try
                 {
                     if (reader.ReadObject(index) is PdfDictionary dictionary &&
                         dictionary.Get(PdfName.Type) is PdfName type && type == PdfName.Catalog)
                     {
-                        catalog = new PdfReference(reader.GetObjectNumber(index), 0);
+                        catalogs.Add(new PdfObjectId(number, 0));
                     }
                 }
                 catch (PdfFormatException)
@@ -431,7 +464,7 @@ internal static class CrossReferenceRepair
             }
         }
 
-        return catalog;
+        return catalogs;
     }
 
     /// <summary>

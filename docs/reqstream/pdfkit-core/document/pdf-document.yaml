@@ -397,6 +397,7 @@ sections:
                   through the document; creating it lazily keeps documents that are not tagged unchanged.
                 tests:
                   - PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries
+                  - PdfDocument_StructureBuilder_FirstAccessAndSave_AddsNothingUntilElementBegun
 
               - id: PdfKitCore-PdfDocument-CompleteStructureOnSave
                 title: >-
@@ -410,3 +411,5 @@ sections:
                 tests:
                   - PdfStructureBuilder_Complete_OpenElement_SaveRefused
                   - PdfStructureBuilder_Complete_SavedTwice_ReusesTreeObjects
+                  - PdfDocument_Save_StructureElementOpen_RefusedThenIncrementalSaveCompletesStructure
+                  - PdfDocument_Save_StructureSavedTwice_DoesNotGrowFile

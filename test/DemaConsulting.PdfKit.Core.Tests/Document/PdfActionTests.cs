@@ -294,6 +294,27 @@ public class PdfActionTests
     }
 
     /// <summary>
+    ///     Proves that the Windows-parameters file fallback applies to launch actions only: a remote go-to action
+    ///     with <c>/Win</c> but no <c>/F</c> has no file.
+    /// </summary>
+    [Fact]
+    public void PdfAction_RemoteGoTo_WinWithoutFile_HasNoFile()
+    {
+        // Arrange: a GoToR action with a Windows dictionary naming a file but no /F
+        using var document = AnnotationTestFile.CreateDocument(1);
+        var action = AnnotationTestFile.Action("GoToR");
+        action["Win"] = new PdfDictionary { ["F"] = PdfString.FromText("setup.exe") };
+        AnnotationTestFile.Add(document, document.Pages[0], AnnotationTestFile.LinkWithAction(action));
+
+        // Act: read the action
+        var remote = Assert.IsType<PdfRemoteGoToAction>(Link(document).Action);
+
+        // Assert: the launch-only fallback is not applied
+        Assert.Null(remote.FileSpecification);
+        Assert.Null(remote.FileName);
+    }
+
+    /// <summary>
     ///     Proves that launch actions are reported raw, including a file given only in the Windows parameters.
     /// </summary>
     [Fact]

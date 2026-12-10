@@ -51,6 +51,9 @@ new-window flag. This scenario is tested by `PdfAction_RemoteGoTo_ReportedRaw`.
 **PdfAction_RemoteGoTo_StringFileNoDestination** (boundary): a string file without destination or flag. This scenario
 is tested by `PdfAction_RemoteGoTo_StringFileNoDestination`.
 
+**PdfAction_RemoteGoTo_WinWithoutFile_HasNoFile** (error path): a remote go-to action with `/Win` naming a file but no
+`/F` has no file specification or name. This scenario is tested by `PdfAction_RemoteGoTo_WinWithoutFile_HasNoFile`.
+
 **PdfAction_Launch_ReportedRaw**: a launch file in `/F` and one only in `/Win`. This scenario is tested by
 `PdfAction_Launch_ReportedRaw`.
 

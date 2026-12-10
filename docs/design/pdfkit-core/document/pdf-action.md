@@ -36,7 +36,8 @@ no action. The `/S` name selects the class: `URI`, `GoTo`, `GoToR`, `Launch`, `N
 
 - *URI*: bytes that start with the UTF-16BE or UTF-8 byte order mark are decoded as a text string; otherwise a strict
   UTF-8 decoding is tried, falling back to the text string decoding (PDFDocEncoding) when the bytes are not UTF-8.
-- *File specifications*: `/F` (for launch actions, the `/F` of `/Win` when `/F` is absent), accepted when it is a
+- *File specifications*: `/F` (for launch actions only, the `/F` of `/Win` when `/F` is absent; remote go-to actions
+  never use `/Win`), accepted when it is a
   string or a dictionary; the file name is the string, or the dictionary's `/UF`, else `/F`.
 
 **PdfDestination.Read(value, resolver, document)** (internal): absent or null gives no destination; a name or string

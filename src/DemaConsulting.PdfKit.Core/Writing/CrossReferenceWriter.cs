@@ -46,7 +46,8 @@ internal static class CrossReferenceWriter
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ArgumentException">
     ///     Thrown when an entry is for object 0 or a negative number, an object number appears twice, an entry is
-    ///     compressed (classic tables cannot express it), or an offset does not fit in ten digits.
+    ///     compressed (classic tables cannot express it), an offset does not fit in ten digits, or an offset,
+    ///     generation, object stream number, or index is outside its valid range.
     /// </exception>
     /// <exception cref="InvalidOperationException">Thrown when the trailer cannot be written.</exception>
     public static long WriteTable(
@@ -107,8 +108,8 @@ internal static class CrossReferenceWriter
     /// <returns>The offset of the stream's object header in the output.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ArgumentException">
-    ///     Thrown when an entry is for object 0, a negative number, or <paramref name="streamNumber"/>, or an object
-    ///     number appears twice.
+    ///     Thrown when an entry is for object 0, a negative number, or <paramref name="streamNumber"/>, an object
+    ///     number appears twice, or an offset, generation, object stream number, or index is outside its valid range.
     /// </exception>
     /// <exception cref="InvalidOperationException">Thrown when the trailer entries cannot be written.</exception>
     public static long WriteStream(
@@ -214,9 +215,45 @@ internal static class CrossReferenceWriter
                     $"Object number {sorted[i].Number} has more than one cross-reference entry.",
                     nameof(entries));
             }
+
+            ValidateEntryFields(sorted[i].Number, sorted[i].Entry);
         }
 
         return sorted;
+    }
+
+    /// <summary>
+    ///     Checks that the fields of an entry have values a cross-reference section can express.
+    /// </summary>
+    /// <param name="number">The object number, for the message.</param>
+    /// <param name="entry">The entry.</param>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when an offset or generation of a free or in-use entry is outside its range, or an object stream
+    ///     number or index of a compressed entry is negative.
+    /// </exception>
+    private static void ValidateEntryFields(int number, CrossReferenceEntry entry)
+    {
+        if (entry.Type == CrossReferenceEntryType.Compressed)
+        {
+            if (entry.StreamNumber <= 0 || entry.StreamIndex < 0)
+            {
+                throw new ArgumentException(
+                    $"The compressed entry of object {number} names object stream {entry.StreamNumber} index {entry.StreamIndex}, which is not valid.");
+            }
+
+            return;
+        }
+
+        if (entry.Generation is < 0 or > PdfObjectId.MaxGeneration)
+        {
+            throw new ArgumentException(
+                $"The generation {entry.Generation} of object {number} is outside 0 to {PdfObjectId.MaxGeneration}.");
+        }
+
+        if (entry.Offset < 0)
+        {
+            throw new ArgumentException($"The offset {entry.Offset} of object {number} is negative.");
+        }
     }
 
     /// <summary>
@@ -253,9 +290,10 @@ internal static class CrossReferenceWriter
         {
             case CrossReferenceEntryType.InUse when entry.Offset is >= 0 and <= MaxClassicOffset:
                 return string.Create(CultureInfo.InvariantCulture, $"{entry.Offset:D10} {entry.Generation:D5} n\r\n");
-            case CrossReferenceEntryType.Free:
+            case CrossReferenceEntryType.Free when entry.Offset <= MaxClassicOffset:
                 return string.Create(CultureInfo.InvariantCulture, $"{entry.Offset:D10} {entry.Generation:D5} f\r\n");
             case CrossReferenceEntryType.InUse:
+            case CrossReferenceEntryType.Free:
                 throw new ArgumentException($"The offset {entry.Offset} does not fit in a classic cross-reference entry.");
             default:
                 throw new ArgumentException("A classic cross-reference table cannot hold compressed objects.");

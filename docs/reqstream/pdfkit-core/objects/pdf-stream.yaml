@@ -43,13 +43,16 @@ sections:
               - id: PdfKitCore-PdfStream-DecodedData
                 title: >-
                   The PdfStream unit shall provide its fully decoded data as a new byte array, reporting an
-                  unsupported feature when an image filter prevents full decoding.
+                  unsupported feature when an image filter prevents full decoding, and refusing data, filtered or
+                  not, that exceeds the decoded-output limit.
                 justification: |
                   Most consumers of content, font, and metadata streams simply want the decoded bytes; a stream that
-                  cannot be fully decoded must say so rather than return data that is still encoded.
+                  cannot be fully decoded must say so rather than return data that is still encoded, and the output
+                  limit must hold for unfiltered data too so a large stream cannot exhaust memory.
                 tests:
                   - PdfStream_GetDecodedData_FlateStream_ReturnsDecodedBytes
                   - PdfStream_GetDecodedData_ImageFilter_ThrowsPdfUnsupportedFeatureException
+                  - PdfStream_DecodeToArray_UnfilteredOrCryptOnlyDataOverLimit_ThrowsPdfFormatException
 
               - id: PdfKitCore-PdfStream-Create
                 title: >-

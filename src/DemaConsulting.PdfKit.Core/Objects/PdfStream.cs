@@ -265,6 +265,13 @@ public sealed class PdfStream : PdfObject
                 "decode; use Decode to obtain the partially decoded data.");
         }
 
+        // Unfiltered and Crypt-only data is returned as given by the pipeline, so bound it here
+        if (result.Data.Length > maxOutputBytes)
+        {
+            throw new PdfFormatException(
+                $"The stream data of {result.Data.Length} bytes exceeds the decoded-output limit of {maxOutputBytes} bytes.");
+        }
+
         return result.Data;
     }
 

@@ -52,7 +52,9 @@ cross-reference stream as indirect object `streamNumber 0`.
 #### Error Handling
 
 `ArgumentException` for an entry with a number that is not positive or appears twice, a compressed entry in a
-classic table, or an offset beyond ten digits — such entries cannot be written correctly, so the caller's defect is
+classic table, an offset beyond ten digits, a negative offset, or a generation outside 0 to 65535 (also for a free
+entry; the stream form refuses the same, and a compressed entry with a non-positive stream number or negative index) —
+such entries cannot be written correctly, so the caller's defect is
 reported. `ArgumentOutOfRangeException` for a non-positive stream number or a negative end offset;
 `ArgumentNullException` for null arguments. Serializer and stream exceptions propagate.
 

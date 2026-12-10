@@ -70,7 +70,9 @@ is not copied a second time; otherwise (unfiltered data, or a slice) it copies t
 `PdfFontProgram.GetData` uses it with the 64 MiB program limit.
 
 **DecodeCompletely(resolver, maxOutputBytes)** (internal): delegates to `FilterPipeline.Decode` with the given output
-limit; when an image filter remains it throws `PdfUnsupportedFeatureException` naming that filter, otherwise it
+limit; when an image filter remains it throws `PdfUnsupportedFeatureException` naming that filter, and when the data
+(including unfiltered or `Crypt`-only data, which the pipeline returns as given) is longer than `maxOutputBytes` it
+throws `PdfFormatException`; otherwise it
 returns the decoded data without copying (unfiltered data is the encoded data itself). `PdfPage` uses it to decode each
 content stream within the room left by the page content limit. **DecodeCompletely(resolver, budget)** (internal) is the
 same with a `FilterPipeline.DecodeBudget` shared by several decodes, which every filter's output is charged to; the

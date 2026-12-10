@@ -33,7 +33,8 @@ and a row occupies `ceil(Colors × BitsPerComponent × Columns / 8)` bytes.
      handled by one loop; padding bits at the end of a row are not components and are left unchanged.
   4. PNG: every row starts with a tag byte naming its PNG filter (0 None, 1 Sub, 2 Up, 3 Average, 4 Paeth), whatever
      the predictor value from 10 to 15, because the standard says the value only announces PNG prediction. Each byte
-     is restored from its left neighbor (one whole sample back, at least one byte), the byte above, and the byte above
+     is restored from its left neighbor (one whole sample back, `ceil(Colors × BitsPerComponent / 8)` bytes and at least
+     one byte, so 3 × 4-bit samples are two bytes), the byte above, and the byte above
      and to the left, using the previous restored row (zeros for the first row). Ties in the Paeth predictor are
      broken in the order left, above, upper-left.
 - *Postconditions*: The TIFF result has the same length as the input. The PNG result has the input length minus one

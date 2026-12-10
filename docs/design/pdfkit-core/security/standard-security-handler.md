@@ -33,7 +33,10 @@ resolves the entry (keeping its object identifier when it is a reference), requi
 
 1. *Read*: `/Filter` must be `/Standard`. `/V` (default 0) and `/R` must be one of V 1, 2, or 4 with R 2 to 4, or V 5
    with R 5 or 6. `/O` and `/U` must be at least 32 bytes (`/U` 16 bytes for R 3 and 4) or 48 bytes for R 5 and 6, and
-   `/OE` and `/UE` 32 bytes; `/P` is an integer, read modulo 2^32 so the unsigned form works. `/EncryptMetadata false`
+   `/OE` and `/UE` 32 bytes; `/P` is a whole number from -2^31 to 2^32-1, read modulo 2^32 so the unsigned form works.
+   Every integer entry (`/V`, `/R`, `/P`, `/Length`) must be a whole number: a real with a fractional part, or a value
+   outside the range of its field (32-bit for `/V` and `/R`), is malformed rather than truncated or wrapped.
+   `/EncryptMetadata false`
    is honored for V 4 and 5.
 2. *Crypt filters* (V 4 and 5): each `/CF` entry's `/CFM` maps to a method — `/None` to `None`, `/V2` and `/AESV2`
    (V 4 only) to `Rc4` and `AesV2`, `/AESV3` (V 5 only) to `AesV3`; `/Identity` is predefined. `/StrF` and `/StmF`
@@ -46,7 +49,8 @@ resolves the entry (keeping its object identifier when it is a reference), requi
 
 **DecryptObject(id, value)**: returns the value unchanged for the encryption dictionary's identifier; otherwise walks
 it. Strings become new `PdfString` instances with the same format (unless strings use `None`); arrays and dictionaries
-are updated in place, skipping the direct `/Contents` of a signature dictionary; a stream with `/Type /XRef` is
+are updated in place, skipping only a direct `/Contents` string of a signature dictionary (any other `/Contents` value,
+such as an array holding strings, is decrypted like every other value); a stream with `/Type /XRef` is
 returned as is; any other stream has its dictionary walked and, when its method is not `None`, is replaced by a new
 `PdfStream` with the decrypted data. A signature dictionary is one with `/Type /Sig` or `/DocTimeStamp`, or one with a
 direct `/Contents` string and a `/ByteRange` array, which may be direct or indirect. Referenced objects are never

@@ -1519,6 +1519,76 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that the structure builder is created on first access without adding anything to the document,
+    ///     and that a full save of a document with a begun structure writes the structure it was given.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_StructureBuilder_FirstAccessAndSave_AddsNothingUntilElementBegun()
+    {
+        // Arrange: a new document with its builder
+        using var document = PdfDocument.Create();
+        var builder = document.StructureBuilder;
+
+        // Assert before any element: nothing was added, and the same builder is returned
+        Assert.Same(builder, document.StructureBuilder);
+        Assert.False(builder.IsStarted);
+        Assert.False(document.Catalog.ContainsKey("StructTreeRoot"));
+        Assert.False(document.Catalog.ContainsKey("MarkInfo"));
+
+        // Act: begin and end an element, then save
+        builder.BeginElement(PdfStandardStructureType.Document).End();
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the saved file carries the structure tree root with its completed parent tree
+        var root = Assert.IsType<PdfDictionary>(saved.Resolve(saved.Catalog["StructTreeRoot"]));
+        Assert.True(root.ContainsKey("ParentTree"));
+    }
+
+    /// <summary>
+    ///     Proves that a full or incremental save is refused while a structure element is open, and that an
+    ///     incremental save completes the structure once it has ended.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_StructureElementOpen_RefusedThenIncrementalSaveCompletesStructure()
+    {
+        // Arrange: an opened existing document with an open structure element
+        using var document = PdfDocument.Open(SimpleFile());
+        var element = document.StructureBuilder.BeginElement(PdfStandardStructureType.Document);
+        var incremental = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
+
+        // Act and assert: both modes refuse; after the element ends the incremental save works
+        Assert.Throws<InvalidOperationException>(() => document.ToArray());
+        Assert.Throws<InvalidOperationException>(() => document.ToArray(incremental));
+        element.End();
+        using var updated = PdfDocument.Open(document.ToArray(incremental));
+
+        // Assert: the structure was written, including its parent tree
+        var root = Assert.IsType<PdfDictionary>(updated.Resolve(updated.Catalog["StructTreeRoot"]));
+        Assert.True(root.ContainsKey("ParentTree"));
+    }
+
+    /// <summary>
+    ///     Proves that saving a document with structure twice reuses the structure tree objects, so the file does
+    ///     not grow.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_StructureSavedTwice_DoesNotGrowFile()
+    {
+        // Arrange: a document with one tagged-structure element
+        using var document = PdfDocument.Create();
+        document.AddPage(PdfPageSize.A4);
+        document.StructureBuilder.BeginElement(PdfStandardStructureType.Document).End();
+
+        // Act: save three times
+        _ = document.ToArray();
+        var second = document.ToArray().Length;
+        var third = document.ToArray().Length;
+
+        // Assert: the size is stable
+        Assert.Equal(second, third);
+    }
+
+    /// <summary>
     ///     Proves that page indexes are found by page dictionary and follow page edits.
     /// </summary>
     [Fact]

@@ -39,12 +39,17 @@ public class PredictorTests
     [InlineData(4, 2, 16)]
     [InlineData(1, 1, 1)]
     [InlineData(4, 1, 4)]
+    [InlineData(1, 3, 4)]
+    [InlineData(2, 3, 4)]
+    [InlineData(3, 3, 4)]
+    [InlineData(4, 3, 4)]
+    [InlineData(4, 5, 4)]
     public void Predictor_Decode_PngFilterTypes_ReturnsOriginal(byte tag, int colors, int bitsPerComponent)
     {
         // Arrange: six rows of eight samples, predicted by an independent encoder
         const int columns = 8;
         var rowBytes = ((colors * bitsPerComponent * columns) + 7) / 8;
-        var bytesPerSample = Math.Max(1, colors * bitsPerComponent / 8);
+        var bytesPerSample = Math.Max(1, ((colors * bitsPerComponent) + 7) / 8);
         var original = TestEncoders.CreateSampleData(rowBytes * 6);
         var predicted = TestEncoders.PngPredict(original, rowBytes, bytesPerSample, tag);
 

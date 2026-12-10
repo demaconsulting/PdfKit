@@ -121,6 +121,23 @@ public class PdfStreamTests
     }
 
     /// <summary>
+    ///     Proves that unfiltered and Crypt-only data larger than the output limit is refused, not copied.
+    /// </summary>
+    [Fact]
+    public void PdfStream_DecodeToArray_UnfilteredOrCryptOnlyDataOverLimit_ThrowsPdfFormatException()
+    {
+        // Arrange: a stream without filters and one with only a Crypt filter, each larger than a 4-byte limit
+        var plain = new PdfStream(new PdfDictionary(), new byte[] { 1, 2, 3, 4, 5 });
+        var crypt = new PdfStream(new PdfDictionary { { PdfName.Filter, new PdfName("Crypt") } }, new byte[] { 1, 2, 3, 4, 5 });
+
+        // Act and assert: both are refused at the limit, and accepted when they fit
+        Assert.Throws<PdfFormatException>(() => plain.DecodeToArray(null, 4));
+        Assert.Throws<PdfFormatException>(() => crypt.DecodeToArray(null, 4));
+        Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, plain.DecodeToArray(null, 5));
+        Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, crypt.DecodeToArray(null, 5));
+    }
+
+    /// <summary>
     ///     Proves that decoding stops before an image filter and reports the remaining filter and parameters.
     /// </summary>
     [Fact]
