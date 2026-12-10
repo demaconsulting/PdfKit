@@ -10,13 +10,28 @@ namespace DemaConsulting.PdfKit.Layout;
 /// </summary>
 /// <remarks>
 ///     <para>
+///         <b>Body and decorations.</b> A page's content is split in two that never overlap:
+///         <see cref="PdfLayoutPage.Items"/> (with <see cref="PdfLayoutPage.Blocks"/> and
+///         <see cref="PdfLayoutPage.Figures"/>, which are the same items filtered by kind) is the body, in reading
+///         order, and <see cref="PdfLayoutPage.Decorations"/> holds the running headers, footers, page numbers, margin
+///         texts, and artifacts taken out of the body. For the body only, use <c>Items</c> or
+///         <see cref="PdfLayoutPage.GetText"/> and ignore the decorations; for everything in page order, merge the
+///         two by their <see cref="PdfLayoutItem.DisplayBounds"/>, which share one space (points, origin at the
+///         top-left corner of the page as shown, y down). Artifacts are decorations unless
+///         <see cref="PdfLayoutOptions.HonorArtifacts"/> is turned off; unmarked headers and footers are found by
+///         comparing neighboring pages, which <see cref="PdfLayoutAnalyzer.Analyze"/> does by default over three or
+///         more pages (see <see cref="PdfLayoutOptions.HeadersFooters"/>).
+///     </para>
+///     <para>
 ///         The reading order is geometric: it depends on where the content is on the page, not on the order the
 ///         producer drew it, and the content order only breaks ties. Tags come first, though: with
 ///         <see cref="PdfLayoutMode.Automatic"/> (the default), a page whose tagged structure is usable (see
 ///         <see cref="PdfLogicalReadingOptions"/>) is laid out from its structure, so the items follow the logical
 ///         order the producer declared and carry their structure type and heading level. Every other page, and every
 ///         page when you choose <see cref="PdfLayoutMode.Geometry"/>, is laid out by geometry.
-///         <see cref="PdfLayoutPage.Source"/> (a <see cref="PdfLayoutSource"/>) tells which path laid out a page.
+///         <see cref="PdfLayoutPage.Source"/> (a <see cref="PdfLayoutSource"/>) tells which path laid out a page; a
+///         page laid out from its tags reports only marked artifacts as decorations, because only geometric pages are
+///         compared across pages.
 ///     </para>
 ///     <para>
 ///         Start with <see cref="PdfLayoutAnalyzer.Analyze"/> for a whole document, which also finds headers and footers

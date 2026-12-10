@@ -38,6 +38,55 @@ namespace DemaConsulting.PdfKit;
 ///         should run all pages of a document. An interpreter is not thread-safe and runs one content at a time.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Run a page with options and a device that stops the run once it has what it needs, and interpret an edited operation
+///     list instead of a page:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     using var document = PdfDocument.Open("report.pdf");
+///
+///     // One interpreter should run all the pages of a document: it caches the decoded fonts
+///     var firstLine = new FirstLineDevice();
+///     var interpreter = new PdfContentInterpreter(firstLine, new PdfInterpreterOptions { SkipInvisibleText = true });
+///     foreach (var page in document.Pages)
+///     {
+///         interpreter.Run(page);
+///         Console.WriteLine($"Page {page.Index + 1} starts with \"{firstLine.Text}\"");
+///     }
+///
+///     // An operation list (for example an edited copy of a page's content) runs with the resources it uses and the
+///     // transformation that maps its space to the space you want to report in
+///     var page1 = document.Pages[0];
+///     var operations = page1.GetContentOperations();
+///     interpreter.Run(operations, page1.Resources, document, PdfMatrix.Identity);
+///
+///     sealed class FirstLineDevice : PdfContentDevice
+///     {
+///         private readonly System.Text.StringBuilder _text = new();
+///
+///         public string Text =&gt; _text.ToString();
+///
+///         public override void BeginContent(in PdfContentScopeEvent e)
+///         {
+///             // Every run starts afresh, also the runs of the forms a page draws; clear only for the page itself
+///             if (e.Scope.Parent is null)
+///             {
+///                 _text.Clear();
+///             }
+///         }
+///
+///         public override void ShowGlyph(in PdfGlyphEvent e)
+///         {
+///             _text.Append(e.Unicode);
+///             if (_text.Length &gt;= 40)
+///             {
+///                 RequestStop();   // ends the run before the next glyph, without an issue
+///             }
+///         }
+///     }
+///     </code>
+/// </example>
 public sealed partial class PdfContentInterpreter
 {
     /// <summary>

@@ -247,8 +247,8 @@ a form drawn ten times ends the run there with the page and both forms begun and
 request is cleared and all 100 glyphs are shown. This scenario is tested by
 `PdfContentInterpreter_Run_DeviceRequestsStop_RunEnds`.
 
-**PdfContentInterpreter_Run_Images_XObjectAndInline**: an image mask XObject and an inline image are reported with
-their stream or operation, dictionary (expanded), name, identifier, data, placement, and outline; a PostScript XObject
+**PdfContentInterpreter_Run_Images_XObjectAndInline**: an image mask XObject and an inline image are reported with their
+stream or operation, dictionary (expanded), name, identifier, data, placement, outline, and bounds; a PostScript XObject
 is ignored; a number and an unknown subtype are reported. This scenario is tested by
 `PdfContentInterpreter_Run_Images_XObjectAndInline`.
 

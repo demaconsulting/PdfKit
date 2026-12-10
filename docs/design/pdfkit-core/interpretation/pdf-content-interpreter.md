@@ -147,16 +147,16 @@ reports a `FontError` naming `MaxFontBytes` and lists the font to be loaded agai
 `MaxType3Depth` is a `RecursionDepthExceeded`. The procedure runs as a `Type3Glyph` scope (resource name = glyph name,
 `Font` set) with CTM = font matrix × text rendering matrix and the font's `/Resources` (else the showing content's).
 
-**XObjects**: `Do` looks up `/XObject`; images are charged to `TryCountImage` and reported by `PaintImage`
-(dictionary, data, placement = CTM, outline of the unit square, `/ImageMask`); forms go to `DrawForm` (cycle and depth
-checks, then `RunFormContent`, which reads the form's `FormSetup` once per run with `ReadFormSetup` — `/Matrix`
-(identity when malformed), `/BBox`, `/Group`, and `/Resources` — computes /Matrix × CTM, and runs the form);
+**XObjects**: `Do` looks up `/XObject`; images are charged to `TryCountImage` and reported by `PaintImage` (dictionary,
+data, placement = CTM, outline of the unit square and its axis-aligned bounds, `/ImageMask`); forms go to `DrawForm`
+(cycle and depth checks, then `RunFormContent`, which reads the form's `FormSetup` once per run with `ReadFormSetup` —
+`/Matrix` (identity when malformed), `/BBox`, `/Group`, and `/Resources` — computes /Matrix × CTM, and runs the form);
 PostScript XObjects are ignored; other values are reported as `MissingResource`. `RunNested` gets the stream's content
 once per run (`TryGetContent`), saves the invoking state, reports `BeginContent`, reports the bounding box clip of
 forms, runs a frame whose base is the current stack depth and marked content, restores the invoking state, and reports
 `EndContent`. An inline image is charged to `TryCountImage` first; its parameters are then expanded once per operation
-in a run (the entries charged to `TryCountWork`) and the same dictionary reported for every execution. `sh` reports
-the shading resource, charged to `TryCountShading`.
+in a run (the entries charged to `TryCountWork`) and the same dictionary reported for every execution. `sh` reports the
+shading resource, charged to `TryCountShading`.
 
 **Marked content**: `BMC`/`BDC` push a `PdfMarkedContent` node (property lists named by `BDC` resolved through
 `/Properties`; beyond `MaxStateDepth` counted and reported once); `EMC` ends the innermost node of the frame or

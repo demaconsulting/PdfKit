@@ -21,7 +21,110 @@ namespace DemaConsulting.PdfKit;
 ///         reached a limit of its own, calls <see cref="RequestStop"/>: the run then stops before the next operation
 ///         or glyph, ending every open content run, without an issue.
 ///     </para>
+///     <para>
+///         <strong>The events.</strong> Each method takes one readonly event struct <c>e</c>, passed with
+///         <see langword="in"/>:
+///     </para>
+///     <list type="bullet">
+///         <item>
+///             <description>
+///                 <c>BeginContent(PdfContentScopeEvent)</c> and <c>EndContent(PdfContentScopeEvent)</c>: a content run
+///                 begins or ends: the page or operation list the run started with, a form XObject drawn by <c>Do</c>,
+///                 or a Type 3 glyph procedure; they nest like the content does.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <c>Operation(PdfOperationEvent)</c>: every operation before it is executed, including operators the
+///                 interpreter does not know, when <see cref="PdfInterpreterOptions.ReportOperations"/> is set (the
+///                 default).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <c>ShowGlyph(PdfGlyphEvent)</c>: one glyph of a text-showing operator, with its code, Unicode text,
+///                 font, quad, bounds, and origin in page space.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <c>PaintPath(PdfPathEvent)</c>: a path filled, stroked, or both, in page space;
+///                 <c>Clip(PdfClipEvent)</c>: a clipping path applied.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <c>PaintImage(PdfImageEvent)</c>: an image XObject or inline image painted, with its placement,
+///                 outline (<see cref="PdfImageEvent.Quad"/>), and bounds (<see cref="PdfImageEvent.Bounds"/>), and its
+///                 still-encoded data; <c>PaintShading(PdfShadingEvent)</c>: a shading painted by <c>sh</c>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <c>BeginMarkedContent(PdfMarkedContentEvent)</c>, <c>EndMarkedContent(PdfMarkedContentEvent)</c>, and
+///                 <c>MarkPoint(PdfMarkedContentEvent)</c>: marked-content sequences and points (tags, MCIDs, and
+///                 property lists).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <see cref="ReportIssue(PdfContentIssue)"/>: a defect of the content that was tolerated.
+///             </description>
+///         </item>
+///     </list>
 /// </remarks>
+/// <example>
+///     Write a device that collects where images are placed and counts the paths a page paints, and run a page through it (the
+///     interpreter descends into the form XObjects the page draws):
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     using var document = PdfDocument.Open("drawing.pdf");
+///     var page = document.Pages[0];
+///
+///     var collector = new DrawingCollector();
+///     new PdfContentInterpreter(collector).Run(page);
+///
+///     foreach (var image in collector.Images)
+///     {
+///         // Bounds is in page space (origin at the lower left); ToDisplay gives the space a viewer shows
+///         var shown = page.ToDisplay(image.Bounds);
+///         Console.WriteLine($"{image.Name}: {shown.Width:F0} x {shown.Height:F0} at ({shown.X:F0}, {shown.Y:F0}) from the top left");
+///     }
+///
+///     Console.WriteLine($"Paths: {collector.Filled} filled, {collector.Stroked} stroked, {collector.Segments} segments");
+///     foreach (var issue in collector.Issues)
+///     {
+///         Console.WriteLine($"Skipped or repaired: {issue.Message}");
+///     }
+///
+///     // Override only the events you need; every method does nothing by default. Events are readonly structs passed by
+///     // reference ('in'), so keep what you need rather than the event itself
+///     sealed class DrawingCollector : PdfContentDevice
+///     {
+///         public List&lt;(string? Name, PdfRectangle Bounds)&gt; Images { get; } = [];
+///
+///         public List&lt;PdfContentIssue&gt; Issues { get; } = [];
+///
+///         public int Filled { get; private set; }
+///
+///         public int Stroked { get; private set; }
+///
+///         public int Segments { get; private set; }
+///
+///         public override void PaintImage(in PdfImageEvent e) =&gt; Images.Add((e.ResourceName?.Value, e.Bounds));
+///
+///         public override void PaintPath(in PdfPathEvent e)
+///         {
+///             Filled += e.Fill ? 1 : 0;
+///             Stroked += e.Stroke ? 1 : 0;
+///             Segments += e.Path.Segments.Count;
+///         }
+///
+///         public override void ReportIssue(PdfContentIssue issue) =&gt; Issues.Add(issue);
+///     }
+///     </code>
+/// </example>
 public abstract class PdfContentDevice
 {
     /// <summary>

@@ -33,6 +33,51 @@ namespace DemaConsulting.PdfKit;
 ///         describe the old page tree, so read <see cref="PdfDocument.Pages"/> again after such an edit.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Edit a page's content as a list of operations: remove every text object, store the result, and save:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     using var document = PdfDocument.Open("scan.pdf");
+///     var page = document.Pages[0];
+///
+///     // A new, editable list of the operations of all the page's content streams, in content order
+///     var operations = page.GetContentOperations(out var issues);
+///     foreach (var issue in issues)
+///     {
+///         Console.WriteLine($"The parser skipped or repaired something: {issue.Message}");
+///     }
+///
+///     // Keep everything outside the text objects (BT ... ET)
+///     var kept = new List&lt;PdfContentOperation&gt;();
+///     var inTextObject = false;
+///     foreach (var operation in operations)
+///     {
+///         switch (operation.Operator)
+///         {
+///             case "BT":
+///                 inTextObject = true;
+///                 break;
+///             case "ET":
+///                 inTextObject = false;
+///                 break;
+///             default:
+///                 if (!inTextObject)
+///                 {
+///                     kept.Add(operation);
+///                 }
+///
+///                 break;
+///         }
+///     }
+///
+///     // Nothing changes until the list is stored; SetContent replaces the page's content streams. Text drawn by the form
+///     // XObjects the page uses is not in this list
+///     page.SetContent(kept);
+///     document.Save("no-text.pdf");
+///     Console.WriteLine($"Removed {operations.Count - kept.Count} operations");
+///     </code>
+/// </example>
 public sealed partial class PdfPage
 {
     /// <summary>

@@ -23,6 +23,63 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         used concurrently by several signing operations must be thread-safe.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Sign with a key held by a remote service: an adapter over an HTTP service that signs digests, followed by
+///     signing a file with it (only the public certificate is needed locally):
+///     <code language="csharp">
+///     using System.Security.Cryptography.X509Certificates;
+///     using DemaConsulting.PdfKit.Signing;
+///
+///     // Only the public certificate is needed here; the private key stays in the remote key service
+///     // X509CertificateLoader needs .NET 9 or later; on .NET 8 use new X509Certificate2(path, password)
+///     using var certificate = X509CertificateLoader.LoadCertificateFromFile("signer.cer");
+///     using var http = new HttpClient(); // add the authentication the service requires (for example a bearer token)
+///     var signer = new RemoteKeySigner(http, new Uri("https://keys.example.com/keys/contract-signing/sign"), certificate, []);
+///
+///     var signed = await PdfDocumentSigner.SignAsync(
+///         await File.ReadAllBytesAsync("contract.pdf"),
+///         signer,
+///         new PdfSignatureOptions { Reason = "Approved" });
+///     await File.WriteAllBytesAsync("contract-signed.pdf", signed);
+///
+///     // An IPdfSigner over a service that signs a digest with a key it never releases
+///     public sealed class RemoteKeySigner(
+///         HttpClient http,
+///         Uri signUri,
+///         X509Certificate2 certificate,
+///         IReadOnlyList&lt;X509Certificate2&gt; chain) : IPdfSigner
+///     {
+///         // Embedded in the signature; its public key checks the value the service returns before it is used
+///         public X509Certificate2 Certificate =&gt; certificate;
+///
+///         // Intermediate CA certificates to embed (not the signer certificate; the root is optional); none here
+///         public IReadOnlyList&lt;X509Certificate2&gt; CertificateChain =&gt; chain;
+///
+///         // Must match the key of the certificate: Ecdsa for an EC key, RsaPkcs1 or RsaPss for an RSA key
+///         public PdfSignatureAlgorithm SignatureAlgorithm =&gt; PdfSignatureAlgorithm.Ecdsa;
+///
+///         public async Task&lt;byte[]&gt; SignHashAsync(
+///             ReadOnlyMemory&lt;byte&gt; hash,
+///             PdfDigestAlgorithm digestAlgorithm,
+///             CancellationToken cancellationToken)
+///         {
+///             // The hash is already a digest (of the CMS signed attributes): the service must sign it as it is,
+///             // without hashing it again, so use its "sign a digest" operation, not "sign data"
+///             using var request = new HttpRequestMessage(HttpMethod.Post, $"{signUri}?digest={digestAlgorithm}")
+///             {
+///                 Content = new ByteArrayContent(hash.ToArray()),
+///             };
+///             using var response = await http.SendAsync(request, cancellationToken);
+///             response.EnsureSuccessStatusCode();
+///
+///             // Ecdsa: return r followed by s, each padded to the curve size (64 bytes for P-256), or the DER form
+///             // (key services such as Azure Key Vault return r || s). RsaPkcs1: return the PKCS #1 v1.5 signature
+///             // over the DigestInfo of the digest, as RSA.SignHash does
+///             return await response.Content.ReadAsByteArrayAsync(cancellationToken);
+///         }
+///     }
+///     </code>
+/// </example>
 public interface IPdfSigner
 {
     /// <summary>

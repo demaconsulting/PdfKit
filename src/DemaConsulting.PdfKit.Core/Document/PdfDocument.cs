@@ -42,6 +42,15 @@ namespace DemaConsulting.PdfKit;
 ///         open the saved file.
 ///     </para>
 ///     <para>
+///         <strong>Merging and splitting.</strong> The methods <see cref="ImportPages(PdfDocument, IEnumerable{int}, PdfImportOptions)"/>
+///         and <see cref="AppendDocument(PdfDocument, PdfImportOptions)"/> copy pages from another document with
+///         everything they use. The document-level features of the pages (outline items, form fields, and the logical
+///         structure of tagged content) are imported too by default; pass a <see cref="PdfImportOptions"/> to turn
+///         features off, to group the imported items under one new item, or to take the document information.
+///         <see cref="RemovePage"/> takes a page's outline items, form-field widgets, and structure content with it.
+///         See <see cref="PdfImportOptions"/> for an example.
+///     </para>
+///     <para>
 ///         <strong>Ownership and disposal.</strong> The document keeps the file data in memory and holds no file
 ///         handle or stream. <see cref="Dispose"/> releases the data and the cached objects; afterwards every
 ///         member, and the content methods of the document's pages, throw <see cref="ObjectDisposedException"/>.
@@ -53,6 +62,39 @@ namespace DemaConsulting.PdfKit;
 ///         are not synchronized either.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Open a file (with the password when it is encrypted), inspect its pages, information, and encryption, edit it, and
+///     save an incremental update that keeps the original bytes (and so any digital signature) unchanged:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     // The password is used only when the file is encrypted; without one, the empty password is tried
+///     using var document = PdfDocument.Open("contract.pdf", password: "user-secret");
+///
+///     // Inspect the pages, the document information, and how an encrypted file was opened
+///     Console.WriteLine($"{document.PageCount} pages, PDF {document.HeaderVersion}, repaired: {document.IsRepaired}");
+///     Console.WriteLine($"Title: {document.Info.Title}; author: {document.Info.Author}");
+///     var first = document.Pages[0];
+///     Console.WriteLine($"Page 1: {first.MediaBox}, rotated {first.Rotation}, shown {first.DisplayWidth} x {first.DisplayHeight}");
+///
+///     if (document.Encryption is { } encryption)
+///     {
+///         Console.WriteLine($"{encryption.Algorithm}, {encryption.KeyLengthBits}-bit key, opened with {encryption.Credential}");
+///         Console.WriteLine($"Printing allowed: {encryption.Permissions.HasFlag(PdfPermissions.Print)}");
+///
+///         // Writing encryption is not supported, so an encrypted document cannot be updated in place; a full save
+///         // writes a decrypted copy, but only when you ask for it
+///         document.Save("contract-decrypted.pdf", new PdfSaveOptions { RemoveEncryption = true });
+///     }
+///     else
+///     {
+///         // Edit, then append an update: the original bytes stay exactly as they were and only the changed objects
+///         // are added, so earlier digital signatures remain valid
+///         document.Info.Title = "Contract (reviewed)";
+///         document.Save("contract-updated.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+///     }
+///     </code>
+/// </example>
 public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
 {
     /// <summary>

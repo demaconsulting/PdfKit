@@ -3,18 +3,24 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit.Layout;
 
 /// <summary>
-///     One item of a page in reading order: a text block or a figure.
+///     One item of the body of a page in reading order: a text block or a figure (never a header, footer, or page
+///     number; those are decorations).
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         The items of a page form one sequence in reading order, so text and images are read together: an image
 ///         between two paragraphs comes between them. <see cref="Kind"/> tells the two kinds apart without a type test.
+///         Only the body is made of items: running headers, footers, page numbers, and other artifacts are
+///         <see cref="PdfLayoutDecoration"/> instances in <see cref="PdfLayoutPage.Decorations"/>, not items.
 ///         <see cref="ReadingIndex"/> is the item's position in that sequence and <see cref="ContentIndex"/> its
 ///         position when the same items are ordered by where their first letter or image is drawn in the page
 ///         content.
 ///     </para>
 ///     <para>
-///         On a page taken from the tagged structure, <see cref="StructureType"/>, <see cref="HeadingLevel"/>, and
+///         <see cref="DisplayBounds"/> are in display space: points, origin at the top-left corner of the page as
+///         shown, y down, the same space as <see cref="PdfLayoutPage.Width"/> and <see cref="PdfLayoutPage.Height"/>
+///         and as the bounds of the page's decorations. On a page taken from the tagged structure (see
+///         <see cref="PdfLayoutPage.Source"/>), <see cref="StructureType"/>, <see cref="HeadingLevel"/>, and
 ///         <see cref="StructureElement"/> describe the structure element the item comes from; on a page analyzed by
 ///         geometry they are null. Instances are immutable once returned by the analysis and safe to share between
 ///         threads. The class cannot be derived from outside this library.

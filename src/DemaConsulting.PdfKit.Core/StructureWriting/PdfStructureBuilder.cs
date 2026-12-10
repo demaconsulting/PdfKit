@@ -48,6 +48,127 @@ namespace DemaConsulting.PdfKit;
 ///         thread-safe, like its document.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Write a tagged, PDF/UA-identified document: a heading, a paragraph with a link tied to its annotation, a table that
+///     continues on a second page under a repeated header row that is marked as an artifact, and footer artifacts, then check
+///     it with PdfUaChecker:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     using var document = PdfDocument.Create();
+///     var structure = document.StructureBuilder;
+///     structure.Language = "en-US";
+///     structure.EnablePdfUa("Inventory report");   // title in the information and the XMP metadata, PDF/UA-1 identification
+///
+///     // PDF/UA needs embedded fonts (the standard fonts are not embedded)
+///     var font = PdfEmbeddedFont.Load("OpenSans-Regular.ttf");
+///     var page1 = document.AddPage(PdfPageSize.A4);
+///     var page2 = document.AddPage(PdfPageSize.A4);
+///     var content1 = page1.BeginContent();
+///     var content2 = page2.BeginContent();
+///
+///     // Begin elements with an explicit parent (none: a child of the structure tree root), so they can stay open across pages
+///     var root = structure.BeginElement(PdfStandardStructureType.Document);
+///
+///     var heading = structure.BeginElement(PdfStandardStructureType.H1, root);
+///     using (content1.Tag(heading))
+///     {
+///         content1.BeginText().SetFont(font, 20).MoveText(72, 780).ShowText("Inventory").EndText();
+///     }
+///
+///     heading.End();
+///
+///     // A paragraph whose last words are a link: the P element tags the first words, the Link element tags the link text
+///     // and holds the link annotation, which makes the annotation reachable through the structure
+///     var paragraph = structure.BeginElement(PdfStandardStructureType.P, root);
+///     const string lead = "Prices are listed at ";
+///     using (content1.Tag(paragraph))
+///     {
+///         content1.BeginText().SetFont(font, 11).MoveText(72, 750).ShowText(lead).EndText();
+///     }
+///
+///     var link = structure.BeginElement(PdfStandardStructureType.Link, paragraph);
+///     var linkX = 72 + font.MeasureWidth(lead, 11);
+///     var linkText = "example.com/prices";
+///     using (content1.Tag(link))
+///     {
+///         content1.BeginText().SetFont(font, 11).MoveText(linkX, 750).ShowText(linkText).EndText();
+///     }
+///
+///     var area = new PdfRectangle(linkX, 746, linkX + font.MeasureWidth(linkText, 11), 760);
+///     link.AddAnnotation(page1, page1.AddLinkAnnotation(area, "https://example.com/prices", contents: "Price list"));
+///     link.End();
+///     paragraph.End();
+///
+///     // One Table element for the whole table, even though it continues on the next page: tag each cell on the page it is
+///     // drawn on (the builder records the page of every piece of content)
+///     string[][] rows = [["Item", "Quantity"], ["Bolts", "120"], ["Nuts", "80"], ["Washers", "300"], ["Screws", "45"]];
+///     double[] columns = [72, 300];
+///     var table = structure.BeginElement(PdfStandardStructureType.Table, root);
+///
+///     void DrawRow(PdfContentBuilder content, string[] cells, double y, bool isHeader)
+///     {
+///         var row = structure.BeginElement(PdfStandardStructureType.TR, table);
+///         for (var column = 0; column &lt; cells.Length; column++)
+///         {
+///             var cell = structure.BeginElement(isHeader ? PdfStandardStructureType.TH : PdfStandardStructureType.TD, row);
+///             if (isHeader)
+///             {
+///                 cell.SetTableScope(PdfStructureTableScope.Column);
+///             }
+///
+///             using (content.Tag(cell))
+///             {
+///                 content.BeginText().SetFont(font, 11).MoveText(columns[column], y).ShowText(cells[column]).EndText();
+///             }
+///
+///             cell.End();
+///         }
+///
+///         row.End();
+///     }
+///
+///     DrawRow(content1, rows[0], 700, isHeader: true);
+///     DrawRow(content1, rows[1], 680, isHeader: false);
+///     DrawRow(content1, rows[2], 660, isHeader: false);
+///
+///     // The header row repeated at the top of page 2 is drawn as an artifact: readers see it, but it is not part of the
+///     // structure, so assistive technology does not read the header twice. The table continues with the next data rows
+///     using (content2.Artifact())
+///     {
+///         content2.BeginText().SetFont(font, 11)
+///             .MoveText(columns[0], 780).ShowText(rows[0][0])
+///             .MoveText(columns[1] - columns[0], 0).ShowText(rows[0][1])
+///             .EndText();
+///     }
+///
+///     DrawRow(content2, rows[3], 760, isHeader: false);
+///     DrawRow(content2, rows[4], 740, isHeader: false);
+///     table.End();
+///
+///     // Page numbers are pagination artifacts (footers)
+///     foreach (var (content, number) in new[] { (content1, 1), (content2, 2) })
+///     {
+///         using (content.Artifact(PdfArtifactType.Pagination, PdfArtifactSubtype.Footer))
+///         {
+///             content.BeginText().SetFont(font, 9).MoveText(280, 40).ShowText($"Page {number}").EndText();
+///         }
+///     }
+///
+///     root.End();
+///     content1.Finish();
+///     content2.Finish();
+///     document.Save("inventory.pdf");
+///
+///     // Check the saved file the way a consumer reads it. An empty result does not prove conformance (use a validator
+///     // such as veraPDF for that); it means none of the common problems was found
+///     using var saved = PdfDocument.Open("inventory.pdf");
+///     foreach (var issue in PdfUaChecker.Check(saved))
+///     {
+///         Console.WriteLine($"{issue.Kind} ({(issue.PageIndex is { } index ? $"page {index + 1}" : "document")}): {issue.Message}");
+///     }
+///     </code>
+/// </example>
 public sealed partial class PdfStructureBuilder
 {
     /// <summary>
