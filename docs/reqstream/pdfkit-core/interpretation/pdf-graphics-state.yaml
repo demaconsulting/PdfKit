@@ -45,11 +45,14 @@ sections:
               - id: PdfKitCore-PdfGraphicsState-Colors
                 title: >-
                   The PdfGraphicsState unit shall describe a color as its color space name, resolved color space, and
-                  components, giving the pattern name and the numeric values.
+                  components, giving the pattern name and the numeric values, and keep the shared initial color
+                  unchangeable through its component list.
                 justification: |
-                  Colors are passed through without conversion; consumers read the values they understand.
+                  Colors are passed through without conversion; consumers read the values they understand, and one
+                  caller must not be able to corrupt the initial color every graphics state starts from.
                 tests:
                   - PdfColorState_Components_PatternNameAndValues
+                  - PdfColorState_Initial_Components_CannotBeMutated
 
               - id: PdfKitCore-PdfGraphicsState-Dash
                 title: >-

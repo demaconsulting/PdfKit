@@ -387,12 +387,19 @@ public class FontsSubsystemTests
             SyntheticFontBuilder.FillerGlyph(12),
             SyntheticFontBuilder.CompositeGlyph([new SyntheticFontBuilder.CompositeComponent(1, 0, 0)]),
         ]).Build();
+        var truncatedCharStrings = SyntheticFontBuilder.CffFont().AddTable("CFF ", SyntheticFontBuilder.Cff(3)[..^1]).Build();
+        var truncatedOutline = SyntheticFontBuilder.GlyphFont([
+            SyntheticFontBuilder.FillerGlyph(12),
+            SyntheticFontBuilder.SimpleGlyph([(0, 0, true), (100, 0, true), (50, 80, true)])[..16],
+        ]).Build();
 
         // Act / Assert: damage is a format error and unsupported outlines are an unsupported feature
         Assert.Throws<PdfFormatException>(() => SfntReader.ReadFace(truncated, 0));
         Assert.Throws<PdfFormatException>(() => SfntReader.ReadFace(damaged, 0));
         Assert.Throws<PdfUnsupportedFeatureException>(() => SfntReader.ReadFace(cidKeyed, 0));
         Assert.Throws<PdfFormatException>(() => GlyfTable.Read(SfntReader.ReadFace(cyclic, 0)));
+        Assert.Throws<PdfFormatException>(() => PdfEmbeddedFont.Load(truncatedCharStrings));
+        Assert.Throws<PdfFormatException>(() => PdfEmbeddedFont.Load(truncatedOutline));
     }
 
     /// <summary>

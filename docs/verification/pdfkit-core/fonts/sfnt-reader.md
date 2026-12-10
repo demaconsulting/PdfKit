@@ -80,11 +80,12 @@ Macintosh record only, no `name` table, and a truncated `name` table give the fu
 English records the Windows English one wins, and a record outside the table is skipped. This scenario is tested by
 `SfntReader_ReadFace_SeveralNameRecords_PrefersWindowsEnglish`.
 
-**SfntReader_ReadFace_MalformedData_ThrowsPdfFormatException** (error path): 28 damaged variants (short data, an
+**SfntReader_ReadFace_MalformedData_ThrowsPdfFormatException** (error path): 31 damaged variants (short data, an
 unknown signature, an empty or truncated directory, a table outside the data, overlapping or duplicate tables, missing
 `hhea` or `cmap`, `glyf` without `loca`, a truncated or invalid `head`, units per em of 8 or 20000, an
 `indexToLocFormat` of 2, no glyphs, 0 or too many horizontal metrics, a short `hmtx`, `OS/2`, or `post`, a bad CFF
-header, INDEX, offsets, or DICT byte, and an invalid collection version, face count, or face offset) are each reported
+header, INDEX, offsets, or DICT byte, a truncated, missing, or empty CharStrings INDEX, and an invalid collection
+version, face count, or face offset) are each reported
 with an offset inside the data. This scenario is tested by `SfntReader_ReadFace_MalformedData_ThrowsPdfFormatException`.
 
 **SfntReader_GetFaceCount_MalformedData_ThrowsPdfFormatException** (error path): short data, an unknown signature,

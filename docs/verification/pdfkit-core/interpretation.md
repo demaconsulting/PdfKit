@@ -22,6 +22,8 @@ fonts of the `SyntheticFontBuilder` test helper.
   located at the page's `Tj` operation.
 - Embedded font text decodes through its ToUnicode map with CIDs and glyph IDs, and a shaped glyph run's glyphs are
   inside marked content carrying its replacement text.
+- Vertical-writing glyphs move down with boxes hanging from the vertical origin, and horizontal glyphs of the same page
+  move right.
 - Forms run at each placement with their clip and the page's color and alpha; images are placed in page space; marked
   content carries its MCID.
 - Shadings, inline images, and Type 3 glyph procedures of foreign content are reported in content order and page space.
@@ -52,6 +54,12 @@ page scope, and a location at the `Tj` of the page's operations. This scenario i
 two-byte codes, CIDs, and glyph IDs; the glyphs of a shaped glyph run whose glyphs do not map back are inside marked
 content whose properties hold `/ActualText`; marked content is balanced; no issues. This scenario is tested by
 `InterpretationSubsystem_EmbeddedFontPage_UnicodeGlyphIdsAndActualText`.
+
+**InterpretationSubsystem_VerticalWritingPage_GlyphsMoveDownAndHorizontalMoveRight**: a hand-written page shows two
+glyphs with an Identity-V font and two with an Identity-H font; the vertical glyphs are flagged vertical, at (100, 200)
+and (100, 190) with advance (0, −10) and a box hanging 0.88 em below the origin, and the horizontal glyphs are at
+(100, 150) and (110, 150). This scenario is tested by
+`InterpretationSubsystem_VerticalWritingPage_GlyphsMoveDownAndHorizontalMoveRight`.
 
 **InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace**: a form drawn at (100, 100) and (200, 100) runs
 twice with those translations, filled at (100, 100) to (110, 110) and clipped at (200, 100) to (210, 110), with fill

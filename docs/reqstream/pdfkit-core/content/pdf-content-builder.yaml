@@ -246,14 +246,16 @@ sections:
               - id: PdfKitCore-PdfContentBuilder-UntaggedGuard
                 title: >-
                   The PdfContentBuilder unit shall apply the structure builder's handling of untagged content to the
-                  painting operators other than n, text showing, images, and forms without tagged content of a page's
-                  content builder when no artifact or sequence with a marked-content identifier is open, throwing
-                  before anything is written under the throwing handling.
+                  painting operators other than n, to text showing, to images, and to forms without tagged content of
+                  a page's content builder when no artifact or sequence with a marked-content identifier is open,
+                  throwing before anything is written or registered under the throwing handling.
                 justification: |
                   A tagged document must not hold content that is neither tagged nor an artifact, or a reader loses it
-                  from the logical structure; the guard tells the caller where it happened.
+                  from the logical structure; the guard tells the caller where it happened, and a refused drawing must
+                  not leave an unused image or form behind.
                 tests:
                   - PdfContentBuilderTagging_Guard_DrawingOutsideTags_ThrowsExceptInsideTags
+                  - PdfContentBuilderTagging_Guard_TextImageAndForm_ThrowWithoutSideEffects
 
               - id: PdfKitCore-PdfContentBuilder-StateValidation
                 title: >-

@@ -580,10 +580,14 @@ public partial class PdfEmbeddedFontTests
         // Arrange: a truncated font, a self-referencing composite glyph, CFF2, CID-keyed CFF, and WOFF
         var data = Font().Build();
         var cycle = GlyphFont([FillerGlyph(12), CompositeGlyph([new CompositeComponent(1, 0, 0)])]).Build();
+        var truncatedCharStrings = CffFont().AddTable("CFF ", Cff(3)[..^1]).Build();
+        var truncatedOutline = GlyphFont([FillerGlyph(12), SimpleGlyph([(0, 0, true), (100, 0, true), (50, 80, true)])[..16]]).Build();
 
         // Act / Assert: the documented exception for each
         Assert.Throws<PdfFormatException>(() => PdfEmbeddedFont.Load(data.AsSpan(0, 40)));
         Assert.Throws<PdfFormatException>(() => PdfEmbeddedFont.Load(cycle));
+        Assert.Throws<PdfFormatException>(() => PdfEmbeddedFont.Load(truncatedCharStrings));
+        Assert.Throws<PdfFormatException>(() => PdfEmbeddedFont.Load(truncatedOutline));
         Assert.Throws<PdfUnsupportedFeatureException>(() => PdfEmbeddedFont.Load(CffFont().AddTable("CFF ", Cff(3, majorVersion: 2)).Build()));
         Assert.Throws<PdfUnsupportedFeatureException>(() => PdfEmbeddedFont.Load(CffFont(includeRos: true).Build()));
         Assert.Throws<PdfUnsupportedFeatureException>(() => PdfEmbeddedFont.Load(Font().WithSfntVersion(0x774F4646).Build()));

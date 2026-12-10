@@ -26,7 +26,7 @@ public sealed class PdfPageText
     /// <param name="isTruncated">Whether the text is incomplete because a limit was reached.</param>
     internal PdfPageText(IReadOnlyList<PdfLetter> letters, string text, bool isTruncated = false)
     {
-        Letters = letters;
+        Letters = letters is PdfLetter[] array ? Array.AsReadOnly(array) : letters;
         Text = text;
         IsTruncated = isTruncated;
     }

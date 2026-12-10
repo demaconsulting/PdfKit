@@ -349,11 +349,12 @@ public class PngReaderTests
     [InlineData("IEND not empty")]
     public void PngReader_Read_MalformedData_ThrowsPdfFormatException(string name)
     {
-        // Arrange: the damaged data
-        var data = CreateMalformed(name);
+        // Arrange: the damaged data, and the position of the chunk at fault
+        var (data, offset) = CreateMalformed(name);
 
-        // Act / Assert: the defect is reported
-        Assert.Throws<PdfFormatException>(() => PngReader.Read(data));
+        // Act / Assert: the defect is reported at the offending chunk
+        var exception = Assert.Throws<PdfFormatException>(() => PngReader.Read(data));
+        Assert.Equal(offset, exception.Offset);
     }
 
     /// <summary>
@@ -393,8 +394,8 @@ public class PngReaderTests
     ///     Creates PNG data with one named defect.
     /// </summary>
     /// <param name="name">The name of the defect.</param>
-    /// <returns>The damaged data.</returns>
-    private static byte[] CreateMalformed(string name)
+    /// <returns>The damaged data and the position of the chunk the reader must report.</returns>
+    private static (byte[] Data, long Offset) CreateMalformed(string name)
     {
         // A valid 4 × 2 8-bit gray image and the chunks it is made of
         var filtered = TestPngWriter.Filter(4, 2, 0, 8, TestPngWriter.CreatePattern(4, 2, 1, 8), false);
@@ -410,35 +411,38 @@ public class PngReaderTests
             TestPngWriter.Filter(4, 2, 3, 2, TestPngWriter.CreateSamples(4, 2, 1, 2, (x, _, _) => x % 3), false));
         var transparency = TestPngWriter.Chunk("tRNS", [0]);
 
+        // The position of a chunk: after the 8-byte signature and the chunks before it
+        static long After(params byte[][] chunks) => 8 + chunks.Sum(chunk => (long)chunk.Length);
+
         return name switch
         {
-            "bad signature" => [0x89, (byte)'P', (byte)'N', (byte)'X', .. valid[4..]],
-            "truncated chunk" => valid[..(valid.Length - 20)],
-            "chunk length past end" => [.. valid[..8], 0x7F, 0, 0, 0, .. valid[12..]],
-            "no IEND" => TestPngWriter.Assemble(header, imageData),
-            "IHDR not first" => TestPngWriter.Assemble(TestPngWriter.Chunk("gAMA", [0, 0, 0, 1]), header, imageData, end),
-            "second IHDR" => TestPngWriter.Assemble(header, header, imageData, end),
-            "IHDR length" => TestPngWriter.Assemble(TestPngWriter.Chunk("IHDR", [.. TestPngWriter.Header(4, 2, 0, 8), 0]), imageData, end),
-            "zero width" => TestPngWriter.Assemble(TestPngWriter.Chunk("IHDR", TestPngWriter.Header(0, 2, 0, 8)), imageData, end),
-            "width above 2^31" => TestPngWriter.Assemble(TestPngWriter.Chunk("IHDR", TestPngWriter.Header(0x80000000L, 2, 0, 8)), imageData, end),
-            "invalid color type and depth" => TestPngWriter.Assemble(TestPngWriter.Chunk("IHDR", TestPngWriter.Header(4, 2, 2, 4)), imageData, end),
-            "undefined compression" => TestPngWriter.Assemble(TestPngWriter.Chunk("IHDR", TestPngWriter.Header(4, 2, 0, 8, compression: 1)), imageData, end),
-            "undefined interlace" => TestPngWriter.Assemble(TestPngWriter.Chunk("IHDR", TestPngWriter.Header(4, 2, 0, 8, 2)), imageData, end),
-            "chunk type not letters" => TestPngWriter.Assemble(header, TestPngWriter.Chunk("a1b2", []), imageData, end),
-            "PLTE in gray image" => TestPngWriter.Assemble(header, TestPngWriter.Chunk("PLTE", CreatePalette(2)), imageData, end),
-            "PLTE length" => TestPngWriter.Assemble(paletteHeader, TestPngWriter.Chunk("PLTE", [1, 2, 3, 4]), paletteData, end),
-            "PLTE too long for depth" => TestPngWriter.Assemble(paletteHeader, TestPngWriter.Chunk("PLTE", CreatePalette(5)), paletteData, end),
-            "PLTE repeated" => TestPngWriter.Assemble(paletteHeader, palette, palette, paletteData, end),
-            "PLTE after IDAT" => TestPngWriter.Assemble(paletteHeader, palette, paletteData, palette, end),
-            "palette image without PLTE" => TestPngWriter.Assemble(paletteHeader, paletteData, end),
-            "tRNS length" => TestPngWriter.Assemble(header, TestPngWriter.Chunk("tRNS", [0, 0, 0]), imageData, end),
-            "tRNS longer than palette" => TestPngWriter.Assemble(paletteHeader, palette, TestPngWriter.Chunk("tRNS", [0, 255, 255, 255]), paletteData, end),
-            "tRNS repeated" => TestPngWriter.Assemble(paletteHeader, palette, transparency, transparency, paletteData, end),
-            "tRNS before PLTE" => TestPngWriter.Assemble(paletteHeader, transparency, palette, paletteData, end),
-            "tRNS after IDAT" => TestPngWriter.Assemble(header, imageData, TestPngWriter.Chunk("tRNS", [0, 0]), end),
-            "IDAT not consecutive" => TestPngWriter.Assemble(header, imageData, TestPngWriter.Chunk("tEXt", [0x41]), imageData, end),
-            "IEND not empty" => TestPngWriter.Assemble(header, imageData, TestPngWriter.Chunk("IEND", [0])),
-            _ => TestPngWriter.Assemble(header, end),
+            "bad signature" => ([0x89, (byte)'P', (byte)'N', (byte)'X', .. valid[4..]], 0),
+            "truncated chunk" => (valid[..(valid.Length - 20)], After(header)),
+            "chunk length past end" => ([.. valid[..8], 0x7F, 0, 0, 0, .. valid[12..]], 8),
+            "no IEND" => (TestPngWriter.Assemble(header, imageData), After(header, imageData)),
+            "IHDR not first" => (TestPngWriter.Assemble(TestPngWriter.Chunk("gAMA", [0, 0, 0, 1]), header, imageData, end), 8),
+            "second IHDR" => (TestPngWriter.Assemble(header, header, imageData, end), After(header)),
+            "IHDR length" => (TestPngWriter.Assemble(TestPngWriter.Chunk("IHDR", [.. TestPngWriter.Header(4, 2, 0, 8), 0]), imageData, end), 8),
+            "zero width" => (TestPngWriter.Assemble(TestPngWriter.Chunk("IHDR", TestPngWriter.Header(0, 2, 0, 8)), imageData, end), 8),
+            "width above 2^31" => (TestPngWriter.Assemble(TestPngWriter.Chunk("IHDR", TestPngWriter.Header(0x80000000L, 2, 0, 8)), imageData, end), 8),
+            "invalid color type and depth" => (TestPngWriter.Assemble(TestPngWriter.Chunk("IHDR", TestPngWriter.Header(4, 2, 2, 4)), imageData, end), 8),
+            "undefined compression" => (TestPngWriter.Assemble(TestPngWriter.Chunk("IHDR", TestPngWriter.Header(4, 2, 0, 8, compression: 1)), imageData, end), 8),
+            "undefined interlace" => (TestPngWriter.Assemble(TestPngWriter.Chunk("IHDR", TestPngWriter.Header(4, 2, 0, 8, 2)), imageData, end), 8),
+            "chunk type not letters" => (TestPngWriter.Assemble(header, TestPngWriter.Chunk("a1b2", []), imageData, end), After(header)),
+            "PLTE in gray image" => (TestPngWriter.Assemble(header, TestPngWriter.Chunk("PLTE", CreatePalette(2)), imageData, end), After(header)),
+            "PLTE length" => (TestPngWriter.Assemble(paletteHeader, TestPngWriter.Chunk("PLTE", [1, 2, 3, 4]), paletteData, end), After(paletteHeader)),
+            "PLTE too long for depth" => (TestPngWriter.Assemble(paletteHeader, TestPngWriter.Chunk("PLTE", CreatePalette(5)), paletteData, end), After(paletteHeader)),
+            "PLTE repeated" => (TestPngWriter.Assemble(paletteHeader, palette, palette, paletteData, end), After(paletteHeader, palette)),
+            "PLTE after IDAT" => (TestPngWriter.Assemble(paletteHeader, palette, paletteData, palette, end), After(paletteHeader, palette, paletteData)),
+            "palette image without PLTE" => (TestPngWriter.Assemble(paletteHeader, paletteData, end), After(paletteHeader)),
+            "tRNS length" => (TestPngWriter.Assemble(header, TestPngWriter.Chunk("tRNS", [0, 0, 0]), imageData, end), After(header)),
+            "tRNS longer than palette" => (TestPngWriter.Assemble(paletteHeader, palette, TestPngWriter.Chunk("tRNS", [0, 255, 255, 255]), paletteData, end), After(paletteHeader, palette)),
+            "tRNS repeated" => (TestPngWriter.Assemble(paletteHeader, palette, transparency, transparency, paletteData, end), After(paletteHeader, palette, transparency)),
+            "tRNS before PLTE" => (TestPngWriter.Assemble(paletteHeader, transparency, palette, paletteData, end), After(paletteHeader)),
+            "tRNS after IDAT" => (TestPngWriter.Assemble(header, imageData, TestPngWriter.Chunk("tRNS", [0, 0]), end), After(header, imageData)),
+            "IDAT not consecutive" => (TestPngWriter.Assemble(header, imageData, TestPngWriter.Chunk("tEXt", [0x41]), imageData, end), After(header, imageData, TestPngWriter.Chunk("tEXt", [0x41]))),
+            "IEND not empty" => (TestPngWriter.Assemble(header, imageData, TestPngWriter.Chunk("IEND", [0])), After(header, imageData)),
+            _ => (TestPngWriter.Assemble(header, end), After(header)),
         };
     }
 }

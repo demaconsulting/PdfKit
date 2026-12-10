@@ -44,12 +44,14 @@ sections:
               - id: PdfKitCore-PdfStructureBuilder-Classes
                 title: >-
                   The PdfStructureBuilder unit shall define each class once in the class map with its owner and
-                  attributes, so that elements can name it, and refuse a class that is defined twice or empty.
+                  attributes (an attribute named O never replaces the owner), so that elements can name it, and refuse
+                  a class that is defined twice or empty.
                 justification: |
                   Classes let elements share attributes (ISO 32000-2 §14.7.6.4); an element naming an undefined class
-                  would leave readers a dangling name.
+                  would leave readers a dangling name, and the owner decides how readers interpret the attributes.
                 tests:
                   - PdfStructureBuilder_DefineClass_ClassMapEntry_UsableByElements
+                  - PdfStructureBuilder_DefineClass_AttributeNamedOwner_DoesNotOverwriteOwner
 
               - id: PdfKitCore-PdfStructureBuilder-Completion
                 title: >-
@@ -80,12 +82,14 @@ sections:
               - id: PdfKitCore-PdfStructureBuilder-Identifiers
                 title: >-
                   The PdfStructureBuilder unit shall keep element identifiers unique, allow them to be changed and
-                  removed, and write the identifiers in use as an ID tree of the elements.
+                  removed, and write the identifiers in use as an ID tree of the elements, keyed by the same bytes as
+                  the elements' /ID strings so that non-ASCII identifiers are found by a reader.
                 justification: |
                   Header cells and other references name elements by identifier (ISO 32000-2 §14.7.2); two elements
                   with one identifier would make the references ambiguous.
                 tests:
                   - PdfStructureBuilder_RegisterId_Identifiers_UniqueAndInIdTree
+                  - PdfStructureBuilder_IdTree_NonAsciiIdentifier_FoundByStringThroughTreeReader
 
               - id: PdfKitCore-PdfStructureBuilder-UntaggedContent
                 title: >-
@@ -114,13 +118,15 @@ sections:
                   The PdfStructureBuilder unit shall refuse with an InvalidOperationException what it cannot merge
                   safely: a structure tree root that is not an indirect object, a parent tree that cannot be read
                   completely, a page that already has structure getting more tagged content, a role mapped to another
-                  standard type, and identifiers when an ID tree exists.
+                  standard type, identifiers when an ID tree exists, and more structure when the parent tree has no key
+                  left (it already uses the largest key).
                 justification: |
                   Merging a tree that cannot be read completely, or whose numbers cannot be continued, would corrupt
                   the parent tree and break the links from content to elements.
                 tests:
                   - PdfStructureBuilder_BeginElement_ExistingTree_AppendsOrRefuses
                   - PdfStructureBuilder_BeginElement_UnmergeableRoot_Refused
+                  - PdfStructureBuilder_Tag_ParentTreeAtLargestKey_RefusedWithoutChange
 
               - id: PdfKitCore-PdfStructureBuilder-PdfUa
                 title: >-

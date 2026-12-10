@@ -131,7 +131,7 @@ internal sealed class StructureRoleMap
     internal static int? GetHeadingLevel(PdfName? type)
     {
         var value = type?.Value;
-        if (value is null || value.Length < 2 || value.Length > 10 || value[0] != 'H' || value[1] == '0')
+        if (value is null || value.Length < 2 || value.Length > 11 || value[0] != 'H' || value[1] == '0')
         {
             return null;
         }

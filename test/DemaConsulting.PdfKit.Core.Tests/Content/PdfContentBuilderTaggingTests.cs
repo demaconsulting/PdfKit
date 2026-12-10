@@ -291,4 +291,44 @@ public class PdfContentBuilderTaggingTests
 
         content.Finish();
     }
+
+    /// <summary>
+    ///     Proves that the throw handling refuses shown text, images, and forms drawn outside any tag, and that a
+    ///     refused image or form registers nothing in the page's resources.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilderTagging_Guard_TextImageAndForm_ThrowWithoutSideEffects()
+    {
+        // Arrange: a finished form, then the throwing handling
+        using var document = PdfDocument.Create();
+        var form = document.CreateFormXObject(new PdfRectangle(0, 0, 10, 10));
+        form.BeginContent().Finish();
+        document.StructureBuilder.UntaggedContent = PdfUntaggedContentHandling.Throw;
+        var image = PdfImage.FromPixels([0, 255], 2, 1, PdfPixelFormat.Gray8);
+
+        // Act and assert: shown text is refused
+        var textPage = document.AddPage(PdfPageSize.A4);
+        var text = textPage.BeginContent().BeginText().SetFont(PdfStandardFont.Helvetica, 12);
+        Assert.Throws<InvalidOperationException>(() => text.ShowText("x"));
+        Assert.Throws<InvalidOperationException>(() => text.ShowText(PdfTextItem.FromString("x"), PdfTextItem.FromDouble(5)));
+
+        // Act and assert: both image overloads and both form overloads are refused before anything is registered
+        var drawPage = document.AddPage(PdfPageSize.A4);
+        var draw = drawPage.BeginContent();
+        Assert.Throws<InvalidOperationException>(() => draw.DrawImage(image));
+        Assert.Throws<InvalidOperationException>(() => draw.DrawImage(image, 0, 0, 10, 10));
+        Assert.Throws<InvalidOperationException>(() => draw.DrawForm(form));
+        Assert.Throws<InvalidOperationException>(() => draw.DrawForm(form, 5, 5));
+        Assert.False(drawPage.Resources.ContainsKey("XObject"));
+
+        // Assert: the same builder still draws inside an artifact, and only then are the resources registered
+        using (draw.Artifact())
+        {
+            draw.DrawImage(image).DrawForm(form);
+        }
+
+        var xObjects = Assert.IsType<PdfDictionary>(drawPage.Resources["XObject"]);
+        Assert.Equal(2, xObjects.Count);
+        draw.Finish();
+    }
 }

@@ -11,7 +11,8 @@ public sealed partial class PdfContentInterpreter
     /// </summary>
     /// <remarks>
     ///     A line or curve without a current point begins a subpath at its end point instead, with an issue (mainstream
-    ///     readers do the same); points that transform out of range are skipped with an issue.
+    ///     readers do the same); points that transform out of range are skipped with an issue; <c>h</c> without a
+    ///     subpath to close is skipped with an <see cref="PdfContentIssueKind.OperatorOutOfContext"/> issue.
     /// </remarks>
     /// <param name="operator">The operator.</param>
     /// <param name="operands">The operands, checked against the signature.</param>
@@ -27,7 +28,11 @@ public sealed partial class PdfContentInterpreter
                 break;
 
             case "h":
-                path.ClosePath();
+                if (!path.ClosePath())
+                {
+                    Report(PdfContentIssueKind.OperatorOutOfContext, "h has no subpath to close; the operation is skipped.");
+                }
+
                 return;
 
             case "re":

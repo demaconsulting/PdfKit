@@ -16,7 +16,7 @@ Source files: `src/DemaConsulting.PdfKit.Core/Structure/PdfLogicalStructure.cs`,
 #### Data Model
 
 `PdfLogicalStructure` (public sealed class, created by `Read` and `ReadPage`): `Tree`, `Elements` (the roots), `Pages`,
-`Coverage` (the pages' coverages summed), `IsTagged` (the tree's), `IsUsable` (`Tree.IsUsable`,
+`Coverage` (the pages' coverages summed), `IsTagged` (the tree's), `IsUsable` (`Tree.IsUsable`, no page truncated,
 `Coverage.TextCoverage >= MinimumCoverage`, and `ReferenceCount` 0 or `EmptyReferenceCount < ReferenceCount`), and
 `IsTruncated` (the tree, or a page's text extraction, was cut short).
 
@@ -31,6 +31,7 @@ content items, ascending, computed once complete); and the text rules (the conte
 group), `Image`, `Annotation`, `PageIndex` (-1 for elements), and `Source` (the reference).
 
 `PdfLogicalPage` (public sealed class): `PageIndex`, `Coverage`, `IsUsable` (`Tree.IsUsable`, the page's text
+extraction not truncated, the page's text
 coverage at least `MinimumCoverage`, and, when the page has references, at least one that found content; the internal
 `IsCovered` applies the last two to a page or to the summed coverage), `IsTruncated` (the page's text extraction), and,
 only with `IncludeArtifacts`,

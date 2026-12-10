@@ -190,8 +190,8 @@ sections:
               - id: PdfKitCore-PdfEmbeddedFont-MalformedFonts
                 title: >-
                   The PdfEmbeddedFont unit shall validate the whole font when it is loaded, including every composite
-                  glyph, rejecting malformed data with PdfFormatException and fonts it cannot embed with
-                  PdfUnsupportedFeatureException.
+                  glyph, every simple glyph's payload, and the CFF INDEXes, rejecting malformed data with
+                  PdfFormatException and fonts it cannot embed with PdfUnsupportedFeatureException.
                 justification: |
                   Finding every defect when the font is loaded lets callers fall back to another font before a
                   document is changed, and keeps saving free of font errors.

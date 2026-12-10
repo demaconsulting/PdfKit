@@ -129,7 +129,8 @@ without a tag whose program holds all 9 glyphs and the `cmap` table. This scenar
 gets flags 71 and the angle; a font italic only by its `OS/2` selection gets flags 68; a null callback is refused. This
 scenario is tested by `PdfEmbeddedFont_CreateResource_StyleValues_SetDescriptorFlags`.
 
-**PdfEmbeddedFont_Load_MalformedOrUnsupported_ThrowsPdfExceptions** (error path): a truncated font and a
-self-referencing composite glyph throw `PdfFormatException`; CFF2 data, a CID-keyed CFF font, and a WOFF font throw
+**PdfEmbeddedFont_Load_MalformedOrUnsupported_ThrowsPdfExceptions** (error path): a truncated font, a
+self-referencing composite glyph, a CFF font whose CharStrings INDEX is cut short, and a TrueType font with a truncated
+simple glyph throw `PdfFormatException`; CFF2 data, a CID-keyed CFF font, and a WOFF font throw
 `PdfUnsupportedFeatureException`; data that is not a font has no face count. This scenario is tested by
 `PdfEmbeddedFont_Load_MalformedOrUnsupported_ThrowsPdfExceptions`.

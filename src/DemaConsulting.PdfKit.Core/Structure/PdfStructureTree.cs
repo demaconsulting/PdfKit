@@ -12,7 +12,9 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         A tagged document describes its logical content (headings, paragraphs, lists, tables, figures, links) as a
 ///         tree of structure elements whose leaves refer to marked-content sequences of the pages and to annotations.
-///         <see cref="Read"/> reads that tree into an immutable snapshot: <see cref="Children"/> are the root's
+///         <see cref="Read"/> reads that tree into a snapshot (its elements never change; only <see cref="Issues"/> can
+///         grow, by the one issue a node limit cut of the parent tree gives when a reverse lookup first reads it):
+///         <see cref="Children"/> are the root's
 ///         elements, each <see cref="PdfStructureElement"/> lists its kids in logical order, and
 ///         <see cref="EnumerateElements"/> walks them all. To get the text and images of the elements, link the tree
 ///         to a page's extracted content with <see cref="PdfStructureContent.Link(PdfStructureTree, PdfPage, PdfStructureContentOptions?)"/>,
@@ -349,8 +351,10 @@ public sealed class PdfStructureTree
     ///     Finds the element with an identifier through the ID tree (<c>/IDTree</c>).
     /// </summary>
     /// <param name="id">
-    ///     The identifier; must not be null. Its characters are taken as bytes (Latin-1), as identifiers written as
-    ///     plain ASCII strings compare; for other identifiers use <see cref="FindById(ReadOnlySpan{byte})"/>.
+    ///     The identifier; must not be null. It is converted to the bytes of a PDF text string
+    ///     (<see cref="PdfString.FromText"/>), exactly as <see cref="PdfStructureBuilder"/> writes an element's
+    ///     <c>/ID</c> and the ID tree's keys, so non-ASCII identifiers round-trip; for identifiers another producer
+    ///     wrote as other bytes use <see cref="FindById(ReadOnlySpan{byte})"/>.
     /// </param>
     /// <returns>The element, or null.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="id"/> is null.</exception>
@@ -358,7 +362,7 @@ public sealed class PdfStructureTree
     public PdfStructureElement? FindById(string id)
     {
         ArgumentNullException.ThrowIfNull(id);
-        return FindById(Encoding.Latin1.GetBytes(id));
+        return FindById(PdfString.FromText(id).Bytes.Span);
     }
 
     /// <summary>

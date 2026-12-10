@@ -39,13 +39,15 @@ sections:
                 title: >-
                   The PdfUaChecker unit shall report a missing document language, a missing title (in neither the
                   XMP metadata nor the information dictionary), a title display preference that is not true, and a
-                  missing PDF/UA identification, each on its own, and report nothing for a document that has them
+                  missing PDF/UA identification (absent, or not part 1 of PDF/UA), each on its own, and report nothing
+                  for a document that has them
                   all.
                 justification: |
                   Each of the four is a separate PDF/UA requirement and a caller fixes them
                   one by one.
                 tests:
                   - PdfUaChecker_Check_DocumentLevelEntries_ReportedOneByOne
+                  - PdfUaChecker_Check_PdfUaPartNotOne_ReportsMissingIdentification
 
               - id: PdfKitCore-PdfUaChecker-Annotations
                 title: >-

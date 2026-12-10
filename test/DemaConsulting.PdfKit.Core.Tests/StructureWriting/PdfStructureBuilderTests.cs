@@ -181,6 +181,65 @@ public class PdfStructureBuilderTests
     }
 
     /// <summary>
+    ///     Proves that the owner of a class is the owner argument: an attribute named O cannot replace it.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_DefineClass_AttributeNamedOwner_DoesNotOverwriteOwner()
+    {
+        // Arrange and act: a class whose attributes hold an /O of their own
+        using var document = PdfDocument.Create();
+        document.StructureBuilder.DefineClass(
+            "Odd",
+            new PdfName("Table"),
+            [KeyValuePair.Create(new PdfName("O"), (PdfObject)new PdfName("Layout")), KeyValuePair.Create(new PdfName("Scope"), (PdfObject)new PdfName("Row"))]);
+
+        // Assert: the owner is the argument, and the other attribute is kept
+        var definition = Assert.IsType<PdfDictionary>(Assert.IsType<PdfDictionary>(Root(document)["ClassMap"])["Odd"]);
+        Assert.Equal("Table", Assert.IsType<PdfName>(definition["O"]).Value);
+        Assert.Equal("Row", Assert.IsType<PdfName>(definition["Scope"]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that an identifier with non-ASCII characters is written as the element's /ID and as the ID tree key in
+    ///     the same bytes, so that the tree reader finds the element by the string.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_IdTree_NonAsciiIdentifier_FoundByStringThroughTreeReader()
+    {
+        // Arrange: elements with a non-ASCII identifier and an ASCII one, saved and opened again
+        byte[] saved;
+        using (var built = PdfDocument.Create())
+        {
+            var content = built.AddPage(PdfPageSize.A4).BeginContent();
+            var accented = built.StructureBuilder.BeginElement(PdfStandardStructureType.TH);
+            accented.Id = "caf\u00E9-\u4E2D";
+            var plain = built.StructureBuilder.BeginElement(PdfStandardStructureType.TH);
+            plain.Id = "plain";
+            using (content.Tag(accented))
+            {
+                Text(content);
+            }
+
+            content.Finish();
+            accented.End();
+            plain.End();
+            saved = built.ToArray();
+        }
+
+        // Act: read the structure tree and look the identifiers up
+        using var document = PdfDocument.Open(saved);
+        var tree = PdfStructureTree.Read(document);
+        var found = tree.FindById("caf\u00E9-\u4E2D");
+
+        // Assert: the element is found by the string, and by the bytes of its own /ID
+        Assert.NotNull(found);
+        Assert.Equal("caf\u00E9-\u4E2D", found.Id?.ToText());
+        Assert.Equal(found.ObjectId, tree.FindById(found.Id!.Bytes.Span)?.ObjectId);
+        Assert.NotNull(tree.FindById("plain"));
+        Assert.Null(tree.FindById("caf\u00E9"));
+    }
+
+    /// <summary>
     ///     Proves that saving writes the parent tree, the next key, the root entries of the identifiers, the page tab
     ///     order, and the title preference.
     /// </summary>
@@ -453,6 +512,28 @@ public class PdfStructureBuilderTests
         single.StructureBuilder.BeginElement(PdfStandardStructureType.P).End();
         Assert.Equal(2, Assert.IsType<PdfArray>(root["K"]).Count);
         Assert.Equal(existingElement, Assert.IsType<PdfArray>(root["K"])[0]);
+    }
+
+    /// <summary>
+    ///     Proves that a document whose parent tree already uses the largest key refuses tagging more content, without
+    ///     changing the page or the tree, instead of wrapping to a negative or repeated key.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_Tag_ParentTreeAtLargestKey_RefusedWithoutChange()
+    {
+        // Arrange: an existing structure tree whose parent tree has an entry at Int64.MaxValue, and a new page
+        using var document = PdfDocument.Create();
+        var parentTree = new PdfDictionary { ["Nums"] = new PdfArray([new PdfInteger(long.MaxValue), new PdfArray()]) };
+        var root = new PdfDictionary { [PdfName.Type] = new PdfName("StructTreeRoot"), ["K"] = new PdfArray(), ["ParentTree"] = parentTree };
+        document.Catalog["StructTreeRoot"] = document.AddObject(root);
+        var page = document.AddPage(PdfPageSize.A4);
+        var content = page.BeginContent();
+        using var element = document.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+
+        // Act / Assert: tagging needs a key for the page and is refused; nothing was recorded
+        Assert.Throws<InvalidOperationException>(() => content.Tag(element));
+        Assert.False(page.Dictionary.ContainsKey("StructParents"));
+        Assert.False(element.Dictionary.ContainsKey("K"));
     }
 
     /// <summary>

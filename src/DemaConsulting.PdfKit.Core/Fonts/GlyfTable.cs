@@ -7,11 +7,13 @@ namespace DemaConsulting.PdfKit.Fonts;
 ///     <para>
 ///         The subsetter copies glyph data by range and must know which glyphs each composite glyph is built from.
 ///         This class finds both without interpreting outlines: it reads the <c>loca</c> offsets, and of each glyph
-///         only the header and, for a composite glyph, the component records.
+///         only the header and, for a composite glyph, the component records. A simple glyph's end points,
+///         instructions, flags, and coordinate bytes are bounds-checked but not interpreted.
 ///     </para>
 ///     <para>
 ///         Everything is validated when the table is read, so later subsetting cannot fail on font data: the offsets
 ///         must not decrease and must stay inside <c>glyf</c>; every non-empty glyph must hold its 10-byte header;
+///         every simple glyph's end points, instructions, flags, and coordinates must fit in the glyph;
 ///         every component record must fit in its glyph and name a glyph ID below the glyph count; and the composite
 ///         graph must be free of cycles and at most <see cref="MaxCompositeDepth"/> levels deep. The walk uses an
 ///         explicit stack, so hostile nesting cannot exhaust the call stack. Violations are reported as
@@ -29,6 +31,31 @@ internal sealed class GlyfTable
     ///     The size in bytes of a glyph header (number of contours and bounding box).
     /// </summary>
     private const int GlyphHeaderSize = 10;
+
+    /// <summary>
+    ///     Simple glyph flag: the next byte counts further repetitions of this flag.
+    /// </summary>
+    private const int RepeatFlag = 0x08;
+
+    /// <summary>
+    ///     Simple glyph flag: the x coordinate is one byte.
+    /// </summary>
+    private const int XShortVector = 0x02;
+
+    /// <summary>
+    ///     Simple glyph flag: the y coordinate is one byte.
+    /// </summary>
+    private const int YShortVector = 0x04;
+
+    /// <summary>
+    ///     Simple glyph flag: the x coordinate repeats (or, when short, is positive).
+    /// </summary>
+    private const int XSameOrPositive = 0x10;
+
+    /// <summary>
+    ///     Simple glyph flag: the y coordinate repeats (or, when short, is positive).
+    /// </summary>
+    private const int YSameOrPositive = 0x20;
 
     /// <summary>
     ///     Component flag: the arguments are 16-bit words instead of bytes.
@@ -246,15 +273,117 @@ internal sealed class GlyfTable
             throw SfntReader.Malformed("a glyph is shorter than its header", start);
         }
 
-        // A non-negative contour count marks a simple glyph, whose outline is copied without being read
+        // A non-negative contour count marks a simple glyph, whose payload is bounds-checked but never interpreted
         var data = face.Data.AsSpan(start, (int)length);
         yMax = SfntReader.ReadInt16(data, 8);
-        if (SfntReader.ReadInt16(data, 0) >= 0)
+        var contours = SfntReader.ReadInt16(data, 0);
+        if (contours >= 0)
         {
+            ValidateSimpleGlyph(data, start, contours);
             return [];
         }
 
         return ReadComponents(data, start, face.GlyphCount);
+    }
+
+    /// <summary>
+    ///     Checks that the payload of a simple glyph (end points, instructions, flags, and coordinates) fits in the glyph.
+    /// </summary>
+    /// <param name="data">The glyph data, at least its header long.</param>
+    /// <param name="start">The absolute position of the glyph, for error offsets.</param>
+    /// <param name="contours">The number of contours, not negative.</param>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the end points decrease, or the end points, instructions, flags, or coordinates leave the glyph.
+    /// </exception>
+    private static void ValidateSimpleGlyph(ReadOnlySpan<byte> data, int start, int contours)
+    {
+        // A glyph without contours has nothing after its header that must be read
+        if (contours == 0)
+        {
+            return;
+        }
+
+        // The end point of each contour, which must not decrease; the last gives the point count
+        var position = GlyphHeaderSize;
+        if (position + (2L * contours) + 2 > data.Length)
+        {
+            throw SfntReader.Malformed("a simple glyph's end points are truncated", start + (long)position);
+        }
+
+        var previous = -1;
+        for (var contour = 0; contour < contours; contour++, position += 2)
+        {
+            var endPoint = SfntReader.ReadUInt16(data, position);
+            if (endPoint < previous)
+            {
+                throw SfntReader.Malformed("a simple glyph's contour end points decrease", start + (long)position);
+            }
+
+            previous = endPoint;
+        }
+
+        // Skip the instructions
+        var pointCount = previous + 1;
+        var instructionLength = SfntReader.ReadUInt16(data, position);
+        position += 2;
+        if (position + (long)instructionLength > data.Length)
+        {
+            throw SfntReader.Malformed("a simple glyph's instructions are truncated", start + (long)position);
+        }
+
+        position += instructionLength;
+
+        // Walk the flags (a repeat flag is followed by a repeat count), summing the coordinate bytes they announce
+        long coordinateBytes = 0;
+        for (var point = 0; point < pointCount;)
+        {
+            if (position >= data.Length)
+            {
+                throw SfntReader.Malformed("a simple glyph's flags are truncated", start + (long)position);
+            }
+
+            var flag = data[position++];
+            var repeat = 1;
+            if ((flag & RepeatFlag) != 0)
+            {
+                if (position >= data.Length)
+                {
+                    throw SfntReader.Malformed("a simple glyph's flags are truncated", start + (long)position);
+                }
+
+                repeat += data[position++];
+            }
+
+            if (point + repeat > pointCount)
+            {
+                throw SfntReader.Malformed("a simple glyph's flags describe more points than its contours end at", start + (long)position);
+            }
+
+            coordinateBytes += (long)repeat * (CoordinateLength(flag, XShortVector, XSameOrPositive) + CoordinateLength(flag, YShortVector, YSameOrPositive));
+            point += repeat;
+        }
+
+        if (position + coordinateBytes > data.Length)
+        {
+            throw SfntReader.Malformed("a simple glyph's coordinates are truncated", start + (long)position);
+        }
+    }
+
+    /// <summary>
+    ///     Gets the number of bytes a point's x or y coordinate takes.
+    /// </summary>
+    /// <param name="flag">The point's flag.</param>
+    /// <param name="shortVector">The flag bit that makes the coordinate one byte.</param>
+    /// <param name="sameOrPositive">The flag bit that, without the short form, repeats the previous coordinate.</param>
+    /// <returns>1 for a short coordinate, 0 for a repeated one, otherwise 2.</returns>
+    private static int CoordinateLength(int flag, int shortVector, int sameOrPositive)
+    {
+        if ((flag & shortVector) != 0)
+        {
+            return 1;
+        }
+
+        return (flag & sameOrPositive) != 0 ? 0 : 2;
     }
 
     /// <summary>

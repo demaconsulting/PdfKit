@@ -82,6 +82,7 @@ sections:
             tests:
               - InterpretationSubsystem_StandardFontPage_GlyphsDecodedAndPositioned
               - InterpretationSubsystem_EmbeddedFontPage_UnicodeGlyphIdsAndActualText
+              - InterpretationSubsystem_VerticalWritingPage_GlyphsMoveDownAndHorizontalMoveRight
 
           - id: PdfKitCore-Interpretation-InvisibleText
             title: >-

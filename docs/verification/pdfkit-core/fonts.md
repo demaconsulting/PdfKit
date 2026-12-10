@@ -131,7 +131,9 @@ so the glyphs followed by the ring still decode to "Hé €". This scenario is t
 
 **FontsSubsystem_MalformedFonts_DamagedOrUnsupported_Rejected** (error path): a truncated Open Sans and one with a
 damaged `head` magic number are format errors, a CID-keyed CFF font is unsupported, and a self-referencing composite
-glyph is a format error. This scenario is tested by `FontsSubsystem_MalformedFonts_DamagedOrUnsupported_Rejected`.
+glyph, a CFF font with a truncated CharStrings INDEX, and a font with a truncated simple glyph, loaded through
+`PdfEmbeddedFont.Load`, are format errors. This scenario is tested by
+`FontsSubsystem_MalformedFonts_DamagedOrUnsupported_Rejected`.
 
 **FontsSubsystem_CompositeFontDictionary_OpenSans_AddsAndCompletesType0Font**: Open Sans adds five objects for "Hé": a
 Type0 font with Identity-H encoding over a CIDFontType2 with an identity CID-to-GID map, whose `/W` lists `.notdef`, H

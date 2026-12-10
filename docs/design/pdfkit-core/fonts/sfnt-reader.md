@@ -51,6 +51,10 @@ collection (`ttcf`), after checking the signature and the collection header.
      widths from `hmtx`; glyphs after the full metrics repeat the last advance.
   5. For CFF outlines, probe the `CFF ` table: header (major version 1, a header size of at least 4), the Name INDEX
      (skipped), and the first Top DICT, scanned operand by operand for the `ROS` operator (12 30) of a CID-keyed font.
+     A face that is not CID-keyed is then validated with `CffFontReader.ValidateStructure`: the Name, Top DICT, String,
+     and global subroutine INDEXes and the CharStrings INDEX the Top DICT locates (offset size, non-decreasing offsets,
+     data range) must be sound, and the CharStrings INDEX must hold at least one glyph. Charsets and encodings are not
+     required: the decoder tolerates their defects with warnings.
   6. Read the optional `OS/2` (at least 68 bytes) and `post` (at least 32 bytes) tables, the PostScript name, and the
      `kern` table.
 - *Preconditions*: `data` is not null and does not change while the face is in use; `faceIndex` is not negative.
@@ -89,9 +93,9 @@ All offset arithmetic is done in 64 bits and every read is preceded by a range c
 - `PdfFormatException` (with `Offset`) for data that is too short or not a font, an empty or truncated directory, a
   table outside the data, duplicate or overlapping tables, a missing required table, only one of `glyf` and `loca`, a
   truncated `head`, `hhea`, `maxp`, `OS/2`, or `post`, a wrong magic number, units per em outside 16 to 16384, an
-  invalid `indexToLocFormat`, no glyphs, an invalid `numberOfHMetrics`, a short `hmtx`, a malformed CFF header, INDEX,
-  or Top DICT, and an invalid collection header or face offset. A truncated `OS/2` is an error rather than absent,
-  because it could hide the embedding permissions.
+  invalid `indexToLocFormat`, no glyphs, an invalid `numberOfHMetrics`, a short `hmtx`, a malformed CFF header, INDEX
+  (including a truncated, missing, or empty CharStrings INDEX), or Top DICT, and an invalid collection header or face
+  offset. A truncated `OS/2` is an error rather than absent, because it could hide the embedding permissions.
 - `PdfUnsupportedFeatureException` for CFF2 outlines (a `CFF2` table, or a `CFF ` table of major version 2), a
   CID-keyed CFF font, a face without TrueType or CFF outlines, WOFF and WOFF2 web fonts, and sfnt-wrapped Type 1 fonts.
 - `ArgumentNullException` for null data and `ArgumentOutOfRangeException` for a face index outside the font.

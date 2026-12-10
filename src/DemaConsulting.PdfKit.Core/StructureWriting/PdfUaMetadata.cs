@@ -127,9 +127,9 @@ internal static class PdfUaMetadata
     ///     Determines whether XMP metadata carries the PDF/UA identification.
     /// </summary>
     /// <param name="xmp">The metadata, or null.</param>
-    /// <returns><see langword="true"/> when <c>pdfuaid:part</c> is present with a value.</returns>
+    /// <returns><see langword="true"/> when <c>pdfuaid:part</c> is present with the value 1 (PDF/UA-1).</returns>
     internal static bool HasIdentification(XDocument? xmp) =>
-        xmp is not null && Values(xmp, PdfUaId + "part").Any(value => value.Length > 0);
+        xmp is not null && Values(xmp, PdfUaId + "part").Any(value => value == "1");
 
     /// <summary>
     ///     Determines whether XMP metadata carries a title.

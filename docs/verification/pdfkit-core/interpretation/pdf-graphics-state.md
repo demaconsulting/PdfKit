@@ -35,6 +35,10 @@ dictionary are held, dictionaries by identity. This scenario is tested by
 gives no name, its values, and `/DeviceRGB 1 0 0`; the initial color is 0. This scenario is tested by
 `PdfColorState_Components_PatternNameAndValues`.
 
+**PdfColorState_Initial_Components_CannotBeMutated** (error path): a write through the initial color's component list,
+seen as a mutable list, throws `NotSupportedException` and the initial color keeps its value 0. This scenario is tested
+by `PdfColorState_Initial_Components_CannotBeMutated`.
+
 **PdfDashPattern_Values_CopiedAndComparedByValue** (error path): the lengths are copied from a list changed afterwards,
 equal patterns are equal with equal hash codes, a different phase differs, the description is `[3 2] 1`, and null
 lengths are refused. This scenario is tested by `PdfDashPattern_Values_CopiedAndComparedByValue`.
