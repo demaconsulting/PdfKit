@@ -34,8 +34,7 @@ public sealed partial class PdfDocumentFont
         IsVertical = _encoding.IsVertical;
 
         // The descendant CIDFont holds the font type, descriptor, glyph map, and widths
-        PdfDictionary? descendant = null;
-        Guard("descendant CIDFont", () => descendant = FindDescendant());
+        var descendant = GuardResult("descendant CIDFont", FindDescendant);
         if (descendant is null)
         {
             return;

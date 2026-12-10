@@ -200,13 +200,13 @@ internal static class VerifyCommand
         var signer = signature.SignerCertificate?.Subject ?? signature.Name ?? "(unknown)";
         var time = signature.SigningTime ?? signature.CmsSigningTime ?? signature.Timestamp?.Time;
         var timeText = time is { } value ? PdfFile.FormatDate(value) : "(not recorded)";
-        var trusted = signature.IsTrusted ? "yes" : "no";
+        var chainResult = signature.IsTrusted ? "yes" : "no";
         context.WriteLine($"Signature {number}: field '{signature.FieldName}' ({signature.Kind})");
         context.WriteLine($"  Signer: {signer}");
         context.WriteLine($"  Time: {timeText}");
         context.WriteLine($"  SubFilter: {signature.SubFilter ?? "(none)"}");
         context.WriteLine($"  Intact: {(signature.IsIntact ? "yes" : "no")}");
-        context.WriteLine($"  Trusted: {(trustEvaluated ? trusted : "not evaluated")}");
+        context.WriteLine($"  Trusted: {(trustEvaluated ? chainResult : "not evaluated")}");
         context.WriteLine($"  Coverage: {DescribeCoverage(signature, verification.RevisionCount)}");
         var permitted = signature.AreChangesPermitted ? "permitted" : "not permitted";
         context.WriteLine(signature.Modifications == PdfModificationLevel.None

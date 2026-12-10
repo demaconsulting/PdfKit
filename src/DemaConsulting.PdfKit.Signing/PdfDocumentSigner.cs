@@ -408,7 +408,7 @@ public static class PdfDocumentSigner
                 "break the certification. Sign an existing signature field, or set AllowNewSignatureFieldsUnderFormFillCertification.");
         }
 
-        if (options.Appearance is not null && (target.Rectangle.Width == 0 || target.Rectangle.Height == 0))
+        if (options.Appearance is not null && (target.Rectangle.Width is 0 || target.Rectangle.Height is 0))
         {
             throw target.Existing is null
                 ? new ArgumentException("A visible signature needs an appearance rectangle.", nameof(options))
@@ -494,48 +494,63 @@ public static class PdfDocumentSigner
                 continue;
             }
 
-            PdfDocument? covered = null;
-            try
+            if (ReadCertificationAtRevision(original, document, index, id) is { } level)
             {
-                // The last revision is the document itself; earlier ones are opened from their bytes
-                var end = document.Revisions[index].EndOffset;
-                var isWhole = end >= original.Length;
-                covered = isWhole ? document : PdfDocument.Open(original.AsMemory(0, (int)end));
-                if (SignatureFieldReader.GetDocMdpId(covered) == id &&
-                    covered.GetObject(id) is PdfDictionary signed &&
-                    signed.Get<PdfName>(SignatureNames.SubFilter, covered) != SignatureNames.Rfc3161 &&
-                    signed.Get<PdfName>(PdfName.Type, covered) != SignatureNames.DocTimeStamp &&
-                    SignatureFieldReader.GetDeclaredCertificationLevel(covered, signed) is { } level)
-                {
-                    var coveredFields = SignatureFieldReader.ReadFields(covered, out _);
-                    // Matched by the signature value's object identity: the field's name is mutable, so a later
-                    // unsigned update renaming or moving the field must not lift the certification
-                    var isHeld = coveredFields.Any(item => item.ValueId == id);
-                    var hasEarlier = coveredFields.Any(item =>
-                        item.IsSignature && item.Value is not null and not PdfNull && item.ValueId != id);
-                    if (isHeld && !hasEarlier)
-                    {
-                        found = level;
-                        foundIndex = index;
-                    }
-                }
-            }
-            catch (PdfException)
-            {
-                // A revision that cannot be read does not record a certification
-            }
-            finally
-            {
-                if (!ReferenceEquals(covered, document))
-                {
-                    covered?.Dispose();
-                }
+                found = level;
+                foundIndex = index;
             }
         }
-
         return found;
     }
 
+    /// <summary>
+    ///     Reads the certification level a signature declares as of the revision it covers.
+    /// </summary>
+    /// <remarks>
+    ///     The level counts only when that revision names the signature as its DocMDP transform, the signature
+    ///     dictionary declares a valid level, it is not a document time stamp, and no other signature field held a
+    ///     signature in the revision. A revision that cannot be read does not record a certification.
+    /// </remarks>
+    /// <param name="original">The bytes of the file.</param>
+    /// <param name="document">The document opened from <paramref name="original"/>.</param>
+    /// <param name="revisionIndex">The index of the revision the signature covers.</param>
+    /// <param name="id">The object identifier of the signature value.</param>
+    /// <returns>The level as signed, or null when the revision does not record a certification.</returns>
+    private static PdfCertificationLevel? ReadCertificationAtRevision(
+        byte[] original,
+        PdfDocument document,
+        int revisionIndex,
+        PdfObjectId id)
+    {
+        try
+        {
+            // The last revision is the document itself; earlier ones are opened from their bytes and released here
+            var end = document.Revisions[revisionIndex].EndOffset;
+            using var opened = end >= original.Length ? null : PdfDocument.Open(original.AsMemory(0, (int)end));
+            var covered = opened ?? document;
+            if (SignatureFieldReader.GetDocMdpId(covered) != id ||
+                covered.GetObject(id) is not PdfDictionary signed ||
+                signed.Get<PdfName>(SignatureNames.SubFilter, covered) == SignatureNames.Rfc3161 ||
+                signed.Get<PdfName>(PdfName.Type, covered) == SignatureNames.DocTimeStamp ||
+                SignatureFieldReader.GetDeclaredCertificationLevel(covered, signed) is not { } level)
+            {
+                return null;
+            }
+
+            var coveredFields = SignatureFieldReader.ReadFields(covered, out _);
+            // Matched by the signature value's object identity: the field's name is mutable, so a later
+            // unsigned update renaming or moving the field must not lift the certification
+            var isHeld = coveredFields.Any(item => item.ValueId == id);
+            var hasEarlier = coveredFields.Any(item =>
+                item.IsSignature && item.Value is not null and not PdfNull && item.ValueId != id);
+            return isHeld && !hasEarlier ? level : null;
+        }
+        catch (PdfException)
+        {
+            // A revision that cannot be read does not record a certification
+            return null;
+        }
+    }
     /// <summary>
     ///     Chooses the field lock a signature records: the signed field's own lock, which the form author set and which
     ///     always applies, or else the requested one.

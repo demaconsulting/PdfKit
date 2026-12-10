@@ -416,7 +416,7 @@ internal sealed class CffFontReader
         var charsetId = topDict.TryGetValue(CharsetOperator, out var operands) && operands.Length > 0
             ? operands[^1]
             : IsoAdobeCharset;
-        if (charsetId == IsoAdobeCharset)
+        if (charsetId is IsoAdobeCharset)
         {
             for (var glyphId = 1; glyphId < charset.Length; glyphId++)
             {
@@ -884,12 +884,12 @@ internal sealed class CffFontReader
             case >= 247 and <= 250:
                 Require(end, position, 2);
                 position += 2;
-                return ((first - 247) * 256) + data[position - 1] + 108;
+                return ((first - 247) * 256.0) + data[position - 1] + 108;
 
             case >= 251 and <= 254:
                 Require(end, position, 2);
                 position += 2;
-                return (-(first - 251) * 256) - data[position - 1] - 108;
+                return (-(first - 251) * 256.0) - data[position - 1] - 108;
 
             default:
                 throw new PdfFormatException(

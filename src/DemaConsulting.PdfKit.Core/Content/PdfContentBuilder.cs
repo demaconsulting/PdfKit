@@ -351,7 +351,7 @@ public sealed partial class PdfContentBuilder
             throw new ArgumentOutOfRangeException(nameof(dashes), "Every dash length must be finite and not negative.");
         }
 
-        if (dashes.Count > 0 && dashes.All(length => length == 0))
+        if (dashes.Count > 0 && dashes.All(length => length is 0))
         {
             throw new ArgumentException("The dash lengths must not all be zero.", nameof(dashes));
         }

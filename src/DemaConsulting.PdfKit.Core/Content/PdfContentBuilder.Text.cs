@@ -465,7 +465,7 @@ public sealed partial class PdfContentBuilder
         for (var index = 1; index < glyphs.Length; index++)
         {
             var kern = font.GetKerning(glyphs[index - 1], glyphs[index]);
-            if (kern != 0)
+            if (kern is not 0)
             {
                 breaks.Add((index, kern));
             }

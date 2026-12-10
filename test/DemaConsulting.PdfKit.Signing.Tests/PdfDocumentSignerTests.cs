@@ -44,7 +44,8 @@ public class PdfDocumentSignerTests
         await Assert.ThrowsAsync<ArgumentNullException>(() => PdfDocumentSigner.SignAsync(pdf, null!, null, token));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => PdfDocumentSigner.SignAsync(pdf, signer, new PdfSignatureOptions { PageIndex = 3 }, token));
         using var document = PdfDocument.Open(pdf);
-        await Assert.ThrowsAsync<ArgumentException>(() => PdfDocumentSigner.SignAsync(document, new MemoryStream([], writable: false), signer, null, token));
+        using var readOnlyOutput = new MemoryStream([], writable: false);
+        await Assert.ThrowsAsync<ArgumentException>(() => PdfDocumentSigner.SignAsync(document, readOnlyOutput, signer, null, token));
         Assert.Equal(0, signer.Calls);
     }
 

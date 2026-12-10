@@ -481,7 +481,7 @@ internal sealed class LayoutGlyph
     /// <returns>True when the font is italic.</returns>
     public static bool IsItalicFont(PdfFontDescriptor? descriptor, string? fontName) =>
         descriptor?.IsItalic == true ||
-        (descriptor is not null && double.IsFinite(descriptor.ItalicAngle) && descriptor.ItalicAngle != 0.0) ||
+        (descriptor is not null && double.IsFinite(descriptor.ItalicAngle) && descriptor.ItalicAngle is not 0) ||
         ContainsAny(fontName, ItalicNameMarks);
 
     /// <summary>
