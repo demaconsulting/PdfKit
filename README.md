@@ -28,18 +28,22 @@ manipulation.
 > transparency, and marked content. It reads existing content back as editable operations, interprets it with the
 > document's fonts decoded and reports what it draws to devices you write, extracts the text of a page as positioned
 > letters and as plain text in content order, lists the images a page draws, reads annotations and links, and reads the
-> logical structure of tagged documents in reading order. The companion layout library groups the letters of a page into
+> logical structure of tagged documents in reading order. It also writes tagged PDF: you describe the structure (the
+> application decides what each piece of content is, where a table continues, and which repeated rows are artifacts),
+> and PdfKit records it with valid bookkeeping (structure tree, marked-content identifiers, parent tree, role map, ID
+> tree, links), marks headers and footers as artifacts, and can identify the document as PDF/UA and check it for
+> common structural problems. The companion layout library groups the letters of a page into
 > words, lines, and blocks, finds columns, figures, running headers, footers, and page numbers, and orders blocks and
 > figures for reading, using the tagged structure where it is usable. The companion signing library signs documents
 > by incremental update (PAdES with optional timestamps, certification, and field locks, using local certificates or
 > external key stores), adds document timestamps, and verifies every signature and what later revisions changed.
-> Writing tagged PDF is planned. The `pdfkit` tool has its standard options, built-in help, and self-validation, but no
-> PDF commands yet.
+> PdfKit does not lay out text or pages or infer structure. The `pdfkit` tool has its standard options, built-in help,
+> and self-validation, but no PDF commands yet.
 
 The diagram below shows how an application calls the library and how a user or CI pipeline runs the `pdfkit` tool;
 dashed parts are planned.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library; tagged writing is drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned][architecture]
 
 ## Features
 
@@ -122,6 +126,14 @@ Available today:
   figures, links) with role maps, attributes, and inherited languages; link each element to its letters, images, and
   annotations and back; report artifacts such as headers and page numbers; read the logical reading order with each
   element's text; and tell, page by page, whether the tags are good enough to use
+- 🏷️ **Tagged PDF Writing**: Write the structure of a tagged document from what your application says: elements of
+  the standard types (or types of your own mapped through the role map) with titles, languages, descriptions,
+  identifiers, attributes, and classes; tag drawing on pages and form XObjects with `Tag`, so one element, such as a
+  table, can continue across pages; mark running headers, footers, watermarks, and repeated table headers as artifacts;
+  link annotations with their structure; and let saving write the parent tree, ID tree, and catalog entries, also as
+  an incremental update that appends to an existing structure tree. The PDF/UA helpers write the identification and
+  title into the XMP metadata and check a document for common structural problems (untagged content, figures without
+  descriptions, missing language or title, table cells outside rows); the checker is not a validator
 - 🧱 **Layout Analysis**: Group the letters of a page into words, lines, and paragraph blocks with their font
   statistics; detect columns, figures, and running headers, footers, and page numbers; and read blocks and images in one
   reading order, column by column, using the tagged structure first where it is usable (the
@@ -153,7 +165,8 @@ Available today:
 
 Planned (not available yet):
 
-- 🗺️ **Tagged Writing**: Writing tagged, accessible documents with a structure tree, and automatic text and page layout
+- 🗺️ **Automatic Layout**: Automatic text and page layout (today the application decides where content goes and what
+  structure it has, and the tagged writing records it)
 - 🔗 **Long-Term Validation**: Embedding revocation data (a document security store) for PAdES B-LT and B-LTA
 - 🛠️ **Tool Commands**: Command-line PDF manipulation with `pdfkit`
 
