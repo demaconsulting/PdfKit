@@ -50,7 +50,7 @@ public static class PdfDocumentSigner
     ///     Signs a document and writes the signed file to a stream.
     /// </summary>
     /// <param name="document">The document to sign; not changed. Must not be encrypted or repaired.</param>
-    /// <param name="output">The writable stream that receives the complete signed file; left open.</param>
+    /// <param name="output">The writable stream that receives the complete signed file; left open. A seekable stream is truncated to the end of the file.</param>
     /// <param name="signer">The signer; must not be null.</param>
     /// <param name="options">The signature options; null for the defaults.</param>
     /// <param name="cancellationToken">Cancels the operation, including the signer and timestamp calls.</param>
@@ -82,7 +82,7 @@ public static class PdfDocumentSigner
         ArgumentNullException.ThrowIfNull(document);
         CheckOutput(output);
         var (file, result) = await SignCoreAsync(Snapshot(document), signer, options, cancellationToken).ConfigureAwait(false);
-        await output.WriteAsync(file, cancellationToken).ConfigureAwait(false);
+        await WriteOutputAsync(output, file, cancellationToken).ConfigureAwait(false);
         return result;
     }
 
@@ -117,7 +117,7 @@ public static class PdfDocumentSigner
     ///     Adds a document timestamp to a document and writes the timestamped file to a stream.
     /// </summary>
     /// <param name="document">The document; not changed. Must not be encrypted or repaired.</param>
-    /// <param name="output">The writable stream that receives the complete file; left open.</param>
+    /// <param name="output">The writable stream that receives the complete file; left open. A seekable stream is truncated to the end of the file.</param>
     /// <param name="client">The time-stamping authority; must not be null.</param>
     /// <param name="options">The timestamp options; null for the defaults.</param>
     /// <param name="cancellationToken">Cancels the operation, including the timestamp request.</param>
@@ -143,7 +143,7 @@ public static class PdfDocumentSigner
         ArgumentNullException.ThrowIfNull(document);
         CheckOutput(output);
         var (file, result) = await TimestampCoreAsync(Snapshot(document), client, options, cancellationToken).ConfigureAwait(false);
-        await output.WriteAsync(file, cancellationToken).ConfigureAwait(false);
+        await WriteOutputAsync(output, file, cancellationToken).ConfigureAwait(false);
         return result;
     }
 
@@ -207,7 +207,7 @@ public static class PdfDocumentSigner
             options.ContentsSize,
             estimate,
             options.DigestAlgorithm,
-            document => PrepareSignature(document, options, certificate, signerName, signingTime),
+            document => PrepareSignature(original, document, options, certificate, signerName, signingTime),
             async (digest, token) =>
             {
                 var cms = await ProduceAsync(
@@ -363,6 +363,7 @@ public static class PdfDocumentSigner
     /// <summary>
     ///     Adds the signature dictionary, field, appearance, and permissions of an approval or certification signature.
     /// </summary>
+    /// <param name="original">The bytes of the file being updated.</param>
     /// <param name="document">The document to update.</param>
     /// <param name="options">The options.</param>
     /// <param name="certificate">The signer certificate.</param>
@@ -370,17 +371,20 @@ public static class PdfDocumentSigner
     /// <param name="signingTime">The signing time.</param>
     /// <returns>The signature dictionary and field name.</returns>
     private static PreparedSignature PrepareSignature(
+        byte[] original,
         PdfDocument document,
         PdfSignatureOptions options,
         X509Certificate2 certificate,
         string signerName,
         DateTimeOffset signingTime)
     {
-        // The document's permissions must allow another signature
+        // The document's permissions must allow another signature; the certification is the one the first signed
+        // revision records, never only the latest catalog's claim (an unsigned update could remove or redirect it)
         var fields = SignatureFieldReader.ReadFields(document, out _);
-        var certification = SignatureFieldReader.GetDocMdpSignature(document, out _) is { } docMdp
-            ? SignatureFieldReader.GetCertificationLevel(document, docMdp) ?? PdfCertificationLevel.FormFilling
-            : (PdfCertificationLevel?)null;
+        var certification = FindSignedCertification(original, document, fields) ??
+            (SignatureFieldReader.GetDocMdpSignature(document, out _) is { } docMdp
+                ? SignatureFieldReader.GetCertificationLevel(document, docMdp) ?? PdfCertificationLevel.FormFilling
+                : (PdfCertificationLevel?)null);
         if (certification == PdfCertificationLevel.NoChanges)
         {
             throw new PdfSigningException("The document is certified with no changes permitted; it cannot be signed again.");
@@ -454,6 +458,80 @@ public static class PdfDocumentSigner
 
         SignatureFieldBuilder.Apply(document, target, signatureReference, appearance, options.FieldLock);
         return new PreparedSignature(signature, target.FullName);
+    }
+
+    /// <summary>
+    ///     Finds the certification level the document's first signature recorded in its own signed revision.
+    /// </summary>
+    /// <remarks>
+    ///     The latest catalog is not trusted: an unsigned later revision could remove or redirect
+    ///     <c>/Perms /DocMDP</c>. A signature is the certification only when the revision it covers names it there, its
+    ///     dictionary as of that revision declares a valid DocMDP transform, and no other signature field held a
+    ///     signature in that revision.
+    /// </remarks>
+    /// <param name="original">The bytes of the file.</param>
+    /// <param name="document">The document opened from <paramref name="original"/>.</param>
+    /// <param name="fields">The signature fields of the document.</param>
+    /// <returns>The level as signed, or null when no signature qualifies.</returns>
+    private static PdfCertificationLevel? FindSignedCertification(
+        byte[] original,
+        PdfDocument document,
+        IReadOnlyList<SignatureFieldEntry> fields)
+    {
+        PdfCertificationLevel? found = null;
+        var foundIndex = int.MaxValue;
+        foreach (var field in fields)
+        {
+            if (!field.IsSignature || field.ValueId is not { } id || field.ValueDictionary is not { } signature)
+            {
+                continue;
+            }
+
+            var range = SignatureByteRange.Check(
+                original, document.Resolve(signature.Get(SignatureNames.ByteRange)), document.Revisions, PdfSignatureOptions.MaxContentsSize);
+            if (range.CoveredRevisionIndex is not { } index || index >= foundIndex)
+            {
+                continue;
+            }
+
+            PdfDocument? covered = null;
+            try
+            {
+                // The last revision is the document itself; earlier ones are opened from their bytes
+                var end = document.Revisions[index].EndOffset;
+                var isWhole = end >= original.Length;
+                covered = isWhole ? document : PdfDocument.Open(original.AsMemory(0, (int)end));
+                if (SignatureFieldReader.GetDocMdpId(covered) == id &&
+                    covered.GetObject(id) is PdfDictionary signed &&
+                    signed.Get<PdfName>(SignatureNames.SubFilter, covered) != SignatureNames.Rfc3161 &&
+                    signed.Get<PdfName>(PdfName.Type, covered) != SignatureNames.DocTimeStamp &&
+                    SignatureFieldReader.GetDeclaredCertificationLevel(covered, signed) is { } level)
+                {
+                    var coveredFields = SignatureFieldReader.ReadFields(covered, out _);
+                    var isHeld = coveredFields.Any(item => item.FullName == field.FullName && item.ValueId == id);
+                    var hasEarlier = coveredFields.Any(item =>
+                        item.IsSignature && item.Value is not null and not PdfNull && item.ValueId != id);
+                    if (isHeld && !hasEarlier)
+                    {
+                        found = level;
+                        foundIndex = index;
+                    }
+                }
+            }
+            catch (PdfException)
+            {
+                // A revision that cannot be read does not record a certification
+            }
+            finally
+            {
+                if (!ReferenceEquals(covered, document))
+                {
+                    covered?.Dispose();
+                }
+            }
+        }
+
+        return found;
     }
 
     /// <summary>
@@ -582,6 +660,28 @@ public static class PdfDocumentSigner
         {
             throw new InvalidOperationException(
                 "A repaired document cannot be signed, because its offsets are not reliable; save it in full and open the saved file first.");
+        }
+    }
+
+    /// <summary>
+    ///     Writes the finished file to the output stream.
+    /// </summary>
+    /// <remarks>
+    ///     Cancellation is honored only before the first byte is written, so a canceled call never leaves a partial
+    ///     file behind; the write itself is not canceled. On a seekable stream, anything beyond the written file (stale
+    ///     bytes of a longer earlier content) is truncated, so the stream holds exactly the signed file.
+    /// </remarks>
+    /// <param name="output">The stream, positioned where the file starts.</param>
+    /// <param name="file">The finished file.</param>
+    /// <param name="cancellationToken">Cancels the operation before anything is written.</param>
+    /// <returns>A task that completes when the file is written.</returns>
+    private static async Task WriteOutputAsync(Stream output, byte[] file, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await output.WriteAsync(file, CancellationToken.None).ConfigureAwait(false);
+        if (output.CanSeek && output.Length > output.Position)
+        {
+            output.SetLength(output.Position);
         }
     }
 

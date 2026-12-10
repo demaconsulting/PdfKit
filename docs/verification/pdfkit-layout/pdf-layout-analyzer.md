@@ -50,6 +50,11 @@ is tested by `PdfLayoutAnalyzer_Analyze_Extraction_TextOptionsAndImages`.
 decoration of each page and not in the body; the same page analyzed alone keeps it as a block. This scenario is tested
 by `PdfLayoutAnalyzer_Analyze_HeadersFooters_AcrossGeometricPages`.
 
+**PdfLayoutAnalyzer_Analyze_FigureBetweenBlocks_InterleavedSequenceAndApproximateFlag**: two blocks with an image drawn
+last that fits between them give the sequence block, figure, block with reading indexes 0 to 2 and an exact order; an
+item limit of 2 keeps all three items and flags the order approximate. This scenario is tested by
+`PdfLayoutAnalyzer_Analyze_FigureBetweenBlocks_InterleavedSequenceAndApproximateFlag`.
+
 **PdfLayoutAnalyzer_Analyze_Limits_TruncatedAndApproximate**: a 5-letter limit keeps "first" and flags truncation; a
 text length limit of 3 flags truncation; an item limit of 2 flags an approximate order that still reads the blocks top
 to bottom; the defaults flag nothing. This scenario is tested by

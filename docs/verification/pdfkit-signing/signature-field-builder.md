@@ -28,6 +28,11 @@ appearance, listed in the page annotations. This scenario is tested by
 the flags become 7. This scenario is tested by
 `SignatureFieldBuilder_Apply_ExistingDirectFormAndIndirectAnnots_Appends`.
 
+**SignatureFieldBuilder_Apply_IndirectFormAndFields_Appends**: with an indirect form whose field array is also
+indirect and flags 4, and a direct empty annotation array, the new field is `Signature2`, the form stays the same
+indirect object, both arrays grow, and the flags become 7. This scenario is tested by
+`SignatureFieldBuilder_Apply_IndirectFormAndFields_Appends`.
+
 **SignatureFieldBuilder_Resolve_ExistingEmptyField_UsesItsWidgetAndLock**: the `Approval` field of the form document is
 filled with its rectangle, page, and lock. This scenario is tested by
 `SignatureFieldBuilder_Resolve_ExistingEmptyField_UsesItsWidgetAndLock`.

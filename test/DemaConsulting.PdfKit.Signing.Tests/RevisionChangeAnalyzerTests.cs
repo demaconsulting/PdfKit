@@ -193,6 +193,138 @@ public class RevisionChangeAnalyzerTests
     }
 
     /// <summary>
+    ///     Proves that a first certification that adds <c>/DocMDP</c> to existing permissions (direct or indirect) is a
+    ///     signature change.
+    /// </summary>
+    /// <param name="update">The kind of existing permissions.</param>
+    /// <param name="expected">The expected classification of the certification update.</param>
+    [Theory]
+    [InlineData("DirectEmpty", PdfModificationLevel.Signatures)]
+    [InlineData("IndirectEmpty", PdfModificationLevel.Signatures)]
+    [InlineData("DirectWithOtherEntry", PdfModificationLevel.Signatures)]
+    public void RevisionChangeAnalyzer_AnalyzeRevision_DocMdpAddedToExistingPermissions_FirstCertification(
+        string update,
+        PdfModificationLevel expected)
+    {
+        // Arrange: a document that already has permissions, then the first certification
+        var prepared = SigningTestDocuments.Update(SigningTestDocuments.FormDocument(), document =>
+        {
+            var permissions = new PdfDictionary();
+            if (update == "DirectWithOtherEntry")
+            {
+                permissions["Other"] = PdfBoolean.True;
+            }
+
+            document.Catalog["Perms"] = update == "IndirectEmpty" ? document.AddObject(permissions) : permissions;
+        });
+        var pdf = SigningTestDocuments.AddSignatureField(prepared, "First", certifyLevel: 2);
+        using var document = PdfDocument.Open(pdf);
+
+        // Act: analyze the certification
+        var changes = RevisionChangeAnalyzer.AnalyzeRevision(pdf, document.Revisions, document.Revisions.Count - 1, null, 10_000);
+
+        // Assert: its own first certification
+        Assert.Equal(expected, changes.Level);
+        Assert.False(changes.IsTruncated);
+    }
+
+    /// <summary>
+    ///     Proves that redefining an object as null is a modification rather than being skipped: nulling a field, the
+    ///     value of a signed field, or the signature a certification names is reported as other changes.
+    /// </summary>
+    /// <param name="target">The object that is nulled.</param>
+    [Theory]
+    [InlineData("TextField")]
+    [InlineData("SignatureField")]
+    [InlineData("SignatureValue")]
+    [InlineData("CertificationValue")]
+    public void RevisionChangeAnalyzer_AnalyzeRevision_ObjectRedefinedAsNull_ModifiedAsOther(string target)
+    {
+        // Arrange: a signed (or certified) form, then an update that nulls one of its objects
+        var form = SigningTestDocuments.FormDocument();
+        var signed = SigningTestDocuments.AddSignatureField(form, "First", certifyLevel: target == "CertificationValue" ? 2 : null);
+        var pdf = SigningTestDocuments.Update(signed, document =>
+        {
+            var fields = SignatureFieldReader.ReadFields(document, out _);
+            var id = target switch
+            {
+                "TextField" => fields.First(field => field.FullName == "Comment").FieldId!.Value,
+                "SignatureField" => fields.First(field => field.FullName == "First").FieldId!.Value,
+                _ => fields.First(field => field.FullName == "First").ValueId!.Value,
+            };
+            document.SetObject(id, PdfNull.Instance);
+        });
+        using var document = PdfDocument.Open(pdf);
+
+        // Act: analyze the nulling update
+        var changes = RevisionChangeAnalyzer.AnalyzeRevision(pdf, document.Revisions, document.Revisions.Count - 1, null, 10_000);
+
+        // Assert: a modified object that is an other change
+        Assert.Single(changes.ModifiedObjects);
+        Assert.Equal(PdfModificationLevel.Other, changes.Level);
+        Assert.False(changes.IsTruncated);
+    }
+
+    /// <summary>
+    ///     Proves that reordering existing fields or annotations is an other change, while appending is not.
+    /// </summary>
+    /// <param name="list">The list that is reordered.</param>
+    [Theory]
+    [InlineData("Fields")]
+    [InlineData("Annotations")]
+    public void RevisionChangeAnalyzer_AnalyzeRevision_ListReordered_Other(string list)
+    {
+        // Arrange: a form with two annotations, then an update that reverses the list
+        var form = SigningTestDocuments.AddAnnotation(SigningTestDocuments.AddAnnotation(SigningTestDocuments.FormDocument()));
+        var pdf = SigningTestDocuments.Update(form, document =>
+        {
+            var array = list == "Fields"
+                ? SignatureFieldReader.GetAcroForm(document)!.Get<PdfArray>("Fields", document)!
+                : document.Pages[0].Dictionary.Get<PdfArray>(PdfName.Annots, document)!;
+            var items = array.ToList();
+            Assert.True(items.Count >= 2);
+            array.Clear();
+            foreach (var item in Enumerable.Reverse(items))
+            {
+                array.Add(item);
+            }
+        });
+        using var document = PdfDocument.Open(pdf);
+
+        // Act: analyze the reordering update
+        var changes = RevisionChangeAnalyzer.AnalyzeRevision(pdf, document.Revisions, document.Revisions.Count - 1, null, 10_000);
+
+        // Assert: a reorder is not an append
+        Assert.Equal(PdfModificationLevel.Other, changes.Level);
+    }
+
+    /// <summary>
+    ///     Proves that one object holding more values than the per-revision budget truncates the analysis as other
+    ///     changes instead of being compared without bound.
+    /// </summary>
+    [Fact]
+    public void RevisionChangeAnalyzer_AnalyzeRevision_ObjectLargerThanBudget_Truncated()
+    {
+        // Arrange: an object of 500 values, then an update that changes its last value
+        var form = SigningTestDocuments.FormDocument();
+        var withBig = SigningTestDocuments.Update(form, document =>
+            document.Catalog["Big"] = document.AddObject(new PdfArray(Enumerable.Range(0, 500).Select(number => (PdfObject)new PdfInteger(number)))));
+        var pdf = SigningTestDocuments.Update(withBig, document =>
+            document.Catalog.Get<PdfArray>("Big", document)![499] = new PdfInteger(-1));
+        using var document = PdfDocument.Open(pdf);
+
+        // Act: analyze the last update with a small budget and with the default
+        var limited = RevisionChangeAnalyzer.AnalyzeRevision(pdf, document.Revisions, 2, null, 10_000, 50);
+        var unlimited = RevisionChangeAnalyzer.AnalyzeRevision(pdf, document.Revisions, 2, null, 10_000);
+
+        // Assert: truncated under the small budget only
+        Assert.True(limited.IsTruncated);
+        Assert.Equal(PdfModificationLevel.Other, limited.Level);
+        Assert.False(unlimited.IsTruncated);
+        Assert.Single(unlimited.ModifiedObjects);
+    }
+
+    /// <summary>
     ///     Rewrites the appearance entry of an existing signature field.
     /// </summary>
     /// <param name="document">The opened document; changed.</param>

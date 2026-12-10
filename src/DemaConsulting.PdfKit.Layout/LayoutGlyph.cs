@@ -331,7 +331,7 @@ internal sealed class LayoutGlyph
     ///     Non-finite coordinates become 0 (NaN) or ±<see cref="MaxCoordinate"/> (infinities), coordinates beyond
     ///     ±<see cref="MaxCoordinate"/> are clamped, a reversed box is reordered, and a size that is not finite or below
     ///     <see cref="MinSize"/> falls back to the box height and then to <see cref="MinSize"/>; a size above
-    ///     <see cref="MaxSize"/> is clamped. When <paramref name="displayBounds"/> is null, the display bounds are those
+    ///     <see cref="MaxSize"/> is clamped. Given display bounds are bounded to ±<see cref="MaxCoordinate"/> too. When <paramref name="displayBounds"/> is null, the display bounds are those
     ///     of the frame box.
     /// </remarks>
     /// <param name="text">The text of the letter, or null when it has none.</param>
@@ -352,7 +352,7 @@ internal sealed class LayoutGlyph
     /// <param name="artifactSequence">The number of the artifact sequence, or null.</param>
     /// <param name="artifactSubtype">The artifact subtype, or null.</param>
     /// <param name="letter">The source letter, or null.</param>
-    /// <param name="displayBounds">The display bounds, or null to derive them from the frame box.</param>
+    /// <param name="displayBounds">The display bounds, bounded to ±<see cref="MaxCoordinate"/>, or null to derive them from the frame box.</param>
     /// <returns>The glyph.</returns>
     public static LayoutGlyph Create(
         string? text,
@@ -407,7 +407,7 @@ internal sealed class LayoutGlyph
             IsItalic = isItalic,
             ArtifactSequence = artifactSequence,
             ArtifactSubtype = artifactSubtype,
-            DisplayBounds = displayBounds ?? frame.ToDisplayRectangle(startU, top, endU, bottom),
+            DisplayBounds = displayBounds is { } given ? SanitizeBounds(given) : frame.ToDisplayRectangle(startU, top, endU, bottom),
             IsWhitespace = !string.IsNullOrEmpty(text) && text.All(char.IsWhiteSpace),
             IsCombiningMark = !string.IsNullOrEmpty(text) && text.All(IsMark),
         };
@@ -531,6 +531,20 @@ internal sealed class LayoutGlyph
     /// <returns>The bounded coordinate.</returns>
     private static double Clamp(double value) =>
         double.IsNaN(value) ? 0.0 : Math.Clamp(value, -MaxCoordinate, MaxCoordinate);
+
+    /// <summary>
+    ///     Bounds the coordinates of display bounds given by a letter, which may be finite but enormous.
+    /// </summary>
+    /// <param name="bounds">The display bounds.</param>
+    /// <returns>The bounds with every edge within ±<see cref="MaxCoordinate"/>.</returns>
+    private static PdfDisplayRectangle SanitizeBounds(PdfDisplayRectangle bounds)
+    {
+        var left = Clamp(bounds.X);
+        var top = Clamp(bounds.Y);
+        var right = Math.Max(left, Clamp(bounds.Right));
+        var bottom = Math.Max(top, Clamp(bounds.Bottom));
+        return new PdfDisplayRectangle(left, top, right - left, bottom - top);
+    }
 
     /// <summary>
     ///     Decides whether a character is a combining mark that is drawn over the previous letter.

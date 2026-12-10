@@ -28,8 +28,9 @@ v1.5 and keeps its chain; an EC certificate defaults to ECDSA with an empty chai
 1024 key, PSS with an EC key, ECDSA with an RSA key, a null chain entry, a key of another certificate, and a null
 certificate are refused. This scenario is tested by `PdfCertificateSigner_Constructor_UnusableKeyOrAlgorithm_Throws`.
 
-**PdfCertificateSigner_SignHashAsync_EachAlgorithm_VerifiesWithPublicKey**: RSA PKCS #1 v1.5, RSA-PSS, and ECDSA on
-the three curves sign a SHA-384 digest with values that verify with the public key. This scenario is tested by
+**PdfCertificateSigner_SignHashAsync_EachAlgorithm_VerifiesWithPublicKey**: RSA PKCS #1 v1.5, RSA-PSS, and ECDSA on the
+three curves sign a SHA-256, a SHA-384, and a SHA-512 digest each, with values that verify with the public key and the
+matching hash algorithm. This scenario is tested by
 `PdfCertificateSigner_SignHashAsync_EachAlgorithm_VerifiesWithPublicKey`.
 
 **PdfCertificateSigner_SignHashAsync_SeparateKeyHandle_Verifies**: a certificate without its key signs with a separate

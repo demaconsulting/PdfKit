@@ -108,13 +108,15 @@ internal static class RevisionChangeAnalyzer
     /// <param name="index">The revision index; at least 1.</param>
     /// <param name="password">The password, or null.</param>
     /// <param name="maxObjects">The largest number of objects compared.</param>
+    /// <param name="maxValues">The largest number of values visited in the revision; the default when 0.</param>
     /// <returns>The changes.</returns>
     internal static PdfRevisionChanges AnalyzeRevision(
         ReadOnlyMemory<byte> data,
         IReadOnlyList<PdfRevision> revisions,
         int index,
         string? password,
-        int maxObjects)
+        int maxObjects,
+        int maxValues = 0)
     {
         var revision = revisions[index];
         var beforeEnd = revisions[index - 1].EndOffset;
@@ -133,12 +135,47 @@ internal static class RevisionChangeAnalyzer
                 return Truncated(index);
             }
 
-            return Compare(before, after, revision, index, data[..(int)revision.EndOffset], revisions);
+            return Compare(
+                before, after, revision, index, data[..(int)revision.EndOffset], revisions, maxValues > 0 ? maxValues : WorkBudget.DefaultLimit);
         }
         catch (PdfException)
         {
             return Truncated(index);
         }
+    }
+
+    /// <summary>
+    ///     Counts the values visited while comparing and traversing one revision, so that a single hostile object
+    ///     holding a huge array or dictionary cannot consume unbounded time.
+    /// </summary>
+    private sealed class WorkBudget
+    {
+        /// <summary>
+        ///     The values that may be visited while analyzing one revision, unless a smaller limit is given.
+        /// </summary>
+        public const int DefaultLimit = 4_000_000;
+
+        /// <summary>
+        ///     The number of values that may still be visited.
+        /// </summary>
+        private int _remaining;
+
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="WorkBudget"/> class.
+        /// </summary>
+        /// <param name="limit">The number of values that may be visited.</param>
+        public WorkBudget(int limit) => _remaining = limit;
+
+        /// <summary>
+        ///     Gets a value indicating whether the budget is used up; comparisons then stop and report a difference.
+        /// </summary>
+        public bool IsExceeded => _remaining < 0;
+
+        /// <summary>
+        ///     Records the visit of one value.
+        /// </summary>
+        /// <returns><see langword="true"/> while the budget is not used up.</returns>
+        public bool Spend() => --_remaining >= 0;
     }
 
     /// <summary>
@@ -150,6 +187,7 @@ internal static class RevisionChangeAnalyzer
     /// <param name="index">The revision index.</param>
     /// <param name="data">The bytes of the file up to the end of the revision.</param>
     /// <param name="revisions">The revisions of the file, used to recover the generation of a freed object.</param>
+    /// <param name="maxValues">The largest number of values visited in the revision.</param>
     /// <returns>The changes.</returns>
     private static PdfRevisionChanges Compare(
         PdfDocument before,
@@ -157,25 +195,35 @@ internal static class RevisionChangeAnalyzer
         PdfRevision revision,
         int index,
         ReadOnlyMemory<byte> data,
-        IReadOnlyList<PdfRevision> revisions)
+        IReadOnlyList<PdfRevision> revisions,
+        int maxValues)
     {
         // Added and modified objects, skipping structure and identical rewrites
+        var budget = new WorkBudget(maxValues);
         var added = new List<PdfObjectId>();
         var modified = new List<PdfObjectId>();
         foreach (var id in revision.DefinedObjects)
         {
             var newValue = after.GetObject(id);
-            if (newValue is PdfNull || IsStructural(newValue))
+            if (IsStructural(newValue))
             {
                 continue;
             }
 
             var oldValue = before.GetObject(id);
-            if (oldValue is PdfNull)
+            if (newValue is PdfNull)
+            {
+                // Redefining a live object as null deletes its content; it is a modification, never a no-op
+                if (oldValue is not PdfNull)
+                {
+                    modified.Add(id);
+                }
+            }
+            else if (oldValue is PdfNull)
             {
                 added.Add(id);
             }
-            else if (!DeepEquals(oldValue, newValue, 0))
+            else if (!DeepEquals(oldValue, newValue, 0, budget))
             {
                 modified.Add(id);
             }
@@ -188,17 +236,24 @@ internal static class RevisionChangeAnalyzer
             .ToList();
 
         // Classify by role, then let added objects inherit the class of the changes that refer to them
-        var context = new ClassificationContext(before, after, revision, data);
+        var context = new ClassificationContext(before, after, revision, data, budget);
+        var addedSet = added.ToHashSet();
         var levels = new Dictionary<PdfObjectId, PdfModificationLevel>();
         foreach (var id in added.Concat(modified))
         {
-            if (context.Classify(id, added.Contains(id)) is { } level)
+            if (context.Classify(id, addedSet.Contains(id)) is { } level)
             {
                 levels[id] = level;
             }
         }
 
-        Propagate(after, levels, added.ToHashSet());
+        Propagate(after, levels, addedSet, budget);
+
+        // A revision too large to analyze within the budget is truncated, not classified from partial work
+        if (budget.IsExceeded)
+        {
+            return Truncated(index);
+        }
 
         // Unclassified changes, and deletions, are other changes
         var overall = PdfModificationLevel.None;
@@ -259,13 +314,18 @@ internal static class RevisionChangeAnalyzer
     /// <param name="after">The new document.</param>
     /// <param name="levels">The classes found so far; extended.</param>
     /// <param name="added">The added objects.</param>
-    private static void Propagate(PdfDocument after, Dictionary<PdfObjectId, PdfModificationLevel> levels, HashSet<PdfObjectId> added)
+    /// <param name="budget">The work budget of the revision.</param>
+    private static void Propagate(
+        PdfDocument after,
+        Dictionary<PdfObjectId, PdfModificationLevel> levels,
+        HashSet<PdfObjectId> added,
+        WorkBudget budget)
     {
         var queue = new Queue<PdfObjectId>(levels.Keys);
         while (queue.TryDequeue(out var id))
         {
             var level = levels[id];
-            foreach (var target in References(after.GetObject(id)).Where(added.Contains))
+            foreach (var target in References(after.GetObject(id), budget).Where(added.Contains))
             {
                 // An added object referred to by several changes takes the highest class
                 if (!levels.TryGetValue(target, out var existing) || existing < level)
@@ -281,13 +341,19 @@ internal static class RevisionChangeAnalyzer
     ///     Lists the references in an object's direct value, including a stream's dictionary.
     /// </summary>
     /// <param name="value">The object.</param>
+    /// <param name="budget">The work budget of the revision.</param>
     /// <returns>The referenced identities.</returns>
-    private static IEnumerable<PdfObjectId> References(PdfObject value)
+    private static IEnumerable<PdfObjectId> References(PdfObject value, WorkBudget budget)
     {
         var stack = new Stack<(PdfObject Value, int Depth)>();
         stack.Push((value, 0));
         while (stack.TryPop(out var item))
         {
+            if (!budget.Spend())
+            {
+                yield break;
+            }
+
             if (item.Depth > MaxDepth)
             {
                 continue;
@@ -337,10 +403,16 @@ internal static class RevisionChangeAnalyzer
     /// <param name="left">The first value.</param>
     /// <param name="right">The second value.</param>
     /// <param name="depth">The current nesting depth.</param>
+    /// <param name="budget">The work budget shared by the comparisons of a revision, or null for none.</param>
     /// <returns><see langword="true"/> when equal; values nested past the limit are treated as different.</returns>
-    internal static bool DeepEquals(PdfObject? left, PdfObject? right, int depth)
+    private static bool DeepEquals(PdfObject? left, PdfObject? right, int depth, WorkBudget? budget)
     {
         if (depth > MaxDepth)
+        {
+            return false;
+        }
+
+        if (budget is not null && !budget.Spend())
         {
             return false;
         }
@@ -356,13 +428,23 @@ internal static class RevisionChangeAnalyzer
             (PdfBoolean a, PdfBoolean b) => a.Value == b.Value,
             (PdfNull, PdfNull) => true,
             (PdfStream a, PdfStream b) => a.EncodedData.Span.SequenceEqual(b.EncodedData.Span) &&
-                                          DictionaryEquals(a.Dictionary, b.Dictionary, depth, PdfName.Length),
+                                          DictionaryEquals(a.Dictionary, b.Dictionary, depth, PdfName.Length, budget),
             (PdfArray a, PdfArray b) => a.Count == b.Count &&
-                                        a.Zip(b).All(pair => DeepEquals(pair.First, pair.Second, depth + 1)),
-            (PdfDictionary a, PdfDictionary b) => DictionaryEquals(a, b, depth, null),
+                                        a.Zip(b).All(pair => DeepEquals(pair.First, pair.Second, depth + 1, budget)),
+            (PdfDictionary a, PdfDictionary b) => DictionaryEquals(a, b, depth, null, budget),
             _ => false,
         };
     }
+
+    /// <summary>
+    ///     Compares two values structurally, without a work budget.
+    /// </summary>
+    /// <param name="left">The first value.</param>
+    /// <param name="right">The second value.</param>
+    /// <param name="depth">The current nesting depth.</param>
+    /// <returns><see langword="true"/> when equal; values nested past the limit are treated as different.</returns>
+    internal static bool DeepEquals(PdfObject? left, PdfObject? right, int depth) =>
+        DeepEquals(left, right, depth, null);
 
     /// <summary>
     ///     Compares two dictionaries by key, optionally ignoring one key.
@@ -371,11 +453,12 @@ internal static class RevisionChangeAnalyzer
     /// <param name="right">The second dictionary.</param>
     /// <param name="depth">The current nesting depth.</param>
     /// <param name="ignored">A key to ignore, or null.</param>
+    /// <param name="budget">The work budget, or null for none.</param>
     /// <returns><see langword="true"/> when equal.</returns>
-    private static bool DictionaryEquals(PdfDictionary left, PdfDictionary right, int depth, PdfName? ignored)
+    private static bool DictionaryEquals(PdfDictionary left, PdfDictionary right, int depth, PdfName? ignored, WorkBudget? budget)
     {
         var keys = left.Keys.Concat(right.Keys).Where(key => key != ignored).Distinct();
-        return keys.All(key => DeepEquals(left.Get(key), right.Get(key), depth + 1));
+        return keys.All(key => DeepEquals(left.Get(key), right.Get(key), depth + 1, budget));
     }
 
     /// <summary>
@@ -476,14 +559,26 @@ internal static class RevisionChangeAnalyzer
         private readonly ReadOnlyMemory<byte> _data;
 
         /// <summary>
+        ///     The work budget of the analyzed revision.
+        /// </summary>
+        private readonly WorkBudget _budget;
+
+        /// <summary>
         ///     Initializes a new instance of the <see cref="ClassificationContext"/> class.
         /// </summary>
         /// <param name="before">The document ending at the previous revision.</param>
         /// <param name="after">The document ending at the analyzed revision.</param>
         /// <param name="revision">The analyzed revision.</param>
         /// <param name="data">The bytes of the file up to the end of the analyzed revision.</param>
-        public ClassificationContext(PdfDocument before, PdfDocument after, PdfRevision revision, ReadOnlyMemory<byte> data)
+        /// <param name="budget">The work budget of the analyzed revision.</param>
+        public ClassificationContext(
+            PdfDocument before,
+            PdfDocument after,
+            PdfRevision revision,
+            ReadOnlyMemory<byte> data,
+            WorkBudget budget)
         {
+            _budget = budget;
             _before = before;
             _after = after;
             _revision = revision;
@@ -552,6 +647,12 @@ internal static class RevisionChangeAnalyzer
             var value = _after.GetObject(id);
             var old = isAdded ? null : _before.GetObject(id);
 
+            // An object redefined as null lost its content, whatever role it had
+            if (value is PdfNull)
+            {
+                return PdfModificationLevel.Other;
+            }
+
             // Containers the signature workflow appends to
             if (id == _catalog)
             {
@@ -575,7 +676,12 @@ internal static class RevisionChangeAnalyzer
 
             if (id == _permissions)
             {
-                return isAdded && IsFirstCertification() ? PdfModificationLevel.Signatures : PdfModificationLevel.Other;
+                if (!isAdded)
+                {
+                    return ClassifyExistingPermissions(value as PdfDictionary, old as PdfDictionary);
+                }
+
+                return IsFirstCertification() ? PdfModificationLevel.Signatures : PdfModificationLevel.Other;
             }
 
             if (id == _securityStore)
@@ -639,10 +745,8 @@ internal static class RevisionChangeAnalyzer
                 else if (key == SignatureNames.Perms)
                 {
                     // Permissions may be added only by the first certification, with its own signature; never changed
-                    // or removed afterwards
-                    level = Max(level, !old.ContainsKey(key) && IsFirstCertification()
-                        ? PdfModificationLevel.Signatures
-                        : PdfModificationLevel.Other);
+                    // or removed afterwards. A first certification may also add /DocMDP to existing permissions
+                    level = Max(level, ClassifyCatalogPermissions(value, old, key));
                 }
                 else
                 {
@@ -653,6 +757,44 @@ internal static class RevisionChangeAnalyzer
             }
 
             return level;
+        }
+
+        /// <summary>
+        ///     Classifies a change of the catalog <c>/Perms</c> entry.
+        /// </summary>
+        /// <param name="value">The new catalog.</param>
+        /// <param name="old">The previous catalog.</param>
+        /// <param name="key">The <c>/Perms</c> key.</param>
+        /// <returns>The class.</returns>
+        private PdfModificationLevel ClassifyCatalogPermissions(PdfDictionary value, PdfDictionary old, PdfName key)
+        {
+            if (old.Get(key) is PdfDictionary oldPermissions && value.Get(key) is PdfDictionary newPermissions)
+            {
+                return ClassifyExistingPermissions(newPermissions, oldPermissions);
+            }
+
+            return !old.ContainsKey(key) && IsFirstCertification() ? PdfModificationLevel.Signatures : PdfModificationLevel.Other;
+        }
+
+        /// <summary>
+        ///     Classifies a change of an existing permissions dictionary: only the first certification may add
+        ///     <c>/DocMDP</c>, and nothing else may change or be removed.
+        /// </summary>
+        /// <param name="value">The new permissions.</param>
+        /// <param name="old">The previous permissions.</param>
+        /// <returns>The class.</returns>
+        private PdfModificationLevel ClassifyExistingPermissions(PdfDictionary? value, PdfDictionary? old)
+        {
+            if (value is null || old is null)
+            {
+                return PdfModificationLevel.Other;
+            }
+
+            var changed = ChangedKeys(value, old).ToList();
+            return changed.Count == 1 && changed[0] == SignatureNames.DocMDP && !old.ContainsKey(SignatureNames.DocMDP) &&
+                   value.ContainsKey(SignatureNames.DocMDP) && IsFirstCertification()
+                ? PdfModificationLevel.Signatures
+                : PdfModificationLevel.Other;
         }
 
         /// <summary>
@@ -749,7 +891,14 @@ internal static class RevisionChangeAnalyzer
             if (newIds.Contains(null) || oldIds.Contains(null))
             {
                 // Direct annotations or fields cannot be tracked by identity
-                return DeepEquals(value, old, 0) ? PdfModificationLevel.None : PdfModificationLevel.Other;
+                return DeepEquals(value, old, 0, _budget) ? PdfModificationLevel.None : PdfModificationLevel.Other;
+            }
+
+            // Existing items keep their order and new items are appended; a reorder changes field and annotation order
+            var retained = oldIds.Where(newIds.Contains).ToList();
+            if (!newIds.Take(retained.Count).SequenceEqual(retained))
+            {
+                return PdfModificationLevel.Other;
             }
 
             // Removed items may only be annotations other than widgets; added items are classified by kind
@@ -986,8 +1135,8 @@ internal static class RevisionChangeAnalyzer
         /// <param name="value">The new dictionary.</param>
         /// <param name="old">The previous dictionary.</param>
         /// <returns>The changed keys.</returns>
-        private static IEnumerable<PdfName> ChangedKeys(PdfDictionary value, PdfDictionary old) =>
-            value.Keys.Concat(old.Keys).Distinct().Where(key => !DeepEquals(value.Get(key), old.Get(key), 0));
+        private IEnumerable<PdfName> ChangedKeys(PdfDictionary value, PdfDictionary old) =>
+            value.Keys.Concat(old.Keys).Distinct().Where(key => !DeepEquals(value.Get(key), old.Get(key), 0, _budget));
 
         /// <summary>
         ///     Determines whether a signature field holds a document timestamp.

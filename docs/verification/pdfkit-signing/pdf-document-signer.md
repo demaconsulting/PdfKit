@@ -28,6 +28,10 @@ with no signature made. This scenario is tested by `PdfDocumentSigner_SignAsync_
 signer failure becomes a signing exception with the cryptographic exception inside; the output stays empty. This
 scenario is tested by `PdfDocumentSigner_SignAsync_CanceledOrSignerFails_NothingWritten`.
 
+**PdfDocumentSigner_SignAsync_LongerExistingStream_TruncatedToSignedFile**: a seekable stream at position 0 that holds 2
+000 000 bytes ends up exactly as long as the reported file length, and its content verifies as signed. This scenario is
+tested by `PdfDocumentSigner_SignAsync_LongerExistingStream_TruncatedToSignedFile`.
+
 **PdfDocumentSigner_SignAsync_PendingEdits_SavedAsOwnRevisionWithResult**: a pending title change becomes revision 1 and
 the signature revision 2; the dictionary has its type, filter, encoding, name, and reason; the result reports the field,
 the time truncated to seconds, the length, the byte range, and sizes. This scenario is tested by
@@ -50,6 +54,11 @@ is tested by `PdfDocumentSigner_SignAsync_OutputNotAtStart_Throws`.
 **PdfDocumentSigner_SignAsync_CertifyWithUnreadableSignatureValue_Throws** (error path): a signature field whose value
 is not a dictionary still counts as signed, so certification is refused before the signer is called. This scenario is
 tested by `PdfDocumentSigner_SignAsync_CertifyWithUnreadableSignatureValue_Throws`.
+
+**PdfDocumentSigner_SignAsync_CertificationPermsTamperedLater_StillRefused** (error path): a document certified with no
+changes permitted, then an unsigned update that removes `/Perms` or redirects `/DocMDP` to another dictionary, is still
+refused for a further signature with a signing exception, before the signer is called. This scenario is tested by
+`PdfDocumentSigner_SignAsync_CertificationPermsTamperedLater_StillRefused`.
 
 **PdfDocumentSigner_SignAsync_NewFieldUnderFormFillCertification_RefusedUnlessAllowed** (error path): in a document
 certified with form filling, a new signature field is refused with a signing exception naming it, before the signer is

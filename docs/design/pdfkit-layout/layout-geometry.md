@@ -60,20 +60,23 @@ bounding box of the four quadrilateral corners; the baseline is the frame `v` of
 `IsBoldFont` (descriptor weight ≥ 600, ForceBold flag bit 19, or a name containing Bold, Black, Heavy, or Demi) and
 `IsItalicFont` (descriptor italic flag, a finite italic angle other than 0, or a name containing Italic or Oblique),
 names compared ignoring case; the subtype is the `/Subtype` name of the outermost artifact's property list. The
-letter's own `DisplayBounds` are kept.
+letter's own `DisplayBounds` are kept, bounded to ±`MaxCoordinate`.
 
 **LayoutGlyph.Create(...)**: sanitizes and builds a glyph: NaN coordinates become 0, others are clamped to
-±`MaxCoordinate`, a reversed box is reordered, a size that is not finite or below `MinSize` falls back to the box
-height and then to `MinSize`, and a size above `MaxSize` is clamped; display bounds default to the frame box mapped to
-display space. **StripSubsetTag** removes six uppercase ASCII letters and a plus sign at the start of a name.
-**FindArtifact** walks the marked-content parents and returns the outermost sequence tagged `Artifact`.
+±`MaxCoordinate`, a reversed box is reordered, a size that is not finite or below `MinSize` falls back to the box height
+and then to `MinSize`, and a size above `MaxSize` is clamped; display bounds default to the frame box mapped to display
+space, and display bounds that are given (a letter's own) are bounded the same way: every edge is clamped to
+±`MaxCoordinate` and reordered, so enormous finite bounds cannot overflow later arithmetic. **StripSubsetTag** removes
+six uppercase ASCII letters and a plus sign at the start of a name. **FindArtifact** walks the marked-content parents
+and returns the outermost sequence tagged `Artifact`.
 
 **SpatialGrid.Add(item, box)**: orders the box (NaN as 0); a box covering more than `MaxCellsPerItem` cells goes to the
 oversize list; otherwise the entry index is appended to each covered cell. Cell indexes are `floor(coordinate / cell)`,
 saturated far outside the range of a long. **Query(box, maxCandidates)**: scans the oversize list, then the covered
 cells row by row (or, when the query covers more cells than are occupied, the sorted occupied cells inside it); each
 cell visited and each entry tested spends one unit of a budget of `maxCandidates × ScanBudgetFactor`; entries are tested
-once (touching edges intersect); the search stops at `maxCandidates` hits or an empty budget; hits are returned in
+once (touching edges intersect); the search stops at `maxCandidates` hits or an empty budget (which the overload with an
+`isTruncated` output reports, so a caller can tell a search cut short from a complete one); hits are returned in
 insertion order. Work per query is therefore O(`maxCandidates`), and a page with every item at one point stays near
 linear.
 

@@ -90,30 +90,50 @@ public class PdfCertificateSignerTests
     [InlineData("P521", false)]
     public async Task PdfCertificateSigner_SignHashAsync_EachAlgorithm_VerifiesWithPublicKey(string key, bool pss)
     {
-        // Arrange: a signer and a SHA-384 digest
+        // Arrange: a signer
         var certificate = TestCertificates.ByName(key);
         var signer = new PdfCertificateSigner(certificate, algorithm: pss ? PdfSignatureAlgorithm.RsaPss : null);
-        var hash = SHA384.HashData("content"u8);
 
-        // Act: sign the digest
-        var signature = await signer.SignHashAsync(hash, PdfDigestAlgorithm.Sha384, TestContext.Current.CancellationToken);
-
-        // Assert: the value verifies with the public key (IEEE P1363 for ECDSA)
-        bool valid;
-        if (certificate.GetECDsaPublicKey() is { } ecdsa)
+        // Act / Assert: the value for each digest algorithm verifies with the public key and the matching hash
+        foreach (var digest in new[] { PdfDigestAlgorithm.Sha256, PdfDigestAlgorithm.Sha384, PdfDigestAlgorithm.Sha512 })
         {
-            using (ecdsa)
+            var name = digest.ToHashAlgorithmName();
+            var hash = HashData(name, "content"u8);
+            var signature = await signer.SignHashAsync(hash, digest, TestContext.Current.CancellationToken);
+
+            // IEEE P1363 for ECDSA
+            bool valid;
+            if (certificate.GetECDsaPublicKey() is { } ecdsa)
             {
-                valid = ecdsa.VerifyHash(hash, signature);
+                using (ecdsa)
+                {
+                    valid = ecdsa.VerifyHash(hash, signature);
+                }
             }
+            else
+            {
+                using var rsa = certificate.GetRSAPublicKey()!;
+                valid = rsa.VerifyHash(hash, signature, name, pss ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1);
+            }
+
+            Assert.True(valid, $"{key} {digest}");
         }
-        else
+    }
+
+    /// <summary>
+    ///     Hashes data with a named algorithm.
+    /// </summary>
+    /// <param name="name">The hash algorithm: SHA-256, SHA-384, or SHA-512.</param>
+    /// <param name="data">The data.</param>
+    /// <returns>The digest.</returns>
+    private static byte[] HashData(HashAlgorithmName name, ReadOnlySpan<byte> data)
+    {
+        if (name == HashAlgorithmName.SHA256)
         {
-            using var rsa = certificate.GetRSAPublicKey()!;
-            valid = rsa.VerifyHash(hash, signature, HashAlgorithmName.SHA384, pss ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1);
+            return SHA256.HashData(data);
         }
 
-        Assert.True(valid);
+        return name == HashAlgorithmName.SHA384 ? SHA384.HashData(data) : SHA512.HashData(data);
     }
 
     /// <summary>

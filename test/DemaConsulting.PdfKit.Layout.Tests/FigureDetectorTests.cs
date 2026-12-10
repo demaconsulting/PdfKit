@@ -214,6 +214,40 @@ public class FigureDetectorTests
     }
 
     /// <summary>
+    ///     Proves that the text coverage of an image counts every block lying on it, not a sample: an image under many
+    ///     small blocks whose total coverage exceeds the limit is a text background, even though the blocks counted
+    ///     before the default candidate limit would not exceed it.
+    /// </summary>
+    [Fact]
+    public void FigureDetector_Classify_ManyBlocksOnImage_AllCountedForCoverage()
+    {
+        // Arrange: 100 identical small blocks in a column, one per 40 points, all lying on a tall narrow image
+        var glyphs = new List<LayoutGlyph>();
+        for (var index = 0; index < 100; index++)
+        {
+            glyphs.AddRange(TestGlyphs.Run("ab", 100, 50 + (index * 40), index * 2));
+        }
+
+        var blocks = LayoutTestDocuments.BlocksOf(glyphs);
+        var grid = FigureDetector.BlockGrid(blocks, Size);
+        var image = new PdfDisplayRectangle(90, 0, 40, 4100);
+        var blockArea = blocks.Sum(block => block.DisplayBounds.Width * block.DisplayBounds.Height);
+        var imageArea = image.Width * image.Height;
+
+        // The limit lies between the coverage of the first 64 blocks and of all 100
+        var limit = 0.9 * blockArea / imageArea;
+        var options = new PdfFigureOptions { MaxTextCoverage = limit };
+
+        // Act: classify the image
+        var exclusion = FigureDetector.Classify(image, false, 600, 5000, Size, grid, options).Exclusion;
+
+        // Assert: all 100 blocks were counted, so the image is a text background
+        Assert.Equal(100, blocks.Count);
+        Assert.True(0.64 * blockArea / imageArea < limit);
+        Assert.Equal(FigureExclusion.TextBackground, exclusion);
+    }
+
+    /// <summary>
     ///     Proves that the minimum size and the page and text area limits follow the options.
     /// </summary>
     [Fact]

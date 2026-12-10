@@ -145,7 +145,8 @@ sections:
           - id: PdfKitLayout-BlockSegmenter-Complete
             title: >-
               The BlockSegmenter unit shall put every line into exactly one block, with bounded work on hostile input
-              such as many lines at one point and extreme sizes and coordinates.
+              such as many lines at one point and extreme sizes and coordinates, never linking a line whose
+              neighborhood was too dense to examine completely.
             justification: |
               No text may be lost or duplicated, and crafted pages must not exhaust time or memory.
             tests:
