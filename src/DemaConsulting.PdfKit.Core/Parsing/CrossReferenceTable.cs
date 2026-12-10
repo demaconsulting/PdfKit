@@ -25,6 +25,9 @@ internal sealed class CrossReferenceTable
     ///     The correction the reader added to every offset recorded in the file; 0 for a normal file and for a
     ///     repaired table. Must not be negative.
     /// </param>
+    /// <param name="catalogIds">
+    ///     The identities of the objects a repair scan found to be direct catalog dictionaries; empty otherwise.
+    /// </param>
     /// <exception cref="ArgumentNullException">Thrown when any reference argument is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="offsetBase"/> is negative.</exception>
     public CrossReferenceTable(
@@ -33,7 +36,8 @@ internal sealed class CrossReferenceTable
         IReadOnlyList<CrossReferenceSection> sections,
         bool isRepaired,
         IReadOnlyList<PdfObjectId> objectStreamIds,
-        long offsetBase = 0)
+        long offsetBase = 0,
+        IReadOnlyCollection<PdfObjectId>? catalogIds = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offsetBase);
         ArgumentNullException.ThrowIfNull(entries);
@@ -46,7 +50,14 @@ internal sealed class CrossReferenceTable
         IsRepaired = isRepaired;
         ObjectStreamIds = objectStreamIds;
         OffsetBase = offsetBase;
+        CatalogIds = catalogIds ?? [];
     }
+
+    /// <summary>
+    ///     Gets the identities (number and generation) of the direct catalog dictionaries found by a repair scan;
+    ///     empty for a table read from cross-reference sections.
+    /// </summary>
+    public IReadOnlyCollection<PdfObjectId> CatalogIds { get; }
 
     /// <summary>
     ///     Gets the entries keyed by object number, where the newest revision's entry wins.

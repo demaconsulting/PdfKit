@@ -847,9 +847,13 @@ internal sealed class ObjectStore : IPdfObjectResolver
         var id = new PdfObjectId(number, generation);
         if (GetObject(id) is not PdfStream stream)
         {
-            throw new PdfFormatException($"Object stream {id} is missing or is not a stream.");
+            // Remember the failure so every later request repeats the first cause
+            var notStream = new PdfFormatException($"Object stream {id} is missing or is not a stream.");
+            _failedObjectStreams[number] = notStream;
+            throw notStream;
         }
 
+        // Decode it and keep it in the cache when it fits
         // Decode it and keep it in the cache when it fits
         var reader = OpenObjectStream(id, stream);
         KeepObjectStream(reader);

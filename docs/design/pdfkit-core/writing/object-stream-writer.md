@@ -21,7 +21,8 @@ load any one of its objects, so the cap keeps loading cheap; callers split large
 **Build(IReadOnlyList<(int Number, byte[] Body)> objects, bool compress)**: builds an object stream.
 
 - *Algorithm*:
-  1. Check that there are 1 to 100 objects, each with a positive number and a body.
+  1. Check that there are 1 to 100 objects, each with a positive number, a number no other object in the stream
+     uses (the number-to-index mapping must be unambiguous), and a body.
   2. Write the header as `number offset` pairs separated by spaces and ending with a line feed, where each offset
      counts from the start of the first body; the header length is `/First`.
   3. Append each body followed by a line feed.
@@ -34,7 +35,8 @@ load any one of its objects, so the cap keeps loading cheap; callers split large
 
 #### Error Handling
 
-`ArgumentException` for no objects, more than 100, or a number that is not positive; `ArgumentNullException` for a
+`ArgumentException` for no objects, more than 100, a number that is not positive, or a number that appears twice;
+`ArgumentNullException` for a
 null list or body. These are caller defects; nothing is written.
 
 #### Dependencies

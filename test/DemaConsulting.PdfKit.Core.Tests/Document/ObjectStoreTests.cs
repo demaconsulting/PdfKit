@@ -245,6 +245,37 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that an object stream entry naming an object that is not a stream is remembered, so every later
+    ///     request carries the first failure as its cause.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_GetObject_ObjectStreamIsNotAStream_FailsAgainWithFirstError()
+    {
+        // Arrange: objects 6 and 7 are listed in "object stream" 5, which is a plain string object
+        var builder = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, Pages)
+            .Object(5, "(not a stream)");
+        var data = FinishWithStreamXref(
+            builder,
+            9,
+            "/Root 1 0 R",
+            InUse(builder, 1),
+            InUse(builder, 2),
+            InUse(builder, 5),
+            (6, 2, 5, 0),
+            (7, 2, 5, 1));
+        var store = ObjectStore.Open(data, null);
+
+        // Act: load both compressed objects
+        var first = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(6, 0)));
+        var again = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(7, 0)));
+
+        // Assert: the repeated request carries the first error as its cause
+        Assert.Same(first, again.InnerException);
+    }
+
+    /// <summary>
     ///     Proves that a long chain of streams, each with its <c>/Length</c> referring to the next stream, is read
     ///     without exhausting the stack: loads nested deeper than the limit are refused, so the parser finds the
     ///     end of those streams by searching for <c>endstream</c>.

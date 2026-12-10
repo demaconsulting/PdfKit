@@ -101,7 +101,7 @@ sections:
               - id: PdfKitCore-StandardSecurityHandler-ExemptObjects
                 title: >-
                   The StandardSecurityHandler unit shall leave the encryption dictionary, cross-reference streams
-                  with their dictionaries, and the contents string of signature dictionaries in the clear,
+                  with their dictionaries, and only the direct contents string of signature dictionaries in the clear,
                   recognizing a signature dictionary by its type or by a byte range that is direct or indirect.
                 justification: |
                   ISO 32000-2 §7.6.2 exempts these values; they are needed in the clear to authenticate, to locate
@@ -109,6 +109,7 @@ sections:
                 tests:
                   - StandardSecurityHandler_DecryptObject_ExemptObjects_LeftInClear
                   - StandardSecurityHandler_DecryptObject_SignatureWithIndirectByteRange_LeavesContentsInClear
+                  - StandardSecurityHandler_DecryptObject_SignatureWithNonStringContents_DecryptsNestedStrings
 
               - id: PdfKitCore-StandardSecurityHandler-TrailerEntries
                 title: >-
@@ -150,7 +151,8 @@ sections:
               - id: PdfKitCore-StandardSecurityHandler-MalformedDictionary
                 title: >-
                   The StandardSecurityHandler unit shall throw a format exception for an encryption dictionary that
-                  is not a dictionary, lacks a required entry, has an entry of the wrong type or a password value
+                  is not a dictionary, lacks a required entry, has an entry of the wrong type, a fractional or
+                  out-of-range integer value (including permissions outside the 32-bit range) or a password value
                   that is too short, states an invalid key length, or selects an undefined crypt filter.
                 justification: |
                   Such a dictionary cannot be authenticated; reporting it as malformed input distinguishes a damaged

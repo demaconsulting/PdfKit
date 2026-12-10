@@ -120,17 +120,26 @@ public class PdfAction
     }
 
     /// <summary>
-    ///     Reads the file specification of a remote or launch action: <c>/F</c>, or for launch actions the
+    ///     Reads the file specification of a remote or launch action: <c>/F</c>, or for launch actions only the
     ///     <c>/F</c> of the Windows parameters when <c>/F</c> is absent.
     /// </summary>
     /// <param name="dictionary">The action dictionary.</param>
     /// <param name="resolver">The resolver.</param>
+    /// <param name="allowWindowsFallback">
+    ///     Whether the <c>/Win</c> dictionary may supply the file; true only for launch actions, as <c>/Win</c> is
+    ///     defined for them alone.
+    /// </param>
     /// <returns>The resolved file specification (a string or a dictionary), or <see langword="null"/>.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private protected static PdfObject? ReadFileSpecification(PdfDictionary dictionary, IPdfObjectResolver resolver)
+    private protected static PdfObject? ReadFileSpecification(
+        PdfDictionary dictionary,
+        IPdfObjectResolver resolver,
+        bool allowWindowsFallback)
     {
         var file = NameTreeReader.TryResolve(dictionary.Get(FileKey), resolver);
-        if (file is null or PdfNull && NameTreeReader.TryResolve(dictionary.Get(WindowsKey), resolver) is PdfDictionary windows)
+        if (allowWindowsFallback &&
+            file is null or PdfNull &&
+            NameTreeReader.TryResolve(dictionary.Get(WindowsKey), resolver) is PdfDictionary windows)
         {
             file = NameTreeReader.TryResolve(windows.Get(FileKey), resolver);
         }
@@ -286,7 +295,7 @@ public sealed class PdfRemoteGoToAction : PdfAction
     internal PdfRemoteGoToAction(PdfDictionary dictionary, PdfObjectId? objectId, IPdfObjectResolver resolver)
         : base(dictionary, objectId, resolver)
     {
-        FileSpecification = ReadFileSpecification(dictionary, resolver);
+        FileSpecification = ReadFileSpecification(dictionary, resolver, allowWindowsFallback: false);
         FileName = ReadFileName(FileSpecification, resolver);
         Destination = NameTreeReader.TryResolve(dictionary.Get(PdfName.D), resolver) is { } destination and not PdfNull ? destination : null;
         NewWindow = ReadNewWindow(dictionary, resolver);
@@ -334,7 +343,7 @@ public sealed class PdfLaunchAction : PdfAction
     internal PdfLaunchAction(PdfDictionary dictionary, PdfObjectId? objectId, IPdfObjectResolver resolver)
         : base(dictionary, objectId, resolver)
     {
-        FileSpecification = ReadFileSpecification(dictionary, resolver);
+        FileSpecification = ReadFileSpecification(dictionary, resolver, allowWindowsFallback: true);
         FileName = ReadFileName(FileSpecification, resolver);
         NewWindow = ReadNewWindow(dictionary, resolver);
     }

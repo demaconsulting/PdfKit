@@ -35,5 +35,6 @@ is tested by `ObjectStreamWriter_Build_Compress_AddsFlateFilterWithSameContent`.
 `3 0 8 5`, a line feed, the bodies each followed by a line feed, and `/First 8`. This scenario is tested by
 `ObjectStreamWriter_Build_Header_ListsNumbersAndOffsets`.
 
-**ObjectStreamWriter_Build_InvalidObjects_Throws** (error path): object number 0, a null body, and a null list are
+**ObjectStreamWriter_Build_InvalidObjects_Throws** (error path): object number 0, a duplicate object number, a null
+body, and a null list are
 refused. This scenario is tested by `ObjectStreamWriter_Build_InvalidObjects_Throws`.

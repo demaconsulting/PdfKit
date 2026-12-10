@@ -99,6 +99,7 @@ sections:
                   the order of requests.
                 tests:
                   - ObjectStore_GetObject_FailedLoads_FailAgainWithFirstError
+                  - ObjectStore_GetObject_ObjectStreamIsNotAStream_FailsAgainWithFirstError
                   - ObjectStore_GetObject_ObjectInsideRefusedChain_LoadsWhenRequestedLessDeeply
                   - ObjectStore_GetObject_StackNearlyExhausted_RefusesWithoutRemembering
 

@@ -76,6 +76,10 @@ its content, only the two changes are written, and the original bytes are kept. 
 full-save option give `ArgumentException`; nothing is written. This scenario is tested by
 `IncrementalWriter_Write_InvalidInput_RefusedBeforeWriting`.
 
+**IncrementalWriter_Write_OffsetsBeyondOriginal_RefusedBeforeWriting** (boundary): a previous section offset one past
+the length of the original, and an offset base one past it, give `ArgumentException`; nothing is written. This
+scenario is tested by `IncrementalWriter_Write_OffsetsBeyondOriginal_RefusedBeforeWriting`.
+
 **IncrementalWriter_Write_SizePastMaximum_RefusedBeforeWriting** (boundary): an update of a cross-reference stream
 original whose previous size is `int.MaxValue`, and an update of a classic original that changes object number
 `int.MaxValue`, are refused with `InvalidOperationException` before anything, even the original, is written. This

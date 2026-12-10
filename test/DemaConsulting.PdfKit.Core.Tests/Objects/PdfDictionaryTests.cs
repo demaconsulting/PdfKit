@@ -181,10 +181,14 @@ public class PdfDictionaryTests
         // Act: read it untyped and typed
         var raw = dictionary.Get("Info");
         var typed = dictionary.Get<PdfDictionary>("Info");
+        var asObject = dictionary.Get<PdfObject>("Info");
+        var asNull = dictionary.Get<PdfNull>("Info");
 
-        // Assert: the entry exists, but typed access reports no dictionary
+        // Assert: the entry exists, typed access reports no dictionary, and only PdfObject/PdfNull see the null
         Assert.Same(PdfNull.Instance, raw);
         Assert.Null(typed);
+        Assert.Same(PdfNull.Instance, asObject);
+        Assert.Same(PdfNull.Instance, asNull);
     }
 
     /// <summary>

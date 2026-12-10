@@ -16,7 +16,8 @@ sections:
                 title: >-
                   The CrossReferenceWriter unit shall write a classic cross-reference table of 20-byte entries,
                   optionally starting with the free-list head, followed by the trailer, and shall refuse entries a
-                  classic table cannot hold.
+                  classic table cannot hold, including offsets and generations outside the ranges of the entry
+                  fields, and refuse such entries in a cross-reference stream too.
                 justification: |
                   Classic tables are read by every PDF reader; ISO 32000-2 §7.5.4 fixes the entry format, and an entry
                   the format cannot express must not be written wrongly.
@@ -24,6 +25,8 @@ sections:
                   - CrossReferenceWriter_WriteTable_Entries_Writes20ByteEntriesAndTrailer
                   - CrossReferenceWriter_WriteTableAndEnd_MinimalFile_ReadsBack
                   - CrossReferenceWriter_WriteTable_InvalidEntries_ThrowsArgumentException
+                  - CrossReferenceWriter_WriteTable_BoundaryValues_Writes20ByteEntries
+                  - CrossReferenceWriter_WriteStream_InvalidEntries_ThrowsArgumentException
 
               - id: PdfKitCore-CrossReferenceWriter-Subsections
                 title: >-

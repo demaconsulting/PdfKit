@@ -52,7 +52,8 @@ sections:
               - id: PdfKitCore-PdfDictionary-TypedAccess
                 title: >-
                   The PdfDictionary unit shall return an entry as a requested object type, following references only
-                  when given a resolver, and return nothing for an absent entry, a null-valued entry, or another type.
+                  when given a resolver, and return nothing for an absent entry, for another type, and for a
+                  null-valued entry unless the requested type is PdfNull or PdfObject.
                 justification: |
                   Reading code needs "the entry as a dictionary, wherever it is stored"; ISO 32000-2 treats a null
                   value as an absent entry, and returning nothing for malformed data lets readers tolerate damaged

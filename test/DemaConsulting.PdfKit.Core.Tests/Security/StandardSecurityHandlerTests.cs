@@ -424,6 +424,31 @@ public class StandardSecurityHandlerTests
     }
 
     /// <summary>
+    ///     Proves that only a direct <c>/Contents</c> string of a signature is left in the clear; a malformed
+    ///     <c>/Contents</c> holding strings is decrypted like any other value.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_DecryptObject_SignatureWithNonStringContents_DecryptsNestedStrings()
+    {
+        // Arrange: a signature whose /Contents is an array holding an encrypted string
+        var encryptor = PdfTestEncryptor.CreateRc4(3, 128, "user", "owner");
+        var handler = StandardSecurityHandler.Create(
+            encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var signature = new PdfDictionary
+        {
+            { "Type", new PdfName("Sig") },
+            { "Contents", new PdfArray([Encrypted(encryptor, 23)]) },
+        };
+
+        // Act: decrypt the signature dictionary
+        var result = (PdfDictionary)handler.DecryptObject(new PdfObjectId(23, 0), signature);
+
+        // Assert: the nested string is decrypted
+        var contents = Assert.IsType<PdfArray>(result["Contents"]);
+        Assert.Equal(PlainText, ((PdfString)contents[0]).Bytes.ToArray());
+    }
+
+    /// <summary>
     ///     Proves that damaged AES data is decrypted as far as it goes: too short for an initialization vector,
     ///     a partial final block, and invalid padding.
     /// </summary>
@@ -625,6 +650,11 @@ public class StandardSecurityHandlerTests
     [InlineData("short-o")]
     [InlineData("p-not-number")]
     [InlineData("bad-length")]
+    [InlineData("p-fractional")]
+    [InlineData("p-above-32-bits")]
+    [InlineData("p-below-32-bits")]
+    [InlineData("r-wraps-to-valid")]
+    [InlineData("length-fractional")]
     [InlineData("undefined-stream-filter")]
     public void StandardSecurityHandler_Create_MalformedDictionary_ThrowsPdfFormatException(string change)
     {
@@ -642,6 +672,11 @@ public class StandardSecurityHandlerTests
             case "short-o": dictionary["O"] = new PdfString(new byte[31]); break;
             case "p-not-number": dictionary["P"] = new PdfName("All"); break;
             case "bad-length": dictionary["Length"] = new PdfInteger(44); break;
+            case "p-fractional": dictionary["P"] = new PdfReal(-3904.5); break;
+            case "p-above-32-bits": dictionary["P"] = new PdfInteger(uint.MaxValue + 1L); break;
+            case "p-below-32-bits": dictionary["P"] = new PdfInteger(int.MinValue - 1L); break;
+            case "r-wraps-to-valid": dictionary["R"] = new PdfInteger((1L << 32) + 3); break;
+            case "length-fractional": dictionary["Length"] = new PdfReal(128.5); break;
             default: dictionary["StmF"] = new PdfName("Missing"); break;
         }
 

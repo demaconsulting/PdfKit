@@ -60,7 +60,8 @@ The unit is a static class; a call keeps its state in local variables.
   original length, and the written identity of every change is its own identity.
 
 **Validate(input)**: checks that the trailer, changes, and resolver are present, that `0 <= OffsetBase <=
-PreviousSectionOffset` and `PreviousSize >= 0`, and that every change has a positive number, a value, and a number
+PreviousSectionOffset <= Original.Length` and `PreviousSize >= 0` (so the new section's offsets and `/Prev` point into
+the preserved original), and that every change has a positive number, a value, and a number
 not used by another change; returns the changes sorted by number.
 
 #### Error Handling

@@ -94,6 +94,11 @@ dictionary without `/Type` whose `/ByteRange` is a reference to an array is stil
 unchanged, the reference is kept, and the signer name decrypts. This scenario is tested by
 `StandardSecurityHandler_DecryptObject_SignatureWithIndirectByteRange_LeavesContentsInClear`.
 
+**StandardSecurityHandler_DecryptObject_SignatureWithNonStringContents_DecryptsNestedStrings** (error path): a
+signature whose `/Contents` is an array holding an encrypted string has that string decrypted, because only a direct
+string is exempt. This scenario is tested by
+`StandardSecurityHandler_DecryptObject_SignatureWithNonStringContents_DecryptsNestedStrings`.
+
 **StandardSecurityHandler_DecryptString_DamagedAesData_DecryptsAvailableBlocks** (error path): AES data shorter than the
 initialization vector yields nothing; data with a partial last block and data without its padding block yield the whole
 blocks. This scenario is tested by `StandardSecurityHandler_DecryptString_DamagedAesData_DecryptsAvailableBlocks`.
@@ -129,8 +134,10 @@ six unsupported `/V` and `/R` pairs are refused. This scenario is tested by
 `/AESV3` under version 4 and an unknown method are refused. This scenario is tested by
 `StandardSecurityHandler_Create_UnsupportedCryptFilterMethod_ThrowsPdfUnsupportedFeatureException`.
 
-**StandardSecurityHandler_Create_MalformedDictionary_ThrowsPdfFormatException** (error path): nine defects — no
-`/Filter`, `/R`, `/O`, `/U`, or `/P`, a short `/O`, a non-numeric `/P`, a 44-bit key, and an undefined `/StmF` — are
+**StandardSecurityHandler_Create_MalformedDictionary_ThrowsPdfFormatException** (error path): fourteen defects — no
+`/Filter`, `/R`, `/O`, `/U`, or `/P`, a short `/O`, a non-numeric `/P`, a 44-bit key, a fractional `/P`, a `/P` above
+or below the 32-bit range, an `/R` that would wrap to a valid value, a fractional `/Length`, and an undefined
+`/StmF` — are
 malformed. This scenario is tested by `StandardSecurityHandler_Create_MalformedDictionary_ThrowsPdfFormatException`.
 
 **StandardSecurityHandler_Create_UnsignedPermissions_ReadAsSigned** (boundary): `/P` written as an unsigned number

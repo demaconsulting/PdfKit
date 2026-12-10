@@ -75,6 +75,11 @@ correct offset is reported. This scenario is tested by `ObjectStore_GetObject_Da
 objects inside an object stream whose header is invalid, are reported each time; the repeated requests carry the
 first errors as their causes. This scenario is tested by `ObjectStore_GetObject_FailedLoads_FailAgainWithFirstError`.
 
+**ObjectStore_GetObject_ObjectStreamIsNotAStream_FailsAgainWithFirstError** (error path): two objects whose
+object stream entry names a plain string object are each reported as malformed, and the second request carries the
+first error as its cause. This scenario is tested by
+`ObjectStore_GetObject_ObjectStreamIsNotAStream_FailsAgainWithFirstError`.
+
 **ObjectStore_GetObject_IndirectLengthChainBeyondLimit_FallsBackWithoutStackOverflow** (boundary): in a chain of 5000
 streams, each with `/Length` referring to the next stream, the head is loaded on a worker within the timeout and every
 stream reads its own data; the loads beyond the depth limit are refused and those streams are read up to `endstream`.
