@@ -17,6 +17,16 @@ internal interface IContentTarget
     DocumentResourceCache ResourceCache { get; }
 
     /// <summary>
+    ///     Gets the page or form XObject that the content is for: a <see cref="PdfPage"/> or a
+    ///     <see cref="PdfFormXObject"/>; test doubles return themselves.
+    /// </summary>
+    /// <remarks>
+    ///     Tagging needs it to number marked content per page or form, and to tell pages (whose content structure may
+    ///     guard) from forms.
+    /// </remarks>
+    object Owner { get; }
+
+    /// <summary>
     ///     Gets the registry of the target's resource dictionary, preparing the dictionary on first use.
     /// </summary>
     /// <remarks>

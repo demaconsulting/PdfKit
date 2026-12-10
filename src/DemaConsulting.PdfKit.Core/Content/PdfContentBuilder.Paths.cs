@@ -399,6 +399,12 @@ public sealed partial class PdfContentBuilder
             throw NotAllowed(name);
         }
 
+        // Every painting operator except the end-path operator puts marks on the page
+        if (name != "n")
+        {
+            NoteDrawing();
+        }
+
         _writer.Operator(name);
         _object = GraphicsObject.PageLevel;
         return this;

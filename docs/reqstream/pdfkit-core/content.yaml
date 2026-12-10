@@ -3,8 +3,9 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfKitCore Content subsystem: building the content streams of pages and form XObjects
-#   with checked operators, naming and sharing the resources that content uses, transparency, marked content, form
-#   XObjects, and shaped glyph runs, and parsing, editing, and writing back content operations
+#   with checked operators, naming and sharing the resources that content uses, transparency, marked content, tagging
+#   content for structure elements, artifacts, the untagged-content guard, form XObjects, and shaped glyph runs, and
+#   parsing, editing, and writing back content operations
 # - Subsystem requirements describe the content building behavior as a whole and list the unit requirements that
 #   decompose them
 
@@ -186,6 +187,47 @@ sections:
               - PdfKitCore-PdfContentBuilder-MarkedContent
             tests:
               - ContentSubsystem_MarkedContent_NestedSequences_Written
+
+          - id: PdfKitCore-Content-Tagging
+            title: >-
+              The Content subsystem shall tag content, on pages and in form XObjects, as content of the structure
+              elements the caller names, with the element's type and marked-content identifiers numbered per page or
+              form, so that a reader finds the content of each element, also of one element on several pages.
+            justification: |
+              Tagged PDF connects content to the structure tree through marked-content identifiers (ISO 32000-2
+              §14.7.4.2); the caller says what each piece of content belongs to, and the subsystem makes the
+              bookkeeping that a reader reads back exactly.
+            children:
+              - PdfKitCore-PdfContentBuilder-Tag
+              - PdfKitCore-PdfContentBuilder-TagScopes
+              - PdfKitCore-PdfContentBuilder-TagForms
+            tests:
+              - StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks
+
+          - id: PdfKitCore-Content-Artifacts
+            title: >-
+              The Content subsystem shall mark content as an artifact, with an optional type, subtype, bounding box,
+              and attached edges, so that readers leave it out of the logical structure.
+            justification: |
+              Running headers and footers, watermarks, and decoration are not part of the logical structure
+              (ISO 32000-2 §14.8.2.2); a table header repeated on a continuation page must not be read twice. No
+              subsystem-level test exists yet; the artifacts are verified by the unit tests of the artifact writing.
+            children:
+              - PdfKitCore-PdfContentBuilder-Artifacts
+            tests:
+              - PdfContentBuilderTagging_Artifact_Properties_WritesPropertyList
+
+          - id: PdfKitCore-Content-UntaggedGuard
+            title: >-
+              The Content subsystem shall apply the document's handling of untagged content (allow, report, or throw)
+              to the drawing of page content outside any tag or artifact.
+            justification: |
+              A tagged document must not silently hold content that no structure element or artifact covers; the
+              caller learns where. No subsystem-level test exists yet; the guard is verified by the unit tests.
+            children:
+              - PdfKitCore-PdfContentBuilder-UntaggedGuard
+            tests:
+              - PdfContentBuilderTagging_Guard_DrawingOutsideTags_ThrowsExceptInsideTags
 
           - id: PdfKitCore-Content-Forms
             title: >-

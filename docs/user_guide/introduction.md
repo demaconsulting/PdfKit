@@ -3,7 +3,7 @@
 The following diagram shows how an application uses the `DemaConsulting.PdfKit.Core` library and how a user or CI
 pipeline runs the `pdfkit` tool. Capabilities drawn dashed are planned and not yet available.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library; tagged writing is drawn dashed as planned. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
 
 ## Purpose
 
@@ -35,6 +35,9 @@ Today the packages provide:
   - **Tagged structure**: it reads the logical structure of tagged documents (the structure tree with its roles,
     attributes, and languages), links it to the letters, images, and annotations of each page, reports artifacts,
     gives the logical reading order with each element's text, and judges page by page whether the tags are usable.
+  - **Tagged writing**: it writes the logical structure of tagged documents from what the application says (elements,
+    tagged content on pages and form XObjects, artifacts, links, and the bookkeeping that makes the tags valid), also as
+    an incremental update, writes the PDF/UA identification, and checks a document for common structural problems.
 - `DemaConsulting.PdfKit.Layout`: the layout analysis library, built on the Core package. It groups the letters of a
   page into words, lines, and paragraph blocks, detects columns, figures, and running headers, footers, and page
   numbers, and orders blocks and figures together for reading, laying out each page from its tags where they are usable
@@ -48,8 +51,9 @@ Today the packages provide:
   supplies, and what later revisions changed.
 - `DemaConsulting.PdfKit.Tool`: the `pdfkit` command with the standard options, built-in help, and self-validation.
 
-Writing tagged PDF, long-term validation data for signatures, and the PDF commands of the tool are planned and are not
-available yet. PdfKit does
+Long-term validation data for signatures and the PDF commands of the tool are planned and are not
+available yet. PdfKit does not lay out text or pages and does not infer structure (the application says what each piece
+of content is, see *Writing Tagged PDF*). PdfKit does
 not shape text: it embeds fonts and draws the glyphs it is given, and scripts that need shaping are shaped by the
 application (see *Embedded Fonts*). When writing, the application decides where text goes: the library measures text,
 and the application breaks it into lines (see *Text and Fonts*). PdfKit does not decode image pixels or render pages,
@@ -64,6 +68,7 @@ This user guide covers:
 - Extracting the text and images of pages, editing the content operations of a page, and interpreting content with
   devices of the application's own
 - Reading the logical structure and reading order of tagged documents
+- Writing tagged documents: the structure tree, tagged content, artifacts, links, and the PDF/UA helpers
 - Analyzing the layout of pages: words, lines, blocks, columns, figures, headers and footers, and reading order
 - Creating, editing, merging, and saving PDF documents with the library, including incremental updates
 - Signing documents, adding timestamps, and verifying signatures with the signing library
@@ -2171,11 +2176,220 @@ page.BeginContent()
 This writes `/Artifact <</Type /Pagination>> BDC` … `EMC` and `/P <</MCID 0>> BDC` … `EMC`. Sequences nest; one begun
 inside a text object must also end inside it, and `Finish` refuses a sequence left open. An inline property list may
 hold only direct values (no references or streams), and an MCID must not be negative and should be unique on the page.
-PdfKit writes the marked content only: it does not build the structure tree that refers to the identifiers. Writing
-tagged PDF is planned; until then, an application that needs a structure tree builds it with the object model (reading
-one is available, see *Reading Tagged Structure*). When reading,
+For tagged PDF, do not number the sequences yourself: `Tag` and `Artifact` write them, and the structure builder
+builds the structure tree that refers to the identifiers (see *Writing Tagged PDF*). When reading,
 the extractors report the marked content around each letter and image (`MarkedContent`, `MarkedContentTags`, and
 `Mcid`; see *Extracting Text*).
+
+## Writing Tagged PDF
+
+A tagged PDF describes its logical content (headings, paragraphs, lists, tables, figures, links) as a structure tree
+whose elements refer to the marked content of the pages, so that assistive technology and text extractors read the
+document in its logical order, without headers and footers. PdfKit writes the structure tree and everything that makes
+it valid, but it does **not** lay anything out or infer structure: your application decides what each piece of content
+is, which element it belongs to, where a table continues on the next page, and which repeated rows are artifacts. This
+division is what lets a compiler with its own layout engine (such as a markdown to PDF compiler) produce a document that
+the reading side of PdfKit, and tools built on it, read back exactly as it was described.
+
+The work is done by `PdfDocument.StructureBuilder`, which creates the structure tree root when the first element is
+begun, and by two members of the content builder: `Tag(element)` tags the drawing in a `using` block as content of an
+element, and `Artifact(...)` marks drawing as an artifact:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+var structure = document.StructureBuilder;
+structure.Language = "en-US";
+var page = document.AddPage(PdfPageSize.A4);
+var content = page.BeginContent();
+
+using (var root = structure.BeginElement(PdfStandardStructureType.Document))
+{
+    using var heading = root.BeginChild(PdfStandardStructureType.H1);
+    using var paragraph = root.BeginChild(PdfStandardStructureType.P);
+
+    // A running header is an artifact: it is not part of the document's content
+    using (content.Artifact(PdfArtifactType.Pagination, PdfArtifactSubtype.Header))
+    {
+        content.BeginText().SetFont(PdfStandardFont.Helvetica, 9).MoveText(72, 810).ShowText("Annual Report").EndText();
+    }
+
+    using (content.Tag(heading))
+    {
+        content.BeginText().SetFont(PdfStandardFont.HelveticaBold, 18).MoveText(72, 760).ShowText("Results").EndText();
+    }
+
+    using (content.Tag(paragraph))
+    {
+        content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 730).ShowText("Sales grew.").EndText();
+    }
+}
+
+content.Finish();
+document.Save("report.pdf");
+```
+
+Elements are created with `BeginElement(type, parent)` on the builder, or `BeginChild(type)` on an element, and are
+added to the document at once, as the next kid of their parent (or of the structure tree root when there is no parent).
+An element stays *open* until `End()` (or `Dispose()`, which the `using` statements do), so you can keep a parent open
+while its children are written on several pages. Ending an element with an open child, and saving a document with an
+element still open, throw `InvalidOperationException`: the order of the calls is the logical reading order, and an
+unfinished tree would be wrong.
+
+### Element Types and Properties
+
+`PdfStandardStructureType` has the standard types of PDF 1.7: `Document`, `Part`, `Art`, `Sect`, `Div`, `BlockQuote`,
+`Caption`, `TOC`, `TOCI`, `Index`, `NonStruct`, `Private`, `P`, `H`, `H1` to `H6`, `L`, `LI`, `Lbl`, `LBody`, `Table`,
+`TR`, `TH`, `TD`, `THead`, `TBody`, `TFoot`, `Span`, `Quote`, `Note`, `Reference`, `BibEntry`, `Code`, `Link`, `Annot`,
+`Ruby`, `RB`, `RT`, `RP`, `Warichu`, `WT`, `WP`, `Figure`, `Formula`, and `Form`. A type of your own is begun with
+`BeginElement("Callout", PdfStandardStructureType.Div, parent)`: the element is written with its own name, the role map
+(`/RoleMap`) maps the name to `Div`, and a reader that knows only the standard types treats it as a `Div`. Mapping a
+name to two different standard types, or using a standard name as a custom type, is refused. PDF 2.0 structure
+namespaces are not written.
+
+Each element has properties that are written as you set them (also after `End()`, until the document is saved): `Title`
+(`/T`), `Language` (`/Lang`), `AlternateDescription` (`/Alt`, which stands in for content that has no text, such as a
+figure), `ActualText` (`/ActualText`), `Expansion` (`/E`), and `Id` (`/ID`, unique in the document, listed in the ID
+tree that saving writes). Attributes are set with `SetAttribute(owner, key, value)` or the typed helpers:
+
+```csharp
+// A table whose header cells have identifiers and scopes, and a cell that spans two columns
+var header = row.BeginChild(PdfStandardStructureType.TH);
+header.Id = "h-name";
+header.SetTableScope(PdfStructureTableScope.Column);
+
+var cell = row.BeginChild(PdfStandardStructureType.TD);
+cell.SetCellSpan(rowSpan: 1, colSpan: 2);
+cell.SetTableHeaders(["h-name"]);
+
+list.SetListNumbering(PdfStructureListNumbering.Decimal);
+figure.SetBoundingBox(new PdfRectangle(72, 600, 172, 680));
+figure.SetPlacement(PdfStructurePlacement.Block);
+```
+
+`SetBoundingBox` and `SetPlacement` write layout attributes, `SetTableScope`, `SetCellSpan`, `SetTableHeaders`, and
+`SetTableSummary` write table attributes, and `SetListNumbering` writes a list attribute (all `/A` entries with their
+owner, `Layout`, `Table`, and `List`). Attributes you share between elements are defined once as a *class* with
+`structure.DefineClass("Wide", new PdfName("Table"), attributes)` and used with `element.AddClass("Wide")`; a class that
+is not defined is refused.
+
+### Tagging Content Across Pages
+
+`content.Tag(element)` writes `BDC` with the element's type and the next marked-content identifier (MCID) of the page or
+form that the builder draws on, and disposing the returned scope writes `EMC`. PdfKit numbers the identifiers from 0 per
+page (and per form), keeps for every identifier the element it belongs to, and registers the content as a kid of the
+element, with the page when it is not the element's own. So one element can be tagged on several pages, and a table that
+continues on the next page stays one `Table` element, whose rows you add as the pages are drawn:
+
+```csharp
+using var table = root.BeginChild(PdfStandardStructureType.Table);
+
+// Page 1: the header row and the first data row
+using (var headerRow = table.BeginChild(PdfStandardStructureType.TR))
+using (var nameHeader = headerRow.BeginChild(PdfStandardStructureType.TH))
+{
+    using (first.Tag(nameHeader)) { Text(first, 72, 700, "Name"); }
+}
+
+// Page 2: the header row repeated on the continuation page is an artifact, and the next data row goes to the
+// same table element, so the table reads as one table without its header twice
+using (second.Artifact(PdfArtifactType.Layout)) { Text(second, 72, 760, "Name"); }
+using (var row = table.BeginChild(PdfStandardStructureType.TR))
+using (var cell = row.BeginChild(PdfStandardStructureType.TD))
+{
+    using (second.Tag(cell)) { Text(second, 72, 740, "Bob"); }
+}
+```
+
+Scopes nest and must be disposed in reverse order (`using` does that); a scope begun inside a text object must end
+inside it, like any marked-content sequence, and a scope must be disposed before `Finish`. The marked-content tag is the
+element's type (a custom type keeps its own name).
+
+### Marking Artifacts
+
+`content.Artifact(type, subtype, boundingBox, attached)` marks the drawing in its scope as an artifact, content that is
+not part of the logical document: it writes `/Artifact BMC` without arguments, or `/Artifact <<…>> BDC` with the
+properties you give. `PdfArtifactType` is `Pagination`, `Layout`, `Page`, or `Background`; a subtype (`Header`,
+`Footer`, or `Watermark`) is allowed for pagination artifacts only; `attached` is a combination of the page edges `Top`,
+`Bottom`, `Left`, and `Right`. Readers that rebuild the logical text, such as `PdfLogicalStructure` and the layout
+analyzer, leave artifacts out and report them separately (see *Artifacts* under *Reading Tagged Structure*).
+
+### Form XObjects
+
+Drawing inside a form XObject is tagged in the form's own content builder, with the same `Tag(element)`. The identifiers
+count from 0 within the form, the element's kid is a marked-content reference that names the form (`/Stm`) and the page
+it is painted on (`/Pg`), and the form gets its own `/StructParents` key, all completed when the document is saved. A
+form with tagged content must be finished and painted exactly once, directly on a page (not inside another form);
+otherwise saving or painting it throws `InvalidOperationException`. Painting such a form needs no tag on the page.
+
+### Links and Annotations
+
+`page.AddLinkAnnotation(rectangle, uri, contents, quadPoints)` adds a link annotation that opens a URI, and
+`page.AddLinkAnnotation(rectangle, targetPage, left, top, contents, quadPoints)` one that goes to a page of the
+document; both return the reference of the new annotation, which is appended to the page's `/Annots`. Give links a
+`contents` description (PDF/UA requires one) and, over wrapped text, the `quadPoints` of its lines. To make the
+annotation part of the structure, add it to the `Link` element that holds the link text:
+
+```csharp
+using var link = paragraph.BeginChild(PdfStandardStructureType.Link);
+var annotation = page.AddLinkAnnotation(new PdfRectangle(72, 560, 140, 574), "https://example.com/", "Example site");
+using (content.Tag(link)) { Text(content, 72, 562, "Example"); }
+link.AddAnnotation(page, annotation);
+```
+
+`AddAnnotation` gives the element an object reference kid (`/OBJR`) and the annotation a `/StructParent` key that leads
+back to the element through the parent tree; any annotation of a page works, not only links.
+
+### What Saving Writes
+
+Everything above is added to the document as you go; saving completes the bookkeeping, every time the document is saved
+and reusing its objects: the parent tree (a balanced number tree) and `/ParentTreeNextKey`, `/StructParents` on the
+pages and tagged forms, the ID tree, the role map and class map, `/MarkInfo` with `/Marked true`, the catalog's `/Lang`
+(set with `structure.Language`), `/ViewerPreferences` with `/DisplayDocTitle true` (switch it off with
+`structure.DisplayDocumentTitle = false`), and `/Tabs /S` on the pages that have tagged content or annotations (switch
+it off with `structure.TabOrderFollowsStructure = false`). The PDF version is not raised: tagged PDF needs PDF 1.4, and
+a created document is 1.7. Pages imported from another document do not bring their structure.
+
+### Adding Tagged Pages to an Existing Document
+
+The builder also works for an opened document, and with `PdfSaveMode.Incremental` the original bytes stay untouched.
+When the document already has a structure tree, the builder *appends* to it: new top-level elements become further kids
+of the structure tree root, the existing parent tree entries are kept, new keys start after `/ParentTreeNextKey`, and
+role map and class map entries are added to the existing maps. It refuses, with `InvalidOperationException`, what it
+cannot merge safely: a structure tree root that is not an indirect object or not a dictionary, a parent tree that cannot
+be read completely, more tagged content on a page that already has structure, a custom type that the existing role map
+maps differently, and identifiers when the document already has an ID tree (name trees are not merged).
+
+### Guarding Against Untagged Content
+
+In a tagged document, content that is neither tagged nor an artifact cannot be read by assistive technology.
+`structure.UntaggedContent` chooses what drawing outside any tag or artifact does on a page: `Allow` (the default),
+`Report` (recorded in `structure.UntaggedContentIssues`, once per content builder), or `Throw` (an
+`InvalidOperationException` before anything is written). Drawing means painting a path, showing text, and drawing an
+image or form; a form with tagged content counts as its own tag, and the content builders of forms are not guarded.
+
+### PDF/UA Helpers
+
+`structure.EnablePdfUa("Title")` writes the PDF/UA-1 identification (`pdfuaid:part` 1) and the title (`dc:title`) into
+the XMP metadata, keeping what the metadata already holds, sets the title of the document information to match, and
+turns the title display preference on. `PdfUaChecker.Check(document)` looks for common structural problems and returns a
+list of `PdfUaIssue` (`Kind`, `Message`, and `PageIndex`):
+
+```csharp
+using var reopened = PdfDocument.Open("report.pdf");
+foreach (var issue in PdfUaChecker.Check(reopened))
+{
+    Console.WriteLine($"{issue.Kind}: {issue.Message}");
+}
+```
+
+It reports a document that is not tagged or whose structure is unreliable, text and images that are neither tagged nor
+artifacts, figures and formulas without an alternate description or replacement text, table cells outside rows, rows
+outside tables, annotations outside the structure, pages with annotations that do not follow the structure in tab order,
+and a missing language, title, title display preference, or PDF/UA identification. It is a checker, not a validator: an
+empty result does not mean that the document conforms (fonts, contrast, heading order, and many other requirements are
+not checked), so use a validator such as veraPDF for conformance.
 
 ## Editing Objects
 
@@ -2829,6 +3043,8 @@ new.
 - `IReadOnlyList<PdfPage> Pages` and `int PageCount`: the pages in document order.
 - `IReadOnlyList<PdfRevision> Revisions`: the revisions, oldest first; empty for a repaired or created document.
 - `bool IsEncrypted`: whether the document is encrypted.
+- `PdfStructureBuilder StructureBuilder`: the builder that writes the logical structure of a tagged PDF for the
+  document (see *Writing Tagged PDF*).
 - `bool IsRepaired`: whether the cross-reference data was rebuilt or an object was found by scanning.
 - `PdfObject GetObject(PdfObjectId id)`: loads an indirect object; `PdfNull.Instance` when it is free or missing.
 - `PdfObject Resolve(PdfObject? value)` and `T? Resolve<T>(PdfObject? value)`: follow references to a direct object.
@@ -2880,6 +3096,11 @@ new.
   `PdfDisplayRectangle ToDisplay(PdfQuadrilateral quadrilateral)`: map page-space positions to display space.
 - `IReadOnlyList<PdfAnnotation> GetAnnotations()` and
   `GetAnnotations(out IReadOnlyList<PdfAnnotationIssue> issues)`: the annotations of the page.
+- `PdfReference AddLinkAnnotation(PdfRectangle rectangle, string uri, string? contents = null,
+  IReadOnlyList<PdfQuadrilateral>? quadPoints = null)` and `PdfReference AddLinkAnnotation(PdfRectangle rectangle,
+  PdfPage target, double? left = null, double? top = null, string? contents = null,
+  IReadOnlyList<PdfQuadrilateral>? quadPoints = null)`: add a link annotation that opens a URI or goes to a page of the
+  document, and return its reference (see *Writing Tagged PDF*).
 
 `public enum PdfContentPlacement`: `Append` or `Replace`.
 
@@ -2973,6 +3194,11 @@ from `PdfPage.BeginContent` or `PdfFormXObject.BeginContent`. Every drawing meth
   and `DrawForm(PdfFormXObject, x, y)`.
 - Marked content: `BeginMarkedContent(PdfName tag)`, `BeginMarkedContent(PdfName tag, PdfDictionary properties)`,
   `BeginMarkedContent(PdfName tag, int mcid)`, and `EndMarkedContent()`.
+- Tagged PDF: `PdfMarkedContentScope Tag(PdfStructureElementBuilder element)` (tags the drawing until the scope is
+  disposed as content of the element, with the next marked-content identifier of the page or form) and
+  `PdfMarkedContentScope Artifact(PdfArtifactType? type = null, PdfArtifactSubtype? subtype = null,
+  PdfRectangle? boundingBox = null, PdfArtifactEdges attached = None)` (marks the drawing as an artifact); see
+  *Writing Tagged PDF*. `PdfMarkedContentScope` is `IDisposable`: disposing it ends the sequence.
 - `void Finish()`: checks that the content is complete and stores it; once only.
 
 The enumerations: `PdfLineCap` (`Butt`, `Round`, `ProjectingSquare`), `PdfLineJoin` (`Miter`, `Round`, `Bevel`),
@@ -3342,6 +3568,55 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 
 `public sealed record PdfLogicalReadingOptions`: `static Default`, `Structure`, `Content`, `int MaxTextLength`
 (16,000,000), `double MinimumCoverage` (0.9), and `bool IncludeArtifacts` (`false`).
+
+### PdfStructureBuilder and PdfStructureElementBuilder
+
+`public sealed class PdfStructureBuilder`: writes the logical structure of a tagged PDF; `PdfDocument.StructureBuilder`.
+
+- `PdfStructureElementBuilder BeginElement(PdfStandardStructureType type, PdfStructureElementBuilder? parent = null)`
+  and `BeginElement(string customType, PdfStandardStructureType mapsTo, PdfStructureElementBuilder? parent = null)`:
+  begin an element of a standard type, or of a type of your own mapped in the role map; without a parent it is a child
+  of the structure tree root.
+- `void DefineClass(string className, PdfName owner, IEnumerable<KeyValuePair<PdfName, PdfObject>> attributes)`:
+  defines a class of attributes (the class map).
+- `string? Language { get; set; }`: the catalog `/Lang`. `bool DisplayDocumentTitle { get; set; }` (default `true`) and
+  `bool TabOrderFollowsStructure { get; set; }` (default `true`): written when the document is saved.
+- `PdfUntaggedContentHandling UntaggedContent { get; set; }` (`Allow`, `Report`, `Throw`) and
+  `IReadOnlyList<PdfUaIssue> UntaggedContentIssues`.
+- `void EnablePdfUa(string title)`: writes the PDF/UA-1 identification and the title into the XMP metadata and the
+  document information.
+- `bool IsStarted` and `int OpenElementCount`.
+
+`public sealed class PdfStructureElementBuilder : IDisposable`: an element being written.
+
+- `Parent`, `Type` (the name as written), `StandardType`, `IsOpen`, and `ObjectId`.
+- `string? Title`, `Language`, `AlternateDescription`, `ActualText`, `Expansion`, and `Id`: written as they are set;
+  `null` removes.
+- `BeginChild(PdfStandardStructureType type)` and `BeginChild(string customType, PdfStandardStructureType mapsTo)`;
+  `End()` and `Dispose()`.
+- `AddClass(string className)`; `SetAttribute(PdfName owner, PdfName key, PdfObject value)`; and the typed helpers
+  `SetBoundingBox(PdfRectangle)`, `SetPlacement(PdfStructurePlacement)`, `SetTableScope(PdfStructureTableScope)`,
+  `SetCellSpan(int rowSpan, int colSpan)`, `SetTableHeaders(IEnumerable<string>)`, `SetTableSummary(string)`, and
+  `SetListNumbering(PdfStructureListNumbering)`.
+- `AddAnnotation(PdfPage page, PdfReference annotation)` and `AddAnnotation(PdfPage page, PdfAnnotation annotation)`:
+  adds the annotation as an object reference kid.
+
+The enumerations: `PdfStandardStructureType` (the PDF 1.7 types), `PdfStructurePlacement` (`Block`, `Inline`, `Before`,
+`Start`, `End`), `PdfStructureTableScope` (`Row`, `Column`, `Both`), `PdfStructureListNumbering` (`None`, `Unordered`,
+`Ordered`, `Disc`, `Circle`, `Square`, `Decimal`, `UpperRoman`, `LowerRoman`, `UpperAlpha`, `LowerAlpha`),
+`PdfUntaggedContentHandling` (`Allow`, `Report`, `Throw`), `PdfArtifactType` (`Pagination`, `Layout`, `Page`,
+`Background`), `PdfArtifactSubtype` (`Header`, `Footer`, `Watermark`), and the flags `PdfArtifactEdges` (`None`, `Top`,
+`Bottom`, `Left`, `Right`).
+
+### PdfUaChecker and PdfUaIssue
+
+`public static class PdfUaChecker`: `static IReadOnlyList<PdfUaIssue> Check(PdfDocument document)` looks for common
+structural problems; a checker, not a validator.
+
+`public sealed record PdfUaIssue(PdfUaIssueKind Kind, string Message, int? PageIndex = null)`. `PdfUaIssueKind` is
+`NotTagged`, `UntaggedContent`, `MissingAlternateDescription`, `MissingLanguage`, `MissingTitle`, `DisplayTitleNotSet`,
+`MissingPdfUaIdentification`, `TableStructure`, `UnreferencedAnnotation`, `TabOrderNotStructure`, or
+`UnreliableStructure`.
 
 ### PdfLayoutAnalyzer and PdfLayoutOptions
 

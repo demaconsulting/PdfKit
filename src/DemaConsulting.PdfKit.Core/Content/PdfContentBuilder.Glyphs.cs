@@ -102,6 +102,9 @@ public sealed partial class PdfContentBuilder
 
         var segments = run.Layout(widths);
 
+        // The run is valid, so the call will draw: apply the untagged content handling before anything is recorded
+        NoteDrawing();
+
         // Only now record the glyphs as used, since the subset and the ToUnicode map include exactly these
         font.Resource.RecordUse(glyphs);
 

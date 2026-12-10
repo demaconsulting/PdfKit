@@ -1369,3 +1369,141 @@ sections:
           - PdfKitCore-Structure-Limits
         tests:
           - PdfKitCore_StructureLimits_HostileTree_Bounded
+
+      - id: PdfKitCore-TaggedElements
+        title: >-
+          The library shall write the logical structure of a tagged document as the caller describes it: elements of
+          the standard structure types, or of types of the caller's own mapped to standard types by the role map,
+          nested under explicit parents so that an element can stay open across pages, each with its identifier,
+          title, language, alternate description, replacement text, expansion, attributes, and classes.
+        tags: [system]
+        justification: |
+          A producer that knows its content (a markdown compiler, for one) states which heading, list, table, figure,
+          or link each piece belongs to (ISO 32000-2 §14.7, §14.8); the library lays nothing out and infers no
+          structure, so its consumers, DocDown above all, can read the structure back instead of guessing it.
+        children:
+          - PdfKitCore-StructureWriting-Elements
+        tests:
+          - PdfKitCore_StructureWriting_HeadingsListFigureLink_RoundTrip
+          - PdfKitCore_StructureWriting_CustomTypeWithRoleMap_ReadsBackAsStandardType
+
+      - id: PdfKitCore-TaggedContent
+        title: >-
+          The library shall tag the content of pages and of form XObjects as content of structure elements with
+          marked-content identifiers that are unique per page and per form, so that one element can own content on
+          several pages and in forms, and a table that continues on the next page stays one table.
+        tags: [system]
+        justification: |
+          Readers tie content to its element through marked-content identifiers (ISO 32000-2 §14.7.4); content of an
+          element that continues across pages and content in forms must still belong to the one element.
+        children:
+          - PdfKitCore-StructureWriting-Content
+          - PdfKitCore-Content-Tagging
+        tests:
+          - PdfKitCore_StructureWriting_TableAcrossPages_ReadsBackAsOneTable
+          - PdfKitCore_StructureWriting_FormXObjectContent_LinkedThroughStream
+
+      - id: PdfKitCore-TaggedArtifacts
+        title: >-
+          The library shall mark content that is not part of the logical structure, such as running headers and
+          footers, repeated table header rows, and decoration, as artifacts with their type, subtype, bounding box,
+          and attached edges, so that readers leave it out of the logical text.
+        tags: [system]
+        justification: |
+          Headers, footers, and repeated rows read as content would be repeated in every conversion (ISO 32000-2
+          §14.8.2.2); artifacts keep a table that continues across pages from reading its header twice.
+        children:
+          - PdfKitCore-Content-Artifacts
+        tests:
+          - PdfKitCore_StructureWriting_TableAcrossPages_ReadsBackAsOneTable
+
+      - id: PdfKitCore-TaggedAnnotations
+        title: >-
+          The library shall add link annotations to a page, to a URI or to a page, and make the annotations of a page
+          part of the structure of an element, each reachable from its element and back.
+        tags: [system]
+        justification: |
+          Links are content of a document's structure (ISO 32000-2 §14.7.5.3); an untagged link is unusable to
+          assistive technology.
+        children:
+          - PdfKitCore-StructureWriting-Annotations
+          - PdfKitCore-Document-PageLinks
+        tests:
+          - PdfKitCore_StructureWriting_HeadingsListFigureLink_RoundTrip
+
+      - id: PdfKitCore-TaggedBookkeeping
+        title: >-
+          The library shall write the bookkeeping that makes a document valid Tagged PDF every time the document is
+          saved, however often: the structure parent tree with its next key, the page and form keys, the mark
+          information, the language, the display of the document title, the tab order, the role map, the class map,
+          and the ID tree, reusing the objects of an earlier save.
+        tags: [system]
+        justification: |
+          Readers find the element of a piece of content through the parent tree and rely on the catalog entries of a
+          tagged document (ISO 32000-2 §14.7.5.4, §14.8.1); a document saved twice must not grow or lose entries.
+        children:
+          - PdfKitCore-StructureWriting-Bookkeeping
+          - PdfKitCore-StructureWriting-Identifiers
+          - PdfKitCore-Document-TreeWriting
+          - PdfKitCore-Document-StructureOnSave
+        tests:
+          - PdfKitCore_StructureWriting_ManyPagesSavedTwice_ParentTreeComplete
+          - PdfKitCore_StructureWriting_HeadingsListFigureLink_RoundTrip
+
+      - id: PdfKitCore-TaggedIncremental
+        title: >-
+          The library shall add tagged content to a document opened from a file by appending to its existing
+          structure tree and saving incrementally, keeping the original bytes, and shall refuse, without changing
+          anything, what it cannot merge safely.
+        tags: [system]
+        justification: |
+          Documents that are already tagged or signed are extended, not rebuilt; merging unsafely would corrupt the
+          existing structure.
+        children:
+          - PdfKitCore-StructureWriting-Incremental
+        tests:
+          - PdfKitCore_StructureWriting_IncrementalAppend_KeepsOriginalAndAddsPage
+
+      - id: PdfKitCore-TaggedUntaggedGuard
+        title: >-
+          The library shall let the caller choose what happens when content is drawn on a page outside any tag or
+          artifact: allow it, report it, or refuse it.
+        tags: [system]
+        justification: |
+          Untagged content is lost to assistive technology and is forbidden by PDF/UA; a producer that tags
+          everything wants to find the content it forgot while building, not afterwards.
+        children:
+          - PdfKitCore-StructureWriting-UntaggedContent
+          - PdfKitCore-Content-UntaggedGuard
+        tests:
+          - PdfKitCore_StructureWriting_TableAcrossPages_ReadsBackAsOneTable
+          - PdfKitCore_StructureWriting_FormXObjectContent_LinkedThroughStream
+
+      - id: PdfKitCore-TaggedPdfUa
+        title: >-
+          The library shall identify a document as PDF/UA on request, with its title, and check a document for the
+          common problems that keep it from being accessible, reporting each by kind, without claiming to validate it.
+        tags: [system]
+        justification: |
+          Accessible documents are required by procurement rules; the checker finds the problems the library can
+          see, while full validation needs a dedicated validator.
+        children:
+          - PdfKitCore-StructureWriting-PdfUa
+        tests:
+          - PdfKitCore_StructureWriting_PdfUaChecker_ReportsCommonProblems
+          - PdfKitCore_StructureWriting_HeadingsListFigureLink_RoundTrip
+
+      - id: PdfKitCore-TaggedRoundTrip
+        title: >-
+          The library shall write documents whose structure the structure reader and the logical reading order read
+          back as written: the elements and their types in order, the content of each element across pages and forms,
+          the links, and the artifacts left out.
+        tags: [system]
+        justification: |
+          The purpose of writing tags is to be read back exactly by consumers such as DocDown; the two halves must
+          agree.
+        tests:
+          - PdfKitCore_StructureWriting_HeadingsListFigureLink_RoundTrip
+          - PdfKitCore_StructureWriting_TableAcrossPages_ReadsBackAsOneTable
+          - PdfKitCore_StructureWriting_FormXObjectContent_LinkedThroughStream
+          - PdfKitCore_StructureWriting_CustomTypeWithRoleMap_ReadsBackAsStandardType

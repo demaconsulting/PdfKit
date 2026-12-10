@@ -9,15 +9,16 @@ This document provides the system-level design for PdfKitCore, the `DemaConsulti
 PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and digitally
 signing PDF files. Today it reads PDF documents at the structure level, creates and edits documents through the object
 model, edits, reorders, and merges pages, reads and writes XMP metadata, reads annotations and links, and saves
-documents in full or as incremental updates; writing tagged PDF is planned, layout analysis (words, lines, blocks,
-columns, and reading order) is provided by the PdfKitLayout system, and digital signatures (signing, timestamps, and
-verification) by the PdfKitSigning system, both on top of this library's public API.
-It also provides the 14 standard fonts with their Adobe metrics and embeds TrueType and OpenType fonts (subset to the
-glyphs shown) for encoding and measuring text, creates images from JPEG, PNG, and pixel data, builds the content of
-pages and form XObjects with a checked content builder, parses existing content into editable content operations that it
-writes back in the builder's syntax, interprets content, reporting what it draws to application-provided devices,
-extracts the text and images of pages with devices of its own, and reads the logical structure of tagged documents. The
-system consists of twelve subsystems and one unit:
+documents in full or as incremental updates, and writes tagged PDF (the structure elements a caller describes, tagged
+page and form content, artifacts, links, and the bookkeeping of a valid Tagged PDF); layout analysis (words, lines,
+blocks, columns, and reading order) is provided by the PdfKitLayout system, and digital signatures (signing, timestamps,
+and verification) by the PdfKitSigning system, both on top of this library's public API. It also provides the 14
+standard fonts with their Adobe metrics and embeds TrueType and OpenType fonts (subset to the glyphs shown) for encoding
+and measuring text, creates images from JPEG, PNG, and pixel data, builds the content of pages and form XObjects with a
+checked content builder, parses existing content into editable content operations that it writes back in the builder's
+syntax, interprets content, reporting what it draws to application-provided devices, extracts the text and images of
+pages with devices of its own, and reads and writes the logical structure of tagged documents. The system consists of
+thirteen subsystems and one unit:
 
 - **Document Subsystem**: Opens or creates a document and presents its version, trailer, catalog, objects, revisions,
   pages, and document information; its internal object store loads, decrypts, and caches objects and repairs damaged
@@ -67,6 +68,12 @@ system consists of twelve subsystems and one unit:
   pages, and attributes; links the tree to each page's extracted letters, images, and annotations in both directions,
   with artifacts, unreferenced content, and coverage; gives the logical reading order with element text; and judges
   per page whether the structure is usable; bounded and cycle-safe against hostile trees, and read only
+- **StructureWriting Subsystem**: Writes the logical structure of tagged documents as the caller describes it: the
+  structure elements (standard types, or types of the caller's own mapped by the role map) with their properties,
+  attributes, classes, and identifiers; the tagging of page and form content with marked-content identifiers kept per
+  page and form; annotations as object references; and, at every save, the parent tree, the catalog's mark information,
+  language, and display of the title, the tab order, and the ID tree, appended to an existing tree for incremental
+  saves; identifies a document as PDF/UA and checks it for common problems; lays out nothing and infers no structure
 - **PdfException Unit**: The exception types that report malformed input, wrong passwords, unsupported features, and
   fonts whose license forbids embedding
 
@@ -107,6 +114,15 @@ document's objects (with the `Document` subsystem's name and number tree readers
 `PdfStructureContent` runs the extractors on a page and matches their letters and images, by the marked content and
 content scopes the `Interpretation` subsystem reports, with the tree's references and the page's annotations.
 `PdfLogicalStructure` builds the reading order from both. No subsystem depends on `Structure`.
+The `StructureWriting` subsystem is the writing counterpart and works with the `Document` and `Content` subsystems:
+`PdfDocument.StructureBuilder` hands applications the builder of the document (created on first use and completed by
+every save), `PdfContentBuilder.Tag` and `Artifact` of the `Content` subsystem ask it for marked-content identifiers
+through the content target's owner and the per-document cache, `PdfPage.AddLinkAnnotation` makes the annotations that
+elements refer to, and at save the builder writes its parent tree and ID tree with the `Document` subsystem's
+`TreeWriter`. `Document` and `Content` therefore refer to its builder types while it works on their documents, pages,
+and form XObjects; the references are among types of one assembly, and the builder reaches pages and forms only through
+their public members and the content target interface. Writing never needs the `Structure` reader, which only the tests
+use to read the output back.
 Every subsystem produces and consumes `Objects` types and reports failures with `PdfException` types.
 
 ```mermaid
@@ -150,6 +166,12 @@ flowchart TD
     Structure --> Interpretation
     Structure --> Document
     Structure --> Objects
+    App --> StructureWriting
+    StructureWriting --> Document
+    StructureWriting --> Content
+    StructureWriting --> Objects
+    Document --> StructureWriting
+    Content --> StructureWriting
 ```
 
 Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`, `PdfDocumentInfo`, `PdfDate`,
@@ -172,14 +194,17 @@ interpretation types `PdfContentInterpreter`, `PdfInterpreterOptions`, `PdfConte
 `PdfMarkedContentReference`, `PdfObjectReference`, `PdfStructureAttribute`, `PdfStructureNamespace`,
 `PdfStructureContent`, `PdfStructureContentOptions`, `PdfArtifact`, `PdfStructureCoverage`, `PdfLogicalStructure`,
 `PdfLogicalElement`, `PdfLogicalContent`, `PdfLogicalContentKind`, `PdfLogicalPage`, and `PdfLogicalReadingOptions`,
-the annotation types `PdfAnnotation`, `PdfLinkAnnotation`,
+the structure writing types `PdfStructureBuilder`, `PdfStructureElementBuilder`, `PdfStandardStructureType`,
+`PdfStructurePlacement`, `PdfStructureTableScope`, `PdfStructureListNumbering`, `PdfUntaggedContentHandling`,
+`PdfMarkedContentScope`, `PdfArtifactType`, `PdfArtifactSubtype`, `PdfArtifactEdges`, `PdfUaChecker`, `PdfUaIssue`, and
+`PdfUaIssueKind`, the annotation types `PdfAnnotation`, `PdfLinkAnnotation`,
 `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfAnnotationFlag`, `PdfAnnotationIssue`, `PdfAction`,
 `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`, `PdfDestination`, and
 `PdfDestinationKind`, and the exceptions)
 are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
-Filters, Security, Writing, Fonts, Images, Content, Interpretation, and Structure internals are in
+Filters, Security, Writing, Fonts, Images, Content, Interpretation, Structure, and StructureWriting internals are in
 `DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`,
-`.Interpretation`, and `.Structure`, so they can change without
+`.Interpretation`, `.Structure`, and `.StructureWriting`, so they can change without
 breaking consumers.
 
 ## External Interfaces
@@ -255,6 +280,13 @@ The system exposes the following public API to external consumers:
   `IsTagged`, `IsUsable`, `IsTruncated`), `PdfLogicalElement` (types, `Children`, `Content`, `GetText`),
   `PdfLogicalContent`, `PdfLogicalPage`, and `PdfLogicalReadingOptions` (`MaxTextLength`, `MinimumCoverage`,
   `IncludeArtifacts`)
+- **Structure writing**: `PdfDocument.StructureBuilder`, `PdfStructureBuilder` (`BeginElement` of a standard or a custom
+  type, `DefineClass`, `Language`, `DisplayDocumentTitle`, `TabOrderFollowsStructure`, `UntaggedContent`,
+  `UntaggedContentIssues`, `EnablePdfUa`, `IsStarted`, `OpenElementCount`), `PdfStructureElementBuilder` (`BeginChild`,
+  `End`, `Title`, `Language`, `AlternateDescription`, `ActualText`, `Expansion`, `Id`, `AddClass`, `SetAttribute` and
+  the typed attribute helpers, `AddAnnotation`), `PdfContentBuilder.Tag` and `Artifact` (with `PdfMarkedContentScope`),
+  `PdfPage.AddLinkAnnotation` (a URI or a page), `PdfUaChecker.Check`, and the enumerations of the types, placements,
+  table scopes, list numbering, artifacts, and untagged content handling
 - **Annotations and links**: `PdfAnnotation` (`Subtype`, `Dictionary`, `ObjectId`, `Index`, `Rectangle`,
   `DisplayRectangle`, `Contents`, `Name`, `ModifiedText`, `Modified`, `Flags`, `IsMarkup`, `Title`, `Subject`,
   `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`, `ReplyType`), `PdfLinkAnnotation` (`Action`, `Destination`,
@@ -288,6 +320,9 @@ The system exposes the following public API to external consumers:
 | `PdfDocument.GetXmpMetadata` | Outbound | XMP metadata as text or `XDocument` | DTDs refused; no resolver |
 | `PdfDocument.SetXmpMetadata` | Inbound | Well-formed XML text or `XDocument` | Stored uncompressed UTF-8 |
 | `PdfPage.GetAnnotations` | Outbound | Typed annotations, link targets, and issues | Never throws for annotation data |
+| `PdfStructureBuilder`, `Tag` | Inbound | Elements, attributes, tagged content | Checked per call; all ended to save |
+| `PdfPage.AddLinkAnnotation` | Inbound | A rectangle and a URI or a page | Checked per call |
+| `PdfUaChecker.Check` | Outbound | PDF/UA problems of a document, by kind | Never throws for document data |
 | `PdfImage.FromJpeg`, `FromPng` | Inbound | JPEG or PNG bytes from an array, span, or stream | Checked on creation |
 | `PdfImage.FromPixels` | Inbound | Gray, RGB, or RGBA pixels; optional alpha buffer | Lengths must match size |
 | `PdfContentBuilder` methods | Inbound | Drawing calls with fonts, images, forms | Checked per call; not thread-safe |
@@ -397,6 +432,18 @@ not segregated items.
 4. **Order**: `PdfLogicalStructure` mirrors the tree, giving each element its content in kid order across pages
 5. **Output**: logical elements with types, content, and text by the substitution rules; per-page coverage,
    artifacts, and unreferenced content; and the usability verdicts
+
+**Tagged writing path:**
+
+1. **Input**: the caller's elements (`BeginElement`, with explicit parents), the tagged drawing (`Tag` scopes in the
+   content builders of pages and forms), artifacts, and annotations added to elements
+2. **Number**: each tag takes the next marked-content identifier of its page or form and gives its element a kid (an
+   identifier on the element's own page, otherwise a marked-content reference with its page and, for a form, its stream)
+3. **Guard**: drawing outside any tag or artifact is allowed, recorded, or refused, as chosen
+4. **Complete**: every save writes the parent tree (through the tree writer, reusing its objects), the ID tree, the
+   role and class maps, the `/StructParents` keys, and the catalog and page entries of a tagged document; saving is
+   refused while an element is open; for a document opened from a file the existing tree is appended to
+5. **Output**: a document that the structure reader reads back as written, and that the PDF/UA checker can examine
 
 **Metadata and annotation path:**
 

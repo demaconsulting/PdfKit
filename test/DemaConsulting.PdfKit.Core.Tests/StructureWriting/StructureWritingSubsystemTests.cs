@@ -1,0 +1,164 @@
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Core.Tests.StructureWriting;
+
+/// <summary>
+///     Subsystem tests for the StructureWriting subsystem: writing the logical structure of a tagged PDF, the
+///     bookkeeping that completes it at save, and the PDF/UA helpers.
+/// </summary>
+/// <remarks>
+///     Documents are built with the structure builder together with the content builder, pages, annotations, forms, and
+///     writers of the Content, Document, and Writing subsystems, and read back with the Structure subsystem's reader.
+///     These are the subsystem's documented dependencies; nothing is mocked.
+/// </remarks>
+public class StructureWritingSubsystemTests
+{
+    /// <summary>
+    ///     Draws a line of text.
+    /// </summary>
+    /// <param name="content">The content builder.</param>
+    /// <param name="text">The text.</param>
+    private static void Line(PdfContentBuilder content, string text) =>
+        content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText(text).EndText();
+
+    /// <summary>
+    ///     Proves that a document built with elements, pages, links, and a tagged form is complete after a save: the
+    ///     reader finds every element, every content reference, and the way back from content to element, with a clean
+    ///     checker.
+    /// </summary>
+    [Fact]
+    public void StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks()
+    {
+        // Arrange: a paragraph on a page, a link, and a figure label that is a tagged form
+        using var built = PdfDocument.Create();
+        var structure = built.StructureBuilder;
+        structure.Language = "en";
+        structure.EnablePdfUa("Subsystem test");
+        var page = built.AddPage(PdfPageSize.A4);
+        var form = built.CreateFormXObject(new PdfRectangle(0, 0, 100, 20));
+        using (var document = structure.BeginElement(PdfStandardStructureType.Document))
+        {
+            using var paragraph = document.BeginChild(PdfStandardStructureType.P);
+            using var link = paragraph.BeginChild(PdfStandardStructureType.Link);
+            using var note = document.BeginChild(PdfStandardStructureType.Note);
+            var formContent = form.BeginContent();
+            using (formContent.Tag(note))
+            {
+                formContent.BeginText().SetFont(PdfStandardFont.Helvetica, 10).MoveText(2, 5).ShowText("Form note").EndText();
+            }
+
+            formContent.Finish();
+            var content = page.BeginContent();
+            using (content.Tag(link))
+            {
+                Line(content, "Link text");
+            }
+
+            link.AddAnnotation(page, page.AddLinkAnnotation(new PdfRectangle(72, 695, 140, 712), "https://example.com/", "Example"));
+            content.DrawForm(form, 72, 600);
+            content.Finish();
+        }
+
+        using var reopened = PdfDocument.Open(built.ToArray());
+
+        // Act
+        var tree = PdfStructureTree.Read(reopened);
+        var linked = PdfStructureContent.Link(tree, reopened.Pages[0]);
+        var noteElement = Assert.Single(tree.EnumerateElements(), element => element.StandardType?.Value == "Note");
+
+        // Assert: both content references resolve to letters of their elements, nothing is unreferenced or reported
+        Assert.True(tree.IsUsable);
+        Assert.Equal(3, tree.ContentReferenceCount);
+        Assert.Equal("Form note", linked.GetText(noteElement).Trim());
+        Assert.Equal(0, linked.Coverage.UnreferencedLetterCount);
+        Assert.Empty(linked.UnreferencedAnnotations);
+        Assert.Empty(PdfUaChecker.Check(reopened));
+    }
+
+    /// <summary>
+    ///     Proves that an identifier removed between two saves leaves no stale node in the ID tree, and that the objects of the tree are
+    ///     reused, the ones no longer needed emptied.
+    /// </summary>
+    [Fact]
+    public void StructureWritingSubsystem_IdsRemovedBetweenSaves_IdTreeShrinksInPlace()
+    {
+        // Arrange: 100 identified elements, saved
+        using var document = PdfDocument.Create();
+        var root = document.StructureBuilder.BeginElement(PdfStandardStructureType.Document);
+        var elements = Enumerable.Range(0, 100).Select(index =>
+        {
+            var element = root.BeginChild(PdfStandardStructureType.P);
+            element.Id = $"id-{index:D3}";
+            element.End();
+            return element;
+        }).ToList();
+        root.End();
+        _ = document.ToArray();
+        var treeRoot = Assert.IsType<PdfDictionary>(document.Resolve(document.Catalog["StructTreeRoot"]));
+        var before = treeRoot["IDTree"];
+
+        // Act: remove all but ten identifiers and save again, then read
+        foreach (var element in elements.Skip(10))
+        {
+            element.Id = null;
+        }
+
+        using var reopened = PdfDocument.Open(document.ToArray());
+        var tree = PdfStructureTree.Read(reopened);
+
+        // Assert: the remaining ids are found, a removed one is not, and the first root object, no longer needed, is emptied
+        Assert.NotEqual(before, treeRoot["IDTree"]);
+        Assert.IsType<PdfNull>(document.GetObject(Assert.IsType<PdfReference>(before).Id));
+        Assert.NotNull(tree.FindById("id-009"));
+        Assert.Null(tree.FindById("id-010"));
+        Assert.Null(tree.FindById("id-099"));
+    }
+
+    /// <summary>
+    ///     Proves that an incremental update of a signed-style original keeps the original bytes and that the appended
+    ///     structure reads back together with the original.
+    /// </summary>
+    [Fact]
+    public void StructureWritingSubsystem_IncrementalSave_KeepsOriginalBytes()
+    {
+        // Arrange: a tagged original, and an update that adds a paragraph to a new page
+        byte[] original;
+        using (var built = PdfDocument.Create())
+        {
+            var content = built.AddPage(PdfPageSize.A4).BeginContent();
+            var element = built.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+            using (content.Tag(element))
+            {
+                Line(content, "One");
+            }
+
+            content.Finish();
+            element.End();
+            original = built.ToArray();
+        }
+
+        using var opened = PdfDocument.Open(original);
+        var page = opened.AddPage(PdfPageSize.A4);
+        var next = page.BeginContent();
+        var added = opened.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+        using (next.Tag(added))
+        {
+            Line(next, "Two");
+        }
+
+        next.Finish();
+        added.End();
+
+        // Act
+        var updated = opened.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var reopened = PdfDocument.Open(updated);
+        var tree = PdfStructureTree.Read(reopened);
+
+        // Assert
+        Assert.True(updated.AsSpan().StartsWith(original));
+        Assert.Equal(2, reopened.PageCount);
+        Assert.Equal(2, tree.Children.Count);
+        Assert.Equal(2, tree.ParentTreeNextKey);
+        Assert.Equal("P", tree.FindElement(reopened.Pages[1], 0)?.StandardType?.Value);
+    }
+}

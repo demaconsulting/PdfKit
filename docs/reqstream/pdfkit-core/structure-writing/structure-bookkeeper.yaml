@@ -1,0 +1,46 @@
+---
+# StructureBookkeeper Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the StructureBookkeeper unit of the StructureWriting subsystem: the marked-content
+#   identifiers and parent tree keys of tagged content and the parent tree written from them
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: StructureWriting Subsystem Requirements
+        sections:
+          - title: StructureBookkeeper Unit Requirements
+            requirements:
+              - id: PdfKitCore-StructureBookkeeper-McidKeys
+                title: >-
+                  The StructureBookkeeper unit shall give each page and form XObject with structure one parent tree
+                  key, handed out in sequence from the first free key the first time it is asked for, record the
+                  element of each of its marked-content identifiers by position, and take the keys of annotations from
+                  the same counter.
+                justification: |
+                  Marked-content identifiers are unique only within one content stream and parent tree keys must not
+                  collide (ISO 32000-2 §14.7.4.4, §14.7.5.4), also with the keys of a tree that already exists.
+                tests:
+                  - StructureBookkeeper_GetOrAdd_OwnersGetSequentialKeysOnce
+
+              - id: PdfKitCore-StructureBookkeeper-ParentTree
+                title: >-
+                  The StructureBookkeeper unit shall write the parent tree as a balanced number tree in key order
+                  that holds the pairs of an existing parent tree as they were, the element of each annotation, and
+                  for each page and form the array of the elements of its marked-content identifiers.
+                justification: |
+                  The parent tree is how a reader finds the element of content or of an annotation (ISO 32000-2
+                  §14.7.5.4); an existing tree must be kept so that content tagged earlier stays reachable.
+                tests:
+                  - StructureBookkeeper_WriteParentTree_ExistingAnnotationAndOwnerEntries
+
+              - id: PdfKitCore-StructureBookkeeper-Reuse
+                title: >-
+                  The StructureBookkeeper unit shall write the parent tree again into the node objects of its earlier
+                  writes, in the same places, and add objects only for nodes beyond them.
+                justification: |
+                  A document is saved more than once; reusing the nodes keeps each save from leaving the tree nodes of
+                  earlier saves behind and the file from growing.
+                tests:
+                  - StructureBookkeeper_WriteParentTree_WrittenAgain_ReusesObjects

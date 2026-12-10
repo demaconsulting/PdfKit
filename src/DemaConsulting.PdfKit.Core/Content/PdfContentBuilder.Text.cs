@@ -49,7 +49,7 @@ public sealed partial class PdfContentBuilder
     public PdfContentBuilder EndText()
     {
         RequireText("ET");
-        if (_markedContent.Count > 0 && _markedContent.Peek())
+        if (_markedContent.Count > 0 && _markedContent.Peek().InText)
         {
             throw new InvalidOperationException("A marked-content sequence begun inside the text object must end before ET.");
         }
@@ -350,6 +350,9 @@ public sealed partial class PdfContentBuilder
             mapped[index] = MapItem(font, items[index]);
         }
 
+        // The items are valid, so the call will draw: apply the untagged content handling before anything is recorded
+        NoteDrawing();
+
         // Only now record the glyphs as used, since a font that embeds a subset includes exactly these glyphs
         foreach (var glyphs in mapped.OfType<PdfGlyph[]>())
         {
@@ -510,6 +513,9 @@ public sealed partial class PdfContentBuilder
     private PdfGlyph[] MapAndRecord(FontState font, string text)
     {
         var glyphs = font.Font.MapText(text, _unmappableCharacters);
+
+        // The text is valid, so the call will draw: apply the untagged content handling before anything is recorded
+        NoteDrawing();
         font.Resource.RecordUse(glyphs);
         return glyphs;
     }

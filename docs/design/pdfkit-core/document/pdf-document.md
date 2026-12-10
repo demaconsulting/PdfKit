@@ -9,7 +9,8 @@ array, or read-only memory, or creates an empty one, and exposes the document's 
 pages, document information, and revisions. It adds and replaces objects, sets the version, adds, inserts, removes,
 moves, and imports pages, and saves the document in full or as an incremental update by assembling the input of the
 *Writing* subsystem. It reads, writes, and removes the document's XMP metadata stream, and finds pages and named
-destinations for the annotation readers. It also contains `PdfRevision`,
+destinations for the annotation readers. It gives the builder of tagged PDF structure and completes the structure it
+wrote every time the document is saved. It also contains `PdfRevision`,
 the public description of one revision of the file. The open pattern was ported from the CanvasNet reader (same
 owner, MIT); the memory overloads, the versions, the revisions, the public object access, creating, editing, and
 saving are new.
@@ -17,7 +18,8 @@ saving are new.
 Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening, reading, creating, versions),
 `Document/PdfDocument.Editing.cs` (adding and replacing objects, page operations, and import),
 `Document/PdfDocument.Saving.cs` (saving), `Document/PdfDocument.Metadata.cs` (XMP metadata),
-`Document/PdfDocument.Destinations.cs` (page and named destination lookups), and `Document/PdfRevision.cs`. The five
+`Document/PdfDocument.Destinations.cs` (page and named destination lookups), `Document/PdfDocument.Structure.cs` (the
+structure builder and its completion at save), and `Document/PdfRevision.cs`. The six
 `PdfDocument` files are one partial class.
 
 #### Data Model
@@ -40,7 +42,9 @@ Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening,
 - the internal `ResourceCache`, a `DocumentResourceCache` (Content subsystem) created on first access with
   `AddObject` as its callback and the document as its resolver, shared by every page and form of the document;
 - the page index map: a dictionary from each page dictionary (by reference identity) to its index, built on first use
-  for one page list and rebuilt when the page list is replaced.
+  for one page list and rebuilt when the page list is replaced;
+- the structure builder, a `PdfStructureBuilder` (StructureWriting subsystem) created on first access of
+  `StructureBuilder` with the document, `AddObject`, and the tracker's `Set` as its callbacks, and null until then.
 
 `PdfRevision` is an immutable sealed class with an internal constructor: `Index` (0 for the original file),
 `CrossReferenceOffset`, `IsCrossReferenceStream`, `HybridStreamOffset` (nullable), `EndOffset` (just past the `%%EOF`
@@ -127,10 +131,12 @@ tracker has no number left below `int.MaxValue`.
 **Save(Stream, options)**: checks the stream (not null, writable, and at position 0 when seekable) and the options
 (`PdfSaveOptions.Validate`), then:
 
-- for a full save, completes the embedded fonts and calls `DocumentWriter.Write` with `FullSaveInput(this, trailer,
+- for a full save, completes the embedded fonts and the structure and calls `DocumentWriter.Write` with
+  `FullSaveInput(this, trailer,
   version, IsEncrypted)`, so the writer resolves objects through the overlay and the store;
 - for an incremental save, refuses a created document and a repaired document (`InvalidOperationException`) and an
-  encrypted document (`PdfUnsupportedFeatureException`), then completes the embedded fonts, so a refused save leaves
+  encrypted document (`PdfUnsupportedFeatureException`), then completes the embedded fonts and the structure, so a
+  refused save leaves
   them as they were and the completed objects are among the changes collected next, and calls `IncrementalWriter.Write`
   with
   `IncrementalSaveInput(store data, newest section offset and kind, store offset base, trailer, previous size,
@@ -151,6 +157,21 @@ resource cache exists. Embedded fonts reserved their objects when first used, so
 on every save: their dictionaries in place and their font program and ToUnicode streams by replacement under the same
 identities. A save after more text was drawn therefore writes a larger subset under the same object numbers, and the
 objects of an incremental update stay consistent.
+
+**StructureBuilder**: after the disposal check, creates the `PdfStructureBuilder` on first access (with the document,
+`AddObject`, and the tracker's `Set`) and sets it as the `Structure` of the resource cache, so that content builders
+and forms reach it to tag content; the same instance is returned afterwards. Nothing is added to the document until an
+element is begun.
+
+**CompleteStructure()** (private, in `PdfDocument.Structure.cs`): calls `PdfStructureBuilder.Complete` when the
+builder exists, and does nothing otherwise, so a document that never asked for the builder saves exactly as before. It
+runs after `CompleteEmbeddedFonts` in every full save and in every incremental save that passes its refusals, before
+the changes are collected, so the completed objects (the parent tree, the ID tree, the structure tree root entries, the
+catalog and page entries, and the references of tagged forms) are among them. `Complete` throws
+`InvalidOperationException` while an element is open or a tagged form is not finished or not painted exactly once
+directly on a page; the save then fails before anything is written. The objects it creates are numbered once and set
+again on later saves through the tracker, so saving a document twice writes the same objects and does not grow the
+file. The structure builder is the owner of these rules (see *PdfStructureBuilder*).
 
 Apart from the completed font objects, the document in memory is not changed by saving and is not rebased after
 saving; its revisions keep describing the opened file.
@@ -204,7 +225,9 @@ is not a value.
   incremental update that would need an object number or `/Size` past `int.MaxValue`, and for objects that cannot be
   written;
   `PdfUnsupportedFeatureException` for encrypted documents (incremental, or full without `RemoveEncryption`);
-  `PdfFormatException` for objects that cannot be read; `IOException` from the stream or file.
+  `PdfFormatException` for objects that cannot be read; `IOException` from the stream or file. A save also throws the
+  `InvalidOperationException` of `PdfStructureBuilder.Complete` for a structure with an open element or a tagged form
+  that is not finished or not painted exactly once directly on a page.
 - `ObjectDisposedException` from every member after `Dispose` (`CreateFormXObject` included), from the setters of a
   `PdfDocumentInfo` obtained before it, and, through `AddObject` and the closed tracker, from content builders that
   register a new resource or finish after it.
@@ -236,6 +259,9 @@ The class is not thread-safe: object loading updates shared caches.
 - **DocumentWriter** and **IncrementalWriter** (*Writing* subsystem) — the two save operations, with their inputs
   `FullSaveInput` and `IncrementalSaveInput`.
 - **PdfSaveOptions** and **PdfSaveResult** (*Writing* subsystem) — the public save options and result.
+- **PdfStructureBuilder** (*StructureWriting* subsystem) — the builder `StructureBuilder` returns and the completion
+  (`Complete`) every save runs; it calls back into the document (`AddObject`, the tracker's `Set`, `Catalog`,
+  `Resolve`, and `GetObject`).
 - **PdfObject**, **PdfDictionary**, **PdfArray**, **PdfInteger**, and **PdfName** — the values it reads, creates, and
   returns.
 - **PdfException** — `PdfFormatException` and `PdfUnsupportedFeatureException`.
@@ -244,3 +270,5 @@ The class is not thread-safe: object loading updates shared caches.
 
 - Applications, and the later PdfKit steps that extract content from and sign documents.
 - **PdfAction** (`PdfDestination`) — `FindPageIndex` and `FindNamedDestination`.
+- **PdfStructureBuilder** (*StructureWriting* subsystem) — reads the catalog, the pages, and the objects of the
+  document and adds and replaces objects through it.

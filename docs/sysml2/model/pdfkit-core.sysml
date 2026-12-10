@@ -12,6 +12,7 @@ package PdfKitCore {
     public import PdfKitCore_InterpretationSubsystem::*;
     public import PdfKitCore_ExtractionSubsystem::*;
     public import PdfKitCore_StructureSubsystem::*;
+    public import PdfKitCore_StructureWritingSubsystem::*;
     private import SoftwareItemMetadata::*;
 
     doc
@@ -25,7 +26,7 @@ package PdfKitCore {
      * mapped back to their text by ToUnicode maps, for encoding and measuring text; the Images subsystem
      * creates images from JPEG, PNG, and pixel data; the Content subsystem builds the content of pages and
      * form XObjects with checked operators and shared resources, including shaped glyph runs in embedded
-     * fonts, and parses existing content into editable operations; the Interpretation subsystem executes content with a device-independent graphics state and reports what it draws to application devices; the Extraction subsystem extracts positioned letters, content-order text, and the images a page draws with devices of its own; the Structure subsystem reads the logical structure of tagged documents; the PdfException unit reports failures. Writing tagged structure is planned; layout analysis is provided by the PdfKitLayout system and digital signatures by the PdfKitSigning system, both built on this library.
+     * fonts, and parses existing content into editable operations; the Interpretation subsystem executes content with a device-independent graphics state and reports what it draws to application devices; the Extraction subsystem extracts positioned letters, content-order text, and the images a page draws with devices of its own; the Structure subsystem reads the logical structure of tagged documents; the StructureWriting subsystem writes it, with the tagging of page and form content, link annotations, and the bookkeeping of a valid Tagged PDF; the PdfException unit reports failures. Layout analysis is provided by the PdfKitLayout system and digital signatures by the PdfKitSigning system, both built on this library.
      */
 
     part def PdfKitCoreSystem {
@@ -37,7 +38,8 @@ package PdfKitCore {
                 "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFonts.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Extraction.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Annotations.cs",
-                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Structure.cs"
+                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Structure.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"
             );
             designFiles = ("docs/design/pdfkit-core.md");
             verificationFiles = ("docs/verification/pdfkit-core.md");
@@ -57,5 +59,6 @@ package PdfKitCore {
         part interpretation : InterpretationSubsystem;
         part extraction : ExtractionSubsystem;
         part structure : StructureSubsystem;
+        part structureWriting : StructureWritingSubsystem;
     }
 }

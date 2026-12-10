@@ -1,0 +1,135 @@
+---
+# StructureWriting Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfKitCore StructureWriting subsystem: writing the logical structure of tagged PDF
+#   documents (elements, content, annotations, and identifiers), the bookkeeping that completes it at every save, the
+#   incremental append, the guard against untagged content, and the PDF/UA identification and checker
+# - Subsystem requirements describe the structure writing behavior as a whole and list the unit requirements that
+#   decompose them
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: StructureWriting Subsystem Requirements
+        requirements:
+          - id: PdfKitCore-StructureWriting-Elements
+            title: >-
+              The StructureWriting subsystem shall write structure elements of the standard types and of types of the
+              caller's own mapped to standard types in the role map, begun under explicit parents, with their
+              properties, attributes, and classes.
+            justification: |
+              Tagged PDF records what each piece of content is (ISO 32000-2 §14.7, §14.8); the caller decides the
+              structure, so elements must be created under explicit parents and stay open across pages.
+            children:
+              - PdfKitCore-PdfStructureBuilder-Elements
+              - PdfKitCore-PdfStructureBuilder-CustomTypes
+              - PdfKitCore-PdfStructureBuilder-Classes
+              - PdfKitCore-PdfStructureElementBuilder-Properties
+              - PdfKitCore-PdfStructureElementBuilder-Lifecycle
+              - PdfKitCore-PdfStructureElementBuilder-Attributes
+            tests:
+              - StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks
+
+          - id: PdfKitCore-StructureWriting-Content
+            title: >-
+              The StructureWriting subsystem shall give tagged content marked-content identifiers that are unique per
+              page and per form XObject, and tie content on several pages and in form XObjects to its element with
+              marked-content references that name the page and the form.
+            justification: |
+              Marked-content identifiers are unique only within one content stream (ISO 32000-2 §14.7.4.4); a table
+              that continues on the next page, or content in a form, must still belong to one element.
+            children:
+              - PdfKitCore-PdfStructureBuilder-FormTagging
+              - PdfKitCore-StructureBookkeeper-McidKeys
+            tests:
+              - StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks
+
+          - id: PdfKitCore-StructureWriting-Annotations
+            title: >-
+              The StructureWriting subsystem shall attach annotations to elements as object references and give each
+              annotation a parent tree key that leads back to its element.
+            justification: |
+              Assistive technology reaches links and other annotations only through the structure tree (ISO 32000-2
+              §14.7.5.3, §14.7.5.4).
+            children:
+              - PdfKitCore-PdfStructureElementBuilder-Annotations
+            tests:
+              - StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks
+
+          - id: PdfKitCore-StructureWriting-Bookkeeping
+            title: >-
+              The StructureWriting subsystem shall write the parent tree, its next key, the page keys, the mark
+              information, the language, the title display preference, the tab order, the role map, and the class map
+              at every save, repeatably and reusing its objects, and shall refuse a save with elements still open.
+            justification: |
+              A reader finds content from its element and its element from content only through complete
+              bookkeeping (ISO 32000-2 §14.7.4, §14.7.5.4); saving again must not grow the file or leave stale
+              objects behind.
+            children:
+              - PdfKitCore-PdfStructureBuilder-Completion
+              - PdfKitCore-PdfStructureBuilder-SaveRules
+              - PdfKitCore-StructureBookkeeper-ParentTree
+              - PdfKitCore-StructureBookkeeper-Reuse
+            tests:
+              - StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks
+              - StructureWritingSubsystem_IdsRemovedBetweenSaves_IdTreeShrinksInPlace
+
+          - id: PdfKitCore-StructureWriting-Identifiers
+            title: >-
+              The StructureWriting subsystem shall keep element identifiers unique in the document and write them to
+              an ID tree that shrinks in place when identifiers are removed.
+            justification: |
+              Table header cells and other references name elements by identifier through the ID tree (ISO 32000-2
+              §14.7.2); a removed identifier must not stay findable.
+            children:
+              - PdfKitCore-PdfStructureBuilder-Identifiers
+            tests:
+              - StructureWritingSubsystem_IdsRemovedBetweenSaves_IdTreeShrinksInPlace
+
+          - id: PdfKitCore-StructureWriting-Incremental
+            title: >-
+              The StructureWriting subsystem shall append to an existing structure tree, keeping its elements and
+              parent tree entries and continuing its keys, and shall refuse what it cannot merge safely.
+            justification: |
+              Incremental updates must keep the original bytes (and signatures) valid, so the existing structure is
+              extended rather than replaced; merging what cannot be merged would corrupt the tree.
+            children:
+              - PdfKitCore-PdfStructureBuilder-Append
+              - PdfKitCore-PdfStructureBuilder-AppendRefusals
+            tests:
+              - StructureWritingSubsystem_IncrementalSave_KeepsOriginalBytes
+
+          - id: PdfKitCore-StructureWriting-UntaggedContent
+            title: >-
+              The StructureWriting subsystem shall allow, record, or refuse content drawn on a page outside any tag
+              or artifact, as the caller chooses.
+            justification: |
+              Untagged content makes a document unusable for assistive technology, which PDF/UA forbids; callers need
+              to find it while building or to refuse it outright.
+            children:
+              - PdfKitCore-PdfStructureBuilder-UntaggedContent
+            tests:
+              # No subsystem-level test exists yet; the unit test proves the behavior
+              - PdfStructureBuilder_UntaggedContent_Handling_AllowReportThrow
+
+          - id: PdfKitCore-StructureWriting-PdfUa
+            title: >-
+              The StructureWriting subsystem shall write the PDF/UA identification and the document title into the
+              XMP metadata and information dictionary, and shall check a document for common problems that keep it
+              from being accessible.
+            justification: |
+              PDF/UA-1 (ISO 14289-1) requires the identification and title in the XMP metadata; finding untagged
+              content, missing descriptions, and unstructured annotations early saves a validator run.
+            children:
+              - PdfKitCore-PdfStructureBuilder-PdfUa
+              - PdfKitCore-PdfUaChecker-Identification
+              - PdfKitCore-PdfUaChecker-NotTagged
+              - PdfKitCore-PdfUaChecker-DocumentLevel
+              - PdfKitCore-PdfUaChecker-Annotations
+              - PdfKitCore-PdfUaChecker-Elements
+              - PdfKitCore-PdfUaChecker-Suspect
+            tests:
+              # No subsystem-level test exists yet; the unit tests prove the behavior
+              - PdfStructureBuilder_EnablePdfUa_WritesIdentificationAndTitle
+              - PdfUaChecker_Check_DocumentLevelEntries_ReportedOneByOne

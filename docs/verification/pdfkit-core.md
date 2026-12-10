@@ -12,8 +12,8 @@ its information, and its objects report, or on the exception thrown. Saved outpu
 the library's own reader: the reading scenarios below establish that reader against independent fixtures, so a value
 that reads back equal was written correctly. The tests make no assumptions about internal implementation details, and no
 mocking or stubbing is used: the entire integrated system (Document, Objects, Parsing, Filters, Security, Writing,
-Fonts, Images, Content, Interpretation, Extraction, and Structure subsystems and the PdfException unit) is exercised as
-a real caller would use it.
+Fonts, Images, Content, Interpretation, Extraction, Structure, and StructureWriting subsystems and the PdfException
+unit) is exercised as a real caller would use it.
 
 System tests reside in `PdfKitCoreTests.cs` within the `DemaConsulting.PdfKit.Core.Tests` project. Their input files
 are:
@@ -64,10 +64,17 @@ are:
   indexes of the targets, and display rectangles compared with the extracted letters. The tests reside in
   `PdfKitCoreTests.Annotations.cs`.
 - **Tagged structure**: tagged documents built and saved with the content builder (marked content with MCIDs, artifacts,
-  a form XObject with its own MCIDs, and images), their structure tree added as low-level objects (PdfKit writes no
-  structure) with the `TestStructureBuilder` test helper, and reopened; and hand-written hostile files from the
+  a form XObject with its own MCIDs, and images), their structure tree added as low-level objects with the
+  `TestStructureBuilder` test helper, independent of the structure writer so that the reader is verified on its own, and
+  reopened; and hand-written hostile files from the
   `TaggedTestFile` helper (cycles, shared elements, 10,000 levels of nesting, and a role-map cycle). Expected values are
   the elements, types, attributes, and text written. The tests reside in `PdfKitCoreTests.Structure.cs`.
+- **Tagged writing**: documents built only with the public API, `PdfDocument.StructureBuilder`, the `Tag` and `Artifact`
+  members of the content builder, and `PdfPage.AddLinkAnnotation`, saved, reopened, and read back with the structure
+  reader and the logical reading order, so that the round trip is the verification: what the caller says about the
+  structure is what the reader returns. Incremental updates are applied to a saved tagged document and compared with
+  its original bytes. Expected values are the elements, types, attributes, identifiers, text, artifacts, and keys
+  written. The tests reside in `PdfKitCoreTests.StructureWriting.cs`; no hand-written files are needed.
 Robustness is verified by opening every truncation of three fixtures and requiring that only PDF exceptions occur,
 and by timeouts on the tests whose input could make a careless reader loop.
 
@@ -908,3 +915,69 @@ Asserts that only the last tree and logical reading are usable, while the suspec
 Reads a hand-written tree with an element that lists itself, an element shared by two parents, a role-map cycle, and
 a chain of 10,000 nested elements. Asserts the tree is cut at the default depth of 256 (259 elements), truncated and
 unusable, and that the cycle, sharing, role-map cycle, and depth are reported.
+
+### Tagged Writing: Table Across Pages Reads Back as One Table
+
+**Test**: `PdfKitCore_StructureWriting_TableAcrossPages_ReadsBackAsOneTable`
+
+Builds a two-page document with the untagged content guard set to refuse: a heading and a table whose header and first
+row are on page 1, its second row and the header row repeated as an artifact on page 2, and running headers and footers
+as pagination artifacts. Saves and reopens it. Asserts one `Table` with three rows whose cells span both pages, a
+tagged and usable structure without issues, no unreferenced letters, the text `Name` once in the document's text, the
+heading and footer text absent from it, the artifacts of page 2 typed header, layout, and footer, the repeated header
+row among them, and the column scope of the header cell.
+
+### Tagged Writing: Headings, List, Figure, and Link Round Trip
+
+**Test**: `PdfKitCore_StructureWriting_HeadingsListFigureLink_RoundTrip`
+
+Builds a one-page document identified as PDF/UA with the title `Guide`, the language `en-US`, and a class `Wide`: a
+heading with an identifier and the class, a decimal list with a label and a body, a figure with an alternate description
+and a bounding box, and a paragraph with a link whose annotation is added to the link element. Saves and reopens it.
+Asserts the standard types in order, the description, box, list numbering, placement of the class, and language of the
+elements, the lookup of the heading by identifier, the link's marked-content and object references, the way back from
+the annotation to the link element and the element's annotation, the link text, a usable tree without issues, full
+text and image coverage, the tab order following the structure, and nothing for the PDF/UA checker to report.
+
+### Tagged Writing: Form XObject Content Linked Through Its Stream
+
+**Test**: `PdfKitCore_StructureWriting_FormXObjectContent_LinkedThroughStream`
+
+Builds a form whose paragraph is tagged in the form's own content builder and paints it once on a page, with the
+untagged content guard set to refuse. Saves and reopens it. Asserts the paragraph's one marked-content reference names
+the form's stream and the page, is not in page content, is found again from the form's stream and identifier, gives the
+text `From a form`, leaves no letter unreferenced, and the tree is usable.
+
+### Tagged Writing: Custom Type With Role Map
+
+**Test**: `PdfKitCore_StructureWriting_CustomTypeWithRoleMap_ReadsBackAsStandardType`
+
+Builds a document with a `Callout` element of the caller's own type, mapped to `Div`, holding a second such element
+whose content is tagged. Saves and reopens it. Asserts the role map maps `Callout` to `Div`, both elements read back
+with the type `Callout` and the standard type `Div`, and the page's content carries the tag `/Callout <</MCID 0>> BDC`.
+
+### Tagged Writing: Incremental Append Keeps the Original
+
+**Test**: `PdfKitCore_StructureWriting_IncrementalAppend_KeepsOriginalAndAddsPage`
+
+Saves a tagged one-page document, opens it again, adds a second page with a tagged section and paragraph, and saves
+incrementally. Asserts the original bytes are a prefix of the result, there are two revisions, the elements in order
+are `Document`, `P`, `Sect`, `P`, the next parent tree key is 2, each page's text is linked to its own element, and the
+tree is usable without issues.
+
+### Tagged Writing: Many Pages Saved Twice
+
+**Test**: `PdfKitCore_StructureWriting_ManyPagesSavedTwice_ParentTreeComplete`
+
+Builds 70 pages with one tagged paragraph each, saves the document twice, and reads the second save. Asserts the next
+parent tree key is 70, every page's first marked content leads through the parent tree to a paragraph, the 70 paragraphs
+are distinct, and there are no issues.
+
+### Tagged Writing: PDF/UA Checker Reports Common Problems
+
+**Test**: `PdfKitCore_StructureWriting_PdfUaChecker_ReportsCommonProblems`
+
+Builds a document with a tagged figure without a description, a table cell directly under the document, and untagged
+text, with no language, title, or PDF/UA identification. Saves, reopens, and runs the checker. Asserts it reports
+untagged content, a missing alternate description, the table structure problem, the missing language, title, and
+identification, and does not report the document as not tagged.

@@ -11,7 +11,9 @@ resource cache a `TestImageCollector` as the "add object" callback, so several t
 pages of one document. The *Fonts* and *Images* subsystems are documented dependencies used as they are, as is the
 *Parsing* subsystem's lexer and object parser, which the content parser reads with; the *Document* subsystem, which
 calls this subsystem, is not involved. Parsed operations are compared value by value (operator, operand types and
-values, inline image parameters and data) with the `ContentOperationText` test helper.
+values, inline image parameters and data) with the `ContentOperationText` test helper. Tagging needs a document's
+structure builder, which these tests do not have; its subsystem-level evidence is the StructureWriting subsystem test
+named in the scenarios below.
 
 ### Test Environment
 
@@ -34,6 +36,9 @@ N/A - standard test environment; all inputs are created in memory.
 - A form with a transparency group is built with the builder, saved once, and named by two targets.
 - Opacity and blend mode are written as `gs` with the parameter dictionary.
 - Marked-content sequences nest at page level and inside a text object.
+- Tagged content is read back from a saved document by the StructureWriting subsystem test: the marked-content
+  identifiers and kids of the elements agree on pages and in forms (evidence of the tagging requirement; see the note
+  after the scenarios).
 - Misuse is refused and incomplete content is not stored; completed content is stored once.
 - Builder content parses into its operators with typed operands and, written again, gives the identical bytes.
 - Hand-written content with comments, irregular white space, every operand kind, unknown operators, and inline images
@@ -78,6 +83,17 @@ graphics state resources and its group, and both targets name it `/Fm1`. This sc
 **ContentSubsystem_MarkedContent_NestedSequences_Written**: an artifact around a line and a paragraph with MCID 0
 inside a text object are written as the exact `BMC`, `BDC`, and `EMC` sequences. This scenario is tested by
 `ContentSubsystem_MarkedContent_NestedSequences_Written`.
+
+**Tagging, artifacts, and the untagged-content guard.** The Content subsystem requirements for tagging
+(`PdfKitCore-Content-Tagging`), artifacts (`PdfKitCore-Content-Artifacts`), and the untagged-content guard
+(`PdfKitCore-Content-UntaggedGuard`) are not verified by `ContentSubsystemTests`: tagging needs the document's structure
+builder, so it is evidenced by the StructureWriting subsystem test
+`StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks`, which tags content on a page and in a
+form, saves the document, and reads the structure back with the reader. For artifacts and the guard no subsystem-level
+test exists yet, and the requirements cite the unit tests
+`PdfContentBuilderTagging_Artifact_Properties_WritesPropertyList` and
+`PdfContentBuilderTagging_Guard_DrawingOutsideTags_ThrowsExceptInsideTags` instead, a documented exception pending
+subsystem-level tests.
 
 **ContentSubsystem_Validation_MisuseAndIncompleteContent_Refused** (error path): in a text object a rectangle, text
 without a font, a non-finite offset, and finishing are refused with nothing stored; after `ET` the content finishes

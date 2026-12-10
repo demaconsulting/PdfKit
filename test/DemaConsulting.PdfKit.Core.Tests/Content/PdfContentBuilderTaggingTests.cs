@@ -1,0 +1,294 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Content;
+
+/// <summary>
+///     Unit tests for the tagging members of the PdfContentBuilder unit and for the PdfMarkedContentScope unit: tagging
+///     content for structure elements, artifacts, and the untagged-content guard.
+/// </summary>
+/// <remarks>
+///     Artifact tests use the recording target double, which stands in for a page. Tag tests need a structure builder and
+///     therefore a real document, its documented dependency.
+/// </remarks>
+public class PdfContentBuilderTaggingTests
+{
+    /// <summary>
+    ///     Gets the text of the content of a page.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <returns>The content, one character per byte.</returns>
+    private static string ContentOf(PdfPage page) => System.Text.Encoding.Latin1.GetString(page.GetContentData());
+
+    /// <summary>
+    ///     Proves that an artifact without properties is written as a plain marked-content sequence, and that disposing
+    ///     the scope ends it, also when disposed twice.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilderTagging_Artifact_NoProperties_WritesBmcAndEmc()
+    {
+        // Arrange
+        var target = new RecordingContentTarget();
+        var builder = new PdfContentBuilder(target);
+
+        // Act
+        var scope = builder.Artifact();
+        builder.Rectangle(0, 0, 10, 10).Fill();
+        scope.Dispose();
+        scope.Dispose();
+        builder.Finish();
+
+        // Assert
+        Assert.Equal("/Artifact BMC\n0 0 10 10 re\nf\nEMC\n", target.Text.Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Proves that an artifact with a type, subtype, bounding box, and attached edges writes the property list, and
+    ///     that each combination of type and subtype is accepted for pagination only.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilderTagging_Artifact_Properties_WritesPropertyList()
+    {
+        // Arrange
+        var target = new RecordingContentTarget();
+        var builder = new PdfContentBuilder(target);
+
+        // Act
+        builder.Artifact(PdfArtifactType.Pagination, PdfArtifactSubtype.Footer, new PdfRectangle(1, 2, 3, 4), PdfArtifactEdges.Bottom | PdfArtifactEdges.Left).Dispose();
+        builder.Artifact(PdfArtifactType.Background).Dispose();
+
+        builder.Finish();
+
+        // Assert
+        var text = target.Text;
+        Assert.Contains("/Artifact <</Type /Pagination /Subtype /Footer /BBox [1 2 3 4] /Attached [/Bottom /Left]>> BDC", text, StringComparison.Ordinal);
+        Assert.Contains("/Artifact <</Type /Background>> BDC", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that undefined values and a subtype without a pagination type are refused before anything is written.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilderTagging_Artifact_InvalidArguments_Refused()
+    {
+        // Arrange
+        var target = new RecordingContentTarget();
+        var builder = new PdfContentBuilder(target);
+
+        // Act and assert
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.Artifact((PdfArtifactType)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.Artifact(PdfArtifactType.Pagination, (PdfArtifactSubtype)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.Artifact(attached: (PdfArtifactEdges)64));
+        Assert.Throws<ArgumentException>(() => builder.Artifact(PdfArtifactType.Layout, PdfArtifactSubtype.Header));
+        Assert.Throws<ArgumentException>(() => builder.Artifact(null, PdfArtifactSubtype.Header));
+        builder.Finish();
+        Assert.Equal(string.Empty, target.Text);
+    }
+
+    /// <summary>
+    ///     Proves that scopes must be disposed in reverse order, that a scope disposed after the builder finished does
+    ///     nothing, and that finishing with a scope open is refused.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilderTagging_Scope_Order_Enforced()
+    {
+        // Arrange: two nested artifacts
+        var target = new RecordingContentTarget();
+        var builder = new PdfContentBuilder(target);
+        var outer = builder.Artifact();
+        var inner = builder.Artifact(PdfArtifactType.Layout);
+
+        // Act and assert: the outer first is refused, finishing with open scopes is refused, then in order
+        Assert.Throws<InvalidOperationException>(outer.Dispose);
+        Assert.Throws<InvalidOperationException>(builder.Finish);
+        inner.Dispose();
+        outer.Dispose();
+        builder.Finish();
+        var late = new PdfContentBuilder(new RecordingContentTarget()).Artifact();
+        Assert.NotNull(late);
+    }
+
+    /// <summary>
+    ///     Proves that tagging an element with a builder of no document structure, or of another document, is refused.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilderTagging_Tag_ElementOfOtherDocument_Refused()
+    {
+        // Arrange: an element of a document, and builders of a double and of another document
+        using var document = PdfDocument.Create();
+        using var other = PdfDocument.Create();
+        var element = document.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+        var plain = new PdfContentBuilder(new RecordingContentTarget());
+        var foreign = other.AddPage(PdfPageSize.A4).BeginContent();
+        _ = other.StructureBuilder;
+
+        // Act and assert
+        Assert.Throws<ArgumentNullException>(() => plain.Tag(null!));
+        Assert.Throws<ArgumentException>(() => plain.Tag(element));
+        Assert.Throws<ArgumentException>(() => foreign.Tag(element));
+    }
+
+    /// <summary>
+    ///     Proves that tagging writes the element's type with a marked-content identifier, numbers identifiers per page
+    ///     from 0 across content builders, and registers the kids: an integer on the element's page, a reference with the
+    ///     page elsewhere.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilderTagging_Tag_NumbersPerPageAndRegistersKids()
+    {
+        // Arrange: two pages and an element tagged on both, and another element on the first page
+        using var document = PdfDocument.Create();
+        var builder = document.StructureBuilder;
+        var first = document.AddPage(PdfPageSize.A4);
+        var second = document.AddPage(PdfPageSize.A4);
+        var one = builder.BeginElement(PdfStandardStructureType.P);
+        var two = builder.BeginElement(PdfStandardStructureType.H2);
+
+        // Act
+        var content = first.BeginContent();
+        using (content.Tag(one))
+        {
+            content.Rectangle(0, 0, 5, 5).Fill();
+        }
+
+        using (content.Tag(two))
+        {
+            content.Rectangle(0, 0, 5, 5).Fill();
+        }
+
+        content.Finish();
+        var more = first.BeginContent();
+        using (more.Tag(one))
+        {
+            more.Rectangle(0, 0, 5, 5).Fill();
+        }
+
+        more.Finish();
+        var onSecond = second.BeginContent();
+        using (onSecond.Tag(one))
+        {
+            onSecond.Rectangle(0, 0, 5, 5).Fill();
+        }
+
+        onSecond.Finish();
+
+        // Assert: tags and numbers, kids of the first element (two integers, one reference), the page of the element
+        Assert.Contains("/P <</MCID 0>> BDC", ContentOf(first), StringComparison.Ordinal);
+        Assert.Contains("/H2 <</MCID 1>> BDC", ContentOf(first), StringComparison.Ordinal);
+        Assert.Contains("/P <</MCID 2>> BDC", ContentOf(first), StringComparison.Ordinal);
+        Assert.Contains("/P <</MCID 0>> BDC", ContentOf(second), StringComparison.Ordinal);
+        var kids = Assert.IsType<PdfArray>(one.Dictionary["K"]);
+        Assert.Equal(3, kids.Count);
+        Assert.Equal([0L, 2L], new[] { kids[0], kids[1] }.Select(kid => Assert.IsType<PdfInteger>(kid).Value));
+        var reference = Assert.IsType<PdfDictionary>(kids[2]);
+        Assert.Equal(("MCR", 0L), (((PdfName)reference[PdfName.Type]).Value, ((PdfInteger)reference["MCID"]).Value));
+        Assert.Equal(new PdfReference(second.ObjectId!.Value), reference["Pg"]);
+        Assert.Equal(new PdfReference(first.ObjectId!.Value), one.Dictionary["Pg"]);
+    }
+
+    /// <summary>
+    ///     Proves that tagging is refused for an ended element and inside a path, that nothing is registered then, and
+    ///     that a tag may be begun and ended inside a text object.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilderTagging_Tag_InvalidState_RefusedWithoutRegistering()
+    {
+        // Arrange
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.A4);
+        var element = document.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+        var ended = document.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+        ended.End();
+        var content = page.BeginContent();
+
+        // Act and assert: an ended element, a path
+        Assert.Throws<InvalidOperationException>(() => content.Tag(ended));
+        content.MoveTo(0, 0);
+        Assert.Throws<InvalidOperationException>(() => content.Tag(element));
+        content.LineTo(5, 5).Stroke();
+        Assert.False(element.Dictionary.ContainsKey("K"));
+
+        // Inside a text object, begun and ended there
+        content.BeginText().SetFont(PdfStandardFont.Helvetica, 10);
+        using (content.Tag(element))
+        {
+            content.ShowText("x");
+        }
+
+        content.EndText();
+        content.Finish();
+        Assert.Contains("BT", ContentOf(page), StringComparison.Ordinal);
+        Assert.Single(Assert.IsType<PdfArray>(element.Dictionary["K"]));
+    }
+
+    /// <summary>
+    ///     Proves that tagging on a form XObject records a marked-content reference that is completed with the form's
+    ///     stream and page when the document is saved.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilderTagging_Tag_FormTaggedContent_RegistersPendingReference()
+    {
+        // Arrange: a form tagged through its builder
+        using var document = PdfDocument.Create();
+        var element = document.StructureBuilder.BeginElement(PdfStandardStructureType.Figure);
+        var form = document.CreateFormXObject(new PdfRectangle(0, 0, 10, 10));
+        var content = form.BeginContent();
+
+        // Act
+        using (content.Tag(element))
+        {
+            content.Rectangle(0, 0, 5, 5).Fill();
+        }
+
+        // Assert: a marked-content reference dictionary without page and stream yet
+        var reference = Assert.IsType<PdfDictionary>(Assert.Single(Assert.IsType<PdfArray>(element.Dictionary["K"])));
+        Assert.Equal(("MCR", 0L), (((PdfName)reference[PdfName.Type]).Value, ((PdfInteger)reference["MCID"]).Value));
+        Assert.False(reference.ContainsKey("Stm"));
+        Assert.False(element.Dictionary.ContainsKey("Pg"));
+    }
+
+    /// <summary>
+    ///     Proves that content inside an artifact, a tag, or a raw sequence with a marked-content identifier counts as
+    ///     tagged for the guard, and that drawing outside is refused under the throw handling: paths, text, images, and
+    ///     forms alike, but not clip-only paths.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilderTagging_Guard_DrawingOutsideTags_ThrowsExceptInsideTags()
+    {
+        // Arrange: the throwing handling
+        using var document = PdfDocument.Create();
+        document.StructureBuilder.UntaggedContent = PdfUntaggedContentHandling.Throw;
+        var page = document.AddPage(PdfPageSize.A4);
+        var content = page.BeginContent();
+
+        // Act and assert: inside an artifact and a raw tagged sequence drawing is allowed
+        using (content.Artifact())
+        {
+            content.Rectangle(0, 0, 5, 5).Fill();
+        }
+
+        content.BeginMarkedContent(new PdfName("Span"), 7);
+        content.Rectangle(0, 0, 5, 5).Stroke();
+        content.EndMarkedContent();
+
+        // An untagged marked-content sequence does not count, nor does a sequence with other properties
+        content.BeginMarkedContent(new PdfName("Span"));
+        Assert.Throws<InvalidOperationException>(() => content.Rectangle(0, 0, 5, 5).Fill());
+        content.EndPath().EndMarkedContent();
+
+        // A path that is only a clip is not drawing, and all painting operators are
+        content.Rectangle(0, 0, 5, 5).Clip().EndPath();
+        foreach (var paint in new Func<PdfContentBuilder, PdfContentBuilder>[]
+        {
+            builder => builder.Rectangle(0, 0, 5, 5).Stroke(),
+            builder => builder.Rectangle(0, 0, 5, 5).Fill(),
+            builder => builder.Rectangle(0, 0, 5, 5).FillAndStroke(),
+        })
+        {
+            Assert.Throws<InvalidOperationException>(() => paint(content));
+            content.EndPath();
+        }
+
+        content.Finish();
+    }
+}

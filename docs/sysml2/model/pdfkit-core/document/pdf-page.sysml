@@ -3,6 +3,7 @@ package PdfKitCore_PdfPage {
     private import PdfKitCore_PdfException::*;
     private import PdfKitCore_PdfObject::*;
     private import PdfKitCore_PdfName::*;
+    private import PdfKitCore_PdfString::*;
     private import PdfKitCore_PdfArray::*;
     private import PdfKitCore_PdfDictionary::*;
     private import PdfKitCore_PdfStream::*;
@@ -14,18 +15,22 @@ package PdfKitCore_PdfPage {
     private import PdfKitCore_PdfMatrix::*;
 
     part def PdfPage {
-        doc /* One page with its dictionary, effective and settable geometry as normalized rectangles, resources, content streams decoded and joined in order within a 512 MiB limit, content that can be replaced, appended to, read and stored as an editable list of content operations, or built with a content builder (with the page content target that isolates appended content and gives the page its own resources), the page-space quadrilateral of a transformed rectangle with its corners in their own order, the display transformation from page space to the top-left-origin space of the cropped and rotated page with the display size and the display rectangle of page-space shapes, the standard paper sizes, and the list of its annotations read through its owning document with the entries skipped. */
+        doc /* One page with its dictionary, effective and settable geometry as normalized rectangles, resources, content streams decoded and joined in order within a 512 MiB limit, content that can be replaced, appended to, read and stored as an editable list of content operations, or built with a content builder (with the page content target that isolates appended content and gives the page its own resources), the page-space quadrilateral of a transformed rectangle with its corners in their own order, the display transformation from page space to the top-left-origin space of the cropped and rotated page with the display size and the display rectangle of page-space shapes, the standard paper sizes, and the list of its annotations read through its owning document with the entries skipped, and link annotations that open an ASCII URI or go to a page of the same document, with a description, quadrilateral areas, no border, and the print flag, appended to its annotations array and returned as a reference for the structure of a tagged document. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs",
+                "src/DemaConsulting.PdfKit.Core/Document/PdfPage.Links.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfRectangle.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfQuadrilateral.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfDisplayRectangle.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfPageSize.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PageContentTarget.cs"
             );
-            testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageTests.cs");
+            testFiles = (
+                "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageTests.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageLinkTests.cs"
+            );
             designFiles = ("docs/design/pdfkit-core/document/pdf-page.md");
             verificationFiles = ("docs/verification/pdfkit-core/document/pdf-page.md");
             requirementFiles = ("docs/reqstream/pdfkit-core/document/pdf-page.yaml");
@@ -35,7 +40,7 @@ package PdfKitCore_PdfPage {
     // Loads and decodes the content streams, and creates new ones
     dependency PdfPage to PdfStream;
 
-    // Adds new content streams to the owning document
+    // Adds new content streams and link annotations to the owning document
     dependency PdfPage to ChangeTracker;
 
     // Hands out content builders over a page content target and names resources in the page's own dictionary
@@ -58,10 +63,11 @@ package PdfKitCore_PdfPage {
     // Keeps the ancestry the page tree walk recorded (PageTree imports PdfPage, so the qualified name is used here)
     dependency PdfPage to PdfKitCore_PageTree::PageTree;
 
-    // Reads and writes /Contents, rectangle arrays, and /Rotate
+    // Reads and writes /Contents, rectangle arrays, /Rotate, and the link annotations (the URI and description strings)
     dependency PdfPage to PdfDictionary;
     dependency PdfPage to PdfArray;
     dependency PdfPage to PdfName;
+    dependency PdfPage to PdfString;
     dependency PdfPage to PdfObject;
 
     // Reports content beyond the limit

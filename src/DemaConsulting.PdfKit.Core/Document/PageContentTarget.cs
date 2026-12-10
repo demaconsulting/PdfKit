@@ -81,6 +81,9 @@ internal sealed class PageContentTarget : IContentTarget
     public DocumentResourceCache ResourceCache { get; }
 
     /// <inheritdoc />
+    public object Owner => _page;
+
+    /// <inheritdoc />
     public ResourceRegistry GetResources() =>
         _registry ??= new ResourceRegistry(_page.EnsureOwnResources(), ResourceCache.Resolver);
 

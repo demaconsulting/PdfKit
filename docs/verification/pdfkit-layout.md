@@ -166,6 +166,14 @@ the types `H1`, `P`, `Figure`, `TD`, `TD`, `P`, the heading level, the elements,
 image, the coverage, and the footer decoration. This scenario is tested by
 `PdfKitLayout_Analyze_TaggedDocument_UsesStructureWithTypes`.
 
+### Tagged Structure: Document Written With the Structure Builder
+
+A two-page document written with the core library's structure builder, a table that continues on the second page with
+its header row repeated there as an artifact, and running header and footer artifacts on both pages, is laid out from
+its structure on every page: the table reads as one table of the three cells `Item`, `Row 1`, and `Row 2` without a
+second `Item`, and each page has the running header and its page number footer as decorations. This scenario is tested
+by `PdfKitLayout_Analyze_DocumentWrittenWithStructureBuilder_UsesStructureAndSkipsArtifacts`.
+
 ### Fallback: Untagged and Poorly Tagged Pages
 
 An untagged page, the mostly untagged page of a tagged document (coverage below 0.9), every page in geometry mode, a

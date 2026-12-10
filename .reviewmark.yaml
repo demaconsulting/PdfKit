@@ -76,6 +76,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Extraction.cs"  # content reading system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Annotations.cs"  # metadata and annotation system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Structure.cs"  # tagged structure system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"  # tagged writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
       - "test/DemaConsulting.PdfKit.Core.Tests/Fixtures/README.md"          # PDF fixture provenance
 
@@ -535,6 +536,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Saving.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Metadata.cs"     # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Destinations.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Structure.cs"    # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
 
@@ -596,12 +598,14 @@ reviews:
       - "docs/design/pdfkit-core/document/pdf-page.md"                        # unit design
       - "docs/verification/pdfkit-core/document/pdf-page.md"                  # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs"                  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPage.Links.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRectangle.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfQuadrilateral.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDisplayRectangle.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPageSize.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PageContentTarget.cs"        # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageTests.cs"      # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageLinkTests.cs"  # unit tests
 
   # PdfKitCore-Document-PageEditor Review (one per unit)
   - id: PdfKitCore-Document-PageEditor
@@ -729,6 +733,21 @@ reviews:
       - "docs/verification/pdfkit-core/document/number-tree-reader.md"        # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/NumberTreeReader.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/NumberTreeReaderTests.cs"  # unit tests
+
+  # PdfKitCore-Document-TreeWriter Review (one per unit)
+  - id: PdfKitCore-Document-TreeWriter
+    title: Review that PdfKitCore Document TreeWriter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/tree-writer.yaml"                # unit requirements
+      - "docs/design/pdfkit-core/document/tree-writer.md"                     # unit design
+      - "docs/verification/pdfkit-core/document/tree-writer.md"               # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/TreeWriter.cs"               # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/TreeWriterTests.cs"   # unit tests
 
   # PdfKitCore-Writing Review (one per subsystem)
   - id: PdfKitCore-Writing
@@ -1222,12 +1241,16 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Text.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Glyphs.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.XObjects.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Tagging.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfMarkedContentScope.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Content/PdfArtifactEnums.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/IContentTarget.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfColor.cs"                # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfGraphicsEnums.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfTextItem.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/PdfContentPlacement.cs"     # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentBuilderTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentBuilderTaggingTests.cs"  # unit tests
 
   # PdfKitCore-Content-PdfMatrix Review (one per unit)
   - id: PdfKitCore-Content-PdfMatrix
@@ -2063,6 +2086,83 @@ reviews:
       - "src/DemaConsulting.PdfKit.Signing/PdfChainValidation.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Signing/PdfSignatureIssue.cs"            # unit source
       - "test/DemaConsulting.PdfKit.Signing.Tests/PdfSignatureVerifierTests.cs"  # unit tests
+
+  # PdfKitCore-StructureWriting Review (one per subsystem)
+  - id: PdfKitCore-StructureWriting
+    title: Review that PdfKitCore StructureWriting Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/structure-writing.yaml"                 # subsystem requirements
+      - "docs/design/pdfkit-core/structure-writing.md"                      # subsystem design
+      - "docs/verification/pdfkit-core/structure-writing.md"                # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/StructureWriting/StructureWritingSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-StructureWriting-PdfStructureBuilder Review (one per unit)
+  - id: PdfKitCore-StructureWriting-PdfStructureBuilder
+    title: Review that PdfKitCore StructureWriting PdfStructureBuilder Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/structure-writing.md"
+      - "docs/reqstream/pdfkit-core/structure-writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/structure-writing/pdf-structure-builder.yaml"  # unit requirements
+      - "docs/design/pdfkit-core/structure-writing/pdf-structure-builder.md"  # unit design
+      - "docs/verification/pdfkit-core/structure-writing/pdf-structure-builder.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/StructureWriting/PdfStructureBuilder.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/StructureWriting/PdfStandardStructureType.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/StructureWriting/PdfStructureWritingEnums.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/StructureWriting/PdfStructureBuilderTests.cs"  # unit tests
+
+  # PdfKitCore-StructureWriting-PdfStructureElementBuilder Review (one per unit)
+  - id: PdfKitCore-StructureWriting-PdfStructureElementBuilder
+    title: Review that PdfKitCore StructureWriting PdfStructureElementBuilder Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/structure-writing.md"
+      - "docs/reqstream/pdfkit-core/structure-writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/structure-writing/pdf-structure-element-builder.yaml"  # unit requirements
+      - "docs/design/pdfkit-core/structure-writing/pdf-structure-element-builder.md"  # unit design
+      - "docs/verification/pdfkit-core/structure-writing/pdf-structure-element-builder.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/StructureWriting/PdfStructureElementBuilder.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/StructureWriting/PdfStructureElementBuilderTests.cs"  # unit tests
+
+  # PdfKitCore-StructureWriting-StructureBookkeeper Review (one per unit)
+  - id: PdfKitCore-StructureWriting-StructureBookkeeper
+    title: Review that PdfKitCore StructureWriting StructureBookkeeper Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/structure-writing.md"
+      - "docs/reqstream/pdfkit-core/structure-writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/structure-writing/structure-bookkeeper.yaml"  # unit requirements
+      - "docs/design/pdfkit-core/structure-writing/structure-bookkeeper.md"  # unit design
+      - "docs/verification/pdfkit-core/structure-writing/structure-bookkeeper.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/StructureWriting/StructureBookkeeper.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/StructureWriting/StructureBookkeeperTests.cs"  # unit tests
+
+  # PdfKitCore-StructureWriting-PdfUaChecker Review (one per unit)
+  - id: PdfKitCore-StructureWriting-PdfUaChecker
+    title: Review that PdfKitCore StructureWriting PdfUaChecker Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/structure-writing.md"
+      - "docs/reqstream/pdfkit-core/structure-writing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/structure-writing/pdf-ua-checker.yaml"  # unit requirements
+      - "docs/design/pdfkit-core/structure-writing/pdf-ua-checker.md"       # unit design
+      - "docs/verification/pdfkit-core/structure-writing/pdf-ua-checker.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/StructureWriting/PdfUaChecker.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/StructureWriting/PdfUaIssue.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/StructureWriting/PdfUaIssueKind.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/StructureWriting/PdfUaMetadata.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/StructureWriting/PdfUaCheckerTests.cs"  # unit tests
 
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture

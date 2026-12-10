@@ -4,7 +4,8 @@
 # PURPOSE:
 # - Define requirements for the PdfPage unit of the Document subsystem: one page with its dictionary, effective
 #   geometry (PdfRectangle), resources, and content streams, the page-space quadrilateral (PdfQuadrilateral), and the
-#   display transformation with its display rectangle (PdfDisplayRectangle), and the list of its annotations
+#   display transformation with its display rectangle (PdfDisplayRectangle), the list of its annotations, and link
+#   annotations to a URI or a page
 
 sections:
   - title: PdfKitCore Requirements
@@ -248,3 +249,29 @@ sections:
                   - PdfPage_GetAnnotations_AnnotsArray_ListedWithIssues
                   - PdfPage_GetAnnotations_NoAnnots_Empty
                   - PdfPage_GetAnnotations_Disposed_ThrowsObjectDisposedException
+
+              - id: PdfKitCore-PdfPage-LinkAnnotations
+                title: >-
+                  The PdfPage unit shall add a link annotation that opens a printable-ASCII URI, as a new indirect
+                  object with the given rectangle, no visible border, the print flag, an optional description, and
+                  optional quadrilateral areas written in the order viewers use, appended to the page's /Annots array
+                  (an existing direct or indirect array is extended in place) and returned as a reference, so that a
+                  tagged document can attach it to the structure of its link text.
+                justification: |
+                  Links are annotations (ISO 32000-2 §12.5.6.5), and PDF/UA requires each link to be a structure
+                  element with an annotation reference and a description (ISO 14289-1 §7.18.5); writers need the
+                  reference, and wrapped link text needs exact areas.
+                tests:
+                  - PdfPage_AddLinkAnnotation_Uri_WritesLinkAndAppendsToAnnots
+                  - PdfPage_AddLinkAnnotation_QuadPointsAndExistingAnnots_Appended
+
+              - id: PdfKitCore-PdfPage-LinkDestinations
+                title: >-
+                  The PdfPage unit shall add a link annotation that goes to a page of the same document, showing the
+                  page at a given position or fitting it, and refuse a target of another document, a position that is
+                  not finite, and a URI that is null, empty, or not ASCII, before adding anything.
+                justification: |
+                  A go-to action refers to its page by object, so a page of another document would write a dangling
+                  reference; refusing invalid arguments keeps the document unchanged.
+                tests:
+                  - PdfPage_AddLinkAnnotation_PageTarget_WritesDestinationAndRefusesInvalid

@@ -3,7 +3,8 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfKitCore Document subsystem: opening a PDF document and exposing its version,
-#   objects, revisions, pages, and document information, on top of the parsing, filter, and security subsystems
+#   objects, revisions, pages, and document information, on top of the parsing, filter, and security subsystems; and
+#   the writing of number and name trees, link annotations, and tagged structure at save
 # - Subsystem requirements describe the document behavior as a whole and list the unit requirements that
 #   decompose them
 
@@ -617,3 +618,48 @@ sections:
               - PdfKitCore-NumberTreeReader-Limits
             tests:
               - DocumentSubsystem_NumberTrees_HandWrittenTree_LookupBounded
+
+          - id: PdfKitCore-Document-TreeWriting
+            title: >-
+              The Document subsystem shall write number trees and name trees as balanced trees of small nodes that the
+              readers of the subsystem find every pair of, as the parent tree and the ID tree of a tagged document,
+              refusing keys that are not in order.
+            justification: |
+              Tagged documents link content to structure through a number tree and elements by identifier through a
+              name tree (ISO 32000-2 §7.9.6, §7.9.7); small nodes keep saves cheap and the readers within their limits.
+            children:
+              - PdfKitCore-TreeWriter-NumberTree
+              - PdfKitCore-TreeWriter-NameTree
+              - PdfKitCore-TreeWriter-Arguments
+            tests:
+              - StructureWritingSubsystem_IdsRemovedBetweenSaves_IdTreeShrinksInPlace
+              - StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks
+
+          - id: PdfKitCore-Document-PageLinks
+            title: >-
+              The Document subsystem shall add link annotations to a page that open a URI or go to a page of the same
+              document, with a description and exact areas, and give their references to attach them to the
+              structure.
+            justification: |
+              Links are annotations, and a tagged document must connect each link to the structure element of its
+              text (ISO 14289-1 §7.18.5); the reference is what ties them together.
+            children:
+              - PdfKitCore-PdfPage-LinkAnnotations
+              - PdfKitCore-PdfPage-LinkDestinations
+            tests:
+              - StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks
+
+          - id: PdfKitCore-Document-StructureOnSave
+            title: >-
+              The Document subsystem shall give the builder of tagged structure of a document and complete the
+              structure it wrote in every full save and every incremental save, appending to the original in an
+              incremental one, and refuse a save of an incomplete structure.
+            justification: |
+              The bookkeeping that ties content, pages, and annotations to the structure is only known when the
+              document is complete, so the save writes it; an incremental save must leave the original bytes intact.
+            children:
+              - PdfKitCore-PdfDocument-StructureBuilder
+              - PdfKitCore-PdfDocument-CompleteStructureOnSave
+            tests:
+              - StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks
+              - StructureWritingSubsystem_IncrementalSave_KeepsOriginalBytes

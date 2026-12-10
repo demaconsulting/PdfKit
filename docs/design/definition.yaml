@@ -24,6 +24,7 @@ input-files:
   - docs/design/pdfkit-core/document/pdf-action.md
   - docs/design/pdfkit-core/document/name-tree-reader.md
   - docs/design/pdfkit-core/document/number-tree-reader.md
+  - docs/design/pdfkit-core/document/tree-writer.md
   - docs/design/pdfkit-core/objects.md
   - docs/design/pdfkit-core/objects/pdf-object.md
   - docs/design/pdfkit-core/objects/pdf-name.md
@@ -104,6 +105,11 @@ input-files:
   - docs/design/pdfkit-core/structure/structure-role-map.md
   - docs/design/pdfkit-core/structure/pdf-structure-content.md
   - docs/design/pdfkit-core/structure/pdf-logical-structure.md
+  - docs/design/pdfkit-core/structure-writing.md
+  - docs/design/pdfkit-core/structure-writing/pdf-structure-builder.md
+  - docs/design/pdfkit-core/structure-writing/pdf-structure-element-builder.md
+  - docs/design/pdfkit-core/structure-writing/structure-bookkeeper.md
+  - docs/design/pdfkit-core/structure-writing/pdf-ua-checker.md
   - docs/design/pdfkit-layout.md
   - docs/design/pdfkit-layout/layout-geometry.md
   - docs/design/pdfkit-layout/word-grouper.md

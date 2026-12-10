@@ -9,6 +9,13 @@ of files whose section offsets the builder records. Saved output is opened again
 reading is verified by the reading scenarios of this unit, and the *Writing* subsystem that performs the saves is a
 documented dependency, used as is.
 
+The structure members of `PdfDocument` (the `StructureBuilder` property and the completion every save runs) have no
+test file of their own: they are verified by the tests named below, which live in the unit tests of the
+*StructureWriting* subsystem (`StructureWriting/PdfStructureBuilderTests.cs`), because the scenarios belong to the
+structure builder that the document creates and completes. They drive a created document through its public
+members and read the saved result back, the structure writing subsystem and the Content subsystem being documented
+dependencies used as they are.
+
 #### Test Environment
 
 The file tests write a temporary file under the system temporary folder and delete it; otherwise N/A - standard test
@@ -47,6 +54,10 @@ environment.
   carried by an incremental save, and can be removed; invalid metadata is refused without changing the document.
 - Page indexes are found by page dictionary and follow page moves; named destinations are found in `/Dests` and the
   name tree for names and strings alike.
+- A document's structure builder writes, at a save, the parent tree, next key, identifier tree, language, title
+  preference, and the page and catalog entries of the structure it was given; a save while an element is open is
+  refused and works once the element has ended; saving twice reuses the objects of the trees, so the file does not
+  grow.
 
 #### Test Scenarios
 
@@ -299,3 +310,18 @@ by `PdfDocument_FindNamedDestination_NameAndStringForms_BothPlaces`.
 **PdfDocument_FindPageIndex_AfterPageEdit_FollowsNewOrder**: the last of three pages is found at index 2, then at 0
 after it is moved to the front; an unrelated dictionary is not found. This scenario is tested by
 `PdfDocument_FindPageIndex_AfterPageEdit_FollowsNewOrder`.
+
+**PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries**: a created document with the language `de-DE` and one
+tagged page with an identified paragraph, saved, has a parent tree whose key 0 holds the paragraph's reference, the next
+key 1, an identifier tree, the page's `/StructParents` 0 and `/Tabs /S`, the catalog's `/Lang`, and the title preference
+`DisplayDocTitle` true. This scenario is tested by `PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries`, a test
+of the *StructureWriting* subsystem that drives the document's structure builder and save.
+
+**PdfStructureBuilder_Complete_OpenElement_SaveRefused** (error path): saving a document with an element still open
+throws `InvalidOperationException`, and saving works once the element has ended. This scenario is tested by
+`PdfStructureBuilder_Complete_OpenElement_SaveRefused`, a test of the *StructureWriting* subsystem.
+
+**PdfStructureBuilder_Complete_SavedTwice_ReusesTreeObjects** (boundary): a document of 40 tagged pages with
+identified paragraphs, so that both trees have several nodes, keeps the same parent tree and identifier tree root
+references after a second and a third save, and the saved size does not change. This scenario is tested by
+`PdfStructureBuilder_Complete_SavedTwice_ReusesTreeObjects`, a test of the *StructureWriting* subsystem.

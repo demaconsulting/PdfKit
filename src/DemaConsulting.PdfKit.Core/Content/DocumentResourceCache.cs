@@ -73,6 +73,13 @@ internal sealed class DocumentResourceCache
     public IPdfObjectResolver Resolver { get; }
 
     /// <summary>
+    ///     Gets or sets the structure builder of the document, once it has been created; <see langword="null"/>
+    ///     before. Content builders use it to tag content, to guard against untagged content, and to find the page a
+    ///     tagged form is drawn on.
+    /// </summary>
+    public PdfStructureBuilder? Structure { get; set; }
+
+    /// <summary>
     ///     Gets the resource of a font in the document, creating its font dictionary on first use.
     /// </summary>
     /// <param name="font">The font; must not be null.</param>

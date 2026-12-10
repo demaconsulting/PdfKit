@@ -16,7 +16,10 @@ Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfFormXObject.cs` and `Co
 (`PdfMatrix`), `Group` (`PdfTransparencyGroup?`), the internal `ResourceCache` of its document (which also identifies
 the document), a flag that its content has been begun, and `Reference` (`PdfReference?`, null until finished);
 `IsFinished` is `Reference is not null`. A private nested `FormContentTarget` implements `IContentTarget` with the
-form's own resource dictionary and a registry created on first use.
+form's own resource dictionary and a registry created on first use; its `Owner` is the form, which is how the content
+builder numbers the marked content of a tagged form per form and exempts it from the untagged-content guard. A form's
+tagged content is completed by the StructureWriting subsystem when the document is saved (the form's `/StructParents`
+and the `/Stm` and `/Pg` of its marked-content references); the form itself only identifies itself.
 
 `PdfTransparencyGroup` (public sealed record) has `ColorSpace` (`PdfColorSpace?`, checked on init), `Isolated`, and
 `Knockout`.

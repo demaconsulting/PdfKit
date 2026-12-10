@@ -10,6 +10,10 @@ request stands in for a disposed document. `PdfStream` decoding and the filters 
 parser and content operation (Content subsystem, documented dependencies) behind the content operation methods.
 `PdfRectangle` is tested directly.
 
+The link annotation members are verified with unit tests in `Document/PdfPageLinkTests.cs`. Their pages belong to real
+documents created with `PdfDocument.Create` (the owning document is a documented dependency of the page), and the
+tests inspect the annotation dictionaries and read them back with the annotation reader after saving and reopening.
+
 #### Test Environment
 
 N/A - standard test environment.
@@ -47,6 +51,11 @@ N/A - standard test environment.
   outside a document, for a null list, and for a list holding null.
 - Annotations are listed from `/Annots` in order with display rectangles for the page's rotation and the skipped
   entries reported; a page without `/Annots` has none; a disposed document refuses.
+- A URI link annotation has the rectangle, the action, the description, the print flag, and no border, is appended to
+  the page's annotations, and reads back as a link with a URI action; quad points are written in the order viewers use
+  and read back as the same areas, and an existing annotations array, direct or indirect, gains the link.
+- A go-to link names the target page with a position or the whole page, reads back with its page index and view, and
+  a target of another document, a null target, a non-finite position, and an empty, null, or non-ASCII URI are refused.
 
 #### Test Scenarios
 
@@ -217,3 +226,20 @@ tested by `PdfPage_GetAnnotations_NoAnnots_Empty`.
 
 **PdfPage_GetAnnotations_Disposed_ThrowsObjectDisposedException** (error path): a resolver that refuses every request
 makes the call throw. This scenario is tested by `PdfPage_GetAnnotations_Disposed_ThrowsObjectDisposedException`.
+
+**PdfPage_AddLinkAnnotation_Uri_WritesLinkAndAppendsToAnnots**: two links with and without a description are added to a
+page; the first is an annotation of subtype `Link` with the print flag 4 and a three-element border, the page's
+`/Annots` holds both references in order, and after saving and reopening the annotations read as two links, the first
+with the URI `https://example.com/a?b=1`, the description `Example`, and the rectangle (10, 20, 110, 40), the second
+without a description. This scenario is tested by `PdfPage_AddLinkAnnotation_Uri_WritesLinkAndAppendsToAnnots`.
+
+**PdfPage_AddLinkAnnotation_QuadPointsAndExistingAnnots_Appended** (boundary): a page whose `/Annots` is an indirect
+empty array gets a link with two quadrilaterals; the reference is appended to the indirect array, `/QuadPoints` holds 16
+numbers, and the bounds of the two areas read back unchanged. This scenario is tested by
+`PdfPage_AddLinkAnnotation_QuadPointsAndExistingAnnots_Appended`.
+
+**PdfPage_AddLinkAnnotation_PageTarget_WritesDestinationAndRefusesInvalid** (error path): a link to the second page at
+(12, 700) reads back as a go-to action with page index 1, kind `XYZ`, and that left and top, and a link without
+coordinates as kind `Fit`; the two annotations are different objects. A page of another document, a null page, a NaN
+left, an infinite top, a null URI, an empty URI, and a URI with a non-ASCII character are refused with the documented
+exceptions. This scenario is tested by `PdfPage_AddLinkAnnotation_PageTarget_WritesDestinationAndRefusesInvalid`.

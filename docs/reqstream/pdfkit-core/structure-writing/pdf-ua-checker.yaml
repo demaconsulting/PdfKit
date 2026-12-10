@@ -1,0 +1,80 @@
+---
+# PdfUaChecker Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfUaChecker unit of the StructureWriting subsystem: the PDF/UA identification and the
+#   checks for common structural problems of tagged documents
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: StructureWriting Subsystem Requirements
+        sections:
+          - title: PdfUaChecker Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfUaChecker-Identification
+                title: >-
+                  The PdfUaChecker unit shall write the PDF/UA identification (pdfuaid:part 1) and the title into
+                  the XMP metadata of a document, creating the metadata when there is none, keeping the other
+                  properties and replacing an earlier title, set the title in the information dictionary too, and
+                  recognize both properties in metadata when it checks a document.
+                justification: |
+                  PDF/UA-1 (ISO 14289-1) requires the identification and the title in the XMP metadata; the writer and
+                  the checker must agree on where they are.
+                tests:
+                  - PdfStructureBuilder_EnablePdfUa_WritesIdentificationAndTitle
+
+              - id: PdfKitCore-PdfUaChecker-NotTagged
+                title: >-
+                  The PdfUaChecker unit shall report a document that has no structure tree or is not marked as
+                  tagged, report the document-level problems with it, report no structural problem for it, and
+                  refuse a null document.
+                justification: |
+                  Without tags nothing else can be checked, and the caller must learn that first and not be given
+                  problems about a structure that does not exist.
+                tests:
+                  - PdfUaChecker_Check_UntaggedDocument_ReportsNotTagged
+
+              - id: PdfKitCore-PdfUaChecker-DocumentLevel
+                title: >-
+                  The PdfUaChecker unit shall report a missing document language, a missing title (in neither the
+                  XMP metadata nor the information dictionary), a title display preference that is not true, and a
+                  missing PDF/UA identification, each on its own, and report nothing for a document that has them
+                  all.
+                justification: |
+                  Each of the four is a separate PDF/UA requirement and a caller fixes them
+                  one by one.
+                tests:
+                  - PdfUaChecker_Check_DocumentLevelEntries_ReportedOneByOne
+
+              - id: PdfKitCore-PdfUaChecker-Annotations
+                title: >-
+                  The PdfUaChecker unit shall report an annotation that is not a popup and is not referenced by the
+                  structure tree, and a page with annotations whose tab order does not follow the structure, and
+                  report neither for an annotation in the structure on a page with that tab order.
+                justification: |
+                  Annotations outside the structure cannot be reached by assistive technology and the tab order must
+                  follow the structure.
+                tests:
+                  - PdfUaChecker_Check_Annotations_ReportedUnlessStructured
+
+              - id: PdfKitCore-PdfUaChecker-Elements
+                title: >-
+                  The PdfUaChecker unit shall report a figure or formula with neither an alternate description nor
+                  replacement text, a table cell outside a table row, and a table row outside a table or table
+                  section, and report none of them for properly nested and described elements.
+                justification: |
+                  Figures need a description to be understood without sight and tables need their row and cell
+                  structure to be read as tables.
+                tests:
+                  - PdfUaChecker_Check_ElementRules_TablesFiguresFormulas
+
+              - id: PdfKitCore-PdfUaChecker-Suspect
+                title: >-
+                  The PdfUaChecker unit shall report a structure tree that is marked as suspect, that could not be
+                  read completely, or that was read with issues as unreliable.
+                justification: |
+                  Tags that their producer marked as suspect (ISO 32000-2 §14.7.1) cannot be trusted, and neither can
+                  a tree that was read in part, so any other result for it would mislead.
+                tests:
+                  - PdfUaChecker_Check_SuspectStructure_ReportsUnreliable

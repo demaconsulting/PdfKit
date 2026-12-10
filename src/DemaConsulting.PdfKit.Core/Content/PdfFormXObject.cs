@@ -166,6 +166,9 @@ public sealed class PdfFormXObject
         public DocumentResourceCache ResourceCache => form.ResourceCache;
 
         /// <inheritdoc />
+        public object Owner => form;
+
+        /// <inheritdoc />
         public ResourceRegistry GetResources() =>
             _registry ??= new ResourceRegistry(_resources, form.ResourceCache.Resolver);
 
