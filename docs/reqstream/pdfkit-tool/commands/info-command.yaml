@@ -1,0 +1,34 @@
+---
+# Software Unit Requirements for the InfoCommand Class
+#
+# The InfoCommand class implements the info command, which prints a read-only
+# summary of a PDF file: version, pages, encryption, revisions, tags,
+# signatures, and document information.
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Commands Subsystem Requirements
+        sections:
+          - title: InfoCommand Unit Requirements
+            requirements:
+              - id: PdfKitTool-InfoCommand-Summary
+                title: >-
+                  The InfoCommand class shall print the PDF version, the page count with the page sizes,
+                  the encryption status, the revision count, the tagged status, the signature summary,
+                  and the document information, and shall only read the file.
+                justification: |
+                  A reader needs one overview of a PDF file before deciding what to do with it. Pages
+                  that share the same MediaBox, CropBox, and rotation are collapsed into one line so a
+                  long document with uniform pages stays readable, and the tagged status with its
+                  structure usability and the signature summary show at a glance whether the file is
+                  accessible and whether its signatures are intact. The command never writes to the
+                  file, so it is safe to run on any document.
+                tests:
+                  - InfoCommand_Run_PlainDocument_PrintsSummary
+                  - InfoCommand_Run_MixedPageSizes_PrintsOneLinePerSize
+                  - InfoCommand_Run_BoxesDifferInOriginOrFraction_PrintsOneLineEach
+                  - InfoCommand_Run_TaggedDocument_ReportsTagged
+                  - InfoCommand_Run_SignedAndTamperedDocuments_SummarizesSignatures
+                  - InfoCommand_Run_InvalidArguments_ThrowsArgumentException
+                  - InfoCommand_Run_MissingFile_ThrowsFileNotFoundException

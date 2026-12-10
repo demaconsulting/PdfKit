@@ -44,3 +44,17 @@ sections:
                   longer than the card source, so the printed width is what must stay readable.
                 tests:
                   - HelpCommand_TryRun_EveryCard_FitsMaximumLineWidth
+
+              - id: PdfKitTool-HelpCommand-CommandTopics
+                title: >-
+                  The HelpCommand class shall serve a help topic for every PDF command, for the commands
+                  overview, and for the page-range syntax, with examples that give the results they state.
+                justification: |
+                  A user or an AI agent that has only the installed tool must be able to learn every
+                  command, its options, and its exit codes from `pdfkit help <command>`. Examples that are
+                  run against the built tool keep the help in step with the commands.
+                children:
+                  - PdfKit-OTS-HelpCards-Testing
+                tests:
+                  - HelpCommand_CreateOptions_ShippedCatalog_HasCardForEveryCommand
+                  - HelpCommand_CreateOptions_ShippedCatalog_PassesValidation

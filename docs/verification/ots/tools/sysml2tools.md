@@ -23,9 +23,10 @@ produce one SVG file per declared view under `docs/design/generated/`. FileAsser
 declared view's SVG file exists and is well-formed XML with an `<svg>` root element
 (`SysML2Tools_SoftwareStructureViewSvg`, `SysML2Tools_PdfKitCoreViewSvg`, `SysML2Tools_PdfKitLayoutViewSvg`,
 `SysML2Tools_PdfKitSigningViewSvg`, `SysML2Tools_PdfKitToolViewSvg`, `SysML2Tools_CliViewSvg`,
-`SysML2Tools_SelfTestViewSvg`, `SysML2Tools_UtilitiesViewSvg`, `SysML2Tools_ToolchainViewSvg`), before Pandoc compiles
-`docs/design/*.md`, which embed those SVG files by filename. A CI build failure at any of these steps is evidence that
-SysML2Tools did not produce the required model validation or diagrams against the real model.
+`SysML2Tools_SelfTestViewSvg`, `SysML2Tools_CommandsViewSvg`, `SysML2Tools_UtilitiesViewSvg`,
+`SysML2Tools_ToolchainViewSvg`), before Pandoc compiles `docs/design/*.md`, which embed those SVG files by filename. A
+CI build failure at any of these steps is evidence that SysML2Tools did not produce the required model validation or
+diagrams against the real model.
 
 ### Test Scenarios
 
@@ -125,6 +126,15 @@ named `svg`.
 
 **Requirement coverage**: `PdfKit-OTS-SysML2Tools-Render`.
 
+#### SysML2Tools_CommandsViewSvg
+
+**Scenario**: The build-docs CI job runs `dotnet sysml2tools render` against the real PdfKit
+model, then FileAssert checks the resulting file at
+`docs/design/generated/CommandsView.svg`.
+
+**Expected**: Exactly one file exists at that path, and it is well-formed XML with a root element
+named `svg`.
+
 #### SysML2Tools_UtilitiesViewSvg
 
 **Scenario**: The build-docs CI job runs `dotnet sysml2tools render` against the real PdfKit
@@ -154,4 +164,4 @@ named `svg`.
   SysML2Tools_SoftwareStructureViewSvg, SysML2Tools_PdfKitCoreViewSvg,
   SysML2Tools_PdfKitLayoutViewSvg, SysML2Tools_PdfKitSigningViewSvg,
   SysML2Tools_PdfKitToolViewSvg, SysML2Tools_CliViewSvg, SysML2Tools_SelfTestViewSvg,
-  SysML2Tools_UtilitiesViewSvg, SysML2Tools_ToolchainViewSvg
+  SysML2Tools_CommandsViewSvg, SysML2Tools_UtilitiesViewSvg, SysML2Tools_ToolchainViewSvg

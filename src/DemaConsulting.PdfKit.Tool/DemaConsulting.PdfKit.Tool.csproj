@@ -15,7 +15,7 @@
     <Version>0.0.0</Version>
     <Authors>DEMA Consulting</Authors>
     <Company>DEMA Consulting</Company>
-    <Description>Command-line companion tool for the DemaConsulting.PdfKit PDF library (early scaffold; PDF commands are planned)</Description>
+    <Description>Command-line companion tool for the DemaConsulting.PdfKit PDF library: inspect, extract text from, merge, edit, decrypt, verify, and check PDF files</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/demaconsulting/PdfKit</PackageProjectUrl>
     <RepositoryUrl>https://github.com/demaconsulting/PdfKit</RepositoryUrl>
@@ -85,6 +85,8 @@
   <!-- Project References -->
   <ItemGroup>
     <ProjectReference Include="..\DemaConsulting.PdfKit.Core\DemaConsulting.PdfKit.Core.csproj" />
+    <ProjectReference Include="..\DemaConsulting.PdfKit.Layout\DemaConsulting.PdfKit.Layout.csproj" />
+    <ProjectReference Include="..\DemaConsulting.PdfKit.Signing\DemaConsulting.PdfKit.Signing.csproj" />
   </ItemGroup>
 
   <ItemGroup>

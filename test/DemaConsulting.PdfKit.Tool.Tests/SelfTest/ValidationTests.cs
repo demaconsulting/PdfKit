@@ -131,6 +131,41 @@ public class ValidationTests
     }
 
     /// <summary>
+    ///     Test that Run exercises every PDF command and every self-test passes.
+    /// </summary>
+    [Fact]
+    public void Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest()
+    {
+        // Arrange: a log file that captures the silent output
+        var logFile = Path.Join(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.log");
+        try
+        {
+            int exitCode;
+            using (var context = Context.Create(["--silent", "--log", logFile]))
+            {
+                // Act: run validation
+                Validation.Run(context);
+                exitCode = context.ExitCode;
+            }
+
+            // Assert: one passing line per command, and no failure
+            var logContent = File.ReadAllText(logFile);
+            Assert.Equal(0, exitCode);
+            foreach (var name in new[] { "Info", "Text", "Structure", "Merge", "Pages", "Metadata", "Decrypt", "Verify", "CheckUa" })
+            {
+                Assert.Contains($"PdfKitTool_{name}Command - Passed", logContent, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            if (File.Exists(logFile))
+            {
+                File.Delete(logFile);
+            }
+        }
+    }
+
+    /// <summary>
     ///     Test that Run exits with code zero when all self-validation tests pass.
     /// </summary>
     [Fact]

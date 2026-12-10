@@ -1,0 +1,26 @@
+---
+# Software Unit Requirements for the CheckUaCommand Class
+#
+# The CheckUaCommand class implements the check-ua command: it checks a PDF
+# file for PDF/UA accessibility issues and reports them.
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Commands Subsystem Requirements
+        sections:
+          - title: CheckUaCommand Unit Requirements
+            requirements:
+              - id: PdfKitTool-CheckUaCommand-Issues
+                title: >-
+                  The CheckUaCommand class shall run PdfUaChecker, print each issue with its kind, page,
+                  and message, print a success line when there are none, and report a failure summary
+                  (exit code 1) when there are issues.
+                justification: |
+                  Accessibility problems must be located to be fixed, so each issue names its kind and
+                  page. The exit code lets a build pipeline reject a document that is not accessible.
+                tests:
+                  - CheckUaCommand_Run_UntaggedDocument_PrintsIssuesAndFails
+                  - CheckUaCommand_Run_CleanPdfUaDocument_PassesWithExitCodeZero
+                  - CheckUaCommand_Run_StandardFont_ReportsOnlyFontIssueWithPage
+                  - CheckUaCommand_Run_NoFile_ThrowsArgumentException

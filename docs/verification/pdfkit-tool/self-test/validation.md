@@ -5,7 +5,8 @@
 `Validation` is verified with unit tests defined in `ValidationTests.cs`. Tests supply a real
 `Context` object (not mocked) with controlled arguments and assert on exit codes, output
 content, and result files. `Program` and `PathHelpers` also execute their real implementations;
-no test doubles are introduced. Temporary directories are used for result file paths to keep
+no test doubles are introduced. The command self-tests generate their documents in memory with
+the real PdfKit libraries, so no fixture files are needed. Temporary directories are used for result file paths to keep
 tests isolated.
 
 #### Test Environment
@@ -20,6 +21,7 @@ N/A - standard test environment.
 - Every line of the validation information table (header, separator, and rows) has the same
   width, including when a name or value is longer than its column minimum.
 - `context.ExitCode` is 0 when all sub-tests pass.
+- Every PDF command has a self-test (`PdfKitTool_{Name}Command`) that passes and is reported.
 - TRX and JUnit XML result files are created with the correct XML root elements.
 - An unsupported result file extension produces no file and an error message on the context.
 
@@ -50,6 +52,13 @@ that the header and separator widen with the rows. This scenario is tested by
 **Validation_Run_WithSilentContext_ExitCodeIsZero**: `Validation.Run` is called with a silent
 context; `context.ExitCode` is 0 after the run, confirming all sub-tests pass in the standard
 environment. This scenario is tested by `Validation_Run_WithSilentContext_ExitCodeIsZero`.
+
+**Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest**: `Validation.Run` is called with a
+silent context and a log file; `context.ExitCode` is 0 and the log contains a
+`PdfKitTool_{Name}Command - Passed` line for each of `Info`, `Text`, `Structure`, `Merge`,
+`Pages`, `Metadata`, `Decrypt`, `Verify`, and `CheckUa`, confirming that every command is
+exercised on generated documents and passes. This scenario is tested by
+`Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest`.
 
 **Validation_Run_WithTrxResultsFile_WritesTrxFile**: `Validation.Run` is called with a context
 whose `ResultsFile` points to a temporary `.trx` path; a file is created at the specified path

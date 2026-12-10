@@ -154,3 +154,25 @@ sections:
               - PdfKitTool-HelpCommand-LineWidth
             tests:
               - CliSubsystem_HelpCommand_TopicRequested_PrintsTopic
+
+          - id: PdfKitTool-Cli-Command
+            title: >-
+              The Cli subsystem shall accept a PDF command with its own arguments next to the global options.
+            justification: |
+              The PDF commands are the purpose of the tool; the command line must carry the command name and
+              its arguments to the Commands subsystem while --silent, --log, and the other global options keep
+              working before and after the command.
+            children:
+              - PdfKitTool-Context-Command
+            tests:
+              - CliSubsystem_CommandFlow_ContextAndProgram_RunsCommandWithoutBanner
+
+          - id: PdfKitTool-Cli-CommandTopics
+            title: The Cli subsystem shall answer the `help` command for every PDF command from built-in help cards.
+            justification: |
+              Users and AI agents need the options, examples, and exit codes of each command from the
+              installed tool.
+            children:
+              - PdfKitTool-HelpCommand-CommandTopics
+            tests:
+              - CliSubsystem_HelpCommand_CommandTopicRequested_PrintsCommandCard

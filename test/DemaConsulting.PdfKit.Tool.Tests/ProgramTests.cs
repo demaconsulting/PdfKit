@@ -328,11 +328,127 @@ public class ProgramTests
             new UnauthorizedAccessException("message"),
             new NotSupportedException("message"),
             new FormatException("message"),
-            new InvalidDataException("message")
+            new InvalidDataException("message"),
+            new PdfFormatException("message")
         ];
 
         // Act & Assert: each is classed as an expected error
         Assert.All(failures, failure => Assert.True(Program.IsExpectedError(failure), failure.GetType().Name));
+    }
+
+    /// <summary>
+    ///     Test that Run with a PDF command prints the command output without the banner.
+    /// </summary>
+    [Fact]
+    public void Program_Run_WithCommand_PrintsCommandOutputWithoutBanner()
+    {
+        // Arrange: a PDF file and a console capture
+        using var folder = new Commands.CommandTestSupport.TempFolder();
+        var path = folder.Write("a.pdf", Commands.CommandTestSupport.CreateDocument(2));
+        var originalOut = Console.Out;
+        try
+        {
+            using var outWriter = new StringWriter();
+            Console.SetOut(outWriter);
+            using var context = Context.Create(["info", path]);
+
+            // Act: run the info command
+            Program.Run(context);
+
+            // Assert: the summary is printed and the banner is not
+            var output = outWriter.ToString();
+            Assert.Contains("Pages: 2", output);
+            Assert.DoesNotContain("Copyright", output);
+            Assert.Equal(0, context.ExitCode);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+    }
+
+    /// <summary>
+    ///     Test that Run with no arguments prints the banner and points to the usage information.
+    /// </summary>
+    [Fact]
+    public void Program_Run_NoCommand_PrintsBannerAndPointsToHelp()
+    {
+        // Arrange: a console capture
+        var originalOut = Console.Out;
+        try
+        {
+            using var outWriter = new StringWriter();
+            Console.SetOut(outWriter);
+            using var context = Context.Create([]);
+
+            // Act: run without a command
+            Program.Run(context);
+
+            // Assert: banner, a statement that no command was given, and the pointer to --help
+            var output = outWriter.ToString();
+            Assert.Contains("PdfKit Tool version", output);
+            Assert.Contains("No command was given.", output);
+            Assert.Contains("pdfkit --help", output);
+            Assert.Equal(0, context.ExitCode);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the usage text lists every command and the exit codes.
+    /// </summary>
+    [Fact]
+    public void Program_Run_WithHelpFlag_ListsCommandsAndExitCodes()
+    {
+        // Arrange: a console capture
+        var originalOut = Console.Out;
+        try
+        {
+            using var outWriter = new StringWriter();
+            Console.SetOut(outWriter);
+            using var context = Context.Create(["--help"]);
+
+            // Act: print the usage
+            Program.Run(context);
+
+            // Assert: every command is listed, with the exit codes
+            var output = outWriter.ToString();
+            Assert.All(DemaConsulting.PdfKit.Tool.Commands.CommandDispatcher.CommandNames, name => Assert.Contains($"  {name} ", output));
+            Assert.Contains("Exit codes:", output);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a failing command reaches the exit code of Main as 1 with the error on stderr.
+    /// </summary>
+    [Fact]
+    public void Program_Main_CommandFails_ReturnsOneAndWritesError()
+    {
+        // Arrange: a path that does not exist and an error capture
+        var originalErr = Console.Error;
+        try
+        {
+            using var errWriter = new StringWriter();
+            Console.SetError(errWriter);
+
+            // Act: run the info command on it
+            var exitCode = Program.Main(["info", Path.Join(Path.GetTempPath(), $"missing_{Guid.NewGuid()}.pdf")]);
+
+            // Assert: exit code 1 and an Error line
+            Assert.Equal(1, exitCode);
+            Assert.StartsWith("Error: File not found", errWriter.ToString());
+        }
+        finally
+        {
+            Console.SetError(originalErr);
+        }
     }
 
     /// <summary>

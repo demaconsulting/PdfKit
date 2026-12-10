@@ -141,6 +141,20 @@ includes:
   - docs/reqstream/pdfkit-tool/cli.yaml
   - docs/reqstream/pdfkit-tool/cli/context.yaml
   - docs/reqstream/pdfkit-tool/cli/help-command.yaml
+  - docs/reqstream/pdfkit-tool/commands.yaml
+  - docs/reqstream/pdfkit-tool/commands/command-dispatcher.yaml
+  - docs/reqstream/pdfkit-tool/commands/argument-reader.yaml
+  - docs/reqstream/pdfkit-tool/commands/page-range-parser.yaml
+  - docs/reqstream/pdfkit-tool/commands/pdf-file.yaml
+  - docs/reqstream/pdfkit-tool/commands/info-command.yaml
+  - docs/reqstream/pdfkit-tool/commands/text-command.yaml
+  - docs/reqstream/pdfkit-tool/commands/structure-command.yaml
+  - docs/reqstream/pdfkit-tool/commands/merge-command.yaml
+  - docs/reqstream/pdfkit-tool/commands/pages-command.yaml
+  - docs/reqstream/pdfkit-tool/commands/metadata-command.yaml
+  - docs/reqstream/pdfkit-tool/commands/decrypt-command.yaml
+  - docs/reqstream/pdfkit-tool/commands/verify-command.yaml
+  - docs/reqstream/pdfkit-tool/commands/check-ua-command.yaml
   - docs/reqstream/pdfkit-tool/self-test.yaml
   - docs/reqstream/pdfkit-tool/self-test/validation.yaml
   - docs/reqstream/pdfkit-tool/utilities.yaml

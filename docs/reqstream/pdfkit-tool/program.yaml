@@ -82,3 +82,17 @@ sections:
               - Program_Main_ResultsPathWithNulCharacter_ReportsErrorAndReturnsOne
               - Program_IsExpectedError_ExpectedFailure_ReturnsTrue
               - Program_IsExpectedError_UnexpectedFailure_ReturnsFalse
+
+          - id: PdfKitTool-Program-Command
+            title: >-
+              The Program class shall run the PDF command that the context names and print the output of
+              the command without the banner.
+            justification: |
+              The output of a command (the text of a file, a verification report) is meant to be piped
+              and parsed, so the banner must not precede it. A run without a command still prints the
+              banner and points to the usage text, and the usage text lists the commands and exit codes.
+            tests:
+              - Program_Run_WithCommand_PrintsCommandOutputWithoutBanner
+              - Program_Run_NoCommand_PrintsBannerAndPointsToHelp
+              - Program_Run_WithHelpFlag_ListsCommandsAndExitCodes
+              - Program_Main_CommandFails_ReturnsOneAndWritesError

@@ -5,9 +5,10 @@
 ## Architecture
 
 The PdfKit Tool is the `pdfkit` command-line application built on .NET, the companion of the
-PdfKitCore library. Its PDF commands are planned; today it provides the standard options,
-self-validation, and built-in help. It is structured as one system containing one top-level unit
-(`Program`) and three subsystems (`Cli`, `SelfTest`, `Utilities`):
+PdfKitCore, PdfKitLayout, and PdfKitSigning libraries. It provides the PDF commands `info`, `text`, `structure`,
+`merge`, `pages`, `metadata`, `decrypt`, `verify`, and `check-ua`, the standard options, self-validation, and built-in
+help. It is structured as one system containing one top-level unit (`Program`) and four subsystems (`Cli`,
+`Commands`, `SelfTest`, `Utilities`):
 
 ```mermaid
 flowchart TD
@@ -15,6 +16,21 @@ flowchart TD
     subgraph Cli
         Context
         HelpCommand
+    end
+    subgraph Commands
+        CommandDispatcher
+        ArgumentReader
+        PageRangeParser
+        PdfFile
+        InfoCommand
+        TextCommand
+        StructureCommand
+        MergeCommand
+        PagesCommand
+        MetadataCommand
+        DecryptCommand
+        VerifyCommand
+        CheckUaCommand
     end
     subgraph SelfTest
         Validation
@@ -24,18 +40,42 @@ flowchart TD
     end
     Program --> HelpCommand
     Program --> Context
+    Program --> CommandDispatcher
     Program --> Validation
     Validation --> Program
     Validation --> PathHelpers
     Context --> PathHelpers
+    CommandDispatcher --> InfoCommand
+    CommandDispatcher --> TextCommand
+    CommandDispatcher --> StructureCommand
+    CommandDispatcher --> MergeCommand
+    CommandDispatcher --> PagesCommand
+    CommandDispatcher --> MetadataCommand
+    CommandDispatcher --> DecryptCommand
+    CommandDispatcher --> VerifyCommand
+    CommandDispatcher --> CheckUaCommand
+    InfoCommand --> PdfFile
+    TextCommand --> PdfFile
+    StructureCommand --> PdfFile
+    MergeCommand --> PdfFile
+    PagesCommand --> PdfFile
+    MetadataCommand --> PdfFile
+    DecryptCommand --> PdfFile
+    VerifyCommand --> PdfFile
+    CheckUaCommand --> PdfFile
+    PdfFile --> PathHelpers
 ```
 
 `Program` is the entry point. It first offers the arguments to `HelpCommand`, which answers the
 `help` command from the built-in help cards; otherwise it creates a `Context` from the `Cli`
-subsystem, dispatches to `Validation` when `--validate` is passed, and returns the exit code from
-`Context`. `Validation` calls `Program.Run` recursively to exercise the tool during self-testing,
-and uses `PathHelpers` to construct safe temporary file paths. `Context` and `Validation` both
-use `PathHelpers` to create the folder of an output file before writing it.
+subsystem, dispatches to `Validation` when `--validate` is passed, to `CommandDispatcher` when the context names a
+PDF command, and returns the exit code from `Context`. `CommandDispatcher` runs the command unit; each command reads
+its arguments with `ArgumentReader`, opens and saves files through `PdfFile`, parses page ranges with
+`PageRangeParser`, and calls the public API of the PdfKit libraries for the PDF work. `Validation` calls
+`Program.Run` recursively to exercise the tool during self-testing (including every command), and uses `PathHelpers`
+to construct safe temporary file paths. `Context`, `Validation`, and `PdfFile` use `PathHelpers` to create the
+folder of an output file before writing it. For readability the diagram omits the uses of `ArgumentReader`,
+`PageRangeParser`, and `Context` by the command units.
 
 ## External Interfaces
 
@@ -43,16 +83,20 @@ use `PathHelpers` to create the folder of an output file before writing it.
 
 - *Type*: CLI.
 - *Role*: Consumer (the host environment invokes the system with command-line arguments).
-- *Contract*: Accepts the `help` command as the first argument (see Help Command below), or the
+- *Contract*: Accepts the `help` command as the first argument (see Help Command below), a PDF command
+  (`info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, or `check-ua`: the first argument
+  that is not an option) with the arguments listed in the Commands design, or the
   arguments `-v`/`--version`, `-?`/`-h`/`--help`, `--silent`, `--validate`,
   `--results <file>`, `--result <file>` (legacy alias for `--results`), `--depth <n>`, and
-  `--log <file>`. Returns exit code 0 for success and 1 for failures.
-- *Constraints*: Unknown arguments cause exit code 1 and an error message on stderr.
+  `--log <file>`; the global options are accepted before and after a command. Returns exit code 0 for success and 1
+  for failures, including a `verify` or `check-ua` check that did not pass.
+- *Constraints*: Unknown arguments before a command cause exit code 1 and an error message on stderr; an unknown
+  option after a command is rejected by the command in the same way.
   *Error reporting and `--silent`/`--log`*: argument errors, and a log file that cannot be
   opened, are found while the `Context` is being created, before `--silent` and `--log` take
   effect, so they are always printed to stderr and never logged. Every error found after that
-  is reported through `Context.WriteError`: `--silent` hides it from the console, `--log`
-  records it, and the exit code is 1 either way. An exception that escapes to `Program.Main` is
+  (including every failure of a PDF command) is reported through `Context.WriteError`: `--silent` hides it from the
+  console, `--log` records it, and the exit code is 1 either way. An exception that escapes to `Program.Main` is
   printed to stderr like an argument error.
 
 **Help Command**: Built-in help, answered from help cards embedded in the tool assembly.
@@ -70,10 +114,12 @@ use `PathHelpers` to create the folder of an output file before writing it.
 
 - *Type*: Standard I/O.
 - *Role*: Provider.
-- *Contract*: Writes version, banner, help text, validation summary, or the placeholder message depending
-  on the flags provided. Suppressed when `--silent` is active; the log file still receives all
-  output.
-- *Constraints*: Human-readable text; no machine-parseable format contract.
+- *Contract*: Writes version, banner, help text, validation summary, the report of a PDF command, or the "no
+  command" message depending on the flags provided. A PDF command prints no banner, so its output can be piped.
+  Suppressed when `--silent` is active; the log file still receives all output.
+- *Constraints*: Human-readable text; no machine-parseable format contract. The `text` command writes Unicode text; the
+  dispatcher sets the console output encoding to UTF-8 without a byte order mark before a command runs, so it also
+  shows\n correctly on a Windows console. The `--log` file is always UTF-8.
 
 **Standard Error**: Error message output written to `Console.Error`.
 
@@ -105,11 +151,32 @@ use `PathHelpers` to create the folder of an output file before writing it.
   A folder that cannot be created, or a file that cannot be written, is reported through
   `Context.WriteError` and causes exit code 1.
 
+**PDF Files**: The input and output files of the PDF commands.
+
+- *Type*: File.
+- *Role*: Consumer (input) and Provider (output).
+- *Contract*: Every command reads the PDF file that it is given (with `--password` for an encrypted file). A command
+  that writes a PDF file (`merge`, `pages`, `metadata`, `decrypt`) takes `-o <file>`, creates its folder when it does
+  not exist, and replaces an existing file. `metadata` also reads an XMP file (`--xmp`) and writes one
+  (`--xmp-out`), and `verify` reads certificate files (`--trust`).
+- *Constraints*: A command never overwrites its input: an output that is the same file as an input (also through a
+  symbolic link) is an error (exit code 1), checked by full path (ignoring case on Windows and macOS). A missing file, a
+  file that is not a readable PDF document, and a missing or wrong password are errors with exit code 1.
+
 ## Dependencies
 
-- **PdfKitCore**: the tool project references the `DemaConsulting.PdfKit.Core` project, so the library is
-  built with the tool and ships inside the tool package. No tool unit uses a PdfKitCore type yet; the planned PDF
-  commands will call the library, and the SysML2 model will gain the dependency then.
+- **PdfKitCore**: the tool project references the `DemaConsulting.PdfKit.Core` project (the SysML2 model has the
+  dependency). The Commands units use its public API: `PdfDocument` (open, save with `RemoveEncryption`,
+  `ImportPages`, `RemovePage`, `Info`, XMP methods), `PdfPage`, `PdfLogicalStructure`, `PdfStructureTree`,
+  `PdfTextExtractor`, and `PdfUaChecker`.
+- **PdfKitLayout**: the tool project references the `DemaConsulting.PdfKit.Layout` project; `text` uses
+  `PdfLayoutAnalyzer` for reading-order text.
+- **PdfKitSigning**: the tool project references the `DemaConsulting.PdfKit.Signing` project; `verify` and `info` use
+  `PdfSignatureVerifier`, and the self-validation uses `PdfDocumentSigner` to create a signed test document. Its
+  runtime OTS dependency `System.Security.Cryptography.Pkcs` (see *CryptographyPkcs*, the OTS integration design)
+  is not part of the shared framework, so it is copied with the tool into the tool package.
+- **PdfKitCore, PdfKitLayout, and PdfKitSigning are built with the tool and ship inside the tool package**; they
+  are sibling systems of this repository, not OTS items.
 - **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, and `TestOutcome` for
   accumulating self-validation results, and `TrxSerializer` and `JUnitSerializer`
   (`DemaConsulting.TestResults.IO`) for writing results files (see *TestResults*, the OTS
@@ -134,11 +201,16 @@ N/A - not a safety-classified software item.
    this point is caught, written to stderr, and causes exit code 1.
 4. `Program.Run(context)` inspects the parsed flags and dispatches to one handler:
    - `--version` flag → `context.WriteLine(Version)`, then return.
-   - Otherwise, `PrintBanner` is called first; then:
-     - `--help` flag → `PrintHelp(context)`, which ends with the pointer to the help command,
-       then return.
-     - `--validate` flag → `Validation.Run(context)`.
-     - No flags → `RunToolLogic(context)`.
+   - `--help` flag → `PrintBanner`, then `PrintHelp(context)`, which lists the commands, options, and exit codes
+     and ends with the pointer to the help command, then return.
+   - `--validate` flag → `PrintBanner`, then `Validation.Run(context)`.
+   - A command named in the context → `CommandDispatcher.Run(context)`, with no banner. The dispatcher finds the
+     command unit and runs it; the unit reads its arguments with `ArgumentReader`, opens its input with
+     `PdfFile.Open`, calls the PdfKit libraries, writes its report through `context.WriteLine`, and, when it writes a
+     PDF file, saves it through `PdfFile.Save` after `PdfFile.RequireOutput` checked the output path. An expected
+     failure is caught by the dispatcher and written with `context.WriteError` as `Error: {message}`.
+   - No flags and no command → `PrintBanner`, then `RunToolLogic(context)`, which reports that no command was
+     given and points to `--help`.
 5. `Program.Main` returns `context.ExitCode` (0 if no errors were reported, 1 otherwise). An
    expected failure that escapes to `Program.Main` (an argument, operation, file-system, or
    bad-data exception) is written to stderr as `Error: {message}` and causes exit code 1; any
@@ -159,3 +231,7 @@ N/A - not a safety-classified software item.
   caller reports the failures of that call and of the write (`IOException`,
   `UnauthorizedAccessException`, `NotSupportedException`, and `ArgumentException` for a malformed
   path, such as one with a NUL character) as an expected `Error:` with exit code 1.
+- Thin command layer: the Commands subsystem contains no PDF logic; a command that needs a capability that a
+  PdfKit library lacks is reported as a library gap instead of being implemented in the tool.
+- Input protection: no command overwrites an input file; every command that writes a PDF file requires an
+  output that differs from its inputs.

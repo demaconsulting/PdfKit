@@ -6,8 +6,8 @@
 
 `Program` is the entry point and execution orchestrator for the PdfKit Tool. Its single
 responsibility is to hand the `help` command to `HelpCommand`, otherwise create a `Context`
-from the command-line arguments, dispatch to the appropriate handler based on the parsed flags,
-and return the exit code.
+from the command-line arguments, dispatch to the appropriate handler (including the PDF command
+of the `Commands` subsystem) based on the parsed flags, and return the exit code.
 
 ### Data Model
 
@@ -39,7 +39,7 @@ and returns `context.ExitCode`. Catches any exception for which `IsExpectedError
 - *Returns*: `bool` — true for `ArgumentException`, `InvalidOperationException`, `IOException`
   (and its subclasses, such as `FileNotFoundException`), `UnauthorizedAccessException`,
   `NotSupportedException` (an unsupported path format), `FormatException`, and
-  `InvalidDataException`; false otherwise.
+  `InvalidDataException`, and `PdfException` (an error the PDF library reports about a file); false otherwise.
 - *Preconditions*: None.
 - *Postconditions*: None; the method has no side effects.
 
@@ -56,23 +56,29 @@ YAML and has no network code; a tool that does adds the parser exceptions it use
 - *Postconditions*: Exactly one handler has been called.
 
 Inspects flags in priority order: (1) if `context.Version` is true, calls
-`context.WriteLine(Version)` and returns; (2) calls `PrintBanner`; (3) if `context.Help` is
-true, calls `PrintHelp` and returns; (4) if `context.Validate` is true, calls
-`Validation.Run(context)`; (5) otherwise calls `RunToolLogic(context)`.
+`context.WriteLine(Version)` and returns; (2) if `context.Help` is true, calls `PrintBanner` and
+`PrintHelp` and returns; (3) if `context.Validate` is true, calls `PrintBanner` and
+`Validation.Run(context)` and returns; (4) if `context.Command` is not null, calls
+`CommandDispatcher.Run(context)` and returns; (5) otherwise calls `PrintBanner` and
+`RunToolLogic(context)`. The banner is therefore printed for every run except a version query or
+a PDF command, so that the output of a command (such as the text of a file) can be piped without
+it. `Main` ends up with exit code 1 when the command reports an error through `Context`.
 
 **PrintBanner**: Writes the tool name, version, and copyright line to `context`.
 
 - *Parameters*: `Context context` — output target.
 - *Returns*: `void`.
 
-**PrintHelp**: Writes the usage synopsis (including `pdfkit help [topic]`) and options
-table to `context`, and ends with `HelpCommand.Default.Footer`, the pointer to the help command.
+**PrintHelp**: Writes the usage synopsis (the command form, the options-only form, and
+`pdfkit help [topic]`), the list of the nine PDF commands with a one-line description each, the
+options table, and the exit codes (0 success; 1 error or failed check) to `context`, and ends with
+`HelpCommand.Default.Footer`, the pointer to the help command.
 
 - *Parameters*: `Context context` — output target.
 - *Returns*: `void`.
 
-**RunToolLogic**: Placeholder for the main tool logic; writes a message to `context` stating that the PDF
-commands are not available yet and pointing to `--help`. The PDF commands will replace this method body.
+**RunToolLogic**: Handles a run without a command; writes `No command was given.` to `context`
+followed by a pointer to `--help` for the available commands and options.
 
 - *Parameters*: `Context context` — output target.
 - *Returns*: `void`.
@@ -80,10 +86,12 @@ commands are not available yet and pointing to `--help`. The PDF commands will r
 ### Error Handling
 
 `Main` handles errors at two levels. Expected errors (those for which `IsExpectedError` returns
-true: argument, operation, file-system, and bad-data exceptions) are written to stderr as
+true: argument, operation, file-system, bad-data, and PDF-library exceptions) are written to stderr as
 `"Error: {message}"` and cause exit code 1 without a stack trace. Unexpected errors
 (`Exception`) are written to stderr as `"Unexpected error: {message}"` and re-thrown so the
-runtime can record them in event logs.
+runtime can record them in event logs. A PDF command catches the expected errors of its own work
+in `CommandDispatcher.Run` and reports them through `Context.WriteError`, so they follow
+`--silent` and `--log`.
 `Run`, `PrintBanner`, `PrintHelp`, and `RunToolLogic` do not catch exceptions; all errors
 propagate to `Main`.
 
@@ -95,6 +103,8 @@ propagate to `Main`.
   `Context.WriteError` for all output.
 - **Validation** — `Program.Run` calls `Validation.Run(context)` when the `--validate` flag is
   set.
+- **CommandDispatcher** — `Program.Run` calls `CommandDispatcher.Run(context)` when the context
+  names a PDF command (see *Commands*).
 
 ### Callers
 

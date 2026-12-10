@@ -588,6 +588,62 @@ public class ContextTests
     }
 
     /// <summary>
+    ///     Test that the first argument that is not an option is the command, and the rest are its arguments.
+    /// </summary>
+    [Fact]
+    public void Context_Create_Command_ParsesCommandAndArguments()
+    {
+        // Act: parse a command with a positional argument and options of its own
+        using var context = Context.Create(["merge", "-o", "out.pdf", "a.pdf:1-2", "--password", "p"]);
+
+        // Assert: the command is named, and everything after it is left to the command
+        Assert.Equal("merge", context.Command);
+        Assert.Equal(["-o", "out.pdf", "a.pdf:1-2", "--password", "p"], context.CommandArguments);
+    }
+
+    /// <summary>
+    ///     Test that the global options are accepted before and after the command and are not command arguments.
+    /// </summary>
+    [Fact]
+    public void Context_Create_GlobalOptionsAroundCommand_AreNotCommandArguments()
+    {
+        // Act: give --silent before the command and --depth after it
+        using var context = Context.Create(["--silent", "info", "a.pdf", "--depth", "2"]);
+
+        // Assert: both global options took effect and only the file is a command argument
+        Assert.True(context.Silent);
+        Assert.Equal(2, context.HeadingDepth);
+        Assert.Equal("info", context.Command);
+        Assert.Equal(["a.pdf"], context.CommandArguments);
+    }
+
+    /// <summary>
+    ///     Test that a run without a command has no command and no command arguments.
+    /// </summary>
+    [Fact]
+    public void Context_Create_NoCommand_CommandIsNull()
+    {
+        // Act: parse only a global option
+        using var context = Context.Create(["--validate"]);
+
+        // Assert: there is no command
+        Assert.Null(context.Command);
+        Assert.Empty(context.CommandArguments);
+    }
+
+    /// <summary>
+    ///     Test that an unknown option before the command is still an error, while one after it is left to the command.
+    /// </summary>
+    [Fact]
+    public void Context_Create_UnknownOptionBeforeCommand_ThrowsButAfterCommandIsKept()
+    {
+        // Act / Assert: before the command it is rejected; after it, it is the command's argument
+        Assert.Throws<ArgumentException>(() => Context.Create(["--bogus", "info"]));
+        using var context = Context.Create(["info", "--bogus"]);
+        Assert.Equal(["--bogus"], context.CommandArguments);
+    }
+
+    /// <summary>
     ///     Test that --log reports an InvalidOperationException when the folder of the log file cannot be created.
     /// </summary>
     [Fact]

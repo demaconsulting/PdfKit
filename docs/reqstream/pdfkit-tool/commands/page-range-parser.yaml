@@ -1,0 +1,59 @@
+---
+# Software Unit Requirements for the PageRangeParser Class
+#
+# The PageRangeParser class parses and formats the page-range and rotation-list syntax
+# shared by the PDF commands. Pages are numbered from 1 in the syntax and from 0 in the
+# parsed result.
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Commands Subsystem Requirements
+        sections:
+          - title: PageRangeParser Unit Requirements
+            requirements:
+              - id: PdfKitTool-PageRangeParser-Syntax
+                title: >-
+                  The PageRangeParser class shall parse the forms N, N-M, N-, and comma lists of them into
+                  zero-based page indexes in the order given, keeping duplicates.
+                justification: |
+                  Commands select and reorder pages with one shared syntax. Keeping the order given and the
+                  duplicates lets a command extract, reorder, or repeat pages, and an open range must run to
+                  the last page of the document.
+                tests:
+                  - PageRangeParser_Parse_PagesRangesAndOpenRange_ReturnsZeroBasedIndexes
+                  - PageRangeParser_Parse_RepeatedPage_KeepsDuplicates
+
+              - id: PdfKitTool-PageRangeParser-Validation
+                title: >-
+                  The PageRangeParser class shall reject an empty, malformed, page 0, backwards, or
+                  out-of-range list with a message that names the problem.
+                justification: |
+                  A page list that is wrong must be reported before any output is written, and the message
+                  must tell the user what is wrong so that it can be corrected.
+                tests:
+                  - PageRangeParser_Parse_InvalidList_ThrowsArgumentException
+                  - PageRangeParser_Parse_NullList_ThrowsArgumentNullException
+
+              - id: PdfKitTool-PageRangeParser-Rotations
+                title: >-
+                  The PageRangeParser class shall parse angle:range rotation lists with the angles 90, 180,
+                  and 270, and reject bad angles and malformed entries.
+                justification: |
+                  The pages command rotates pages by quarter turns only, so a rotation list must pair each
+                  page range with a valid angle, and anything else must be rejected with a clear message.
+                tests:
+                  - PageRangeParser_ParseRotations_AnglesAndRanges_ReturnsEntries
+                  - PageRangeParser_ParseRotations_InvalidList_ThrowsArgumentException
+
+              - id: PdfKitTool-PageRangeParser-Format
+                title: >-
+                  The PageRangeParser class shall format page indexes as a collapsed one-based range list,
+                  and shall test whether a text consists only of range characters.
+                justification: |
+                  Commands report page sets in the same syntax they accept, collapsed so that the report is
+                  short. A character check lets a command tell a page range apart from a file name.
+                tests:
+                  - PageRangeParser_Format_ConsecutivePages_CollapsesRuns
+                  - PageRangeParser_Format_NoPages_ReturnsEmpty
+                  - PageRangeParser_LooksLikeRange_Text_ReportsCharacterSet

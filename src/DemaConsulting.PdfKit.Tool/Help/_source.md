@@ -4,9 +4,9 @@ schema: 2
 title: PdfKit Tool
 summary: Built-in help of the PdfKit command-line tool for PDF files.
 ---
-{{tool}} is the command-line companion of the DemaConsulting.PdfKit PDF library. Its PDF commands
-are planned; today it provides the standard options, self-validation for regulated projects, and
-this built-in help.
+{{tool}} is the command-line companion of the DemaConsulting.PdfKit PDF library. Its commands inspect PDF files
+(`info`, `text`, `structure`), change them (`merge`, `pages`, `metadata`, `decrypt`), and check them (`verify`,
+`check-ua`). It also provides the standard options, self-validation for regulated projects, and this built-in help.
 
-Every operation is an option. The only command is `{{tool}} help`, which must be the first argument and takes
+Start with `{{tool}} help commands`. `{{tool}} help` is the one command that must be the first argument; it takes
 topic names, such as `{{tool}} help command-line`.

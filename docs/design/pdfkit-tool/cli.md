@@ -18,8 +18,11 @@ contains two units: `Context` and `HelpCommand`.
 - *Role*: Provider.
 - *Contract*: Parses `string[] args` into flag properties and opens the log file if `--log` is
   present, creating the folder of the log file when it does not exist. Returns a fully
-  initialized `Context`. Accepts `--result` as a legacy alias for `--results`.
-- *Constraints*: Throws `ArgumentException` for unknown or malformed arguments; throws
+  initialized `Context`. Accepts `--result` as a legacy alias for `--results`. The first argument
+  that is not an option is the PDF command (`Context.Command`); the arguments after it, other than
+  the global options, are `Context.CommandArguments`, which the `Commands` subsystem validates.
+- *Constraints*: Throws `ArgumentException` for unknown options before the command and for
+  malformed arguments; throws
   `InvalidOperationException` when the folder of the log file cannot be created or the log file
   cannot be opened.
 
@@ -86,6 +89,11 @@ The subsystem depends on one other tool subsystem: `Context` calls
 `PathHelpers.CreateParentDirectory` (see *Utilities*) to create the folder of the log file.
 Otherwise `Context` uses only .NET BCL types (`Console`, `StreamWriter`); `HelpCommand` uses
 the HelpCards OTS library and reads the tool version from `Program.Version`.
+
+`Context` only parses the command name and its arguments; it does not know the commands. The
+global options (`--silent`, `--log`, and the others) are accepted before and after the command and
+are never command arguments, so a command's output follows `--silent` and `--log` like any other
+output. `Program` runs the command through the `Commands` subsystem with this `Context`.
 
 Error handling flows from `Context.Create` to `Program.Main`: argument parsing errors propagate
 as `ArgumentException`; log-file errors propagate as `InvalidOperationException`. Both are

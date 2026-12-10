@@ -16,7 +16,10 @@ N/A - standard test environment.
 
 - All unit tests pass with zero failures.
 - All flag properties are correctly set for each recognized argument.
-- `ArgumentException` is thrown for all unknown or malformed arguments, including an option of
+- `Command` and `CommandArguments` hold the command and its arguments, without the global
+  options, wherever those stand; both are empty when no command is given.
+- `ArgumentException` is thrown for all unknown options before the command and malformed
+  arguments, including an option of
   the tool given in place of a required value, and its message has no parameter-name suffix.
 - `ExitCode` is 1 after `WriteError` is called and 0 otherwise.
 - Silent mode suppresses console output but does not affect the log file.
@@ -127,6 +130,25 @@ is tested by `Context_Create_DepthFlag_ZeroValue_ThrowsArgumentException`.
 **Context_Create_DepthFlag_ExceedsMaxValue_ThrowsArgumentException**: `Context.Create` is
 called with `["--depth", "7"]` (above the maximum of 6); an `ArgumentException` is thrown.
 This scenario is tested by `Context_Create_DepthFlag_ExceedsMaxValue_ThrowsArgumentException`.
+
+**Context_Create_Command_ParsesCommandAndArguments**: `Context.Create` is called with
+`["merge", "-o", "out.pdf", "a.pdf:1-2", "--password", "p"]`; `Command` equals `"merge"` and
+`CommandArguments` holds the five arguments after it, in order. This scenario is tested by
+`Context_Create_Command_ParsesCommandAndArguments`.
+
+**Context_Create_GlobalOptionsAroundCommand_AreNotCommandArguments**: `Context.Create` is called
+with `["--silent", "info", "a.pdf", "--depth", "2"]`; `Silent` is true, `HeadingDepth` is 2,
+`Command` equals `"info"`, and `CommandArguments` holds only `a.pdf`. This scenario is tested by
+`Context_Create_GlobalOptionsAroundCommand_AreNotCommandArguments`.
+
+**Context_Create_NoCommand_CommandIsNull**: `Context.Create` is called with `["--validate"]`;
+`Command` is null and `CommandArguments` is empty. This scenario is tested by
+`Context_Create_NoCommand_CommandIsNull`.
+
+**Context_Create_UnknownOptionBeforeCommand_ThrowsButAfterCommandIsKept**: `Context.Create` is
+called with `["--bogus", "info"]`, which throws `ArgumentException`, and with `["info", "--bogus"]`,
+which succeeds and keeps `--bogus` as the only command argument. This scenario is tested by
+`Context_Create_UnknownOptionBeforeCommand_ThrowsButAfterCommandIsKept`.
 
 **Context_WriteLine_NotSilent_WritesToConsole**: A non-silent `Context` calls `WriteLine` with
 a test message; the message appears on standard output. This scenario is tested by

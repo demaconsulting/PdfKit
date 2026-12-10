@@ -22,6 +22,7 @@ using DemaConsulting.HelpCards.Catalog;
 using DemaConsulting.HelpCards.Testing;
 using DemaConsulting.PdfKit.Tool.Cli;
 using DemaConsulting.PdfKit.Tool.Tests.Cli;
+using DemaConsulting.PdfKit.Tool.Tests.Commands;
 
 namespace DemaConsulting.PdfKit.Tool.Tests;
 
@@ -29,7 +30,7 @@ namespace DemaConsulting.PdfKit.Tool.Tests;
 ///     System-level integration tests that run the PdfKit Tool application via dotnet.
 /// </summary>
 [Collection("Sequential")]
-public class PdfKitToolTests
+public partial class PdfKitToolTests
 {
     private readonly string _dllPath;
 
@@ -558,10 +559,16 @@ public class PdfKitToolTests
         var catalog = HelpCatalog.Create(HelpCommand.CreateOptions().GetCatalogConfiguration());
 
         // Act: run every command example against the built tool in the runner's scratch folder; the runner
-        // compares the exit codes and the 'expect' fragments. A tool whose examples read input files that the
-        // user does not author copies them from the test project into invocation.WorkingDirectory here first.
+        // compares the exit codes and the 'expect' fragments. The examples read input files that the user does not
+        // author, so a three-page sample.pdf generated with PdfKit is written into invocation.WorkingDirectory first.
         var report = HelpExampleRunner.Run(catalog, invocation =>
         {
+            var sample = Path.Join(invocation.WorkingDirectory, "sample.pdf");
+            if (!File.Exists(sample))
+            {
+                File.WriteAllBytes(sample, CommandTestSupport.CreateDocument(3));
+            }
+
             var exitCode = Runner.RunInDirectory(
                 out var output,
                 invocation.WorkingDirectory,

@@ -30,6 +30,12 @@ neither flag was present.
 **HeadingDepth**: `int` — Heading depth for markdown output; valid range 1–6, default 1;
 supplied via `--depth`.
 
+**Command**: `string?` — Name of the PDF command, the first argument that is not an option; `null`
+when no command was given.
+
+**CommandArguments**: `IReadOnlyList<string>` — The arguments after the command name, in order,
+other than the global options; empty when there is no command.
+
 **ExitCode**: `int` (derived) — Returns 1 if `_hasErrors` is true; returns 0 otherwise.
 
 #### Key Methods
@@ -45,7 +51,7 @@ supplied via `--depth`.
 Delegates to the private `ArgumentParser` helper to parse flags, then opens the log file by
 calling `OpenLogFile` if `--log` was present. `OpenLogFile` first calls
 `PathHelpers.CreateParentDirectory` so that a log file in a folder that does not exist yet can
-be written. Throws `ArgumentException` for unknown or
+be written. Throws `ArgumentException` for unknown options before the command and for
 malformed arguments; throws `InvalidOperationException` if the folder cannot be created or the
 log file cannot be opened.
 
@@ -72,9 +78,17 @@ log file cannot be opened.
 - *Postconditions*: `_logWriter` is disposed and set to null; any buffered log content is
   flushed.
 
+**Command parsing**: The parser tries each argument against the known global options first.
+Anything else goes to `ParseOther`: when no command has been seen and the argument does not start
+with `-`, it is the command name; once a command is known, every other argument (including an
+option the parser does not know) is appended to `CommandArguments` in order; an unknown option
+before any command is an error. Global options therefore work before and after the command and
+never reach `CommandArguments`, while the command validates its own arguments.
+
 #### Error Handling
 
-`Create` throws `ArgumentException` for any unrecognized flag ("Unsupported argument '{arg}'")
+`Create` throws `ArgumentException` for any unrecognized option before the command
+("Unsupported argument '{arg}'"; an unrecognized option after the command is left to the command)
 or missing required value ("{option} requires {description}"). A token that is one of the
 tool's own option names (an exact match against the parser's list of known options) is treated
 as a missing value, so `--log --silent` is an error rather than a log file named `--silent`;
@@ -97,5 +111,8 @@ available.
 
 #### Callers
 
-- **Program** — creates `Context` via `Context.Create` and calls `WriteLine` and `WriteError`.
+- **Program** — creates `Context` via `Context.Create`, reads `Command`, and calls `WriteLine`
+  and `WriteError`.
+- **CommandDispatcher** and the command units — read `Command` and `CommandArguments` and call
+  `WriteLine` and `WriteError`.
 - **Validation** — receives `Context` from `Program` and calls `WriteLine` and `WriteError`.

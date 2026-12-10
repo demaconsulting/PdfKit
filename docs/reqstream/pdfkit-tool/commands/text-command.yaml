@@ -1,0 +1,42 @@
+---
+# Software Unit Requirements for the TextCommand Class
+#
+# The TextCommand class implements the text command, which prints the text of
+# a PDF file page by page, in reading order or in content order, for all pages
+# or for a selected page range.
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Commands Subsystem Requirements
+        sections:
+          - title: TextCommand Unit Requirements
+            requirements:
+              - id: PdfKitTool-TextCommand-ReadingOrder
+                title: >-
+                  The TextCommand class shall print the text of each page after a "--- Page N ---"
+                  separator, in reading order through PdfKitLayout (tags first, geometry otherwise), or
+                  in content order from PdfKitCore with the --raw option.
+                justification: |
+                  Text pulled out in content order is often scrambled for a human or an automated
+                  reader, so the default is the reading order that PdfKitLayout derives from the tag
+                  tree when the document has a usable one and from the page geometry otherwise. The
+                  --raw option gives the content order for diagnosing a file. The separator line keeps
+                  the page boundaries, so the text of one page is never mistaken for the next.
+                tests:
+                  - TextCommand_Run_AllPages_PrintsEachPageAfterSeparator
+                  - TextCommand_Run_RawOption_PrintsContentOrderText
+                  - TextCommand_Run_TaggedDocument_PrintsStructureText
+
+              - id: PdfKitTool-TextCommand-PageSelection
+                title: >-
+                  The TextCommand class shall limit the pages with a --pages range list and report an
+                  invalid range as an argument error.
+                justification: |
+                  A reader often needs the text of a few pages of a long document. The selected pages
+                  keep their own page numbers in the separator lines, and a range that names a page
+                  the document does not have must surface as an argument error rather than as empty
+                  or partial output.
+                tests:
+                  - TextCommand_Run_PageRange_PrintsOnlyThosePages
+                  - TextCommand_Run_PageOutOfRange_ThrowsArgumentException

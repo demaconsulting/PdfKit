@@ -23,7 +23,10 @@ N/A - standard test environment.
 - Invalid arguments produce exit code 1 and an error message.
 - Log files and results files are created at the specified paths when the corresponding flags
   are used.
-- The `help` command prints a requested topic from the built-in help cards.
+- The `help` command prints a requested topic from the built-in help cards, including the card of
+  a PDF command.
+- A PDF command given to `Context.Create` and `Program.Run` runs with its arguments, with the
+  global options before or after it, and prints no banner.
 
 ### Test Scenarios
 
@@ -92,3 +95,14 @@ correctly parsed and propagated through `Context`. This scenario is tested by
 **CliSubsystem_HelpCommand_TopicRequested_PrintsTopic**: Arguments `["help", "command-line"]` are
 offered to `HelpCommand.TryRun`, which answers with the command-line topic and exit code 0. This
 scenario is tested by `CliSubsystem_HelpCommand_TopicRequested_PrintsTopic`.
+
+**CliSubsystem_HelpCommand_CommandTopicRequested_PrintsCommandCard**: Arguments
+`["help", "verify"]` are offered to `HelpCommand.TryRun`, which answers with the card of the
+`verify` command (its output contains `pdfkit verify <file>`) and exit code 0. This scenario is
+tested by `CliSubsystem_HelpCommand_CommandTopicRequested_PrintsCommandCard`.
+
+**CliSubsystem_CommandFlow_ContextAndProgram_RunsCommandWithoutBanner**: Arguments
+`["info", "<tmp>.pdf", "--silent", "--log", "<tmp>.log"]` are passed through `Context.Create` and
+`Program.Run`, with the global options after the command; `Context.Command` is `info`, exit code
+is 0, and the log contains `Pages: 2` and no banner. This scenario is tested by
+`CliSubsystem_CommandFlow_ContextAndProgram_RunsCommandWithoutBanner`.

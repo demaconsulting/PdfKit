@@ -1,0 +1,61 @@
+### TextCommand
+
+#### Purpose
+
+`TextCommand` implements the `text` command. Its responsibility is to print the text of a PDF file
+page by page, in reading order by default or in content order with `--raw`, for all pages or for
+the pages named by `--pages`.
+
+#### Data Model
+
+`TextCommand` holds no instance state. The class is `internal static` with the following members:
+
+- `Name` — the public constant `"text"`, the command name as the user types it.
+- `ValueOptions` — the private array `["--pages", "--password"]`.
+- `FlagOptions` — the private array `["--raw"]`.
+
+#### Key Methods
+
+**Run**: Runs the command.
+
+- *Parameters*: `Context context` — the context for output; `IReadOnlyList<string> args` — the
+  arguments that follow the command name.
+- *Returns*: `void`.
+- *Preconditions*: `context` is non-null.
+- *Postconditions*: For each selected page, the separator line `--- Page N ---` (one-based `N`),
+  the text of the page, and an empty line have been written through `Context.WriteLine`; the file
+  is unchanged.
+
+Steps: (1) parse the arguments with `ArgumentReader.Parse` and take the single input path with
+`RequireSingleInput`; (2) open the document with `PdfFile.Open` and the `--password` value; (3)
+select the page indexes: all pages without `--pages`, otherwise the result of
+`PageRangeParser.Parse` for the range and the page count with duplicates removed, so a page named
+twice is printed once; (4) with `--raw`, write each selected page with the text from
+`PdfTextExtractor.Extract` (PdfKitCore), in content order; (5) otherwise call
+`PdfLayoutAnalyzer.Analyze` (PdfKitLayout) once with `PdfLayoutOptions.PageIndexes` set to the
+selected indexes and write each returned page with `GetText()`. The layout analyzer follows the
+tag tree when the document has a usable one and the page geometry otherwise.
+
+**WritePage**: Writes the separator line, the text, and an empty line for one page.
+
+#### Error Handling
+
+`Run` throws `ArgumentNullException` for a null context. `ArgumentException` is thrown for invalid
+arguments (from `ArgumentReader`) and for an invalid or out-of-range `--pages` list (from
+`PageRangeParser`). A missing file surfaces as `FileNotFoundException` and a file that cannot be
+read as a PDF document as `InvalidDataException`, both from `PdfFile.Open`. The command does not
+catch these; `CommandDispatcher` and `Program` turn them into an `Error:` message and exit code 1.
+
+#### Dependencies
+
+- **ArgumentReader** — parses the arguments and supplies the input path, option values, and the
+  `--raw` flag.
+- **PdfFile** — opens the document.
+- **PageRangeParser** — parses the `--pages` range list.
+- **Context** — receives every output line through `WriteLine`.
+- **PdfKitCore** — `PdfDocument` and `PdfTextExtractor` for the content-order text.
+- **PdfKitLayout** — `PdfLayoutAnalyzer.Analyze` and `PdfLayoutOptions` for the reading-order text.
+
+#### Callers
+
+- **CommandDispatcher** — calls `TextCommand.Run` when the command name is `text`.

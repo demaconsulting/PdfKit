@@ -41,8 +41,9 @@ certificates or external asynchronous signers, and RFC 3161 signature and docume
 signatures and timestamps of a document (integrity, certificates, trust under a caller policy, covered revision, and the
 changes made after each signature); long-term validation data is planned. PdfKit does not shape text (no OpenType
 `GSUB`, `GPOS`, or bidirectional processing), does not subset CFF outlines, does not decode image pixels or render
-pages, and does not include the predefined CJK character maps. PdfKitTool has its standard options, built-in help, and
-self-validation; its PDF commands are planned.
+pages, and does not include the predefined CJK character maps. PdfKitTool provides the PDF commands `info`, `text`,
+`structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, and `check-ua`, its standard options, built-in help, and
+self-validation; signing and image extraction with the tool are planned.
 
 Test projects and test fixtures are outside the scope of this document: they are not software items and have no design
 here.
@@ -198,13 +199,23 @@ here.
   - **Cli (Subsystem)** — command-line interface
     - **Context (Unit)** — command-line argument parser and I/O owner
     - **HelpCommand (Unit)** — built-in help command
+  - **Commands (Subsystem)** — PDF commands
+    - **CommandDispatcher (Unit)** — dispatches the command named on the command line
+    - **ArgumentReader (Unit)** — reads the arguments and options of a command
+    - **PageRangeParser (Unit)** — parses and formats page-range lists
+    - **PdfFile (Unit)** — opens, saves, and describes PDF files for the commands
+    - **InfoCommand, TextCommand, StructureCommand (Units)** — the `info`, `text`, and `structure` commands
+    - **MergeCommand, PagesCommand, MetadataCommand, DecryptCommand (Units)** — the `merge`, `pages`, `metadata`, and
+      `decrypt` commands
+    - **VerifyCommand, CheckUaCommand (Units)** — the `verify` and `check-ua` commands
   - **SelfTest (Subsystem)** — self-validation framework
     - **Validation (Unit)** — self-validation test runner
   - **Utilities (Subsystem)** — shared utilities
     - **PathHelpers (Unit)** — safe path combination and output-folder creation
 
 The following OTS items are also covered. HelpCards and TestResults are runtime OTS items that ship
-with the `pdfkit` tool, and CryptographyPkcs ships with the Signing library; all the others are OTS tools that build,
+with the `pdfkit` tool, and CryptographyPkcs ships with the Signing library and, through it, with the `pdfkit` tool; all
+the others are OTS tools that build,
 test, and document the libraries and the tool but never ship (PdfKitCore and PdfKitLayout have no runtime OTS items):
 
 - **BuildMark** — build-notes documentation tool
@@ -268,16 +279,16 @@ the shared public types (`PdfSigningTypes`), the signer and timestamp contracts 
 structure units (`SignatureByteRange`, `SignatureFieldReader`, `SignatureFieldBuilder`, `SignatureAppearanceBuilder`),
 and `RevisionChangeAnalyzer`. It depends on the public API of PdfKitCore and on the runtime OTS item CryptographyPkcs, a
 part of the system that its CMS and timestamp units depend on. PdfKitTool is structured as the `Program` entry point
-plus the Cli, SelfTest, and Utilities subsystems. The tool project references the PdfKitCore project so that the library
-ships inside the tool package, but no tool unit uses a PdfKitCore type yet, so the model shows no dependency between the
-systems.
+plus the Cli, Commands, SelfTest, and Utilities subsystems. The tool project references the PdfKitCore, PdfKitLayout,
+and PdfKitSigning projects so that the libraries ship inside the tool package, and the model shows the dependency of
+PdfKitTool on the three systems; the runtime OTS item CryptographyPkcs reaches the tool through PdfKitSigning and is
+modeled as a part of PdfKitTool too.
 
 The diagram below complements the structure view by showing the systems in their run-time context:
 how an application calls the library, how a user or CI pipeline runs the `pdfkit` tool, and which
-inputs, outputs, and dependencies they involve. Capabilities that are planned but not yet
-implemented are drawn dashed and labeled as planned.
+inputs, outputs, and dependencies they involve. The diagram shows only available capabilities.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, Commands, SelfTest, and Utilities, using the HelpCards and TestResults libraries), whose commands (info, text, structure, merge, pages, metadata, decrypt, verify, and check-ua) call the libraries to read and write PDF files and print text and reports, and which also outputs help, usage, and TRX or JUnit validation results](architecture.svg)
 
 ## Folder Layout
 
@@ -398,6 +409,8 @@ src/
 └── DemaConsulting.PdfKit.Tool/   — PdfKitTool dotnet tool (command pdfkit)
     ├── Program.cs                — entry point and execution orchestrator
     ├── Cli/                      — command-line interface subsystem (Context.cs, HelpCommand.cs)
+    ├── Commands/                 — PDF commands subsystem (CommandDispatcher.cs, ArgumentReader.cs,
+    │                               PageRangeParser.cs, PdfFile.cs, and one {Command}Command.cs per command)
     ├── Help/                     — built-in help cards (Markdown with front matter), embedded in the assembly
     ├── SelfTest/                 — self-validation subsystem (Validation.cs)
     └── Utilities/                — shared utilities subsystem (PathHelpers.cs)

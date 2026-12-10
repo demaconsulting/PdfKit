@@ -135,6 +135,20 @@ input-files:
   - docs/verification/pdfkit-tool/cli.md
   - docs/verification/pdfkit-tool/cli/context.md
   - docs/verification/pdfkit-tool/cli/help-command.md
+  - docs/verification/pdfkit-tool/commands.md
+  - docs/verification/pdfkit-tool/commands/command-dispatcher.md
+  - docs/verification/pdfkit-tool/commands/argument-reader.md
+  - docs/verification/pdfkit-tool/commands/page-range-parser.md
+  - docs/verification/pdfkit-tool/commands/pdf-file.md
+  - docs/verification/pdfkit-tool/commands/info-command.md
+  - docs/verification/pdfkit-tool/commands/text-command.md
+  - docs/verification/pdfkit-tool/commands/structure-command.md
+  - docs/verification/pdfkit-tool/commands/merge-command.md
+  - docs/verification/pdfkit-tool/commands/pages-command.md
+  - docs/verification/pdfkit-tool/commands/metadata-command.md
+  - docs/verification/pdfkit-tool/commands/decrypt-command.md
+  - docs/verification/pdfkit-tool/commands/verify-command.md
+  - docs/verification/pdfkit-tool/commands/check-ua-command.md
   - docs/verification/pdfkit-tool/self-test.md
   - docs/verification/pdfkit-tool/self-test/validation.md
   - docs/verification/pdfkit-tool/utilities.md

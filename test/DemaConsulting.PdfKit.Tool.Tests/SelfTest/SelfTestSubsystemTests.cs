@@ -30,6 +30,41 @@ namespace DemaConsulting.PdfKit.Tool.Tests.SelfTest;
 public class SelfTestSubsystemTests
 {
     /// <summary>
+    ///     Test that the self-test subsystem exercises every PDF command in its validation workflow.
+    /// </summary>
+    [Fact]
+    public void SelfTestSubsystem_ValidationWorkflow_CommandTests_ReportEveryCommand()
+    {
+        // Arrange: a log file that captures the silent validation output
+        var logFile = Path.Join(Path.GetTempPath(), $"self_test_commands_{Guid.NewGuid()}.log");
+        try
+        {
+            // Act: run validation
+            using (var context = Context.Create(["--validate", "--silent", "--log", logFile]))
+            {
+                Validation.Run(context);
+
+                // Assert: validation succeeded
+                Assert.Equal(0, context.ExitCode);
+            }
+
+            // Assert: every command has a passing self-test line
+            var logContent = File.ReadAllText(logFile);
+            foreach (var name in new[] { "Info", "Text", "Structure", "Merge", "Pages", "Metadata", "Decrypt", "Verify", "CheckUa" })
+            {
+                Assert.Contains($"PdfKitTool_{name}Command - Passed", logContent);
+            }
+        }
+        finally
+        {
+            if (File.Exists(logFile))
+            {
+                File.Delete(logFile);
+            }
+        }
+    }
+
+    /// <summary>
     ///     Test that self-test subsystem can run validation workflow without result files.
     /// </summary>
     [Fact]

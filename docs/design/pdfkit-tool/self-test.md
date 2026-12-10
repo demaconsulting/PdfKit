@@ -19,8 +19,8 @@ results file.
 - *Role*: Provider.
 - *Contract*: Accepts a `Context` argument. Prints a Markdown-formatted heading (depth
   controlled by `context.HeadingDepth`) and a table of environment metadata, executes each test
-  runner (`RunVersionTest`, `RunHelpTest`), prints aggregate totals (`Total Tests:`, `Passed:`,
-  `Failed:`), and writes a results file if `context.ResultsFile` is set. Calls
+  runner (`RunVersionTest`, `RunHelpTest`, `RunCommandTests`), prints aggregate totals
+  (`Total Tests:`, `Passed:`, `Failed:`), and writes a results file if `context.ResultsFile` is set. Calls
   `context.WriteError` for each failed test and for unsupported results file extensions,
   causing `context.ExitCode` to return 1.
 - *Constraints*: Throws `ArgumentNullException` if `context` is null. Each test runner wraps
@@ -43,6 +43,16 @@ The `SelfTest` subsystem contains only the `Validation` unit. When `Program.Run`
 4. Totals are printed; `WriteError` is used for the failed count if any tests failed.
 5. If `context.ResultsFile` is set, `WriteResultsFile` serializes the results. An unsupported
    file extension causes `WriteError` to be called and no file is written.
+
+Besides the version and help tests, `RunCommandTests` runs one self-test for each PDF command
+(`PdfKitTool_InfoCommand`, `_TextCommand`, `_StructureCommand`, `_MergeCommand`, `_PagesCommand`,
+`_MetadataCommand`, `_DecryptCommand`, `_VerifyCommand`, and `_CheckUaCommand`), so `--validate`
+proves every command in the deployment environment. The tests need no fixture files, network, or
+installed certificates: each generates small documents in memory with PdfKit (`PdfKitCore`) and
+writes them into its `TemporaryDirectory`; the `verify` test signs a document with a self-signed
+certificate that it creates, using `PdfDocumentSigner` and `PdfCertificateSigner` of
+`PdfKitSigning`. Each test runs its command through `Program.Run` with `--silent` and `--log`,
+reads the log, and checks the exit code and a fragment of the report.
 
 The `TemporaryDirectory` nested class manages temporary directory creation and deletion. Its
 constructor wraps `IOException`, `UnauthorizedAccessException`, and `ArgumentException` in

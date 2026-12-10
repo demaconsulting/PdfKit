@@ -1,0 +1,90 @@
+### PdfFile
+
+#### Verification Approach
+
+`PdfFile` is verified with unit tests defined in `PdfFileTests.cs`. The tests use real files in a
+temporary folder that each test creates with a unique name and deletes afterward, and documents that the
+tests generate with the PdfKit library, so no mocking or test doubles are required. Tests call the
+methods directly and assert on the returned values, the files written, or the thrown exception type and
+message.
+
+#### Test Environment
+
+N/A - standard test environment.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures.
+- A valid file opens; a missing file causes `FileNotFoundException` and a file that is not a PDF causes
+  `InvalidDataException`, with messages that name the file.
+- A library password failure is translated into a message that points to `--password`; other library
+  failures keep the library message and name the file.
+- An output that is missing, or that names an input in any spelling, is refused; a different output is
+  returned.
+- `Save` creates a missing output folder and replaces an existing file.
+- `DescribeInfo` lists the standard entries in a fixed order with ISO 8601 dates, then the custom text
+  entries, or a single line when there are none.
+
+#### Test Scenarios
+
+**PdfFile_Open_MissingFile_ThrowsFileNotFoundException**: A path that does not exist is opened; a
+`FileNotFoundException` is thrown whose message contains "File not found" and the file name. This
+scenario is tested by `PdfFile_Open_MissingFile_ThrowsFileNotFoundException`.
+
+**PdfFile_Open_NotAPdf_ThrowsInvalidDataException**: A text file is opened; an `InvalidDataException`
+is thrown whose message starts with `Cannot read '{path}':`. This scenario is tested by
+`PdfFile_Open_NotAPdf_ThrowsInvalidDataException`.
+
+**PdfFile_Open_ValidFile_ReturnsDocument**: A two-page file is opened; the document has two pages. This
+scenario is tested by `PdfFile_Open_ValidFile_ReturnsDocument`.
+
+**PdfFile_ReadFailure_PasswordException_PointsToPasswordOption**: A password failure and a format
+failure of the library are translated; the first message contains `--password` and the second is
+`Cannot read 'b.pdf': bad xref`. This scenario is tested by
+`PdfFile_ReadFailure_PasswordException_PointsToPasswordOption`.
+
+**PdfFile_RequireOutput_SameAsInput_ThrowsArgumentException**: An output that names the input through
+a parent segment (`sub/../a.pdf`) is required; an `ArgumentException` whose message contains "is the
+input file" is thrown. This scenario is tested by
+`PdfFile_RequireOutput_SameAsInput_ThrowsArgumentException`.
+
+**PdfFile_RequireOutput_MissingOrDifferent_RefusesOrReturns**: A `null` output is required; an
+`ArgumentException` whose message contains "output file is required" is thrown. A different output is
+required; it is returned. This scenario is tested by
+`PdfFile_RequireOutput_MissingOrDifferent_RefusesOrReturns`.
+
+**PdfFile_OutputIsSymbolicLinkToInput_RefusedAndSaveKeepsTarget**: An output that is a symbolic link to an input is
+refused with the "is the input file" message, and saving a document over the link replaces the link with a regular file
+and leaves the input byte-for-byte unchanged. The scenario is skipped where symbolic links cannot be created (for
+example Windows without the privilege). This scenario is tested by
+`PdfFile_OutputIsSymbolicLinkToInput_RefusedAndSaveKeepsTarget`.
+
+**PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException**: An output reached through a
+directory link (a junction on Windows) to the folder of the input is refused. The scenario is skipped where directory
+links cannot be created. This scenario is tested by
+`PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException`.
+
+**PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged**: A document is saved over a hard link to the input; the
+input keeps its data and the link name holds the new document, because the destination is replaced by a move and never
+written through. This scenario is tested by `PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged`.
+
+**PdfFile_WriteFile_WriteFails_KeepsDestinationAndLeavesNoTemporaryFile**: A write that creates the temporary file and
+then throws leaves the destination as it was and no temporary file in the folder. This scenario is tested by
+`PdfFile_WriteFile_WriteFails_KeepsDestinationAndLeavesNoTemporaryFile`.
+
+**PdfFile_WriteText_MissingFolder_WritesUtf8WithoutPreamble**: Text with a non-ASCII character is written into a folder
+that does not exist; the file holds UTF-8 bytes without a byte order mark. This scenario is tested by
+`PdfFile_WriteText_MissingFolder_WritesUtf8WithoutPreamble`.
+
+**PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile**: A document is saved to a
+file in a folder that does not exist, the file is overwritten with text, and the document is saved
+again; the file opens as a one-page PDF. This scenario is tested by
+`PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile`.
+
+**PdfFile_DescribeInfo_StandardAndCustomEntries_ListsThemInOrder**: A document with a title, an author,
+a creation date, and a custom entry is described; the lines are `Title: Report`, `Author: Ada`,
+`CreationDate: 2026-12-10T10:46:49+00:00`, and `Project: Apollo`. This scenario is tested by
+`PdfFile_DescribeInfo_StandardAndCustomEntries_ListsThemInOrder`.
+
+**PdfFile_DescribeInfo_NoEntries_ReportsNone**: A new document is described; the only line is
+`(no document information)`. This scenario is tested by `PdfFile_DescribeInfo_NoEntries_ReportsNone`.

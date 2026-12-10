@@ -68,6 +68,22 @@ internal sealed class Context : IDisposable
     public int HeadingDepth { get; private init; } = 1;
 
     /// <summary>
+    ///     Gets the name of the PDF command (the first argument that is not an option), or <see langword="null"/>
+    ///     when no command was given.
+    /// </summary>
+    public string? Command { get; private init; }
+
+    /// <summary>
+    ///     Gets the arguments that follow the command name, in order, other than the global options of the tool.
+    /// </summary>
+    /// <remarks>
+    ///     The global options (<c>--silent</c>, <c>--log</c>, and the others the parser knows) are accepted anywhere
+    ///     on the command line, also after the command, and are not part of these arguments. The command itself
+    ///     validates the rest.
+    /// </remarks>
+    public IReadOnlyList<string> CommandArguments { get; private init; } = [];
+
+    /// <summary>
     ///     Gets the proposed exit code for the application (0 for success, 1 for errors).
     /// </summary>
     public int ExitCode => _hasErrors ? 1 : 0;
@@ -101,7 +117,9 @@ internal sealed class Context : IDisposable
             Silent = parser.Silent,
             Validate = parser.Validate,
             ResultsFile = parser.ResultsFile,
-            HeadingDepth = parser.HeadingDepth
+            HeadingDepth = parser.HeadingDepth,
+            Command = parser.Command,
+            CommandArguments = parser.CommandArguments
         };
 
         // Open log file if specified
@@ -204,6 +222,16 @@ internal sealed class Context : IDisposable
         public int HeadingDepth { get; private set; } = 1;
 
         /// <summary>
+        ///     Gets the command name, or null when no command was given.
+        /// </summary>
+        public string? Command { get; private set; }
+
+        /// <summary>
+        ///     Gets the arguments that follow the command name and are not global options.
+        /// </summary>
+        public List<string> CommandArguments { get; } = [];
+
+        /// <summary>
         ///     Parses command-line arguments
         /// </summary>
         /// <param name="args">Command-line arguments.</param>
@@ -264,9 +292,34 @@ internal sealed class Context : IDisposable
                     return index + 1;
 
                 default:
-                    // No parameter name: Program prints the message, which must not end in "(Parameter 'args')"
-                    throw new ArgumentException($"Unsupported argument '{arg}'");
+                    return ParseOther(arg, index);
             }
+        }
+
+        /// <summary>
+        ///     Handles an argument that is not a global option: the command name, or an argument of the command
+        /// </summary>
+        /// <param name="arg">Argument to parse</param>
+        /// <param name="index">Current index</param>
+        /// <returns>Updated index</returns>
+        /// <exception cref="ArgumentException">Thrown for an option when no command was given.</exception>
+        private int ParseOther(string arg, int index)
+        {
+            // The first argument that is not an option is the command; everything after it belongs to the command
+            if (Command == null && !arg.StartsWith('-'))
+            {
+                Command = arg;
+                return index;
+            }
+
+            if (Command != null)
+            {
+                CommandArguments.Add(arg);
+                return index;
+            }
+
+            // No parameter name: Program prints the message, which must not end in "(Parameter 'args')"
+            throw new ArgumentException($"Unsupported argument '{arg}'");
         }
 
         /// <summary>

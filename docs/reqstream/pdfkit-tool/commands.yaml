@@ -1,0 +1,173 @@
+---
+# Commands Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfKitTool Commands subsystem
+# - The Commands subsystem spans the CommandDispatcher, ArgumentReader, PageRangeParser, and PdfFile
+#   units and one unit for each PDF command (info, text, structure, merge, pages, metadata, decrypt,
+#   verify, and check-ua)
+# - Subsystem requirements describe the externally visible behavior of the PDF commands
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Commands Subsystem Requirements
+        requirements:
+          - id: PdfKitTool-Commands-Dispatch
+            title: >-
+              The Commands subsystem shall run the PDF command named on the command line and report an
+              expected failure of the command as an error with exit code 1.
+            justification: |
+              One entry point for all commands keeps the error reporting, the exit code, and the
+              --silent and --log handling the same for every command, so scripts can rely on them.
+            children:
+              - PdfKitTool-CommandDispatcher-Dispatch
+              - PdfKitTool-CommandDispatcher-ErrorReporting
+            tests:
+              - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument
+              - CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes
+              - CommandsSubsystem_OutputProtection_InputAsOutput_RefusedByEveryWritingCommand
+
+          - id: PdfKitTool-Commands-Info
+            title: The Commands subsystem shall summarize a PDF file with the info command.
+            justification: |
+              Users need to see what a file is (version, pages, encryption, tags, signatures,
+              document information) before they decide how to process it.
+            children:
+              - PdfKitTool-InfoCommand-Summary
+            tests:
+              - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument
+
+          - id: PdfKitTool-Commands-Text
+            title: The Commands subsystem shall print the text of selected pages of a PDF file with the text command.
+            justification: |
+              Reading order text with page separators lets users and AI agents read a document without a
+              viewer, and the content-order mode gives a predictable baseline.
+            children:
+              - PdfKitTool-TextCommand-ReadingOrder
+              - PdfKitTool-TextCommand-PageSelection
+            tests:
+              - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument
+
+          - id: PdfKitTool-Commands-Structure
+            title: The Commands subsystem shall print the tag tree of a PDF file with the structure command.
+            justification: |
+              Accessibility work needs a readable view of the tag tree that the file really has.
+            children:
+              - PdfKitTool-StructureCommand-TagTree
+              - PdfKitTool-StructureCommand-Untagged
+            tests:
+              - CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes
+
+          - id: PdfKitTool-Commands-Merge
+            title: The Commands subsystem shall merge pages of several PDF files into a new file with the merge command.
+            justification: |
+              Combining documents, or parts of them, is a basic PDF task that scripts need without a GUI.
+            children:
+              - PdfKitTool-MergeCommand-Pages
+              - PdfKitTool-MergeCommand-Inputs
+            tests:
+              - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument
+
+          - id: PdfKitTool-Commands-Pages
+            title: The Commands subsystem shall select, delete, or rotate pages of a PDF file with the pages command.
+            justification: |
+              Extracting, removing, and turning pages are basic page edits that scripts need without a GUI.
+            children:
+              - PdfKitTool-PagesCommand-Operations
+              - PdfKitTool-PagesCommand-SingleOperation
+            tests:
+              - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument
+
+          - id: PdfKitTool-Commands-Metadata
+            title: The Commands subsystem shall show and change the document information and XMP metadata with the
+              metadata command.
+            justification: |
+              Archiving and publishing workflows need to read and set document information and XMP
+              metadata in bulk.
+            children:
+              - PdfKitTool-MetadataCommand-Display
+              - PdfKitTool-MetadataCommand-Modify
+              - PdfKitTool-MetadataCommand-Xmp
+            tests:
+              - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument
+
+          - id: PdfKitTool-Commands-Decrypt
+            title: The Commands subsystem shall write an unencrypted copy of a PDF file with the decrypt command.
+            justification: |
+              Other processing steps need a readable copy of an encrypted file that the user may open.
+            children:
+              - PdfKitTool-DecryptCommand-Copy
+            tests:
+              - CommandsSubsystem_Decrypt_CopyOfDocument_CanBeInspected
+
+          - id: PdfKitTool-Commands-Verify
+            title: The Commands subsystem shall verify the signatures of a PDF file with the verify command.
+            justification: |
+              Signed documents need an automated check that a script can run of integrity and, with trust roots,
+              of trust, with an exit code that a pipeline can act on.
+            children:
+              - PdfKitTool-VerifyCommand-Report
+              - PdfKitTool-VerifyCommand-Verdict
+              - PdfKitTool-VerifyCommand-TrustRoots
+            tests:
+              - CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes
+
+          - id: PdfKitTool-Commands-CheckUa
+            title: The Commands subsystem shall check a PDF file for PDF/UA issues with the check-ua command.
+            justification: |
+              Accessibility conformance must be checkable in a pipeline, with an exit code that fails
+              the build when issues are found.
+            children:
+              - PdfKitTool-CheckUaCommand-Issues
+            tests:
+              - CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes
+
+          - id: PdfKitTool-Commands-PageRanges
+            title: The Commands subsystem shall use one validated page-range syntax in every command that selects pages.
+            justification: |
+              One syntax (N, N-M, N-, comma lists) with clear errors is easier to learn and to script
+              than a different syntax per command.
+            children:
+              - PdfKitTool-PageRangeParser-Syntax
+              - PdfKitTool-PageRangeParser-Validation
+              - PdfKitTool-PageRangeParser-Rotations
+              - PdfKitTool-PageRangeParser-Format
+            tests:
+              - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument
+
+          - id: PdfKitTool-Commands-Arguments
+            title: The Commands subsystem shall read and validate the options of each command in one way.
+            justification: |
+              A mistyped option must never be taken for a file name, and every command must report a
+              missing value the same way.
+            children:
+              - PdfKitTool-ArgumentReader-Parsing
+              - PdfKitTool-ArgumentReader-Validation
+            tests:
+              - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument
+
+          - id: PdfKitTool-Commands-FileAccess
+            title: >-
+              The Commands subsystem shall open, save, and describe PDF files in one place, with clear
+              errors that name the file.
+            justification: |
+              A missing file, a malformed file, and a wrong password are the most common failures; the
+              same message for every command makes them easy to understand.
+            children:
+              - PdfKitTool-PdfFile-Open
+              - PdfKitTool-PdfFile-Save
+              - PdfKitTool-PdfFile-DescribeInfo
+            tests:
+              - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument
+              - CommandsSubsystem_Decrypt_CopyOfDocument_CanBeInspected
+
+          - id: PdfKitTool-Commands-OutputProtection
+            title: The Commands subsystem shall never overwrite an input file of a command that writes a PDF file.
+            justification: |
+              A failed or mistaken in-place edit would destroy the user's only copy; requiring a different
+              output file removes that risk.
+            children:
+              - PdfKitTool-PdfFile-OutputProtection
+            tests:
+              - CommandsSubsystem_OutputProtection_InputAsOutput_RefusedByEveryWritingCommand

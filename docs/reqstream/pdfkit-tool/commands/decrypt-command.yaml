@@ -1,0 +1,27 @@
+---
+# Software Unit Requirements for the DecryptCommand Class
+#
+# The DecryptCommand class implements the decrypt command: it opens an encrypted
+# PDF file with a password and writes an unencrypted copy of it.
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Commands Subsystem Requirements
+        sections:
+          - title: DecryptCommand Unit Requirements
+            requirements:
+              - id: PdfKitTool-DecryptCommand-Copy
+                title: >-
+                  The DecryptCommand class shall open a file with the password and write an unencrypted
+                  copy with PdfSaveOptions.RemoveEncryption, say so when the input was not encrypted,
+                  require an output that differs from the input, and report an unreadable file.
+                justification: |
+                  Removing the encryption of a document is a routine task for a user who knows the
+                  password. The command must never overwrite its own input, must tell the user when
+                  there was nothing to decrypt so that the copy is not mistaken for a decrypted file,
+                  and must name a file that cannot be read so the user can correct the call.
+                tests:
+                  - DecryptCommand_Run_UnencryptedDocument_WritesCopyAndSaysSo
+                  - DecryptCommand_Run_MissingOrSameOutput_ThrowsArgumentException
+                  - DecryptCommand_Run_NotAPdf_ThrowsInvalidDataException

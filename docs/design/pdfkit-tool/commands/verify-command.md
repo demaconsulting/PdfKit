@@ -1,0 +1,89 @@
+### VerifyCommand
+
+#### Purpose
+
+`VerifyCommand` implements the `verify` command. Its responsibility is to verify the signatures and
+document timestamps of a PDF file with `PdfSignatureVerifier`, print a report, and give a verdict
+through the exit code. When trust certificates are given, it also checks that every signer chains
+to one of them.
+
+#### Data Model
+
+`VerifyCommand` holds no instance state. The class is `internal static` with two members: the
+constant `Name` (`"verify"`), which is the command name as the user types it, and the private
+read-only array `ValueOptions` (`--trust`, `--password`), which lists the options that take a
+value. `--trust` may be repeated. The command has no flags.
+
+#### Key Methods
+
+**Run**: Runs the command.
+
+- *Parameters*: `Context context` — the context for output; `IReadOnlyList<string> args` — the
+  arguments that follow the command name.
+- *Returns*: `void`.
+- *Preconditions*: `context` is non-null; `args` holds one input file and optionally `--trust`
+  certificate files and `--password`.
+- *Postconditions*: The report and the verdict were written through the context; the error
+  recorded by a failed verdict gives exit code 1.
+
+Steps: (1) reject a null context; (2) parse the arguments with `ArgumentReader.Parse`; (3) read
+the input path and the `--trust` values; (4) read the file with `PdfFile.ReadAllBytes`; (5) build
+the chain policy with `CreatePolicy` when there is at least one trust file, else use no policy;
+(6) call `PdfSignatureVerifier.Verify` with `PdfVerificationOptions { Password, ChainPolicy }`,
+converting a `PdfException` into the read failure of `PdfFile.ReadFailure`; (7) write the file
+name, the revision count, and the signature count; (8) write one block per signature with
+`WriteSignature`; (9) write the completeness line and one line per document-level issue; (10) call
+`ReportVerdict`.
+
+**ReportVerdict**: Writes the verdict.
+
+- *Parameters*: `Context context`; `PdfSignatureVerification verification` — the result;
+  `bool trustEvaluated` — whether trust roots were given.
+- *Returns*: `void`.
+- *Postconditions*: One verdict line was written.
+
+The first failing check decides: no signatures; the verification was not complete; a signature is
+not intact; or, only when `trustEvaluated`, a signature is not trusted. A failure is written with
+`Context.WriteError` as `Verification failed: {reason}.`, which sets exit code 1. Otherwise a
+`Verification passed` line states whether trust was evaluated.
+
+**CreatePolicy**: Creates the chain policy that trusts exactly the given certificates.
+
+- *Parameters*: `IReadOnlyList<string> trustFiles` — the certificate file paths.
+- *Returns*: `X509ChainPolicy` with `TrustMode = CustomRootTrust` and
+  `RevocationMode = NoCheck`; each certificate is added to `CustomTrustStore`.
+
+**LoadCertificate**: Loads a certificate file (DER or PEM) with
+`X509CertificateLoader.LoadCertificateFromFile`. It throws `FileNotFoundException` when the file is
+missing and `InvalidDataException` when it is not a certificate.
+
+**WriteSignature**: Writes the block of one signature or timestamp: the one-based number, the
+field name, and the kind; the signer (the certificate subject, else the signature name, else
+`(unknown)`); the time (signing time, CMS signing time, or timestamp time, else `(not
+recorded)`); the SubFilter; whether it is intact; whether it is trusted (`not evaluated` without
+trust roots); the coverage; the later changes with their permission; the timestamp time and
+validity when present; and one line per signature issue. `DescribeCoverage` returns `the whole
+file`, `revision {n} of {count}`, or `a byte range that does not end at a revision`.
+
+#### Error Handling
+
+`Run` throws `ArgumentNullException` for a null context and propagates `ArgumentException` for
+invalid arguments. `PdfFile.ReadAllBytes` and `PdfFile.ReadFailure` produce `InvalidDataException`
+when the file cannot be read as a PDF document. `LoadCertificate` throws `FileNotFoundException`
+for a missing trust file and `InvalidDataException` for one that is not a certificate. A failed
+verdict is not an exception: it is written with `Context.WriteError`, so the report is still
+printed. The caller turns exceptions into an `Error:` message and exit code 1.
+
+#### Dependencies
+
+- **ArgumentReader** — parses the options and returns the input path and the trust files.
+- **PdfFile** — reads the file, builds the read failure, and formats dates.
+- **Context** — receives the report and the verdict.
+- **PdfKitSigning** — `PdfSignatureVerifier.Verify`, `PdfVerificationOptions.ChainPolicy`, and the
+  result types.
+- **System.Security.Cryptography.X509Certificates** — `X509ChainPolicy` with custom root trust and
+  `X509CertificateLoader`.
+
+#### Callers
+
+- **CommandDispatcher** — dispatches the `verify` command to `VerifyCommand.Run`.

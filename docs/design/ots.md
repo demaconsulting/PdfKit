@@ -14,7 +14,9 @@ OTS items fall into two categories:
   consumers. PdfKitLayout has none either: it is built only on PdfKitCore (a sibling system of this repository, not an
   OTS item) and the .NET Base Class Library, with the same private build-time package references. PdfKitSigning is
   built on PdfKitCore and ships one runtime OTS item, CryptographyPkcs (System.Security.Cryptography.Pkcs), which is
-  not part of the shared framework on any target framework. PdfKitTool ships the runtime OTS items listed below; its
+  not part of the shared framework on any target framework. PdfKitTool references PdfKitSigning, so the tool package
+  carries CryptographyPkcs too (the `verify` command and the self-validation use it through PdfKitSigning), and it
+  ships the runtime OTS items listed below; its
   other package references
   (analyzers, SourceLink, SBOM generation, and Polyfill) are private build-time assets.
 - **OTS tools** build, test, document, and check the library and the tool but never ship. Each one

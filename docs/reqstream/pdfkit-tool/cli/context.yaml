@@ -107,3 +107,17 @@ sections:
                 tests:
                   - Context_Create_LogFlag_InvalidPath_ThrowsInvalidOperationException
                   - Context_Create_LogFlag_FolderCannotBeCreated_ThrowsInvalidOperationException
+
+              - id: PdfKitTool-Context-Command
+                title: >-
+                  The Context class shall parse the command name and the arguments that follow it, while
+                  accepting the global options before and after the command.
+                justification: |
+                  The PDF commands take their own options, so the context must separate the command and
+                  its arguments from the global options (--silent, --log, and the others) wherever they
+                  are written, and must still reject an unknown option that comes before any command.
+                tests:
+                  - Context_Create_Command_ParsesCommandAndArguments
+                  - Context_Create_GlobalOptionsAroundCommand_AreNotCommandArguments
+                  - Context_Create_NoCommand_CommandIsNull
+                  - Context_Create_UnknownOptionBeforeCommand_ThrowsButAfterCommandIsKept

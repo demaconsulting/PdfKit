@@ -6,8 +6,9 @@ aliases:
   - flags
 tags:
   - reference
-order: 2
+order: 13
 see-also:
+  - commands
   - self-validation
 examples:
   - name: usage
@@ -30,7 +31,8 @@ examples:
     expect: "Error: Unsupported argument '--unknown'"
 ---
 Options start with `--` (or a single letter after `-`) and may be given in
-any order.
+any order. The PDF commands of [[commands]] take their own options after the command name; the options below
+work with every command and may stand before or after it.
 
 | Option | Meaning |
 | --- | --- |
@@ -43,16 +45,16 @@ any order.
 | `--depth <n>` | First heading level of the self-test report, 1 to 6; default 1. |
 
 **Order.** `--version`, when all arguments are valid, prints only the
-version and skips everything else. Without it, the tool prints a banner,
-then handles the first of `--help`, `--validate`, or its main function.
-The command that [[#silent-log]] prints writes the version to the log
-file only.
+version and skips everything else. Without it, the tool handles the first of `--help`, `--validate`, or the PDF
+command (see [[commands]]). `--help` and `--validate` print a banner first; a PDF command does not, so its output
+can be piped. A run without any of them prints the banner and points to `--help`. The command that [[#silent-log]]
+prints writes the version to the log file only.
 
-**Errors.** An unknown argument, or an option without its value, prints
+**Errors.** An unknown option before the command, or an option without its value, prints
 `Error: ...` and exits 1 ([[#unknown-option]]). These errors are found
 before `--silent` and `--log` take effect, so they are always printed and
 never logged. Errors found later, such as a results file that cannot be
-written, follow `--silent` and `--log`, and also exit 1.
+written, or a failure of a PDF command, follow `--silent` and `--log`, and also exit 1.
 
 **Help.** `help` is a command, not an option, and must be the first
 argument. `--silent` and `--log` do not apply to it, and an unknown topic

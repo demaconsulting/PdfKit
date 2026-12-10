@@ -20,6 +20,7 @@ N/A - standard test environment.
 - TRX and JUnit XML result files are generated with the correct XML root elements when valid
   file paths are supplied.
 - An unsupported result file extension produces exit code 1 and no file is created.
+- Every PDF command has a self-test that passes, and the validation report lists each of them.
 
 ### Test Scenarios
 
@@ -49,3 +50,9 @@ scenario is tested by
 is created at the specified path, `context.ExitCode` is 1, and an error message identifying the
 unsupported format is written via `context.WriteError`. This scenario is tested by
 `SelfTestSubsystem_ValidationWorkflow_WithUnsupportedExtension_EmitsErrorAndNoFile`.
+
+**SelfTestSubsystem_ValidationWorkflow_CommandTests_ReportEveryCommand**: `Validation.Run` is
+called with a context from `["--validate", "--silent", "--log", "<tmp>.log"]`; exit code is 0 and
+the log contains a `PdfKitTool_{Name}Command - Passed` line for each of `Info`, `Text`,
+`Structure`, `Merge`, `Pages`, `Metadata`, `Decrypt`, `Verify`, and `CheckUa`. This scenario is
+tested by `SelfTestSubsystem_ValidationWorkflow_CommandTests_ReportEveryCommand`.

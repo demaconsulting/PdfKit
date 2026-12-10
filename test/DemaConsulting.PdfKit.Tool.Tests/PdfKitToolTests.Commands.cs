@@ -1,0 +1,302 @@
+// Copyright (c) DEMA Consulting
+// 
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+// 
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+// 
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+using DemaConsulting.PdfKit.Tool.Tests.Commands;
+using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
+
+namespace DemaConsulting.PdfKit.Tool.Tests;
+
+/// <summary>
+///     System-level integration tests of the PDF commands, run through the built tool DLL.
+/// </summary>
+public partial class PdfKitToolTests
+{
+    /// <summary>
+    ///     Runs the tool DLL with arguments in a folder.
+    /// </summary>
+    /// <param name="folder">The working folder.</param>
+    /// <param name="output">Receives the standard output and standard error.</param>
+    /// <param name="args">The arguments of the tool.</param>
+    /// <returns>The exit code.</returns>
+    private int RunTool(TempFolder folder, out string output, params string[] args) =>
+        Runner.RunInDirectory(out output, folder.Path, "dotnet", [_dllPath, .. args]);
+
+    /// <summary>
+    ///     Test that the info command prints the summary of a file.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_InfoCommand_File_PrintsSummary()
+    {
+        // Arrange: a two-page file with a title
+        using var folder = new TempFolder();
+        folder.Write("a.pdf", CreateDocument(2, "System test"));
+
+        // Act: run the info command
+        var exitCode = RunTool(folder, out var output, "info", "a.pdf");
+
+        // Assert: the summary has no banner and shows the pages and the title
+        Assert.Equal(0, exitCode);
+        Assert.DoesNotContain("Copyright", output, StringComparison.Ordinal);
+        Assert.Contains("Pages: 2", output, StringComparison.Ordinal);
+        Assert.Contains("Title: System test", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the text command prints the text of the selected pages.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_TextCommand_PageRange_PrintsSelectedPages()
+    {
+        // Arrange: a three-page file
+        using var folder = new TempFolder();
+        folder.Write("a.pdf", CreateDocument(3));
+
+        // Act: print pages 2 to the end, in reading order and raw
+        var readingExit = RunTool(folder, out var reading, "text", "a.pdf", "--pages", "2-");
+        var rawExit = RunTool(folder, out var raw, "text", "a.pdf", "--pages", "2-", "--raw");
+
+        // Assert: pages 2 and 3 only, with their separators, in both modes
+        Assert.Equal(0, readingExit);
+        Assert.Equal(0, rawExit);
+        foreach (var text in new[] { reading, raw })
+        {
+            Assert.Contains("--- Page 2 ---", text, StringComparison.Ordinal);
+            Assert.Contains("Sample page 3", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Sample page 1", text, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the structure command prints the tag tree of a tagged file.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_StructureCommand_TaggedFile_PrintsTagTree()
+    {
+        // Arrange: a tagged file
+        using var folder = new TempFolder();
+        folder.Write("tagged.pdf", CreateTaggedDocument());
+
+        // Act: run the structure command
+        var exitCode = RunTool(folder, out var output, "structure", "tagged.pdf");
+
+        // Assert: the tree shows the heading and its text
+        Assert.Equal(0, exitCode);
+        Assert.Contains("H1  \"Tagged heading\"", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that merge and pages write files that the other commands can read.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_ModifyCommands_MergeAndPages_WriteNewFiles()
+    {
+        // Arrange: two files
+        using var folder = new TempFolder();
+        folder.Write("a.pdf", CreateDocument(3));
+        folder.Write("b.pdf", CreateDocument(2));
+
+        // Act: merge, delete one page, rotate one page, and set a title
+        var merge = RunTool(folder, out _, "merge", "-o", "merged.pdf", "a.pdf", "b.pdf:2");
+        var delete = RunTool(folder, out _, "pages", "merged.pdf", "-o", "deleted.pdf", "--delete", "1");
+        var rotate = RunTool(folder, out _, "pages", "deleted.pdf", "-o", "rotated.pdf", "--rotate", "90:1");
+        var title = RunTool(folder, out _, "metadata", "rotated.pdf", "-o", "final.pdf", "--set", "Title=Final");
+        var exitCode = RunTool(folder, out var info, "info", "final.pdf");
+
+        // Assert: all steps succeeded; the final file has 3 pages (3 + 1 - 1), a rotated first page, and the title
+        Assert.Equal([0, 0, 0, 0, 0], [merge, delete, rotate, title, exitCode]);
+        Assert.Contains("Pages: 3", info, StringComparison.Ordinal);
+        Assert.Contains("rotation 90", info, StringComparison.Ordinal);
+        Assert.Contains("Title: Final", info, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a command never overwrites its input.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput()
+    {
+        // Arrange: a file
+        using var folder = new TempFolder();
+        var path = folder.Write("a.pdf", CreateDocument(2));
+        var original = File.ReadAllBytes(path);
+
+        // Act: ask for the input as the output of each modifying command
+        var exitCodes = new[]
+        {
+            RunTool(folder, out var pagesOutput, "pages", "a.pdf", "-o", "a.pdf", "--delete", "1"),
+            RunTool(folder, out _, "merge", "-o", "a.pdf", "a.pdf"),
+            RunTool(folder, out _, "metadata", "a.pdf", "-o", "a.pdf", "--set", "Title=x"),
+            RunTool(folder, out _, "decrypt", "a.pdf", "-o", "a.pdf")
+        };
+
+        // Assert: every command failed with exit code 1, said why, and left the file unchanged
+        Assert.All(exitCodes, code => Assert.Equal(1, code));
+        Assert.Contains("is the input file", pagesOutput, StringComparison.Ordinal);
+        Assert.Equal(original, File.ReadAllBytes(path));
+    }
+
+    /// <summary>
+    ///     Test that decrypt writes a copy of the file.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_DecryptCommand_File_WritesCopy()
+    {
+        // Arrange: a file
+        using var folder = new TempFolder();
+        folder.Write("a.pdf", CreateDocument(1));
+
+        // Act: decrypt it
+        var exitCode = RunTool(folder, out var output, "decrypt", "a.pdf", "-o", "copy.pdf");
+
+        // Assert: the copy exists
+        Assert.Equal(0, exitCode);
+        Assert.Contains("copy.pdf", output, StringComparison.Ordinal);
+        Assert.True(File.Exists(folder.File("copy.pdf")));
+    }
+
+    /// <summary>
+    ///     Test that verify passes for an intact signature, and fails for a tampered file and for a missing trust root.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_VerifyCommand_Signatures_ExitCodeFollowsVerdict()
+    {
+        // Arrange: a signed file, its certificate, a tampered copy, and an unsigned file
+        using var folder = new TempFolder();
+        var signed = CreateSignedDocument(out var certificate);
+        folder.Write("signed.pdf", signed);
+        folder.Write("tampered.pdf", Tamper(signed));
+        folder.Write("plain.pdf", CreateDocument(1));
+        folder.Write("root.cer", certificate);
+
+        // Act: verify each
+        var intact = RunTool(folder, out var intactOutput, "verify", "signed.pdf");
+        var trusted = RunTool(folder, out var trustedOutput, "verify", "signed.pdf", "--trust", "root.cer");
+        var tampered = RunTool(folder, out var tamperedOutput, "verify", "tampered.pdf");
+        var unsigned = RunTool(folder, out var unsignedOutput, "verify", "plain.pdf");
+
+        // Assert: 0, 0, 1, 1, with the verdict in the output
+        Assert.Equal([0, 0, 1, 1], [intact, trusted, tampered, unsigned]);
+        Assert.Contains("Verification passed", intactOutput, StringComparison.Ordinal);
+        Assert.Contains("Trusted: yes", trustedOutput, StringComparison.Ordinal);
+        Assert.Contains("a signature is not intact", tamperedOutput, StringComparison.Ordinal);
+        Assert.Contains("the document has no signatures", unsignedOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that check-ua fails for an untagged file and passes for a clean PDF/UA file.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_CheckUaCommand_Files_ExitCodeFollowsIssues()
+    {
+        // Arrange: an untagged file and a clean PDF/UA file
+        using var folder = new TempFolder();
+        folder.Write("plain.pdf", CreateDocument(1));
+        folder.Write("clean.pdf", CreateCleanPdfUaDocument());
+
+        // Act: check both
+        var plain = RunTool(folder, out var plainOutput, "check-ua", "plain.pdf");
+        var clean = RunTool(folder, out var cleanOutput, "check-ua", "clean.pdf");
+
+        // Assert: 1 with issues, 0 without
+        Assert.Equal(1, plain);
+        Assert.Contains("NotTagged", plainOutput, StringComparison.Ordinal);
+        Assert.Equal(0, clean);
+        Assert.Contains("No PDF/UA issues found.", cleanOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that failures of a command are one-line errors with exit code 1, and that --silent and --log apply.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_CommandErrors_MissingFileBadRangeUnknownCommand_ReportErrorWithExitCodeOne()
+    {
+        // Arrange: a one-page file
+        using var folder = new TempFolder();
+        folder.Write("a.pdf", CreateDocument(1));
+        folder.Write("text.pdf", "not a PDF"u8.ToArray());
+
+        // Act: run commands that fail in different ways, and one failing command with --silent and --log
+        var missing = RunTool(folder, out var missingOutput, "info", "missing.pdf");
+        var range = RunTool(folder, out var rangeOutput, "text", "a.pdf", "--pages", "5");
+        var malformed = RunTool(folder, out var malformedOutput, "info", "text.pdf");
+        var unknown = RunTool(folder, out var unknownOutput, "bogus");
+        var silent = RunTool(folder, out var silentOutput, "info", "missing.pdf", "--silent", "--log", "tool.log");
+
+        // Assert: exit code 1 and an Error line each, with no stack trace; silent hides the error but logs it
+        Assert.All([missing, range, malformed, unknown, silent], code => Assert.Equal(1, code));
+        Assert.Contains("Error: File not found", missingOutput, StringComparison.Ordinal);
+        Assert.Contains("Error: Page range '5' is out of range", rangeOutput, StringComparison.Ordinal);
+        Assert.Contains("Error: Cannot read 'text.pdf'", malformedOutput, StringComparison.Ordinal);
+        Assert.Contains("Error: Unknown command 'bogus'", unknownOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("   at ", missingOutput + rangeOutput + malformedOutput + unknownOutput, StringComparison.Ordinal);
+        Assert.True(string.IsNullOrWhiteSpace(silentOutput), silentOutput);
+        Assert.Contains("Error: File not found", File.ReadAllText(folder.File("tool.log")), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a command writes document text as UTF-8 to a redirected standard output.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_CommandOutput_NonAsciiText_IsWrittenAsUtf8()
+    {
+        // Arrange: a file whose title has non-ASCII characters
+        using var folder = new TempFolder();
+        folder.Write("a.pdf", CreateDocument(1, "Caf\u00e9 \u65e5\u672c"));
+        var startInfo = new System.Diagnostics.ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            StandardOutputEncoding = new System.Text.UTF8Encoding(false),
+            WorkingDirectory = folder.Path
+        };
+        foreach (var argument in new[] { _dllPath, "info", "a.pdf" })
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        // Act: run the tool and decode its standard output as UTF-8
+        using var process = System.Diagnostics.Process.Start(startInfo)!;
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+
+        // Assert: the title comes back unchanged
+        Assert.Equal(0, process.ExitCode);
+        Assert.Contains("Title: Caf\u00e9 \u65e5\u672c", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a command honors the log option for its normal output.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_CommandOutput_LogOption_WritesReportToLogFile()
+    {
+        // Arrange: a file
+        using var folder = new TempFolder();
+        folder.Write("a.pdf", CreateDocument(2));
+
+        // Act: run info with --log and --silent
+        var exitCode = RunTool(folder, out var output, "info", "a.pdf", "--silent", "--log", "info.log");
+
+        // Assert: nothing on the console, the report in the log
+        Assert.Equal(0, exitCode);
+        Assert.True(string.IsNullOrWhiteSpace(output), output);
+        Assert.Contains("Pages: 2", File.ReadAllText(folder.File("info.log")), StringComparison.Ordinal);
+    }
+}

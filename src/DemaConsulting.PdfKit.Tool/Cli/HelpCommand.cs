@@ -42,7 +42,11 @@ internal sealed class HelpCommand
     ///     Ids of the root cards: the topics that <c>pdfkit help</c> lists. A missing or extra root card
     ///     fails the catalog.
     /// </summary>
-    internal static readonly string[] RootCardIds = ["getting-started", "command-line", "self-validation"];
+    internal static readonly string[] RootCardIds =
+    [
+        "getting-started", "commands", "page-ranges", "info", "text", "structure", "merge", "pages", "metadata",
+        "decrypt", "verify", "check-ua", "command-line", "self-validation"
+    ];
 
     /// <summary>
     ///     The closed tag vocabulary: every card carries one of these purpose tags, and no other tag.

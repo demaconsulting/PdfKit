@@ -1,9 +1,9 @@
 # Introduction
 
 The following diagram shows how an application uses the `DemaConsulting.PdfKit.Core` library and how a user or CI
-pipeline runs the `pdfkit` tool. Capabilities drawn dashed are planned and not yet available.
+pipeline runs the `pdfkit` tool.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, SelfTest, and Utilities, using the HelpCards and TestResults libraries), which bundles the library and outputs help, usage, and TRX or JUnit validation results; PDF and text output is planned](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, Commands, SelfTest, and Utilities, using the HelpCards and TestResults libraries), whose commands (info, text, structure, merge, pages, metadata, decrypt, verify, and check-ua) call the libraries to read and write PDF files and print text and reports, and which also outputs help, usage, and TRX or JUnit validation results](architecture.svg)
 
 ## Purpose
 
@@ -49,9 +49,10 @@ Today the packages provide:
   asynchronous signer of the application's own for external key stores. It adds document timestamps and verifies every
   signature: byte range, digest, CMS signature, timestamp, the certificate chain against trust roots the application
   supplies, and what later revisions changed.
-- `DemaConsulting.PdfKit.Tool`: the `pdfkit` command with the standard options, built-in help, and self-validation.
+- `DemaConsulting.PdfKit.Tool`: the `pdfkit` command with PDF commands to inspect, extract text from, merge, edit,
+  decrypt, verify, and check PDF files (see *Tool Usage*), the standard options, built-in help, and self-validation.
 
-Long-term validation data for signatures and the PDF commands of the tool are planned and are not
+Long-term validation data for signatures, and signing and image extraction with the tool, are planned and are not
 available yet. PdfKit does not lay out text or pages and does not infer structure (the application says what each piece
 of content is, see *Writing Tagged PDF*). PdfKit does
 not shape text: it embeds fonts and draws the glyphs it is given, and scripts that need shaping are shaped by the
@@ -75,7 +76,7 @@ This user guide covers:
 - Drawing page content with the library: shapes, text and fonts, embedded TrueType and OpenType fonts and glyph runs,
   images, form XObjects, transparency, and marked content
 - The API reference of the library
-- The `pdfkit` command, its built-in `pdfkit help` command, and its options
+- The `pdfkit` command, its PDF commands, its built-in `pdfkit help` command, and its options
 - Practical examples for various scenarios
 
 # Continuous Compliance
@@ -137,6 +138,102 @@ For a repository or CI pipeline, install it as a local tool instead:
 dotnet new tool-manifest
 dotnet tool install --local DemaConsulting.PdfKit.Tool
 ```
+
+# Tool Usage
+
+The `pdfkit` tool runs the PdfKit libraries from the command line. It is a thin layer: every command calls the public
+API of the libraries described in the *Library Usage* chapter. `pdfkit help commands` lists the commands, and
+`pdfkit help <command>` prints the options, the exit codes, and examples of one command that the tool tests against
+itself.
+
+## Commands in General
+
+A command is the first argument that is not an option, followed by its arguments:
+
+```bash
+pdfkit <command> <file> [options]
+```
+
+- **Input.** Every command that reads a file takes its path. For an encrypted file, add `--password <text>`; the tool
+  never asks for a password.
+- **Output.** A command prints a report on the standard output, without a banner, so the output can be piped. A command
+  that writes a PDF file takes `-o <file>` (or `--output <file>`), creates the folder of the file when it does not
+  exist, and replaces an existing file. **A command never overwrites its input**: an output that names the input file
+  is an error, so write to a new name and replace the input yourself when you are satisfied.
+- **Global options.** `--silent` hides the output, `--log <file>` also writes it to a file, and both may stand before or
+  after the command.
+- **Exit codes.** `0` means success. `1` means a failure: a bad argument, a missing or malformed file, a wrong password,
+  a file that cannot be written, or a check that did not pass (`verify` and `check-ua`). Errors are printed on the
+  standard error as `Error: <message>`, without a stack trace.
+
+## Page Ranges
+
+Commands that select pages share one syntax. Pages are numbered from 1, and a list is comma separated: `N` is one page,
+`N-M` pages N to M, and `N-` page N to the last page, so `1-3,5,8-` is pages 1 to 3, 5, and 8 to the end. The pages keep
+the order given (`3,1-2` is page 3, then pages 1 and 2). A malformed list, page 0, a range that runs backwards, and a
+page that the file does not have are errors, and nothing is written.
+
+## Inspecting Files
+
+`pdfkit info <file>` prints a summary: the PDF version; the page count and, for each group of pages with the same size,
+the MediaBox, CropBox, and rotation (for example
+`pages 1-2,5: MediaBox 612 x 792 pt, CropBox 612 x 792 pt, rotation 0`); whether the file is encrypted; the number of
+revisions; whether it is tagged and the structure usable; the number of signatures and how many are intact; and the
+document information, including custom entries.
+
+`pdfkit text <file> [--pages <list>] [--raw]` prints the text of the pages. Each page starts with a line
+`--- Page N ---`, so a script can split the output. By default the text is in reading order: the tag tree is followed
+when the file has a usable one, and the page geometry is analyzed otherwise (the Layout library). With `--raw` the text
+is in content order, as the content stream draws it. The output is UTF-8 text without a byte order mark; the tool sets
+the console encoding itself, so non-ASCII text also shows correctly on a Windows console.
+
+`pdfkit structure <file>` prints the tag tree as an indented list: the structure type (`Type -> Standard` when a role
+map changes it), the language, alternate description, and actual text where present, and a snippet of the text of the
+element. It ends with the artifacts (headers, footers, and other decoration) counted by type. A file without tags gets a
+message and exit code 0.
+
+## Changing Files
+
+`pdfkit merge -o <out> <file>[:ranges] ...` copies the pages of the inputs, in the order given, into a new file. A file
+name followed by a colon and a page-range list takes only those pages, as in `a.pdf:1-3,5`. The new file keeps the pages
+with their content and resources, and not the document information, tag tree, bookmarks, or form fields of the inputs.
+
+`pdfkit pages <file> -o <out> (--select <list> | --delete <list> | --rotate <entries>)` changes the pages of one file.
+Exactly one operation is given per run, so every page number refers to the input; to combine operations, run the command
+again on its output. `--select` keeps the listed pages in the listed order and may repeat a page, `--delete` removes
+pages (not all of them), and `--rotate` turns pages clockwise: the entries are `angle:pages` with the angle 90, 180, or
+270, as in `90:2-5,180:7`, and the angle is added to the rotation the page has.
+
+`pdfkit metadata <file>` prints the document information and whether the file has XMP metadata. With `--set Key=Value`
+(repeatable), `--remove Key` (repeatable, applied first), or `--xmp <file.xml>` it needs `-o <out>` and writes a new
+file. `--xmp-out <file.xml>` writes the XMP metadata of the file to an XML file. The keys `Title`, `Author`, `Subject`,
+`Keywords`, `Creator`, `Producer`, `CreationDate`, and `ModDate` are matched without regard to case; other keys are
+custom text entries. Dates are in ISO 8601: `yyyy-MM-dd`, or `yyyy-MM-ddTHH:mm[:ss[.fraction]]` with an optional `Z` or
+offset such as `+01:00` (read as UTC without one), as in `2026-12-10T10:46:49Z`; other formats are rejected. `--xmp-out`
+may not name the input file, like any output.
+
+`pdfkit decrypt <file> --password <text> -o <out>` writes a copy without encryption. Use it only on files that you are
+allowed to open and change.
+
+## Checking Files
+
+`pdfkit verify <file> [--trust <root.cer>]...` prints one block for each signature and document timestamp: the field,
+the signer, the time, the SubFilter, whether the signature is intact, whether it is trusted, the revision it covers, how
+later changes are classified and whether they are permitted, the timestamp, and any issues; it ends with whether the
+verification covered the whole document. With `--trust`, the certificate chain of each signer must lead to one of the
+given certificates (DER or PEM files; revocation is not checked); without it, trust is not evaluated. The exit code is 0
+only when the file has at least one signature, the verification was complete, every signature is intact, and, with
+`--trust`, trusted.
+
+`pdfkit check-ua <file>` runs the PDF/UA checks of the library and prints one line per issue, with the page where there
+is one. The exit code is 0 when there are no issues and 1 otherwise; a clean result shows that the tested rules hold and
+is not a complete conformance certificate.
+
+## Qualifying the Tool
+
+`pdfkit --validate` runs a self-test for each command on small documents that it generates itself, and exits 0 when all
+pass; add `--results <file>` to save the results as a TRX or JUnit file. No fixture files, network access, or installed
+certificates are needed.
 
 # Library Usage
 
