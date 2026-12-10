@@ -81,8 +81,9 @@ whose next row repeats its column; a row span that the next row's single cell co
 row are not. This scenario is tested by `PdfUaChecker_Check_TableColumns_ReportsIrregularRows`.
 
 **PdfUaChecker_Check_TableHeaders_ReportsHeadersWithoutScope**: a header cell without scope next to a data cell without
-headers is reported; a scope on the header cell, or the headers of the data cell, satisfies the check. This scenario is
-tested by `PdfUaChecker_Check_TableHeaders_ReportsHeadersWithoutScope`.
+headers is reported; a scope on the header cell, or headers of the data cell that resolve to a header cell, satisfy the
+check; an unresolved identifier, or one that resolves to a data cell or a paragraph, does not. This scenario is tested
+by `PdfUaChecker_Check_TableHeaders_ReportsHeadersWithoutScope`.
 
 **PdfUaChecker_Check_SuspectStructure_ReportsUnreliable** (error path): tagged content whose mark information has
 `/Suspects true` is reported as an unreliable structure. This scenario is tested by

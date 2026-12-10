@@ -48,10 +48,10 @@ metadata: the identification `pdfuaid:part` = 1 (namespace `http://www.aiim.org/
    (`MissingAlternateDescription`); a `TD` or `TH` outside a `TR`, a `TR` outside a table or table section, a table
    whose rows do not all span the same number of columns (an occupancy grid that counts column spans and the rows that
    row spans of earlier rows still occupy), and a table with `TH` cells without scope whose `TD` cells name no headers
-   (`TableStructure`); an `L` holding anything but `L`, `LI`, and `Caption`, and an `LI` holding anything but `Lbl` and
-   `LBody` (`ListStructure`); and headings in tree order, where the first numbered heading must be `H1`, a numbered
-   heading may not be more than one level deeper than the one before it, and plain `H` may not be mixed with numbered
-   headings (`HeadingStructure`).
+   (every identifier in `/Headers` must resolve to a `TH`) (`TableStructure`); an `L` holding anything but `L`, `LI`,
+   and `Caption`, and an `LI` holding anything but `Lbl` and `LBody` (`ListStructure`); and headings in tree order,
+   where the first numbered heading must be `H1`, a numbered heading may not be more than one level deeper than the one
+   before it, and plain `H` may not be mixed with numbered headings (`HeadingStructure`).
 4. Each page: letters and images that are neither in the structure nor artifacts (`UntaggedContent`), annotations other
    than popups that the structure does not reference (`UnreferencedAnnotation`), the fonts of the page's letters (a
    font that is not a Type 3 font and has no embedded font program, once per font: `FontNotEmbedded`; a composite

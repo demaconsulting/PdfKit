@@ -17,7 +17,7 @@ namespace DemaConsulting.PdfKit;
 ///             <item><description>text or images of a page that are neither in the structure tree nor artifacts;</description></item>
 ///             <item><description>text in fonts whose font program is not embedded (such as the standard fonts), and text that shows the <c>.notdef</c> glyph of a composite font;</description></item>
 ///             <item><description>figure and formula elements without an alternate description or replacement text;</description></item>
-///             <item><description>table cells (<c>TD</c>, <c>TH</c>) outside a table row, rows outside a table or table section, rows that span different numbers of columns, and header cells without a scope when the data cells name no headers;</description></item>
+///             <item><description>table cells (<c>TD</c>, <c>TH</c>) outside a table row, rows outside a table or table section, rows that span different numbers of columns, and header cells without a scope when the data cells name no resolvable header cells;</description></item>
 ///             <item><description>lists and list items with children of the wrong types, and headings that start below <c>H1</c>, skip a level, or mix <c>H</c> with <c>H1</c> to <c>H6</c>;</description></item>
 ///             <item><description>annotations other than popups that are not referenced by the structure tree, visible annotations without a description (<c>/Contents</c> or an alternate description of their element), and pages with annotations whose tab order does not follow the structure;</description></item>
 ///             <item><description>a missing document language, title, or title display preference;</description></item>
@@ -132,7 +132,7 @@ public static class PdfUaChecker
                     break;
 
                 case "Table":
-                    CheckTable(element, page, issues);
+                    CheckTable(tree, element, page, issues);
                     break;
 
                 case "L" or "LI":
@@ -226,14 +226,26 @@ public static class PdfUaChecker
     }
 
     /// <summary>
+    ///     Tells whether a cell names its headers: it has a <c>/Headers</c> list and every identifier in it resolves to a
+    ///     header cell (<c>TH</c>) of the structure tree.
+    /// </summary>
+    /// <param name="tree">The structure tree.</param>
+    /// <param name="cell">The cell.</param>
+    /// <returns>True when the list is not empty and all its identifiers resolve to header cells.</returns>
+    private static bool NamesHeaders(PdfStructureTree tree, PdfStructureElement cell) =>
+        cell.TableHeaders.Count > 0 &&
+        cell.TableHeaders.All(id => tree.FindById(id.Bytes.Span)?.StandardType?.Value == "TH");
+
+    /// <summary>
     ///     Checks a table: header cells need a scope unless the data cells name their headers (ISO 14289-1 7.5), and every
     ///     row must span the same number of columns, counting column spans and the rows that row spans of earlier rows still
     ///     occupy (7.2).
     /// </summary>
+    /// <param name="tree">The structure tree, which resolves the identifiers of the headers.</param>
     /// <param name="table">The <c>Table</c> element.</param>
     /// <param name="page">The zero-based page index of the element, or null.</param>
     /// <param name="issues">Receives the problems.</param>
-    private static void CheckTable(PdfStructureElement table, int? page, List<PdfUaIssue> issues)
+    private static void CheckTable(PdfStructureTree tree, PdfStructureElement table, int? page, List<PdfUaIssue> issues)
     {
         var rows = new List<PdfStructureElement>();
         foreach (var child in table.Elements)
@@ -253,10 +265,10 @@ public static class PdfUaChecker
             }
         }
 
-        // The header cells need a scope unless the data cells name their headers
+        // The header cells need a scope unless the data cells name their headers (each identifier must be a TH)
         var cells = rows.SelectMany(row => row.Elements).Where(item => item.StandardType?.Value is "TD" or "TH").ToList();
         if (cells.Any(cell => cell.StandardType?.Value == "TH" && cell.TableScope is null) &&
-            cells.Any(cell => cell.StandardType?.Value == "TD" && cell.TableHeaders.Count == 0))
+            cells.Any(cell => cell.StandardType?.Value == "TD" && !NamesHeaders(tree, cell)))
         {
             issues.Add(new PdfUaIssue(PdfUaIssueKind.TableStructure, "A table has header cells (TH) without a scope, and its data cells do not name their headers; set the scope of the header cells (SetTableScope) or the headers of the data cells (SetTableHeaders).", page));
         }

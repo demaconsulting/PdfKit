@@ -408,11 +408,29 @@ public class PdfUaCheckerTests
         using var bare = Table((_, _) => { });
         using var scoped = Table((header, _) => header.SetTableScope(PdfStructureTableScope.Column));
         using var named = Table((_, data) => data.SetTableHeaders(["h1"]));
+        using var unresolved = Table((_, data) => data.SetTableHeaders(["missing"]));
+        using var partlyUnresolved = Table((_, data) => data.SetTableHeaders(["h1", "missing"]));
+        using var pointsToCell = Table((_, data) =>
+        {
+            data.Id = "d1";
+            data.SetTableHeaders(["d1"]);
+        });
+        using var pointsToParagraph = Table((_, data) =>
+        {
+            var paragraph = data.BeginChild(PdfStandardStructureType.P);
+            paragraph.Id = "p1";
+            paragraph.End();
+            data.SetTableHeaders(["p1"]);
+        });
 
         // Act and assert
         Assert.Single(PdfUaChecker.Check(bare), issue => issue.Kind == PdfUaIssueKind.TableStructure);
         Assert.DoesNotContain(PdfUaIssueKind.TableStructure, PdfUaChecker.Check(scoped).Select(issue => issue.Kind));
         Assert.DoesNotContain(PdfUaIssueKind.TableStructure, PdfUaChecker.Check(named).Select(issue => issue.Kind));
+        Assert.Single(PdfUaChecker.Check(unresolved), issue => issue.Kind == PdfUaIssueKind.TableStructure);
+        Assert.Single(PdfUaChecker.Check(partlyUnresolved), issue => issue.Kind == PdfUaIssueKind.TableStructure);
+        Assert.Single(PdfUaChecker.Check(pointsToCell), issue => issue.Kind == PdfUaIssueKind.TableStructure);
+        Assert.Single(PdfUaChecker.Check(pointsToParagraph), issue => issue.Kind == PdfUaIssueKind.TableStructure);
     }
 
     /// <summary>
