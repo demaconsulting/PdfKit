@@ -2456,6 +2456,8 @@ not reliable: save it in full, open the saved file, and sign that.
 - `Certification` and `FieldLock`: what later changes the signature permits (see *Certification and Field Locks*).
 - `TimestampClient`: a time-stamping authority for a signature timestamp (see *Timestamps*).
 - `ContentsSize`: the bytes reserved for the signature (see *Reserved Space*).
+- `AllowNewSignatureFieldsUnderFormFillCertification` (`false`): allows creating a new signature field in a document
+  certified with `FormFilling`; see *Certification and Field Locks*.
 
 ### Visible Signatures
 
@@ -2508,8 +2510,11 @@ changes keep the certification valid:
   level for a multi-step approval workflow in which later signers add their approvals, and create (pre-create) every
   signature field those signers will use before certifying: like Acrobat and pyHanko, the verifier treats creating a new
   signature field (a new widget annotation) after a `/P 2` certification as a disallowed change, so the certification
-  is then not intact. Set `PdfVerificationOptions.AllowNewSignatureFieldsUnderFormFillCertification` to accept that
-  lenient reading. Level 3 permits new fields because it permits annotations.
+  is then not intact. For the same reason `PdfDocumentSigner` refuses to create a new signature field in such a
+  document (`PdfSigningException`, before your signer is called); signing an existing empty field is allowed. Set
+  `PdfSignatureOptions.AllowNewSignatureFieldsUnderFormFillCertification` to create the field anyway, and
+  `PdfVerificationOptions.AllowNewSignatureFieldsUnderFormFillCertification` to accept such documents when verifying.
+  Level 3 permits new fields because it permits annotations.
 - `FormFillingAndAnnotations` (`/P 3`): as `FormFilling`, plus adding, changing, and deleting annotations.
 
 Certification is refused with `PdfSigningException` when the document already has a signature. `FieldLock`
@@ -3432,7 +3437,8 @@ Namespace `DemaConsulting.PdfKit.Signing`, package `DemaConsulting.PdfKit.Signin
 
 `public sealed class PdfSignatureOptions`: `FieldName`, `PageIndex` (0), `Appearance` (null: invisible), `SubFilter`
 (`CadesDetached`), `DigestAlgorithm` (`Sha256`), `SignerName`, `Reason`, `Location`, `ContactInfo`, `SigningTime`
-(now), `Certification` (null), `FieldLock` (null), `TimestampClient` (null), and `ContentsSize` (null: estimated).
+(now), `Certification` (null), `FieldLock` (null), `TimestampClient` (null), `ContentsSize` (null: estimated), and
+`AllowNewSignatureFieldsUnderFormFillCertification` (`false`).
 
 `public sealed class PdfDocumentTimestampOptions`: `FieldName`, `DigestAlgorithm` (`Sha256`), and `ContentsSize`.
 

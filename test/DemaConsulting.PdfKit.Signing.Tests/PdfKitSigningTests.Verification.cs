@@ -352,7 +352,11 @@ public partial class PdfKitSigningTests
         var changed = attack == "Removed"
             ? SigningTestDocuments.SetPermissions(certified, null)
             : SigningTestDocuments.SetPermissions(
-                await PdfDocumentSigner.SignAsync(certified, TestCertificates.Signer(), new PdfSignatureOptions { FieldName = "Bob" }, token),
+                await PdfDocumentSigner.SignAsync(
+                    certified,
+                    TestCertificates.Signer(),
+                    new PdfSignatureOptions { FieldName = "Bob", AllowNewSignatureFieldsUnderFormFillCertification = true },
+                    token),
                 "Bob");
 
         // Act: verify

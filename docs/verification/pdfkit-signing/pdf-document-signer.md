@@ -50,3 +50,9 @@ is tested by `PdfDocumentSigner_SignAsync_OutputNotAtStart_Throws`.
 **PdfDocumentSigner_SignAsync_CertifyWithUnreadableSignatureValue_Throws** (error path): a signature field whose value
 is not a dictionary still counts as signed, so certification is refused before the signer is called. This scenario is
 tested by `PdfDocumentSigner_SignAsync_CertifyWithUnreadableSignatureValue_Throws`.
+
+**PdfDocumentSigner_SignAsync_NewFieldUnderFormFillCertification_RefusedUnlessAllowed** (error path): in a document
+certified with form filling, a new signature field is refused with a signing exception naming it, before the signer is
+called; an existing empty field signs and stays intact; with `AllowNewSignatureFieldsUnderFormFillCertification` the
+new field is created. This scenario is tested by
+`PdfDocumentSigner_SignAsync_NewFieldUnderFormFillCertification_RefusedUnlessAllowed`.

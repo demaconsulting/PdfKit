@@ -17,7 +17,8 @@ Source files: `src/DemaConsulting.PdfKit.Signing/PdfDocumentSigner.cs`, `PdfSign
 `PdfSignatureOptions` (public sealed class, init-only): `FieldName`, `PageIndex` (0), `Appearance` (null for
 invisible), `SubFilter` (`CadesDetached`), `DigestAlgorithm` (`Sha256`), `SignerName` (default the certificate's simple
 name), `Reason`, `Location`, `ContactInfo`, `SigningTime` (default now), `Certification`, `FieldLock`,
-`TimestampClient`, and `ContentsSize` (null to estimate; 1024 to 4 194 304 when set). `PdfDocumentTimestampOptions`:
+`TimestampClient`, `ContentsSize` (null to estimate; 1024 to 4 194 304 when set), and
+`AllowNewSignatureFieldsUnderFormFillCertification` (false). `PdfDocumentTimestampOptions`:
 `FieldName`, `DigestAlgorithm`, and `ContentsSize`.
 
 `PdfSubFilter`: `CadesDetached` (`/ETSI.CAdES.detached`) and `Pkcs7Detached` (`/adbe.pkcs7.detached`).
@@ -36,7 +37,10 @@ pending edits become their own revision and the document object is not changed).
    certification when a signature or certification exists (a signature field counts as signed when it has any
    non-null `/V`, even one that is not a readable dictionary). The output stream must be writable and, when seekable,
    at position 0 (`ArgumentException`, like `PdfDocument.Save`).
-2. Resolve the field (SignatureFieldBuilder); a visible signature needs an area.
+2. Resolve the field (SignatureFieldBuilder); a visible signature needs an area. A new field in a document certified
+   with `FormFilling` (`/P 2`) is refused with `PdfSigningException` before the signer is called, unless
+   `AllowNewSignatureFieldsUnderFormFillCertification` is set, because the verifier treats it as a disallowed change;
+   an existing empty field may be signed.
 3. Add the signature dictionary `/Type /Sig /Filter /Adobe.PPKLite /SubFilter /M /Name` plus the reason, location, and
    contact information, the DocMDP and FieldMDP references, the appearance (SignatureAppearanceBuilder), and the
    field. The FieldMDP lock is the filled field's own `/Lock` whenever it has one, or else the requested lock; a

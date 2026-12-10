@@ -106,6 +106,18 @@ public sealed class PdfSignatureOptions
     public int? ContentsSize { get; init; }
 
     /// <summary>
+    ///     Gets a value indicating whether the signer may create a new signature field in a document certified with
+    ///     <see cref="PdfCertificationLevel.FormFilling"/> (DocMDP <c>/P 2</c>); <see langword="false"/> by default.
+    /// </summary>
+    /// <remarks>
+    ///     Under <c>/P 2</c> only filling form fields and signing existing signature fields are permitted, so by default
+    ///     signing a name that is not an existing field throws <see cref="PdfSigningException"/> before the signer is
+    ///     called. Set this to create the field anyway; the verifier then reports the certification as not intact unless
+    ///     <see cref="PdfVerificationOptions.AllowNewSignatureFieldsUnderFormFillCertification"/> is set.
+    /// </remarks>
+    public bool AllowNewSignatureFieldsUnderFormFillCertification { get; init; }
+
+    /// <summary>
     ///     Checks that the options form a valid combination.
     /// </summary>
     /// <exception cref="ArgumentException">

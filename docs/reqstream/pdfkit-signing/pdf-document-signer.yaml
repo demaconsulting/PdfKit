@@ -47,13 +47,16 @@ sections:
               The PdfDocumentSigner unit shall refuse a certification when the document already has a signature (a
               signature field with any non-null value counts), always
               apply the lock of an existing signature field, and refuse a requested lock that differs from it before the
-              signer is called.
+              signer is called, and refuse to create a new signature field in a document certified with form filling
+              (/P 2) unless the caller allows it, while still signing an existing empty field.
             justification: |
               Only the first signature may certify a document (ISO 32000-2 §12.8.2.2); a prepared field lock expresses
-              the form author's intent (ISO 32000-2 §12.7.5.5) and must not be weakened or replaced by the signer.
+              the form author's intent (ISO 32000-2 §12.7.5.5) and must not be weakened or replaced by the signer; a new
+              field under /P 2 would produce a file whose certification fails verification.
             tests:
               - PdfDocumentSigner_SignAsync_PermissionRules_EnforcedAndLocksApplied
               - PdfDocumentSigner_SignAsync_CertifyWithUnreadableSignatureValue_Throws
+              - PdfDocumentSigner_SignAsync_NewFieldUnderFormFillCertification_RefusedUnlessAllowed
 
           - id: PdfKitSigning-PdfDocumentSigner-DocumentTimestamp
             title: >-

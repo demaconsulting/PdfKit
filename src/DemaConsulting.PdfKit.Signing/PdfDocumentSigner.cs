@@ -395,6 +395,15 @@ public static class PdfDocumentSigner
         // The field, which a visible appearance needs a rectangle for
         var target = SignatureFieldBuilder.Resolve(
             document, fields, options.FieldName, "Signature", options.PageIndex, options.Appearance?.Rectangle);
+        // Under a certification that permits only form filling and signing, a new field is a disallowed change
+        if (target.Existing is null && certification == PdfCertificationLevel.FormFilling &&
+            !options.AllowNewSignatureFieldsUnderFormFillCertification)
+        {
+            throw new PdfSigningException(
+                $"The document is certified permitting form filling only; the new signature field \"{target.FullName}\" would " +
+                "break the certification. Sign an existing signature field, or set AllowNewSignatureFieldsUnderFormFillCertification.");
+        }
+
         if (options.Appearance is not null && (target.Rectangle.Width == 0 || target.Rectangle.Height == 0))
         {
             throw target.Existing is null

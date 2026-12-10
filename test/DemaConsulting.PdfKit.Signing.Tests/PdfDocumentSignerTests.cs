@@ -70,6 +70,39 @@ public class PdfDocumentSignerTests
     }
 
     /// <summary>
+    ///     Proves that a document certified with form filling permitted refuses a new signature field before the signer is
+    ///     called, signs an existing empty field, and creates the field when the opt-in is set.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_SignAsync_NewFieldUnderFormFillCertification_RefusedUnlessAllowed()
+    {
+        // Arrange: a form certified permitting form filling, and a counting signer
+        var token = TestContext.Current.CancellationToken;
+        var certified = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.FormDocument(),
+            TestCertificates.Signer(),
+            new PdfSignatureOptions { Certification = PdfCertificationLevel.FormFilling },
+            token);
+        var signer = new AsyncTestSigner(TestCertificates.Rsa2048);
+
+        // Act: sign a new field, then the existing empty field, then the new field with the opt-in
+        var refused = await Assert.ThrowsAsync<PdfSigningException>(() => PdfDocumentSigner.SignAsync(
+            certified, signer, new PdfSignatureOptions { FieldName = "Late" }, token));
+        var existing = await PdfDocumentSigner.SignAsync(
+            certified, signer, new PdfSignatureOptions { FieldName = "Approval" }, token);
+        var created = await PdfDocumentSigner.SignAsync(
+            certified, signer, new PdfSignatureOptions { FieldName = "Late", AllowNewSignatureFieldsUnderFormFillCertification = true }, token);
+
+        // Assert: the refusal names the field and came before any key operation; the other two signed
+        Assert.Contains("Late", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(2, signer.Calls);
+        Assert.True(PdfSignatureVerifier.Verify(existing).AreAllIntact);
+        Assert.Equal(["Late"], PdfSignatureVerifier.Verify(created, new PdfVerificationOptions { AllowNewSignatureFieldsUnderFormFillCertification = true })
+            .Signatures.Where(signature => signature.Kind == PdfSignatureKind.Approval).Select(signature => signature.FieldName));
+    }
+
+    /// <summary>
     ///     Proves that a seekable output stream that is not at position 0 is refused before anything is written.
     /// </summary>
     /// <returns>A task that completes when the test has run.</returns>

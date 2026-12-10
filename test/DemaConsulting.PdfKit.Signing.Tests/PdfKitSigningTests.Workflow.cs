@@ -118,7 +118,7 @@ public partial class PdfKitSigningTests
         var signed = await PdfDocumentSigner.SignAsync(
             certified,
             TestCertificates.Signer(TestCertificates.EcP384),
-            new PdfSignatureOptions { FieldName = newField ? "Late" : "Approval" },
+            new PdfSignatureOptions { FieldName = newField ? "Late" : "Approval", AllowNewSignatureFieldsUnderFormFillCertification = true },
             token);
 
         // Act: verify with the default or the lenient option
