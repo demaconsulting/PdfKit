@@ -110,8 +110,7 @@ sections:
             children:
               - PdfKitCore-PdfStructureBuilder-UntaggedContent
             tests:
-              # No subsystem-level test exists yet; the unit test proves the behavior
-              - PdfStructureBuilder_UntaggedContent_Handling_AllowReportThrow
+              - StructureWritingSubsystem_UntaggedContent_AllowReportThrow_HandledAsChosen
 
           - id: PdfKitCore-StructureWriting-PdfUa
             title: >-
@@ -130,6 +129,4 @@ sections:
               - PdfKitCore-PdfUaChecker-Elements
               - PdfKitCore-PdfUaChecker-Suspect
             tests:
-              # No subsystem-level test exists yet; the unit tests prove the behavior
-              - PdfStructureBuilder_EnablePdfUa_WritesIdentificationAndTitle
-              - PdfUaChecker_Check_DocumentLevelEntries_ReportedOneByOne
+              - StructureWritingSubsystem_PdfUa_IdentificationWrittenAndCheckerReportsProblems

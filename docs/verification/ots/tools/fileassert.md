@@ -35,24 +35,43 @@ results containing both passing and failing outcomes.
 
 **Requirement coverage**: `PdfKit-OTS-FileAssert`.
 
-#### FileAssert_Exists
+#### FileAssert_File
 
-**Scenario**: FileAssert self-validation exercises a test configuration using a glob pattern to
-assert file existence.
+**Scenario**: FileAssert self-validation exercises a test configuration that uses a glob pattern to
+assert file existence and file-level properties.
 
 **Expected**: Passes when the specified file is present.
 
 **Requirement coverage**: `PdfKit-OTS-FileAssert`.
 
-#### FileAssert_Contains
+#### FileAssert_Text
 
-**Scenario**: FileAssert self-validation exercises a test configuration using a `contains` assertion
-to verify file content.
+**Scenario**: FileAssert self-validation exercises text assertions (such as `contains`) to verify
+file content.
 
 **Expected**: Passes when the specified content is present.
 
 **Requirement coverage**: `PdfKit-OTS-FileAssert`.
 
+#### FileAssert_Html
+
+**Scenario**: FileAssert self-validation exercises HTML assertions against an HTML document, the
+format Pandoc produces for the generated documents.
+
+**Expected**: Passes when the HTML document satisfies the stated assertions.
+
+**Requirement coverage**: `PdfKit-OTS-FileAssert`.
+
+#### FileAssert_Pdf
+
+**Scenario**: FileAssert self-validation exercises PDF assertions against a PDF document, the format
+WeasyPrint produces for the generated documents.
+
+**Expected**: Passes when the PDF document satisfies the stated assertions.
+
+**Requirement coverage**: `PdfKit-OTS-FileAssert`.
+
 ### Requirements Coverage
 
-- **`PdfKit-OTS-FileAssert`**: FileAssert_Results, FileAssert_Exists, FileAssert_Contains
+- **`PdfKit-OTS-FileAssert`**: FileAssert_Results, FileAssert_File, FileAssert_Text, FileAssert_Html,
+  FileAssert_Pdf

@@ -204,6 +204,7 @@ sections:
             tests:
               - ContentSubsystem_Tagging_PageAndFormContent_TaggedAsElementContent
               - StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks
+              - ContentSubsystem_Tagging_ElementOnTwoPagesAndForm_NumberedPerPageAndFound
 
           - id: PdfKitCore-Content-Artifacts
             title: >-
@@ -216,6 +217,7 @@ sections:
               - PdfKitCore-PdfContentBuilder-Artifacts
             tests:
               - ContentSubsystem_Artifacts_TypedArtifactsOnTargets_Written
+              - ContentSubsystem_Artifacts_PaginationHeader_WrittenAndLeftOutOfStructure
 
           - id: PdfKitCore-Content-UntaggedGuard
             title: >-
@@ -228,6 +230,7 @@ sections:
               - PdfKitCore-PdfContentBuilder-UntaggedGuard
             tests:
               - ContentSubsystem_UntaggedGuard_ThrowHandling_RefusesTextImagesAndForms
+              - ContentSubsystem_UntaggedGuard_AllowReportThrow_AppliedToDrawing
 
           - id: PdfKitCore-Content-Forms
             title: >-

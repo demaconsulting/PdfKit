@@ -12,8 +12,9 @@ pages of one document. The *Fonts* and *Images* subsystems are documented depend
 *Parsing* subsystem's lexer and object parser, which the content parser reads with; the *Document* subsystem, which
 calls this subsystem, is not involved. Parsed operations are compared value by value (operator, operand types and
 values, inline image parameters and data) with the `ContentOperationText` test helper. The tagging, artifact, and
-untagged-content tests use a real document (the *Document* subsystem and its structure builder, documented
-dependencies used as they are), because tagging and the guard need the document's structure builder.
+untagged-content tests use a real document, because tagging and the guard need the document's structure builder; the
+*Document* subsystem and the StructureWriting subsystem, which owns that builder, are then documented dependencies used
+as they are.
 
 ### Test Environment
 
@@ -41,6 +42,12 @@ N/A - standard test environment; all inputs are created in memory.
 - Artifacts are written with their type, subtype, bounding box, and attached edges.
 - Under the throwing handling, shown text, images, and forms outside a tag or artifact are refused, a refused image
   registers nothing, and the same drawing inside an artifact is allowed.
+- Content tagged as one element on two pages and in a form is numbered per page and form, and a reader of the saved
+  document finds each element's content.
+- An artifact with a type, subtype, and bounding box is written with its property list and left out of the structure the
+  reader finds.
+- Drawing outside any tag or artifact is allowed, reported once per content builder, or refused as the document chooses,
+  and tagged content and artifacts are accepted under every handling.
 - Misuse is refused and incomplete content is not stored; completed content is stored once.
 - Builder content parses into its operators with typed operands and, written again, gives the identical bytes.
 - Hand-written content with comments, irregular white space, every operand kind, unknown operators, and inline images
@@ -101,10 +108,24 @@ scenario is tested by `ContentSubsystem_Artifacts_TypedArtifactsOnTargets_Writte
 placed image, a form, and shown text outside any tag are refused, the page's resources hold no XObject afterwards, and
 the same image and form inside an artifact are drawn and registered. This scenario is tested by
 `ContentSubsystem_UntaggedGuard_ThrowHandling_RefusesTextImagesAndForms`.
+**ContentSubsystem_Tagging_ElementOnTwoPagesAndForm_NumberedPerPageAndFound**: a paragraph tagged on two pages and a
+note tagged in a form drawn on the first page, saved and reopened: the marked-content identifier restarts at 0 on each
+page, and the reader finds "First" and "Second" as the paragraph's text on the two pages and "Form note" as the note's.
+This scenario is tested by `ContentSubsystem_Tagging_ElementOnTwoPagesAndForm_NumberedPerPageAndFound`.
 
+**ContentSubsystem_Artifacts_PaginationHeader_WrittenAndLeftOutOfStructure**: a pagination header artifact with a
+bounding box and a tagged paragraph on one page, saved and reopened: the page holds
+`/Artifact <</Type /Pagination /Subtype /Header /BBox [0 800 600 842]>> BDC`, and the structure holds only the
+paragraph, with one content reference and the text "Body". This scenario is tested by
+`ContentSubsystem_Artifacts_PaginationHeader_WrittenAndLeftOutOfStructure`.
+
+**ContentSubsystem_UntaggedGuard_AllowReportThrow_AppliedToDrawing**: text drawn outside any tag under the allow
+handling is recorded nowhere; under the report handling it is recorded once for the content builder, with the page
+index; under the throw handling it is refused, while text inside a tag and inside an artifact is drawn. This scenario is
+tested by `ContentSubsystem_UntaggedGuard_AllowReportThrow_AppliedToDrawing`.
 **ContentSubsystem_Validation_MisuseAndIncompleteContent_Refused** (error path): in a text object a rectangle, text
-without a font, a non-finite offset, and finishing are refused with nothing stored; after `ET` the content finishes
-once and later calls are refused. This scenario is tested by
+without a font, a non-finite offset, and finishing are refused with nothing stored; after `ET` the content finishes once
+and later calls are refused. This scenario is tested by
 `ContentSubsystem_Validation_MisuseAndIncompleteContent_Refused`.
 
 **ContentSubsystem_FontCompletion_EmbeddedFontOnTwoTargets_CompletesSharedFont**: the synthetic embedded font shows A
