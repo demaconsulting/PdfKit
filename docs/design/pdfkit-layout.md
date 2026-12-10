@@ -91,14 +91,14 @@ y down), so results are independent of page rotation. Letters and images in the 
 
 ## Dependencies
 
-PdfKitLayout uses only the public API of the PdfKitCore system of this repository (documents and pages, text and
-image extraction, the structure tree and logical structure, and the object model's names), through a project
-reference that becomes a NuGet dependency on `DemaConsulting.PdfKit.Core` of the same version. PdfKitCore is neither an
-OTS item nor a Shared Package: it is a sibling system of the same repository and is shipped as its own package. Each
-unit's design names the PdfKitCore units it uses; in the SysML2 model they appear as dependencies on those units, never
-as parts of PdfKitLayout. PdfKitLayout has no runtime OTS items and no Shared Packages; it is implemented against the
-.NET Base Class Library, and its package references (analyzers, SourceLink, and SBOM generation) are private build-time
-assets. The OTS tools that build, test, and document it are described in *OTS Integration Design*.
+PdfKitLayout uses only the public API of the PdfKitCore system of this repository (documents and pages, text and image
+extraction, the structure tree and logical structure, and the object model's names), through a project reference that
+becomes a NuGet dependency on `DemaConsulting.PdfKit.Core` of the same version. PdfKitCore is neither an OTS item nor a
+Shared Package: it is a sibling system of the same repository and is shipped as its own package. Each unit's design
+names the PdfKitCore units it uses; in the SysML2 model they appear as dependencies on those units, never as parts of
+PdfKitLayout. PdfKitLayout has no runtime OTS items and no Shared Packages; it is implemented against the .NET Base
+Class Library, and its package references (analyzers, SourceLink, SBOM generation, and API documentation) are private
+build-time assets. The OTS tools that build, test, and document it are described in *OTS Integration Design*.
 
 The algorithms are implemented from their published descriptions; no code of other PDF libraries (in particular
 PdfPig, whose pipeline DocDown uses today) was copied or ported.

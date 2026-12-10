@@ -97,8 +97,8 @@ PdfKitCore units it uses, and the SysML2 model shows them as dependencies, never
 PdfKitSigning has one runtime OTS item, **CryptographyPkcs** (System.Security.Cryptography.Pkcs), used by the
 CmsSignatureBuilder, CmsSignatureReader, and PdfHttpTimestampClient units for CMS decoding and checking and RFC 3161
 requests and tokens (see *CryptographyPkcs* in *OTS Integration Design*). It has no Shared Packages. Its other package
-references (analyzers, SourceLink, and SBOM generation) are private build-time assets. The ASN.1 writer and the X.509
-and hash APIs are part of the .NET Base Class Library.
+references (analyzers, SourceLink, SBOM generation, and API documentation) are private build-time assets. The ASN.1
+writer and the X.509 and hash APIs are part of the .NET Base Class Library.
 
 The design was informed by ReviewCenter's hand-written attestation signer (same owner, MIT), whose behavior it
 replaces; no code of other PDF signing libraries was copied.

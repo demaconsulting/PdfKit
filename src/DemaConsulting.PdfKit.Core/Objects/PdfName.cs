@@ -257,7 +257,11 @@ public sealed class PdfName : PdfObject, IEquatable<PdfName>
         other is not null && (ReferenceEquals(this, other) ||
                               (_hashCode == other._hashCode && _bytes.AsSpan().SequenceEqual(other._bytes)));
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Determines whether an object is a name with the same bytes as this one.
+    /// </summary>
+    /// <param name="obj">The object to compare with; may be <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when <paramref name="obj"/> is a <see cref="PdfName"/> with identical bytes.</returns>
     public override bool Equals(object? obj) => obj is PdfName other && Equals(other);
 
     /// <inheritdoc />

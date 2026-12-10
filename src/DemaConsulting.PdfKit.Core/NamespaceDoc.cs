@@ -1,0 +1,111 @@
+namespace DemaConsulting.PdfKit;
+
+/// <summary>
+///     The <see cref="DemaConsulting.PdfKit"/> namespace is the main API of the Core package: it opens, creates,
+///     edits, extracts content from, and saves PDF documents. <see cref="PdfDocument"/> is the entry point; it
+///     gives the <see cref="PdfPage"/> list, the <see cref="PdfDocumentInfo"/>, the revisions, and the object model of
+///     the file, and it saves a complete new file or an incremental update (<see cref="PdfSaveOptions"/>).
+/// </summary>
+/// <remarks>
+///     <para>
+///         The types fall into these groups:
+///     </para>
+///     <list type="bullet">
+///         <item>
+///             <description>
+///                 <b>Writing content</b>: <see cref="PdfContentBuilder"/> (returned by
+///                 <see cref="PdfPage.BeginContent"/>) draws checked shapes, text, and images with
+///                 <see cref="PdfColor"/>, <see cref="PdfMatrix"/>, <see cref="PdfStandardFont"/>,
+///                 <see cref="PdfEmbeddedFont"/>, <see cref="PdfGlyphRun"/>, <see cref="PdfImage"/>, and
+///                 <see cref="PdfFormXObject"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <b>Reading and editing content</b>: <see cref="PdfContentParser"/> parses content into
+///                 <see cref="PdfContentOperation"/> lists, and <see cref="PdfContentInterpreter"/> runs content
+///                 and reports what it draws to a <see cref="PdfContentDevice"/> that you write.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <b>Extraction</b>: <see cref="PdfTextExtractor"/> returns the positioned
+///                 <see cref="PdfLetter"/> items of a page (<see cref="PdfPageText"/>), and
+///                 <see cref="PdfImageExtractor"/> lists the images a page draws (<see cref="PdfPageImage"/>).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <b>Annotations and links</b>: <see cref="PdfAnnotation"/> and its subtypes (such as
+///                 <see cref="PdfLinkAnnotation"/>), with <see cref="PdfAction"/> and
+///                 <see cref="PdfDestination"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <b>Tagged PDF</b>: <see cref="PdfStructureTree"/>, <see cref="PdfStructureContent"/>, and
+///                 <see cref="PdfLogicalStructure"/> read the logical structure; <see cref="PdfStructureBuilder"/>
+///                 (from <see cref="PdfDocument.StructureBuilder"/>) writes it, and <see cref="PdfUaChecker"/>
+///                 checks the result for common PDF/UA problems.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <b>Errors</b>: <see cref="PdfException"/> and its subtypes, such as
+///                 <see cref="PdfFormatException"/>, <see cref="PdfPasswordException"/>, and
+///                 <see cref="PdfUnsupportedFeatureException"/>.
+///             </description>
+///         </item>
+///     </list>
+///     <para>
+///         The raw PDF object model (dictionaries, arrays, streams, and so on) is in the
+///         <see cref="DemaConsulting.PdfKit.Objects"/> namespace. The Core package decodes no image pixels, extracts no
+///         glyph outlines, and does no text shaping: images are embedded as the file data they are, and shaped glyph
+///         runs are supplied by the caller. It also does not lay out text or infer structure; the application decides
+///         what the content is and the library records it. To group letters into words, lines, blocks, and reading
+///         order, use the <c>DemaConsulting.PdfKit.Layout</c> namespace of the
+///         <c>DemaConsulting.PdfKit.Layout</c> package. To sign a document or verify its signatures, use the
+///         <c>DemaConsulting.PdfKit.Signing</c> namespace of the <c>DemaConsulting.PdfKit.Signing</c> package.
+///     </para>
+/// </remarks>
+/// <example>
+///     Create a tagged document with one heading, save it, open the saved bytes, and read back the text and the
+///     logical structure:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     using var document = PdfDocument.Create();
+///     document.Info.Title = "Annual Report";
+///     var structure = document.StructureBuilder;
+///     structure.Language = "en-US";
+///
+///     var page = document.AddPage(PdfPageSize.A4);
+///     var content = page.BeginContent();
+///     using (var root = structure.BeginElement(PdfStandardStructureType.Document))
+///     {
+///         using var heading = root.BeginChild(PdfStandardStructureType.H1);
+///         using (content.Tag(heading))
+///         {
+///             content.BeginText()
+///                 .SetFont(PdfStandardFont.HelveticaBold, 18)
+///                 .MoveText(72, 760)
+///                 .ShowText("Results")
+///                 .EndText();
+///         }
+///     }
+///
+///     content.Finish();
+///     var bytes = document.ToArray();
+///
+///     using var reopened = PdfDocument.Open(bytes);
+///     Console.WriteLine($"{reopened.PageCount} page: {PdfTextExtractor.Extract(reopened.Pages[0]).Text}");
+///     var logical = PdfLogicalStructure.Read(reopened);
+///     foreach (var element in logical.EnumerateElements())
+///     {
+///         Console.WriteLine($"{element.StandardType?.Value}: {element.GetText()}");
+///     }
+///     </code>
+/// </example>
+internal static class NamespaceDoc
+{
+}

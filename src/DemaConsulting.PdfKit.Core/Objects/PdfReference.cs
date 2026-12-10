@@ -61,7 +61,13 @@ public sealed class PdfReference : PdfObject, IEquatable<PdfReference>
     /// <returns><see langword="true"/> when <paramref name="other"/> has the same <see cref="Id"/>.</returns>
     public bool Equals(PdfReference? other) => other is not null && Id == other.Id;
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Determines whether an object is a reference to the same object number and generation as this one.
+    /// </summary>
+    /// <param name="obj">The object to compare with; may be <see langword="null"/>.</param>
+    /// <returns>
+    ///     <see langword="true"/> when <paramref name="obj"/> is a <see cref="PdfReference"/> with an equal identifier.
+    /// </returns>
     public override bool Equals(object? obj) => obj is PdfReference other && Equals(other);
 
     /// <inheritdoc />

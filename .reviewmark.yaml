@@ -79,6 +79,8 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"  # tagged writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
       - "test/DemaConsulting.PdfKit.Core.Tests/Fixtures/README.md"          # PDF fixture provenance
+      - "src/DemaConsulting.PdfKit.Core/NamespaceDoc.cs"                    # PdfKit namespace documentation
+      - "src/DemaConsulting.PdfKit.Core/Objects/NamespaceDoc.cs"            # Objects namespace documentation
 
   # PdfKitCore-Design Review (one per system)
   - id: PdfKitCore-Design
@@ -1724,6 +1726,7 @@ reviews:
       - "docs/verification/pdfkit-layout.md"                                # system verification
       - "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests*.cs"     # system integration tests
       - "test/DemaConsulting.PdfKit.Layout.Tests/TestSupport/**/*.cs"       # shared test builders
+      - "src/DemaConsulting.PdfKit.Layout/NamespaceDoc.cs"                  # namespace documentation
 
   # PdfKitLayout-Design Review (one per system)
   - id: PdfKitLayout-Design
@@ -1923,6 +1926,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Signing.Tests/PdfKitSigningTests*.cs"   # system integration tests
       - "test/DemaConsulting.PdfKit.Signing.Tests/TestSupport/**/*.cs"      # shared test support
       - "test/DemaConsulting.PdfKit.Signing.Tests/Fixtures/README.md"       # fixture provenance
+      - "src/DemaConsulting.PdfKit.Signing/NamespaceDoc.cs"                 # namespace documentation
 
   # PdfKitSigning-Design Review (one per system)
   - id: PdfKitSigning-Design

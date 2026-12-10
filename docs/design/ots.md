@@ -10,7 +10,7 @@ OTS items fall into two categories:
 - **Runtime OTS items** are linked into a shipped package. PdfKitCore has none: it is implemented
   exclusively against the .NET Base Class Library (including `System.Security.Cryptography` for
   MD5, SHA-2, and AES), and its package references
-  (analyzers, SourceLink, and SBOM generation) are all private build-time assets that do not flow to
+  (analyzers, SourceLink, SBOM generation, and API documentation) are all private build-time assets that do not flow to
   consumers. PdfKitLayout has none either: it is built only on PdfKitCore (a sibling system of this repository, not an
   OTS item) and the .NET Base Class Library, with the same private build-time package references. PdfKitSigning is
   built on PdfKitCore and ships one runtime OTS item, CryptographyPkcs (System.Security.Cryptography.Pkcs), which is

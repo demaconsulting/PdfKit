@@ -438,6 +438,13 @@ Content, Interpretation, Structure, and StructureWriting units are `internal`, i
 `.StructureWriting`, so they can change
 without breaking consumers. As the planned capabilities are added, the library gains further subsystem folders.
 
+Each public namespace has a `NamespaceDoc.cs` (an `internal static class NamespaceDoc` that carries only an XML
+documentation comment: summary, remarks, and a compiling example). `DemaConsulting.PdfKit` has its file at the root of
+the project folder and `DemaConsulting.PdfKit.Objects` in `Objects/`; they are not units, and have no behavior. The
+`DemaConsulting.ApiMark.MSBuild` build package turns the XML documentation of each library into a Markdown API
+reference (`api/api.md` in the project folder, regenerated on every build and not committed) and packs it into the
+NuGet package, so consumers and coding agents can read it from the NuGet cache.
+
 PdfKitLayout is one folder in the namespace `DemaConsulting.PdfKit.Layout`. Its facade, options, and result model are
 public; the algorithm units (`LayoutGeometry`, `WordGrouper`, `LineGrouper`, `BlockSegmenter`, `FigureDetector`,
 `ReadingOrderDetector`, `HeaderFooterDetector`, and `StructureLayout`) are `internal`, so the tunable algorithms can
