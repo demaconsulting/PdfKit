@@ -144,7 +144,28 @@ internal sealed class SpatialGrid<T>
     ///     budget cuts the search short, the items come from the oversize list and the cells visited first.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxCandidates"/> is less than 1.</exception>
-    public IReadOnlyList<T> Query(double u0, double v0, double u1, double v1, int maxCandidates = DefaultMaxCandidates)
+    public IReadOnlyList<T> Query(double u0, double v0, double u1, double v1, int maxCandidates = DefaultMaxCandidates) =>
+        Query(u0, v0, u1, v1, out _, maxCandidates);
+
+    /// <summary>
+    ///     Finds the items whose boxes intersect a query box (touching edges count), with bounded work, and reports
+    ///     whether the bound may have hidden items.
+    /// </summary>
+    /// <param name="u0">One edge of the query box along the first axis.</param>
+    /// <param name="v0">One edge of the query box along the second axis.</param>
+    /// <param name="u1">The other edge along the first axis.</param>
+    /// <param name="v1">The other edge along the second axis.</param>
+    /// <param name="isTruncated">
+    ///     <see langword="true"/> when the candidate limit or the scan budget ended the search, so intersecting items
+    ///     may be missing from the result.
+    /// </param>
+    /// <param name="maxCandidates">The largest number of items to return; must be at least 1.</param>
+    /// <returns>
+    ///     At most <paramref name="maxCandidates"/> intersecting items, in insertion order; when the limit or the scan
+    ///     budget cuts the search short, the items come from the oversize list and the cells visited first.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxCandidates"/> is less than 1.</exception>
+    public IReadOnlyList<T> Query(double u0, double v0, double u1, double v1, out bool isTruncated, int maxCandidates = DefaultMaxCandidates)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxCandidates, 1);
 
@@ -190,7 +211,8 @@ internal sealed class SpatialGrid<T>
             }
         }
 
-        // Return the found items in insertion order
+        // Return the found items in insertion order; a finished-early search may have missed items
+        isTruncated = search.IsDone;
         return search.Results();
     }
 

@@ -148,9 +148,18 @@ internal static class FigureDetector
             return (FigureExclusion.Background, clipped);
         }
 
-        // An image mostly covered by the text blocks lying on it is a background behind that text
+        // An image mostly covered by the text blocks lying on it is a background behind that text; every block of
+        // the page may be examined, so dense text cannot hide behind a sampling limit
         var covered = 0.0;
-        foreach (var blockBounds in blockGrid.Query(clipped.X, clipped.Y, clipped.Right, clipped.Bottom).Select(block => block.DisplayBounds))
+        var blocksOnImage = blockGrid.Query(
+            clipped.X, clipped.Y, clipped.Right, clipped.Bottom, out var isTruncated, blockGrid.Count + 1);
+        if (isTruncated)
+        {
+            // Even the full-page limit could not examine the region, so it is too dense with text to be a figure
+            return (FigureExclusion.TextBackground, clipped);
+        }
+
+        foreach (var blockBounds in blocksOnImage.Select(block => block.DisplayBounds))
         {
             var blockArea = blockBounds.Width * blockBounds.Height;
             var inside = IntersectionArea(blockBounds, clipped);

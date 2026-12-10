@@ -71,19 +71,20 @@ sections:
 
           - id: PdfKitLayout-LayoutGeometry-HostileValues
             title: >-
-              The LayoutGeometry unit shall bound non-finite and extreme letter coordinates and sizes to documented
-              limits, so that no grouping step sees a NaN, infinite, reversed, or zero value.
+              The LayoutGeometry unit shall bound non-finite and extreme letter coordinates, sizes, and display bounds
+              to documented limits, so that no grouping step sees a NaN, infinite, reversed, or zero value.
             justification: |
               Letters come from untrusted content; one hostile value must not make comparisons fail or thresholds
               collapse to zero.
             tests:
               - LayoutGlyph_Create_HostileValues_Sanitized
+              - LayoutGlyph_Create_HostileDisplayBounds_Bounded
 
           - id: PdfKitLayout-LayoutGeometry-NeighborSearch
             title: >-
               The LayoutGeometry unit shall find the items whose boxes intersect a query box in insertion order,
               returning at most a candidate limit and doing bounded work per query whatever the positions and sizes
-              of the items.
+              of the items, and report when the limit or the work bound may have hidden items.
             justification: |
               Neighbor searches on a page with many items, or with every item at one point, must stay near linear so
               a crafted page cannot exhaust the analysis.
@@ -91,6 +92,7 @@ sections:
               - SpatialGrid_Query_OverlappingBoxes_InsertionOrder
               - SpatialGrid_Query_AllAtOnePoint_CappedCandidates
               - SpatialGrid_Query_HugeBoxes_FoundWithBoundedCells
+              - SpatialGrid_Query_LimitReached_ReportsTruncation
               - SpatialGrid_Constructor_InvalidArguments_Throws
 
           - id: PdfKitLayout-LayoutGeometry-Statistics

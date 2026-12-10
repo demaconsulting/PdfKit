@@ -152,6 +152,36 @@ public class StructureLayoutTests
     }
 
     /// <summary>
+    ///     Proves that images of different figures that sit in the same slot among the letters get distinct, ordered
+    ///     page-wide content keys, rather than each figure ranking its own images from 0.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_ImagesInSeparateFigures_DistinctPageWideKeys()
+    {
+        // Arrange: two Figure elements, each with one image, and no letters between them
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("Figure", 0, content => content.Picture(72, 500, 100, 100))
+                .Tagged("Figure", 1, content => content.Picture(300, 500, 100, 100))
+                .Finish();
+            var root = structure.Element(null, "Document", pages[0]);
+            structure.Mcid(structure.Element(root, "Figure"), 0);
+            structure.Mcid(structure.Element(root, "Figure"), 1);
+        });
+
+        // Act: lay out the page
+        var page = Layout(document);
+
+        // Assert: two figures whose keys differ, with the earlier drawn image ranked first
+        var figures = page.Items.OfType<PdfLayoutFigure>().OrderBy(figure => figure.DisplayBounds.X).ToList();
+        Assert.Equal(2, figures.Count);
+        Assert.NotEqual(figures[0].ContentKey, figures[1].ContentKey);
+        Assert.True(figures[0].ContentKey < figures[1].ContentKey);
+        Assert.Equal((0, 1), (figures[0].ContentKey.Rank, figures[1].ContentKey.Rank));
+    }
+
+    /// <summary>
     ///     Proves that items carry the standard type of a role-mapped element, its heading level, and the element, and
     ///     that an element of an unknown type keeps its own type.
     /// </summary>

@@ -156,15 +156,22 @@ internal static partial class BlockSegmenter
     /// <param name="index">The index of the line.</param>
     /// <param name="downward">True for the candidate below, false for the candidate above.</param>
     /// <param name="options">The block options.</param>
-    /// <returns>The index of the candidate, or -1 when there is none.</returns>
+    /// <returns>The index of the candidate, or -1 when there is none or the neighborhood was too dense to search completely.</returns>
     private static int Candidate(List<PdfLayoutLine> lines, SpatialGrid<int> grid, int index, bool downward, PdfBlockOptions options)
     {
         // Search the reach below or above the line; a compatible neighbor is at most 1 / (1 - tolerance) times larger
         var line = lines[index];
         var reach = (options.MaxLineGap + ColumnLookAhead) * line.Size / (1.0 - options.FontSizeTolerance);
         var found = downward
-            ? grid.Query(line.U0, line.Baseline, line.U1, line.V1 + reach)
-            : grid.Query(line.U0, line.V0 - reach, line.U1, line.Baseline);
+            ? grid.Query(line.U0, line.Baseline, line.U1, line.V1 + reach, out var isTruncated)
+            : grid.Query(line.U0, line.V0 - reach, line.U1, line.Baseline, out isTruncated);
+
+        // A neighborhood too dense to examine completely (a hostile page) cannot confirm a link, so the line is not
+        // joined: splitting is the safe direction, where a missed neighbor could silently merge columns
+        if (isTruncated)
+        {
+            return -1;
+        }
 
         // Keep the neighbors in the direction, and among them the nearest compatible one
         var neighbors = new List<int>();

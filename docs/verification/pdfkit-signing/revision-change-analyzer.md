@@ -46,6 +46,24 @@ naming an earlier approval signature, a certification after another signature, p
 DocMDP transform, and a later update that removes a certification's permissions or redirects them to a later
 signature. This scenario is tested by `RevisionChangeAnalyzer_AnalyzeRevision_PermissionUpdates_Classified`.
 
+**RevisionChangeAnalyzer_AnalyzeRevision_DocMdpAddedToExistingPermissions_FirstCertification**: a first certification
+whose update adds `/DocMDP` to permissions that already exist (an empty direct dictionary, an indirect one, and a direct
+one with another entry) is signatures. This scenario is tested by
+`RevisionChangeAnalyzer_AnalyzeRevision_DocMdpAddedToExistingPermissions_FirstCertification`.
+
+**RevisionChangeAnalyzer_AnalyzeRevision_ObjectRedefinedAsNull_ModifiedAsOther** (error path): an update that redefines
+a text field, a signature field, the value of a signed field, or a certification's signature as null reports one
+modified object and classifies the update as other changes, rather than ignoring the null object. This scenario is
+tested by `RevisionChangeAnalyzer_AnalyzeRevision_ObjectRedefinedAsNull_ModifiedAsOther`.
+
+**RevisionChangeAnalyzer_AnalyzeRevision_ListReordered_Other** (error path): an update that reverses the form's field
+list, or a page's annotation list, is other changes. This scenario is tested by
+`RevisionChangeAnalyzer_AnalyzeRevision_ListReordered_Other`.
+
+**RevisionChangeAnalyzer_AnalyzeRevision_ObjectLargerThanBudget_Truncated** (boundary): an update that changes one value
+of a 500-value array is truncated, as other changes, under a budget of 50 values and complete under the default budget.
+This scenario is tested by `RevisionChangeAnalyzer_AnalyzeRevision_ObjectLargerThanBudget_Truncated`.
+
 **RevisionChangeAnalyzer_AnalyzeRevision_FreedGenerationOneObject_DetectedAsOther** (error path): a hand-written file
 whose update frees an object of generation 1 reports the freed number and classifies the update as other changes. This
 scenario is tested by `RevisionChangeAnalyzer_AnalyzeRevision_FreedGenerationOneObject_DetectedAsOther`. The update

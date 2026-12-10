@@ -103,6 +103,61 @@ public class PdfDocumentSignerTests
     }
 
     /// <summary>
+    ///     Proves that the effective certification is the one the first signed revision recorded: an unsigned update that
+    ///     removes or redirects <c>/Perms /DocMDP</c> does not lift a no-changes certification.
+    /// </summary>
+    /// <param name="tamper">How the later unsigned update changes the permissions.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData("Removed")]
+    [InlineData("Redirected")]
+    public async Task PdfDocumentSigner_SignAsync_CertificationPermsTamperedLater_StillRefused(string tamper)
+    {
+        // Arrange: a document certified with no changes permitted, then an unsigned update that tampers with /Perms
+        var token = TestContext.Current.CancellationToken;
+        var certified = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.FormDocument(),
+            TestCertificates.Signer(),
+            new PdfSignatureOptions { Certification = PdfCertificationLevel.NoChanges },
+            token);
+        var tampered = tamper == "Removed"
+            ? SigningTestDocuments.SetPermissions(certified, null)
+            : SigningTestDocuments.Update(certified, document => document.Catalog["Perms"] = new PdfDictionary
+            {
+                ["DocMDP"] = document.AddObject(new PdfDictionary { [PdfName.Type] = new PdfName("Sig") }),
+            });
+        var signer = new AsyncTestSigner(TestCertificates.Rsa2048);
+
+        // Act / Assert: signing is refused before the signer is called
+        await Assert.ThrowsAsync<PdfSigningException>(() => PdfDocumentSigner.SignAsync(
+            tampered, signer, new PdfSignatureOptions { FieldName = "Approval" }, token));
+        Assert.Equal(0, signer.Calls);
+    }
+
+    /// <summary>
+    ///     Proves that a seekable output stream that already holds longer content ends up holding exactly the signed
+    ///     file, without stale trailing bytes.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_SignAsync_LongerExistingStream_TruncatedToSignedFile()
+    {
+        // Arrange: a document and a stream at position 0 that holds far more bytes than the signed file
+        using var document = PdfDocument.Open(SigningTestDocuments.SimpleDocument());
+        using var output = new MemoryStream();
+        await output.WriteAsync(new byte[2_000_000], TestContext.Current.CancellationToken);
+        output.Position = 0;
+
+        // Act: sign into the stream
+        var result = await PdfDocumentSigner.SignAsync(
+            document, output, TestCertificates.Signer(), null, TestContext.Current.CancellationToken);
+
+        // Assert: the stream is exactly the signed file, which verifies
+        Assert.Equal(result.Length, output.Length);
+        Assert.True(PdfSignatureVerifier.Verify(output.ToArray()).AreAllIntact);
+    }
+
+    /// <summary>
     ///     Proves that a seekable output stream that is not at position 0 is refused before anything is written.
     /// </summary>
     /// <returns>A task that completes when the test has run.</returns>

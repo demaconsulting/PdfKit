@@ -73,6 +73,34 @@ public class SignatureFieldBuilderTests
     }
 
     /// <summary>
+    ///     Proves that a new field is appended to an indirect form whose field array is also indirect, and to a direct
+    ///     annotation array, keeping the existing flags.
+    /// </summary>
+    [Fact]
+    public void SignatureFieldBuilder_Apply_IndirectFormAndFields_Appends()
+    {
+        // Arrange: an indirect form with an indirect field array and flags 4, and a direct annotation array
+        using var document = PdfDocument.Open(SigningTestDocuments.SimpleDocument());
+        var existing = document.AddObject(new PdfDictionary { ["T"] = PdfString.FromText("Signature1"), ["FT"] = new PdfName("Tx") });
+        var fieldArray = document.AddObject(new PdfArray([existing]));
+        var formReference = document.AddObject(new PdfDictionary { ["Fields"] = fieldArray, ["SigFlags"] = new PdfInteger(4) });
+        document.Catalog["AcroForm"] = formReference;
+        document.Pages[0].Dictionary[PdfName.Annots] = new PdfArray();
+        var fields = SignatureFieldReader.ReadFields(document, out _);
+        var target = SignatureFieldBuilder.Resolve(document, fields, null, "Signature", 0, null);
+
+        // Act: apply
+        SignatureFieldBuilder.Apply(document, target, document.AddObject(new PdfDictionary()), document.AddObject(new PdfDictionary()), null);
+
+        // Assert: the form stayed the same indirect object, its indirect field array and the direct list were extended
+        Assert.Equal("Signature2", target.FullName);
+        Assert.Equal(formReference, document.Catalog["AcroForm"]);
+        Assert.Equal(2, document.Resolve<PdfArray>(fieldArray)!.Count);
+        Assert.Single(document.Pages[0].Dictionary.Get<PdfArray>(PdfName.Annots, document)!);
+        Assert.Equal(7, document.Resolve<PdfDictionary>(formReference)!.Get<PdfInteger>("SigFlags")!.Value);
+    }
+
+    /// <summary>
     ///     Proves that an existing empty signature field is filled with its own rectangle, page, and lock.
     /// </summary>
     [Fact]

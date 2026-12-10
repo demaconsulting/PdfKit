@@ -56,8 +56,10 @@ order.
 3. Clip to [0, width] × [0, height]; nothing left → `OffPage`.
 4. Clipped width or height below `MinSizeRatio × bodySize` → `TooSmall`.
 5. Clipped area above `MaxPageAreaRatio × page area` → `Background`.
-6. Sum the intersection areas of the blocks (from the grid, at most 64) that lie at least `ContainedRatio` inside the
-   image; above `MaxTextCoverage × image area` → `TextBackground`.
+6. Sum the intersection areas of every block of the page (queried from the grid with a candidate limit above the
+   block count, so none is sampled away) that lie at least `ContainedRatio` inside the image; above
+   `MaxTextCoverage × image area` → `TextBackground`. When even that query is cut short by the grid's work bound, the
+   image is too dense with text to examine and is a `TextBackground`.
 7. Otherwise `None`, with the clipped bounds.
 
 **ContentKeys(locations, glyphs)**: letters are numbered in content order by their glyph content index, and an image

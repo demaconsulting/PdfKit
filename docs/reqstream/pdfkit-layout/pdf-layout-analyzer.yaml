@@ -59,6 +59,7 @@ sections:
               Images are first-class regions of the reading flow, and an approximate order must be visible.
             tests:
               - PdfLayoutAnalyzer_Analyze_Extraction_TextOptionsAndImages
+              - PdfLayoutAnalyzer_Analyze_FigureBetweenBlocks_InterleavedSequenceAndApproximateFlag
               - PdfLayoutAnalyzer_Analyze_Limits_TruncatedAndApproximate
 
           - id: PdfKitLayout-PdfLayoutAnalyzer-Limits

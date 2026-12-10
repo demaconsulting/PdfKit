@@ -193,7 +193,26 @@ internal sealed class StructureLayout
         var isTruncated = logicalPage.IsTruncated || letters.Count > _settings.MaxLetters;
         var kept = letters.Count > _settings.MaxLetters ? letters.GetRange(0, _settings.MaxLetters) : letters;
         var glyphs = LayoutGlyph.Project(page, kept, _settings.Words.DirectionTolerance);
-        var builder = new PageBuilder(this, page, glyphs);
+
+        // What the structure misses, with the artifacts when they are not honored
+        var missedLetters = _settings.HonorArtifacts ? logicalPage.UnreferencedLetters : [.. logicalPage.UnreferencedLetters, .. artifactLetters];
+        var missedImages = _settings.HonorArtifacts
+            ? logicalPage.UnreferencedImages
+            : [.. logicalPage.UnreferencedImages, .. logicalPage.Artifacts.SelectMany(artifact => artifact.Images)];
+
+        // Key every drawn image of the page once, so images in the same slot get distinct page-wide ranks
+        var drawnImages = pending.SelectMany(item => item.Images).Concat(missedImages)
+            .Where(image => image.IsDrawn && image.DisplayBounds is not null)
+            .Distinct<PdfPageImage>(ReferenceEqualityComparer.Instance)
+            .ToList();
+        var imageKeys = new Dictionary<PdfPageImage, LayoutContentKey>(ReferenceEqualityComparer.Instance);
+        var keyValues = FigureDetector.ContentKeys([.. drawnImages.Select(image => image.Location)], glyphs);
+        for (var index = 0; index < drawnImages.Count; index++)
+        {
+            imageKeys[drawnImages[index]] = keyValues[index];
+        }
+
+        var builder = new PageBuilder(this, page, glyphs, imageKeys);
 
         // Build the structured items in logical order
         foreach (var item in pending)
@@ -201,11 +220,7 @@ internal sealed class StructureLayout
             builder.Add(item);
         }
 
-        // Group and order what the structure misses, with the artifacts when they are not honored, after them
-        var missedLetters = _settings.HonorArtifacts ? logicalPage.UnreferencedLetters : [.. logicalPage.UnreferencedLetters, .. artifactLetters];
-        var missedImages = _settings.HonorArtifacts
-            ? logicalPage.UnreferencedImages
-            : [.. logicalPage.UnreferencedImages, .. logicalPage.Artifacts.SelectMany(artifact => artifact.Images)];
+        // Group and order what the structure misses after them
         var isApproximate = builder.AddMissed(missedLetters, missedImages);
 
         // Artifacts become decorations; the items are numbered in their final order
@@ -466,14 +481,25 @@ internal sealed class StructureLayout
         private readonly HashSet<LayoutGlyph> _used = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>
+        ///     The page-wide content key of each drawn image of the page.
+        /// </summary>
+        private readonly Dictionary<PdfPageImage, LayoutContentKey> _imageKeys;
+
+        /// <summary>
         ///     Initializes a new instance of the <see cref="PageBuilder"/> class.
         /// </summary>
         /// <param name="layout">The layout whose settings apply.</param>
         /// <param name="page">The page.</param>
         /// <param name="glyphs">All glyphs of the page, in content order.</param>
-        public PageBuilder(StructureLayout layout, PdfPage page, IReadOnlyList<LayoutGlyph> glyphs)
+        /// <param name="imageKeys">The page-wide content key of each drawn image of the page.</param>
+        public PageBuilder(
+            StructureLayout layout,
+            PdfPage page,
+            IReadOnlyList<LayoutGlyph> glyphs,
+            Dictionary<PdfPageImage, LayoutContentKey> imageKeys)
         {
             _layout = layout;
+            _imageKeys = imageKeys;
             _page = page;
             _glyphs = glyphs;
             foreach (var glyph in glyphs)
@@ -622,7 +648,7 @@ internal sealed class StructureLayout
             }
 
             // Its content key is the earliest of its letters and images in content order
-            var keys = FigureDetector.ContentKeys([.. drawn.Select(image => image.Location)], _glyphs).ToList();
+            var keys = drawn.Select(image => _imageKeys[image]).ToList();
             if (glyphs.Count > 0)
             {
                 keys.Add(LayoutContentKey.ForText(glyphs.Min(glyph => glyph.ContentIndex)));
