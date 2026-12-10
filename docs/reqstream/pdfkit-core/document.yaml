@@ -106,6 +106,18 @@ sections:
               - DocumentSubsystem_IncrementalUpdate_ReplacedPage_ReadsNewestVersion
               - DocumentSubsystem_ReadPages_CrossReferenceKinds_FindsPage
 
+          - id: PdfKitCore-Document-RevisionObjects
+            title: >-
+              The Document subsystem shall list, for each revision, the objects written by the revision and the
+              object numbers it frees.
+            justification: |
+              Signature verification compares the objects an update after a signature wrote with their signed
+              versions to classify the change.
+            children:
+              - PdfKitCore-PdfDocument-RevisionObjects
+            tests:
+              - DocumentSubsystem_RevisionObjects_IncrementalUpdate_ListsChangedObjects
+
           - id: PdfKitCore-Document-Repair
             title: >-
               The Document subsystem shall open damaged files by rebuilding the cross-reference table or locating

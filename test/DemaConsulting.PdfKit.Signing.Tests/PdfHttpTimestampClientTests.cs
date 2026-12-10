@@ -1,0 +1,408 @@
+using System.Formats.Asn1;
+using System.Net;
+using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
+using DemaConsulting.PdfKit.Signing.Tests.TestSupport;
+
+namespace DemaConsulting.PdfKit.Signing.Tests;
+
+/// <summary>
+///     Unit tests for the PdfHttpTimestampClient unit: the RFC 3161 HTTP client and timestamp token checks.
+/// </summary>
+/// <remarks>
+///     HTTP is replaced by a stub message handler that answers like a time-stamping authority (or misbehaves), so no
+///     network is used; tokens are signed by the test TSA certificate.
+/// </remarks>
+public class PdfHttpTimestampClientTests
+{
+    /// <summary>
+    ///     The address of the stubbed authority.
+    /// </summary>
+    private static readonly Uri ServiceUri = new("https://tsa.example.test/rfc3161");
+
+    /// <summary>
+    ///     Proves that a request is posted as an RFC 3161 query with a nonce and a certificate request, and that the
+    ///     granted token is returned.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfHttpTimestampClient_GetTimestampTokenAsync_GrantedResponse_ReturnsToken()
+    {
+        // Arrange: a stub authority that echoes the request's imprint and nonce
+        Rfc3161TimestampRequest? received = null;
+        string? contentType = null;
+        using var handler = new StubHandler(async request =>
+        {
+            var parsed = await ParseAsync(request);
+            contentType = request.Content?.Headers.ContentType?.MediaType;
+            received = parsed;
+            return Response(Granted(parsed));
+        });
+        using var http = new HttpClient(handler);
+        var client = new PdfHttpTimestampClient(ServiceUri, http) { PolicyOid = TestTimestampAuthority.PolicyOid };
+        var hash = SHA256.HashData("signature value"u8);
+
+        // Act: request a token
+        var token = await client.GetTimestampTokenAsync(hash, PdfDigestAlgorithm.Sha256, TestContext.Current.CancellationToken);
+
+        // Assert: the request, and a token for the hash
+        Assert.Equal("application/timestamp-query", contentType);
+        Assert.NotNull(received!.GetNonce());
+        Assert.True(received.RequestSignerCertificate);
+        Assert.Equal(TestTimestampAuthority.PolicyOid, received.RequestedPolicyId!.Value);
+        Assert.True(Rfc3161TimestampToken.TryDecode(token, out var decoded, out _));
+        Assert.True(decoded.TokenInfo.GetMessageHash().Span.SequenceEqual(hash));
+    }
+
+    /// <summary>
+    ///     Proves that HTTP errors, rejections, oversize responses, and tokens that answer another request are refused.
+    /// </summary>
+    /// <param name="fault">The kind of bad answer.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData("HttpError")]
+    [InlineData("Rejected")]
+    [InlineData("Oversize")]
+    [InlineData("WrongNonce")]
+    public async Task PdfHttpTimestampClient_GetTimestampTokenAsync_BadResponse_Throws(string fault)
+    {
+        // Arrange: a stub authority answering badly
+        using var handler = new StubHandler(async request =>
+        {
+            var parsed = await ParseAsync(request);
+            return fault switch
+            {
+                "HttpError" => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
+                "Rejected" => Response(Rejected()),
+                "Oversize" => Response(new byte[4096]),
+                _ => Response(Granted(parsed, wrongNonce: true)),
+            };
+        });
+        using var http = new HttpClient(handler);
+        var client = new PdfHttpTimestampClient(ServiceUri, http) { MaxResponseSize = 2048 };
+
+        // Act / Assert: the answer is refused
+        await Assert.ThrowsAsync<PdfSigningException>(() => client.GetTimestampTokenAsync(
+            SHA256.HashData("value"u8), PdfDigestAlgorithm.Sha256, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Proves that an oversize response is refused without being buffered: a declared length past the limit before
+    ///     any of the body is read, and an undeclared streamed body as soon as it passes the limit.
+    /// </summary>
+    /// <param name="declareLength">Whether the response declares its length.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PdfHttpTimestampClient_GetTimestampTokenAsync_StreamedOversizeResponse_RefusedWithoutBuffering(bool declareLength)
+    {
+        // Arrange: a 64 MiB body that counts the bytes read from it
+        var body = new CountingContent(64 * 1024 * 1024, declareLength);
+        using var handler = new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = body }));
+        using var http = new HttpClient(handler);
+        var client = new PdfHttpTimestampClient(ServiceUri, http) { MaxResponseSize = 2048 };
+
+        // Act: request a token
+        var exception = await Assert.ThrowsAsync<PdfSigningException>(() => client.GetTimestampTokenAsync(
+            SHA256.HashData("value"u8), PdfDigestAlgorithm.Sha256, TestContext.Current.CancellationToken));
+
+        // Assert: refused as oversize after reading nothing (declared) or at most one read past the limit (undeclared)
+        Assert.Contains("maximum response size", exception.Message, StringComparison.Ordinal);
+        Assert.True(body.BytesRead <= (declareLength ? 0 : 2048 + 65_536), $"{body.BytesRead} bytes were read.");
+    }
+
+    /// <summary>
+    ///     Proves that invalid construction arguments and request arguments are refused.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfHttpTimestampClient_Constructor_InvalidArguments_Throw()
+    {
+        // Arrange: an HTTP client that is never used
+        using var http = new HttpClient();
+        var client = new PdfHttpTimestampClient(ServiceUri, http);
+
+        // Act / Assert: relative and non-HTTP addresses, null arguments, bad limits, and wrong digests are refused
+        Assert.Throws<ArgumentException>(() => new PdfHttpTimestampClient(new Uri("/tsa", UriKind.Relative), http));
+        Assert.Throws<ArgumentException>(() => new PdfHttpTimestampClient(new Uri("ftp://tsa.example.test"), http));
+        Assert.Throws<ArgumentNullException>(() => new PdfHttpTimestampClient(ServiceUri, null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfHttpTimestampClient(ServiceUri, http) { EstimatedTokenSize = 10 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfHttpTimestampClient(ServiceUri, http) { MaxResponseSize = 10 });
+        await Assert.ThrowsAsync<ArgumentException>(() => client.GetTimestampTokenAsync(new byte[5], PdfDigestAlgorithm.Sha256, CancellationToken.None));
+        Assert.Equal(8192, client.EstimatedTokenSize);
+    }
+
+    /// <summary>
+    ///     Proves that a valid token reports its time, authority, policy, and passing checks.
+    /// </summary>
+    [Fact]
+    public void TimestampToken_Check_ValidToken_ReportsTimeAndAuthority()
+    {
+        // Arrange: a token for some data
+        var data = "data"u8.ToArray();
+        var time = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var token = TestTimestampAuthority.CreateToken(SHA256.HashData(data), TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256), null, time);
+
+        // Act: check it against the data
+        var check = TimestampToken.Check(token, name => Hash(name, data));
+
+        // Assert: every finding
+        Assert.True(check.IsDecoded);
+        Assert.True(check.IsImprintValid);
+        Assert.True(check.IsSignatureValid);
+        Assert.Equal(time, check.Time);
+        Assert.Equal(TestCertificates.Tsa.Thumbprint, check.Authority!.Thumbprint);
+        Assert.Equal(TestTimestampAuthority.PolicyOid, check.PolicyOid);
+    }
+
+    /// <summary>
+    ///     Proves that a token for other data, a tampered token, garbage, and a token without a signing-certificate
+    ///     attribute are reported as such.
+    /// </summary>
+    [Fact]
+    public void TimestampToken_Check_InvalidTokens_ReportsFindings()
+    {
+        // Arrange: tokens with each defect
+        var data = "data"u8.ToArray();
+        var oid = TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256);
+        var otherData = TestTimestampAuthority.CreateToken(SHA256.HashData("other"u8), oid, null, DateTimeOffset.UtcNow);
+        var tampered = TestTimestampAuthority.CreateToken(SHA256.HashData(data), oid, null, DateTimeOffset.UtcNow);
+        tampered[^5] ^= 0x01;
+        var unbound = TestTimestampAuthority.CreateToken(SHA256.HashData(data), oid, null, DateTimeOffset.UtcNow, includeSigningCertificate: false);
+
+        // Act: check each
+        var imprint = TimestampToken.Check(otherData, name => Hash(name, data));
+        var signature = TimestampToken.Check(tampered, name => Hash(name, data));
+        var garbage = TimestampToken.Check(new byte[] { 1, 2, 3 }, name => Hash(name, data));
+        var noBinding = TimestampToken.Check(unbound, name => Hash(name, data));
+
+        // Assert: a token for other data decodes and verifies but its imprint fails; a tampered token is refused by the
+        // OTS decoder or fails its signature check; garbage and unbound tokens do not decode
+        Assert.True(imprint.IsDecoded && !imprint.IsImprintValid && imprint.IsSignatureValid);
+        Assert.False(signature.IsDecoded && signature.IsSignatureValid);
+        Assert.False(garbage.IsDecoded);
+        Assert.False(noBinding.IsDecoded);
+    }
+
+    /// <summary>
+    ///     Proves that a token with a SHA-1 message imprint is still checked but reported as weak, and a SHA-256 one is not.
+    /// </summary>
+    [Fact]
+    public void TimestampToken_Check_Sha1Imprint_ReportedWeak()
+    {
+        // Arrange: tokens for the same data with SHA-1 and SHA-256 imprints
+        var data = "data"u8.ToArray();
+        var sha1 = TestTimestampAuthority.CreateToken(SHA1.HashData(data), "1.3.14.3.2.26", null, DateTimeOffset.UtcNow);
+        var sha256 = TestTimestampAuthority.CreateToken(
+            SHA256.HashData(data), TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256), null, DateTimeOffset.UtcNow);
+
+        // Act: check both
+        var weak = TimestampToken.Check(sha1, name => Hash(name, data));
+        var strong = TimestampToken.Check(sha256, name => Hash(name, data));
+
+        // Assert: both valid; only the SHA-1 token is weak
+        Assert.True(weak.IsDecoded && weak.IsImprintValid && weak.IsSignatureValid);
+        Assert.True(weak.IsImprintWeak);
+        Assert.True(strong.IsImprintValid);
+        Assert.False(strong.IsImprintWeak);
+    }
+
+    /// <summary>
+    ///     Reads the RFC 3161 request a stub authority received.
+    /// </summary>
+    /// <param name="request">The HTTP request.</param>
+    /// <returns>The decoded request.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the body is not a request.</exception>
+    private static async Task<Rfc3161TimestampRequest> ParseAsync(HttpRequestMessage request)
+    {
+        var body = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync();
+        return Rfc3161TimestampRequest.TryDecode(body, out var parsed, out _)
+            ? parsed
+            : throw new InvalidOperationException("The body is not an RFC 3161 request.");
+    }
+
+    /// <summary>
+    ///     Creates a response with a body.
+    /// </summary>
+    /// <param name="body">The body.</param>
+    /// <returns>The response.</returns>
+    private static HttpResponseMessage Response(byte[] body) =>
+        new(HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
+
+    /// <summary>
+    ///     Encodes a granted TimeStampResp answering a request.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <param name="wrongNonce">Whether to put another nonce in the token.</param>
+    /// <returns>The DER response.</returns>
+    private static byte[] Granted(Rfc3161TimestampRequest request, bool wrongNonce = false)
+    {
+        var nonce = wrongNonce ? new byte[] { 0x01, 0x02 } : request.GetNonce()!.Value.ToArray();
+        var token = TestTimestampAuthority.CreateToken(
+            request.GetMessageHash().ToArray(), request.HashAlgorithmId.Value!, nonce, DateTimeOffset.UtcNow);
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            using (writer.PushSequence())
+            {
+                writer.WriteInteger(0);
+            }
+
+            writer.WriteEncodedValue(token);
+        }
+
+        return writer.Encode();
+    }
+
+    /// <summary>
+    ///     Encodes a rejection TimeStampResp.
+    /// </summary>
+    /// <returns>The DER response.</returns>
+    private static byte[] Rejected()
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        using (writer.PushSequence())
+        {
+            writer.WriteInteger(2);
+        }
+
+        return writer.Encode();
+    }
+
+    /// <summary>
+    ///     Computes a digest.
+    /// </summary>
+    /// <param name="name">The hash algorithm.</param>
+    /// <param name="data">The data.</param>
+    /// <returns>The digest.</returns>
+    private static byte[] Hash(HashAlgorithmName name, byte[] data)
+    {
+        using var hash = IncrementalHash.CreateHash(name);
+        hash.AppendData(data);
+        return hash.GetHashAndReset();
+    }
+
+    /// <summary>
+    ///     A message handler that answers every request with a callback.
+    /// </summary>
+    /// <param name="answer">The callback.</param>
+    private sealed class StubHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> answer) : HttpMessageHandler
+    {
+        /// <inheritdoc />
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            answer(request);
+    }
+
+    /// <summary>
+    ///     A response body of zero bytes, produced on demand, that counts how many bytes were read from it.
+    /// </summary>
+    /// <param name="size">The body length.</param>
+    /// <param name="declareSize">Whether the length is declared in the headers.</param>
+    private sealed class CountingContent(long size, bool declareSize) : HttpContent
+    {
+        /// <summary>
+        ///     The number of bytes read.
+        /// </summary>
+        private long _bytesRead;
+
+        /// <summary>
+        ///     Gets the number of bytes read from the body so far, by streaming or buffering.
+        /// </summary>
+        public long BytesRead => Interlocked.Read(ref _bytesRead);
+
+        /// <summary>
+        ///     Produces up to a number of bytes, counting them.
+        /// </summary>
+        /// <param name="count">The bytes wanted.</param>
+        /// <returns>The bytes produced; 0 at the end of the body.</returns>
+        public int Take(int count)
+        {
+            var produced = (int)Math.Min(count, size - BytesRead);
+            Interlocked.Add(ref _bytesRead, produced);
+            return produced;
+        }
+
+        /// <inheritdoc />
+        protected override async Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context)
+        {
+            var chunk = new byte[16384];
+            int produced;
+            while ((produced = Take(chunk.Length)) > 0)
+            {
+                await stream.WriteAsync(chunk.AsMemory(0, produced));
+            }
+        }
+
+        /// <inheritdoc />
+        protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromResult<Stream>(new CountingStream(this));
+
+        /// <inheritdoc />
+        protected override bool TryComputeLength(out long length)
+        {
+            length = size;
+            return declareSize;
+        }
+    }
+
+    /// <summary>
+    ///     A read-only stream over a <see cref="CountingContent"/>.
+    /// </summary>
+    /// <param name="content">The content that produces and counts the bytes.</param>
+    private sealed class CountingStream(CountingContent content) : Stream
+    {
+        /// <inheritdoc />
+        public override bool CanRead => true;
+
+        /// <inheritdoc />
+        public override bool CanSeek => false;
+
+        /// <inheritdoc />
+        public override bool CanWrite => false;
+
+        /// <inheritdoc />
+        public override long Length => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        /// <inheritdoc />
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        /// <inheritdoc />
+        public override int Read(Span<byte> buffer)
+        {
+            var produced = content.Take(buffer.Length);
+            buffer[..produced].Clear();
+            return produced;
+        }
+
+        /// <inheritdoc />
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(Read(buffer.Span));
+
+        /// <inheritdoc />
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            Task.FromResult(Read(buffer.AsSpan(offset, count)));
+
+        /// <inheritdoc />
+        public override void Flush()
+        {
+            // Read-only: nothing to flush
+        }
+
+        /// <inheritdoc />
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+}

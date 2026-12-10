@@ -1,0 +1,62 @@
+---
+# SignatureFieldBuilder Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the SignatureFieldBuilder unit of the PdfKitSigning system: adding or filling the signature
+#   field of a signature and recording its permissions
+
+sections:
+  - title: PdfKitSigning Requirements
+    sections:
+      - title: SignatureFieldBuilder Unit Requirements
+        requirements:
+          - id: PdfKitSigning-SignatureFieldBuilder-NewField
+            title: >-
+              The SignatureFieldBuilder unit shall add a new signature field as a merged field and widget annotation on
+              the chosen page, with the print and locked flags, the page, the rectangle, the value, and the appearance,
+              append it to the interactive form (created when missing) and the page's annotations, and set the
+              SignaturesExist and AppendOnly signature flags.
+            justification: |
+              A signature is the value of a signature field with a widget (ISO 32000-2 §12.7.5.5); the flags tell
+              viewers that the document must be saved incrementally.
+            tests:
+              - SignatureFieldBuilder_Apply_NewField_AddsWidgetToFormAndPage
+
+          - id: PdfKitSigning-SignatureFieldBuilder-ExistingStructures
+            title: >-
+              The SignatureFieldBuilder unit shall append to an interactive form and annotation list wherever they are
+              stored (directly or as indirect objects), keep existing signature flags, and name a new field SignatureN
+              (or TimestampN) with the first free number.
+            justification: |
+              Documents from other producers store these structures in either form; names must not collide.
+            tests:
+              - SignatureFieldBuilder_Apply_ExistingDirectFormAndIndirectAnnots_Appends
+
+          - id: PdfKitSigning-SignatureFieldBuilder-FillField
+            title: >-
+              The SignatureFieldBuilder unit shall fill an existing empty signature field, using its widget's rectangle
+              and page and reporting its lock.
+            justification: |
+              Workflows prepare signature fields in advance for each signer.
+            tests:
+              - SignatureFieldBuilder_Resolve_ExistingEmptyField_UsesItsWidgetAndLock
+
+          - id: PdfKitSigning-SignatureFieldBuilder-Refusals
+            title: >-
+              The SignatureFieldBuilder unit shall refuse a field that is already signed, a field of another type, a new
+              field name that is empty or contains a period, a rectangle for an existing field, and a page outside the
+              document.
+            justification: |
+              Overwriting a signature or adding a field that cannot be named or placed would corrupt the form.
+            tests:
+              - SignatureFieldBuilder_Resolve_UnusableTargets_Throw
+
+          - id: PdfKitSigning-SignatureFieldBuilder-Permissions
+            title: >-
+              The SignatureFieldBuilder unit shall record a certification as a DocMDP signature reference with its
+              level named in the catalog's permissions, and a field lock as a FieldMDP signature reference and the new
+              field's lock dictionary.
+            justification: |
+              These are the structures through which viewers and verifiers learn the permissions (ISO 32000-2 §12.8.2).
+            tests:
+              - SignatureFieldBuilder_CertifyAndAddFieldLock_RecordTransforms

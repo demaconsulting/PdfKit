@@ -44,7 +44,10 @@ Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening,
 
 `PdfRevision` is an immutable sealed class with an internal constructor: `Index` (0 for the original file),
 `CrossReferenceOffset`, `IsCrossReferenceStream`, `HybridStreamOffset` (nullable), `EndOffset` (just past the `%%EOF`
-line, or -1), and `Trailer`. Offsets are physical positions in the data, including bytes before the header.
+line, or -1), `Trailer`, `DefinedObjects` (the identities the section, including a hybrid stream, marks in use, sorted
+by object number; compressed entries have generation 0; object 0 is never listed), and `FreedObjectNumbers` (the
+numbers other than 0 the section marks free, sorted). Offsets are physical positions in the data, including bytes
+before the header. The two lists let signature verification tell which objects an update after a signature wrote.
 
 #### Key Methods
 
@@ -61,7 +64,8 @@ memory buffer, and opens the buffer. The stream is never closed.
 3. Read the catalog's `/Version` name; the effective version is the later of the two. The entry is optional and
    advisory, so a `/Version` that refers to an object that cannot be loaded (`PdfFormatException` or
    `PdfUnsupportedFeatureException`) is treated like a missing or invalid one rather than failing the open.
-4. Map each cross-reference section, oldest first, to a `PdfRevision`.
+4. Map each cross-reference section, oldest first, to a `PdfRevision`, splitting the section's entries into the
+   in-use and compressed identities (`DefinedObjects`) and the free numbers (`FreedObjectNumbers`).
 
 Unexpected .NET exceptions from these steps are wrapped in `PdfFormatException`.
 

@@ -1,0 +1,58 @@
+---
+# PdfSigningTypes Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfSigningTypes unit of the PdfKitSigning system: the public types shared by the
+#   signing and verification units (the signing exception, the certification levels, and the field lock)
+
+sections:
+  - title: PdfKitSigning Requirements
+    sections:
+      - title: PdfSigningTypes Unit Requirements
+        requirements:
+          - id: PdfKitSigning-PdfSigningTypes-FieldLock
+            title: >-
+              The PdfSigningTypes unit shall define field locks that protect the listed fields and their descendants,
+              every field, or every field except the listed ones.
+            justification: |
+              Callers state which field values a signature protects; verifiers apply the same rule.
+            tests:
+              - PdfFieldLock_Locks_ActionsAndAncestors
+
+          - id: PdfKitSigning-PdfSigningTypes-FieldLockComparison
+            title: >-
+              The PdfSigningTypes unit shall treat two field locks as the same when they have the same action and,
+              unless every field is locked, the same set of listed fields in any order.
+            justification: |
+              The signer refuses a requested lock that differs from a signature field's own lock, so locks that protect
+              the same fields must compare equal.
+            tests:
+              - PdfFieldLock_IsSameAs_ActionAndFieldSet
+
+          - id: PdfKitSigning-PdfSigningTypes-FieldLockValidation
+            title: >-
+              The PdfSigningTypes unit shall refuse a field lock with an undefined action, a null or empty field name,
+              or an include action without fields, naming the option that holds it.
+            justification: |
+              An invalid lock cannot be written as a FieldMDP transform and must fail before any key operation.
+            tests:
+              - PdfFieldLock_Validate_InvalidLocks_Throw
+
+          - id: PdfKitSigning-PdfSigningTypes-CertificationLevels
+            title: >-
+              The PdfSigningTypes unit shall define the certification levels no changes, form filling, and form filling
+              and annotations with the DocMDP permission values 1, 2, and 3.
+            justification: |
+              The values are written as the /P entry of the DocMDP transform (ISO 32000-2 §12.8.2.2) and read back by
+              the verifier.
+            tests:
+              - PdfCertificationLevel_Values_MatchDocMdpPermissions
+
+          - id: PdfKitSigning-PdfSigningTypes-Exception
+            title: >-
+              The PdfSigningTypes unit shall define the signing exception as a PdfKit exception with a default message,
+              a message, and an optional cause.
+            justification: |
+              One handler can catch every PdfKit failure, and callers need the underlying cause of a signing failure.
+            tests:
+              - PdfSigningException_Constructors_MessageAndCause

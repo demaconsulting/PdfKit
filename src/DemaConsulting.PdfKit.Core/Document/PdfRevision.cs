@@ -17,8 +17,10 @@ namespace DemaConsulting.PdfKit;
 ///         The offsets are byte positions in the file data, including any bytes that precede the <c>%PDF-</c>
 ///         header. They tell later steps where a revision ends (<see cref="EndOffset"/>, what a signature covers
 ///         and where the next update is appended) and where its cross-reference section starts
-///         (<see cref="CrossReferenceOffset"/>, the value a following update writes as <c>/Prev</c>). Instances are
-///         immutable and thread-safe, except that <see cref="Trailer"/> is the document's mutable dictionary.
+///         (<see cref="CrossReferenceOffset"/>, the value a following update writes as <c>/Prev</c>).
+///         <see cref="DefinedObjects"/> and <see cref="FreedObjectNumbers"/> list what the revision's section
+///         changed, which lets signature verification report what an update made after a signature did. Instances
+///         are immutable and thread-safe, except that <see cref="Trailer"/> is the document's mutable dictionary.
 ///     </para>
 /// </remarks>
 public sealed class PdfRevision
@@ -32,22 +34,35 @@ public sealed class PdfRevision
     /// <param name="hybridStreamOffset">The byte offset of the hybrid file's <c>/XRefStm</c> stream, or <see langword="null"/>.</param>
     /// <param name="endOffset">The byte offset just past the revision's <c>%%EOF</c> line, or -1.</param>
     /// <param name="trailer">The revision's trailer dictionary; must not be null.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="trailer"/> is null.</exception>
+    /// <param name="definedObjects">The identities the section marks in use, in any order; must not be null.</param>
+    /// <param name="freedObjectNumbers">The object numbers the section marks free, in any order; must not be null.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     Thrown when <paramref name="trailer"/>, <paramref name="definedObjects"/>, or
+    ///     <paramref name="freedObjectNumbers"/> is null.
+    /// </exception>
     internal PdfRevision(
         int index,
         long crossReferenceOffset,
         bool isCrossReferenceStream,
         long? hybridStreamOffset,
         long endOffset,
-        PdfDictionary trailer)
+        PdfDictionary trailer,
+        IEnumerable<PdfObjectId> definedObjects,
+        IEnumerable<int> freedObjectNumbers)
     {
         ArgumentNullException.ThrowIfNull(trailer);
+        ArgumentNullException.ThrowIfNull(definedObjects);
+        ArgumentNullException.ThrowIfNull(freedObjectNumbers);
         Index = index;
         CrossReferenceOffset = crossReferenceOffset;
         IsCrossReferenceStream = isCrossReferenceStream;
         HybridStreamOffset = hybridStreamOffset;
         EndOffset = endOffset;
         Trailer = trailer;
+
+        // Sorted copies give a stable, comparable order whatever order the section listed its entries in
+        DefinedObjects = definedObjects.OrderBy(id => id.Number).ToList().AsReadOnly();
+        FreedObjectNumbers = freedObjectNumbers.Order().ToList().AsReadOnly();
     }
 
     /// <summary>
@@ -83,6 +98,25 @@ public sealed class PdfRevision
     ///     Gets the revision's trailer dictionary (the stream dictionary for a cross-reference stream).
     /// </summary>
     public PdfDictionary Trailer { get; }
+
+    /// <summary>
+    ///     Gets the objects the revision's cross-reference section marks in use, sorted by object number: the
+    ///     objects the revision wrote or rewrote.
+    /// </summary>
+    /// <remarks>
+    ///     The entries of a hybrid file's <c>/XRefStm</c> stream count as part of the revision. An object stored
+    ///     in an object stream is listed with generation 0. The section of the original file lists every object
+    ///     of the file; the section of an incremental update lists only what the update added or changed (plus
+    ///     any structural objects it needs, such as a cross-reference stream or an object stream). Object 0, the
+    ///     head of the free list, is never listed.
+    /// </remarks>
+    public IReadOnlyList<PdfObjectId> DefinedObjects { get; }
+
+    /// <summary>
+    ///     Gets the object numbers, other than 0, that the revision's cross-reference section marks free, sorted
+    ///     ascending: objects the revision deleted, or numbers it reserved without an object.
+    /// </summary>
+    public IReadOnlyList<int> FreedObjectNumbers { get; }
 
     /// <summary>
     ///     Returns a short description of the revision, for diagnostics.

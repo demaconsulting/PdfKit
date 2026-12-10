@@ -57,6 +57,7 @@ words:
   - begincodespacerange
   - beginnotdefchar
   - beginnotdefrange
+  - brainpool
   - Aiello
   - bfchar
   - bfrange
@@ -181,6 +182,8 @@ words:
   - unidirectionality
   - usecmap
   - Unmappable
+  - unencodable
+  - Unencodable
   - venv
   - xmpmeta
   - xobject
@@ -188,6 +191,19 @@ words:
   - yamlfix
   - YCCK
   - zapfdingbats
+  - Acro
+  - CAdES
+  - eIDAS
+  - IDAS
+  - ETSI
+  - libqpdf
+  - OCSP
+  - PAdES
+  - Pades
+  - pikepdf
+  - pyhanko
+  - pyHanko
+  - qpdf
 
 # Exclude common build artifacts, dependencies, and vendored third-party code
 ignorePaths:

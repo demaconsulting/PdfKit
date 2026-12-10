@@ -162,6 +162,13 @@ the newest title.
 Opens a file with an original and two updates and asserts the cross-reference offsets, end offsets, and kinds that
 the builder recorded.
 
+### Revision Objects: Objects of Each Revision
+
+**Test**: `PdfKitCore_RevisionObjects_UpdatedFile_ListsObjectsPerRevision`
+
+Opens a file with an original and two updates (one adding an object, one rewriting one) and asserts the objects each
+revision defines, in object number order.
+
 ### Object Streams: Compressed Page
 
 **Test**: `PdfKitCore_ObjectStreams_CompressedPage_ReadsPage`

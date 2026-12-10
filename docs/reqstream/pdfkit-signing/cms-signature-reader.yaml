@@ -1,0 +1,74 @@
+---
+# CmsSignatureReader Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the CmsSignatureReader unit of the PdfKitSigning system: decoding and checking the CMS of a
+#   PDF signature from an untrusted file
+
+sections:
+  - title: PdfKitSigning Requirements
+    sections:
+      - title: CmsSignatureReader Unit Requirements
+        requirements:
+          - id: PdfKitSigning-CmsSignatureReader-Decode
+            title: >-
+              The CmsSignatureReader unit shall decode a CMS SignedData with exactly one signer and report the signer
+              certificate, the embedded certificates, and the digest and signature algorithms.
+            justification: |
+              Verification reports who signed and how; a PDF signature has exactly one signer.
+            children:
+              - PdfKit-OTS-CryptographyPkcs-SignerInfo
+            tests:
+              - CmsSignatureReader_Read_ValidSignature_ReportsSignerAndChecks
+
+          - id: PdfKitSigning-CmsSignatureReader-Checks
+            title: >-
+              The CmsSignatureReader unit shall report whether the signed message digest equals the digest of the
+              signed bytes and whether the signature verifies, without deciding trust.
+            justification: |
+              Integrity is the core of verification; trust is a separate decision under the caller's policy.
+            children:
+              - PdfKit-OTS-CryptographyPkcs-VerifyCms
+            tests:
+              - CmsSignatureReader_Read_ValidSignature_ReportsSignerAndChecks
+              - CmsSignatureReader_Read_ChangedContent_DigestAndSignatureInvalid
+
+          - id: PdfKitSigning-CmsSignatureReader-Malformed
+            title: >-
+              The CmsSignatureReader unit shall report a CMS that does not decode, does not have exactly one signer, or
+              whose encapsulated content type or signed contentType attribute is not id-data as a problem, without
+              throwing.
+            justification: |
+              Signatures come from untrusted files; hostile content must be reported, not crash verification, and a
+              PDF signature signs raw bytes (id-data), so another content type is not the structure verified here.
+            tests:
+              - CmsSignatureReader_Read_MalformedOrTwoSigners_ReportsProblem
+              - CmsSignatureReader_Read_NonDataContentType_ReportsProblem
+              - CmsSignatureReader_Read_NonDataContentTypeAttribute_ReportsProblem
+
+          - id: PdfKitSigning-CmsSignatureReader-Binding
+            title: >-
+              The CmsSignatureReader unit shall report whether a signing-certificate or signing-certificate-v2
+              attribute binds the signer certificate, names another certificate, or is absent.
+            justification: |
+              The binding prevents certificate substitution and is required by PAdES.
+            tests:
+              - CmsSignatureReader_Read_SigningCertificateAttribute_ReportsBinding
+
+          - id: PdfKitSigning-CmsSignatureReader-Attributes
+            title: >-
+              The CmsSignatureReader unit shall report the signing-time attribute, the signature-timestamp token, and
+              the signature value the token covers.
+            justification: |
+              Verification reports the claimed signing time and checks the signature timestamp.
+            tests:
+              - CmsSignatureReader_Read_SigningTimeAndTimestamp_Reported
+
+          - id: PdfKitSigning-CmsSignatureReader-WeakDigest
+            title: >-
+              The CmsSignatureReader unit shall check signatures made with SHA-1 and report them as weak, and shall
+              check signatures without signed attributes over the content digest.
+            justification: |
+              Old signatures must still be checked, but their weakness must be visible.
+            tests:
+              - CmsSignatureReader_Read_Sha1Digest_ReportedWeak

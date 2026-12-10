@@ -114,6 +114,19 @@ input-files:
   - docs/design/pdfkit-layout/header-footer-detector.md
   - docs/design/pdfkit-layout/structure-layout.md
   - docs/design/pdfkit-layout/pdf-layout-analyzer.md
+  - docs/design/pdfkit-signing.md
+  - docs/design/pdfkit-signing/pdf-signing-types.md
+  - docs/design/pdfkit-signing/pdf-certificate-signer.md
+  - docs/design/pdfkit-signing/cms-signature-builder.md
+  - docs/design/pdfkit-signing/cms-signature-reader.md
+  - docs/design/pdfkit-signing/pdf-http-timestamp-client.md
+  - docs/design/pdfkit-signing/signature-byte-range.md
+  - docs/design/pdfkit-signing/signature-field-reader.md
+  - docs/design/pdfkit-signing/signature-field-builder.md
+  - docs/design/pdfkit-signing/signature-appearance-builder.md
+  - docs/design/pdfkit-signing/revision-change-analyzer.md
+  - docs/design/pdfkit-signing/pdf-signature-verifier.md
+  - docs/design/pdfkit-signing/pdf-document-signer.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md
@@ -126,6 +139,7 @@ input-files:
   - docs/design/ots.md
   - docs/design/ots/help-cards.md
   - docs/design/ots/test-results.md
+  - docs/design/ots/cryptography-pkcs.md
   - docs/design/ots/tools/buildmark.md
   - docs/design/ots/tools/canvasnet.md
   - docs/design/ots/tools/fileassert.md

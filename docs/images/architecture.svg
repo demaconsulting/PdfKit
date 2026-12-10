@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="898" viewBox="0 0 960 898" font-family="Segoe UI, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="898" viewBox="0 0 1000 898" font-family="Segoe UI, Arial, sans-serif">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
     </marker>
   </defs>
-  <rect x="14" y="16" width="935" height="873" rx="28" fill="#d5dce6"/>
-  <rect x="10" y="10" width="935" height="873" rx="28" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+  <rect x="14" y="16" width="975" height="873" rx="28" fill="#d5dce6"/>
+  <rect x="10" y="10" width="975" height="873" rx="28" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
 
   <g transform="translate(30,30)">
     <!-- Callers: an application uses the library; a user or CI pipeline runs the tool -->
@@ -13,14 +13,27 @@
       <rect x="150" y="0" width="250" height="60" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
       <text x="275" y="27" font-size="16" font-weight="600" fill="#92400e">Your application</text>
       <text x="275" y="47" font-size="13" fill="#92400e">Calls the library API</text>
-      <rect x="460" y="0" width="260" height="60" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
-      <text x="590" y="27" font-size="16" font-weight="600" fill="#92400e">User or CI pipeline</text>
-      <text x="590" y="47" font-size="13" fill="#92400e">Runs the pdfkit command</text>
+      <rect x="500" y="0" width="260" height="60" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+      <text x="630" y="27" font-size="16" font-weight="600" fill="#92400e">User or CI pipeline</text>
+      <text x="630" y="47" font-size="13" fill="#92400e">Runs the pdfkit command</text>
     </g>
     <line x1="275" y1="64" x2="275" y2="100" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
     <text x="287" y="86" font-size="12" fill="#334155">C# API</text>
-    <line x1="590" y1="64" x2="590" y2="224" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
-    <text x="602" y="146" font-size="12" fill="#334155">command line</text>
+    <path d="M764,30 H790 V252 H764" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="798" y="146" font-size="12" fill="#334155">command line</text>
+
+    <!-- PdfKitSigning library: signing, timestamps, and verification built on the public API of PdfKitCore -->
+    <path d="M404,30 H440 V128 H496" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <rect x="500" y="104" width="260" height="96" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2"/>
+    <text x="516" y="126" font-size="14" font-weight="600" fill="#2563eb">DemaConsulting.PdfKit.Signing</text>
+    <g text-anchor="middle">
+      <rect x="516" y="134" width="228" height="56" rx="8" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+      <text x="630" y="152" font-size="12" fill="#7f1d1d">Sign, certify, timestamp</text>
+      <text x="630" y="167" font-size="12" fill="#7f1d1d">Verify signatures and changes</text>
+      <text x="630" y="182" font-size="12" fill="#7f1d1d">Uses Cryptography.Pkcs</text>
+    </g>
+    <path d="M496,176 H460 V252 H404" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="454" y="222" font-size="12" fill="#334155" text-anchor="end">built on</text>
 
     <path d="M146,30 H126 V252 H146" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
     <text x="120" y="142" font-size="12" fill="#334155" text-anchor="end">or directly</text>
@@ -38,7 +51,7 @@
 
     <g transform="translate(0,124)">
     <!-- PdfKitCore library: reading, writing, content building and editing, interpretation, extraction, and tagged
-         structure reading are available; tagged writing and signing are planned -->
+         structure reading are available; tagged writing is planned -->
     <rect x="150" y="104" width="250" height="502" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2"/>
     <text x="166" y="126" font-size="14" font-weight="600" fill="#2563eb">DemaConsulting.PdfKit.Core</text>
     <g text-anchor="middle">
@@ -67,11 +80,11 @@
       <text x="275" y="505" font-size="12" fill="#3f6212">Structure tree, artifacts</text>
       <text x="275" y="520" font-size="12" fill="#3f6212">Logical reading order</text>
       <rect x="166" y="534" width="218" height="60" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4"/>
-      <text x="275" y="554" font-size="13" font-weight="600" fill="#475569">Planned</text>
-      <text x="275" y="571" font-size="12" fill="#475569">Tagged writing</text>
-      <text x="275" y="586" font-size="12" fill="#475569">Signing</text>
+      <text x="275" y="560" font-size="13" font-weight="600" fill="#475569">Planned</text>
+      <text x="275" y="578" font-size="12" fill="#475569">Tagged writing</text>
     </g>
 
+    <g transform="translate(40,0)">
     <!-- PdfKitTool dotnet tool -->
     <rect x="460" y="104" width="260" height="502" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2"/>
     <text x="476" y="126" font-size="14" font-weight="600" fill="#2563eb">DemaConsulting.PdfKit.Tool</text>
@@ -90,25 +103,27 @@
       <text x="650" y="498" font-size="12" fill="#1e40af">Path helpers</text>
     </g>
 
+    </g>
+
     <!-- The tool package bundles the library; no tool unit calls it yet -->
-    <line x1="456" y1="366" x2="404" y2="366" stroke="#475569" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a)"/>
-    <text x="430" y="358" font-size="12" fill="#334155" text-anchor="middle">bundles</text>
+    <line x1="496" y1="366" x2="404" y2="366" stroke="#475569" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+    <text x="450" y="358" font-size="12" fill="#334155" text-anchor="middle">bundles</text>
 
     <!-- Dependencies -->
     <line x1="275" y1="610" x2="275" y2="634" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
     <text x="287" y="626" font-size="12" fill="#334155">built on</text>
-    <line x1="590" y1="610" x2="590" y2="634" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
-    <text x="602" y="626" font-size="12" fill="#334155">uses</text>
+    <line x1="630" y1="610" x2="630" y2="634" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="642" y="626" font-size="12" fill="#334155">uses</text>
     <g text-anchor="middle">
       <rect x="150" y="638" width="250" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
       <text x="275" y="664" font-size="15" font-weight="600" fill="#334155">.NET Base Class Library</text>
       <text x="275" y="684" font-size="12" fill="#475569">No runtime packages</text>
-      <rect x="460" y="638" width="124" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
-      <text x="522" y="664" font-size="15" font-weight="600" fill="#334155">HelpCards</text>
-      <text x="522" y="684" font-size="12" fill="#475569">Built-in help</text>
-      <rect x="596" y="638" width="124" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
-      <text x="658" y="664" font-size="15" font-weight="600" fill="#334155">TestResults</text>
-      <text x="658" y="684" font-size="12" fill="#475569">TRX and JUnit</text>
+      <rect x="500" y="638" width="124" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+      <text x="562" y="664" font-size="15" font-weight="600" fill="#334155">HelpCards</text>
+      <text x="562" y="684" font-size="12" fill="#475569">Built-in help</text>
+      <rect x="636" y="638" width="124" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+      <text x="698" y="664" font-size="15" font-weight="600" fill="#334155">TestResults</text>
+      <text x="698" y="684" font-size="12" fill="#475569">TRX and JUnit</text>
     </g>
 
     <!-- PDF files: the library reads them and writes new and updated files -->
@@ -121,6 +136,7 @@
     <line x1="146" y1="357" x2="114" y2="357" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
 
     <!-- Tool outputs -->
+    <g transform="translate(40,0)">
     <line x1="724" y1="322" x2="746" y2="322" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
     <rect x="750" y="246" width="150" height="152" rx="12" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
     <text x="825" y="272" font-size="16" font-weight="600" fill="#166534" text-anchor="middle">Outputs</text>
@@ -131,6 +147,7 @@
       <text x="825" y="339">TRX, JUnit results</text>
       <rect x="762" y="356" width="126" height="28" rx="5" fill="#ffffff" stroke="#16a34a" stroke-dasharray="5 3"/>
       <text x="825" y="375">PDF, text (planned)</text>
+    </g>
     </g>
     </g>
   </g>

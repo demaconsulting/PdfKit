@@ -119,9 +119,9 @@
   <rect x="58" y="200" width="132" height="6" rx="3" fill="url(#brand)"/>
   <text class="tag" x="56" y="266">PDF library and tool</text>
   <text class="tag" x="56" y="314" style="fill: #a5b4fc">for .NET.</text>
-  <text class="body" x="58" y="368">Today: PDF reading (pages, objects,</text>
-  <text class="body" x="58" y="402">decryption) and the pdfkit CLI. Writing,</text>
-  <text class="body" x="58" y="436">extraction, and signing are planned.</text>
+  <text class="body" x="58" y="368">Read, write, and extract PDF; analyze</text>
+  <text class="body" x="58" y="402">layout; sign and verify signatures;</text>
+  <text class="body" x="58" y="436">plus the pdfkit CLI.</text>
   <!-- Two-line command box -->
   <rect x="56" y="468" width="480" height="90" rx="12" fill="#0a1022" fill-opacity="0.8" stroke="#a78bfa" stroke-opacity="0.45" stroke-width="1.5"/>
   <text class="cmd prompt" x="78" y="503">$</text>

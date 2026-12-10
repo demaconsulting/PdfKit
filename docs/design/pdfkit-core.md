@@ -9,8 +9,9 @@ This document provides the system-level design for PdfKitCore, the `DemaConsulti
 PdfKitCore is the foundational PdfKit library for reading, building, modifying, extracting content from, and digitally
 signing PDF files. Today it reads PDF documents at the structure level, creates and edits documents through the object
 model, edits, reorders, and merges pages, reads and writes XMP metadata, reads annotations and links, and saves
-documents in full or as incremental updates; writing tagged PDF and signing are planned, and layout analysis (words,
-lines, blocks, columns, and reading order) is provided by the PdfKitLayout system on top of this library's public API.
+documents in full or as incremental updates; writing tagged PDF is planned, layout analysis (words, lines, blocks,
+columns, and reading order) is provided by the PdfKitLayout system, and digital signatures (signing, timestamps, and
+verification) by the PdfKitSigning system, both on top of this library's public API.
 It also provides the 14 standard fonts with their Adobe metrics and embeds TrueType and OpenType fonts (subset to the
 glyphs shown) for encoding and measuring text, creates images from JPEG, PNG, and pixel data, builds the content of
 pages and form XObjects with a checked content builder, parses existing content into editable content operations that it

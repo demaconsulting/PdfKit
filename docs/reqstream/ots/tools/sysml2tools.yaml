@@ -28,6 +28,7 @@ sections:
               - SysML2Tools_SoftwareStructureViewSvg
               - SysML2Tools_PdfKitCoreViewSvg
               - SysML2Tools_PdfKitLayoutViewSvg
+              - SysML2Tools_PdfKitSigningViewSvg
               - SysML2Tools_PdfKitToolViewSvg
               - SysML2Tools_CliViewSvg
               - SysML2Tools_SelfTestViewSvg

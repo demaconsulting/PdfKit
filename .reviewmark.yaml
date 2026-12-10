@@ -1836,6 +1836,234 @@ reviews:
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutPage.cs"                 # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutAnalyzerTests.cs"  # unit tests
 
+  # PdfKitSigning-Architecture Review (one per system)
+  - id: PdfKitSigning-Architecture
+    title: Review that PdfKitSigning Architecture Satisfies Requirements
+    context:
+      - "README.md"
+      - "docs/user_guide/**/*.md"
+    paths:
+      - "docs/reqstream/pdfkit-signing.yaml"                                # system requirements
+      - "docs/design/introduction.md"                                       # design introduction
+      - "docs/design/pdfkit-signing.md"                                     # system design
+      - "docs/verification/introduction.md"                                 # verification introduction
+      - "docs/verification/pdfkit-signing.md"                               # system verification
+      - "test/DemaConsulting.PdfKit.Signing.Tests/PdfKitSigningTests*.cs"   # system integration tests
+      - "test/DemaConsulting.PdfKit.Signing.Tests/TestSupport/**/*.cs"      # shared test support
+      - "test/DemaConsulting.PdfKit.Signing.Tests/Fixtures/README.md"       # fixture provenance
+
+  # PdfKitSigning-Design Review (one per system)
+  - id: PdfKitSigning-Design
+    title: Review that PdfKitSigning Design is Consistent and Complete
+    context:
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/platform-requirements.yaml"          # platform requirements
+      - "docs/design/introduction.md"                                       # design introduction
+      - "docs/design/pdfkit-signing.md"                                     # system design
+      - "docs/design/pdfkit-signing/**/*.md"                                # all system design documents
+      - "docs/design/ots.md"                                                # OTS overview
+
+  # PdfKitSigning-Verification Review (one per system)
+  - id: PdfKitSigning-Verification
+    title: Review that PdfKitSigning Verification is Consistent and Complete
+    context:
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/verification/introduction.md"                                 # verification introduction
+      - "docs/verification/pdfkit-signing.md"                               # system verification
+      - "docs/verification/pdfkit-signing/**/*.md"                          # all verification documents
+      - "docs/verification/ots.md"                                          # OTS overview
+
+  # PdfKitSigning-AllRequirements Review (one per system)
+  - id: PdfKitSigning-AllRequirements
+    title: Review that All PdfKitSigning Requirements are Complete
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/**/*.yaml"                           # all unit requirements
+
+  # PdfKitSigning-PdfCertificateSigner Review (one per unit)
+  - id: PdfKitSigning-PdfCertificateSigner
+    title: Review that PdfKitSigning PdfCertificateSigner Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/pdf-certificate-signer.yaml"         # unit requirements
+      - "docs/design/pdfkit-signing/pdf-certificate-signer.md"              # unit design
+      - "docs/verification/pdfkit-signing/pdf-certificate-signer.md"        # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/IPdfSigner.cs"                   # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfCertificateSigner.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfSignatureAlgorithm.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfDigestAlgorithm.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/PdfCertificateSignerTests.cs"  # unit tests
+
+  # PdfKitSigning-CmsSignatureBuilder Review (one per unit)
+  - id: PdfKitSigning-CmsSignatureBuilder
+    title: Review that PdfKitSigning CmsSignatureBuilder Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/cms-signature-builder.yaml"          # unit requirements
+      - "docs/design/pdfkit-signing/cms-signature-builder.md"               # unit design
+      - "docs/verification/pdfkit-signing/cms-signature-builder.md"         # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/CmsSignatureBuilder.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Signing/CmsObjectIdentifiers.cs"         # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/CmsSignatureBuilderTests.cs"  # unit tests
+
+  # PdfKitSigning-CmsSignatureReader Review (one per unit)
+  - id: PdfKitSigning-CmsSignatureReader
+    title: Review that PdfKitSigning CmsSignatureReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/cms-signature-reader.yaml"           # unit requirements
+      - "docs/design/pdfkit-signing/cms-signature-reader.md"                # unit design
+      - "docs/verification/pdfkit-signing/cms-signature-reader.md"          # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/CmsSignatureReader.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/CmsSignatureReaderTests.cs"  # unit tests
+
+  # PdfKitSigning-PdfHttpTimestampClient Review (one per unit)
+  - id: PdfKitSigning-PdfHttpTimestampClient
+    title: Review that PdfKitSigning PdfHttpTimestampClient Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/pdf-http-timestamp-client.yaml"      # unit requirements
+      - "docs/design/pdfkit-signing/pdf-http-timestamp-client.md"           # unit design
+      - "docs/verification/pdfkit-signing/pdf-http-timestamp-client.md"     # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/IPdfTimestampClient.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfHttpTimestampClient.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Signing/TimestampToken.cs"               # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/PdfHttpTimestampClientTests.cs"  # unit tests
+
+  # PdfKitSigning-SignatureByteRange Review (one per unit)
+  - id: PdfKitSigning-SignatureByteRange
+    title: Review that PdfKitSigning SignatureByteRange Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/signature-byte-range.yaml"           # unit requirements
+      - "docs/design/pdfkit-signing/signature-byte-range.md"                # unit design
+      - "docs/verification/pdfkit-signing/signature-byte-range.md"          # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/SignatureByteRange.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/SignatureByteRangeTests.cs"  # unit tests
+
+  # PdfKitSigning-SignatureFieldReader Review (one per unit)
+  - id: PdfKitSigning-SignatureFieldReader
+    title: Review that PdfKitSigning SignatureFieldReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/signature-field-reader.yaml"         # unit requirements
+      - "docs/design/pdfkit-signing/signature-field-reader.md"              # unit design
+      - "docs/verification/pdfkit-signing/signature-field-reader.md"        # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/SignatureFieldReader.cs"         # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/SignatureFieldReaderTests.cs"  # unit tests
+
+  # PdfKitSigning-SignatureFieldBuilder Review (one per unit)
+  - id: PdfKitSigning-SignatureFieldBuilder
+    title: Review that PdfKitSigning SignatureFieldBuilder Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/signature-field-builder.yaml"        # unit requirements
+      - "docs/design/pdfkit-signing/signature-field-builder.md"             # unit design
+      - "docs/verification/pdfkit-signing/signature-field-builder.md"       # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/SignatureFieldBuilder.cs"        # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/SignatureFieldBuilderTests.cs"  # unit tests
+
+  # PdfKitSigning-SignatureAppearanceBuilder Review (one per unit)
+  - id: PdfKitSigning-SignatureAppearanceBuilder
+    title: Review that PdfKitSigning SignatureAppearanceBuilder Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/signature-appearance-builder.yaml"   # unit requirements
+      - "docs/design/pdfkit-signing/signature-appearance-builder.md"        # unit design
+      - "docs/verification/pdfkit-signing/signature-appearance-builder.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/PdfSignatureAppearance.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfSignatureAppearanceContext.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Signing/SignatureAppearanceBuilder.cs"   # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/SignatureAppearanceBuilderTests.cs"  # unit tests
+
+  # PdfKitSigning-PdfDocumentSigner Review (one per unit)
+  - id: PdfKitSigning-PdfDocumentSigner
+    title: Review that PdfKitSigning PdfDocumentSigner Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/pdf-document-signer.yaml"            # unit requirements
+      - "docs/design/pdfkit-signing/pdf-document-signer.md"                 # unit design
+      - "docs/verification/pdfkit-signing/pdf-document-signer.md"           # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/PdfDocumentSigner.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfSignatureOptions.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfDocumentTimestampOptions.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfSubFilter.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfSigningResult.cs"             # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/PdfDocumentSignerTests.cs"  # unit tests
+
+  # PdfKitSigning-PdfSigningTypes Review (one per unit)
+  - id: PdfKitSigning-PdfSigningTypes
+    title: Review that PdfKitSigning PdfSigningTypes Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/pdf-signing-types.yaml"              # unit requirements
+      - "docs/design/pdfkit-signing/pdf-signing-types.md"                   # unit design
+      - "docs/verification/pdfkit-signing/pdf-signing-types.md"             # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/PdfSigningException.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfCertificationLevel.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfFieldLock.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfFieldLockAction.cs"           # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/PdfSigningTypesTests.cs"  # unit tests
+
+  # PdfKitSigning-RevisionChangeAnalyzer Review (one per unit)
+  - id: PdfKitSigning-RevisionChangeAnalyzer
+    title: Review that PdfKitSigning RevisionChangeAnalyzer Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/revision-change-analyzer.yaml"       # unit requirements
+      - "docs/design/pdfkit-signing/revision-change-analyzer.md"            # unit design
+      - "docs/verification/pdfkit-signing/revision-change-analyzer.md"      # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/RevisionChangeAnalyzer.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfRevisionChanges.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfModificationLevel.cs"         # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/RevisionChangeAnalyzerTests.cs"  # unit tests
+
+  # PdfKitSigning-PdfSignatureVerifier Review (one per unit)
+  - id: PdfKitSigning-PdfSignatureVerifier
+    title: Review that PdfKitSigning PdfSignatureVerifier Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/pdf-signature-verifier.yaml"         # unit requirements
+      - "docs/design/pdfkit-signing/pdf-signature-verifier.md"              # unit design
+      - "docs/verification/pdfkit-signing/pdf-signature-verifier.md"        # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/PdfSignatureVerifier.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfVerificationOptions.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfSignatureVerification.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfSignatureInfo.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfSignatureKind.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfTimestampInfo.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfChainValidation.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfSignatureIssue.cs"            # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/PdfSignatureVerifierTests.cs"  # unit tests
+
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture
     title: Review that PdfKitTool Architecture Satisfies Requirements
@@ -2010,6 +2238,15 @@ reviews:
       - "docs/design/ots/tools/canvasnet.md"                        # OTS integration design
       - "docs/verification/ots/tools/canvasnet.md"                  # OTS verification
 
+  # OTS-CryptographyPkcs Review (one per OTS item)
+  - id: OTS-CryptographyPkcs
+    title: Review that CryptographyPkcs Provides Required Functionality
+    paths:
+      - "docs/reqstream/ots/cryptography-pkcs.yaml"                 # OTS requirements
+      - "docs/design/ots/cryptography-pkcs.md"                      # OTS integration design
+      - "docs/verification/ots/cryptography-pkcs.md"                # OTS verification
+      - "test/OtsSoftwareTests/CryptographyPkcsTests.cs"            # OTS integration tests
+      - "test/OtsSoftwareTests/OtsSoftwareTests.csproj"             # pins the OTS versions under test
   # OTS-FileAssert Review (one per OTS item)
   - id: OTS-FileAssert
     title: Review that FileAssert Provides Required Functionality

@@ -1,0 +1,430 @@
+---
+# Software System Requirements for PdfKitSigning (the DemaConsulting.PdfKit.Signing library)
+#
+# PURPOSE:
+# - Define the externally visible behavior of the digital signature library from the perspective of its consumers
+#   (for example ReviewCenter's 21 CFR Part 11 attestation workflows), without specifying implementation details
+# - Each system requirement is decomposed into the unit requirements listed as its children, and is verified by the
+#   system tests in PdfKitSigningTests*.cs
+
+sections:
+  - title: PdfKitSigning Requirements
+    requirements:
+      - id: PdfKitSigning-SignIncremental
+        title: >-
+          The library shall sign a document by appending one incremental update after its unchanged original bytes, with
+          a signature that covers the whole updated file except the signature value and verifies.
+        tags: [system]
+        justification: |
+          Incremental updates keep the signed bytes and every earlier signature intact (ISO 32000-2 §7.5.6, §12.8);
+          rewriting the file would invalidate them.
+        children:
+          - PdfKitSigning-SignatureByteRange-Placeholders
+          - PdfKitSigning-SignatureByteRange-Digest
+          - PdfKitSigning-PdfDocumentSigner-Update
+        tests:
+          - PdfKitSigning_Sign_UnsignedDocument_OriginalBytesUnchangedAndSignatureValid
+
+      - id: PdfKitSigning-SignatureFormats
+        title: >-
+          The library shall create PAdES baseline signatures (ETSI.CAdES.detached, binding the signer certificate and
+          without a CMS signing-time attribute) by default, and adbe.pkcs7.detached signatures with the signing time as
+          a CMS attribute on request.
+        tags: [system]
+        justification: |
+          PAdES (ETSI EN 319 142-1) is the signature format recognized under eIDAS and by current validators;
+          adbe.pkcs7.detached keeps compatibility with consumers that expect the classic encoding.
+        children:
+          - PdfKitSigning-CmsSignatureBuilder-SignedAttributes
+          - PdfKitSigning-CmsSignatureBuilder-Certificates
+        tests:
+          - PdfKitSigning_Sign_CadesDefault_PadesBaselineStructure
+          - PdfKitSigning_Sign_Pkcs7Detached_IncludesSigningTime
+
+      - id: PdfKitSigning-DigestAlgorithms
+        title: The library shall sign with SHA-256, SHA-384, or SHA-512 digests.
+        tags: [system]
+        justification: |
+          These are the digests PAdES validators accept; SHA-1 is broken for signatures.
+        children:
+          - PdfKitSigning-PdfCertificateSigner-Algorithms
+          - PdfKitSigning-CmsSignatureBuilder-AsyncSigner
+        tests:
+          - PdfKitSigning_Sign_DigestAlgorithms_AllVerify
+
+      - id: PdfKitSigning-LocalKeys
+        title: >-
+          The library shall sign with certificates whose private key is available to the process, using RSA keys of at
+          least 2048 bits with PKCS #1 v1.5 or PSS padding and ECDSA keys on the P-256, P-384, and P-521 curves, and
+          refuse weaker keys.
+        tags: [system]
+        justification: |
+          Signers use certificates from files, certificate stores, and key handles; weak keys would produce signatures
+          that validators reject.
+        children:
+          - PdfKitSigning-PdfCertificateSigner-Contract
+          - PdfKitSigning-PdfCertificateSigner-Algorithms
+          - PdfKitSigning-PdfCertificateSigner-KeyHandle
+          - PdfKitSigning-PdfCertificateSigner-Refusals
+          - PdfKitSigning-PdfCertificateSigner-Arguments
+          - PdfKitSigning-CmsSignatureBuilder-EcdsaForms
+        tests:
+          - PdfKitSigning_Sign_KeyAlgorithms_AllVerify
+
+      - id: PdfKitSigning-ExternalSigners
+        title: >-
+          The library shall sign through an asynchronous external signer that holds the private key outside the process
+          (for example Azure Key Vault or a hardware token), refusing a returned value that does not verify.
+        tags: [system]
+        justification: |
+          Regulated signers keep their keys in key vaults and tokens that never release them; remote calls must be
+          awaited, not blocked on.
+        children:
+          - PdfKitSigning-PdfCertificateSigner-Contract
+          - PdfKitSigning-CmsSignatureBuilder-AsyncSigner
+          - PdfKitSigning-CmsSignatureBuilder-VerifyValue
+          - PdfKitSigning-PdfDocumentSigner-Failures
+          - PdfKitSigning-PdfSigningTypes-Exception
+        tests:
+          - PdfKitSigning_Sign_ExternalAsyncSigner_SignsWithoutPrivateKey
+
+      - id: PdfKitSigning-SignatureFields
+        title: >-
+          The library shall place a signature in a new invisible or visible signature field on a chosen page, or in an
+          existing empty signature field.
+        tags: [system]
+        justification: |
+          Workflows either add signatures as they go or prepare a signature field for each signer.
+        children:
+          - PdfKitSigning-SignatureFieldReader-Fields
+          - PdfKitSigning-SignatureFieldReader-Bounded
+          - PdfKitSigning-SignatureFieldBuilder-NewField
+          - PdfKitSigning-SignatureFieldBuilder-ExistingStructures
+          - PdfKitSigning-SignatureFieldBuilder-FillField
+          - PdfKitSigning-SignatureFieldBuilder-Refusals
+          - PdfKitSigning-SignatureAppearanceBuilder-Invisible
+          - PdfKitSigning-PdfDocumentSigner-Options
+        tests:
+          - PdfKitSigning_Sign_ExistingEmptyField_FillsField
+          - PdfKitSigning_Sign_VisibleAppearance_ShowsNameDateAndMeaning
+          - PdfKitSigning_Sign_UnsignedDocument_OriginalBytesUnchangedAndSignatureValid
+
+      - id: PdfKitSigning-SignatureProperties
+        title: >-
+          The library shall record the signing time, the signer's name (by default from the certificate), and the
+          reason, location, and contact information of a signature, and report them when verifying.
+        tags: [system]
+        justification: |
+          21 CFR 11.50 requires the printed name, the date and time, and the meaning of each signature; the reason
+          records the meaning.
+        children:
+          - PdfKitSigning-PdfDocumentSigner-Update
+          - PdfKitSigning-PdfSignatureVerifier-Enumerate
+          - PdfKitSigning-PdfSignatureVerifier-SignedEntries
+          - PdfKitSigning-CmsSignatureReader-Decode
+        tests:
+          - PdfKitSigning_Verify_SignedDocument_ReportsSignatureProperties
+
+      - id: PdfKitSigning-VisibleAppearance
+        title: >-
+          The library shall give a visible signature an appearance that shows the signer's name, the date and time, and
+          the meaning of the signature by default, upright on rotated pages, or a caller-drawn appearance, refusing text
+          the font cannot show.
+        tags: [system]
+        justification: |
+          21 CFR 11.50 requires the manifestation of an electronic signature to be shown with the signed record.
+        children:
+          - PdfKitSigning-SignatureAppearanceBuilder-DefaultContent
+          - PdfKitSigning-SignatureAppearanceBuilder-FontSize
+          - PdfKitSigning-SignatureAppearanceBuilder-Rotation
+          - PdfKitSigning-SignatureAppearanceBuilder-CustomDraw
+          - PdfKitSigning-SignatureAppearanceBuilder-Refusals
+        tests:
+          - PdfKitSigning_Sign_VisibleAppearance_ShowsNameDateAndMeaning
+
+      - id: PdfKitSigning-SequentialSignatures
+        title: >-
+          The library shall let several signers sign a document one after another, each signature in its own revision,
+          with every earlier signature remaining intact and reporting the later signatures as signature changes.
+        tags: [system]
+        justification: |
+          Multi-step approval workflows (author, reviewer, approver) sign the same record in sequence.
+        children:
+          - PdfKitSigning-SignatureFieldBuilder-ExistingStructures
+          - PdfKitSigning-SignatureByteRange-RevisionBoundary
+          - PdfKitSigning-RevisionChangeAnalyzer-Classification
+        tests:
+          - PdfKitSigning_Workflow_ThreeSequentialSigners_AllSignaturesValid
+
+      - id: PdfKitSigning-Certification
+        title: >-
+          The library shall certify a document with its first signature at a chosen permission level (no changes, form
+          filling, or form filling and annotations) and refuse a later certification and any approval signature on a
+          document certified with no changes.
+        tags: [system]
+        justification: |
+          Certification (DocMDP, ISO 32000-2 §12.8.2.2) declares which later changes keep the document valid.
+        children:
+          - PdfKitSigning-SignatureFieldBuilder-Permissions
+          - PdfKitSigning-SignatureFieldReader-Permissions
+          - PdfKitSigning-PdfDocumentSigner-Permissions
+          - PdfKitSigning-PdfSigningTypes-CertificationLevels
+        tests:
+          - PdfKitSigning_Sign_CertifiedNoChanges_RefusesFurtherSignature
+          - PdfKitSigning_Workflow_CertifiedFormFillingThenApprovals_ChangesPermitted
+
+      - id: PdfKitSigning-FieldLocks
+        title: >-
+          The library shall record field locks (all fields, the listed fields, or all but the listed fields) in a
+          signature, always apply the lock of an existing signature field (refusing a different requested lock), and
+          report later changes to locked fields as not permitted.
+        tags: [system]
+        justification: |
+          Field locks (FieldMDP, ISO 32000-2 §12.8.2.4) protect the values a signer approved.
+        children:
+          - PdfKitSigning-PdfSigningTypes-FieldLock
+          - PdfKitSigning-PdfSigningTypes-FieldLockComparison
+          - PdfKitSigning-PdfSigningTypes-FieldLockValidation
+          - PdfKitSigning-PdfDocumentSigner-Permissions
+          - PdfKitSigning-SignatureFieldBuilder-Permissions
+          - PdfKitSigning-RevisionChangeAnalyzer-Objects
+        tests:
+          - PdfKitSigning_Sign_FieldLock_LockedFieldChangeNotPermitted
+
+      - id: PdfKitSigning-SignatureCapacity
+        title: >-
+          The library shall reserve space for the signature from an estimate and, when the signature is larger, build
+          the update once more with enough space, while an explicit reservation that is too small fails naming the size
+          needed.
+        tags: [system]
+        justification: |
+          Certificate chains and timestamp tokens vary in size; signing must neither waste space nor fail unexpectedly.
+        children:
+          - PdfKitSigning-CmsSignatureBuilder-Certificates
+          - PdfKitSigning-SignatureByteRange-Placeholders
+        tests:
+          - PdfKitSigning_Sign_PlaceholderTooSmall_ExplicitSizeThrowsEstimateRetries
+
+      - id: PdfKitSigning-UnsupportedDocuments
+        title: >-
+          The library shall refuse to sign encrypted and repaired documents before any key operation, and sign a created
+          document by saving it in full first, without changing the caller's document.
+        tags: [system]
+        justification: |
+          Writing encryption is not supported and a repaired file has no reliable revisions to update; refusing early
+          avoids using a remote key for nothing.
+        children:
+          - PdfKitSigning-PdfDocumentSigner-Update
+          - PdfKitSigning-PdfDocumentSigner-Failures
+        tests:
+          - PdfKitSigning_Sign_EncryptedOrRepairedDocument_Refused
+          - PdfKitSigning_Sign_CreatedDocument_SavedThenSigned
+
+      - id: PdfKitSigning-SignatureTimestamps
+        title: >-
+          The library shall add an RFC 3161 signature timestamp from a time-stamping authority to a signature (PAdES
+          B-T), refusing a token that does not cover the signature or does not verify.
+        tags: [system]
+        justification: |
+          A trusted timestamp proves when a signature existed, independent of the signer's clock.
+        children:
+          - PdfKitSigning-CmsSignatureBuilder-Timestamp
+          - PdfKitSigning-PdfHttpTimestampClient-Request
+          - PdfKitSigning-PdfHttpTimestampClient-Response
+          - PdfKitSigning-PdfHttpTimestampClient-Arguments
+          - PdfKitSigning-CmsSignatureBuilder-EcdsaForms
+          - PdfKitSigning-PdfHttpTimestampClient-TokenCheck
+        tests:
+          - PdfKitSigning_Sign_SignatureTimestamp_EmbedsValidToken
+          - PdfKitSigning_Verify_TimestampWrongImprint_ReportsInvalidTimestamp
+
+      - id: PdfKitSigning-DocumentTimestamps
+        title: >-
+          The library shall add a document timestamp (ETSI.RFC3161) covering the whole document, which keeps earlier
+          signatures intact.
+        tags: [system]
+        justification: |
+          Document timestamps prove that a document and its signatures existed at a time, and are the basis of
+          long-term validation.
+        children:
+          - PdfKitSigning-PdfDocumentSigner-DocumentTimestamp
+          - PdfKitSigning-PdfHttpTimestampClient-TokenCheck
+        tests:
+          - PdfKitSigning_AddDocumentTimestamp_ValidDocTimeStamp
+          - PdfKitSigning_Sign_CertifiedNoChanges_RefusesFurtherSignature
+
+      - id: PdfKitSigning-ListSignatures
+        title: >-
+          The library shall list every signature and document timestamp of a document with its field, kind, encoding,
+          signer certificate, algorithms, covered revision, and whether it covers the whole file.
+        tags: [system]
+        justification: |
+          Applications and auditors must see every signature of a record and what each covers.
+        children:
+          - PdfKitSigning-PdfSignatureVerifier-Enumerate
+          - PdfKitSigning-PdfSignatureVerifier-Inputs
+          - PdfKitSigning-SignatureByteRange-Check
+          - PdfKitSigning-CmsSignatureReader-Decode
+        tests:
+          - PdfKitSigning_Workflow_ThreeSequentialSigners_AllSignaturesValid
+          - PdfKitSigning_AddDocumentTimestamp_ValidDocTimeStamp
+
+      - id: PdfKitSigning-VerifyIntegrity
+        title: >-
+          The library shall report whether each signature's byte range is valid, the digest of the signed bytes
+          matches, and the signature verifies, so that any change to signed bytes is detected.
+        tags: [system]
+        justification: |
+          Integrity is the core guarantee of a signature: a changed record must never verify.
+        children:
+          - PdfKitSigning-SignatureByteRange-Check
+          - PdfKitSigning-CmsSignatureReader-Checks
+          - PdfKitSigning-CmsSignatureReader-Binding
+          - PdfKitSigning-CmsSignatureReader-Attributes
+          - PdfKitSigning-CmsSignatureReader-WeakDigest
+          - PdfKitSigning-PdfSignatureVerifier-ContentsMismatch
+          - PdfKitSigning-PdfSignatureVerifier-Unsupported
+        tests:
+          - PdfKitSigning_Verify_TamperedByte_ReportsDigestMismatch
+          - PdfKitSigning_Verify_PyHankoSignedFixture_VerifiesSignature
+
+      - id: PdfKitSigning-VerifyTrust
+        title: >-
+          The library shall validate signer and time-stamping authority certificate chains only under a chain policy the
+          caller supplies, never trusting a certificate implicitly.
+        tags: [system]
+        justification: |
+          Trust is the relying party's decision (a private root, the system store, or an organization's policy).
+        children:
+          - PdfKitSigning-PdfSignatureVerifier-Timestamps
+        tests:
+          - PdfKitSigning_Verify_ChainPolicy_TrustedRootValidatesUntrustedFails
+          - PdfKitSigning_Verify_PyHankoSignedFixture_VerifiesSignature
+
+      - id: PdfKitSigning-VerifyTimestamps
+        title: >-
+          The library shall report the time, authority, and validity of signature timestamps and document timestamps,
+          including a token that does not cover what it timestamps.
+        tags: [system]
+        justification: |
+          A timestamp is only evidence when it covers the signature or document and verifies.
+        children:
+          - PdfKitSigning-PdfSignatureVerifier-Timestamps
+          - PdfKitSigning-PdfSignatureVerifier-WeakTimestamp
+          - PdfKitSigning-PdfHttpTimestampClient-TokenCheck
+          - PdfKitSigning-PdfHttpTimestampClient-WeakImprint
+          - PdfKitSigning-CmsSignatureReader-Attributes
+        tests:
+          - PdfKitSigning_Sign_SignatureTimestamp_EmbedsValidToken
+          - PdfKitSigning_Verify_TimestampWrongImprint_ReportsInvalidTimestamp
+
+      - id: PdfKitSigning-LaterChanges
+        title: >-
+          The library shall report, for each signature, the revisions added after it with the objects they added,
+          changed, and deleted, the fields they signed or changed, and their classification (document security,
+          signatures, form filling, annotations, or other changes).
+        tags: [system]
+        justification: |
+          A signature that verifies over an earlier revision says nothing about what was changed after it.
+        children:
+          - PdfKitSigning-RevisionChangeAnalyzer-Classification
+          - PdfKitSigning-RevisionChangeAnalyzer-Objects
+          - PdfKitSigning-RevisionChangeAnalyzer-IdenticalRewrite
+          - PdfKitSigning-RevisionChangeAnalyzer-Comparison
+          - PdfKitSigning-PdfSignatureVerifier-ChangeOptions
+        tests:
+          - PdfKitSigning_Verify_LaterContentChange_ReportedAsOtherModification
+          - PdfKitSigning_Workflow_ThreeSequentialSigners_AllSignaturesValid
+
+      - id: PdfKitSigning-VerifyPermissions
+        title: >-
+          The library shall judge the changes after each signature against the document's certification level and the
+          signature's field lock, reporting a signature followed by changes they do not permit as not intact.
+        tags: [system]
+        justification: |
+          Permitted changes (later approvals, form filling) must not break a certification, while forbidden changes
+          must be reported.
+        children:
+          - PdfKitSigning-SignatureFieldReader-Permissions
+          - PdfKitSigning-PdfSigningTypes-FieldLock
+          - PdfKitSigning-RevisionChangeAnalyzer-Classification
+          - PdfKitSigning-PdfSignatureVerifier-FieldLocks
+          - PdfKitSigning-PdfSignatureVerifier-FormFillCertification
+        tests:
+          - PdfKitSigning_Workflow_CertifiedFormFillingThenApprovals_ChangesPermitted
+          - PdfKitSigning_Verify_AnnotationAfterCertification_PermittedOnlyAtLevel3
+          - PdfKitSigning_Sign_FieldLock_LockedFieldChangeNotPermitted
+          - PdfKitSigning_Verify_NewSignatureFieldAfterCertification_StrictUnlessLenient
+
+      - id: PdfKitSigning-EncryptedVerification
+        title: The library shall verify signatures in encrypted documents opened with their password.
+        tags: [system]
+        justification: |
+          Signed records may be distributed encrypted; their signatures must still be checkable.
+        children:
+          - PdfKitSigning-SignatureByteRange-Check
+          - PdfKitSigning-PdfSignatureVerifier-Inputs
+        tests:
+          - PdfKitSigning_Verify_EncryptedSignedFixture_VerifiesSignature
+
+      - id: PdfKitSigning-SignatureBinding
+        title: >-
+          The library shall report a signature as not intact, and never show text added or changed after it as the
+          signer's, when its signature dictionary or field is not bound to the revision its byte range covers: the
+          dictionary was written after that revision or changed or removed later, the byte range does not exclude that
+          dictionary's own contents, or the field did not hold the signature in that revision; this holds whether or not
+          later changes are analyzed, and an update that adds such a copied or reused signature is not a signature
+          change.
+        tags: [system]
+        justification: |
+          An unsigned later revision could otherwise copy a genuine signature's byte range and contents into a new
+          field, or rewrite the signature's reason, name, or time, and present it as an intact signature with a spoofed
+          meaning. 21 CFR 11.50 and 11.70 require the meaning of a signature to be shown and the signature to be linked
+          to its record so that it cannot be transferred.
+        children:
+          - PdfKitSigning-PdfSignatureVerifier-Binding
+          - PdfKitSigning-PdfSignatureVerifier-SignedEntries
+          - PdfKitSigning-SignatureByteRange-ObjectSpan
+          - PdfKitSigning-RevisionChangeAnalyzer-Classification
+        tests:
+          - PdfKitSigning_Verify_SpoofedSignatureDictionary_ReportedNotCovered
+
+      - id: PdfKitSigning-CertificationBinding
+        title: >-
+          The library shall report a signature as the certification signature, with its level, only as the revision it
+          signed records it (named in that revision's catalog permissions, declaring a valid DocMDP transform, and the
+          first signature), judge later changes by that signed level, report a signature that the document names as its
+          certification without meeting these conditions as an approval signature with an invalid-certification issue,
+          and treat permissions that an update adds, changes, or removes other than with the first certification as
+          changes that are not permitted, whether or not later changes are analyzed.
+        tags: [system]
+        justification: |
+          An unsigned later revision could otherwise add catalog permissions naming an earlier approval signature and
+          have it reported as an intact certification, or remove or redirect a certification's permissions. The meaning
+          of a signature (approval or certification) is part of the record that 21 CFR 11.50 requires to be shown, and
+          ISO 32000-2 §12.8.2.2 requires the certification signature to be the first signed field.
+        children:
+          - PdfKitSigning-PdfSignatureVerifier-Certification
+          - PdfKitSigning-RevisionChangeAnalyzer-Permissions
+          - PdfKitSigning-SignatureFieldReader-CertificationClaim
+        tests:
+          - PdfKitSigning_Verify_ForgedCertification_ReportedAsApproval
+          - PdfKitSigning_Verify_PermissionsChangedAfterCertification_NotPermitted
+          - PdfKitSigning_Workflow_CertifiedFormFillingThenApprovals_ChangesPermitted
+
+      - id: PdfKitSigning-HostileInput
+        title: >-
+          The library shall report malformed, oversized, or contradictory signatures (byte ranges outside the file,
+          overlapping, or not around the contents string, unparsable signature dictionaries, contents over the size
+          limit, malformed CMS, or several signers) as issues without throwing, within configurable limits.
+        tags: [system]
+        justification: |
+          Signed documents arrive from outside; verification must never crash, hang, or exhaust memory on them.
+        children:
+          - PdfKitSigning-SignatureByteRange-Malformed
+          - PdfKitSigning-CmsSignatureReader-Malformed
+          - PdfKitSigning-RevisionChangeAnalyzer-Limits
+          - PdfKitSigning-SignatureFieldReader-Bounded
+          - PdfKitSigning-PdfSignatureVerifier-ChangeOptions
+        tests:
+          - PdfKitSigning_Verify_HostileInputs_ReportsIssuesWithoutThrowing

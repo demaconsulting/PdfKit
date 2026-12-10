@@ -1,0 +1,149 @@
+---
+# PdfSignatureVerifier Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfSignatureVerifier unit of the PdfKitSigning system: the verification facade and its
+#   result model
+
+sections:
+  - title: PdfKitSigning Requirements
+    sections:
+      - title: PdfSignatureVerifier Unit Requirements
+        requirements:
+          - id: PdfKitSigning-PdfSignatureVerifier-Enumerate
+            title: >-
+              The PdfSignatureVerifier unit shall report every signed signature field of a document, in field order, as
+              an approval signature, the certification signature, or a document timestamp, together with the number of
+              revisions and whether the document is encrypted, and report no signatures for empty signature fields.
+            justification: |
+              Applications show and audit every signature of a document, including document timestamps.
+            tests:
+              - PdfSignatureVerifier_Verify_UnsignedDocument_NoSignatures
+              - PdfSignatureVerifier_Verify_Timestamps_ReportAuthorityAndChain
+
+          - id: PdfKitSigning-PdfSignatureVerifier-Inputs
+            title: >-
+              The PdfSignatureVerifier unit shall verify a file in memory or read from a stream, and shall throw only
+              for invalid options, a null stream, data that is not a PDF document, or a wrong password.
+            justification: |
+              Hostile signature content is reported as issues; only problems the caller must handle are thrown.
+            tests:
+              - PdfSignatureVerifier_Verify_StreamAndArguments_SameResultOrThrows
+
+          - id: PdfKitSigning-PdfSignatureVerifier-Unsupported
+            title: >-
+              The PdfSignatureVerifier unit shall report a signature whose encoding is not adbe.pkcs7.detached,
+              ETSI.CAdES.detached, or ETSI.RFC3161 as unsupported and not intact.
+            justification: |
+              Obsolete encodings (adbe.pkcs7.sha1, adbe.x509.rsa_sha1) cannot be checked by this library.
+            tests:
+              - PdfSignatureVerifier_Verify_UnsupportedSubFilter_Reported
+
+          - id: PdfKitSigning-PdfSignatureVerifier-ContentsMismatch
+            title: >-
+              The PdfSignatureVerifier unit shall report a signature whose /Contents is not a direct string, or whose
+              direct /Contents string differs from the bytes its byte range excludes, as a contents mismatch.
+            justification: |
+              A byte range that points at another signature's contents would otherwise verify the wrong signature, and
+              an indirect /Contents is not proven to be the excluded gap.
+            tests:
+              - PdfSignatureVerifier_Verify_ByteRangeOfOtherSignature_ContentsMismatch
+              - PdfSignatureVerifier_Verify_IndirectContents_ContentsMismatch
+
+          - id: PdfKitSigning-PdfSignatureVerifier-ChangeOptions
+            title: >-
+              The PdfSignatureVerifier unit shall skip the analysis of later revisions when asked, report an
+              analysis stopped by its limits as incomplete and the signature as not intact, and report a verification
+              that stopped at a limit (signature count or field tree size) as incomplete, so that not all signatures
+              are reported intact.
+            justification: |
+              Callers that only need integrity can avoid the analysis; an incomplete analysis or verification cannot
+              vouch for the changes or for the signatures that were not examined.
+            tests:
+              - PdfSignatureVerifier_Verify_ChangeAnalysisOptions_OffOrIncomplete
+              - PdfSignatureVerifier_Verify_SignatureLimit_IncompleteNotAllIntact
+
+          - id: PdfKitSigning-PdfSignatureVerifier-FieldLocks
+            title: >-
+              The PdfSignatureVerifier unit shall apply to the changes after a signature the field locks of that
+              signature and of every earlier signature, as signed, reporting a signature followed by a change to a
+              locked field as not intact.
+            justification: |
+              A field lock restricts everything after its signature (ISO 32000-2 §12.8.2.4); a later signer must not
+              make a change to a field an earlier signer locked look permitted.
+            tests:
+              - PdfSignatureVerifier_Verify_EarlierSignatureLock_AppliesToLaterSignature
+
+          - id: PdfKitSigning-PdfSignatureVerifier-FormFillCertification
+            title: >-
+              The PdfSignatureVerifier unit shall report creating a new signature field after a certification that
+              permits form filling and signing (DocMDP /P 2) as a disallowed change, while accepting the signing of an
+              existing signature field, unless the caller allows new signature fields under that certification, and
+              shall not apply the rule to certifications permitting annotations.
+            justification: |
+              Acrobat and pyHanko permit only filling and signing existing fields under /P 2; the strict reading is the
+              default, and the lenient one is an explicit opt-in.
+            tests:
+              - PdfKitSigning_Verify_NewSignatureFieldAfterCertification_StrictUnlessLenient
+
+          - id: PdfKitSigning-PdfSignatureVerifier-Timestamps
+            title: >-
+              The PdfSignatureVerifier unit shall report the time, authority, validity, and chain (under the timestamp
+              chain policy, or the signer chain policy when none is given) of signature timestamps and document
+              timestamps.
+            justification: |
+              Timestamps prove when a signature or document existed; their authority must be trusted separately.
+            tests:
+              - PdfSignatureVerifier_Verify_Timestamps_ReportAuthorityAndChain
+
+          - id: PdfKitSigning-PdfSignatureVerifier-WeakTimestamp
+            title: >-
+              The PdfSignatureVerifier unit shall report a signature timestamp or document timestamp whose token uses a
+              SHA-1 message imprint as using a weak algorithm, while still checking it.
+            justification: |
+              SHA-1 is broken for collision resistance; a timestamp over a SHA-1 imprint is weak evidence, as a SHA-1
+              signature digest is, and the relying party must be told.
+            tests:
+              - PdfSignatureVerifier_Verify_Sha1DocumentTimestamp_ReportedWeak
+
+          - id: PdfKitSigning-PdfSignatureVerifier-Binding
+            title: >-
+              The PdfSignatureVerifier unit shall report a signature as not covered and not intact, whether or not later
+              changes are analyzed, when its field's value is not an indirect signature dictionary that was written in
+              or before the revision its byte range covers, when a later revision changed or freed that dictionary, when
+              the byte range gap is not inside that dictionary's own object in the signed bytes, or when the field did
+              not hold that dictionary in the covered revision.
+            justification: |
+              Without this binding an unsigned later revision could copy a signature's byte range and contents into a
+              new field, or rewrite the signature's reason, name, or time, and present an intact signature with
+              spoofed meaning, breaking the signature manifestation required by 21 CFR 11.50 and 11.70.
+            tests:
+              - PdfSignatureVerifier_Verify_RewrittenOrBorrowedDictionary_NotCovered
+
+          - id: PdfKitSigning-PdfSignatureVerifier-SignedEntries
+            title: >-
+              The PdfSignatureVerifier unit shall report the name, reason, location, contact information, and signing
+              time of a signature from its signature dictionary as it was in the covered revision, and none when the
+              dictionary is not part of that revision.
+            justification: |
+              Only the entries the signer signed carry the signer's meaning; text added or changed later must never be
+              shown as the signer's.
+            tests:
+              - PdfSignatureVerifier_Verify_RewrittenOrBorrowedDictionary_NotCovered
+
+          - id: PdfKitSigning-PdfSignatureVerifier-Certification
+            title: >-
+              The PdfSignatureVerifier unit shall report a signature as the certification signature, with its
+              certification level, only when the catalog of the revision its byte range covers names it in /Perms
+              /DocMDP, its signature dictionary as of that revision declares a DocMDP transform whose /P is 1, 2, 3, or
+              absent, and no other signature field held a signature in that revision; shall judge the later changes of
+              every signature by that signed level; and shall report a signature that the latest catalog or its covered
+              revision's catalog names without meeting these conditions as an approval signature without a level and
+              with an invalid-certification issue, whether or not later changes are analyzed.
+            justification: |
+              The latest catalog is not covered by any signature when an unsigned revision changed it; reading the kind
+              from it would let such a revision turn an approval into a certification (ISO 32000-2 §12.8.2.2 requires
+              the certification signature to be the first signed field and its permissions to be part of what it
+              signs). For 21 CFR Part 11 manifestations (11.50) the meaning of a signature is part of the record.
+            tests:
+              - PdfSignatureVerifier_Verify_CertificationClaims_OnlySignedFirstCertification

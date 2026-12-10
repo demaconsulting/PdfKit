@@ -6,14 +6,16 @@ package PdfKitDesignViews {
     private import StandardViewDefinitions::*;
     private import PdfKitCore::*;
     private import PdfKitLayout::*;
+    private import PdfKitSigning::*;
     private import PdfKitTool::*;
 
-    // Three systems, so the overview exposes each system's part def: every system draws as a
+    // Four systems, so the overview exposes each system's part def: every system draws as a
     // frame with its direct subsystem and unit usages nested inside. Documentation and comments
     // are filtered out so the overview stays readable.
     view SoftwareStructureView : InterconnectionView {
         expose PdfKitCore::PdfKitCoreSystem;
         expose PdfKitLayout::PdfKitLayoutSystem;
+        expose PdfKitSigning::PdfKitSigningSystem;
         expose PdfKitTool::PdfKitToolSystem;
         filter not (@SysML::Documentation);
         filter not (@SysML::Comment);
@@ -25,6 +27,10 @@ package PdfKitDesignViews {
 
     view PdfKitLayoutView {
         expose PdfKitLayoutSystem;
+    }
+
+    view PdfKitSigningView {
+        expose PdfKitSigningSystem;
     }
 
     view PdfKitToolView {

@@ -1,0 +1,78 @@
+---
+# CmsSignatureBuilder Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the CmsSignatureBuilder unit of the PdfKitSigning system: building the detached CMS
+#   SignedData of a PDF signature around a signature value obtained asynchronously
+
+sections:
+  - title: PdfKitSigning Requirements
+    sections:
+      - title: CmsSignatureBuilder Unit Requirements
+        requirements:
+          - id: PdfKitSigning-CmsSignatureBuilder-SignedAttributes
+            title: >-
+              The CmsSignatureBuilder unit shall sign the content type, the message digest of the signed bytes, and a
+              signing-certificate-v2 attribute that binds the signer certificate, and shall add a signing-time
+              attribute only when a signing time is requested.
+            justification: |
+              PAdES baseline signatures require the signer certificate to be bound and forbid the signing-time
+              attribute; adbe.pkcs7.detached signatures carry the time as an attribute.
+            tests:
+              - CmsSignatureBuilder_BuildAsync_NoSigningTime_PadesAttributesBindCertificate
+              - CmsSignatureBuilder_BuildAsync_SigningTime_AddsSigningTimeAttribute
+
+          - id: PdfKitSigning-CmsSignatureBuilder-AsyncSigner
+            title: >-
+              The CmsSignatureBuilder unit shall obtain the signature value from an asynchronous signer, without
+              blocking on it, and produce a detached CMS SignedData that CMS verification accepts over the signed bytes
+              for every supported key and digest algorithm.
+            justification: |
+              Remote key stores answer asynchronously; blocking on them would starve the thread pool or deadlock.
+            children:
+              - PdfKit-OTS-CryptographyPkcs-SignerInfo
+            tests:
+              - CmsSignatureBuilder_BuildAsync_DetachedContent_CheckSignatureSucceeds
+
+          - id: PdfKitSigning-CmsSignatureBuilder-EcdsaForms
+            title: >-
+              The CmsSignatureBuilder unit shall accept ECDSA signature values in the IEEE P1363 form and in the DER
+              form, embedding the DER form, and use a complete DER value as DER even when it is as long as the P1363
+              form.
+            justification: |
+              Platform keys and Azure Key Vault return P1363 values while CMS requires DER; some tokens return DER. A
+              DER value of exactly two coordinates must not be misread as P1363, or a valid signer would fail.
+            tests:
+              - CmsSignatureBuilder_BuildAsync_EcdsaDerValue_Accepted
+              - CmsSignatureBuilder_NormalizeSignature_DerValueOfP1363Length_UsedAsDer
+              - CmsSignatureBuilder_BuildAsync_DetachedContent_CheckSignatureSucceeds
+
+          - id: PdfKitSigning-CmsSignatureBuilder-VerifyValue
+            title: >-
+              The CmsSignatureBuilder unit shall refuse a signature value that does not verify with the signer
+              certificate's public key.
+            justification: |
+              A wrong key or a corrupted value must fail the signing instead of producing an invalid signature.
+            tests:
+              - CmsSignatureBuilder_BuildAsync_WrongSignatureValue_Throws
+
+          - id: PdfKitSigning-CmsSignatureBuilder-Certificates
+            title: >-
+              The CmsSignatureBuilder unit shall embed the signer certificate and the signer's chain certificates, and
+              estimate an encoded size that is at least the size of the signature it builds.
+            justification: |
+              Verifiers need the certificates to build the chain; the estimate decides the space reserved in the PDF.
+            tests:
+              - CmsSignatureBuilder_EstimateSize_SignerWithChain_CoversActualSize
+
+          - id: PdfKitSigning-CmsSignatureBuilder-Timestamp
+            title: >-
+              The CmsSignatureBuilder unit shall request a timestamp over the signature value when a timestamp client is
+              given and add the token as the signature-timestamp unsigned attribute, refusing a token that does not
+              decode, does not cover the signature value, or does not verify.
+            justification: |
+              A signature timestamp (PAdES B-T) proves when the signature existed; an invalid token must not be
+              embedded.
+            tests:
+              - CmsSignatureBuilder_BuildAsync_TimestampClient_AddsTokenAttribute
+              - CmsSignatureBuilder_BuildAsync_InvalidToken_Throws

@@ -1,0 +1,68 @@
+---
+# SignatureAppearanceBuilder Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the SignatureAppearanceBuilder unit of the PdfKitSigning system: the appearance streams of
+#   signature widgets
+
+sections:
+  - title: PdfKitSigning Requirements
+    sections:
+      - title: SignatureAppearanceBuilder Unit Requirements
+        requirements:
+          - id: PdfKitSigning-SignatureAppearanceBuilder-DefaultContent
+            title: >-
+              The SignatureAppearanceBuilder unit shall draw a default appearance that shows the signer's printed name,
+              the date and time of signing, the meaning (reason), and the location when given, with an optional border.
+            justification: |
+              21 CFR 11.50 requires signed electronic records to show the printed name, the date and time, and the
+              meaning of the signature.
+            tests:
+              - SignatureAppearanceBuilder_DefaultLines_AllDetails_ListsNameDateMeaningLocation
+              - SignatureAppearanceBuilder_Build_PageRotation_UprightForm
+
+          - id: PdfKitSigning-SignatureAppearanceBuilder-FontSize
+            title: >-
+              The SignatureAppearanceBuilder unit shall show the default text at the largest font size up to 12 points
+              at which every line fits the widget.
+            justification: |
+              The manifestation must be legible and fit any widget size the caller chooses.
+            tests:
+              - SignatureAppearanceBuilder_FitFontSize_RectangleSize_ShrinksAndCaps
+
+          - id: PdfKitSigning-SignatureAppearanceBuilder-Rotation
+            title: >-
+              The SignatureAppearanceBuilder unit shall make the appearance read upright as displayed on pages rotated
+              by 0, 90, 180, or 270 degrees.
+            justification: |
+              Rotated pages would otherwise show the manifestation sideways or upside down.
+            tests:
+              - SignatureAppearanceBuilder_Build_PageRotation_UprightForm
+
+          - id: PdfKitSigning-SignatureAppearanceBuilder-CustomDraw
+            title: >-
+              The SignatureAppearanceBuilder unit shall let a caller's drawing callback replace the default content,
+              passing it the appearance size and the signature details.
+            justification: |
+              Organizations need logos, layouts, and wording of their own.
+            tests:
+              - SignatureAppearanceBuilder_Build_CustomDraw_UsesCallback
+
+          - id: PdfKitSigning-SignatureAppearanceBuilder-Refusals
+            title: >-
+              The SignatureAppearanceBuilder unit shall refuse default text that the font cannot encode or that does not
+              fit the widget at 4 points.
+            justification: |
+              A manifestation must show the exact name legibly; a substitute character or unreadable text is not
+              acceptable evidence.
+            tests:
+              - SignatureAppearanceBuilder_Build_UnencodableOrTooLong_Throws
+
+          - id: PdfKitSigning-SignatureAppearanceBuilder-Invisible
+            title: >-
+              The SignatureAppearanceBuilder unit shall give invisible signatures an empty appearance with an empty
+              bounding box.
+            justification: |
+              PDF/A and validators expect widgets to have a normal appearance even when they are not visible.
+            tests:
+              - SignatureAppearanceBuilder_BuildInvisible_EmptyForm
