@@ -1,3 +1,4 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Core.Tests.StructureWriting;
@@ -14,12 +15,18 @@ namespace DemaConsulting.PdfKit.Core.Tests.StructureWriting;
 public class StructureWritingSubsystemTests
 {
     /// <summary>
+    ///     The embedded font the tests draw with: PDF/UA requires embedded fonts, so a document drawn with a standard font
+    ///     is not clean for the checker.
+    /// </summary>
+    private static readonly PdfEmbeddedFont TestFont = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+
+    /// <summary>
     ///     Draws a line of text.
     /// </summary>
     /// <param name="content">The content builder.</param>
     /// <param name="text">The text.</param>
     private static void Line(PdfContentBuilder content, string text) =>
-        content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText(text).EndText();
+        content.BeginText().SetFont(TestFont, 12).MoveText(72, 700).ShowText(text).EndText();
 
     /// <summary>
     ///     Proves that a document built with elements, pages, links, and a tagged form is complete after a save: the
@@ -44,7 +51,7 @@ public class StructureWritingSubsystemTests
             var formContent = form.BeginContent();
             using (formContent.Tag(note))
             {
-                formContent.BeginText().SetFont(PdfStandardFont.Helvetica, 10).MoveText(2, 5).ShowText("Form note").EndText();
+                formContent.BeginText().SetFont(TestFont, 10).MoveText(2, 5).ShowText("Form note").EndText();
             }
 
             formContent.Finish();

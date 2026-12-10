@@ -127,6 +127,9 @@ sections:
               - PdfKitCore-PdfUaChecker-DocumentLevel
               - PdfKitCore-PdfUaChecker-Annotations
               - PdfKitCore-PdfUaChecker-Elements
+              - PdfKitCore-PdfUaChecker-Fonts
+              - PdfKitCore-PdfUaChecker-AnnotationDescription
+              - PdfKitCore-PdfUaChecker-Structure
               - PdfKitCore-PdfUaChecker-Suspect
             tests:
               - StructureWritingSubsystem_PdfUa_IdentificationWrittenAndCheckerReportsProblems

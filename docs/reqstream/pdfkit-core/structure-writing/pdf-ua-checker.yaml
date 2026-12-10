@@ -71,6 +71,46 @@ sections:
                 tests:
                   - PdfUaChecker_Check_ElementRules_TablesFiguresFormulas
 
+              - id: PdfKitCore-PdfUaChecker-Fonts
+                title: >-
+                  The PdfUaChecker unit shall report text whose font program is not embedded (such as text in a
+                  standard font), once per font and page, and text that shows the .notdef glyph of an embedded
+                  composite font, and report neither for text in an embedded font that has its characters.
+                justification: |
+                  PDF/UA-1 requires every font program to be embedded (7.21.4.1) and forbids references to the
+                  .notdef glyph (7.21.8); a caller can only learn about both from the checker or a validator.
+                tests:
+                  - PdfUaChecker_Check_Fonts_ReportsFontsThatAreNotEmbedded
+                  - PdfUaChecker_Check_MissingCharacter_ReportsNotdefGlyph
+
+              - id: PdfKitCore-PdfUaChecker-AnnotationDescription
+                title: >-
+                  The PdfUaChecker unit shall report a visible annotation other than a popup or widget that has no
+                  description, in neither its contents nor an alternate description of its structure element, and
+                  report none for an annotation that has one.
+                justification: |
+                  PDF/UA-1 requires links and other annotations to have a description (7.18.1 and 7.18.5) so that
+                  assistive technology can announce them.
+                tests:
+                  - PdfUaChecker_Check_LinkDescription_ReportedUnlessGiven
+
+              - id: PdfKitCore-PdfUaChecker-Structure
+                title: >-
+                  The PdfUaChecker unit shall report a list or list item with children of the wrong types, headings
+                  that start below H1, skip a level in a descending sequence, or mix plain H with numbered
+                  headings, a table with header cells that have no scope while its data cells name no headers, and
+                  a table whose rows span different numbers of columns (counting column spans and row spans), and
+                  report none of them for well-formed lists, heading sequences, and tables.
+                justification: |
+                  PDF/UA-1 requires a well-formed heading hierarchy (7.4), list structure and regular tables with
+                  determinable headers (7.2 and 7.5); the application decides the structure, so only the checker
+                  can tell it when the structure is wrong.
+                tests:
+                  - PdfUaChecker_Check_ListRules_ReportsMisplacedChildren
+                  - PdfUaChecker_Check_HeadingRules_ReportsStartSkipAndMix
+                  - PdfUaChecker_Check_TableColumns_ReportsIrregularRows
+                  - PdfUaChecker_Check_TableHeaders_ReportsHeadersWithoutScope
+
               - id: PdfKitCore-PdfUaChecker-Suspect
                 title: >-
                   The PdfUaChecker unit shall report a structure tree that is marked as suspect, that could not be

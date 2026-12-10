@@ -90,8 +90,9 @@ document's version is not raised, because tagged PDF needs 1.4; importing pages 
 - *Contract*: `PdfUaChecker.Check(PdfDocument)` returns the problems found, document-level first, then in page order.
   `PdfUaIssue` has `Kind`, `Message`, and `PageIndex` (null for the document). `PdfUaIssueKind` has `NotTagged`,
   `UntaggedContent`, `MissingAlternateDescription`, `MissingLanguage`, `MissingTitle`, `DisplayTitleNotSet`,
-  `MissingPdfUaIdentification`, `TableStructure`, `UnreferencedAnnotation`, `TabOrderNotStructure`, and
-  `UnreliableStructure`.
+  `MissingPdfUaIdentification`, `TableStructure`, `UnreferencedAnnotation`, `TabOrderNotStructure`,
+  `UnreliableStructure`, `ListStructure`, `HeadingStructure`, `FontNotEmbedded`, `NotdefGlyph`, and
+  `MissingAnnotationDescription`.
 - *Constraints*: `ArgumentNullException` for a null document, `ObjectDisposedException` when it is disposed,
   `PdfFormatException` only when the catalog or the page tree cannot be loaded. A checker, not a validator: an empty
   result does not mean that the document conforms. Never changes the document.
@@ -191,8 +192,9 @@ method throws before anything is written.
 properties and creating a packet when there is none), sets the information dictionary's title, and switches on the title
 preference. `PdfUaChecker.Check` reads the document with the *Structure* subsystem's readers and reports the document
 level entries (language, title, title preference, identification) one by one, then whether the document is tagged
-and its structure reliable, then the elements (figures and formulas without a description, table cells and rows outside
-their parents), then each page (untagged text and images, annotations outside the structure, and the tab order).
+and its structure reliable, then the elements (figures and formulas without a description, table, list, and heading
+structure), then each page (untagged text and images, annotations outside the structure, fonts that are not embedded
+and `.notdef` glyphs, annotations without a description, and the tab order).
 
 **Work bound.** The costs are bounded by the size of the document being built:
 

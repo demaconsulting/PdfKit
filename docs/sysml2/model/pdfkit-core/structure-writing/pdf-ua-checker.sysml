@@ -7,6 +7,7 @@ package PdfKitCore_PdfUaChecker {
     private import PdfKitCore_PdfDocument::*;
     private import PdfKitCore_PdfPage::*;
     private import PdfKitCore_PdfAnnotation::*;
+    private import PdfKitCore_PdfDocumentFont::*;
     private import PdfKitCore_PdfDocumentInfo::*;
     private import PdfKitCore_PdfException::*;
     private import PdfKitCore_PdfObject::*;
@@ -15,7 +16,7 @@ package PdfKitCore_PdfUaChecker {
     private import PdfKitCore_PdfDictionary::*;
 
     part def PdfUaChecker {
-        doc /* Looks for common structural problems that keep a document from being accessible and from conforming to PDF/UA, as a checker and not a validator: the document-level language, title, title display, and PDF/UA identification; a document that is not tagged or whose structure is unreliable; figures and formulas without a description; table rows and cells outside their parents; untagged page content; and annotations outside the structure with a tab order that does not follow it, each reported as a PdfUaIssue of a PdfUaIssueKind with its page. Also writes and reads the PDF/UA identification (pdfuaid:part) and the title (dc:title) in the XMP metadata. Never changes the document. */
+        doc /* Looks for common structural problems that keep a document from being accessible and from conforming to PDF/UA, as a checker and not a validator: the document-level language, title, title display, and PDF/UA identification; a document that is not tagged or whose structure is unreliable; figures and formulas without a description; table rows and cells outside their parents and tables with irregular rows or headers without scope; lists and headings in the wrong structure; untagged page content; text in fonts that are not embedded or that shows the .notdef glyph; annotations without a description; and annotations outside the structure with a tab order that does not follow it, each reported as a PdfUaIssue of a PdfUaIssueKind with its page. Also writes and reads the PDF/UA identification (pdfuaid:part) and the title (dc:title) in the XMP metadata. Never changes the document. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -40,6 +41,7 @@ package PdfKitCore_PdfUaChecker {
     dependency PdfUaChecker to PdfDocument;
     dependency PdfUaChecker to PdfPage;
     dependency PdfUaChecker to PdfAnnotation;
+    dependency PdfUaChecker to PdfDocumentFont;
     dependency PdfUaChecker to PdfDocumentInfo;
     dependency PdfUaChecker to NameTreeReader;
     dependency PdfUaChecker to PdfException;

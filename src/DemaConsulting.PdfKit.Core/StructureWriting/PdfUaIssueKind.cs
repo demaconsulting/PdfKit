@@ -37,4 +37,19 @@ public enum PdfUaIssueKind
 
     /// <summary>The structure tree could not be read completely or is marked as unreliable (<c>/Suspects</c>).</summary>
     UnreliableStructure,
+
+    /// <summary>A list holds elements other than lists, list items, and captions, or a list item holds elements other than labels and bodies.</summary>
+    ListStructure,
+
+    /// <summary>The headings do not start at <c>H1</c>, skip a level in a descending sequence, or mix plain <c>H</c> with <c>H1</c> to <c>H6</c>.</summary>
+    HeadingStructure,
+
+    /// <summary>The text of a page uses a font whose font program is not embedded, such as one of the standard fonts.</summary>
+    FontNotEmbedded,
+
+    /// <summary>The text of a page shows the <c>.notdef</c> glyph of a font, which a font does when it lacks a character.</summary>
+    NotdefGlyph,
+
+    /// <summary>A visible annotation, such as a link, has no description (<c>/Contents</c>) and its structure element has no alternate description.</summary>
+    MissingAnnotationDescription,
 }

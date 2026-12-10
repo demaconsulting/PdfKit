@@ -132,8 +132,10 @@ Available today:
   table, can continue across pages; mark running headers, footers, watermarks, and repeated table headers as artifacts;
   link annotations with their structure; and let saving write the parent tree, ID tree, and catalog entries, also as
   an incremental update that appends to an existing structure tree. The PDF/UA helpers write the identification and
-  title into the XMP metadata and check a document for common structural problems (untagged content, figures without
-  descriptions, missing language or title, table cells outside rows); the checker is not a validator
+  title into the XMP metadata and check a document for common structural problems (untagged content, fonts that are
+  not embedded, figures and links without descriptions, missing language or title, table, list, and heading structure);
+  documents built as the user guide describes, with embedded fonts, pass the PDF/UA-1 profile of veraPDF, and the
+  checker is not a validator
 - 🧱 **Layout Analysis**: Group the letters of a page into words, lines, and paragraph blocks with their font
   statistics; detect columns, figures, and running headers, footers, and page numbers; and read blocks and images in one
   reading order, column by column, using the tagged structure first where it is usable (the

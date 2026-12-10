@@ -1,3 +1,4 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Core.Tests;
@@ -13,6 +14,12 @@ namespace DemaConsulting.PdfKit.Core.Tests;
 public partial class PdfKitCoreTests
 {
     /// <summary>
+    ///     The embedded font the structure tests draw with: PDF/UA requires embedded fonts, so a document drawn with a
+    ///     standard font is not clean for the checker.
+    /// </summary>
+    private static readonly PdfEmbeddedFont StructureFont = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+
+    /// <summary>
     ///     Draws a line of text at a position, inside whatever tag or artifact is open.
     /// </summary>
     /// <param name="content">The content builder.</param>
@@ -20,7 +27,7 @@ public partial class PdfKitCoreTests
     /// <param name="y">The vertical position.</param>
     /// <param name="text">The text.</param>
     private static void DrawLine(PdfContentBuilder content, double x, double y, string text) =>
-        content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(x, y).ShowText(text).EndText();
+        content.BeginText().SetFont(StructureFont, 12).MoveText(x, y).ShowText(text).EndText();
 
     /// <summary>
     ///     Proves that a table that continues on a second page, with its header row repeated as an artifact and running
