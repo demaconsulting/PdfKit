@@ -24,6 +24,8 @@ public sealed class PdfSignatureAppearance
     /// <summary>
     ///     Gets the widget rectangle in the page's default user space (unrotated page coordinates, points); required
     ///     for a new signature field and must be null when filling an existing field, whose own rectangle is used.
+    ///     The type <see cref="PdfRectangle"/> is in the Core namespace <c>DemaConsulting.PdfKit</c>, so a program
+    ///     that sets it needs <c>using DemaConsulting.PdfKit;</c> besides the signing namespace.
     /// </summary>
     public PdfRectangle? Rectangle { get; init; }
 

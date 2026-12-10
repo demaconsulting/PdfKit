@@ -36,6 +36,15 @@ namespace DemaConsulting.PdfKit;
 ///         to each Unicode scalar value, in order; no text means the glyphs carry no text.
 ///     </para>
 ///     <para>
+///         <strong>Glyph IDs.</strong> A glyph ID is an index into one particular font file; the same number is a
+///         different character in another font, and even another version of the same family. Never hard-code IDs from
+///         a table or another font: get them from the font you load, with <see cref="PdfEmbeddedFont.TryGetGlyphId"/>
+///         for a character (in OpenSans, for example, <c>H</c> is glyph 43 and <c>A</c> is 36, not a rule that holds
+///         elsewhere), or from your shaper run against that same file. PdfKit does not check that the glyphs look
+///         like the <c>text</c>: the glyphs are drawn as given and the text is only what extraction and search return,
+///         so a mismatch shows one text and extracts another.
+///     </para>
+///     <para>
 ///         <strong>Immutability.</strong> The constructor copies every list, so later changes to the caller's lists
 ///         have no effect. The run is immutable and thread-safe, and can be shown any number of times.
 ///     </para>

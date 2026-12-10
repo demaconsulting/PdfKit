@@ -31,9 +31,13 @@ namespace DemaConsulting.PdfKit.Signing;
 ///     <para>
 ///         This package builds on the Core package (<see cref="DemaConsulting.PdfKit"/> namespace): it takes and
 ///         opens <see cref="PdfDocument"/> instances and relies on <c>System.Security.Cryptography.Pkcs</c> for CMS
-///         and timestamp tokens. Encrypted documents cannot be signed, because the Core package does not write
-///         encryption, but they can be verified. Embedding revocation data for long-term validation is not
-///         supported.
+///         and timestamp tokens. The Core types that appear in this package's signatures, such as
+///         <see cref="PdfDocument"/>, <see cref="PdfRectangle"/> (the signature widget's
+///         <see cref="PdfSignatureAppearance.Rectangle"/>), <see cref="PdfFont"/>, and <see cref="PdfContentBuilder"/>,
+///         are not in the <c>DemaConsulting.PdfKit.Signing</c> namespace: add <c>using DemaConsulting.PdfKit;</c>
+///         next to <c>using DemaConsulting.PdfKit.Signing;</c>. Encrypted documents cannot be signed, because the
+///         Core package does not write encryption, but they can be verified. Embedding revocation data for
+///         long-term validation is not supported.
 ///     </para>
 /// </remarks>
 /// <example>

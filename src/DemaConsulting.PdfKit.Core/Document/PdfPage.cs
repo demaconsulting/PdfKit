@@ -178,10 +178,17 @@ public sealed partial class PdfPage
     ///     Gets or sets the effective media box: the boundaries of the physical medium.
     /// </summary>
     /// <remarks>
-    ///     When no node of the page's ancestry defines a valid <c>/MediaBox</c>, which ISO 32000-2 requires, the
-    ///     US Letter size of 612 by 792 points is used, as other readers do. Setting the value writes the page's own
-    ///     <c>/MediaBox</c> (whole coordinates as integers) and recomputes <see cref="CropBox"/>, which is limited
-    ///     to the new media box.
+    ///     <para>
+    ///         <strong>Which size?</strong> The media box is the physical page size. A viewer shows only the crop box
+    ///         (<see cref="CropBox"/>), turned by <see cref="Rotation"/>; for the size as displayed use
+    ///         <see cref="DisplayWidth"/> and <see cref="DisplayHeight"/>.
+    ///     </para>
+    ///     <para>
+    ///         When no node of the page's ancestry defines a valid <c>/MediaBox</c>, which ISO 32000-2 requires, the
+    ///         US Letter size of 612 by 792 points is used, as other readers do. Setting the value writes the page's
+    ///         own <c>/MediaBox</c> (whole coordinates as integers) and recomputes <see cref="CropBox"/>, which is
+    ///         limited to the new media box.
+    ///     </para>
     /// </remarks>
     public PdfRectangle MediaBox
     {
@@ -562,7 +569,10 @@ public sealed partial class PdfPage
     ///         The content is <see cref="GetContentData()"/> (all content streams decoded and joined) parsed with
     ///         <see cref="PdfContentParser.Parse(ReadOnlyMemory{byte})"/>, so an operation's index in the list is its
     ///         position in the page's content as a whole, whatever the number of streams. Edit the list and store it
-    ///         with <see cref="SetContent(IEnumerable{PdfContentOperation})"/>; nothing changes until then.
+    ///         with <see cref="SetContent(IEnumerable{PdfContentOperation})"/>; nothing changes until then. To pick
+    ///         operations by kind, compare <see cref="PdfContentOperation.Operator"/>: the text-showing operators are
+    ///         <c>Tj</c>, <c>TJ</c>, <c>'</c>, and <c>"</c> (see <see cref="PdfContentOperation"/> for the other
+    ///         groups of operators).
     ///     </para>
     ///     <para>
     ///         Malformed content does not throw: defects are skipped as <see cref="PdfContentParser"/> describes (use
@@ -830,7 +840,11 @@ public sealed partial class PdfPage
     /// </summary>
     /// <remarks>
     ///     See <see cref="GetAnnotations(out IReadOnlyList{PdfAnnotationIssue})"/>, which also reports the entries that
-    ///     were skipped.
+    ///     were skipped. The list is typed as the base class <see cref="PdfAnnotation"/>; to read the target of a link,
+    ///     cast each entry to <see cref="PdfLinkAnnotation"/> with <c>OfType&lt;PdfLinkAnnotation&gt;()</c> or a
+    ///     pattern variable (<c>if (annotation is PdfLinkAnnotation link)</c>), since a bare type test such as
+    ///     <c>is not PdfLinkAnnotation</c> does not change the variable's type, so <c>Action</c> and
+    ///     <c>Destination</c> are not available on it.
     /// </remarks>
     /// <returns>The annotations in <c>/Annots</c> order; empty when the page has none.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>

@@ -22,6 +22,14 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         wrong key or a corrupted value is refused instead of producing an invalid signature. Implementations
 ///         used concurrently by several signing operations must be thread-safe.
 ///     </para>
+///     <para>
+///         The library never sends an algorithm name anywhere: it passes only <see cref="SignatureAlgorithm"/> (from
+///         the signer) and the <see cref="PdfDigestAlgorithm"/> argument of <see cref="SignHashAsync"/>. When the key
+///         sits behind a remote service, the algorithm identifiers of that service's own protocol (for example the JWS
+///         names <c>RS256</c> or <c>ES256</c> of a key vault, or a query parameter of your own service) belong to
+///         the adapter: map the pair (<see cref="SignatureAlgorithm"/>, <see cref="PdfDigestAlgorithm"/>) to the
+///         names the service documents, and refuse pairs it does not support.
+///     </para>
 /// </remarks>
 /// <example>
 ///     Sign with a key held by a remote service: an adapter over an HTTP service that signs digests, followed by
@@ -64,7 +72,9 @@ namespace DemaConsulting.PdfKit.Signing;
 ///             CancellationToken cancellationToken)
 ///         {
 ///             // The hash is already a digest (of the CMS signed attributes): the service must sign it as it is,
-///             // without hashing it again, so use its "sign a digest" operation, not "sign data"
+///             // without hashing it again, so use its "sign a digest" operation, not "sign data". Here the digest
+///             // name is passed as the enum name; a real service defines its own names (for example RS256), so map
+///             // SignatureAlgorithm and digestAlgorithm to them
 ///             using var request = new HttpRequestMessage(HttpMethod.Post, $"{signUri}?digest={digestAlgorithm}")
 ///             {
 ///                 Content = new ByteArrayContent(hash.ToArray()),

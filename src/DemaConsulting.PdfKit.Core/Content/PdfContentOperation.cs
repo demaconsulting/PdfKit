@@ -25,6 +25,15 @@ namespace DemaConsulting.PdfKit;
 ///         changes the operation; share them only while nobody changes them. Under that condition, instances are
 ///         thread-safe.
 ///     </para>
+///     <para>
+///         <strong>Common operators.</strong> The text-showing operators are <c>Tj</c>, <c>TJ</c>, <c>'</c>
+///         (move to the next line and show), and <c>"</c> (set spacing, next line, and show); removing exactly these
+///         removes the visible text while the text object (<c>BT</c> … <c>ET</c>) and the font, position, and
+///         spacing operators stay. Other groups: text objects <c>BT</c>, <c>ET</c>; text state <c>Tf</c>, <c>Tc</c>,
+///         <c>Tw</c>, <c>Tz</c>, <c>TL</c>, <c>Tr</c>, <c>Ts</c>; text positioning <c>Td</c>, <c>TD</c>, <c>Tm</c>,
+///         <c>T*</c>; path painting <c>S</c>, <c>s</c>, <c>f</c>, <c>F</c>, <c>f*</c>, <c>B</c>, <c>B*</c>, <c>b</c>,
+///         <c>b*</c>; and drawing an image or form XObject <c>Do</c>. A shading is painted by <c>sh</c>.
+///     </para>
 /// </remarks>
 public sealed class PdfContentOperation
 {

@@ -321,8 +321,9 @@ public sealed class PdfEmbeddedFont : PdfFont
     ///     Looks up the glyph that the font's character map assigns to a Unicode character.
     /// </summary>
     /// <remarks>
-    ///     Lets callers check coverage per character, or combine character mapping with their own shaping. Pure and
-    ///     thread-safe.
+    ///     Lets callers check coverage per character, or combine character mapping with their own shaping. Glyph IDs
+    ///     belong to this font file only (the same ID is another character in another font), so use this method, not
+    ///     remembered numbers, to obtain the IDs for <see cref="PdfGlyphRun"/>. Pure and thread-safe.
     /// </remarks>
     /// <param name="codePoint">The Unicode scalar value; any value is accepted.</param>
     /// <param name="glyphId">The glyph ID when the character is mapped; otherwise 0 (<c>.notdef</c>).</param>

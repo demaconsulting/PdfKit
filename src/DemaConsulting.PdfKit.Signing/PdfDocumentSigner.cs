@@ -14,7 +14,9 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         with a zero-filled <c>/Contents</c> placeholder and a placeholder <c>/ByteRange</c>, the byte range is
 ///         written around the placeholder, the covered bytes are digested, the CMS signature (or RFC 3161 token) is
 ///         produced, and it is written into the placeholder. Several signers sign the same document one after another
-///         by signing the output of the previous signer; each signature covers the revision it was added in.
+///         by signing the output of the previous signer; each signature covers the revision it was added in. To chain
+///         signers in memory, sign a <see cref="PdfDocument"/> into a <see cref="MemoryStream"/> and pass its
+///         <c>ToArray()</c> bytes to the next call (the byte-array overload), as the second example does with a file.
 ///     </para>
 ///     <para>
 ///         The document is never changed: a document opened from a file is first saved as is (its pending edits, if

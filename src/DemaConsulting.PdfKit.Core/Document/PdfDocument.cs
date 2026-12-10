@@ -213,7 +213,9 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// </summary>
     /// <remarks>
     ///     A created document has no file yet; its header version is the version a full save writes, which is
-    ///     always equal to <see cref="Version"/>.
+    ///     always equal to <see cref="Version"/>. For "the PDF version of this file" read this property;
+    ///     <see cref="Version"/> is the version the document conforms to, which can be later than the header when the
+    ///     catalog's <c>/Version</c> raises it, and which a caller may set.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public Version HeaderVersion
@@ -491,7 +493,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     this method returns. The document never closes or disposes the stream; the caller keeps ownership.
     /// </remarks>
     /// <param name="stream">The stream holding the PDF file; must be readable.</param>
-    /// <param name="password">The user or owner password of an encrypted document; null for none.</param>
+    /// <param name="password">The user or owner password of an encrypted document; null for none. A password given for a document that is not encrypted is ignored (see <see cref="Encryption"/> to learn whether it was encrypted and which password opened it).</param>
     /// <returns>The opened document.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="stream"/> is not readable.</exception>
@@ -521,7 +523,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     while the document is in use.
     /// </remarks>
     /// <param name="path">The path of the PDF file.</param>
-    /// <param name="password">The user or owner password of an encrypted document; null for none.</param>
+    /// <param name="password">The user or owner password of an encrypted document; null for none. A password given for a document that is not encrypted is ignored (see <see cref="Encryption"/> to learn whether it was encrypted and which password opened it).</param>
     /// <returns>The opened document.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="path"/> is empty.</exception>
@@ -543,7 +545,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     The array is used without copying, so it must not be modified while the document is in use.
     /// </remarks>
     /// <param name="data">The PDF file data.</param>
-    /// <param name="password">The user or owner password of an encrypted document; null for none.</param>
+    /// <param name="password">The user or owner password of an encrypted document; null for none. A password given for a document that is not encrypted is ignored (see <see cref="Encryption"/> to learn whether it was encrypted and which password opened it).</param>
     /// <returns>The opened document.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="data"/> is null.</exception>
     /// <exception cref="PdfFormatException">Thrown when the data cannot be read as a PDF document.</exception>
@@ -563,7 +565,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     documents may share the same memory.
     /// </remarks>
     /// <param name="data">The PDF file data.</param>
-    /// <param name="password">The user or owner password of an encrypted document; null for none.</param>
+    /// <param name="password">The user or owner password of an encrypted document; null for none. A password given for a document that is not encrypted is ignored (see <see cref="Encryption"/> to learn whether it was encrypted and which password opened it).</param>
     /// <returns>The opened document.</returns>
     /// <exception cref="PdfFormatException">
     ///     Thrown when the data has no <c>%PDF-</c> header with a version in its first 1024 bytes, or neither its
