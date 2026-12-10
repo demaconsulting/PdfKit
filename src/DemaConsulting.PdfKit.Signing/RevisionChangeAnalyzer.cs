@@ -28,8 +28,13 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         including deleted objects, added objects nothing changed refers to, and any revision that cannot be read,
 ///         is <see cref="PdfModificationLevel.Other"/>. A signature counts as a signature change only when the revision
 ///         added its dictionary and its byte range ends with that revision: a field whose value copies or reuses an
-///         earlier signature signs nothing and is <see cref="PdfModificationLevel.Other"/>. The rules follow the DocMDP
-///         permission levels of ISO 32000-2 §12.8.2.2.
+///         earlier signature signs nothing and is <see cref="PdfModificationLevel.Other"/>. Catalog permissions
+///         (<c>/Perms</c>) may only be added by the document's first certification in the revision that makes it
+///         (<c>/Perms /DocMDP</c> naming a signature that revision added, that signs it, and that declares a DocMDP
+///         transform, with no signature before it); permissions added otherwise, and any later change to or removal
+///         of the permissions, are <see cref="PdfModificationLevel.Other"/>, so an unsigned update cannot turn an
+///         earlier approval signature into a certification. The rules follow the DocMDP permission levels of
+///         ISO 32000-2 §12.8.2.2.
 ///     </para>
 ///     <para>
 ///         Work is bounded by the number of revisions analyzed and objects compared; a revision past a bound is
@@ -418,6 +423,11 @@ internal static class RevisionChangeAnalyzer
         private readonly PdfRevision _revision;
 
         /// <summary>
+        ///     Whether the catalog permissions name this revision's own first certification; null until checked.
+        /// </summary>
+        private bool? _isFirstCertification;
+
+        /// <summary>
         ///     The bytes of the file up to the end of the analyzed revision.
         /// </summary>
         private readonly ReadOnlyMemory<byte> _data;
@@ -517,7 +527,7 @@ internal static class RevisionChangeAnalyzer
 
             if (id == _permissions)
             {
-                return isAdded ? PdfModificationLevel.Signatures : PdfModificationLevel.Other;
+                return isAdded && IsFirstCertification() ? PdfModificationLevel.Signatures : PdfModificationLevel.Other;
             }
 
             if (id == _securityStore)
@@ -580,8 +590,11 @@ internal static class RevisionChangeAnalyzer
                 }
                 else if (key == SignatureNames.Perms)
                 {
-                    // Permissions may be added by the first certification, not changed afterwards
-                    level = Max(level, old.ContainsKey(key) ? PdfModificationLevel.Other : PdfModificationLevel.Signatures);
+                    // Permissions may be added only by the first certification, with its own signature; never changed
+                    // or removed afterwards
+                    level = Max(level, !old.ContainsKey(key) && IsFirstCertification()
+                        ? PdfModificationLevel.Signatures
+                        : PdfModificationLevel.Other);
                 }
                 else
                 {
@@ -819,6 +832,52 @@ internal static class RevisionChangeAnalyzer
 
             return field.ValueId is { } id && _revision.DefinedObjects.Contains(id) &&
                    field.ValueDictionary is { } signature && SignsThisRevision(signature);
+        }
+
+        /// <summary>
+        ///     Determines, once, whether the catalog permissions of the new revision name a first certification that this
+        ///     revision makes.
+        /// </summary>
+        /// <remarks>
+        ///     ISO 32000-2 §12.8.2.2 makes the certification (DocMDP) signature the first signed field of a document, and
+        ///     the permissions it is named in are part of what it signs. Permissions added by an update therefore belong
+        ///     to that update only when <c>/Perms /DocMDP</c> refers to a signature dictionary the update added, that
+        ///     signs the update, declares a DocMDP transform with a valid level, and is the value of a signature field,
+        ///     and when no field held a signature before the update. Anything else (permissions naming an earlier
+        ///     approval signature, a signature that is not the first, or a dictionary without a DocMDP transform) would
+        ///     let an unsigned update change what an earlier signature is reported to be.
+        /// </remarks>
+        /// <returns><see langword="true"/> when the permissions name this revision's own first certification.</returns>
+        private bool IsFirstCertification() => _isFirstCertification ??= CheckFirstCertification();
+
+        /// <summary>
+        ///     Checks whether the catalog permissions of the new revision name a first certification that this revision
+        ///     makes.
+        /// </summary>
+        /// <returns><see langword="true"/> when they do.</returns>
+        private bool CheckFirstCertification()
+        {
+            // The named dictionary is new in this revision
+            if (SignatureFieldReader.GetDocMdpId(_after) is not { } id ||
+                !_revision.DefinedObjects.Contains(id) ||
+                _before.GetObject(id) is not PdfNull)
+            {
+                return false;
+            }
+
+            // It is a signature (not a document timestamp) that signs this revision and declares a DocMDP level
+            if (_after.GetObject(id) is not PdfDictionary signature ||
+                (signature.Get(PdfName.Type) is PdfName type && type != SignatureNames.Sig) ||
+                !SignsThisRevision(signature) ||
+                SignatureFieldReader.GetDeclaredCertificationLevel(_after, signature) is null)
+            {
+                return false;
+            }
+
+            // A signature field holds it, and no field held a signature before
+            return _fields.Values.Concat(_widgets.Values).Any(field => field.IsSignature && field.ValueId == id) &&
+                   !SignatureFieldReader.ReadFields(_before, out _)
+                       .Any(field => field.IsSignature && field.Value is not null and not PdfNull);
         }
 
         /// <summary>

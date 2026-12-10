@@ -176,23 +176,52 @@ internal static class SigningTestDocuments
     ///     dictionary, laid out like a signing update (a byte range around zero-filled contents that ends with the
     ///     update), without any cryptography.
     /// </summary>
+    /// <remarks>
+    ///     With <paramref name="certifyLevel"/>, the update also names the signature in the catalog's <c>/Perms</c>
+    ///     like a certification, and the signature declares a DocMDP transform with that <c>/P</c> unless
+    ///     <paramref name="docMdpTransform"/> is false.
+    /// </remarks>
     /// <param name="pdf">The file.</param>
     /// <param name="fieldName">The new field name.</param>
     /// <param name="documentTimestamp">Whether the value is a document timestamp.</param>
+    /// <param name="certifyLevel">The DocMDP <c>/P</c> value of a certification, or null for none.</param>
+    /// <param name="docMdpTransform">Whether a certification's signature declares its DocMDP transform.</param>
     /// <returns>The updated file.</returns>
-    public static byte[] AddSignatureField(byte[] pdf, string fieldName, bool documentTimestamp = false)
+    public static byte[] AddSignatureField(
+        byte[] pdf,
+        string fieldName,
+        bool documentTimestamp = false,
+        long? certifyLevel = null,
+        bool docMdpTransform = true)
     {
         using var document = PdfDocument.Open(pdf);
         var contents = SignatureByteRange.CreateContentsPlaceholder(64);
         var byteRange = SignatureByteRange.CreateByteRangePlaceholder();
-        var value = document.AddObject(new PdfDictionary
+        var signature = new PdfDictionary
         {
             [PdfName.Type] = new PdfName(documentTimestamp ? "DocTimeStamp" : "Sig"),
             ["Filter"] = new PdfName("Adobe.PPKLite"),
             ["ByteRange"] = byteRange,
             [PdfName.Contents] = contents,
-        });
+        };
+        if (certifyLevel is { } level && docMdpTransform)
+        {
+            signature["Reference"] = new PdfArray([
+                new PdfDictionary
+                {
+                    [PdfName.Type] = new PdfName("SigRef"),
+                    ["TransformMethod"] = new PdfName("DocMDP"),
+                    ["TransformParams"] = new PdfDictionary { [PdfName.P] = new PdfInteger(level) },
+                },
+            ]);
+        }
+
+        var value = document.AddObject(signature);
         AddField(document, fieldName, value);
+        if (certifyLevel is not null)
+        {
+            document.Catalog["Perms"] = new PdfDictionary { ["DocMDP"] = value };
+        }
 
         // Save with the placeholders tracked and write the byte range around the contents
         using var output = new MemoryStream();
@@ -247,6 +276,25 @@ internal static class SigningTestDocuments
             page.Dictionary[PdfName.Annots] = new PdfArray([widget]);
         }
     }
+
+    /// <summary>
+    ///     Appends an update that names an existing signature field's signature in the catalog's <c>/Perms /DocMDP</c>,
+    ///     or removes the catalog's permissions when no field is given, without signing anything.
+    /// </summary>
+    /// <param name="pdf">The file.</param>
+    /// <param name="fieldName">The signature field whose value to name, or null to remove the permissions.</param>
+    /// <returns>The updated file.</returns>
+    public static byte[] SetPermissions(byte[] pdf, string? fieldName) => Update(pdf, document =>
+    {
+        if (fieldName is null)
+        {
+            document.Catalog.Remove("Perms");
+            return;
+        }
+
+        var field = SignatureFieldReader.ReadFields(document, out _).Single(item => item.FullName == fieldName);
+        document.Catalog["Perms"] = new PdfDictionary { ["DocMDP"] = new PdfReference(field.ValueId!.Value) };
+    });
 
     /// <summary>
     ///     Appends an update made by a callback on the opened file.

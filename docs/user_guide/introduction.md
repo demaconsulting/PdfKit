@@ -2651,6 +2651,16 @@ reason, name, or time, points a new field at a genuine signature, or rewrites a 
 reported with a `SignatureNotCovered` issue and is not intact, whether or not later changes are analyzed. A SHA-1
 digest in a signature or a timestamp token is reported with a `WeakAlgorithm` issue.
 
+A signature is reported as a `Certification`, with its `CertificationLevel`, only as it was signed. Three conditions
+must hold. The catalog of the revision it signed names it in `/Perms /DocMDP`. Its signature dictionary declares a
+DocMDP transform with level 1, 2, or 3. It is the first signature of the document. That level is the one later changes
+are judged by. If the document names a signature as its certification without meeting these conditions, the signature
+is reported as an `Approval` with an `InvalidCertification` issue, whether or not later changes are analyzed. An
+example is permissions that a later, unsigned update added naming an approval signature. With change analysis, such an
+update, like any update that removes or redirects a certification's permissions, is an `Other` change, so the earlier
+signatures are not intact. A certification whose permissions were later removed is still reported as the certification
+it was signed as.
+
 A signature without certification permits later signatures, form filling, and annotations, but not other changes. With
 certification, the level decides; a field lock also forbids changes to the locked fields. An edited page after a
 signature leaves the signature itself valid (`IsDigestValid` and `IsSignatureValid` stay true for the revision it
@@ -3491,7 +3501,8 @@ PdfVerificationOptions? options = null)` and `Verify(Stream stream, PdfVerificat
 `public sealed record PdfSignatureIssue(PdfSignatureIssueKind Kind, string Message)`. `public enum
 PdfSignatureIssueKind`: `MalformedSignature`, `InvalidByteRange`, `ContentsMismatch`, `MalformedCms`, `Unsupported`,
 `WeakAlgorithm`, `DigestMismatch`, `InvalidSignature`, `SigningCertificateNotBound`, `InvalidTimestamp`,
-`UntrustedCertificate`, `DisallowedChanges`, `ChangeAnalysisIncomplete`, and `SignatureNotCovered`.
+`UntrustedCertificate`, `DisallowedChanges`, `ChangeAnalysisIncomplete`, `SignatureNotCovered`, and
+`InvalidCertification`.
 
 ### Object Model
 

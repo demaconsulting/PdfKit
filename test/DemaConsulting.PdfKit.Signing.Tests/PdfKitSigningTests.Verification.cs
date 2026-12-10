@@ -261,6 +261,125 @@ public partial class PdfKitSigningTests
     }
 
     /// <summary>
+    ///     Proves that an unsigned later revision cannot change what a signature is reported to be: permissions added
+    ///     after Alice's approval signature naming it, permissions naming a later approval signature, and a
+    ///     certification added after another signature are each reported as an approval signature with an
+    ///     invalid-certification issue and no certification level, whether or not later changes are analyzed; with
+    ///     analysis, the update is not a permitted change for the earlier signatures.
+    /// </summary>
+    /// <param name="attack">The kind of forged certification.</param>
+    /// <param name="analyzeChanges">Whether later revisions are analyzed.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData("PermsAddedLater", true)]
+    [InlineData("PermsAddedLater", false)]
+    [InlineData("PermsToLaterSignature", true)]
+    [InlineData("PermsToLaterSignature", false)]
+    [InlineData("CertificationAfterSignature", true)]
+    [InlineData("CertificationAfterSignature", false)]
+    public async Task PdfKitSigning_Verify_ForgedCertification_ReportedAsApproval(string attack, bool analyzeChanges)
+    {
+        // Arrange: Alice approves (and Bob approves after her); an unsigned update then claims a certification
+        var token = TestContext.Current.CancellationToken;
+        var signed = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.FormDocument(),
+            TestCertificates.Signer(),
+            new PdfSignatureOptions { FieldName = "Approval", Reason = "Reviewed" },
+            token);
+        byte[] forged;
+        string target;
+        switch (attack)
+        {
+            case "PermsAddedLater":
+                forged = SigningTestDocuments.SetPermissions(signed, "Approval");
+                target = "Approval";
+                break;
+            case "PermsToLaterSignature":
+                var bob = await PdfDocumentSigner.SignAsync(
+                    signed, TestCertificates.Signer(), new PdfSignatureOptions { FieldName = "Bob", Reason = "Approved" }, token);
+                forged = SigningTestDocuments.SetPermissions(bob, "Bob");
+                target = "Bob";
+                break;
+            default:
+                forged = SigningTestDocuments.AddSignatureField(signed, "Mallory", certifyLevel: 3);
+                target = "Mallory";
+                break;
+        }
+
+        // Act: verify
+        var verification = PdfSignatureVerifier.Verify(forged, new PdfVerificationOptions { AnalyzeChanges = analyzeChanges });
+
+        // Assert: no certification is reported; the claimed one is an approval with the issue
+        Assert.DoesNotContain(verification.Signatures, signature => signature.Kind == PdfSignatureKind.Certification);
+        Assert.All(verification.Signatures, signature => Assert.Null(signature.CertificationLevel));
+        var claimed = verification.Signatures.Single(signature => signature.FieldName == target);
+        Assert.Equal(PdfSignatureKind.Approval, claimed.Kind);
+        Assert.Contains(claimed.Issues, issue => issue.Kind == PdfSignatureIssueKind.InvalidCertification);
+
+        // Alice's approval is as signed; with analysis, the forging update is another change, not a permitted one
+        var alice = verification.Signatures.Single(signature => signature.FieldName == "Approval");
+        Assert.Equal("Reviewed", alice.Reason);
+        Assert.Equal(!analyzeChanges, alice.IsIntact);
+        if (analyzeChanges)
+        {
+            Assert.Equal(PdfModificationLevel.Other, alice.Modifications);
+            Assert.Contains(alice.Issues, issue => issue.Kind == PdfSignatureIssueKind.DisallowedChanges);
+        }
+    }
+
+    /// <summary>
+    ///     Proves that a legitimate certification stays the certification, with the level it signed, when a later
+    ///     unsigned revision removes the catalog's permissions or points them at a later approval signature, and that,
+    ///     with change analysis, that update is not permitted.
+    /// </summary>
+    /// <param name="attack">The kind of change to the permissions.</param>
+    /// <param name="analyzeChanges">Whether later revisions are analyzed.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData("Removed", true)]
+    [InlineData("Removed", false)]
+    [InlineData("Redirected", true)]
+    [InlineData("Redirected", false)]
+    public async Task PdfKitSigning_Verify_PermissionsChangedAfterCertification_NotPermitted(string attack, bool analyzeChanges)
+    {
+        // Arrange: Alice certifies permitting form filling; Bob may approve; an unsigned update changes the permissions
+        var token = TestContext.Current.CancellationToken;
+        var certified = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.FormDocument(),
+            TestCertificates.Signer(),
+            new PdfSignatureOptions { FieldName = "Approval", Certification = PdfCertificationLevel.FormFilling, Reason = "Authored" },
+            token);
+        var changed = attack == "Removed"
+            ? SigningTestDocuments.SetPermissions(certified, null)
+            : SigningTestDocuments.SetPermissions(
+                await PdfDocumentSigner.SignAsync(certified, TestCertificates.Signer(), new PdfSignatureOptions { FieldName = "Bob" }, token),
+                "Bob");
+
+        // Act: verify
+        var verification = PdfSignatureVerifier.Verify(changed, new PdfVerificationOptions { AnalyzeChanges = analyzeChanges });
+
+        // Assert: the certification is the one Alice signed, at her level; the change is not permitted with analysis
+        var alice = verification.Signatures.Single(signature => signature.FieldName == "Approval");
+        Assert.Equal(PdfSignatureKind.Certification, alice.Kind);
+        Assert.Equal(PdfCertificationLevel.FormFilling, alice.CertificationLevel);
+        Assert.Equal(!analyzeChanges, alice.IsIntact);
+        if (analyzeChanges)
+        {
+            Assert.Equal(PdfModificationLevel.Other, alice.Modifications);
+            Assert.Contains(alice.Issues, issue => issue.Kind == PdfSignatureIssueKind.DisallowedChanges);
+        }
+
+        // A redirected claim makes Bob's signature an approval with the issue, never a second certification
+        if (attack == "Redirected")
+        {
+            var bob = verification.Signatures.Single(signature => signature.FieldName == "Bob");
+            Assert.Equal(PdfSignatureKind.Approval, bob.Kind);
+            Assert.Null(bob.CertificationLevel);
+            Assert.Contains(bob.Issues, issue => issue.Kind == PdfSignatureIssueKind.InvalidCertification);
+        }
+    }
+
+    /// <summary>
     ///     Overwrites the written byte range array with other text of the same length.
     /// </summary>
     /// <param name="file">The signed file.</param>

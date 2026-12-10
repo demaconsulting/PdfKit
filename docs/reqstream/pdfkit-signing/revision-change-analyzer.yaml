@@ -61,3 +61,17 @@ sections:
               Separately parsed revisions produce separate objects; only a structural comparison finds real changes.
             tests:
               - RevisionChangeAnalyzer_DeepEquals_Values_ComparedStructurally
+
+          - id: PdfKitSigning-RevisionChangeAnalyzer-Permissions
+            title: >-
+              The RevisionChangeAnalyzer unit shall classify catalog permissions added by an update as signatures only
+              when /Perms /DocMDP refers to a signature dictionary that the update added, that the update's own
+              signature field holds, whose byte range ends with that update, and that declares a DocMDP transform with
+              a valid level, and no signature field held a signature before the update; and shall classify any other
+              added permissions, and any change to or removal of existing permissions, as other changes.
+            justification: |
+              Only the document's first certification may add the permissions that name it (ISO 32000-2 §12.8.2.2);
+              permissions added, redirected, or removed by an unsigned update would change what an earlier signature is
+              reported to be, so they must not be permitted changes.
+            tests:
+              - RevisionChangeAnalyzer_AnalyzeRevision_PermissionUpdates_Classified

@@ -153,4 +153,53 @@ public class SignatureFieldReaderTests
         Assert.Equal(PdfCertificationLevel.FormFilling, level);
         Assert.Null(SignatureFieldReader.GetFieldLock(document, signature));
     }
+
+    /// <summary>
+    ///     Proves that the catalog's certification claim is read as an identity only, and that the declared
+    ///     certification level is accepted only for a DocMDP transform whose <c>/P</c> is absent (form filling) or 1
+    ///     to 3, while the lenient reading defaults an invalid value to form filling.
+    /// </summary>
+    /// <param name="permissions">The <c>/P</c> value, or null for none.</param>
+    /// <param name="declared">The expected declared level, or null for no valid declaration.</param>
+    [Theory]
+    [InlineData(null, PdfCertificationLevel.FormFilling)]
+    [InlineData(1L, PdfCertificationLevel.NoChanges)]
+    [InlineData(3L, PdfCertificationLevel.FormFillingAndAnnotations)]
+    [InlineData(0L, null)]
+    [InlineData(7L, null)]
+    public void SignatureFieldReader_GetDeclaredCertificationLevel_PermissionValues_ValidOnly(long? permissions, PdfCertificationLevel? declared)
+    {
+        // Arrange: a signature with a DocMDP reference carrying the value, named directly or by reference in /Perms
+        using var document = PdfDocument.Open(SigningTestDocuments.SimpleDocument());
+        var parameters = new PdfDictionary();
+        if (permissions is { } value)
+        {
+            parameters[PdfName.P] = new PdfInteger(value);
+        }
+
+        var signature = new PdfDictionary
+        {
+            ["Reference"] = new PdfArray([new PdfDictionary { ["TransformMethod"] = new PdfName("DocMDP"), ["TransformParams"] = parameters }]),
+        };
+        var reference = document.AddObject(signature);
+        var unnamed = SignatureFieldReader.GetDocMdpId(document);
+        var permissionsDictionary = new PdfDictionary { ["DocMDP"] = signature };
+        document.Catalog["Perms"] = permissionsDictionary;
+        var direct = SignatureFieldReader.GetDocMdpId(document);
+        permissionsDictionary["DocMDP"] = reference;
+
+        // Act: read the claim and the levels
+        var named = SignatureFieldReader.GetDocMdpId(document);
+        var strict = SignatureFieldReader.GetDeclaredCertificationLevel(document, signature);
+        var lenient = SignatureFieldReader.GetCertificationLevel(document, signature);
+
+        // Assert: only an indirect claim is an identity; the strict level rejects invalid values; a signature without
+        // a DocMDP transform declares nothing
+        Assert.Null(unnamed);
+        Assert.Null(direct);
+        Assert.Equal(reference.Id, named);
+        Assert.Equal(declared, strict);
+        Assert.Equal(declared ?? PdfCertificationLevel.FormFilling, lenient);
+        Assert.Null(SignatureFieldReader.GetDeclaredCertificationLevel(document, new PdfDictionary()));
+    }
 }

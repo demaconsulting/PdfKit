@@ -221,4 +221,50 @@ public class PdfSignatureVerifierTests
         Assert.True(timestamp.IsIntact);
         Assert.Contains(timestamp.Issues, issue => issue.Kind == PdfSignatureIssueKind.WeakAlgorithm);
     }
+
+    /// <summary>
+    ///     Proves that a signature is reported as the certification signature, with its level, only when the revision
+    ///     it covers names it in the catalog's permissions, its signed dictionary declares a DocMDP transform with a
+    ///     valid level, and it is the first signature; otherwise it is an approval signature with an
+    ///     invalid-certification issue. A certification whose permissions a later revision removed stays one.
+    /// </summary>
+    /// <param name="layout">The arrangement of signatures and permissions.</param>
+    /// <param name="fieldName">The field whose signature is checked.</param>
+    /// <param name="expected">The expected certification level, or null for an approval signature.</param>
+    [Theory]
+    [InlineData("Signed", "First", PdfCertificationLevel.FormFilling)]
+    [InlineData("SignedNoChanges", "First", PdfCertificationLevel.NoChanges)]
+    [InlineData("PermsRemoved", "First", PdfCertificationLevel.FormFilling)]
+    [InlineData("PermsAddedLater", "First", null)]
+    [InlineData("NotFirst", "Second", null)]
+    [InlineData("NoDocMdpTransform", "First", null)]
+    [InlineData("InvalidLevel", "First", null)]
+    public void PdfSignatureVerifier_Verify_CertificationClaims_OnlySignedFirstCertification(
+        string layout,
+        string fieldName,
+        PdfCertificationLevel? expected)
+    {
+        // Arrange: unsigned signature layouts (no cryptography is needed to decide the kind)
+        var form = SigningTestDocuments.FormDocument();
+        var pdf = layout switch
+        {
+            "Signed" => SigningTestDocuments.AddSignatureField(form, "First", certifyLevel: 2),
+            "SignedNoChanges" => SigningTestDocuments.AddSignatureField(form, "First", certifyLevel: 1),
+            "PermsRemoved" => SigningTestDocuments.SetPermissions(SigningTestDocuments.AddSignatureField(form, "First", certifyLevel: 2), null),
+            "PermsAddedLater" => SigningTestDocuments.SetPermissions(SigningTestDocuments.AddSignatureField(form, "First"), "First"),
+            "NotFirst" => SigningTestDocuments.AddSignatureField(SigningTestDocuments.AddSignatureField(form, "First"), "Second", certifyLevel: 2),
+            "NoDocMdpTransform" => SigningTestDocuments.AddSignatureField(form, "First", certifyLevel: 2, docMdpTransform: false),
+            _ => SigningTestDocuments.AddSignatureField(form, "First", certifyLevel: 7),
+        };
+
+        // Act: verify without change analysis, so only the kind decision is exercised
+        var verification = PdfSignatureVerifier.Verify(pdf, new PdfVerificationOptions { AnalyzeChanges = false });
+
+        // Assert: the kind and level as signed; a claim the signed bytes do not support is reported, never shown
+        var signature = verification.Signatures.Single(item => item.FieldName == fieldName);
+        Assert.Equal(expected is null ? PdfSignatureKind.Approval : PdfSignatureKind.Certification, signature.Kind);
+        Assert.Equal(expected, signature.CertificationLevel);
+        Assert.Equal(expected is null, signature.Issues.Any(issue => issue.Kind == PdfSignatureIssueKind.InvalidCertification));
+        Assert.DoesNotContain(verification.Signatures, item => item.FieldName != fieldName && item.Kind == PdfSignatureKind.Certification);
+    }
 }

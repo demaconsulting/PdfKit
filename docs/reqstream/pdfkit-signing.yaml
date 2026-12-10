@@ -386,6 +386,29 @@ sections:
         tests:
           - PdfKitSigning_Verify_SpoofedSignatureDictionary_ReportedNotCovered
 
+      - id: PdfKitSigning-CertificationBinding
+        title: >-
+          The library shall report a signature as the certification signature, with its level, only as the revision it
+          signed records it (named in that revision's catalog permissions, declaring a valid DocMDP transform, and the
+          first signature), judge later changes by that signed level, report a signature that the document names as its
+          certification without meeting these conditions as an approval signature with an invalid-certification issue,
+          and treat permissions that an update adds, changes, or removes other than with the first certification as
+          changes that are not permitted, whether or not later changes are analyzed.
+        tags: [system]
+        justification: |
+          An unsigned later revision could otherwise add catalog permissions naming an earlier approval signature and
+          have it reported as an intact certification, or remove or redirect a certification's permissions. The meaning
+          of a signature (approval or certification) is part of the record that 21 CFR 11.50 requires to be shown, and
+          ISO 32000-2 §12.8.2.2 requires the certification signature to be the first signed field.
+        children:
+          - PdfKitSigning-PdfSignatureVerifier-Certification
+          - PdfKitSigning-RevisionChangeAnalyzer-Permissions
+          - PdfKitSigning-SignatureFieldReader-CertificationClaim
+        tests:
+          - PdfKitSigning_Verify_ForgedCertification_ReportedAsApproval
+          - PdfKitSigning_Verify_PermissionsChangedAfterCertification_NotPermitted
+          - PdfKitSigning_Workflow_CertifiedFormFillingThenApprovals_ChangesPermitted
+
       - id: PdfKitSigning-HostileInput
         title: >-
           The library shall report malformed, oversized, or contradictory signatures (byte ranges outside the file,

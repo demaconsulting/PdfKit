@@ -81,6 +81,18 @@ public enum PdfSignatureIssueKind
     ///     revision. Copying another signature's byte range and contents into a new or edited field is reported so.
     /// </summary>
     SignatureNotCovered,
+
+    /// <summary>
+    ///     The document names the signature as its certification (DocMDP) signature, but the signature is not one: the
+    ///     catalog of the revision the signature covers does not name it in <c>/Perms /DocMDP</c>, its signature
+    ///     dictionary as signed has no DocMDP transform with a permission level of 1, 2, or 3 (or none, meaning 2), or
+    ///     another signature field already held a signature in that revision (a certification must be the first
+    ///     signature). The signature is reported as an approval signature without a certification level, and later
+    ///     changes are not judged by the claimed level. This issue does not by itself make the signature not intact:
+    ///     what the signer signed is unchanged, and the permissions an unsigned later revision added are judged as a
+    ///     later change when changes are analyzed.
+    /// </summary>
+    InvalidCertification,
 }
 
 /// <summary>

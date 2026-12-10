@@ -29,13 +29,18 @@ least 1024), `MaxRevisionsAnalyzed` (100), `MaxChangedObjects` (10 000), and `Ma
 `Issues`, `IsIntact`, and `IsTrusted` (intact and chain valid). `PdfTimestampInfo`: `Time`, `Authority`, `PolicyOid`,
 `IsDecoded`, `IsImprintValid`, `IsSignatureValid`, `Chain`, and `IsValid`. `PdfChainValidation`: `IsValid`, `Elements`
 (independent copies), and `Status`. `PdfSignatureIssue` (record): `Kind` (`PdfSignatureIssueKind`) and `Message`.
+`PdfSignatureIssueKind` lists `MalformedSignature`, `InvalidByteRange`, `ContentsMismatch`, `MalformedCms`,
+`Unsupported`, `WeakAlgorithm`, `DigestMismatch`, `InvalidSignature`, `SigningCertificateNotBound`, `InvalidTimestamp`,
+`UntrustedCertificate`, `DisallowedChanges`, `ChangeAnalysisIncomplete`, `SignatureNotCovered`, and
+`InvalidCertification` (appended last, so the earlier values are unchanged).
 
 ### Key Methods
 
 **Verify(pdf, options)**: validates the options and opens the document with the password (format and password errors
-propagate). Reads the fields (a truncated or unreadable tree is a document issue) and the certification signature and
-level, and verifies each signature field whose value exists, up to `MaxSignatures`, through a context that shares the
-revision analysis. Per signature:
+propagate). Reads the fields (a truncated or unreadable tree is a document issue) and the identity the latest catalog
+names in `/Perms /DocMDP` (only a claim), and verifies each signature field whose value exists, up to `MaxSignatures`,
+through a context that shares the revision analysis, the byte range checks, and the covered-revision documents. Per
+signature:
 
 1. A value that is not a readable dictionary is a malformed signature.
 2. Check the byte range against the raw file (SignatureByteRange).
@@ -50,9 +55,9 @@ revision analysis. Per signature:
    comparison, the field lock, and the descriptive entries `/Name`, `/Reason`, `/Location`, `/ContactInfo`, and `/M`.
    When the dictionary is not part of the covered revision the descriptive entries are null; the other entries fall
    back to the current dictionary only for diagnostics.
-4. Kind: a document timestamp for `/ETSI.RFC3161` or `/Type /DocTimeStamp`; the certification signature when the value
-   is the catalog's DocMDP signature; otherwise an approval. For a direct `/Contents`, it must equal the gap bytes
-   followed only by zeros (an indirect `/Contents` may have been decrypted, so the raw gap is authoritative).
+4. Kind: a document timestamp for `/ETSI.RFC3161` or `/Type /DocTimeStamp`; the certification signature only when it is
+   the document's certification as signed (below); otherwise an approval. For a direct `/Contents`, it must equal the
+   gap bytes followed only by zeros (an indirect `/Contents` may have been decrypted, so the raw gap is authoritative).
 5. Approval and certification: only `adbe.pkcs7.detached` and `ETSI.CAdES.detached` are supported; the CMS is read and
    checked (CmsSignatureReader); a PAdES signature must bind its certificate; SHA-1 is reported weak; a signature
    timestamp is checked over the signature value; with `ChainPolicy` the signer chain is validated.
@@ -62,7 +67,8 @@ revision analysis. Per signature:
 7. With `AnalyzeChanges` and a covered revision, the later revisions are analyzed (RevisionChangeAnalyzer). The changes
    are permitted when their level is at most document security for `NoChanges`, form filling for `FormFilling`, and
    annotations otherwise (also without certification), when no field the signature locks was changed or signed, and
-   when the analysis is complete. Without `AnalyzeChanges`, later revisions are not judged and `IsIntact` covers the
+   when the analysis is complete. The certification level is the one the certification signature signed, never one
+   claimed by a later catalog. Without `AnalyzeChanges`, later revisions are not judged and `IsIntact` covers the
    signed revision and the signature's own binding only (documented on `IsIntact` and `AnalyzeChanges`).
 8. Intact: valid byte range, binding to the covered revision, matching contents, valid digest and signature, a valid
    certificate binding, a valid timestamp when present, and permitted changes.
@@ -73,6 +79,29 @@ dictionary is not in the covered revision and the gap lies in another object; a 
 dictionary fails because the field did not hold it in the covered revision; and an update that rewrites the genuine
 dictionary's entries fails because the dictionary was redefined after the covered revision, while the entries shown
 remain the signed ones.
+
+**Certification as signed.** The document's certification signature is searched once per document (`Certification`)
+among the verified fields. A field's signature qualifies only when all of these hold in the document as of the revision
+its byte range covers:
+
+- The catalog's `/Perms /DocMDP` refers to the field's value identity (`SignatureFieldReader.GetDocMdpId`).
+- The dictionary in force there is not a document timestamp and declares a DocMDP transform with a valid level
+  (`SignatureFieldReader.GetDeclaredCertificationLevel`: `/P` 1, 2, or 3, or absent for 2).
+- The field of the same name holds it.
+- No other signature field holds a signature: it is the first signed field (ISO 32000-2 §12.8.2.2).
+
+If several qualify in a malformed file, the one covering the earliest revision is chosen. Its level is applied to the
+later changes of every signature. A signature is reported as `Certification`, with `CertificationLevel`, only when it is
+this signature and its field.
+
+A signature that the latest catalog or its covered revision's catalog names in `/Perms /DocMDP` but that does not
+qualify is reported as an approval, with no level and an `InvalidCertification` issue. Examples are an approval
+signature named by permissions an unsigned later revision added, a signature that is not the first, and a signed
+dictionary without a valid DocMDP transform. The issue does not by itself make the signature not intact, because what
+the signer signed is unchanged. With `AnalyzeChanges`, the update that added or changed the permissions is another
+change (RevisionChangeAnalyzer) and makes the earlier signatures not intact. A legitimate certification whose
+permissions a later revision removed or redirected stays the certification at its signed level, and that later
+revision is reported as a change that is not permitted.
 
 **Verify(stream, options)**: reads the stream to its end and verifies the bytes.
 
@@ -89,7 +118,7 @@ its kind. Only invalid options (`ArgumentException`), a null or unreadable strea
 
 ### Dependencies
 
-- **SignatureFieldReader** — the fields, the certification, and the field locks.
+- **SignatureFieldReader** — the fields, the certification claim and declared level, and the field locks.
 - **SignatureByteRange** — byte range checks, digests, and signed bytes.
 - **CmsSignatureReader** — the CMS checks.
 - **PdfHttpTimestampClient** — the token check.

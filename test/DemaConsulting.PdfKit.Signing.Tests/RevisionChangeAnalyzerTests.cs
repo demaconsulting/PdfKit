@@ -67,6 +67,48 @@ public class RevisionChangeAnalyzerTests
     }
 
     /// <summary>
+    ///     Proves that catalog permissions are a signature change only when the update that adds them makes the
+    ///     document's first certification with its own signature: permissions naming an earlier approval signature,
+    ///     a certification after another signature, permissions whose signature declares no DocMDP transform, and any
+    ///     later removal or redirecting of a certification's permissions are other changes.
+    /// </summary>
+    /// <param name="update">The kind of permissions update.</param>
+    /// <param name="expected">The expected classification of the last update.</param>
+    [Theory]
+    [InlineData("FirstCertification", PdfModificationLevel.Signatures)]
+    [InlineData("PermsAddedLater", PdfModificationLevel.Other)]
+    [InlineData("CertificationAfterSignature", PdfModificationLevel.Other)]
+    [InlineData("NoDocMdpTransform", PdfModificationLevel.Other)]
+    [InlineData("PermsRemoved", PdfModificationLevel.Other)]
+    [InlineData("PermsRedirected", PdfModificationLevel.Other)]
+    public void RevisionChangeAnalyzer_AnalyzeRevision_PermissionUpdates_Classified(string update, PdfModificationLevel expected)
+    {
+        // Arrange: the form document, then the updates of the kind
+        var form = SigningTestDocuments.FormDocument();
+        var pdf = update switch
+        {
+            "FirstCertification" => SigningTestDocuments.AddSignatureField(form, "First", certifyLevel: 2),
+            "PermsAddedLater" => SigningTestDocuments.SetPermissions(SigningTestDocuments.AddSignatureField(form, "First"), "First"),
+            "CertificationAfterSignature" => SigningTestDocuments.AddSignatureField(
+                SigningTestDocuments.AddSignatureField(form, "First"), "Second", certifyLevel: 2),
+            "NoDocMdpTransform" => SigningTestDocuments.AddSignatureField(form, "First", certifyLevel: 2, docMdpTransform: false),
+            "PermsRemoved" => SigningTestDocuments.SetPermissions(
+                SigningTestDocuments.AddSignatureField(form, "First", certifyLevel: 2), null),
+            _ => SigningTestDocuments.SetPermissions(
+                SigningTestDocuments.AddSignatureField(SigningTestDocuments.AddSignatureField(form, "First", certifyLevel: 2), "Second"),
+                "Second"),
+        };
+        using var document = PdfDocument.Open(pdf);
+
+        // Act: analyze the last revision
+        var changes = RevisionChangeAnalyzer.AnalyzeRevision(pdf, document.Revisions, document.Revisions.Count - 1, null, 10_000);
+
+        // Assert: the classification, with the analysis complete
+        Assert.Equal(expected, changes.Level);
+        Assert.False(changes.IsTruncated);
+    }
+
+    /// <summary>
     ///     Proves that the added and modified objects, the added signature fields, and the changed fields are listed.
     /// </summary>
     [Fact]

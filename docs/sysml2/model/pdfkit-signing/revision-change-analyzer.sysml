@@ -10,7 +10,7 @@ package PdfKitSigning_RevisionChangeAnalyzer {
     private import PdfKitCore_PdfStream::*;
 
     part def RevisionChangeAnalyzer {
-        doc /* Determines what each incremental update after a signature changed: opens the file at the two revision boundaries, compares every object the revision defines with its previous version structurally (ignoring identical rewrites and file structure), and classifies the changes by role (document security, signatures, form filling, annotations, other), letting added objects inherit the class of what refers to them and counting a signature only when its dictionary is new and its byte range ends with the revision (a copied or reused signature is another change); bounded by revision and object limits; with the public change and modification level types. */
+        doc /* Determines what each incremental update after a signature changed: opens the file at the two revision boundaries, compares every object the revision defines with its previous version structurally (ignoring identical rewrites and file structure), and classifies the changes by role (document security, signatures, form filling, annotations, other), letting added objects inherit the class of what refers to them and counting a signature only when its dictionary is new and its byte range ends with the revision (a copied or reused signature is another change) and added catalog permissions as signatures only for the first certification made by that revision (any other added, changed, or removed permissions are another change); bounded by revision and object limits; with the public change and modification level types. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

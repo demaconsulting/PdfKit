@@ -34,3 +34,9 @@ without fields; a 71-level tree is truncated; a document without a form has no f
 **SignatureFieldReader_ReadLock_Actions_DecodedWithDefaults** (boundary): `/Exclude` with a field and `/All` are
 decoded; a DocMDP reference without parameters gives form filling; a signature without FieldMDP has no lock. This
 scenario is tested by `SignatureFieldReader_ReadLock_Actions_DecodedWithDefaults`.
+
+**SignatureFieldReader_GetDeclaredCertificationLevel_PermissionValues_ValidOnly** (boundary): the catalog claim is null
+without permissions and with a direct `/DocMDP` dictionary, and the referenced identity otherwise. The declared level is
+form filling for an absent `/P`, no changes for 1, and form filling and annotations for 3. There is none for 0, 7, or a
+signature without a DocMDP transform, while the lenient reading gives form filling for invalid values. This scenario is
+tested by `SignatureFieldReader_GetDeclaredCertificationLevel_PermissionValues_ValidOnly`.

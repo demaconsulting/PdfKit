@@ -31,11 +31,21 @@ with a period; `/FT` and `/V` are inherited (ISO 32000-2 §12.7.4). Kids with `/
 have no `/T` (or that has no kids) is terminal, its unnamed kids (or itself) being its widgets. A value that cannot be
 read leaves `ValueDictionary` null so the field is still reported. Exceeding a limit sets `isTruncated`.
 
-**GetDocMdpSignature(document, out id)**: the dictionary that `/Perms /DocMDP` refers to, with its identity.
+**GetDocMdpSignature(document, out id)**: the dictionary that `/Perms /DocMDP` refers to, with its identity (used by
+the signer's permission checks).
+
+**GetDocMdpId(document)**: only the identity that `/Perms /DocMDP` refers to, or null when absent or direct. The
+verifier and the change analyzer compare this claim with a signature's identity in a given revision, without trusting
+the named dictionary.
 
 **GetCertificationLevel(document, signature)** and **GetFieldLock(document, signature)**: find the signature reference
 (`/Reference` array) whose `/TransformMethod` is DocMDP or FieldMDP and read its `/TransformParams`: `/P` (1, 2, or
 3; 2 when absent or invalid) or the lock.
+
+**GetDeclaredCertificationLevel(document, signature)**: the strict form of the level read. It returns `/P` 1, 2, or 3,
+2 when `/P` is absent, and null when there is no DocMDP transform or `/P` is present but is not one of those integers. A
+signature with such a transform does not declare a certification, so the verifier and the analyzer do not treat it as
+one.
 
 **ReadLock(document, dictionary)**: `/Action` (`/Include`, `/Exclude`, otherwise all) and the text strings of
 `/Fields`.
@@ -54,5 +64,6 @@ propagates except for unreadable field values.
 ### Callers
 
 - The SignatureFieldBuilder and PdfDocumentSigner units find fields to fill, existing signatures, and permissions.
-- The RevisionChangeAnalyzer unit maps changed objects to fields.
-- The PdfSignatureVerifier unit enumerates signatures and reads their permissions.
+- The RevisionChangeAnalyzer unit maps changed objects to fields and checks added permissions against the first
+  certification.
+- The PdfSignatureVerifier unit enumerates signatures and reads their permissions in each signature's covered revision.

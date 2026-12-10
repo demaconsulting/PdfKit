@@ -19,7 +19,10 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         supplies a chain policy, the certificate chains. The descriptive entries are read from the signature
 ///         dictionary as signed. The revisions after each signature are compared with the revision it covers and
 ///         classified (signatures, form filling, annotations, other), and the changes are judged against the
-///         document's certification level and the signature's field lock.
+///         document's certification level and the signature's field lock. A signature is reported as the certification
+///         signature, and its level applied, only as signed: the catalog of the revision it covers names it in
+///         <c>/Perms /DocMDP</c>, its signed dictionary declares a DocMDP transform, and it is the first signature;
+///         permissions a later revision added or changed never turn an approval signature into a certification.
 ///     </para>
 ///     <para>
 ///         Trust is never implied: chains are only evaluated under the caller's policy. Documents are untrusted input:
@@ -64,16 +67,12 @@ public static class PdfSignatureVerifier
             issues.Add(new PdfSignatureIssue(PdfSignatureIssueKind.MalformedSignature, "The form fields cannot be read: " + ex.Message));
         }
 
-        // The certification signature and level apply to every signature
-        PdfDictionary? docMdp = null;
-        PdfObjectId? docMdpId = null;
-        PdfCertificationLevel? certification = null;
+        // The signature the latest catalog names as the certification is only a claim: each signature's kind and the
+        // certification level come from the revision the certification signature signed
+        PdfObjectId? claimedCertification = null;
         try
         {
-            docMdp = SignatureFieldReader.GetDocMdpSignature(document, out docMdpId);
-            certification = docMdp is null
-                ? null
-                : SignatureFieldReader.GetCertificationLevel(document, docMdp) ?? PdfCertificationLevel.FormFilling;
+            claimedCertification = SignatureFieldReader.GetDocMdpId(document);
         }
         catch (PdfException ex)
         {
@@ -89,8 +88,9 @@ public static class PdfSignatureVerifier
                 PdfSignatureIssueKind.MalformedSignature, $"Only the first {options.MaxSignatures} signatures were verified."));
         }
 
-        using var context = new VerificationContext(pdf, document, options, docMdp, docMdpId, certification);
-        var signatures = signed.Take(options.MaxSignatures).Select(context.VerifySignature).ToList();
+        var verified = signed.Take(options.MaxSignatures).ToList();
+        using var context = new VerificationContext(pdf, document, options, verified, claimedCertification);
+        var signatures = verified.Select(context.VerifySignature).ToList();
         return new PdfSignatureVerification
         {
             Signatures = signatures.AsReadOnly(),
@@ -162,21 +162,36 @@ public static class PdfSignatureVerifier
     /// <param name="data">The whole file.</param>
     /// <param name="document">The opened document.</param>
     /// <param name="options">The options.</param>
-    /// <param name="docMdp">The certification signature dictionary, or null.</param>
-    /// <param name="docMdpId">The identity of the certification signature dictionary, or null.</param>
-    /// <param name="certification">The certification level, or null.</param>
+    /// <param name="fields">The signed fields verified.</param>
+    /// <param name="claimedCertification">The identity of the signature dictionary the latest catalog names as the
+    ///     certification signature, or null; only a claim.</param>
     private sealed class VerificationContext(
         ReadOnlyMemory<byte> data,
         PdfDocument document,
         PdfVerificationOptions options,
-        PdfDictionary? docMdp,
-        PdfObjectId? docMdpId,
-        PdfCertificationLevel? certification) : IDisposable
+        IReadOnlyList<SignatureFieldEntry> fields,
+        PdfObjectId? claimedCertification) : IDisposable
     {
         /// <summary>
         ///     The analyzed revisions, shared between signatures.
         /// </summary>
         private readonly Dictionary<int, PdfRevisionChanges> _changes = [];
+
+        /// <summary>
+        ///     The byte range check of each signed field, shared between the certification search and the field's own
+        ///     verification.
+        /// </summary>
+        private readonly Dictionary<SignatureFieldEntry, ByteRangeCheck> _ranges = [];
+
+        /// <summary>
+        ///     The document's certification signature as signed, once searched.
+        /// </summary>
+        private CertificationFinding? _certification;
+
+        /// <summary>
+        ///     Whether the certification signature was searched.
+        /// </summary>
+        private bool _isCertificationSearched;
 
         /// <summary>
         ///     The document as of each covered revision, opened once and shared between signatures; null when it
@@ -239,8 +254,7 @@ public static class PdfSignatureVerifier
             }
 
             // The byte range, checked against the raw file, and the contents it excludes
-            var range = SignatureByteRange.Check(
-                data.Span, document.Resolve(signature.Get(SignatureNames.ByteRange)), document.Revisions, options.MaxSignatureContentsSize);
+            var range = RangeOf(field, signature);
             if (!range.IsValid)
             {
                 issues.Add(new PdfSignatureIssue(PdfSignatureIssueKind.InvalidByteRange, range.Problem!));
@@ -251,10 +265,20 @@ public static class PdfSignatureVerifier
             var source = binding.Signed ?? signature;
             var sourceDocument = binding.Document ?? document;
             var subFilter = source.Get<PdfName>(SignatureNames.SubFilter, sourceDocument);
-            var isTimestamp = subFilter == SignatureNames.Rfc3161 ||
-                              source.Get<PdfName>(PdfName.Type, sourceDocument) == SignatureNames.DocTimeStamp;
-            var isCertification = !isTimestamp && docMdp is not null &&
-                                  (ReferenceEquals(signature, docMdp) || (docMdpId is not null && field.ValueId == docMdpId));
+            var isTimestamp = IsDocumentTimestamp(source, sourceDocument);
+
+            // The certification is the one the first signature signed; a claim the signed bytes do not support is reported
+            var certification = Certification();
+            var isCertification = !isTimestamp && certification is not null &&
+                                  field.ValueId == certification.Id && field.FullName == certification.FieldName;
+            if (!isCertification && IsClaimedCertification(field, binding))
+            {
+                issues.Add(new PdfSignatureIssue(
+                    PdfSignatureIssueKind.InvalidCertification,
+                    "The document names this signature as its certification signature, but the revision it signed does not " +
+                    "name it, its signed dictionary declares no valid DocMDP permissions, or it is not the first signature; " +
+                    "it is reported as an approval signature."));
+            }
 
             var contentsMatch = CheckContents(source, range.Contents, issues);
 
@@ -272,7 +296,7 @@ public static class PdfSignatureVerifier
                     data, document.Revisions, covered, options.Password, options.MaxRevisionsAnalyzed, options.MaxChangedObjects, _changes)
                 : [];
             var modifications = later.Count == 0 ? PdfModificationLevel.None : later.Max(change => change.Level);
-            var permitted = ArePermitted(later, modifications, fieldLock, issues);
+            var permitted = ArePermitted(later, modifications, certification?.Level, fieldLock, issues);
 
             var intact = range.IsValid && binding.IsBound && contentsMatch && crypto.IsDigestValid && crypto.IsSignatureValid &&
                          crypto.IsBindingValid && (crypto.Timestamp?.IsValid ?? true) && permitted;
@@ -304,7 +328,7 @@ public static class PdfSignatureVerifier
                 IsSigningCertificateBound = crypto.IsBound,
                 Timestamp = crypto.Timestamp,
                 Chain = crypto.Chain,
-                CertificationLevel = isCertification ? certification : null,
+                CertificationLevel = isCertification ? certification!.Level : null,
                 FieldLock = fieldLock,
                 LaterRevisions = later,
                 Modifications = modifications,
@@ -432,6 +456,135 @@ public static class PdfSignatureVerifier
             _covered[index] = covered;
             return covered;
         }
+
+        /// <summary>
+        ///     Checks the byte range of a signed field against the raw file, once.
+        /// </summary>
+        /// <param name="field">The signed field.</param>
+        /// <param name="signature">Its value dictionary, as in the whole file.</param>
+        /// <returns>The check.</returns>
+        private ByteRangeCheck RangeOf(SignatureFieldEntry field, PdfDictionary signature)
+        {
+            if (!_ranges.TryGetValue(field, out var range))
+            {
+                range = SignatureByteRange.Check(
+                    data.Span, document.Resolve(signature.Get(SignatureNames.ByteRange)), document.Revisions, options.MaxSignatureContentsSize);
+                _ranges[field] = range;
+            }
+
+            return range;
+        }
+
+        /// <summary>
+        ///     Finds, once, the document's certification signature as its own signed revision records it.
+        /// </summary>
+        /// <remarks>
+        ///     The latest catalog is not trusted: an unsigned later revision could name any signature in
+        ///     <c>/Perms /DocMDP</c>. A signature is the certification signature only when the revision it covers names
+        ///     it there, its dictionary as of that revision declares a DocMDP transform with a valid level, and no other
+        ///     signature field held a signature in that revision (ISO 32000-2 §12.8.2.2: the first signed field). The
+        ///     level found is the one later changes are judged by, for every signature.
+        /// </remarks>
+        /// <returns>The certification as signed, or null when the document is not certified.</returns>
+        private CertificationFinding? Certification()
+        {
+            if (_isCertificationSearched)
+            {
+                return _certification;
+            }
+
+            _isCertificationSearched = true;
+            foreach (var field in fields)
+            {
+                CertificationFinding? found;
+                try
+                {
+                    found = CertificationOf(field);
+                }
+                catch (Exception ex) when (ex is PdfException or InvalidOperationException)
+                {
+                    found = null;
+                }
+
+                // Only one signature can qualify in a well-formed file; the earliest wins otherwise
+                if (found is not null && (_certification is null || found.CoveredRevisionIndex < _certification.CoveredRevisionIndex))
+                {
+                    _certification = found;
+                }
+            }
+
+            return _certification;
+        }
+
+        /// <summary>
+        ///     Checks whether a signed field is the certification signature as its covered revision records it.
+        /// </summary>
+        /// <param name="field">The signed field.</param>
+        /// <returns>The certification, or null when the field's signature is not a certification signature.</returns>
+        private CertificationFinding? CertificationOf(SignatureFieldEntry field)
+        {
+            if (field.ValueId is not { } id || field.ValueDictionary is not { } signature ||
+                RangeOf(field, signature).CoveredRevisionIndex is not { } index ||
+                OpenCovered(index) is not { } covered)
+            {
+                return null;
+            }
+
+            // The covered revision names this dictionary, which as signed is a signature with a DocMDP level
+            var signedDocument = covered.Document;
+            if (SignatureFieldReader.GetDocMdpId(signedDocument) != id ||
+                signedDocument.GetObject(id) is not PdfDictionary signed ||
+                IsDocumentTimestamp(signed, signedDocument) ||
+                SignatureFieldReader.GetDeclaredCertificationLevel(signedDocument, signed) is not { } level)
+            {
+                return null;
+            }
+
+            // The field held it in that revision, and no other field held a signature: it is the first signature
+            var isHeld = covered.Fields.Any(item => item.FullName == field.FullName && item.ValueId == id);
+            var hasEarlier = covered.Fields.Any(item =>
+                item.IsSignature && item.Value is not null and not PdfNull && item.ValueId != id);
+            return isHeld && !hasEarlier ? new CertificationFinding(id, field.FullName, index, level) : null;
+        }
+
+        /// <summary>
+        ///     Determines whether the latest catalog, or the catalog of the revision the signature covers, names a
+        ///     signature as the certification signature.
+        /// </summary>
+        /// <param name="field">The signed field.</param>
+        /// <param name="binding">The signature's binding to its covered revision.</param>
+        /// <returns><see langword="true"/> when either catalog names the field's signature dictionary.</returns>
+        private bool IsClaimedCertification(SignatureFieldEntry field, SignatureBinding binding)
+        {
+            if (field.ValueId is not { } id)
+            {
+                return false;
+            }
+
+            if (claimedCertification == id)
+            {
+                return true;
+            }
+
+            try
+            {
+                return binding.Document is { } signedDocument && SignatureFieldReader.GetDocMdpId(signedDocument) == id;
+            }
+            catch (PdfException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        ///     Determines whether a signature dictionary is a document timestamp.
+        /// </summary>
+        /// <param name="signature">The signature dictionary.</param>
+        /// <param name="owner">The document it belongs to.</param>
+        /// <returns><see langword="true"/> for the <c>ETSI.RFC3161</c> encoding or the <c>/DocTimeStamp</c> type.</returns>
+        private static bool IsDocumentTimestamp(PdfDictionary signature, PdfDocument owner) =>
+            signature.Get<PdfName>(SignatureNames.SubFilter, owner) == SignatureNames.Rfc3161 ||
+            signature.Get<PdfName>(PdfName.Type, owner) == SignatureNames.DocTimeStamp;
 
         /// <summary>
         ///     Lists the revisions that define or free an object number, oldest first.
@@ -666,12 +819,14 @@ public static class PdfSignatureVerifier
         /// </summary>
         /// <param name="later">The later revisions.</param>
         /// <param name="modifications">Their highest level.</param>
+        /// <param name="certification">The document's certification level as signed, or null when not certified.</param>
         /// <param name="fieldLock">The signature's field lock, or null.</param>
         /// <param name="issues">The issues; extended.</param>
         /// <returns><see langword="true"/> when every change is permitted and the analysis is complete.</returns>
-        private bool ArePermitted(
+        private static bool ArePermitted(
             IReadOnlyList<PdfRevisionChanges> later,
             PdfModificationLevel modifications,
+            PdfCertificationLevel? certification,
             PdfFieldLock? fieldLock,
             List<PdfSignatureIssue> issues)
         {
@@ -783,6 +938,15 @@ public static class PdfSignatureVerifier
     /// <param name="Signed">The signature dictionary as of the covered revision, or null when unreadable.</param>
     /// <param name="Document">The document as of the covered revision, or null with <paramref name="Signed"/>.</param>
     private sealed record SignatureBinding(bool IsBound, PdfDictionary? Signed, PdfDocument? Document);
+
+    /// <summary>
+    ///     The document's certification signature as its covered revision records it.
+    /// </summary>
+    /// <param name="Id">The identity of the certification signature dictionary.</param>
+    /// <param name="FieldName">The fully qualified name of the field that holds it.</param>
+    /// <param name="CoveredRevisionIndex">The index of the revision it covers.</param>
+    /// <param name="Level">The certification level its signed DocMDP transform declares.</param>
+    private sealed record CertificationFinding(PdfObjectId Id, string FieldName, int CoveredRevisionIndex, PdfCertificationLevel Level);
 
     /// <summary>
     ///     A document opened as of a covered revision.

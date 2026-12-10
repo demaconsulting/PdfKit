@@ -158,6 +158,23 @@ with a `SignatureNotCovered` issue and never shows the spoofed text (the rewritt
 Alice's own signature stays bound, and the copying update is a not-permitted other change when changes are analyzed.
 This scenario is tested by `PdfKitSigning_Verify_SpoofedSignatureDictionary_ReportedNotCovered`.
 
+### Verification: Forged Certifications
+
+Alice signs the `Approval` field with the reason "Reviewed". An unsigned update then claims a certification in one of
+three ways: it adds catalog permissions naming her signature; Bob approves and the update names his signature; or it
+adds a signature field `Mallory` that names itself in new permissions after hers. With and without change analysis, no
+signature is reported as a certification or with a level. The claimed signature is an approval with an
+`InvalidCertification` issue. Alice's reason is still "Reviewed". With analysis, Alice's signature is not intact
+because the update is a not-permitted other change; without it, she stays intact. This scenario is tested by
+`PdfKitSigning_Verify_ForgedCertification_ReportedAsApproval`.
+
+Alice certifies the `Approval` field permitting form filling. An unsigned update then removes the catalog permissions,
+or Bob approves and the update points the permissions at his signature. With and without change analysis, Alice stays
+the certification at form filling, read from the revision she signed. With analysis, she is not intact, with a
+`DisallowedChanges` issue for the other change; without it, she is intact. A redirected Bob is an approval with an
+`InvalidCertification` issue. This scenario is tested by
+`PdfKitSigning_Verify_PermissionsChangedAfterCertification_NotPermitted`.
+
 ### Timestamps
 
 A signature timestamp is requested once, reports the authority's time and policy, and chains to the test root; a

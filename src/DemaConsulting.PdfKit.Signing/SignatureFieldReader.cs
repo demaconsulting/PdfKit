@@ -312,6 +312,21 @@ internal static class SignatureFieldReader
     }
 
     /// <summary>
+    ///     Gets the identity of the signature dictionary the catalog names as the document's certification (DocMDP)
+    ///     signature.
+    /// </summary>
+    /// <remarks>
+    ///     Only the reference is read; the dictionary it names is neither resolved nor checked, so the catalog's claim
+    ///     can be compared with a signature's identity without trusting it.
+    /// </remarks>
+    /// <param name="document">The document.</param>
+    /// <returns>The identity, or null when the catalog names no certification signature or names it directly.</returns>
+    public static PdfObjectId? GetDocMdpId(PdfDocument document) =>
+        document.Catalog.Get<PdfDictionary>(SignatureNames.Perms, document)?.Get(SignatureNames.DocMDP) is PdfReference reference
+            ? reference.Id
+            : null;
+
+    /// <summary>
     ///     Reads the certification level a signature's DocMDP transform declares.
     /// </summary>
     /// <param name="document">The document.</param>
@@ -331,6 +346,40 @@ internal static class SignatureFieldReader
             3 => PdfCertificationLevel.FormFillingAndAnnotations,
             _ => PdfCertificationLevel.FormFilling,
         };
+    }
+
+    /// <summary>
+    ///     Reads the certification level a signature's DocMDP transform declares, accepting only a consistent
+    ///     declaration.
+    /// </summary>
+    /// <remarks>
+    ///     A verifier uses this stricter reading to decide whether a signature is a certification signature at all: a
+    ///     DocMDP transform whose <c>/P</c> is present but is not the integer 1, 2, or 3 does not declare a permission
+    ///     level (ISO 32000-2 §12.8.2.2, Table 257), so it is not treated as one.
+    /// </remarks>
+    /// <param name="document">The document.</param>
+    /// <param name="signature">The signature dictionary.</param>
+    /// <returns>
+    ///     The level (2 when <c>/P</c> is absent), or null when the signature has no DocMDP transform or its <c>/P</c>
+    ///     is not 1, 2, or 3.
+    /// </returns>
+    public static PdfCertificationLevel? GetDeclaredCertificationLevel(PdfDocument document, PdfDictionary signature)
+    {
+        var parameters = FindTransform(document, signature, SignatureNames.DocMDP);
+        if (parameters is null)
+        {
+            return null;
+        }
+
+        var permissions = parameters.Get(PdfName.P);
+        if (permissions is null)
+        {
+            return PdfCertificationLevel.FormFilling;
+        }
+
+        return document.Resolve(permissions) is PdfInteger { Value: >= 1 and <= 3 } level
+            ? (PdfCertificationLevel)level.Value
+            : null;
     }
 
     /// <summary>

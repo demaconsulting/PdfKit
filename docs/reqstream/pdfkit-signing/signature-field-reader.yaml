@@ -40,3 +40,16 @@ sections:
             tests:
               - SignatureFieldReader_GetDocMdpSignatureAndFieldLock_CertifiedDocument_ReadsPermissions
               - SignatureFieldReader_ReadLock_Actions_DecodedWithDefaults
+
+          - id: PdfKitSigning-SignatureFieldReader-CertificationClaim
+            title: >-
+              The SignatureFieldReader unit shall read the identity of the signature dictionary that the catalog's
+              /Perms /DocMDP refers to (none when absent or not a reference), and the declared certification level of a
+              signature's DocMDP transform, which is /P 1, 2, or 3, form filling when /P is absent, and none when there
+              is no DocMDP transform or /P is another value.
+            justification: |
+              The verifier and the change analyzer compare the catalog's claim with a signature's identity in a given
+              revision without trusting the named dictionary, and treat only a consistent DocMDP declaration as a
+              certification.
+            tests:
+              - SignatureFieldReader_GetDeclaredCertificationLevel_PermissionValues_ValidOnly

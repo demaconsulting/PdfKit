@@ -38,8 +38,8 @@ that held an object are deleted objects.
 
 Classification by role in the new revision:
 
-1. The catalog may only change `/AcroForm` (a new form, or an indirect form judged by the form rule), `/Perms` (added,
-   not changed), and `/DSS`, `/Version`, and `/Extensions` (document security).
+1. The catalog may only change `/AcroForm` (a new form, or an indirect form judged by the form rule), `/Perms` (see
+   below), and `/DSS`, `/Version`, and `/Extensions` (document security).
 2. The interactive form may change `/Fields` (only appended items, judged by the list rule), `/SigFlags` (signatures),
    and `/DR` or `/NeedAppearances` (form filling).
 3. Field arrays and annotation arrays may only append items and remove annotations other than widgets: signature fields
@@ -55,6 +55,17 @@ Classification by role in the new revision:
 6. A new `/Sig` or `/DocTimeStamp` dictionary whose byte range ends with this revision is signatures or document
    security; one whose byte range ends elsewhere (a copy of another signature) is other, and so is changing an existing
    one; added or changed annotations other than widgets are annotations.
+7. Catalog permissions (a newly added catalog `/Perms` entry, or a newly added indirect permissions object) are
+   signatures only when they belong to the document's first certification made by this revision (checked once per
+   revision, `IsFirstCertification`). Four conditions must hold. `/Perms /DocMDP` refers to a dictionary that this
+   revision defines and that did not exist before. That dictionary is not a document timestamp, its byte range ends
+   with this revision, and it declares a DocMDP transform with a valid level
+   (`SignatureFieldReader.GetDeclaredCertificationLevel`). A signature field of the new revision holds it. No signature
+   field held a signature in the previous revision. Otherwise they are other changes: permissions naming an earlier
+   approval signature, a certification after another signature, or permissions whose signature declares no DocMDP
+   transform. Changing or removing existing permissions, or changing an existing permissions object, is always other.
+   This keeps an unsigned update from turning an earlier approval signature into a certification, or from removing or
+   redirecting a certification, while the earlier signatures are still reported intact.
 
 Classified changes then pass their class to the added objects they refer to, transitively (appearance streams, fonts,
 font programs, images). Remaining changes (added objects nothing changed refers to, changed objects without a role) and

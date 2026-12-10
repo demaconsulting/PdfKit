@@ -39,3 +39,9 @@ scenario is tested by `RevisionChangeAnalyzer_Analyze_Limits_TruncatedAndCached`
 **RevisionChangeAnalyzer_DeepEquals_Values_ComparedStructurally**: separate but equal dictionaries and streams match;
 a different string, integer, number type, or stream byte does not; nesting past the limit is different. This scenario
 is tested by `RevisionChangeAnalyzer_DeepEquals_Values_ComparedStructurally`.
+
+**RevisionChangeAnalyzer_AnalyzeRevision_PermissionUpdates_Classified** (error path): a first certification that adds
+its permissions with its own signature is signatures. These are other changes: permissions added by a later update
+naming an earlier approval signature, a certification after another signature, permissions whose signature declares no
+DocMDP transform, and a later update that removes a certification's permissions or redirects them to a later
+signature. This scenario is tested by `RevisionChangeAnalyzer_AnalyzeRevision_PermissionUpdates_Classified`.

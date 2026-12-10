@@ -53,3 +53,11 @@ document timestamp is intact with the authority as signer. This scenario is test
 **PdfSignatureVerifier_Verify_Sha1DocumentTimestamp_ReportedWeak**: a document timestamp whose token is replaced in
 place by a SHA-1 token over the same covered bytes is valid and intact, with a `WeakAlgorithm` issue. This scenario is
 tested by `PdfSignatureVerifier_Verify_Sha1DocumentTimestamp_ReportedWeak`.
+
+**PdfSignatureVerifier_Verify_CertificationClaims_OnlySignedFirstCertification** (error path): without change analysis
+and without cryptography, a first signature whose own revision names it in `/Perms /DocMDP` with `/P` 2 or 1 is
+reported as `Certification` at form filling or no changes. It stays so when a later update removes the permissions.
+These are reported as `Approval` with no level and an `InvalidCertification` issue: permissions added by a later update
+naming an approval signature, a certification after another signature, a certification without a DocMDP transform, and
+one with `/P 7`. No other signature is ever reported as a certification. This scenario is tested by
+`PdfSignatureVerifier_Verify_CertificationClaims_OnlySignedFirstCertification`.

@@ -127,7 +127,8 @@ within the library, not segregated items.
 **Verification (`PdfSignatureVerifier`):**
 
 1. **Input**: PDF bytes (with a password when encrypted) and options
-2. **Fields**: the signed signature fields, the certification signature and level
+2. **Fields**: the signed signature fields, and the certification signature and level as the first signature signed
+   them (not as the latest catalog claims)
 3. **Byte range**: checked against the raw file; contents taken from the gap and compared with a direct `/Contents`
 4. **Binding**: the signature dictionary must be in force in the covered revision and never rewritten later, the gap
    must lie inside that dictionary's own object, and the field must hold it in the covered revision; the descriptive
@@ -170,6 +171,17 @@ within the library, not segregated items.
   signature duplication and attribute spoofing attacks (a later unsigned field copying a genuine signature with its own
   reason, name, or time, or a later rewrite of the genuine dictionary) independently of `AnalyzeChanges`; the change
   analyzer also counts such a copy as another change rather than a signature.
+- **Certification bound to its signed revision.** The catalog's `/Perms /DocMDP` names the certification signature,
+  but the latest catalog is part of no signature when an unsigned revision changed it. Reading the kind from it would
+  let such a revision turn an approval into a certification, changing the meaning of a signature that 21 CFR Part 11
+  records. A signature is therefore the certification signature, and its level is what later changes are judged by,
+  only when the catalog of the revision it covers names it, its dictionary as of that revision declares a DocMDP
+  transform with a valid `/P`, and no other field held a signature in that revision (ISO 32000-2 §12.8.2.2: the
+  first signed field). A signature the document names without meeting these conditions is reported as an approval
+  with an `InvalidCertification` issue. The change analyzer treats permissions added by anything but the first
+  certification's own revision, and any later change to or removal of the permissions, as another change. A
+  certification whose permissions were later removed stays a certification, and the removal is reported as a change
+  that is not permitted.
 - **Shared types in their own unit.** The exception, certification level, and field lock are used by most units; they
   form the PdfSigningTypes unit below the facades so that no unit depends on the signing facade for them.
 - **Change classification.** Each later revision is compared object by object with the previous one through
