@@ -439,43 +439,66 @@ internal static class FilterPipeline
                 return true;
 
             case PdfArray filters when filters.Any(element => IsCryptFilter(element, resolver)):
-                // Keep the other filters and the parameters at their positions, each in its stored form
-                var parameterList = resolvedParameters as PdfArray;
-                var keptFilters = new PdfArray();
-                var keptParameters = new PdfArray();
-                for (var i = 0; i < filters.Count; i++)
-                {
-                    if (IsCryptFilter(filters[i], resolver))
-                    {
-                        continue;
-                    }
-
-                    keptFilters.Add(filters[i]);
-                    if (parameterList is not null && i < parameterList.Count)
-                    {
-                        keptParameters.Add(parameterList[i]);
-                    }
-                }
-
-                newFilter = keptFilters.Count > 0 ? keptFilters : null;
-                if (parameterList is not null)
-                {
-                    // A parameter list holding only nulls says nothing, so it is omitted
-                    newParameters = keptParameters.Any(value => Follow(value, resolver) is not PdfNull)
-                        ? keptParameters
-                        : null;
-                }
-                else if (resolvedParameters is PdfDictionary && IsCryptFilter(filters[0], resolver))
-                {
-                    // A single dictionary belongs to the first filter, which was removed
-                    newParameters = null;
-                }
-
+                (newFilter, newParameters) = RemoveCryptFromList(filters, parameters, resolvedParameters, resolver);
                 return true;
 
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    ///     Removes the <c>/Crypt</c> filters from a filter array, keeping the decode parameters aligned with the
+    ///     remaining filters.
+    /// </summary>
+    /// <param name="filters">The filter array, which holds at least one crypt filter.</param>
+    /// <param name="storedParameters">The stored <c>/DecodeParms</c> value, returned when it needs no change.</param>
+    /// <param name="resolvedParameters">The <c>/DecodeParms</c> value with a reference followed.</param>
+    /// <param name="resolver">The resolver used to follow indirect entries; may be null.</param>
+    /// <returns>
+    ///     The filter to write and the decode parameters to write; <see langword="null"/> omits either of them.
+    /// </returns>
+    /// <exception cref="PdfFormatException">Thrown by the resolver when an indirect entry cannot be followed.</exception>
+    private static (PdfObject? Filter, PdfObject? Parameters) RemoveCryptFromList(
+        PdfArray filters,
+        PdfObject? storedParameters,
+        PdfObject? resolvedParameters,
+        IPdfObjectResolver? resolver)
+    {
+        // Keep the other filters and the parameters at their positions, each in its stored form
+        var parameterList = resolvedParameters as PdfArray;
+        var keptFilters = new PdfArray();
+        var keptParameters = new PdfArray();
+        for (var i = 0; i < filters.Count; i++)
+        {
+            if (IsCryptFilter(filters[i], resolver))
+            {
+                continue;
+            }
+
+            keptFilters.Add(filters[i]);
+            if (parameterList is not null && i < parameterList.Count)
+            {
+                keptParameters.Add(parameterList[i]);
+            }
+        }
+
+        PdfObject? newFilter = keptFilters.Count > 0 ? keptFilters : null;
+        var newParameters = storedParameters;
+        if (parameterList is not null)
+        {
+            // A parameter list holding only nulls says nothing, so it is omitted
+            newParameters = keptParameters.Any(value => Follow(value, resolver) is not PdfNull)
+                ? keptParameters
+                : null;
+        }
+        else if (resolvedParameters is PdfDictionary && IsCryptFilter(filters[0], resolver))
+        {
+            // A single dictionary belongs to the first filter, which was removed
+            newParameters = null;
+        }
+
+        return (newFilter, newParameters);
     }
 
     /// <summary>

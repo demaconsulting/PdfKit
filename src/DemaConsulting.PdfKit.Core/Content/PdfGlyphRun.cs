@@ -394,6 +394,42 @@ public sealed class PdfGlyphRun
     /// <exception cref="ArgumentException">Thrown when the clusters are invalid or a cluster text is too long.</exception>
     private static string?[] MapClusters(string?[] texts, string text, int[] clusters)
     {
+        ValidateClusters(text, clusters);
+
+        // The text of a cluster runs to the next greater cluster start; the first glyph of the cluster carries it
+        var starts = clusters.Distinct().Order().ToArray();
+        for (var glyph = 0; glyph < clusters.Length; glyph++)
+        {
+            if (glyph > 0 && clusters[glyph - 1] == clusters[glyph])
+            {
+                continue;
+            }
+
+            var next = Array.BinarySearch(starts, clusters[glyph]) + 1;
+            var end = next < starts.Length ? starts[next] : text.Length;
+            var length = end - clusters[glyph];
+            if (length > MaxClusterTextLength)
+            {
+                throw new ArgumentException(
+                    $"The text of the cluster at index {clusters[glyph]} is {length} UTF-16 code units long; at most {MaxClusterTextLength} are allowed.",
+                    nameof(text));
+            }
+
+            texts[glyph] = text.Substring(clusters[glyph], length);
+        }
+
+        return texts;
+    }
+
+    /// <summary>
+    ///     Checks that the clusters start inside the text, never inside a surrogate pair, run in one direction, and
+    ///     cover the text from its start.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="clusters">The cluster start of each glyph.</param>
+    /// <exception cref="ArgumentException">Thrown when the clusters are invalid.</exception>
+    private static void ValidateClusters(string text, int[] clusters)
+    {
         // Every cluster must start inside the text, never between the halves of a surrogate pair
         foreach (var start in clusters)
         {
@@ -421,29 +457,5 @@ public sealed class PdfGlyphRun
         {
             throw new ArgumentException("A cluster must start at index 0 of the text.", nameof(clusters));
         }
-
-        // The text of a cluster runs to the next greater cluster start; the first glyph of the cluster carries it
-        var starts = clusters.Distinct().Order().ToArray();
-        for (var glyph = 0; glyph < clusters.Length; glyph++)
-        {
-            if (glyph > 0 && clusters[glyph - 1] == clusters[glyph])
-            {
-                continue;
-            }
-
-            var next = Array.BinarySearch(starts, clusters[glyph]) + 1;
-            var end = next < starts.Length ? starts[next] : text.Length;
-            var length = end - clusters[glyph];
-            if (length > MaxClusterTextLength)
-            {
-                throw new ArgumentException(
-                    $"The text of the cluster at index {clusters[glyph]} is {length} UTF-16 code units long; at most {MaxClusterTextLength} are allowed.",
-                    nameof(text));
-            }
-
-            texts[glyph] = text.Substring(clusters[glyph], length);
-        }
-
-        return texts;
     }
 }

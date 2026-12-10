@@ -315,17 +315,10 @@ internal static class CrossReferenceReader
             var generationToken = lexer.NextToken();
             var typeToken = lexer.NextToken();
             var inUse = typeToken.IsKeyword("n");
-            if (offsetToken.Kind != TokenKind.Integer || offsetToken.IntegerValue < 0 ||
-                generationToken.Kind != TokenKind.Integer ||
-                generationToken.IntegerValue is < 0 or > PdfObjectId.MaxGeneration ||
-                !(inUse || typeToken.IsKeyword("f")))
-            {
-                throw new PdfFormatException("Malformed cross-reference entry.", offsetToken.Offset);
-            }
+            ValidateClassicEntry(offsetToken, generationToken, typeToken, inUse);
 
             // A common writer bug numbers the first subsection from 1 although it starts with the free-list head
-            if (i == 0 && isFirstSubsection && start == 1 && !inUse &&
-                offsetToken.IntegerValue == 0 && generationToken.IntegerValue == PdfObjectId.MaxGeneration)
+            if (i == 0 && isFirstSubsection && start == 1 && !inUse && IsFreeListHead(offsetToken, generationToken))
             {
                 start = 0;
             }
@@ -344,6 +337,34 @@ internal static class CrossReferenceReader
             entries.TryAdd((int)number, entry);
         }
     }
+
+    /// <summary>
+    ///     Checks that the three tokens of a classic entry are an offset, a generation, and <c>n</c> or <c>f</c>.
+    /// </summary>
+    /// <param name="offsetToken">The offset token.</param>
+    /// <param name="generationToken">The generation token.</param>
+    /// <param name="typeToken">The type token.</param>
+    /// <param name="inUse">Whether the type token is <c>n</c>.</param>
+    /// <exception cref="PdfFormatException">Thrown when the entry is malformed.</exception>
+    private static void ValidateClassicEntry(Token offsetToken, Token generationToken, Token typeToken, bool inUse)
+    {
+        if (offsetToken.Kind != TokenKind.Integer || offsetToken.IntegerValue < 0 ||
+            generationToken.Kind != TokenKind.Integer ||
+            generationToken.IntegerValue is < 0 or > PdfObjectId.MaxGeneration ||
+            !(inUse || typeToken.IsKeyword("f")))
+        {
+            throw new PdfFormatException("Malformed cross-reference entry.", offsetToken.Offset);
+        }
+    }
+
+    /// <summary>
+    ///     Determines whether an entry has the offset and generation of the free-list head (<c>0000000000 65535</c>).
+    /// </summary>
+    /// <param name="offsetToken">The offset token.</param>
+    /// <param name="generationToken">The generation token.</param>
+    /// <returns><see langword="true"/> when the offset is 0 and the generation is the maximum.</returns>
+    private static bool IsFreeListHead(Token offsetToken, Token generationToken) =>
+        offsetToken.IntegerValue == 0 && generationToken.IntegerValue == PdfObjectId.MaxGeneration;
 
     /// <summary>
     ///     Reads a cross-reference stream section.

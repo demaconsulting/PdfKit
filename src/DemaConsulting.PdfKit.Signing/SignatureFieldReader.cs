@@ -256,23 +256,8 @@ internal static class SignatureFieldReader
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         var stack = new Stack<(PdfObject Node, string Parent, PdfName? Type, PdfObject? Value, int Depth)>();
         var queued = 0;
-        var rootItems = new List<PdfObject>();
-        foreach (var root in roots)
-        {
-            if (queued >= MaxFields)
-            {
-                isTruncated = true;
-                break;
-            }
-
-            rootItems.Add(root);
-            queued++;
-        }
-
-        for (var index = rootItems.Count - 1; index >= 0; index--)
-        {
-            stack.Push((rootItems[index], string.Empty, null, null, 0));
-        }
+        var rootItems = TakeRoots(roots, ref queued, ref isTruncated);
+        PushInReverse(stack, rootItems, string.Empty, null, null, 0);
 
         while (stack.TryPop(out var item))
         {
@@ -293,37 +278,12 @@ internal static class SignatureFieldReader
             var type = field.Get<PdfName>(SignatureNames.FT, document) ?? item.Type;
             var value = field.Get(SignatureNames.V) ?? item.Value;
 
-            // Kids with names are child fields (collected lazily, up to the remaining capacity); kids without names are
-            // the field's widgets
+            // Kids with names are child fields; kids without names are the field's widgets
             var kids = field.Get<PdfArray>(PdfName.Kids, document);
-            var childFields = new List<PdfObject>();
-            if (kids is not null)
-            {
-                foreach (var kid in kids)
-                {
-                    if (document.Resolve(kid) is not PdfDictionary child || !child.ContainsKey(SignatureNames.T))
-                    {
-                        continue;
-                    }
-
-                    if (queued >= MaxFields)
-                    {
-                        isTruncated = true;
-                        break;
-                    }
-
-                    childFields.Add(kid);
-                    queued++;
-                }
-            }
-
+            var childFields = TakeChildFields(document, kids, ref queued, ref isTruncated);
             if (childFields.Count > 0)
             {
-                for (var index = childFields.Count - 1; index >= 0; index--)
-                {
-                    stack.Push((childFields[index], name, type, value, item.Depth + 1));
-                }
-
+                PushInReverse(stack, childFields, name, type, value, item.Depth + 1);
                 continue;
             }
 
@@ -331,6 +291,93 @@ internal static class SignatureFieldReader
         }
 
         return result;
+    }
+
+    /// <summary>
+    ///     Takes the root fields of the form, up to the field limit.
+    /// </summary>
+    /// <remarks>
+    ///     Every node counts against <see cref="MaxFields"/> as it is queued, so a huge array is never queued whole.
+    /// </remarks>
+    /// <param name="roots">The form's field array.</param>
+    /// <param name="queued">The number of nodes queued so far; advanced.</param>
+    /// <param name="isTruncated">Set when the limit stopped the walk.</param>
+    /// <returns>The root nodes in array order.</returns>
+    private static List<PdfObject> TakeRoots(PdfArray roots, ref int queued, ref bool isTruncated)
+    {
+        var rootItems = new List<PdfObject>();
+        foreach (var root in roots)
+        {
+            if (queued >= MaxFields)
+            {
+                isTruncated = true;
+                break;
+            }
+
+            rootItems.Add(root);
+            queued++;
+        }
+
+        return rootItems;
+    }
+
+    /// <summary>
+    ///     Takes the kids of a field that are child fields (those with a partial name), up to the remaining capacity.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="kids">The kids array, or null.</param>
+    /// <param name="queued">The number of nodes queued so far; advanced.</param>
+    /// <param name="isTruncated">Set when the limit stopped the walk.</param>
+    /// <returns>The child field nodes in array order; empty when the kids are widgets.</returns>
+    private static List<PdfObject> TakeChildFields(PdfDocument document, PdfArray? kids, ref int queued, ref bool isTruncated)
+    {
+        var childFields = new List<PdfObject>();
+        if (kids is null)
+        {
+            return childFields;
+        }
+
+        foreach (var kid in kids)
+        {
+            if (document.Resolve(kid) is not PdfDictionary child || !child.ContainsKey(SignatureNames.T))
+            {
+                continue;
+            }
+
+            if (queued >= MaxFields)
+            {
+                isTruncated = true;
+                break;
+            }
+
+            childFields.Add(kid);
+            queued++;
+        }
+
+        return childFields;
+    }
+
+    /// <summary>
+    ///     Pushes nodes so that they are popped in their original order, keeping the walk in tree order.
+    /// </summary>
+    /// <param name="stack">The walk stack.</param>
+    /// <param name="nodes">The nodes in tree order.</param>
+    /// <param name="parent">The qualified name of their parent.</param>
+    /// <param name="type">The inherited field type.</param>
+    /// <param name="value">The inherited raw value.</param>
+    /// <param name="depth">The nesting depth of the nodes.</param>
+    private static void PushInReverse(
+        Stack<(PdfObject Node, string Parent, PdfName? Type, PdfObject? Value, int Depth)> stack,
+        List<PdfObject> nodes,
+        string parent,
+        PdfName? type,
+        PdfObject? value,
+        int depth)
+    {
+        for (var index = nodes.Count - 1; index >= 0; index--)
+        {
+            stack.Push((nodes[index], parent, type, value, depth));
+        }
     }
 
     /// <summary>
@@ -552,17 +599,7 @@ internal static class SignatureFieldReader
         }
         else
         {
-            foreach (var kid in kids.Take(MaxFields))
-            {
-                if (document.Resolve(kid) is PdfDictionary widget)
-                {
-                    widgets.Add(widget);
-                    if (kid is PdfReference kidReference)
-                    {
-                        widgetIds.Add(kidReference.Id);
-                    }
-                }
-            }
+            CollectKidWidgets(document, kids, widgets, widgetIds);
         }
 
         return new SignatureFieldEntry
@@ -577,5 +614,33 @@ internal static class SignatureFieldReader
             Widgets = widgets.AsReadOnly(),
             WidgetIds = widgetIds.AsReadOnly(),
         };
+    }
+
+    /// <summary>
+    ///     Collects the widgets among the kids of a field, up to the field limit, skipping kids that are not dictionaries.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="kids">The kids array.</param>
+    /// <param name="widgets">Receives the widget dictionaries.</param>
+    /// <param name="widgetIds">Receives the identities of the widgets that are indirect objects.</param>
+    private static void CollectKidWidgets(
+        PdfDocument document,
+        PdfArray kids,
+        List<PdfDictionary> widgets,
+        List<PdfObjectId> widgetIds)
+    {
+        foreach (var kid in kids.Take(MaxFields))
+        {
+            if (document.Resolve(kid) is not PdfDictionary widget)
+            {
+                continue;
+            }
+
+            widgets.Add(widget);
+            if (kid is PdfReference kidReference)
+            {
+                widgetIds.Add(kidReference.Id);
+            }
+        }
     }
 }

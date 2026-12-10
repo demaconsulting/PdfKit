@@ -295,18 +295,32 @@ internal static class ReadingOrderDetector
 
             var next = ready.Dequeue();
             order.Add(next);
-            foreach (var successor in successors[next])
-            {
-                incoming[successor]--;
-                if (incoming[successor] == 0 && !queued[successor])
-                {
-                    queued[successor] = true;
-                    ready.Enqueue(successor, rank[successor]);
-                }
-            }
+            ReleaseSuccessors(successors[next], incoming, queued, ready, rank);
         }
 
         return order;
+    }
+
+    /// <summary>
+    ///     Counts an item as read for each of its successors and queues the successors that no longer wait for any
+    ///     other item, so the next item to read is always one whose predecessors are all read.
+    /// </summary>
+    /// <param name="successors">The successors of the item just read.</param>
+    /// <param name="incoming">The number of unread predecessors of each item; decremented for the successors.</param>
+    /// <param name="queued">Which items were already queued; updated for the newly queued items.</param>
+    /// <param name="ready">The queue of items ready to read, ordered by rank.</param>
+    /// <param name="rank">The tie-breaking rank of each item.</param>
+    private static void ReleaseSuccessors(List<int> successors, int[] incoming, bool[] queued, PriorityQueue<int, int> ready, int[] rank)
+    {
+        foreach (var successor in successors)
+        {
+            incoming[successor]--;
+            if (incoming[successor] == 0 && !queued[successor])
+            {
+                queued[successor] = true;
+                ready.Enqueue(successor, rank[successor]);
+            }
+        }
     }
 
     /// <summary>

@@ -226,42 +226,71 @@ public sealed class PdfCertificateSigner : IPdfSigner
                     throw new ArgumentException($"RSA keys must have at least {MinimumRsaKeySize} bits.", nameof(certificate));
                 }
 
-                return requested switch
-                {
-                    null => PdfSignatureAlgorithm.RsaPkcs1,
-                    PdfSignatureAlgorithm.Ecdsa => throw new ArgumentException(
-                        "ECDSA cannot be used with an RSA key.", nameof(requested)),
-                    _ => requested.Value,
-                };
+                return ChooseRsaAlgorithm(requested);
             }
         }
 
-        // EC keys: the three NIST curves PAdES validators accept, identified by curve (a 256-bit key could be
-        // secp256k1 or brainpoolP256r1, which validators do not accept)
+        // EC keys: the three NIST curves PAdES validators accept
         using (var ecdsa = certificate.GetECDsaPublicKey())
         {
             if (ecdsa is not null)
             {
-                var curve = ecdsa.ExportParameters(false).Curve;
-                var isSupportedCurve = curve.IsNamed &&
-                                       (curve.Oid.Value is "1.2.840.10045.3.1.7" or "1.3.132.0.34" or "1.3.132.0.35" ||
-                                        curve.Oid.FriendlyName is "nistP256" or "nistP384" or "nistP521");
-                if (!isSupportedCurve)
+                if (!IsSupportedCurve(ecdsa))
                 {
                     throw new ArgumentException(
                         "ECDSA keys must be on the NIST P-256 (1.2.840.10045.3.1.7), P-384 (1.3.132.0.34), or P-521 (1.3.132.0.35) curve.",
                         nameof(certificate));
                 }
 
-                return requested is null or PdfSignatureAlgorithm.Ecdsa
-                    ? PdfSignatureAlgorithm.Ecdsa
-                    : throw new ArgumentException("RSA padding cannot be used with an EC key.", nameof(requested));
+                return ChooseEcdsaAlgorithm(requested);
             }
         }
 
         throw new ArgumentException("The certificate key must be RSA or ECDSA.", nameof(certificate));
     }
 
+    /// <summary>
+    ///     Chooses the algorithm for an RSA key whose size has been checked.
+    /// </summary>
+    /// <param name="requested">The requested algorithm, or null for PKCS #1 v1.5.</param>
+    /// <returns>The algorithm.</returns>
+    /// <exception cref="ArgumentException">Thrown when ECDSA is requested.</exception>
+    private static PdfSignatureAlgorithm ChooseRsaAlgorithm(PdfSignatureAlgorithm? requested) =>
+        requested switch
+        {
+            null => PdfSignatureAlgorithm.RsaPkcs1,
+            PdfSignatureAlgorithm.Ecdsa => throw new ArgumentException(
+                "ECDSA cannot be used with an RSA key.", nameof(requested)),
+            _ => requested.Value,
+        };
+
+    /// <summary>
+    ///     Chooses the algorithm for an EC key whose curve has been checked.
+    /// </summary>
+    /// <param name="requested">The requested algorithm, or null for ECDSA.</param>
+    /// <returns>The algorithm.</returns>
+    /// <exception cref="ArgumentException">Thrown when an RSA padding is requested.</exception>
+    private static PdfSignatureAlgorithm ChooseEcdsaAlgorithm(PdfSignatureAlgorithm? requested) =>
+        requested is null or PdfSignatureAlgorithm.Ecdsa
+            ? PdfSignatureAlgorithm.Ecdsa
+            : throw new ArgumentException("RSA padding cannot be used with an EC key.", nameof(requested));
+
+    /// <summary>
+    ///     Determines whether an EC public key is on one of the NIST curves that PAdES validators accept.
+    /// </summary>
+    /// <remarks>
+    ///     The curve is identified by object identifier or name: a 256-bit key could be secp256k1 or brainpoolP256r1,
+    ///     which PAdES validators do not accept.
+    /// </remarks>
+    /// <param name="ecdsa">The certificate's EC public key.</param>
+    /// <returns><see langword="true"/> for P-256, P-384, or P-521.</returns>
+    private static bool IsSupportedCurve(ECDsa ecdsa)
+    {
+        var curve = ecdsa.ExportParameters(false).Curve;
+        return curve.IsNamed &&
+               (curve.Oid.Value is "1.2.840.10045.3.1.7" or "1.3.132.0.34" or "1.3.132.0.35" ||
+                curve.Oid.FriendlyName is "nistP256" or "nistP384" or "nistP521");
+    }
     /// <summary>
     ///     Determines whether a private key object holds the public key of a certificate.
     /// </summary>

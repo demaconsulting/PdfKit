@@ -72,17 +72,7 @@ internal static class AfmParser
 
             var lineNumber = index + 1;
             var (key, value) = SplitKey(line);
-            section = section switch
-            {
-                Section.Start => key == "StartFontMetrics"
-                    ? Section.Header
-                    : throw Malformed(lineNumber, "the file does not start with StartFontMetrics"),
-                Section.Header => builder.ReadGlobal(key, value, lineNumber),
-                Section.CharacterMetrics => key == "EndCharMetrics"
-                    ? Section.Header
-                    : builder.ReadCharacter(line, lineNumber),
-                _ => key == "EndKernPairs" ? Section.Header : builder.ReadKernPair(key, value, lineNumber),
-            };
+            section = ReadLine(builder, section, key, value, line, lineNumber);
         }
 
         // The data must be complete: a truncated file would silently lose glyphs or kerning pairs
@@ -93,6 +83,30 @@ internal static class AfmParser
 
         return builder.Build(lines.Length);
     }
+
+    /// <summary>
+    ///     Hands one line to the handler of the section it belongs to.
+    /// </summary>
+    /// <param name="builder">The collector of the values of the file.</param>
+    /// <param name="section">The section the line belongs to.</param>
+    /// <param name="key">The key of the line.</param>
+    /// <param name="value">The rest of the line.</param>
+    /// <param name="line">The whole trimmed line.</param>
+    /// <param name="lineNumber">The one-based line number, for error messages.</param>
+    /// <returns>The section the next line belongs to.</returns>
+    /// <exception cref="PdfFormatException">Thrown when the line is not valid in its section.</exception>
+    private static Section ReadLine(Builder builder, Section section, string key, string value, string line, int lineNumber) =>
+        section switch
+        {
+            Section.Start => key == "StartFontMetrics"
+                ? Section.Header
+                : throw Malformed(lineNumber, "the file does not start with StartFontMetrics"),
+            Section.Header => builder.ReadGlobal(key, value, lineNumber),
+            Section.CharacterMetrics => key == "EndCharMetrics"
+                ? Section.Header
+                : builder.ReadCharacter(line, lineNumber),
+            _ => key == "EndKernPairs" ? Section.Header : builder.ReadKernPair(key, value, lineNumber),
+        };
 
     /// <summary>
     ///     Splits a line into its key and the rest of the line.

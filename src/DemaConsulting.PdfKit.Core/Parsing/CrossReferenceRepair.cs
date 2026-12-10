@@ -144,36 +144,74 @@ internal static class CrossReferenceRepair
             }
 
             opened.Add(id);
-            for (var index = 0; index < reader.Count; index++)
-            {
-                var number = reader.GetObjectNumber(index);
-                var keepDirect = number == id.Number ||
-                    (entries.TryGetValue(number, out var existing) &&
-                     existing.Type == CrossReferenceEntryType.InUse &&
-                     existing.Offset > streamEntry.Offset);
-                if (!keepDirect)
-                {
-                    entries[number] = CrossReferenceEntry.Compressed(id.Number, index);
-                }
-            }
+            RegisterCompressedObjects(reader, id, streamEntry, entries);
         }
 
         // Find a catalog among the compressed objects when the trailer's root is not a verified catalog: the
         // root must be a catalog of the generation named, not merely an object with the right number
-        var trailer = table.Trailer;
-        var currentRoot = trailer.Get(PdfName.Root) as PdfReference;
-        if (!IsVerifiedDirectCatalog(currentRoot, table, entries))
-        {
-            var catalogs = FindCompressedCatalogs(opened, openObjectStream, entries);
-            if (catalogs.Count > 0 && (currentRoot is null || !catalogs.Contains(currentRoot.Id)))
-            {
-                trailer = CopyTrailer(trailer);
-                trailer[PdfName.Root] = new PdfReference(catalogs[^1].Number, 0);
-            }
-        }
+        var trailer = ResolveRoot(table, entries, opened, openObjectStream);
 
         return new CrossReferenceTable(
             entries, trailer, [], isRepaired: true, table.ObjectStreamIds, catalogIds: table.CatalogIds);
+    }
+
+    /// <summary>
+    ///     Registers the compressed objects of one object stream, except those a later direct object replaces.
+    /// </summary>
+    /// <param name="reader">The opened object stream.</param>
+    /// <param name="id">The identity of the object stream.</param>
+    /// <param name="streamEntry">The entry of the object stream, whose file position decides between versions.</param>
+    /// <param name="entries">The entries to update; a later stream replaces an earlier one.</param>
+    private static void RegisterCompressedObjects(
+        ObjectStreamReader reader,
+        PdfObjectId id,
+        CrossReferenceEntry streamEntry,
+        Dictionary<int, CrossReferenceEntry> entries)
+    {
+        for (var index = 0; index < reader.Count; index++)
+        {
+            var number = reader.GetObjectNumber(index);
+            var keepDirect = number == id.Number ||
+                (entries.TryGetValue(number, out var existing) &&
+                 existing.Type == CrossReferenceEntryType.InUse &&
+                 existing.Offset > streamEntry.Offset);
+            if (!keepDirect)
+            {
+                entries[number] = CrossReferenceEntry.Compressed(id.Number, index);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Chooses the trailer for the repaired table, replacing the root with the last compressed catalog when the
+    ///     current root is not a verified catalog.
+    /// </summary>
+    /// <param name="table">The table produced by <see cref="Scan"/>.</param>
+    /// <param name="entries">The entries including the compressed objects.</param>
+    /// <param name="opened">The identities of the object streams that could be opened, in file order.</param>
+    /// <param name="openObjectStream">Opens the object stream with a given identity, or returns <see langword="null"/>.</param>
+    /// <returns>The original trailer, or a copy with the replaced root.</returns>
+    private static PdfDictionary ResolveRoot(
+        CrossReferenceTable table,
+        Dictionary<int, CrossReferenceEntry> entries,
+        List<PdfObjectId> opened,
+        Func<PdfObjectId, ObjectStreamReader?> openObjectStream)
+    {
+        var trailer = table.Trailer;
+        var currentRoot = trailer.Get(PdfName.Root) as PdfReference;
+        if (IsVerifiedDirectCatalog(currentRoot, table, entries))
+        {
+            return trailer;
+        }
+
+        var catalogs = FindCompressedCatalogs(opened, openObjectStream, entries);
+        if (catalogs.Count > 0 && (currentRoot is null || !catalogs.Contains(currentRoot.Id)))
+        {
+            trailer = CopyTrailer(trailer);
+            trailer[PdfName.Root] = new PdfReference(catalogs[^1].Number, 0);
+        }
+
+        return trailer;
     }
 
     /// <summary>
@@ -449,22 +487,34 @@ internal static class CrossReferenceRepair
                     continue;
                 }
 
-                try
+                if (IsCatalogObject(reader, index))
                 {
-                    if (reader.ReadObject(index) is PdfDictionary dictionary &&
-                        dictionary.Get(PdfName.Type) is PdfName type && type == PdfName.Catalog)
-                    {
-                        catalogs.Add(new PdfObjectId(number, 0));
-                    }
-                }
-                catch (PdfFormatException)
-                {
-                    // A damaged compressed object cannot be the catalog
+                    catalogs.Add(new PdfObjectId(number, 0));
                 }
             }
         }
 
         return catalogs;
+    }
+
+    /// <summary>
+    ///     Determines whether a compressed object is a catalog dictionary, treating a damaged object as not a catalog.
+    /// </summary>
+    /// <param name="reader">The opened object stream.</param>
+    /// <param name="index">The index of the object within the stream.</param>
+    /// <returns><see langword="true"/> when the object is a dictionary whose <c>/Type</c> is <c>/Catalog</c>.</returns>
+    private static bool IsCatalogObject(ObjectStreamReader reader, int index)
+    {
+        try
+        {
+            return reader.ReadObject(index) is PdfDictionary dictionary &&
+                dictionary.Get(PdfName.Type) is PdfName type && type == PdfName.Catalog;
+        }
+        catch (PdfFormatException)
+        {
+            // A damaged compressed object cannot be the catalog
+            return false;
+        }
     }
 
     /// <summary>

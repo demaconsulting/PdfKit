@@ -247,6 +247,27 @@ public static class PdfUaChecker
     /// <param name="issues">Receives the problems.</param>
     private static void CheckTable(PdfStructureTree tree, PdfStructureElement table, int? page, List<PdfUaIssue> issues)
     {
+        var rows = CollectTableRows(table);
+
+        // The header cells need a scope unless the data cells name their headers (each identifier must be a TH)
+        var cells = rows.SelectMany(row => row.Elements).Where(item => item.StandardType?.Value is "TD" or "TH").ToList();
+        if (cells.Any(cell => cell.StandardType?.Value == "TH" && cell.TableScope is null) &&
+            cells.Any(cell => cell.StandardType?.Value == "TD" && !NamesHeaders(tree, cell)))
+        {
+            issues.Add(new PdfUaIssue(PdfUaIssueKind.TableStructure, "A table has header cells (TH) without a scope, and its data cells do not name their headers; set the scope of the header cells (SetTableScope) or the headers of the data cells (SetTableHeaders).", page));
+        }
+
+        CheckRowWidths(rows, page, issues);
+    }
+
+    /// <summary>
+    ///     Collects the rows of a table, whether they are direct children or held by a header, body, or footer group, so
+    ///     the checks of the table see every row in document order.
+    /// </summary>
+    /// <param name="table">The <c>Table</c> element.</param>
+    /// <returns>The <c>TR</c> elements of the table.</returns>
+    private static List<PdfStructureElement> CollectTableRows(PdfStructureElement table)
+    {
         var rows = new List<PdfStructureElement>();
         foreach (var child in table.Elements)
         {
@@ -265,14 +286,17 @@ public static class PdfUaChecker
             }
         }
 
-        // The header cells need a scope unless the data cells name their headers (each identifier must be a TH)
-        var cells = rows.SelectMany(row => row.Elements).Where(item => item.StandardType?.Value is "TD" or "TH").ToList();
-        if (cells.Any(cell => cell.StandardType?.Value == "TH" && cell.TableScope is null) &&
-            cells.Any(cell => cell.StandardType?.Value == "TD" && !NamesHeaders(tree, cell)))
-        {
-            issues.Add(new PdfUaIssue(PdfUaIssueKind.TableStructure, "A table has header cells (TH) without a scope, and its data cells do not name their headers; set the scope of the header cells (SetTableScope) or the headers of the data cells (SetTableHeaders).", page));
-        }
+        return rows;
+    }
 
+    /// <summary>
+    ///     Checks that every row of a table spans the same number of columns, and reports the first row that differs.
+    /// </summary>
+    /// <param name="rows">The rows of the table in document order.</param>
+    /// <param name="page">The zero-based page index of the element, or null.</param>
+    /// <param name="issues">Receives the problems.</param>
+    private static void CheckRowWidths(List<PdfStructureElement> rows, int? page, List<PdfUaIssue> issues)
+    {
         // The rows each column is still occupied by an earlier cell with a row span
         var occupied = new List<int>();
         int? expected = null;
@@ -281,22 +305,7 @@ public static class PdfUaChecker
             var column = 0;
             foreach (var cell in row.Elements.Where(item => item.StandardType?.Value is "TD" or "TH"))
             {
-                while (column < occupied.Count && occupied[column] > 0)
-                {
-                    column++;
-                }
-
-                for (var span = 0; span < Math.Max(cell.ColSpan, 1); span++)
-                {
-                    while (occupied.Count <= column + span)
-                    {
-                        occupied.Add(0);
-                    }
-
-                    occupied[column + span] = Math.Max(cell.RowSpan, 1);
-                }
-
-                column += Math.Max(cell.ColSpan, 1);
+                column = PlaceCell(occupied, column, cell);
             }
 
             // The row ends after its last cell or the last column a row span of an earlier row still occupies
@@ -313,6 +322,34 @@ public static class PdfUaChecker
                 return;
             }
         }
+    }
+
+    /// <summary>
+    ///     Places a cell in the first free column at or after the given column and marks the columns it spans as
+    ///     occupied for as many rows as its row span, so later rows skip them.
+    /// </summary>
+    /// <param name="occupied">The rows each column is still occupied; grown as needed.</param>
+    /// <param name="column">The column the cell starts searching from.</param>
+    /// <param name="cell">The <c>TD</c> or <c>TH</c> cell.</param>
+    /// <returns>The column after the last column the cell spans.</returns>
+    private static int PlaceCell(List<int> occupied, int column, PdfStructureElement cell)
+    {
+        while (column < occupied.Count && occupied[column] > 0)
+        {
+            column++;
+        }
+
+        for (var span = 0; span < Math.Max(cell.ColSpan, 1); span++)
+        {
+            while (occupied.Count <= column + span)
+            {
+                occupied.Add(0);
+            }
+
+            occupied[column + span] = Math.Max(cell.RowSpan, 1);
+        }
+
+        return column + Math.Max(cell.ColSpan, 1);
     }
 
     /// <summary>

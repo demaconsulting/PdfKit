@@ -163,6 +163,38 @@ internal static class WordGrouper
         var duplicates = new HashSet<LayoutGlyph>(ReferenceEqualityComparer.Instance);
 
         // Attach each duplicate to the glyph it repeats, keeping the others in order
+        var kept = KeepOriginals(row, context, attachments, duplicates);
+
+        // Attach each combining mark to the glyph it is drawn over
+        AttachMarks(kept, marks, attachments, context);
+
+        // Split the kept glyphs into groups at explicit spaces and large gaps
+        var groups = SplitAtGaps(kept, Threshold(kept, context), context);
+
+        // Write each group's glyphs with their attachments and build the words, reusing one builder because each
+        // word's text is copied out before the next group is written
+        var text = new StringBuilder();
+        foreach (var group in groups)
+        {
+            yield return BuildWord(group, attachments, duplicates, context, text);
+        }
+    }
+
+    /// <summary>
+    ///     Keeps the row's glyphs that are not combining marks, attaching each duplicate to the glyph it repeats
+    ///     instead of keeping it.
+    /// </summary>
+    /// <param name="row">The glyphs of the row, ordered along the baseline.</param>
+    /// <param name="context">The options and replacement spans.</param>
+    /// <param name="attachments">The glyphs attached to each kept glyph; receives the duplicates.</param>
+    /// <param name="duplicates">The attached glyphs that repeat another glyph; receives the duplicates.</param>
+    /// <returns>The kept glyphs, ordered along the baseline.</returns>
+    private static List<LayoutGlyph> KeepOriginals(
+        List<LayoutGlyph> row,
+        RowContext context,
+        Dictionary<LayoutGlyph, List<LayoutGlyph>> attachments,
+        HashSet<LayoutGlyph> duplicates)
+    {
         var kept = new List<LayoutGlyph>();
         foreach (var glyph in row.Where(glyph => !context.IsMark(glyph)))
         {
@@ -176,8 +208,27 @@ internal static class WordGrouper
             kept.Add(glyph);
         }
 
-        // Attach each combining mark to the glyph it is drawn over; a mark over nothing stays a glyph of its own,
-        // added only after every mark is matched so the search always runs over the sorted kept glyphs
+        return kept;
+    }
+
+    /// <summary>
+    ///     Attaches each combining mark to the glyph it is drawn over; a mark over nothing becomes a kept glyph of
+    ///     its own.
+    /// </summary>
+    /// <remarks>
+    ///     Unmatched marks are added only after every mark is matched, so the search always runs over the sorted kept
+    ///     glyphs.
+    /// </remarks>
+    /// <param name="kept">The kept glyphs, ordered along the baseline; receives the unmatched marks.</param>
+    /// <param name="marks">The combining marks of the row.</param>
+    /// <param name="attachments">The glyphs attached to each kept glyph; receives the matched marks.</param>
+    /// <param name="context">The options and replacement spans.</param>
+    private static void AttachMarks(
+        List<LayoutGlyph> kept,
+        List<LayoutGlyph> marks,
+        Dictionary<LayoutGlyph, List<LayoutGlyph>> attachments,
+        RowContext context)
+    {
         var unmatched = new List<LayoutGlyph>();
         foreach (var mark in marks)
         {
@@ -195,31 +246,46 @@ internal static class WordGrouper
             kept.AddRange(unmatched);
             kept.Sort(CompareAlongBaseline);
         }
+    }
 
-        // Split the kept glyphs into groups at explicit spaces and large gaps
-        var groups = SplitAtGaps(kept, Threshold(kept, context), context);
-
-        // Write each group's glyphs with their attachments and build the words
-        foreach (var group in groups)
+    /// <summary>
+    ///     Builds a word from a group of glyphs and the glyphs attached to them.
+    /// </summary>
+    /// <remarks>
+    ///     A duplicate stays in the word's glyphs but adds no text, so the text reads once.
+    /// </remarks>
+    /// <param name="group">The glyphs of the word.</param>
+    /// <param name="attachments">The glyphs attached to each kept glyph.</param>
+    /// <param name="duplicates">The attached glyphs that repeat another glyph.</param>
+    /// <param name="context">The options and replacement spans.</param>
+    /// <param name="text">The builder to write the text with; cleared first, so one builder serves every word.</param>
+    /// <returns>The word.</returns>
+    private static PdfLayoutWord BuildWord(
+        List<LayoutGlyph> group,
+        Dictionary<LayoutGlyph, List<LayoutGlyph>> attachments,
+        HashSet<LayoutGlyph> duplicates,
+        RowContext context,
+        StringBuilder text)
+    {
+        text.Clear();
+        var ordered = new List<LayoutGlyph>();
+        foreach (var glyph in group)
         {
-            var ordered = new List<LayoutGlyph>();
-            var text = new StringBuilder();
-            foreach (var glyph in group)
+            ordered.Add(glyph);
+            text.Append(context.TextOf(glyph));
+            if (!attachments.TryGetValue(glyph, out var attached))
             {
-                ordered.Add(glyph);
-                text.Append(context.TextOf(glyph));
-                if (attachments.TryGetValue(glyph, out var attached))
-                {
-                    foreach (var extra in attached)
-                    {
-                        ordered.Add(extra);
-                        text.Append(duplicates.Contains(extra) ? string.Empty : context.TextOf(extra));
-                    }
-                }
+                continue;
             }
 
-            yield return new PdfLayoutWord(ordered, text.ToString());
+            foreach (var extra in attached)
+            {
+                ordered.Add(extra);
+                text.Append(duplicates.Contains(extra) ? string.Empty : context.TextOf(extra));
+            }
         }
+
+        return new PdfLayoutWord(ordered, text.ToString());
     }
 
     /// <summary>
@@ -305,6 +371,37 @@ internal static class WordGrouper
 
         // Measure the gaps between consecutive visible glyphs, ignoring kerning noise and overlaps, and note the
         // smallest gap that holds an explicit space
+        var (gaps, smallestSpaced) = MeasureGaps(kept, context);
+
+        // Too few gaps, or gaps that do not form two clear clusters, give the default threshold
+        if (gaps.Count < options.AdaptiveMinGaps)
+        {
+            return options.WordGapRatio;
+        }
+
+        var (low, high) = LayoutGeometry.TwoMeans(gaps);
+        if (high < 2.0 * low || high < options.MinWordGapRatio)
+        {
+            return options.WordGapRatio;
+        }
+
+        // The midpoint, never above a gap known to be a word gap, within the allowed range
+        return Math.Clamp(Math.Min((low + high) / 2.0, smallestSpaced), options.MinWordGapRatio, options.MaxWordGapRatio);
+    }
+
+    /// <summary>
+    ///     Measures the positive gaps between consecutive visible glyphs of a row.
+    /// </summary>
+    /// <remarks>
+    ///     Gaps are ratios of the smaller glyph size; kerning noise and overlaps (gaps not above
+    ///     <see cref="PositiveGapRatio"/>) are ignored, and the glyph end only grows so a glyph inside an earlier one
+    ///     leaves the end alone.
+    /// </remarks>
+    /// <param name="kept">The kept glyphs, ordered along the baseline.</param>
+    /// <param name="context">The options and replacement spans.</param>
+    /// <returns>The gap ratios and the smallest gap that holds an explicit space (infinity when none does).</returns>
+    private static (List<double> Gaps, double SmallestSpaced) MeasureGaps(List<LayoutGlyph> kept, RowContext context)
+    {
         var gaps = new List<double>();
         var smallestSpaced = double.PositiveInfinity;
         LayoutGlyph? previous = null;
@@ -333,21 +430,9 @@ internal static class WordGrouper
             spaced = false;
         }
 
-        // Too few gaps, or gaps that do not form two clear clusters, give the default threshold
-        if (gaps.Count < options.AdaptiveMinGaps)
-        {
-            return options.WordGapRatio;
-        }
-
-        var (low, high) = LayoutGeometry.TwoMeans(gaps);
-        if (high < 2.0 * low || high < options.MinWordGapRatio)
-        {
-            return options.WordGapRatio;
-        }
-
-        // The midpoint, never above a gap known to be a word gap, within the allowed range
-        return Math.Clamp(Math.Min((low + high) / 2.0, smallestSpaced), options.MinWordGapRatio, options.MaxWordGapRatio);
+        return (gaps, smallestSpaced);
     }
+
     /// <summary>
     ///     Finds the earlier glyph of the row that a glyph repeats (same text, nearly the same position).
     /// </summary>

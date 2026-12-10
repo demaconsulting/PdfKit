@@ -587,13 +587,7 @@ internal sealed class Lexer
     {
         // Consume the sign run
         var start = _position;
-        var i = start;
-        var negative = false;
-        while (i < span.Length && span[i] is (byte)'+' or (byte)'-')
-        {
-            negative |= span[i] == (byte)'-';
-            i++;
-        }
+        var i = SkipSigns(span, start, out var negative);
 
         // Consume digits and at most one decimal point, accumulating the magnitude while it fits; the sign is
         // known already, so the limit is 2^63 for a negative number (long.MinValue) and 2^63 - 1 otherwise
@@ -609,15 +603,7 @@ internal sealed class Lexer
             if (value is >= (byte)'0' and <= (byte)'9')
             {
                 sawDigit = true;
-                var digit = (ulong)(value - '0');
-                if (magnitude > (limit - digit) / 10)
-                {
-                    overflow = true;
-                }
-                else
-                {
-                    magnitude = (magnitude * 10) + digit;
-                }
+                overflow |= !TryAppendDigit(ref magnitude, (ulong)(value - '0'), limit);
             }
             else if (value == (byte)'.' && !sawPoint)
             {
@@ -643,7 +629,57 @@ internal sealed class Lexer
             return Token.Integer(negative ? unchecked((long)(0UL - magnitude)) : (long)magnitude, start);
         }
 
-        var text = Encoding.ASCII.GetString(span[digitsStart..i]);
+        return ReadRealToken(span[digitsStart..i], negative, start);
+    }
+
+    /// <summary>
+    ///     Skips a run of signs, so that a number with any <c>-</c> in front of it is negative.
+    /// </summary>
+    /// <param name="span">The data.</param>
+    /// <param name="index">The index of the first sign.</param>
+    /// <param name="negative">Receives whether any sign of the run is <c>-</c>.</param>
+    /// <returns>The index after the run.</returns>
+    private static int SkipSigns(ReadOnlySpan<byte> span, int index, out bool negative)
+    {
+        negative = false;
+        while (index < span.Length && span[index] is (byte)'+' or (byte)'-')
+        {
+            negative |= span[index] == (byte)'-';
+            index++;
+        }
+
+        return index;
+    }
+
+    /// <summary>
+    ///     Appends a decimal digit to a magnitude unless the result would exceed the limit.
+    /// </summary>
+    /// <param name="magnitude">The magnitude so far; unchanged when the digit does not fit.</param>
+    /// <param name="digit">The digit value, 0 to 9.</param>
+    /// <param name="limit">The largest magnitude that still fits the integer range.</param>
+    /// <returns><see langword="true"/> when the digit was appended; <see langword="false"/> when it would overflow.</returns>
+    private static bool TryAppendDigit(ref ulong magnitude, ulong digit, ulong limit)
+    {
+        if (magnitude > (limit - digit) / 10)
+        {
+            return false;
+        }
+
+        magnitude = (magnitude * 10) + digit;
+        return true;
+    }
+
+    /// <summary>
+    ///     Reads the digits of a number that is a real, or an integer outside the signed 64-bit range, as a real token.
+    /// </summary>
+    /// <param name="digits">The digits and the decimal point, without the signs.</param>
+    /// <param name="negative">Whether the number is negative.</param>
+    /// <param name="start">The offset of the token.</param>
+    /// <returns>The real token.</returns>
+    /// <exception cref="PdfFormatException">Thrown when the value is too large to represent.</exception>
+    private static Token ReadRealToken(ReadOnlySpan<byte> digits, bool negative, int start)
+    {
+        var text = Encoding.ASCII.GetString(digits);
         var real = double.Parse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
         if (!double.IsFinite(real))
         {

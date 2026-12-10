@@ -179,41 +179,66 @@ internal sealed class SpatialGrid<T>
         var rangeCells = ((double)x1 - x0 + 1) * ((double)y1 - y0 + 1);
         if (rangeCells <= _cells.Count)
         {
-            // A small query box: visit its cells row by row
-            for (var y = y0; y <= y1 && !search.IsDone; y++)
-            {
-                for (var x = x0; x <= x1 && !search.IsDone; x++)
-                {
-                    search.Visit();
-                    if (_cells.TryGetValue((x, y), out var list))
-                    {
-                        search.Scan(list);
-                    }
-                }
-            }
+            ScanQueryRange(search, x0, y0, x1, y1);
         }
         else
         {
-            // A query box larger than the occupied area: visit only the occupied cells inside it, in the same order
-            _sortedCells ??= [.. _cells.Keys.OrderBy(cell => cell.Y).ThenBy(cell => cell.X)];
-            foreach (var cell in _sortedCells)
-            {
-                if (search.IsDone)
-                {
-                    break;
-                }
-
-                search.Visit();
-                if (cell.X >= x0 && cell.X <= x1 && cell.Y >= y0 && cell.Y <= y1)
-                {
-                    search.Scan(_cells[cell]);
-                }
-            }
+            ScanOccupiedCells(search, x0, y0, x1, y1);
         }
 
         // Return the found items in insertion order; a finished-early search may have missed items
         isTruncated = search.IsDone;
         return search.Results();
+    }
+
+    /// <summary>
+    ///     Visits every cell of a small query box row by row, so the work follows the size of the box.
+    /// </summary>
+    /// <param name="search">The search to advance.</param>
+    /// <param name="x0">The first cell column.</param>
+    /// <param name="y0">The first cell row.</param>
+    /// <param name="x1">The last cell column.</param>
+    /// <param name="y1">The last cell row.</param>
+    private void ScanQueryRange(Search search, long x0, long y0, long x1, long y1)
+    {
+        for (var y = y0; y <= y1 && !search.IsDone; y++)
+        {
+            for (var x = x0; x <= x1 && !search.IsDone; x++)
+            {
+                search.Visit();
+                if (_cells.TryGetValue((x, y), out var list))
+                {
+                    search.Scan(list);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Visits only the occupied cells inside a query box larger than the occupied area, in the same row-by-row
+    ///     order as <see cref="ScanQueryRange"/>, so the work follows the number of occupied cells.
+    /// </summary>
+    /// <param name="search">The search to advance.</param>
+    /// <param name="x0">The first cell column.</param>
+    /// <param name="y0">The first cell row.</param>
+    /// <param name="x1">The last cell column.</param>
+    /// <param name="y1">The last cell row.</param>
+    private void ScanOccupiedCells(Search search, long x0, long y0, long x1, long y1)
+    {
+        _sortedCells ??= [.. _cells.Keys.OrderBy(cell => cell.Y).ThenBy(cell => cell.X)];
+        foreach (var cell in _sortedCells)
+        {
+            if (search.IsDone)
+            {
+                break;
+            }
+
+            search.Visit();
+            if (cell.X >= x0 && cell.X <= x1 && cell.Y >= y0 && cell.Y <= y1)
+            {
+                search.Scan(_cells[cell]);
+            }
+        }
     }
 
     /// <summary>

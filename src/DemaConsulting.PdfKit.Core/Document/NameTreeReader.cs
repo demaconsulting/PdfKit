@@ -151,19 +151,13 @@ internal static class NameTreeReader
 
         // Its pairs are charged too; a budget spent on them ends the search
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance) { root };
-        var rootValue = FindInLeaf(root, key, resolver, budget, out var exhausted);
-        if (rootValue is not null || exhausted)
+        var stack = new Stack<KidsFrame>();
+        if (SearchNode(root, 0, key, resolver, budget, stack, out var rootValue))
         {
             return rootValue;
         }
 
         // Depth first in kid order over lazy frames: one frame per level, never one stack slot per kid entry
-        var stack = new Stack<KidsFrame>();
-        if (KidsFrame.Of(root, 0, resolver) is { } rootFrame)
-        {
-            stack.Push(rootFrame);
-        }
-
         while (stack.Count > 0)
         {
             // A frame whose entries are done ends its node
@@ -193,21 +187,55 @@ internal static class NameTreeReader
                 continue;
             }
 
-            // A leaf answers directly, or ends the search when its pairs spend the budget; an intermediate node's
-            // kids are searched next, in order
-            var value = FindInLeaf(kid, key, resolver, budget, out exhausted);
-            if (value is not null || exhausted)
+            if (SearchNode(kid, frame.Depth, key, resolver, budget, stack, out var value))
             {
                 return value;
-            }
-
-            if (KidsFrame.Of(kid, frame.Depth, resolver) is { } kidFrame)
-            {
-                stack.Push(kidFrame);
             }
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     Looks for the key in a node's own pairs and, when it is not there, queues the node's kids for the walk.
+    /// </summary>
+    /// <remarks>
+    ///     A leaf answers directly, or ends the search when its pairs spend the budget; an intermediate node's kids are
+    ///     searched next, in order.
+    /// </remarks>
+    /// <param name="node">The node.</param>
+    /// <param name="depth">The depth of the node's parent frame, from which the kids' depth is derived.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="resolver">The resolver.</param>
+    /// <param name="budget">The entry budget, charged one unit per pair scanned.</param>
+    /// <param name="stack">The walk stack, which receives the frame of the node's kids when it has any.</param>
+    /// <param name="value">Receives the resolved value when the search ends here; otherwise <see langword="null"/>.</param>
+    /// <returns>
+    ///     <see langword="true"/> when the search is over (the key was found or the budget is spent);
+    ///     <see langword="false"/> when it continues with the kids.
+    /// </returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
+    private static bool SearchNode(
+        PdfDictionary node,
+        int depth,
+        byte[] key,
+        IPdfObjectResolver resolver,
+        SearchBudget budget,
+        Stack<KidsFrame> stack,
+        out PdfObject? value)
+    {
+        value = FindInLeaf(node, key, resolver, budget, out var exhausted);
+        if (value is not null || exhausted)
+        {
+            return true;
+        }
+
+        if (KidsFrame.Of(node, depth, resolver) is { } kidFrame)
+        {
+            stack.Push(kidFrame);
+        }
+
+        return false;
     }
 
     /// <summary>

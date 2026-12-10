@@ -83,6 +83,16 @@ internal sealed class GlyfTable
     private const int WeHaveATwoByTwo = 0x0080;
 
     /// <summary>
+    ///     Cycle-check depth marking a glyph the walk has not reached yet.
+    /// </summary>
+    private const int UnvisitedDepth = -1;
+
+    /// <summary>
+    ///     Cycle-check depth marking a glyph on the current walk; reaching it again closes a cycle.
+    /// </summary>
+    private const int OnStackDepth = -2;
+
+    /// <summary>
     ///     The <c>loca</c> offsets relative to the start of <c>glyf</c>; glyph <c>i</c> spans
     ///     <c>[offsets[i], offsets[i + 1])</c>.
     /// </summary>
@@ -333,7 +343,28 @@ internal sealed class GlyfTable
 
         position += instructionLength;
 
-        // Walk the flags (a repeat flag is followed by a repeat count), summing the coordinate bytes they announce
+        // Walk the flags to learn how many coordinate bytes follow them, then check that those bytes fit
+        var coordinateBytes = SumCoordinateBytes(data, start, pointCount, ref position);
+        if (position + coordinateBytes > data.Length)
+        {
+            throw SfntReader.Malformed("a simple glyph's coordinates are truncated", start + (long)position);
+        }
+    }
+
+    /// <summary>
+    ///     Walks the flags of a simple glyph (a repeat flag is followed by a repeat count), summing the coordinate bytes
+    ///     they announce.
+    /// </summary>
+    /// <param name="data">The glyph data, at least its header long.</param>
+    /// <param name="start">The absolute position of the glyph, for error offsets.</param>
+    /// <param name="pointCount">The number of points the contour end points announce.</param>
+    /// <param name="position">The position of the first flag on entry; the position after the last flag on return.</param>
+    /// <returns>The total length in bytes of the x and y coordinates of all points.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the flags leave the glyph or describe more points than the contours end at.
+    /// </exception>
+    private static long SumCoordinateBytes(ReadOnlySpan<byte> data, int start, int pointCount, ref int position)
+    {
         long coordinateBytes = 0;
         for (var point = 0; point < pointCount;)
         {
@@ -342,6 +373,7 @@ internal sealed class GlyfTable
                 throw SfntReader.Malformed("a simple glyph's flags are truncated", start + (long)position);
             }
 
+            // A repeat flag is followed by the number of further points that share it
             var flag = data[position++];
             var repeat = 1;
             if ((flag & RepeatFlag) != 0)
@@ -363,10 +395,7 @@ internal sealed class GlyfTable
             point += repeat;
         }
 
-        if (position + coordinateBytes > data.Length)
-        {
-            throw SfntReader.Malformed("a simple glyph's coordinates are truncated", start + (long)position);
-        }
+        return coordinateBytes;
     }
 
     /// <summary>
@@ -463,52 +492,76 @@ internal sealed class GlyfTable
     /// <exception cref="PdfFormatException">Thrown on a cycle or excessive nesting.</exception>
     private static void ValidateCompositeGraph(int[][] components, int glyfOffset)
     {
-        // Depth −1 marks an unvisited glyph and −2 a glyph on the current walk
-        const int unvisited = -1;
-        const int onStack = -2;
+        // Every glyph starts unvisited; each unvisited glyph roots one walk
         var depth = new int[components.Length];
-        Array.Fill(depth, unvisited);
+        Array.Fill(depth, UnvisitedDepth);
         var stack = new Stack<(int Glyph, int Next)>();
         for (var root = 0; root < components.Length; root++)
         {
-            if (depth[root] != unvisited)
+            if (depth[root] != UnvisitedDepth)
             {
                 continue;
             }
 
-            depth[root] = onStack;
+            depth[root] = OnStackDepth;
             stack.Push((root, 0));
-            while (stack.Count > 0)
-            {
-                var (glyph, next) = stack.Pop();
-                if (next < components[glyph].Length)
-                {
-                    // Descend into the next component, or detect that it closes a cycle
-                    stack.Push((glyph, next + 1));
-                    var component = components[glyph][next];
-                    if (depth[component] == onStack)
-                    {
-                        throw SfntReader.Malformed("composite glyphs refer to each other in a cycle", glyfOffset);
-                    }
-
-                    if (depth[component] == unvisited)
-                    {
-                        depth[component] = onStack;
-                        stack.Push((component, 0));
-                    }
-
-                    continue;
-                }
-
-                // All components are finished: the depth is one more than the deepest of them
-                var glyphDepth = components[glyph].Length == 0 ? 0 : 1 + components[glyph].Max(component => depth[component]);
-                if (glyphDepth > MaxCompositeDepth)
-                {
-                    throw SfntReader.Malformed("composite glyphs are nested too deeply", glyfOffset);
-                }
-
-                depth[glyph] = glyphDepth;
-            }
+            WalkComposites(components, depth, stack, glyfOffset);
         }
+    }
+
+    /// <summary>
+    ///     Runs the iterative depth-first walk from the glyph already pushed on the stack until the stack is empty.
+    /// </summary>
+    /// <param name="components">The component glyph IDs of each glyph.</param>
+    /// <param name="depth">The depth of each glyph, or <see cref="UnvisitedDepth"/> or <see cref="OnStackDepth"/>.</param>
+    /// <param name="stack">The walk stack, holding the root glyph marked <see cref="OnStackDepth"/>.</param>
+    /// <param name="glyfOffset">The position of the <c>glyf</c> table, for error offsets.</param>
+    /// <exception cref="PdfFormatException">Thrown on a cycle or excessive nesting.</exception>
+    private static void WalkComposites(int[][] components, int[] depth, Stack<(int Glyph, int Next)> stack, int glyfOffset)
+    {
+        while (stack.Count > 0)
+        {
+            var (glyph, next) = stack.Pop();
+            if (next < components[glyph].Length)
+            {
+                // Descend into the next component, or detect that it closes a cycle
+                stack.Push((glyph, next + 1));
+                var component = components[glyph][next];
+                if (depth[component] == OnStackDepth)
+                {
+                    throw SfntReader.Malformed("composite glyphs refer to each other in a cycle", glyfOffset);
+                }
+
+                if (depth[component] == UnvisitedDepth)
+                {
+                    depth[component] = OnStackDepth;
+                    stack.Push((component, 0));
+                }
+
+                continue;
+            }
+
+            // All components are finished: the depth is one more than the deepest of them
+            depth[glyph] = FinishedDepth(components[glyph], depth, glyfOffset);
+        }
+    }
+
+    /// <summary>
+    ///     Gets the nesting depth of a glyph whose components are all finished.
+    /// </summary>
+    /// <param name="glyphComponents">The component glyph IDs of the glyph.</param>
+    /// <param name="depth">The depth of each glyph; the components are finished.</param>
+    /// <param name="glyfOffset">The position of the <c>glyf</c> table, for error offsets.</param>
+    /// <returns>0 for a glyph without components, otherwise one more than its deepest component.</returns>
+    /// <exception cref="PdfFormatException">Thrown when the depth exceeds <see cref="MaxCompositeDepth"/>.</exception>
+    private static int FinishedDepth(int[] glyphComponents, int[] depth, int glyfOffset)
+    {
+        var glyphDepth = glyphComponents.Length == 0 ? 0 : 1 + glyphComponents.Max(component => depth[component]);
+        if (glyphDepth > MaxCompositeDepth)
+        {
+            throw SfntReader.Malformed("composite glyphs are nested too deeply", glyfOffset);
+        }
+
+        return glyphDepth;
     }
 }

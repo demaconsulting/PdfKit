@@ -381,10 +381,72 @@ public static class PdfDocumentSigner
         // The document's permissions must allow another signature; the certification is the one the first signed
         // revision records, never only the latest catalog's claim (an unsigned update could remove or redirect it)
         var fields = SignatureFieldReader.ReadFields(document, out _);
-        var certification = FindSignedCertification(original, document, fields) ??
+        var certification = ResolveExistingCertification(original, document, fields);
+        ValidateCertificationAllowsSigning(options, certification, fields);
+
+        // The field, which a visible appearance needs a rectangle for
+        var target = SignatureFieldBuilder.Resolve(
+            document, fields, options.FieldName, "Signature", options.PageIndex, options.Appearance?.Rectangle);
+        ValidateTarget(target, options, certification);
+
+        // The signature dictionary with its descriptive entries
+        var signature = BuildSignatureDictionary(options, signerName, signingTime);
+        var signatureReference = document.AddObject(signature);
+
+        // Permissions: certification, and the field's own lock (a requested lock must not differ from it)
+        if (options.Certification is { } level)
+        {
+            SignatureFieldBuilder.Certify(document, signature, signatureReference, level);
+        }
+
+        if (ChooseFieldLock(target, options.FieldLock) is { } fieldLock)
+        {
+            SignatureFieldBuilder.AddFieldLock(signature, fieldLock);
+        }
+
+        // The appearance and the field
+        var appearance = BuildAppearance(document, target, options, certificate, signerName, signingTime);
+        SignatureFieldBuilder.Apply(document, target, signatureReference, appearance, options.FieldLock);
+        return new PreparedSignature(signature, target.FullName);
+    }
+
+    /// <summary>
+    ///     Determines the certification level already in force on the document.
+    /// </summary>
+    /// <remarks>
+    ///     The level recorded by the first signed revision is preferred; when none qualifies, the latest catalog's
+    ///     DocMDP signature is used as a conservative fallback so a certification is never silently ignored.
+    /// </remarks>
+    /// <param name="original">The bytes of the file being updated.</param>
+    /// <param name="document">The document opened from <paramref name="original"/>.</param>
+    /// <param name="fields">The signature fields of the document.</param>
+    /// <returns>The level in force, or null when the document is not certified.</returns>
+    private static PdfCertificationLevel? ResolveExistingCertification(
+        byte[] original,
+        PdfDocument document,
+        IReadOnlyList<SignatureFieldEntry> fields)
+    {
+        return FindSignedCertification(original, document, fields) ??
             (SignatureFieldReader.GetDocMdpSignature(document, out _) is { } docMdp
                 ? SignatureFieldReader.GetCertificationLevel(document, docMdp) ?? PdfCertificationLevel.FormFilling
                 : (PdfCertificationLevel?)null);
+    }
+
+    /// <summary>
+    ///     Rejects a signing request the document's existing certification or signatures do not allow.
+    /// </summary>
+    /// <param name="options">The options.</param>
+    /// <param name="certification">The certification level in force, or null.</param>
+    /// <param name="fields">The signature fields of the document.</param>
+    /// <exception cref="PdfSigningException">
+    ///     The document is certified with no changes permitted, or a certification is requested after a signature or
+    ///     certification already exists.
+    /// </exception>
+    private static void ValidateCertificationAllowsSigning(
+        PdfSignatureOptions options,
+        PdfCertificationLevel? certification,
+        IReadOnlyList<SignatureFieldEntry> fields)
+    {
         if (certification == PdfCertificationLevel.NoChanges)
         {
             throw new PdfSigningException("The document is certified with no changes permitted; it cannot be signed again.");
@@ -395,10 +457,23 @@ public static class PdfDocumentSigner
         {
             throw new PdfSigningException("Only the first signature of a document can certify it.");
         }
+    }
 
-        // The field, which a visible appearance needs a rectangle for
-        var target = SignatureFieldBuilder.Resolve(
-            document, fields, options.FieldName, "Signature", options.PageIndex, options.Appearance?.Rectangle);
+    /// <summary>
+    ///     Rejects a resolved signature field that the certification or the requested appearance cannot use.
+    /// </summary>
+    /// <param name="target">The resolved field.</param>
+    /// <param name="options">The options.</param>
+    /// <param name="certification">The certification level in force, or null.</param>
+    /// <exception cref="PdfSigningException">
+    ///     A new field would break a form-fill certification, or an existing field has no area for an appearance.
+    /// </exception>
+    /// <exception cref="ArgumentException">A visible signature has no appearance rectangle.</exception>
+    private static void ValidateTarget(
+        SignatureFieldTarget target,
+        PdfSignatureOptions options,
+        PdfCertificationLevel? certification)
+    {
         // Under a certification that permits only form filling and signing, a new field is a disallowed change
         if (target.Existing is null && certification == PdfCertificationLevel.FormFilling &&
             !options.AllowNewSignatureFieldsUnderFormFillCertification)
@@ -414,8 +489,20 @@ public static class PdfDocumentSigner
                 ? new ArgumentException("A visible signature needs an appearance rectangle.", nameof(options))
                 : new PdfSigningException($"The signature field \"{target.FullName}\" has no area to show an appearance in.");
         }
+    }
 
-        // The signature dictionary with its descriptive entries
+    /// <summary>
+    ///     Creates the signature dictionary with its descriptive entries.
+    /// </summary>
+    /// <param name="options">The options.</param>
+    /// <param name="signerName">The printed signer name.</param>
+    /// <param name="signingTime">The signing time.</param>
+    /// <returns>The signature dictionary, not yet added to the document.</returns>
+    private static PdfDictionary BuildSignatureDictionary(
+        PdfSignatureOptions options,
+        string signerName,
+        DateTimeOffset signingTime)
+    {
         var signature = new PdfDictionary
         {
             [PdfName.Type] = SignatureNames.Sig,
@@ -429,35 +516,36 @@ public static class PdfDocumentSigner
         AddText(signature, SignatureNames.Reason, options.Reason);
         AddText(signature, SignatureNames.Location, options.Location);
         AddText(signature, SignatureNames.ContactInfo, options.ContactInfo);
-        var signatureReference = document.AddObject(signature);
+        return signature;
+    }
 
-        // Permissions: certification, and the field's own lock (a requested lock must not differ from it)
-        if (options.Certification is { } level)
-        {
-            SignatureFieldBuilder.Certify(document, signature, signatureReference, level);
-        }
-
-        if (ChooseFieldLock(target, options.FieldLock) is { } fieldLock)
-        {
-            SignatureFieldBuilder.AddFieldLock(signature, fieldLock);
-        }
-
-        // The appearance and the field
-        PdfReference appearance;
+    /// <summary>
+    ///     Builds the appearance stream: an empty one when the signature is invisible, otherwise the requested one.
+    /// </summary>
+    /// <param name="document">The document to add the appearance to.</param>
+    /// <param name="target">The resolved field.</param>
+    /// <param name="options">The options.</param>
+    /// <param name="certificate">The signer certificate.</param>
+    /// <param name="signerName">The printed signer name.</param>
+    /// <param name="signingTime">The signing time.</param>
+    /// <returns>The reference to the appearance stream.</returns>
+    private static PdfReference BuildAppearance(
+        PdfDocument document,
+        SignatureFieldTarget target,
+        PdfSignatureOptions options,
+        X509Certificate2 certificate,
+        string signerName,
+        DateTimeOffset signingTime)
+    {
         if (options.Appearance is null)
         {
-            appearance = SignatureAppearanceBuilder.BuildInvisible(document);
-        }
-        else
-        {
-            var (width, height) = SignatureAppearanceBuilder.DisplayedSize(target.Rectangle, target.Rotation);
-            var context = new PdfSignatureAppearanceContext(
-                width, height, signerName, signingTime, options.Reason, options.Location, certificate);
-            appearance = SignatureAppearanceBuilder.Build(document, target.Rotation, options.Appearance, context);
+            return SignatureAppearanceBuilder.BuildInvisible(document);
         }
 
-        SignatureFieldBuilder.Apply(document, target, signatureReference, appearance, options.FieldLock);
-        return new PreparedSignature(signature, target.FullName);
+        var (width, height) = SignatureAppearanceBuilder.DisplayedSize(target.Rectangle, target.Rotation);
+        var context = new PdfSignatureAppearanceContext(
+            width, height, signerName, signingTime, options.Reason, options.Location, certificate);
+        return SignatureAppearanceBuilder.Build(document, target.Rotation, options.Appearance, context);
     }
 
     /// <summary>

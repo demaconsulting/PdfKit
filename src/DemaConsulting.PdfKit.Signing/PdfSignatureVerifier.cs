@@ -362,21 +362,54 @@ public static class PdfSignatureVerifier
         {
             if (range.CoveredRevisionIndex is not { } coveredIndex || field.ValueId is not { } id)
             {
-                // An invalid byte range is reported already; otherwise the revision or the dictionary cannot be identified
-                if (range.IsValid)
-                {
-                    issues.Add(new PdfSignatureIssue(
-                        PdfSignatureIssueKind.SignatureNotCovered,
-                        field.ValueId is null
-                            ? "The signature field's value is not an indirect object, so it cannot be bound to the signed bytes."
-                            : "The revision the signature covers cannot be determined, so the signature cannot be bound to it."));
-                }
-
+                ReportBindingFailure(field, range, issues);
                 return new SignatureBinding(false, null, null);
             }
 
-            // The dictionary was written in or before the covered revision, and no later revision rewrote or freed it
             var problems = new List<string>();
+            CheckDictionaryInForce(id, coveredIndex, range, problems);
+
+            // The dictionary and the field as they were in the covered revision
+            var covered = OpenCovered(coveredIndex);
+            var signed = CheckCoveredContents(covered, field, id, problems);
+
+            issues.AddRange(problems.Select(problem => new PdfSignatureIssue(PdfSignatureIssueKind.SignatureNotCovered, problem)));
+            return new SignatureBinding(problems.Count == 0, signed, signed is null ? null : covered!.Document);
+        }
+
+        /// <summary>
+        ///     Reports that a signature cannot be bound to the bytes it signed, unless an invalid byte range already
+        ///     explains it.
+        /// </summary>
+        /// <param name="field">The signed field.</param>
+        /// <param name="range">The checked byte range.</param>
+        /// <param name="issues">The issues; extended.</param>
+        private static void ReportBindingFailure(SignatureFieldEntry field, ByteRangeCheck range, List<PdfSignatureIssue> issues)
+        {
+            // An invalid byte range is reported already; otherwise the revision or the dictionary cannot be identified
+            if (!range.IsValid)
+            {
+                return;
+            }
+
+            issues.Add(new PdfSignatureIssue(
+                PdfSignatureIssueKind.SignatureNotCovered,
+                field.ValueId is null
+                    ? "The signature field's value is not an indirect object, so it cannot be bound to the signed bytes."
+                    : "The revision the signature covers cannot be determined, so the signature cannot be bound to it."));
+        }
+
+        /// <summary>
+        ///     Checks that the signature dictionary was in force in the covered revision, was not changed or freed
+        ///     later, and holds the excluded <c>/Contents</c> in the signed bytes.
+        /// </summary>
+        /// <param name="id">The identity of the signature dictionary.</param>
+        /// <param name="coveredIndex">The index of the covered revision.</param>
+        /// <param name="range">The checked byte range.</param>
+        /// <param name="problems">The problems; extended.</param>
+        private void CheckDictionaryInForce(PdfObjectId id, int coveredIndex, ByteRangeCheck range, List<string> problems)
+        {
+            // The dictionary was written in or before the covered revision, and no later revision rewrote or freed it
             var events = EventsOf(id.Number);
             var inForce = events.LastOrDefault(item => item.Revision <= coveredIndex);
             if (inForce is not { IsFreed: false } || inForce.Generation != id.Generation)
@@ -395,38 +428,49 @@ public static class PdfSignatureVerifier
             {
                 problems.Add("The /ByteRange does not exclude the /Contents of this signature dictionary.");
             }
+        }
 
-            // The dictionary and the field as they were in the covered revision
-            var covered = OpenCovered(coveredIndex);
-            PdfDictionary? signed = null;
+        /// <summary>
+        ///     Reads the signature dictionary as of the covered revision and checks the field held it there.
+        /// </summary>
+        /// <param name="covered">The covered revision, or null when it cannot be read.</param>
+        /// <param name="field">The signed field.</param>
+        /// <param name="id">The identity of the signature dictionary.</param>
+        /// <param name="problems">The problems; extended.</param>
+        /// <returns>The signature dictionary as signed, or null when it cannot be read.</returns>
+        private static PdfDictionary? CheckCoveredContents(
+            CoveredRevision? covered,
+            SignatureFieldEntry field,
+            PdfObjectId id,
+            List<string> problems)
+        {
             if (covered is null)
             {
                 problems.Add("The revision the signature covers cannot be read.");
+                return null;
             }
-            else
+
+            PdfDictionary? signed;
+            try
             {
-                try
-                {
-                    signed = covered.Document.GetObject(id) as PdfDictionary;
-                }
-                catch (PdfException)
-                {
-                    signed = null;
-                }
-
-                if (signed is null)
-                {
-                    problems.Add("The signature dictionary cannot be read in the revision the signature covers.");
-                }
-
-                if (!covered.Fields.Any(item => item.FullName == field.FullName && item.ValueId == id))
-                {
-                    problems.Add($"The field \"{field.FullName}\" did not hold this signature in the revision the signature covers.");
-                }
+                signed = covered.Document.GetObject(id) as PdfDictionary;
+            }
+            catch (PdfException)
+            {
+                signed = null;
             }
 
-            issues.AddRange(problems.Select(problem => new PdfSignatureIssue(PdfSignatureIssueKind.SignatureNotCovered, problem)));
-            return new SignatureBinding(problems.Count == 0, signed, signed is null ? null : covered!.Document);
+            if (signed is null)
+            {
+                problems.Add("The signature dictionary cannot be read in the revision the signature covers.");
+            }
+
+            if (!covered.Fields.Any(item => item.FullName == field.FullName && item.ValueId == id))
+            {
+                problems.Add($"The field \"{field.FullName}\" did not hold this signature in the revision the signature covers.");
+            }
+
+            return signed;
         }
 
         /// <summary>

@@ -177,19 +177,7 @@ internal static class DocumentWriter
         var queue = new Queue<(PdfObjectId? Id, PdfDictionary? Direct)>();
         seen.Add(root.Id);
         queue.Enqueue((root.Id, null));
-        switch (infoEntry)
-        {
-            case PdfReference reference when seen.Add(reference.Id):
-                queue.Enqueue((reference.Id, null));
-                break;
-
-            case PdfDictionary direct:
-                queue.Enqueue((null, direct));
-                break;
-
-            default:
-                break;
-        }
+        EnqueueInfo(infoEntry, seen, queue);
 
         PdfObjectId? directInfoId = null;
         while (queue.TryDequeue(out var item))
@@ -213,16 +201,7 @@ internal static class DocumentWriter
             }
 
             // Queue the references of the direct value, and note whether it may go into an object stream
-            var references = CollectReferences(value, tracked, input.Resolver, out var containsTracked);
-            foreach (var reference in references.Where(seen.Add))
-            {
-                queue.Enqueue((reference, null));
-            }
-
-            if (value is not PdfStream && !containsTracked)
-            {
-                packable.Add(newId);
-            }
+            EnqueueReferences(value, newId, tracked, input.Resolver, seen, queue, packable);
         }
 
         if (!remap.TryGetValue(root.Id, out var writtenRoot))
@@ -240,6 +219,65 @@ internal static class DocumentWriter
             packable,
             new PdfReference(writtenRoot),
             writtenInfo is { } infoId ? new PdfReference(infoId) : null);
+    }
+
+    /// <summary>
+    ///     Queues the information dictionary of the trailer for the walk, so that it is written even when it is direct.
+    /// </summary>
+    /// <param name="infoEntry">The trailer's <c>/Info</c> entry, or null.</param>
+    /// <param name="seen">The identities already queued; receives an indirect information dictionary.</param>
+    /// <param name="queue">The walk queue.</param>
+    private static void EnqueueInfo(
+        PdfObject? infoEntry,
+        HashSet<PdfObjectId> seen,
+        Queue<(PdfObjectId? Id, PdfDictionary? Direct)> queue)
+    {
+        switch (infoEntry)
+        {
+            case PdfReference reference when seen.Add(reference.Id):
+                queue.Enqueue((reference.Id, null));
+                break;
+
+            case PdfDictionary direct:
+                queue.Enqueue((null, direct));
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    /// <summary>
+    ///     Queues the objects an object refers to that were not seen yet, and notes whether the object may go into an
+    ///     object stream.
+    /// </summary>
+    /// <param name="value">The value of the object being written.</param>
+    /// <param name="newId">The new identity of the object.</param>
+    /// <param name="tracked">The tracked values.</param>
+    /// <param name="resolver">The resolver used to follow a stream's indirect filter entries.</param>
+    /// <param name="seen">The identities already queued; receives the newly queued ones.</param>
+    /// <param name="queue">The walk queue.</param>
+    /// <param name="packable">Receives the new identity when the object may be packed into an object stream.</param>
+    /// <exception cref="PdfFormatException">Thrown when an indirect filter entry cannot be followed.</exception>
+    private static void EnqueueReferences(
+        PdfObject value,
+        PdfObjectId newId,
+        HashSet<PdfObject> tracked,
+        IPdfObjectResolver resolver,
+        HashSet<PdfObjectId> seen,
+        Queue<(PdfObjectId? Id, PdfDictionary? Direct)> queue,
+        HashSet<PdfObjectId> packable)
+    {
+        var references = CollectReferences(value, tracked, resolver, out var containsTracked);
+        foreach (var reference in references.Where(seen.Add))
+        {
+            queue.Enqueue((reference, null));
+        }
+
+        if (value is not PdfStream && !containsTracked)
+        {
+            packable.Add(newId);
+        }
     }
 
     /// <summary>
