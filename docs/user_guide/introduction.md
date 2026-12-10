@@ -2717,8 +2717,8 @@ The features follow these rules:
 
 Limits to know:
 
-- A page that is imported more than once is known to the outline, form, and structure by its first copy: bookmarks
-  lead to that copy, and only it is tagged.
+- A page that is imported more than once has its own widgets in every copy, so its form fields are imported for
+  each copy (renamed as described above). Bookmarks lead to the first copy, and only it is tagged.
 - Named destinations and the link annotations of other pages are not adjusted: a link to a page that was not
   imported is removed, as described above, but a named destination is kept as it is.
 - A target whose existing structure tree cannot be appended to (for example a tree root that is not an indirect

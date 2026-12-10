@@ -255,8 +255,9 @@ public sealed partial class PdfDocument
     ///         <paramref name="options"/> ask (all but the document information by default): the outline items that
     ///         lead to the pages, the form fields of their widgets, and the logical structure of their tagged content;
     ///         see <see cref="PdfImportOptions"/> for the rules (what happens to items that lead elsewhere, name
-    ///         collisions of fields, signature fields, and conflicts of role maps). A page imported more than once is
-    ///         known to the outline, form, and structure by its first copy. An encrypted source is allowed (its objects
+    ///         collisions of fields, signature fields, and conflicts of role maps). A page imported more than once
+    ///         has widgets of its own in every copy, so its form fields are imported for each copy (the later fields are
+    ///         renamed); the outline and the structure know it by its first copy. An encrypted source is allowed (its objects
     ///         are held decrypted); the copies are not encrypted.
     ///     </para>
     ///     <para>

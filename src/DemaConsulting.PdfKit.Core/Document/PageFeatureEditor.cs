@@ -161,13 +161,6 @@ internal sealed partial class PageFeatureEditor
     }
 
     /// <summary>
-    ///     Gets the source pages that were imported, in source order.
-    /// </summary>
-    /// <returns>The pages.</returns>
-    private IEnumerable<PdfPage> ImportedSourcePages() =>
-        _source.Pages.Where(page => page.ObjectId is { } id && _importer.ImportedPages.ContainsKey(id));
-
-    /// <summary>
     ///     Copies the document information and XMP metadata the target does not have.
     /// </summary>
     private void ImportInfo()

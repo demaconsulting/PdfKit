@@ -14,7 +14,7 @@ namespace DemaConsulting.PdfKit;
 ///         once and reference cycles end. The mapping from source to target numbers is kept by the target per
 ///         source document and reused by later imports from the same source instance, so fonts and images shared
 ///         by pages imported in separate calls are copied once. Annotations belong to one page, so the
-///         annotations of each imported page are copied for every import (within one import, once); the objects
+///         annotations of each imported page are copied for every copy of the page (also when one import lists a page twice); the objects
 ///         they use are shared like any other.
 ///     </para>
 ///     <para>
@@ -139,9 +139,25 @@ internal sealed class ObjectImporter
     private readonly Dictionary<PdfObjectId, PdfReference> _shared;
 
     /// <summary>
-    ///     The mapping of the objects copied fresh for this import (the annotations of the imported pages).
+    ///     The mapping of the objects copied fresh for the page copy being made (its annotations); every copy of a page
+    ///     has annotations of its own, also when a page is imported more than once.
     /// </summary>
-    private readonly Dictionary<PdfObjectId, PdfReference> _local = [];
+    private Dictionary<PdfObjectId, PdfReference> _local = [];
+
+    /// <summary>
+    ///     The annotation copies of the first copy of each imported page, by source identity.
+    /// </summary>
+    private readonly Dictionary<PdfObjectId, PdfReference> _firstAnnotations = [];
+
+    /// <summary>
+    ///     The page copies in the order they were made, with the annotation copies each has.
+    /// </summary>
+    private readonly List<ImportedPage> _occurrences = [];
+
+    /// <summary>
+    ///     The source page and the copy that is being made, so that references to the page itself lead to this copy.
+    /// </summary>
+    private (PdfObjectId Source, PdfReference Copy)? _own;
 
     /// <summary>
     ///     The copies of the imported pages, by source identity.
@@ -242,7 +258,24 @@ internal sealed class ObjectImporter
     /// <summary>
     ///     Gets the copies of the annotations of the imported pages by source identity.
     /// </summary>
-    public IReadOnlyDictionary<PdfObjectId, PdfReference> ImportedAnnotations => _local;
+    public IReadOnlyDictionary<PdfObjectId, PdfReference> ImportedAnnotations => _firstAnnotations;
+
+    /// <summary>
+    ///     Gets every page copy in the order it was made, also the repeated copies of a page, each with the copies of the
+    ///     annotations it owns.
+    /// </summary>
+    public IReadOnlyList<ImportedPage> ImportedOccurrences => _occurrences;
+
+    /// <summary>
+    ///     A copy of an imported page and the copies of its annotations.
+    /// </summary>
+    /// <param name="Source">The identity of the source page.</param>
+    /// <param name="Copy">The reference to the page copy.</param>
+    /// <param name="Annotations">The copies of the annotations of the page, by source identity.</param>
+    public sealed record ImportedPage(
+        PdfObjectId Source,
+        PdfReference Copy,
+        IReadOnlyDictionary<PdfObjectId, PdfReference> Annotations);
 
     /// <summary>
     ///     Copies a source value that belongs to a document-level feature (an action, a resource, an attribute) into
@@ -312,12 +345,25 @@ internal sealed class ObjectImporter
         var copies = new List<(PdfReference Reference, PdfDictionary Page)>(pages.Count);
         for (var index = 0; index < pages.Count; index++)
         {
+            // Each copy of a page gets annotations of its own, which refer to that copy
+            _local = [];
+            _own = pages[index].ObjectId is { } ownId ? (ownId, references[index]) : null;
             var copy = CopyPage(pages[index]);
             _tracker.Set(references[index].Id, copy);
             copies.Add((references[index], copy));
+            Drain();
+            if (pages[index].ObjectId is { } sourceId)
+            {
+                _occurrences.Add(new ImportedPage(sourceId, references[index], _local));
+                foreach (var (annotation, annotationCopy) in _local)
+                {
+                    _firstAnnotations.TryAdd(annotation, annotationCopy);
+                }
+            }
         }
 
-        Drain();
+        _own = null;
+        _local = [];
 
         // Links to pages that were not imported have nowhere to go
         foreach (var (_, page) in copies)
@@ -531,7 +577,13 @@ internal sealed class ObjectImporter
     /// <exception cref="PdfFormatException">Thrown when the source object cannot be read.</exception>
     private PdfObject MapReference(PdfReference reference, bool fresh)
     {
-        // Imported pages lead to their copies; the rest of the source page tree is not copied
+        // A page refers to its own copy; other imported pages lead to their first copies; the rest of the source page
+        // tree is not copied
+        if (_own is { } own && own.Source == reference.Id)
+        {
+            return own.Copy;
+        }
+
         if (_pages.TryGetValue(reference.Id, out var page))
         {
             return page;

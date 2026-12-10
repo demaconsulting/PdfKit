@@ -59,8 +59,9 @@ Kept items are copied (their other values with `CopyValue`) and linked with `/Fi
 one new item titled `OutlineTitle` when it is set; the outline root is created when the target has none, and the
 root's `/Count` is updated. Nothing is created when no item is kept.
 
-**ImportForms**: finds the fields whose widgets are on imported pages from the imported annotations (a widget is a
-field of its own, or the kid of a field), creates the parent fields with `CopyFieldNode` (only the imported kids are
+**ImportForms**: finds the fields whose widgets are on imported pages from the annotations of every page copy (so a
+page imported twice brings its fields twice, the second set being renamed as below; a widget is a field of its own,
+or the kid of a field), creates the parent fields with `CopyFieldNode` (only the imported kids are
 linked, so a field of other pages stays behind), and adds the top-level fields to the target's `/AcroForm /Fields`,
 creating the form when the target has none. A field's `/T` that the target's form already uses is renamed with the
 suffix `_2`, `_3`, and so on, until no top-level name is shared; fields of separate import calls are distinct fields.

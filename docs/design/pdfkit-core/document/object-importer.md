@@ -23,8 +23,10 @@ nothing after it, run by the static `Import` method). It holds:
 - the source resolver, the target resolver, and the target's `ChangeTracker`;
 - the shared mapping from source identities to target references, owned by the target document per source document
   instance (a `ConditionalWeakTable` in `PdfDocument`) and updated by every import from that source;
-- a local mapping for objects copied fresh for this import (the annotations of the imported pages), exposed after the
-  import as `ImportedAnnotations`;
+- a local mapping for the objects copied fresh for the page copy being made (its annotations), so every copy of a page
+  has annotations of its own, with `/P` and other references to the page leading to that copy; the mappings are kept
+  per copy (`ImportedOccurrences`), and the annotations of the first copy of each page are exposed as
+  `ImportedAnnotations`;
 - the mapping of the imported source pages to their copies (the first copy when a page is imported twice), exposed as
   `ImportedPages`;
 - the identities of every page and page tree node of the source, from the source's page list and ancestry;

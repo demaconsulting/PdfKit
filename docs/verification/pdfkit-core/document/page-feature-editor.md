@@ -66,6 +66,10 @@ scenario is tested by `PageFeatureEditor_Import_Forms_BringsFieldsWithParentsAnd
 is renamed with a numeric suffix, and the default appearance of the source is given to a field that has none when the
 target's differs. This scenario is tested by `PageFeatureEditor_Import_Forms_NameCollision_RenamedWithSuffix`.
 
+**PageFeatureEditor_Import_Forms_SamePageTwice_EachCopyHasOwnWidgetsAndFields** (boundary): a page listed twice in one
+import has widgets of its own in each copy, each referring to its own page, with distinct fields (the second set
+renamed). This scenario is tested by `PageFeatureEditor_Import_Forms_SamePageTwice_EachCopyHasOwnWidgetsAndFields`.
+
 **PageFeatureEditor_Import_Forms_SignedSignatureField_ImportedEmpty**: a signature field is imported empty, without
 its value and appearance. This scenario is tested by
 `PageFeatureEditor_Import_Forms_SignedSignatureField_ImportedEmpty`.

@@ -133,9 +133,9 @@ public class CommandsSubsystemTests
         Assert.Equal(0, Dispatch(folder, "merge", "-o", mergedTagged, tagged, tagged).ExitCode);
         Assert.Equal(0, Dispatch(folder, "merge", "-o", plainTagged, tagged, tagged, "--no-structure").ExitCode);
 
-        // Assert: the features follow the pages through both commands (in document order), the fields renamed on collision
+        // Assert: the features follow the pages through both commands (bookmarks in document order, fields in the order of the pages), the fields renamed on collision
         AssertFeatures(merged, ["Chapter 1", "Chapter 2", "Chapter 1"], ["Field 1", "Field 2", "Field 1_2"]);
-        AssertFeatures(selected, ["Chapter 2", "Chapter 1"], ["Field 2", "Field 1_2"]);
+        AssertFeatures(selected, ["Chapter 2", "Chapter 1"], ["Field 1_2", "Field 2"]);
         AssertFeatures(deleted, ["Chapter 1", "Chapter 1"], ["Field 1", "Field 1_2"]);
         AssertFeatures(plain, [], []);
         Assert.Equal(4, ReadTaggedText(mergedTagged).Count);

@@ -177,7 +177,7 @@ public partial class PdfKitToolTests
             folder.File("merged.pdf"),
             ["Chapter 1", "Chapter 2", "Chapter 1", "Chapter 2"],
             ["Field 1", "Field 2", "Field 1_2", "Field 2_2"]);
-        AssertFeatures(folder.File("selected.pdf"), ["Chapter 1", "Chapter 2"], ["Field 1", "Field 2_2"]);
+        AssertFeatures(folder.File("selected.pdf"), ["Chapter 1", "Chapter 2"], ["Field 2_2", "Field 1"]);
         AssertFeatures(folder.File("deleted.pdf"), ["Chapter 1", "Chapter 2"], ["Field 1_2", "Field 2_2"]);
         Assert.Equal(["Tagged heading", "Tagged paragraph text"], ReadTaggedText(folder.File("tagged-out.pdf")));
         Assert.Empty(ReadTaggedText(folder.File("plain-out.pdf")));

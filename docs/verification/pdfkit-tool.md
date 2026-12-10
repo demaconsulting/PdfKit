@@ -39,7 +39,8 @@ combinations. Temporary files and directories are created and cleaned up within 
   runs on files generated with PdfKit and gives the report and exit code that its help card states.
 - A command that writes a PDF file never overwrites its input.
 - `merge` and `pages` carry the bookmarks, form fields, and tag structure of the pages with the pages and leave a
-  kind of feature out when its flag is given.- A failed command prints one `Error:` line and exits with code 1.
+  kind of feature out when its flag is given.
+- A failed command prints one `Error:` line and exits with code 1.
 
 ## Test Scenarios
 

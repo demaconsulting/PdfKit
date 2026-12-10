@@ -45,6 +45,7 @@ sections:
                 tests:
                   - PageFeatureEditor_Import_Forms_BringsFieldsWithParentsAndImportedKids
                   - PageFeatureEditor_Import_Forms_NameCollision_RenamedWithSuffix
+                  - PageFeatureEditor_Import_Forms_SamePageTwice_EachCopyHasOwnWidgetsAndFields
                   - PageFeatureEditor_Import_Forms_OptionOff_NoFieldsImported
 
               - id: PdfKitCore-PageFeatureEditor-Signatures

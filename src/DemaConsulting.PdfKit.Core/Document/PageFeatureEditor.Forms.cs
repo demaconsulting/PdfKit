@@ -68,19 +68,26 @@ internal sealed partial class PageFeatureEditor
         }
 
         var sourceRoots = sourceFields.OfType<PdfReference>().Select(reference => reference.Id).ToHashSet();
-        var nodes = new Dictionary<PdfObjectId, FieldNode>();
+        var allNodes = new List<FieldNode>();
         var roots = new List<FieldNode>();
-        foreach (var page in ImportedSourcePages())
+        var sourcePages = _source.Pages;
+
+        // Every copy of a page has widgets of its own, so a page imported twice brings its fields twice (the second
+        // set of top-level fields is renamed below); parent fields are shared by the widgets of one copy only
+        foreach (var occurrence in _importer.ImportedOccurrences)
         {
-            if (_source.Resolve(page.Dictionary.Get(PdfName.Annots)) is not PdfArray annotations)
+            var page = sourcePages.FirstOrDefault(candidate => candidate.ObjectId == occurrence.Source);
+            if (page is null || _source.Resolve(page.Dictionary.Get(PdfName.Annots)) is not PdfArray annotations)
             {
                 continue;
             }
 
+            var nodes = new Dictionary<PdfObjectId, FieldNode>();
+
             foreach (var entry in annotations)
             {
                 if (entry is PdfReference annotation &&
-                    _importer.ImportedAnnotations.TryGetValue(annotation.Id, out var copy) &&
+                    occurrence.Annotations.TryGetValue(annotation.Id, out var copy) &&
                     _source.Resolve(annotation) is PdfDictionary dictionary &&
                     _source.Resolve(dictionary.Get(PdfName.Subtype)) is PdfName subtype && subtype == WidgetSubtype &&
                     _target.Resolve(copy) is PdfDictionary copyDictionary)
@@ -88,6 +95,8 @@ internal sealed partial class PageFeatureEditor
                     AttachWidget(annotation.Id, dictionary, new FieldNode(copy, copyDictionary), sourceRoots, nodes, roots);
                 }
             }
+
+            allNodes.AddRange(nodes.Values);
         }
 
         if (roots.Count == 0)
@@ -96,7 +105,7 @@ internal sealed partial class PageFeatureEditor
         }
 
         // Finish the generated parents: they list the kids that were imported
-        foreach (var node in nodes.Values.Where(node => node.Kids.Count > 0))
+        foreach (var node in allNodes.Where(node => node.Kids.Count > 0))
         {
             node.Dictionary[PdfName.Kids] = new PdfArray(node.Kids);
         }

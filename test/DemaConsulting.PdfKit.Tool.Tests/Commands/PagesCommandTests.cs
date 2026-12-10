@@ -71,7 +71,7 @@ public class PagesCommandTests
         Run(folder, PagesCommand.Run, path, "-o", plain, "--select", "1", "--no-outlines", "--no-forms");
 
         // Assert
-        AssertFeatures(selected, ["Chapter 1", "Chapter 3"], ["Field 1", "Field 3"]);
+        AssertFeatures(selected, ["Chapter 1", "Chapter 3"], ["Field 3", "Field 1"]);
         Assert.Equal(["Sample page 3", "Sample page 1"], PageTexts(selected).Take(2));
         AssertFeatures(deleted, ["Chapter 1", "Chapter 3"], ["Field 1", "Field 3"]);
         AssertFeatures(plain, [], []);

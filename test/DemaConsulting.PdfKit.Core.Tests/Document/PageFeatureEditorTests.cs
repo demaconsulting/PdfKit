@@ -218,6 +218,39 @@ public class PageFeatureEditorTests
     }
 
     /// <summary>
+    ///     Proves that a page listed twice in one import gets widgets of its own in each copy, each referring to its
+    ///     own page, with distinct fields (the second set renamed).
+    /// </summary>
+    [Fact]
+    public void PageFeatureEditor_Import_Forms_SamePageTwice_EachCopyHasOwnWidgetsAndFields()
+    {
+        // Arrange
+        using var source = Reopen(BuildFormDocument());
+        using var target = PdfDocument.Create();
+
+        // Act: import page 0 twice in one call
+        var pages = target.ImportPages(source, [0, 0]);
+
+        // Assert: the widgets are different objects and each refers to its own page
+        var first = Assert.IsType<PdfArray>(pages[0].Dictionary["Annots"]);
+        var second = Assert.IsType<PdfArray>(pages[1].Dictionary["Annots"]);
+        Assert.Equal(2, first.Count);
+        Assert.Equal(2, second.Count);
+        for (var index = 0; index < 2; index++)
+        {
+            Assert.NotEqual(Assert.IsType<PdfReference>(first[index]).Id, Assert.IsType<PdfReference>(second[index]).Id);
+            Assert.Equal(pages[0].ObjectId, Assert.IsType<PdfReference>(Assert.IsType<PdfDictionary>(target.Resolve(first[index]))["P"]).Id);
+            Assert.Equal(pages[1].ObjectId, Assert.IsType<PdfReference>(Assert.IsType<PdfDictionary>(target.Resolve(second[index]))["P"]).Id);
+        }
+
+        // Both sets of fields exist, with distinct names, and each radio group holds the widget of its own page
+        var fields = Fields(target);
+        Assert.Equal(["Name", "Group", "Name_2", "Group_2"], fields.Select(FieldName));
+        Assert.Equal(first[0], Assert.IsType<PdfReference>(target.Catalog.Get<PdfDictionary>("AcroForm", target)!.Get<PdfArray>("Fields", target)![0]));
+        Assert.Equal(first[1], Assert.Single(Assert.IsType<PdfArray>(fields[1]["Kids"])));
+        Assert.Equal(second[1], Assert.Single(Assert.IsType<PdfArray>(fields[3]["Kids"])));
+    }
+    /// <summary>
     ///     Proves that a signature field is imported empty: its value and appearance are dropped, so the target never
     ///     claims a valid signature.
     /// </summary>
