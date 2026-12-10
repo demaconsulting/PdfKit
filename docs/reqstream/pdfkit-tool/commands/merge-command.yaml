@@ -1,0 +1,44 @@
+---
+# Software Unit Requirements for the MergeCommand Class
+#
+# The MergeCommand class implements the merge command: it combines the pages of
+# several PDF files into a new file, optionally limiting each input to a page
+# range given as a file:ranges suffix.
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Commands Subsystem Requirements
+        sections:
+          - title: MergeCommand Unit Requirements
+            requirements:
+              - id: PdfKitTool-MergeCommand-Pages
+                title: >-
+                  The MergeCommand class shall merge the pages of the input files into a new file in the
+                  order given, optionally limited per input by a file:ranges suffix.
+                justification: |
+                  Merging is the purpose of the command. Users combine whole files or only parts of
+                  them, so an input may carry a trailing page-range list after its last colon. That
+                  suffix is only a range list when the text is a range and the whole argument is not
+                  an existing file name, so drive letters and file names containing a colon still
+                  work as paths.
+                tests:
+                  - MergeCommand_Run_TwoFiles_ConcatenatesPages
+                  - MergeCommand_Run_InputWithRange_TakesOnlyThosePages
+                  - MergeCommand_SplitRanges_Argument_SplitsOnlyRanges
+                  - MergeCommand_SplitRanges_ExistingFile_IsNotSplit
+
+              - id: PdfKitTool-MergeCommand-Inputs
+                title: >-
+                  The MergeCommand class shall require at least one input and an output file, refuse an
+                  output that is an input without writing anything, and report a range past the end of
+                  an input as an error.
+                justification: |
+                  A merge without inputs or without an output has no meaning, and writing the output
+                  over an input would destroy the source of the merge. A page range that does not
+                  exist in its input is a user mistake that must be reported rather than silently
+                  producing a different document.
+                tests:
+                  - MergeCommand_Run_OutputIsInput_ThrowsArgumentException
+                  - MergeCommand_Run_MissingOutputOrInputs_ThrowsArgumentException
+                  - MergeCommand_Run_RangeOutOfRange_ThrowsArgumentException

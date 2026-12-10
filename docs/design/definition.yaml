@@ -138,6 +138,20 @@ input-files:
   - docs/design/pdfkit-tool/cli.md
   - docs/design/pdfkit-tool/cli/context.md
   - docs/design/pdfkit-tool/cli/help-command.md
+  - docs/design/pdfkit-tool/commands.md
+  - docs/design/pdfkit-tool/commands/command-dispatcher.md
+  - docs/design/pdfkit-tool/commands/argument-reader.md
+  - docs/design/pdfkit-tool/commands/page-range-parser.md
+  - docs/design/pdfkit-tool/commands/pdf-file.md
+  - docs/design/pdfkit-tool/commands/info-command.md
+  - docs/design/pdfkit-tool/commands/text-command.md
+  - docs/design/pdfkit-tool/commands/structure-command.md
+  - docs/design/pdfkit-tool/commands/merge-command.md
+  - docs/design/pdfkit-tool/commands/pages-command.md
+  - docs/design/pdfkit-tool/commands/metadata-command.md
+  - docs/design/pdfkit-tool/commands/decrypt-command.md
+  - docs/design/pdfkit-tool/commands/verify-command.md
+  - docs/design/pdfkit-tool/commands/check-ua-command.md
   - docs/design/pdfkit-tool/self-test.md
   - docs/design/pdfkit-tool/self-test/validation.md
   - docs/design/pdfkit-tool/utilities.md

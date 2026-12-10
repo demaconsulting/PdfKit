@@ -1,0 +1,59 @@
+---
+# Software Unit Requirements for the PdfFile Class
+#
+# The PdfFile class is the one place where the PDF commands open, save, and describe
+# PDF files. It turns library failures into clear messages and protects input files
+# from being overwritten.
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Commands Subsystem Requirements
+        sections:
+          - title: PdfFile Unit Requirements
+            requirements:
+              - id: PdfKitTool-PdfFile-Open
+                title: >-
+                  The PdfFile class shall open a PDF file and report a missing file, a malformed file, and a
+                  missing or wrong password as clear messages that name the file.
+                justification: |
+                  Every command reports these failures the same way. A user must be able to tell which file
+                  could not be opened and why, and a password failure must point to the option that supplies
+                  the password.
+                tests:
+                  - PdfFile_Open_MissingFile_ThrowsFileNotFoundException
+                  - PdfFile_Open_NotAPdf_ThrowsInvalidDataException
+                  - PdfFile_Open_ValidFile_ReturnsDocument
+                  - PdfFile_ReadFailure_PasswordException_PointsToPasswordOption
+
+              - id: PdfKitTool-PdfFile-OutputProtection
+                title: >-
+                  The PdfFile class shall require an output path and refuse one that names the same file as
+                  an input, so that an input is never overwritten.
+                justification: |
+                  Overwriting an input file destroys the user's data. Different spellings of the same path
+                  must be recognized, and a missing output must be reported before any work is done.
+                tests:
+                  - PdfFile_RequireOutput_SameAsInput_ThrowsArgumentException
+                  - PdfFile_RequireOutput_MissingOrDifferent_RefusesOrReturns
+
+              - id: PdfKitTool-PdfFile-Save
+                title: >-
+                  The PdfFile class shall save a document, creating a missing output folder and replacing an
+                  existing file.
+                justification: |
+                  A command must be able to write its result into a folder that does not exist yet, and
+                  running a command again must replace the earlier result.
+                tests:
+                  - PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile
+
+              - id: PdfKitTool-PdfFile-DescribeInfo
+                title: >-
+                  The PdfFile class shall describe the document information as Key: value lines, with the
+                  standard keys in a fixed order, dates in ISO 8601, and then the custom text entries.
+                justification: |
+                  A fixed order and a fixed date format make the information report stable and easy to
+                  compare or process, and custom entries must not be lost.
+                tests:
+                  - PdfFile_DescribeInfo_StandardAndCustomEntries_ListsThemInOrder
+                  - PdfFile_DescribeInfo_NoEntries_ReportsNone

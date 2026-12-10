@@ -1,5 +1,6 @@
 package PdfKitTool_Program {
     private import SoftwareItemMetadata::*;
+    private import PdfKitTool_CommandDispatcher::*;
 
     part def Program {
         doc /* Entry point and execution orchestrator. */
@@ -12,4 +13,7 @@ package PdfKitTool_Program {
             requirementFiles = ("docs/reqstream/pdfkit-tool/program.yaml");
         }
     }
+
+    // Runs the PDF command that the context names
+    dependency Program to CommandDispatcher;
 }

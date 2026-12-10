@@ -27,7 +27,7 @@ the minimum width of the value column of the information table.
   file has been written or an error has been recorded for an unsupported extension.
 
 Calls `PrintValidationHeader`, constructs a `TestResults` object named
-`"PdfKit Tool Self-Validation"`, calls `RunVersionTest` and `RunHelpTest`, prints
+`"PdfKit Tool Self-Validation"`, calls `RunVersionTest`, `RunHelpTest`, and `RunCommandTests`, prints
 totals (using `WriteError` if any tests failed), and calls `WriteResultsFile` if
 `context.ResultsFile` is set.
 
@@ -70,6 +70,41 @@ Creates a `TemporaryDirectory`, constructs a log path with `Path.Join`,
 invokes `Program.Run` with `["--silent", "--log", logFile, "--help"]`, reads the log, and
 asserts the content contains both `"Usage:"` and `"Options:"`. Records pass or fail. Any
 exception is caught by a broad `catch (Exception)` and recorded via `HandleTestException`.
+
+**RunCommandTests**: Runs one self-test for each PDF command.
+
+- *Parameters*: `Context context`, `DemaConsulting.TestResults.TestResults testResults`.
+- *Returns*: `void`.
+
+Holds a table of nine (name, check) pairs: `PdfKitTool_InfoCommand`, `PdfKitTool_TextCommand`,
+`PdfKitTool_StructureCommand`, `PdfKitTool_MergeCommand`, `PdfKitTool_PagesCommand`,
+`PdfKitTool_MetadataCommand`, `PdfKitTool_DecryptCommand`, `PdfKitTool_VerifyCommand`, and
+`PdfKitTool_CheckUaCommand`. For each pair it creates a `TemporaryDirectory`, calls the check
+(`CheckInfoCommand`, `CheckTextCommand`, and so on) with it, records a pass, writes
+`✓ {name} - Passed`, and records any exception via `HandleTestException`, so that one failing
+command does not stop the others. Each check follows the same pattern: it generates its input
+documents, runs the command with `RunCommand`, and calls `Expect` on the exit code and a fragment
+of the report; the checks of `merge`, `pages`, `metadata`, and `decrypt` also run `info` (or
+`metadata`) on the output file to prove what was written.
+
+**RunCommand**: Runs the tool with a command line and returns the exit code and the report.
+
+- *Parameters*: `TemporaryDirectory dir`, `params string[] args` — the command and its arguments.
+- *Returns*: `(int ExitCode, string Output)` — the exit code of the run and the text of the log.
+
+Creates a log path in `dir`, creates a `Context` from `["--silent", "--log", logFile, ...args]`,
+invokes `Program.Run`, takes the exit code, disposes the context to flush the log, and reads the
+log. `Expect` throws `InvalidOperationException` with a message when a condition does not hold.
+
+**Generated documents**: `WriteDocument` creates a document of a number of Letter pages with
+PdfKit (`PdfKitCore`); page `n` shows `Self-test page n` at a different height on each page, so
+that no page text is taken for a repeated header or footer, and the document can have a title.
+`CreateTaggedDocument` creates a one-page tagged PDF/UA document with a heading and a paragraph
+for `structure`. The `verify` check creates a self-signed RSA certificate, exports it as the
+trusted root, signs a generated document with `PdfDocumentSigner` and `PdfCertificateSigner`
+(`PdfKitSigning`), and also writes a copy whose header byte is changed, so the digest no longer
+matches. The `check-ua` check runs on an untagged document and expects exit code 1. No fixture
+file, network access, or installed certificate is needed.
 
 **WriteResultsFile**: Serializes `testResults` to `context.ResultsFile`.
 
@@ -114,7 +149,8 @@ Implements `IDisposable`. The constructor calls `Directory.CreateDirectory` and 
 
 `Run` throws `ArgumentNullException` if `context` is null. Each test runner wraps its body in
 a broad `catch (Exception)` to ensure test-suite robustness: any unexpected exception is
-recorded as a test failure via `HandleTestException` and execution continues with the next test.
+recorded as a test failure via `HandleTestException` and execution continues with the next test;
+a command self-test also fails when `Expect` finds an unexpected exit code or report.
 `WriteResultsFile` catches file-write exceptions and reports them via `context.WriteError`.
 
 An unsupported `context.ResultsFile` extension is treated as a user error: `WriteError` is
@@ -125,8 +161,13 @@ the method returns without writing a file, causing `context.ExitCode` to return 
 #### Dependencies
 
 - **Context** — output channel for header lines, test result lines, and summary totals.
-- **Program** — `Program.Run` is called within each test runner to exercise the tool.
+- **Program** — `Program.Run` is called within each test runner to exercise the tool, including
+  each PDF command.
 - **PathHelpers** — `CreateParentDirectory` creates the folder of the results file.
+- **PdfKitCore** — `PdfDocument` and the content builder generate the documents that the command
+  self-tests read.
+- **PdfKitSigning** — `PdfDocumentSigner` and `PdfCertificateSigner` sign the document of the
+  `verify` self-test with a self-signed certificate.
 - **TestResults** (OTS) — `TestResults`, `TestResult`, and `TestOutcome` types for accumulating and
   representing self-validation results, and `TrxSerializer` and `JUnitSerializer`
   (`DemaConsulting.TestResults.IO`) for serializing them to `.trx` and `.xml` files; see

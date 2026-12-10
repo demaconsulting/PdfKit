@@ -56,3 +56,14 @@ sections:
               - PdfKitTool-Validation-InvalidExtension
             tests:
               - SelfTestSubsystem_ValidationWorkflow_WithUnsupportedExtension_EmitsErrorAndNoFile
+
+          - id: PdfKitTool-SelfTest-Commands
+            title: The tool shall qualify each PDF command in its self-validation.
+            justification: |
+              Regulated users must be able to show that every command of the installed tool works,
+              not only that the tool starts. The self-validation runs each command on generated
+              documents and reports a named result for each.
+            children:
+              - PdfKitTool-Validation-Commands
+            tests:
+              - SelfTestSubsystem_ValidationWorkflow_CommandTests_ReportEveryCommand

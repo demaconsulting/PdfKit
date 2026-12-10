@@ -1,0 +1,42 @@
+---
+# Software Unit Requirements for the ArgumentReader Class
+#
+# The ArgumentReader class reads the arguments of one PDF command into positional
+# arguments, value options, and flags, and rejects options the command does not support.
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Commands Subsystem Requirements
+        sections:
+          - title: ArgumentReader Unit Requirements
+            requirements:
+              - id: PdfKitTool-ArgumentReader-Parsing
+                title: >-
+                  The ArgumentReader class shall read positional arguments, value options (with aliases,
+                  repeated values, and the last value winning for the single getter), and flags into
+                  canonical names.
+                justification: |
+                  Every command declares its options as specifications, and the commands must read the
+                  arguments the same way: an alias must give the same result as the canonical name, a
+                  repeated option must keep every value, and a lone hyphen must remain an ordinary
+                  argument rather than an option.
+                tests:
+                  - ArgumentReader_Parse_MixedArguments_ReadsEachKind
+                  - ArgumentReader_Parse_NoOptions_ReportsAbsent
+                  - ArgumentReader_Parse_SingleHyphen_IsPositional
+                  - ArgumentReader_RequireSingleInput_OnePositional_ReturnsIt
+
+              - id: PdfKitTool-ArgumentReader-Validation
+                title: >-
+                  The ArgumentReader class shall reject an unsupported option with a message that names the
+                  option and the command, a value option without a value or followed by another option, and
+                  a wrong number of input files.
+                justification: |
+                  A mistyped option must never become a file name, and a value option must never swallow
+                  the next option as its value. A command that needs one input file must report a missing or
+                  surplus file instead of silently choosing one.
+                tests:
+                  - ArgumentReader_Parse_UnknownOption_ThrowsArgumentException
+                  - ArgumentReader_Parse_MissingValue_ThrowsArgumentException
+                  - ArgumentReader_RequireSingleInput_WrongCount_ThrowsArgumentException

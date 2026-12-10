@@ -9,6 +9,10 @@ CryptographyPkcs provides the CMS (RFC 5652) and RFC 3161 timestamp support of .
 and check the CMS signatures of PDF documents, to decode its own signatures as a self-check, and to build, process, and
 verify timestamp requests and tokens. It is not part of the shared framework on any target framework, so it ships as a
 package dependency of `DemaConsulting.PdfKit.Signing`; it is the only runtime package of the repository's libraries.
+The `pdfkit` tool references the Signing project, so the tool package carries the package too (the `verify` command and
+the self-validation reach it through `PdfSignatureVerifier` and `PdfDocumentSigner`); no tool unit references it
+directly, and the tool system tests (`PdfKitTool_VerifyCommand_Signatures_ExitCodeFollowsVerdict`) show that it works in
+the built tool.
 The ASN.1 encoder (`System.Formats.Asn1`) is part of the shared framework.
 
 ### Features Used

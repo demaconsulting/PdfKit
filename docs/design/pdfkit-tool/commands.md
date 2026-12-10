@@ -1,0 +1,86 @@
+## Commands
+
+![Commands Structure](CommandsView.svg)
+
+### Overview
+
+The `Commands` subsystem implements the PDF commands of the `pdfkit` tool. It is a thin command-line layer: every
+command reads its arguments, calls the public API of the PdfKit libraries (PdfKitCore, PdfKitLayout, and
+PdfKitSigning) to do the PDF work, and prints a report through the `Cli` subsystem's `Context`. The subsystem contains
+no PDF logic of its own; when a library lacks something a command needs, the gap is reported instead of being
+implemented here. It has thirteen units: `CommandDispatcher`, the shared helpers `ArgumentReader`,
+`PageRangeParser`, and `PdfFile`, and one unit for each command: `InfoCommand`, `TextCommand`, `StructureCommand`,
+`MergeCommand`, `PagesCommand`, `MetadataCommand`, `DecryptCommand`, `VerifyCommand`, and `CheckUaCommand`.
+
+### Interfaces
+
+**CommandDispatcher.Run**: Runs the command that the context names.
+
+- *Type*: In-process .NET static method.
+- *Role*: Provider (to `Program`).
+- *Contract*: Accepts a `Context` whose `Command` is not null. Runs the command with `Context.CommandArguments`. An
+  expected failure (see `Program.IsExpectedError`) is written through `Context.WriteError` as `Error: {message}`, which
+  sets exit code 1.
+- *Constraints*: Throws `InvalidOperationException` when the context names no command. An unexpected exception
+  propagates to `Program.Main`.
+
+**{Command}.Run**: The entry point of every command unit.
+
+- *Type*: In-process .NET static method `Run(Context context, IReadOnlyList<string> args)`.
+- *Role*: Provider (to `CommandDispatcher`).
+- *Contract*: Reads the arguments with `ArgumentReader`, does its work, and writes its report with
+  `Context.WriteLine`. A check that did not pass (`verify`, `check-ua`) reports its verdict through
+  `Context.WriteError`.
+- *Constraints*: Throws `ArgumentException` for invalid arguments or page ranges, `FileNotFoundException` for a
+  missing file, and `InvalidDataException` for a file that is not a readable PDF document, a wrong password, or an
+  output that cannot be written. The dispatcher turns all of them into an error with exit code 1.
+
+**Command-line contract**: The commands, their arguments, and their reports are listed below. Every command that
+reads a file also accepts `--password <text>` for an encrypted file.
+
+| Command | Arguments | Report |
+| --- | --- | --- |
+| `info` | `<file>` | Version, pages, encryption, revisions, tags, signatures, information |
+| `text` | `<file> [--pages r] [--raw]` | `--- Page N ---` separator, then the page text |
+| `structure` | `<file>` | Indented tag tree and artifacts summary |
+| `merge` | `-o <out> <file>[:ranges]...` | `Wrote {out}: N pages from M files` |
+| `pages` | `<file> -o <out> --select r`, `--delete r`, or `--rotate a:r` | `Wrote {out}: N pages` |
+| `metadata` | `<file> [-o <out>] [--set K=V] [--remove K] [--xmp f] [--xmp-out f]` | Information, or `Wrote {out}` |
+| `decrypt` | `<file> -o <out>` | `Wrote unencrypted copy {out}` |
+| `verify` | `<file> [--trust cert]...` | One block per signature, verdict |
+| `check-ua` | `<file>` | One line per issue, verdict |
+
+**Exit codes**: 0 for success; 1 for every failure, including a failed check. Errors are written as
+`Error: {message}`.
+
+### Design
+
+`CommandDispatcher` holds the table of command names and `Run` methods and is the only unit that knows all
+commands. Each command unit is a static class with a `Name` constant and a `Run` method; the units do not call each
+other. They share three helpers:
+
+- `ArgumentReader` parses the arguments of one command against the options that the command declares, so that every
+  command rejects an unknown option and a missing value the same way, and a mistyped option is never read as a file.
+- `PageRangeParser` parses and formats the page-range syntax (`N`, `N-M`, `N-`, comma lists; rotation lists
+  `angle:range`) and validates it against the page count of the document.
+- `PdfFile` is the one place where commands open, save, and describe PDF files. It turns library exceptions into
+  messages that name the file, requires an output path that differs from every input path (the tool never
+  overwrites an input), creates the folder of an output file with `PathHelpers.CreateParentDirectory`, and formats
+  the document information.
+
+**Same-path policy.** A command that writes a PDF file requires `-o` and refuses an output that is the same file as
+an input, comparing full paths (case-insensitively on Windows and macOS). Users replace the input themselves after
+checking the output. An existing output file that is not an input is replaced.
+
+**One operation for `pages`.** The `pages` command takes exactly one of `--select`, `--delete`, and `--rotate`, so
+every page number refers to the input file. To combine operations, run the command again on its output.
+
+**Exit codes.** Failures and failed checks share exit code 1; the report on the standard output tells a check that
+failed (`Verification failed: ...`, `PDF/UA check failed: ...`) from an error (`Error: ...` on the standard error).
+
+**Library use.** `info` reads pages, boxes, rotation, revisions, and the structure tree with PdfKitCore and the
+signature summary with `PdfSignatureVerifier`; `text` uses `PdfLayoutAnalyzer` and `PdfTextExtractor`; `structure`
+uses `PdfLogicalStructure`; `merge` and `pages` use `PdfDocument.ImportPages`, `RemovePage`, and `PdfPage.Rotation`;
+`metadata` uses `PdfDocumentInfo` and the XMP methods of `PdfDocument`; `decrypt` saves with
+`PdfSaveOptions.RemoveEncryption`; `verify` uses `PdfSignatureVerifier` with an `X509ChainPolicy` that trusts only
+the given roots; and `check-ua` uses `PdfUaChecker`.

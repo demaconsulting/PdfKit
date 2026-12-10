@@ -1,0 +1,45 @@
+## Commands
+
+### Verification Approach
+
+The `Commands` subsystem is verified by integration tests defined in `CommandsSubsystemTests.cs`. The tests drive
+the subsystem the way the tool does: they parse a command line with `Context.Create` (with `--silent` and `--log`, so
+nothing is written to the console), run it through `CommandDispatcher`, and read the log. Input documents are
+generated in memory with PdfKit (plain, tagged, and signed with a self-signed certificate created for the test),
+so no fixture files, network access, or installed certificates are needed. The units are verified in isolation by
+their own unit tests; these tests prove that the commands compose.
+
+### Test Environment
+
+N/A - standard test environment.
+
+### Acceptance Criteria
+
+- All integration tests pass with zero failures.
+- The output of one modifying command (`merge`, `pages`, `metadata`) is a valid input of the next command and of
+  `info` and `text`.
+- `verify` and `check-ua` give exit code 0 for a good file and 1 for a bad file.
+- Every command that writes a PDF file refuses its input as its output, with exit code 1, and leaves the input
+  unchanged.
+- `decrypt` writes a copy that the other commands can read.
+
+### Test Scenarios
+
+**CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument**: Two generated documents are
+merged, two pages are selected from the result in a new order, a title is set, and the result is inspected with `info`
+and `text`. The final file has two pages, the new title, and the text of the selected pages in the selected order.
+This scenario is tested by `CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument`.
+
+**CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes**: `verify` is run on a signed document
+and on a copy with a changed byte, and `check-ua` on a PDF/UA document and on an untagged one. The good files give
+exit code 0 and the bad files exit code 1. This scenario is tested by
+`CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes`.
+
+**CommandsSubsystem_OutputProtection_InputAsOutput_RefusedByEveryWritingCommand**: `merge`, `pages`, `metadata`, and
+`decrypt` are each run with the input file as the output file. Each reports `is the input file` with exit code 1,
+and the input file is byte-for-byte unchanged. This scenario is tested by
+`CommandsSubsystem_OutputProtection_InputAsOutput_RefusedByEveryWritingCommand`.
+
+**CommandsSubsystem_Decrypt_CopyOfDocument_CanBeInspected**: A document is copied with `decrypt` and the copy is
+inspected with `info`; the copy has the pages and the title of the input. This scenario is tested by
+`CommandsSubsystem_Decrypt_CopyOfDocument_CanBeInspected`.

@@ -1,0 +1,38 @@
+---
+# Software Unit Requirements for the CommandDispatcher Class
+#
+# The CommandDispatcher class runs the PDF command named on the command line and
+# reports an expected failure of a command through the context.
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Commands Subsystem Requirements
+        sections:
+          - title: CommandDispatcher Unit Requirements
+            requirements:
+              - id: PdfKitTool-CommandDispatcher-Dispatch
+                title: >-
+                  The CommandDispatcher class shall run the command named by the context and expose the
+                  command names, and shall report an unknown command as an error that lists the commands.
+                justification: |
+                  The tool must route each command name to the unit that implements it. The list of names
+                  feeds the help, and a mistyped command must tell the user which commands exist.
+                tests:
+                  - CommandDispatcher_Run_KnownCommand_RunsIt
+                  - CommandDispatcher_Run_UnknownCommand_WritesErrorWithCommandList
+                  - CommandDispatcher_Run_NoCommand_ThrowsInvalidOperationException
+                  - CommandDispatcher_CommandNames_Listed_AreTheNineCommands
+
+              - id: PdfKitTool-CommandDispatcher-ErrorReporting
+                title: >-
+                  The CommandDispatcher class shall report an expected failure of a command through
+                  Context.WriteError as "Error: message", so that --silent and --log apply and the exit code
+                  is 1.
+                justification: |
+                  Invalid arguments, missing or malformed files, and wrong passwords are user errors, not
+                  program faults. They must appear on the same output channels as the rest of the tool's
+                  output and end with a failing exit code, without a stack trace.
+                tests:
+                  - CommandDispatcher_Run_ExpectedFailure_WritesErrorLine
+                  - CommandDispatcher_Run_UnsupportedCommandOption_WritesErrorLine

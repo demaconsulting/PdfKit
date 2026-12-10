@@ -1,0 +1,61 @@
+---
+# Software Unit Requirements for the VerifyCommand Class
+#
+# The VerifyCommand class implements the verify command: it verifies the
+# signatures and document timestamps of a PDF file, prints a report, and gives
+# a verdict through the exit code.
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Commands Subsystem Requirements
+        sections:
+          - title: VerifyCommand Unit Requirements
+            requirements:
+              - id: PdfKitTool-VerifyCommand-Report
+                title: >-
+                  The VerifyCommand class shall print one block per signature or document timestamp
+                  (field, kind, signer, time, SubFilter, intact, trusted, coverage, later changes,
+                  timestamp, and issues) and the document-level revision count and completeness.
+                justification: |
+                  A verification verdict alone does not let a user judge a signed document. The report
+                  shows what each signature covers, who signed it, when, and what changed afterwards,
+                  so the user can assess the result.
+                tests:
+                  - VerifyCommand_Run_IntactSignature_PassesWithoutTrustEvaluation
+                  - VerifyCommand_Run_TrustRootIsSigner_ReportsTrusted
+                  - VerifyCommand_Run_UnsignedDocument_FailsNoSignatures
+
+              - id: PdfKitTool-VerifyCommand-Verdict
+                title: >-
+                  The VerifyCommand class shall report success only when there is at least one signature,
+                  the verification was complete, and every signature is intact (and trusted when trust
+                  roots are given); otherwise it shall write a "Verification failed" error through the
+                  context, which gives exit code 1.
+                justification: |
+                  Scripts and pipelines rely on the exit code. A document with no signature, a signature
+                  that no longer matches the content, or a signer who is not trusted must never be
+                  reported as verified.
+                tests:
+                  - VerifyCommand_Run_IntactSignature_PassesWithoutTrustEvaluation
+                  - VerifyCommand_Run_TrustRootIsSigner_ReportsTrusted
+                  - VerifyCommand_Run_TrustRootIsOtherCertificate_FailsNotTrusted
+                  - VerifyCommand_Run_TamperedDocument_FailsNotIntact
+                  - VerifyCommand_Run_UnsignedDocument_FailsNoSignatures
+
+              - id: PdfKitTool-VerifyCommand-TrustRoots
+                title: >-
+                  The VerifyCommand class shall build the chain policy from the --trust certificate files
+                  (custom root trust, no revocation check), evaluate trust only when they are given, and
+                  report a missing or invalid certificate file or an unreadable PDF as an error.
+                justification: |
+                  Trust is a decision of the user, so the signer chain is built against exactly the
+                  roots the user names rather than the machine's trust store. Revocation checking would
+                  need network access and is not part of this offline check. A certificate file that
+                  cannot be loaded must not silently weaken the check.
+                tests:
+                  - VerifyCommand_Run_IntactSignature_PassesWithoutTrustEvaluation
+                  - VerifyCommand_Run_TrustRootIsSigner_ReportsTrusted
+                  - VerifyCommand_Run_TrustRootIsOtherCertificate_FailsNotTrusted
+                  - VerifyCommand_Run_BadTrustFile_ThrowsException
+                  - VerifyCommand_Run_NotAPdf_ThrowsInvalidDataException

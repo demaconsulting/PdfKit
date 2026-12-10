@@ -58,3 +58,15 @@ sections:
                   surface output configuration errors automatically.
                 tests:
                   - Validation_Run_WithUnsupportedResultsFormat_DoesNotWriteFile
+
+              - id: PdfKitTool-Validation-Commands
+                title: >-
+                  The Validation class shall run one self-test for each PDF command on documents that it
+                  generates, and report each as passed or failed.
+                justification: |
+                  Qualifying the tool in its deployment environment must cover what the tool is for. A
+                  self-test per command, on small documents generated in memory (including a signed
+                  document with a self-signed certificate), proves that every command works on the
+                  installed machine without fixture files, network access, or installed certificates.
+                tests:
+                  - Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest

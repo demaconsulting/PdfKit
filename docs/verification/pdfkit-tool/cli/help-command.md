@@ -16,6 +16,7 @@ N/A - standard test environment.
 - All unit tests pass with zero failures.
 - The help verb prints the topic index.
 - The shipped catalog passes validation with warnings treated as errors.
+- The shipped catalog has a card for every PDF command, the `commands` overview, and `page-ranges`.
 - Every card prints in lines of at most 120 characters.
 
 #### Test Scenarios
@@ -30,6 +31,11 @@ This scenario is tested by `HelpCommand_TryRun_HelpVerb_PrintsTopicIndexAndRetur
 that the root cards are exactly `RootCardIds`, that every card carries one purpose tag, and that
 every command example parses as a command line of the tool. This scenario is tested by
 `HelpCommand_CreateOptions_ShippedCatalog_PassesValidation`.
+
+**HelpCommand_CreateOptions_ShippedCatalog_HasCardForEveryCommand**: The card ids of the shipped
+catalog are read; every name in `CommandDispatcher.CommandNames`, `commands`, and `page-ranges`
+is among them. This scenario is tested by
+`HelpCommand_CreateOptions_ShippedCatalog_HasCardForEveryCommand`.
 
 **HelpCommand_TryRun_EveryCard_FitsMaximumLineWidth**: Every card of the shipped catalog is
 printed with its links and tokens expanded and a fixed, long prerelease version in place of the

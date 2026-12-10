@@ -2,11 +2,12 @@
 
 ## Verification Approach
 
-System-level verification uses end-to-end integration tests that invoke the tool as a real
-process via the `Runner.Run` helper in `PdfKitToolTests.cs`. Each test exercises the full
-stack — argument parsing, dispatch, execution, and output — and validates both exit code and
-combined console output. The tests treat the tool as a black box and assert only on observable
-outputs; no internal implementation details are assumed.
+System-level verification uses end-to-end integration tests that invoke the tool as a real process via the `Runner.Run`
+helper in `PdfKitToolTests.cs` and `PdfKitToolTests.Commands.cs`. Each test exercises the full stack — argument parsing,
+dispatch, execution, and output — and validates both exit code and combined console output. The tests treat the tool as
+a black box and assert only on observable outputs; no internal implementation details are assumed. The PDF commands are
+verified on documents that the tests generate with PdfKit (plain, tagged, and signed with a self-signed certificate), in
+a temporary working folder, so no fixture files or network access are needed.
 
 `Runner.Run` merges stdout and stderr into a single combined output string. Per-stream assertions
 (e.g., "standard error is empty") are not possible at this level; all assertions are made
@@ -34,6 +35,10 @@ combinations. Temporary files and directories are created and cleaned up within 
 - The `help` command lists the topics with exit code 0, and exits with code 2 for an unknown
   topic.
 - Every command example in the help cards gives the exit code and output that its card states.
+- Each PDF command (`info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, `check-ua`)
+  runs on files generated with PdfKit and gives the report and exit code that its help card states.
+- A command that writes a PDF file never overwrites its input.
+- A failed command prints one `Error:` line and exits with code 1.
 
 ## Test Scenarios
 
@@ -130,6 +135,52 @@ combined output names the topic. This scenario is tested by
 
 **PdfKitTool_HelpExamples_AllCommandExamples_GiveStatedResults**: The catalog that the
 tool ships is built, and every command example of every card is run against the built tool in a
-scratch folder; each run gives the exit code and output fragment that its card states, and at
-least one command example exists. This scenario is tested by
-`PdfKitTool_HelpExamples_AllCommandExamples_GiveStatedResults`.
+scratch folder, into which a three-page `sample.pdf` generated with PdfKit is written first; each run gives the
+exit code and output fragment that its card states, and at least one command example exists. This scenario is
+tested by `PdfKitTool_HelpExamples_AllCommandExamples_GiveStatedResults`.
+
+**PdfKitTool_InfoCommand_File_PrintsSummary**: A two-page file with a title is generated, and `info a.pdf` is run
+in its folder. The output has no banner, shows `Pages: 2` and the title, and the exit code is 0. This scenario is
+tested by `PdfKitTool_InfoCommand_File_PrintsSummary`.
+
+**PdfKitTool_TextCommand_PageRange_PrintsSelectedPages**: `text a.pdf --pages 2-` is run on a three-page file, in
+reading order and with `--raw`. Both outputs hold the `--- Page 2 ---` separator and the text of page 3 and not the
+text of page 1, and the exit code is 0. This scenario is tested by
+`PdfKitTool_TextCommand_PageRange_PrintsSelectedPages`.
+
+**PdfKitTool_StructureCommand_TaggedFile_PrintsTagTree**: `structure tagged.pdf` is run on a tagged file; the output
+shows the `H1` element with its text and the exit code is 0. This scenario is tested by
+`PdfKitTool_StructureCommand_TaggedFile_PrintsTagTree`.
+
+**PdfKitTool_ModifyCommands_MergeAndPages_WriteNewFiles**: Two files are merged (with a page range on one), a page
+is deleted, a page is rotated, and a title is set, each step reading the file that the step before wrote; `info`
+on the last file shows three pages, a page with rotation 90, and the title. This scenario is tested by
+`PdfKitTool_ModifyCommands_MergeAndPages_WriteNewFiles`.
+
+**PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput**: `pages`, `merge`, `metadata`, and `decrypt` are run
+with the input file as the output file. Each exits with code 1 and says `is the input file`, and the input file is
+unchanged. This scenario is tested by `PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput`.
+
+**PdfKitTool_DecryptCommand_File_WritesCopy**: `decrypt a.pdf -o copy.pdf` is run on a file that is not encrypted;
+the exit code is 0, the output names the copy, and the copy exists. This scenario is tested by
+`PdfKitTool_DecryptCommand_File_WritesCopy`.
+
+**PdfKitTool_VerifyCommand_Signatures_ExitCodeFollowsVerdict**: A document is signed with a self-signed certificate.
+`verify` exits with 0 for the signed file, with 0 and `Trusted: yes` when `--trust` names the certificate, and with
+1 for a copy with a changed byte and for an unsigned file, each with its verdict in the output. This scenario is
+tested by `PdfKitTool_VerifyCommand_Signatures_ExitCodeFollowsVerdict`. Because the packaged tool carries
+PdfKitSigning and the Pkcs runtime dependency, this scenario also shows that they work in the built tool.
+
+**PdfKitTool_CheckUaCommand_Files_ExitCodeFollowsIssues**: `check-ua` exits with 1 and reports `NotTagged` for an
+untagged file, and with 0 and `No PDF/UA issues found.` for a clean PDF/UA file. This scenario is tested by
+`PdfKitTool_CheckUaCommand_Files_ExitCodeFollowsIssues`.
+
+**PdfKitTool_CommandErrors_MissingFileBadRangeUnknownCommand_ReportErrorWithExitCodeOne**: A missing file, a page
+range past the end of the file, a file that is not a PDF, and an unknown command each give exit code 1 and an
+`Error:` line without a stack trace. A failing command run with `--silent` and `--log` prints nothing and writes
+the error to the log. This scenario is tested by
+`PdfKitTool_CommandErrors_MissingFileBadRangeUnknownCommand_ReportErrorWithExitCodeOne`.
+
+**PdfKitTool_CommandOutput_LogOption_WritesReportToLogFile**: `info a.pdf --silent --log info.log` is run; the
+console output is empty and the log holds the report. This scenario is tested by
+`PdfKitTool_CommandOutput_LogOption_WritesReportToLogFile`.

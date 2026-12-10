@@ -86,6 +86,7 @@ sections:
           - PdfKitTool-Program-Validate
           - PdfKitTool-Cli-Validate
           - PdfKitTool-SelfTest-Qualification
+          - PdfKitTool-SelfTest-Commands
         tests:
           - PdfKitTool_ValidateFlag_Provided_RunsValidation
 
@@ -244,3 +245,173 @@ sections:
           subsystem, whose tests are the evidence.
         children:
           - PdfKitTool-Utilities-SafePaths
+
+      - id: PdfKitTool-Info
+        title: The tool shall summarize a PDF file when run with the `info` command.
+        tags: [system]
+        justification: |
+          Users need to see what a PDF file is (version, pages and sizes, encryption, revisions, tags,
+          signatures, and document information) before they decide how to process it.
+        children:
+          - PdfKitTool-Commands-Info
+        tests:
+          - PdfKitTool_InfoCommand_File_PrintsSummary
+
+      - id: PdfKitTool-Text
+        title: The tool shall print the text of selected pages of a PDF file when run with the `text` command.
+        tags: [system]
+        justification: |
+          Users and AI agents read documents without a viewer. Reading order text with page separators,
+          and a content-order mode, cover both interpretation and predictable extraction.
+        children:
+          - PdfKitTool-Commands-Text
+        tests:
+          - PdfKitTool_TextCommand_PageRange_PrintsSelectedPages
+
+      - id: PdfKitTool-Structure
+        title: The tool shall print the tag tree and the artifacts of a PDF file when run with the `structure` command.
+        tags: [system]
+        justification: |
+          Accessibility and reading-order work needs a readable view of the tag tree that a file really has.
+        children:
+          - PdfKitTool-Commands-Structure
+        tests:
+          - PdfKitTool_StructureCommand_TaggedFile_PrintsTagTree
+
+      - id: PdfKitTool-Merge
+        title: The tool shall merge pages of several PDF files into a new file when run with the `merge` command.
+        tags: [system]
+        justification: |
+          Combining documents, or selected pages of them, is a basic PDF task that scripts and pipelines
+          need without a graphical tool.
+        children:
+          - PdfKitTool-Commands-Merge
+        tests:
+          - PdfKitTool_ModifyCommands_MergeAndPages_WriteNewFiles
+
+      - id: PdfKitTool-Pages
+        title: The tool shall select, delete, or rotate pages of a PDF file into a new file when run with the `pages`
+          command.
+        tags: [system]
+        justification: |
+          Extracting, removing, and turning pages are basic page edits that scripts and pipelines need
+          without a graphical tool.
+        children:
+          - PdfKitTool-Commands-Pages
+        tests:
+          - PdfKitTool_ModifyCommands_MergeAndPages_WriteNewFiles
+
+      - id: PdfKitTool-Metadata
+        title: >-
+          The tool shall show and change the document information and XMP metadata of a PDF file when run with
+          the `metadata` command.
+        tags: [system]
+        justification: |
+          Archiving and publishing workflows need to read and set document information and XMP metadata
+          for many files.
+        children:
+          - PdfKitTool-Commands-Metadata
+        tests:
+          - PdfKitTool_ModifyCommands_MergeAndPages_WriteNewFiles
+
+      - id: PdfKitTool-Decrypt
+        title: The tool shall write an unencrypted copy of a PDF file when run with the `decrypt` command.
+        tags: [system]
+        justification: |
+          Further processing needs a readable copy of an encrypted file that the user is allowed to open.
+        children:
+          - PdfKitTool-Commands-Decrypt
+        tests:
+          - PdfKitTool_DecryptCommand_File_WritesCopy
+
+      - id: PdfKitTool-Verify
+        title: >-
+          The tool shall verify the signatures and timestamps of a PDF file when run with the `verify` command,
+          and return a non-zero exit code when a signature is not intact or, with trust roots, not trusted.
+        tags: [system]
+        justification: |
+          Signed documents need an automated check of integrity and trust whose exit code a pipeline can act
+          on. The command ships with the signature verification of PdfKitSigning and its Pkcs runtime
+          dependency, so the packaged tool must verify without further installation.
+        children:
+          - PdfKitTool-Commands-Verify
+        tests:
+          - PdfKitTool_VerifyCommand_Signatures_ExitCodeFollowsVerdict
+
+      - id: PdfKitTool-CheckUa
+        title: >-
+          The tool shall check a PDF file for PDF/UA issues when run with the `check-ua` command, and return a
+          non-zero exit code when there are issues.
+        tags: [system]
+        justification: |
+          Accessibility conformance must be checkable in a pipeline, with an exit code that fails the build
+          when issues are found.
+        children:
+          - PdfKitTool-Commands-CheckUa
+        tests:
+          - PdfKitTool_CheckUaCommand_Files_ExitCodeFollowsIssues
+
+      - id: PdfKitTool-PageRanges
+        title: The tool shall accept one validated page-range syntax wherever a command selects pages.
+        tags: [system]
+        justification: |
+          One syntax (`N`, `N-M`, `N-`, and comma lists, numbered from 1) with a clear error for an invalid
+          range is easier to learn and to script than a different syntax per command.
+        children:
+          - PdfKitTool-Commands-PageRanges
+        tests:
+          - PdfKitTool_TextCommand_PageRange_PrintsSelectedPages
+          - PdfKitTool_CommandErrors_MissingFileBadRangeUnknownCommand_ReportErrorWithExitCodeOne
+
+      - id: PdfKitTool-OutputProtection
+        title: The tool shall never overwrite the input file of a command that writes a PDF file.
+        tags: [system]
+        justification: |
+          A failed or mistaken in-place edit would destroy the user's only copy. Requiring an output file
+          that differs from every input removes that risk; users replace the input themselves.
+        children:
+          - PdfKitTool-Commands-OutputProtection
+        tests:
+          - PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput
+
+      - id: PdfKitTool-CommandErrors
+        title: >-
+          The tool shall report a failed command, such as a missing or malformed file, a wrong password, or an
+          invalid option or page range, as an `Error:` message with exit code 1.
+        tags: [system]
+        justification: |
+          Scripts and pipelines rely on a clear message and a non-zero exit code to detect and understand a
+          failure; the documented exit codes are 0 for success and 1 for every failure.
+        children:
+          - PdfKitTool-Commands-Dispatch
+          - PdfKitTool-Commands-Arguments
+          - PdfKitTool-Commands-FileAccess
+        tests:
+          - PdfKitTool_CommandErrors_MissingFileBadRangeUnknownCommand_ReportErrorWithExitCodeOne
+
+      - id: PdfKitTool-CommandOutput
+        title: >-
+          The tool shall print the output of a PDF command without the banner and honor the `--silent` and
+          `--log` options for it.
+        tags: [system]
+        justification: |
+          The output of a command is meant to be piped and parsed, so no banner may precede it; the log and
+          silent options keep the evidence and the quiet mode the other modes of the tool have.
+        children:
+          - PdfKitTool-Cli-Command
+          - PdfKitTool-Program-Command
+        tests:
+          - PdfKitTool_InfoCommand_File_PrintsSummary
+          - PdfKitTool_CommandOutput_LogOption_WritesReportToLogFile
+
+      - id: PdfKitTool-CommandHelp
+        title: The tool shall provide a help topic with examples for every PDF command.
+        tags: [system]
+        justification: |
+          Users and AI agents that have only the installed tool must be able to learn each command, its
+          options, and its exit codes from `pdfkit help <command>`, and the examples must work.
+        children:
+          - PdfKitTool-Cli-CommandTopics
+        tests:
+          - PdfKitTool_HelpExamples_AllCommandExamples_GiveStatedResults
+          - PdfKitTool_HelpTopics_HelpVerb_ListsTopics

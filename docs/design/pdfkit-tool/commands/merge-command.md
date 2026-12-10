@@ -1,0 +1,67 @@
+### MergeCommand
+
+#### Purpose
+
+`MergeCommand` implements the `merge` command. Its responsibility is to combine the pages of several
+PDF files into a new file, in the order the inputs are given, optionally taking only some pages of an
+input. It is a thin layer over the PdfKitCore library: the page copying is done by the library.
+
+#### Data Model
+
+`MergeCommand` holds no instance state. The class is `internal static`. It has the constant `Name`
+(`"merge"`), the command name as the user types it, and the private array `ValueOptions`
+(`--output|-o`, `--password`) that lists the options taking a value. `SplitRanges` returns a tuple of
+the file path and the optional page-range text.
+
+#### Key Methods
+
+**Run**: Runs the command.
+
+- *Parameters*: `Context context` — the context for output; `IReadOnlyList<string> args` — the
+  arguments that follow the command name.
+- *Returns*: `void`.
+- *Preconditions*: `context` is non-null.
+- *Postconditions*: The output file holds the selected pages of every input in input order, and a
+  line `Wrote {output}: {pages} pages from {count} files` is written to the context.
+
+Steps: (1) parse the arguments with `ArgumentReader.Parse`; (2) reject an empty list of positional
+inputs; (3) split each positional with `SplitRanges`; (4) validate the output with
+`PdfFile.RequireOutput`, which requires `--output` and refuses a path equal to an input; (5) create a
+new document with `PdfDocument.Create`; (6) for each input, open it with `PdfFile.Open`, take all
+page indexes or the indexes from `PageRangeParser.Parse` for its range text, and copy them with
+`PdfDocument.ImportPages`; (7) write the result with `PdfFile.Save` and report it. The output is
+written only after every input is read and every range is resolved, so an error leaves nothing
+written.
+
+**SplitRanges**: Splits an input argument into its file path and its optional page-range list.
+
+- *Parameters*: `string argument` — the argument, such as `report.pdf:1-3`.
+- *Returns*: `(string Path, string? Ranges)` — the path and the range list, with `null` ranges when
+  none were given.
+- *Preconditions*: `argument` is non-null.
+- *Postconditions*: The text after the last colon is split off only when the colon is not the first
+  character, `PageRangeParser.LooksLikeRange` accepts that text, and the whole argument is not an
+  existing file; otherwise the argument is returned unchanged as the path.
+
+This keeps a drive letter (`C:\files\a.pdf`), a name such as `a.pdf:x`, and an existing file whose
+name ends in a colon and digits as plain paths.
+
+#### Error Handling
+
+`Run` throws `ArgumentException` for invalid arguments: no input file, a missing output, an output
+equal to an input, an unknown option, or a page range that is invalid or past the end of an input
+(raised by `PageRangeParser`). It propagates `InvalidDataException` when an input cannot be read as a
+PDF document or the output cannot be written (raised by `PdfFile`). `MergeCommand` does not catch
+these exceptions; the caller turns them into an `Error:` message and exit code 1.
+
+#### Dependencies
+
+- **ArgumentReader** — parses the command line and provides the positional inputs and option values.
+- **PdfFile** — validates the output path, opens the inputs, and saves the merged document.
+- **PageRangeParser** — resolves the page-range text of an input to page indexes.
+- **Context** — receives the result line.
+- **PdfKitCore library** — `PdfDocument.Create` and `PdfDocument.ImportPages` copy the pages.
+
+#### Callers
+
+- **CommandDispatcher** — dispatches the `merge` command to `MergeCommand.Run`.

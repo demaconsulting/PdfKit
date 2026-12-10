@@ -1,0 +1,52 @@
+---
+# Software Unit Requirements for the MetadataCommand Class
+#
+# The MetadataCommand class implements the metadata command: it shows or
+# changes the document information and the XMP metadata of a PDF file.
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Commands Subsystem Requirements
+        sections:
+          - title: MetadataCommand Unit Requirements
+            requirements:
+              - id: PdfKitTool-MetadataCommand-Display
+                title: >-
+                  The MetadataCommand class shall print the document information and whether XMP
+                  metadata exists when no modification is requested.
+                justification: |
+                  Inspecting a file is the safe default of the command: without a modification it
+                  only reads the file, so users can see the metadata before they change it.
+                tests:
+                  - MetadataCommand_Run_NoModifications_PrintsInformationAndXmpStatus
+
+              - id: PdfKitTool-MetadataCommand-Modify
+                title: >-
+                  The MetadataCommand class shall apply --remove and then --set entries and write a new
+                  file, require --output for a modification, and reject --output without a
+                  modification and invalid assignments or dates.
+                justification: |
+                  Standard keys are matched without regard to case, dates are given in ISO 8601, and
+                  any other key becomes a custom text entry. Removals run before assignments so a key
+                  in both ends with the new value. A modification always goes to a new file, and
+                  mistaken arguments are rejected before any output is written.
+                tests:
+                  - MetadataCommand_Run_SetAndRemove_WritesChangedFile
+                  - MetadataCommand_Run_ModificationWithoutOutput_ThrowsArgumentException
+                  - MetadataCommand_Run_OutputWithoutModification_ThrowsArgumentException
+                  - MetadataCommand_Run_InvalidAssignmentOrDate_ThrowsArgumentException
+                  - MetadataCommand_ParseAssignment_ValueWithEquals_SplitsAtFirst
+
+              - id: PdfKitTool-MetadataCommand-Xmp
+                title: >-
+                  The MetadataCommand class shall replace the XMP metadata from an XML file with --xmp
+                  and write the XMP metadata of a file with --xmp-out, reporting an error when the file
+                  has none.
+                justification: |
+                  XMP metadata is an XML packet that users maintain outside the tool, so it must move
+                  into and out of a PDF file unchanged. Writing the XMP of a file that has none would
+                  produce an empty or misleading file, so it is reported as an error.
+                tests:
+                  - MetadataCommand_Run_XmpInAndOut_RoundTripsXmp
+                  - MetadataCommand_Run_XmpOutWithoutXmp_ThrowsInvalidOperationException

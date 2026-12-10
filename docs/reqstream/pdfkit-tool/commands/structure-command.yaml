@@ -1,0 +1,38 @@
+---
+# Software Unit Requirements for the StructureCommand Class
+#
+# The StructureCommand class implements the structure command, which prints
+# the tag tree of a tagged PDF file as an indented dump followed by a summary
+# of its artifacts, and reports a document without a tag tree.
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Commands Subsystem Requirements
+        sections:
+          - title: StructureCommand Unit Requirements
+            requirements:
+              - id: PdfKitTool-StructureCommand-TagTree
+                title: >-
+                  The StructureCommand class shall print the tag tree as an indented dump (type,
+                  role-mapped type, Lang, Alt, ActualText, and a text snippet) followed by an artifacts
+                  summary.
+                justification: |
+                  Judging the accessibility of a tagged PDF file requires seeing its logical structure.
+                  The indentation shows the nesting, the role-mapped standard type shows how a custom
+                  type is interpreted, the language, alternate description, and actual text show the
+                  accessibility properties, and the text snippet ties each element to its content. The
+                  artifacts summary shows the decorative content the structure leaves out.
+                tests:
+                  - StructureCommand_Run_TaggedDocument_PrintsIndentedTree
+                  - StructureCommand_Run_NoFile_ThrowsArgumentException
+
+              - id: PdfKitTool-StructureCommand-Untagged
+                title: >-
+                  The StructureCommand class shall print a message and succeed (exit code 0) for a
+                  document without a structure tree.
+                justification: |
+                  A document without a structure tree is a valid input, not a failure, so the command
+                  explains that the document is not tagged and lets a script continue.
+                tests:
+                  - StructureCommand_Run_UntaggedDocument_ReportsNotTagged

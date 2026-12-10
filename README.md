@@ -37,8 +37,9 @@ manipulation.
 > figures for reading, using the tagged structure where it is usable. The companion signing library signs documents
 > by incremental update (PAdES with optional timestamps, certification, and field locks, using local certificates or
 > external key stores), adds document timestamps, and verifies every signature and what later revisions changed.
-> PdfKit does not lay out text or pages or infer structure. The `pdfkit` tool has its standard options, built-in help,
-> and self-validation, but no PDF commands yet.
+> PdfKit does not lay out text or pages or infer structure. The `pdfkit` tool brings the libraries to the command line
+> (inspect, extract text, merge, edit pages and metadata, decrypt, verify signatures, and check PDF/UA) with built-in
+> help and self-validation.
 
 The diagram below shows how an application calls the library and how a user or CI pipeline runs the `pdfkit` tool;
 dashed parts are planned.
@@ -155,6 +156,8 @@ Available today:
 - 📦 **Four Packages**: `DemaConsulting.PdfKit.Core` (library),
   `DemaConsulting.PdfKit.Layout` (layout analysis library), `DemaConsulting.PdfKit.Signing` (signing and verification
   library), and `DemaConsulting.PdfKit.Tool` (`pdfkit` command)
+- 🧰 **PDF Commands**: `pdfkit` inspects (`info`, `text`, `structure`), changes (`merge`, `pages`, `metadata`,
+  `decrypt`), and checks (`verify`, `check-ua`) PDF files, with a shared page-range syntax and documented exit codes
 - 🧭 **Standard Options**: `pdfkit` handles `--version`, `--help`, `--silent`, `--log`, and `--depth`
 - 💡 **Built-in Help**: `pdfkit help` serves help topics with runnable examples, searchable and as JSON
 - ✅ **Self-Validation**: `pdfkit --validate` proves the installed tool works and saves TRX or JUnit results
@@ -170,7 +173,7 @@ Planned (not available yet):
 - 🗺️ **Automatic Layout**: Automatic text and page layout (today the application decides where content goes and what
   structure it has, and the tagged writing records it)
 - 🔗 **Long-Term Validation**: Embedding revocation data (a document security store) for PAdES B-LT and B-LTA
-- 🛠️ **Tool Commands**: Command-line PDF manipulation with `pdfkit`
+- ✍️ **Tool Signing**: Signing documents and extracting images with `pdfkit`
 
 Out of scope: PdfKit does not decode image pixels or render pages (use an imaging library such as CanvasNet), and it
 does not include the predefined CJK character maps, so text in fonts that use them is decoded only through their
@@ -203,6 +206,28 @@ The tool requires the .NET 10 SDK or later. Install it globally using the .NET C
 ```bash
 dotnet tool install -g DemaConsulting.PdfKit.Tool
 ```
+
+## Tool Usage
+
+The `pdfkit` tool reads and writes PDF files from the command line. A command is the first argument that is not an
+option; `pdfkit help commands` lists them, and `pdfkit help <command>` shows the options and runnable examples of one:
+
+```bash
+pdfkit info report.pdf                                  # version, pages and sizes, tags, signatures
+pdfkit text report.pdf --pages 1-3                      # text in reading order, after "--- Page N ---" lines
+pdfkit structure report.pdf                             # the tag tree and the artifacts
+pdfkit merge -o all.pdf a.pdf b.pdf:2-4                 # pages of several files, optionally with page ranges
+pdfkit pages all.pdf -o short.pdf --delete 2,5-6        # or --select 3,1-2, or --rotate 90:2-5,180:7
+pdfkit metadata all.pdf -o titled.pdf --set Title=Report --set CreationDate=2026-12-10T10:46:49Z
+pdfkit decrypt secret.pdf --password pw -o plain.pdf    # an unencrypted copy
+pdfkit verify signed.pdf --trust root.cer               # signatures, timestamps, and later changes
+pdfkit check-ua report.pdf                              # PDF/UA accessibility issues
+```
+
+Page ranges are numbered from 1 (`N`, `N-M`, `N-`, and comma lists). A command that writes a PDF file needs `-o <file>`
+and never overwrites its input. Exit code 0 means success; 1 means an error (printed as `Error: ...`) or a check that
+did not pass (`verify` finds no signature, one that is not intact, or, with `--trust`, one that is not trusted;
+`check-ua` finds issues). The global options `--silent` and `--log <file>` work with every command.
 
 ## Getting Started
 

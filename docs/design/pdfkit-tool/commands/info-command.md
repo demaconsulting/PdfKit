@@ -1,0 +1,74 @@
+### InfoCommand
+
+#### Purpose
+
+`InfoCommand` implements the `info` command. Its responsibility is to print a read-only summary of
+one PDF file: the PDF version, the page count with the page sizes, the encryption status, the
+revision count, the tagged status, the signature summary, and the document information.
+
+#### Data Model
+
+`InfoCommand` holds no instance state. The class is `internal static` with the following members:
+
+- `Name` — the public constant `"info"`, the command name as the user types it.
+- `ValueOptions` — the private array `["--password"]`, the only option the command accepts. The
+  command has no flag options.
+
+#### Key Methods
+
+**Run**: Runs the command.
+
+- *Parameters*: `Context context` — the context for output; `IReadOnlyList<string> args` — the
+  arguments that follow the command name.
+- *Returns*: `void`.
+- *Preconditions*: `context` is non-null.
+- *Postconditions*: The summary has been written through `Context.WriteLine`; the file is
+  unchanged.
+
+Steps: (1) parse the arguments with `ArgumentReader.Parse` and take the single input path with
+`RequireSingleInput`; (2) read the `--password` value; (3) read the bytes with
+`PdfFile.ReadAllBytes` and open the document with `PdfFile.Open`; (4) write `File:` and
+`PDF version:` lines, plus a `Repaired:` line when `PdfDocument.IsRepaired` is set; (5) write the
+pages, `Encrypted:`, and `Revisions:` lines; (6) write the tagged and signature lines; (7) write
+the `Document information:` heading followed by each line of `PdfFile.DescribeInfo`, indented by
+two spaces.
+
+**WritePages**: Writes the `Pages:` line and the page sizes. The pages are grouped with LINQ by
+the key `MediaBox {size}, CropBox {size}, rotation {n}` in order of first appearance, so pages that
+share the key are collapsed into one line even when they are not adjacent. Each line is
+`pages {range}: {key}` (or `page {n}` for a single page); the range is formatted by
+`PageRangeParser.Format` from the zero-based page indexes. A size is `width x height pt` with at
+most two decimals, formatted with the invariant culture.
+
+**WriteTagged**: Reads the structure with `PdfStructureTree.Read` (PdfKitCore) and writes
+`Tagged: yes (structure usable: yes|no, N elements)` or `Tagged: no`.
+
+**WriteSignatures**: Calls `PdfSignatureVerifier.Verify` (PdfKitSigning) with the password and
+writes `Signatures: none` or `Signatures: N (intact: I, not intact: M)` from the
+`IsIntact` property of each signature. The verification only reads the bytes.
+
+#### Error Handling
+
+`Run` throws `ArgumentNullException` for a null context and `ArgumentException` for invalid
+arguments (no input, more than one input, an unknown option, or a missing option value), both from
+`ArgumentReader`. A missing file surfaces as `FileNotFoundException` from `PdfFile.ReadAllBytes`,
+and a file that cannot be read as a PDF document surfaces as `InvalidDataException` from
+`PdfFile.Open`. The command does not catch these; `CommandDispatcher` and `Program` turn them into
+an `Error:` message and exit code 1. A `PdfException` from the signature verification is caught
+and reported as `Signatures: could not be read (...)`, because the summary is informational and an
+unreadable signature structure does not fail the command.
+
+#### Dependencies
+
+- **ArgumentReader** — parses the arguments and supplies the input path and option values.
+- **PdfFile** — reads the file bytes, opens the document, and describes the document information.
+- **PageRangeParser** — formats the page indexes of a group as a range list.
+- **Context** — receives every output line through `WriteLine`.
+- **PdfKitCore** — `PdfDocument` (`Version`, `IsRepaired`, `PageCount`, `Pages`, `IsEncrypted`,
+  `Revisions`, `Info`) and `PdfStructureTree.Read`.
+- **PdfKitSigning** — `PdfSignatureVerifier.Verify` and `PdfVerificationOptions`.
+- **.NET BCL** — `System.Linq` and `CultureInfo`.
+
+#### Callers
+
+- **CommandDispatcher** — calls `InfoCommand.Run` when the command name is `info`.

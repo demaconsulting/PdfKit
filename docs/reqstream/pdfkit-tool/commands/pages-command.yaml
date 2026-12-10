@@ -1,0 +1,41 @@
+---
+# Software Unit Requirements for the PagesCommand Class
+#
+# The PagesCommand class implements the pages command: it selects, deletes, or
+# rotates the pages of a PDF file and writes the result to a new file.
+
+sections:
+  - title: PdfKitTool Requirements
+    sections:
+      - title: Commands Subsystem Requirements
+        sections:
+          - title: PagesCommand Unit Requirements
+            requirements:
+              - id: PdfKitTool-PagesCommand-Operations
+                title: >-
+                  The PagesCommand class shall select pages, delete pages, or rotate pages, and write a
+                  new file.
+                justification: |
+                  Selecting pages keeps them in the order given, allows a page to repeat, and keeps
+                  the document information of the input. Deleting removes the listed pages. Rotating
+                  adds the angle to the rotation a page already has, so rotating a rotated page
+                  yields the combined orientation.
+                tests:
+                  - PagesCommand_Run_Select_KeepsListedPagesInOrder
+                  - PagesCommand_Run_Delete_RemovesListedPages
+                  - PagesCommand_Run_Rotate_AddsAngleToPages
+
+              - id: PdfKitTool-PagesCommand-SingleOperation
+                title: >-
+                  The PagesCommand class shall require exactly one of --select, --delete, and --rotate
+                  and an output that differs from the input, refuse to delete every page, and write
+                  nothing when a range is invalid.
+                justification: |
+                  One operation per run keeps the page numbers tied to the pages of the input file.
+                  The input must never be overwritten, a document needs at least one page, and an
+                  invalid range must not leave a partial or wrong output behind.
+                tests:
+                  - PagesCommand_Run_DeleteEveryPage_ThrowsArgumentException
+                  - PagesCommand_Run_NoOperationOrTwo_ThrowsArgumentException
+                  - PagesCommand_Run_OutputIsInput_ThrowsArgumentException
+                  - PagesCommand_Run_InvalidRange_ThrowsArgumentExceptionAndWritesNothing

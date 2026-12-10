@@ -1,0 +1,28 @@
+package PdfKitTool_InfoCommand {
+    private import SoftwareItemMetadata::*;
+    private import PdfKitTool_ArgumentReader::*;
+    private import PdfKitTool_PdfFile::*;
+    private import PdfKitTool_PageRangeParser::*;
+    private import PdfKitTool_Context::*;
+
+    part def InfoCommand {
+        doc /* Implements the info command: a read-only summary of a PDF file. */
+
+        metadata info : SoftwareInfo {
+            sourceFiles = ("src/DemaConsulting.PdfKit.Tool/Commands/InfoCommand.cs");
+            testFiles = ("test/DemaConsulting.PdfKit.Tool.Tests/Commands/InfoCommandTests.cs");
+            designFiles = ("docs/design/pdfkit-tool/commands/info-command.md");
+            verificationFiles = ("docs/verification/pdfkit-tool/commands/info-command.md");
+            requirementFiles = ("docs/reqstream/pdfkit-tool/commands/info-command.yaml");
+        }
+    }
+
+    // Parses the command arguments
+    dependency InfoCommand to ArgumentReader;
+    // Reads and opens the PDF file and describes the document information
+    dependency InfoCommand to PdfFile;
+    // Formats the page indexes of equal pages as a range
+    dependency InfoCommand to PageRangeParser;
+    // Receives the output lines
+    dependency InfoCommand to Context;
+}

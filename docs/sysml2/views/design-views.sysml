@@ -97,6 +97,10 @@ package PdfKitDesignViews {
         expose SelfTestSubsystem;
     }
 
+    view CommandsView {
+        expose CommandsSubsystem;
+    }
+
     view UtilitiesView {
         expose UtilitiesSubsystem;
     }

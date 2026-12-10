@@ -2177,6 +2177,7 @@ reviews:
       - "docs/verification/introduction.md"                                 # verification introduction
       - "docs/verification/pdfkit-tool.md"                                  # system verification
       - "test/DemaConsulting.PdfKit.Tool.Tests/PdfKitToolTests.cs"          # system integration tests
+      - "test/DemaConsulting.PdfKit.Tool.Tests/PdfKitToolTests.Commands.cs"  # PDF command system tests
       - "test/DemaConsulting.PdfKit.Tool.Tests/Runner.cs"                   # system test process runner
       - "test/DemaConsulting.PdfKit.Tool.Tests/AssemblyInfo.cs"             # test assembly configuration
 
@@ -2267,6 +2268,214 @@ reviews:
       - "src/DemaConsulting.PdfKit.Tool/Cli/HelpCommand.cs"                 # unit source
       - "src/DemaConsulting.PdfKit.Tool/Help/**"                            # built-in help cards
       - "test/DemaConsulting.PdfKit.Tool.Tests/Cli/HelpCommandTests.cs"     # unit tests
+
+  # PdfKitTool-Commands Review (one per subsystem)
+  - id: PdfKitTool-Commands
+    title: Review that PdfKitTool Commands Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands.yaml"                          # subsystem requirements
+      - "docs/design/pdfkit-tool/commands.md"                               # subsystem design
+      - "docs/verification/pdfkit-tool/commands.md"                         # subsystem verification
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/CommandsSubsystemTests.cs"  # subsystem tests
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/CommandTestSupport.cs"  # test documents and runner
+
+  # PdfKitTool-Commands-CommandDispatcher Review (one per unit)
+  - id: PdfKitTool-Commands-CommandDispatcher
+    title: Review that PdfKitTool Commands CommandDispatcher Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/commands.md"
+      - "docs/reqstream/pdfkit-tool/commands.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands/command-dispatcher.yaml"    # unit requirements
+      - "docs/design/pdfkit-tool/commands/command-dispatcher.md"    # unit design
+      - "docs/verification/pdfkit-tool/commands/command-dispatcher.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Commands/CommandDispatcher.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/CommandDispatcherTests.cs"    # unit tests
+
+  # PdfKitTool-Commands-ArgumentReader Review (one per unit)
+  - id: PdfKitTool-Commands-ArgumentReader
+    title: Review that PdfKitTool Commands ArgumentReader Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/commands.md"
+      - "docs/reqstream/pdfkit-tool/commands.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands/argument-reader.yaml"    # unit requirements
+      - "docs/design/pdfkit-tool/commands/argument-reader.md"    # unit design
+      - "docs/verification/pdfkit-tool/commands/argument-reader.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Commands/ArgumentReader.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/ArgumentReaderTests.cs"    # unit tests
+
+  # PdfKitTool-Commands-PageRangeParser Review (one per unit)
+  - id: PdfKitTool-Commands-PageRangeParser
+    title: Review that PdfKitTool Commands PageRangeParser Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/commands.md"
+      - "docs/reqstream/pdfkit-tool/commands.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands/page-range-parser.yaml"    # unit requirements
+      - "docs/design/pdfkit-tool/commands/page-range-parser.md"    # unit design
+      - "docs/verification/pdfkit-tool/commands/page-range-parser.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Commands/PageRangeParser.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/PageRangeParserTests.cs"    # unit tests
+
+  # PdfKitTool-Commands-PdfFile Review (one per unit)
+  - id: PdfKitTool-Commands-PdfFile
+    title: Review that PdfKitTool Commands PdfFile Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/commands.md"
+      - "docs/reqstream/pdfkit-tool/commands.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands/pdf-file.yaml"    # unit requirements
+      - "docs/design/pdfkit-tool/commands/pdf-file.md"    # unit design
+      - "docs/verification/pdfkit-tool/commands/pdf-file.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Commands/PdfFile.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/PdfFileTests.cs"    # unit tests
+
+  # PdfKitTool-Commands-InfoCommand Review (one per unit)
+  - id: PdfKitTool-Commands-InfoCommand
+    title: Review that PdfKitTool Commands InfoCommand Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/commands.md"
+      - "docs/reqstream/pdfkit-tool/commands.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands/info-command.yaml"    # unit requirements
+      - "docs/design/pdfkit-tool/commands/info-command.md"    # unit design
+      - "docs/verification/pdfkit-tool/commands/info-command.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Commands/InfoCommand.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/InfoCommandTests.cs"    # unit tests
+
+  # PdfKitTool-Commands-TextCommand Review (one per unit)
+  - id: PdfKitTool-Commands-TextCommand
+    title: Review that PdfKitTool Commands TextCommand Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/commands.md"
+      - "docs/reqstream/pdfkit-tool/commands.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands/text-command.yaml"    # unit requirements
+      - "docs/design/pdfkit-tool/commands/text-command.md"    # unit design
+      - "docs/verification/pdfkit-tool/commands/text-command.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Commands/TextCommand.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/TextCommandTests.cs"    # unit tests
+
+  # PdfKitTool-Commands-StructureCommand Review (one per unit)
+  - id: PdfKitTool-Commands-StructureCommand
+    title: Review that PdfKitTool Commands StructureCommand Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/commands.md"
+      - "docs/reqstream/pdfkit-tool/commands.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands/structure-command.yaml"    # unit requirements
+      - "docs/design/pdfkit-tool/commands/structure-command.md"    # unit design
+      - "docs/verification/pdfkit-tool/commands/structure-command.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Commands/StructureCommand.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/StructureCommandTests.cs"    # unit tests
+
+  # PdfKitTool-Commands-MergeCommand Review (one per unit)
+  - id: PdfKitTool-Commands-MergeCommand
+    title: Review that PdfKitTool Commands MergeCommand Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/commands.md"
+      - "docs/reqstream/pdfkit-tool/commands.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands/merge-command.yaml"    # unit requirements
+      - "docs/design/pdfkit-tool/commands/merge-command.md"    # unit design
+      - "docs/verification/pdfkit-tool/commands/merge-command.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Commands/MergeCommand.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/MergeCommandTests.cs"    # unit tests
+
+  # PdfKitTool-Commands-PagesCommand Review (one per unit)
+  - id: PdfKitTool-Commands-PagesCommand
+    title: Review that PdfKitTool Commands PagesCommand Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/commands.md"
+      - "docs/reqstream/pdfkit-tool/commands.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands/pages-command.yaml"    # unit requirements
+      - "docs/design/pdfkit-tool/commands/pages-command.md"    # unit design
+      - "docs/verification/pdfkit-tool/commands/pages-command.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Commands/PagesCommand.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/PagesCommandTests.cs"    # unit tests
+
+  # PdfKitTool-Commands-MetadataCommand Review (one per unit)
+  - id: PdfKitTool-Commands-MetadataCommand
+    title: Review that PdfKitTool Commands MetadataCommand Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/commands.md"
+      - "docs/reqstream/pdfkit-tool/commands.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands/metadata-command.yaml"    # unit requirements
+      - "docs/design/pdfkit-tool/commands/metadata-command.md"    # unit design
+      - "docs/verification/pdfkit-tool/commands/metadata-command.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Commands/MetadataCommand.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/MetadataCommandTests.cs"    # unit tests
+
+  # PdfKitTool-Commands-DecryptCommand Review (one per unit)
+  - id: PdfKitTool-Commands-DecryptCommand
+    title: Review that PdfKitTool Commands DecryptCommand Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/commands.md"
+      - "docs/reqstream/pdfkit-tool/commands.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands/decrypt-command.yaml"    # unit requirements
+      - "docs/design/pdfkit-tool/commands/decrypt-command.md"    # unit design
+      - "docs/verification/pdfkit-tool/commands/decrypt-command.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Commands/DecryptCommand.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/DecryptCommandTests.cs"    # unit tests
+
+  # PdfKitTool-Commands-VerifyCommand Review (one per unit)
+  - id: PdfKitTool-Commands-VerifyCommand
+    title: Review that PdfKitTool Commands VerifyCommand Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/commands.md"
+      - "docs/reqstream/pdfkit-tool/commands.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands/verify-command.yaml"    # unit requirements
+      - "docs/design/pdfkit-tool/commands/verify-command.md"    # unit design
+      - "docs/verification/pdfkit-tool/commands/verify-command.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Commands/VerifyCommand.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/VerifyCommandTests.cs"    # unit tests
+
+  # PdfKitTool-Commands-CheckUaCommand Review (one per unit)
+  - id: PdfKitTool-Commands-CheckUaCommand
+    title: Review that PdfKitTool Commands CheckUaCommand Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/commands.md"
+      - "docs/reqstream/pdfkit-tool/commands.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/commands/check-ua-command.yaml"    # unit requirements
+      - "docs/design/pdfkit-tool/commands/check-ua-command.md"    # unit design
+      - "docs/verification/pdfkit-tool/commands/check-ua-command.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Commands/CheckUaCommand.cs"    # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Commands/CheckUaCommandTests.cs"    # unit tests
 
   # PdfKitTool-SelfTest Review (one per subsystem)
   - id: PdfKitTool-SelfTest

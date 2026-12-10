@@ -13,8 +13,10 @@ tool assembly. It is the only unit that references the HelpCards library.
 usage lines, the index preamble, and the `{{tool}}` token of the cards are derived from it.
 
 **RootCardIds**: `string[]` — the ids of the root cards, which are the topics that
-`pdfkit help` lists. It is the one list of topics; a missing or extra root card fails the
-catalog.
+`pdfkit help` lists. It holds fourteen ids: `getting-started`, `commands`, `page-ranges`, the nine
+command topics (`info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`,
+`check-ua`), `command-line`, and `self-validation`. It is the one list of topics; a missing or
+extra root card fails the catalog.
 
 **PurposeTags**: `string[]` (private) — `tutorial`, `reference`, and `troubleshooting`; the closed
 tag vocabulary. Every card carries one of these tags and no other tag.
@@ -29,7 +31,9 @@ immutable and keeps no state between calls.
 
 **Help cards**: the Markdown files under `src/DemaConsulting.PdfKit.Tool/Help/`, embedded by
 the HelpCards build targets. The rules for writing them are in the *Help Cards* section of
-`CONTRIBUTING.md`.
+`CONTRIBUTING.md`. Besides the overview cards, every PDF command has a card (`pdfkit help <command>`)
+with its arguments, options, exit codes, and runnable examples; `commands` gives the overview and
+shared options, and `page-ranges` explains the page-list syntax.
 
 #### Key Methods
 
