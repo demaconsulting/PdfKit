@@ -21,7 +21,8 @@ N/A - standard test environment.
 
 **RevisionChangeAnalyzer_AnalyzeRevision_UpdateKinds_Classified**: on the form document, a signature field and a second
 one are signatures, a document timestamp is document security, a field value is form filling, a sticky note is
-annotations, and page content, document information, an unreferenced object, and a new text field are other changes.
+annotations, and page content, document information, an unreferenced object, a new text field, and a new signature
+field whose value copies an earlier signature's byte range and contents or points at its dictionary are other changes.
 This scenario is tested by `RevisionChangeAnalyzer_AnalyzeRevision_UpdateKinds_Classified`.
 
 **RevisionChangeAnalyzer_AnalyzeRevision_SignatureAndFill_ListsObjectsAndFields**: a field value change lists one

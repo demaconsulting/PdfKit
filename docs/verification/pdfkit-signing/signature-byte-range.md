@@ -43,3 +43,8 @@ the end of the file is valid with its contents. This scenario is tested by
 **SignatureByteRange_Check_RevisionBoundary_WithAndWithoutEndOfLine** (boundary): ending one byte early (before the
 end-of-line) finds revision 1 without covering the whole file; ending three bytes early is invalid. This scenario is
 tested by `SignatureByteRange_Check_RevisionBoundary_WithAndWithoutEndOfLine`.
+
+**SignatureByteRange_IsInsideObject_GapPosition_FoundInOwnObjectOnly** (error path and boundary): a gap inside
+`5 0 obj ... endobj` is inside object 5 0, also with a name ending in "obj" before it; it is not inside it for object 15 0 or
+generation 1, after the object's `endobj`, or without a closing `endobj`. This scenario is tested by
+`SignatureByteRange_IsInsideObject_GapPosition_FoundInOwnObjectOnly`.

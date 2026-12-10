@@ -112,6 +112,7 @@ input-files:
   - docs/verification/pdfkit-layout/structure-layout.md
   - docs/verification/pdfkit-layout/pdf-layout-analyzer.md
   - docs/verification/pdfkit-signing.md
+  - docs/verification/pdfkit-signing/pdf-signing-types.md
   - docs/verification/pdfkit-signing/pdf-certificate-signer.md
   - docs/verification/pdfkit-signing/cms-signature-builder.md
   - docs/verification/pdfkit-signing/cms-signature-reader.md

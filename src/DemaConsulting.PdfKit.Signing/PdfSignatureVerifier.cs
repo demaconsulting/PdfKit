@@ -11,10 +11,13 @@ namespace DemaConsulting.PdfKit.Signing;
 /// <remarks>
 ///     <para>
 ///         Every signature field with a value is checked: its byte range (exactly one revision except the signature
-///         contents, which are taken from the raw file so encrypted documents verify too), the digest of the covered
-///         bytes, the CMS signature (System.Security.Cryptography.Pkcs, signature only), the PAdES signing-certificate
-///         binding, the signature timestamp or document timestamp token, and, when the caller supplies a chain policy,
-///         the certificate chains. The revisions after each signature are compared with the revision it covers and
+///         contents, which are taken from the raw file so encrypted documents verify too), the binding of the signature
+///         to that revision (its signature dictionary written in or before it and never rewritten, the byte range gap
+///         inside that dictionary's own object, and the field holding the signature in that revision), the digest of
+///         the covered bytes, the CMS signature (System.Security.Cryptography.Pkcs, signature only), the PAdES
+///         signing-certificate binding, the signature timestamp or document timestamp token, and, when the caller
+///         supplies a chain policy, the certificate chains. The descriptive entries are read from the signature
+///         dictionary as signed. The revisions after each signature are compared with the revision it covers and
 ///         classified (signatures, form filling, annotations, other), and the changes are judged against the
 ///         document's certification level and the signature's field lock.
 ///     </para>
@@ -86,7 +89,7 @@ public static class PdfSignatureVerifier
                 PdfSignatureIssueKind.MalformedSignature, $"Only the first {options.MaxSignatures} signatures were verified."));
         }
 
-        var context = new VerificationContext(pdf, document, options, docMdp, docMdpId, certification);
+        using var context = new VerificationContext(pdf, document, options, docMdp, docMdpId, certification);
         var signatures = signed.Take(options.MaxSignatures).Select(context.VerifySignature).ToList();
         return new PdfSignatureVerification
         {
@@ -168,12 +171,36 @@ public static class PdfSignatureVerifier
         PdfVerificationOptions options,
         PdfDictionary? docMdp,
         PdfObjectId? docMdpId,
-        PdfCertificationLevel? certification)
+        PdfCertificationLevel? certification) : IDisposable
     {
         /// <summary>
         ///     The analyzed revisions, shared between signatures.
         /// </summary>
         private readonly Dictionary<int, PdfRevisionChanges> _changes = [];
+
+        /// <summary>
+        ///     The document as of each covered revision, opened once and shared between signatures; null when it
+        ///     cannot be opened.
+        /// </summary>
+        private readonly Dictionary<int, CoveredRevision?> _covered = [];
+
+        /// <summary>
+        ///     The revisions that define or free each object number, built on first use.
+        /// </summary>
+        private Dictionary<int, List<ObjectEvent>>? _definitions;
+
+        /// <summary>
+        ///     Disposes the documents opened for the covered revisions.
+        /// </summary>
+        public void Dispose()
+        {
+            foreach (var covered in _covered.Values.OfType<CoveredRevision>().Where(item => item.IsOwned))
+            {
+                covered.Document.Dispose();
+            }
+
+            _covered.Clear();
+        }
 
         /// <summary>
         ///     Verifies one signature field, reporting every problem as an issue.
@@ -211,12 +238,6 @@ public static class PdfSignatureVerifier
                 return new PdfSignatureInfo { FieldName = field.FullName, Issues = issues.AsReadOnly() };
             }
 
-            var subFilter = signature.Get<PdfName>(SignatureNames.SubFilter, document);
-            var isTimestamp = subFilter == SignatureNames.Rfc3161 ||
-                              signature.Get<PdfName>(PdfName.Type, document) == SignatureNames.DocTimeStamp;
-            var isCertification = !isTimestamp && docMdp is not null &&
-                                  (ReferenceEquals(signature, docMdp) || (docMdpId is not null && field.ValueId == docMdpId));
-
             // The byte range, checked against the raw file, and the contents it excludes
             var range = SignatureByteRange.Check(
                 data.Span, document.Resolve(signature.Get(SignatureNames.ByteRange)), document.Revisions, options.MaxSignatureContentsSize);
@@ -225,7 +246,17 @@ public static class PdfSignatureVerifier
                 issues.Add(new PdfSignatureIssue(PdfSignatureIssueKind.InvalidByteRange, range.Problem!));
             }
 
-            var contentsMatch = CheckContents(signature, range.Contents, issues);
+            // The signature dictionary as signed: everything shown is read from the covered revision, not a later one
+            var binding = Bind(field, range, issues);
+            var source = binding.Signed ?? signature;
+            var sourceDocument = binding.Document ?? document;
+            var subFilter = source.Get<PdfName>(SignatureNames.SubFilter, sourceDocument);
+            var isTimestamp = subFilter == SignatureNames.Rfc3161 ||
+                              source.Get<PdfName>(PdfName.Type, sourceDocument) == SignatureNames.DocTimeStamp;
+            var isCertification = !isTimestamp && docMdp is not null &&
+                                  (ReferenceEquals(signature, docMdp) || (docMdpId is not null && field.ValueId == docMdpId));
+
+            var contentsMatch = CheckContents(source, range.Contents, issues);
 
             // The cryptographic checks for the encoding
             var crypto = new CryptoFindings();
@@ -235,7 +266,7 @@ public static class PdfSignatureVerifier
             }
 
             // The later revisions and whether the certification and lock permit them
-            var fieldLock = SignatureFieldReader.GetFieldLock(document, signature);
+            var fieldLock = SignatureFieldReader.GetFieldLock(sourceDocument, source);
             var later = range.CoveredRevisionIndex is { } covered && options.AnalyzeChanges
                 ? RevisionChangeAnalyzer.Analyze(
                     data, document.Revisions, covered, options.Password, options.MaxRevisionsAnalyzed, options.MaxChangedObjects, _changes)
@@ -243,19 +274,22 @@ public static class PdfSignatureVerifier
             var modifications = later.Count == 0 ? PdfModificationLevel.None : later.Max(change => change.Level);
             var permitted = ArePermitted(later, modifications, fieldLock, issues);
 
-            var intact = range.IsValid && contentsMatch && crypto.IsDigestValid && crypto.IsSignatureValid &&
+            var intact = range.IsValid && binding.IsBound && contentsMatch && crypto.IsDigestValid && crypto.IsSignatureValid &&
                          crypto.IsBindingValid && (crypto.Timestamp?.IsValid ?? true) && permitted;
+
+            // The signer's descriptive entries are shown only as signed; a dictionary missing from the covered revision has none
+            var signed = binding.Signed;
             return new PdfSignatureInfo
             {
                 FieldName = field.FullName,
                 Kind = KindOf(isTimestamp, isCertification),
-                Filter = signature.Get<PdfName>(SignatureNames.Filter, document)?.Value,
+                Filter = source.Get<PdfName>(SignatureNames.Filter, sourceDocument)?.Value,
                 SubFilter = subFilter?.Value,
-                Name = Text(signature, SignatureNames.Name),
-                Reason = Text(signature, SignatureNames.Reason),
-                Location = Text(signature, SignatureNames.Location),
-                ContactInfo = Text(signature, SignatureNames.ContactInfo),
-                SigningTime = PdfDate.TryParse(Text(signature, SignatureNames.M), out var time) ? time : null,
+                Name = Text(signed, SignatureNames.Name, sourceDocument),
+                Reason = Text(signed, SignatureNames.Reason, sourceDocument),
+                Location = Text(signed, SignatureNames.Location, sourceDocument),
+                ContactInfo = Text(signed, SignatureNames.ContactInfo, sourceDocument),
+                SigningTime = PdfDate.TryParse(Text(signed, SignatureNames.M, sourceDocument), out var time) ? time : null,
                 CmsSigningTime = crypto.CmsSigningTime,
                 SignerCertificate = crypto.SignerCertificate,
                 Certificates = crypto.Certificates,
@@ -278,6 +312,164 @@ public static class PdfSignatureVerifier
                 Issues = issues.AsReadOnly(),
                 IsIntact = intact,
             };
+        }
+
+        /// <summary>
+        ///     Binds a signature to the bytes it signed: its signature dictionary must be in force in the covered
+        ///     revision, unchanged since, and the byte range must exclude that dictionary's own <c>/Contents</c>; the
+        ///     field must already have held the signature in the covered revision.
+        /// </summary>
+        /// <remarks>
+        ///     Without these checks a later, unsigned revision could copy a signature's byte range and contents into a
+        ///     new field, or rewrite the dictionary's reason, name, or time, and still present a valid signature.
+        /// </remarks>
+        /// <param name="field">The signed field, as in the whole file.</param>
+        /// <param name="range">The checked byte range.</param>
+        /// <param name="issues">The issues; extended.</param>
+        /// <returns>The binding: whether it holds, and the signature dictionary as signed with its document, when readable.</returns>
+        private SignatureBinding Bind(SignatureFieldEntry field, ByteRangeCheck range, List<PdfSignatureIssue> issues)
+        {
+            if (range.CoveredRevisionIndex is not { } coveredIndex || field.ValueId is not { } id)
+            {
+                // An invalid byte range is reported already; otherwise the revision or the dictionary cannot be identified
+                if (range.IsValid)
+                {
+                    issues.Add(new PdfSignatureIssue(
+                        PdfSignatureIssueKind.SignatureNotCovered,
+                        field.ValueId is null
+                            ? "The signature field's value is not an indirect object, so it cannot be bound to the signed bytes."
+                            : "The revision the signature covers cannot be determined, so the signature cannot be bound to it."));
+                }
+
+                return new SignatureBinding(false, null, null);
+            }
+
+            // The dictionary was written in or before the covered revision, and no later revision rewrote or freed it
+            var problems = new List<string>();
+            var events = EventsOf(id.Number);
+            var inForce = events.LastOrDefault(item => item.Revision <= coveredIndex);
+            if (inForce is not { IsFreed: false } || inForce.Generation != id.Generation)
+            {
+                problems.Add("The signature dictionary was not written in or before the revision its byte range covers.");
+            }
+
+            if (events.Any(item => item.Revision > coveredIndex))
+            {
+                problems.Add("A later revision changed or removed the signature dictionary.");
+            }
+
+            // The excluded string is inside this dictionary's own object in the signed bytes
+            var revisionEnd = (int)Math.Min(document.Revisions[coveredIndex].EndOffset, data.Length);
+            if (!SignatureByteRange.IsInsideObject(data.Span[..revisionEnd], range.Values, id))
+            {
+                problems.Add("The /ByteRange does not exclude the /Contents of this signature dictionary.");
+            }
+
+            // The dictionary and the field as they were in the covered revision
+            var covered = OpenCovered(coveredIndex);
+            PdfDictionary? signed = null;
+            if (covered is null)
+            {
+                problems.Add("The revision the signature covers cannot be read.");
+            }
+            else
+            {
+                try
+                {
+                    signed = covered.Document.GetObject(id) as PdfDictionary;
+                }
+                catch (PdfException)
+                {
+                    signed = null;
+                }
+
+                if (signed is null)
+                {
+                    problems.Add("The signature dictionary cannot be read in the revision the signature covers.");
+                }
+
+                if (!covered.Fields.Any(item => item.FullName == field.FullName && item.ValueId == id))
+                {
+                    problems.Add($"The field \"{field.FullName}\" did not hold this signature in the revision the signature covers.");
+                }
+            }
+
+            issues.AddRange(problems.Select(problem => new PdfSignatureIssue(PdfSignatureIssueKind.SignatureNotCovered, problem)));
+            return new SignatureBinding(problems.Count == 0, signed, signed is null ? null : covered!.Document);
+        }
+
+        /// <summary>
+        ///     Opens the document as of a revision, once.
+        /// </summary>
+        /// <param name="index">The revision index.</param>
+        /// <returns>The document and its signature fields, or null when the revision cannot be read.</returns>
+        private CoveredRevision? OpenCovered(int index)
+        {
+            if (_covered.TryGetValue(index, out var covered))
+            {
+                return covered;
+            }
+
+            // The last revision is the document itself; earlier ones are opened from their bytes
+            var end = document.Revisions[index].EndOffset;
+            PdfDocument? opened = null;
+            try
+            {
+                var isWhole = index == document.Revisions.Count - 1 && end >= data.Length;
+                opened = isWhole ? document : PdfDocument.Open(data[..(int)end], options.Password);
+                covered = new CoveredRevision(opened, SignatureFieldReader.ReadFields(opened, out _), !isWhole);
+            }
+            catch (PdfException)
+            {
+                if (!ReferenceEquals(opened, document))
+                {
+                    opened?.Dispose();
+                }
+
+                covered = null;
+            }
+
+            _covered[index] = covered;
+            return covered;
+        }
+
+        /// <summary>
+        ///     Lists the revisions that define or free an object number, oldest first.
+        /// </summary>
+        /// <param name="number">The object number.</param>
+        /// <returns>The events; empty when no revision lists the number.</returns>
+        private IReadOnlyList<ObjectEvent> EventsOf(int number)
+        {
+            if (_definitions is null)
+            {
+                // One pass over the cross-reference sections, shared by every signature
+                _definitions = [];
+                foreach (var revision in document.Revisions)
+                {
+                    foreach (var defined in revision.DefinedObjects)
+                    {
+                        Add(defined.Number, new ObjectEvent(revision.Index, defined.Generation, false));
+                    }
+
+                    foreach (var freed in revision.FreedObjectNumbers)
+                    {
+                        Add(freed, new ObjectEvent(revision.Index, 0, true));
+                    }
+                }
+            }
+
+            return _definitions.TryGetValue(number, out var events) ? events : [];
+
+            void Add(int key, ObjectEvent item)
+            {
+                if (!_definitions.TryGetValue(key, out var list))
+                {
+                    list = [];
+                    _definitions[key] = list;
+                }
+
+                list.Add(item);
+            }
         }
 
         /// <summary>
@@ -441,6 +633,11 @@ public static class PdfSignatureVerifier
                     PdfSignatureIssueKind.InvalidTimestamp, "The timestamp token does not cover what it timestamps or does not verify."));
             }
 
+            if (check.IsImprintWeak)
+            {
+                issues.Add(new PdfSignatureIssue(PdfSignatureIssueKind.WeakAlgorithm, "The timestamp token uses the weak SHA-1 digest."));
+            }
+
             var policy = options.TimestampChainPolicy ?? options.ChainPolicy;
             var chain = policy is not null && check.Authority is not null
                 ? ValidateChain(check.Authority, check.Certificates, policy)
@@ -558,11 +755,12 @@ public static class PdfSignatureVerifier
         /// <summary>
         ///     Reads a text entry.
         /// </summary>
-        /// <param name="dictionary">The dictionary.</param>
+        /// <param name="dictionary">The dictionary, or null for none.</param>
         /// <param name="key">The entry name.</param>
+        /// <param name="owner">The document the dictionary belongs to.</param>
         /// <returns>The text, or null.</returns>
-        private string? Text(PdfDictionary dictionary, PdfName key) =>
-            dictionary.Get<PdfString>(key, document)?.ToText();
+        private static string? Text(PdfDictionary? dictionary, PdfName key, PdfDocument owner) =>
+            dictionary?.Get<PdfString>(key, owner)?.ToText();
 
         /// <summary>
         ///     Computes a digest.
@@ -577,6 +775,30 @@ public static class PdfSignatureVerifier
             return hash.GetHashAndReset();
         }
     }
+
+    /// <summary>
+    ///     What binding a signature to its signed bytes found.
+    /// </summary>
+    /// <param name="IsBound">Whether the signature is bound to the bytes it signed.</param>
+    /// <param name="Signed">The signature dictionary as of the covered revision, or null when unreadable.</param>
+    /// <param name="Document">The document as of the covered revision, or null with <paramref name="Signed"/>.</param>
+    private sealed record SignatureBinding(bool IsBound, PdfDictionary? Signed, PdfDocument? Document);
+
+    /// <summary>
+    ///     A document opened as of a covered revision.
+    /// </summary>
+    /// <param name="Document">The document.</param>
+    /// <param name="Fields">Its signature fields.</param>
+    /// <param name="IsOwned">Whether the document was opened for the revision and must be disposed.</param>
+    private sealed record CoveredRevision(PdfDocument Document, IReadOnlyList<SignatureFieldEntry> Fields, bool IsOwned);
+
+    /// <summary>
+    ///     A revision's cross-reference entry for an object number.
+    /// </summary>
+    /// <param name="Revision">The revision index.</param>
+    /// <param name="Generation">The generation of a definition.</param>
+    /// <param name="IsFreed">Whether the revision frees the number rather than defining it.</param>
+    private sealed record ObjectEvent(int Revision, int Generation, bool IsFreed);
 
     /// <summary>
     ///     The cryptographic findings of one signature.

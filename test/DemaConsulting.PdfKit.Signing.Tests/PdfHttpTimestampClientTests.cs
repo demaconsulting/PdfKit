@@ -87,6 +87,32 @@ public class PdfHttpTimestampClientTests
     }
 
     /// <summary>
+    ///     Proves that an oversize response is refused without being buffered: a declared length past the limit before
+    ///     any of the body is read, and an undeclared streamed body as soon as it passes the limit.
+    /// </summary>
+    /// <param name="declareLength">Whether the response declares its length.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PdfHttpTimestampClient_GetTimestampTokenAsync_StreamedOversizeResponse_RefusedWithoutBuffering(bool declareLength)
+    {
+        // Arrange: a 64 MiB body that counts the bytes read from it
+        var body = new CountingContent(64 * 1024 * 1024, declareLength);
+        using var handler = new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = body }));
+        using var http = new HttpClient(handler);
+        var client = new PdfHttpTimestampClient(ServiceUri, http) { MaxResponseSize = 2048 };
+
+        // Act: request a token
+        var exception = await Assert.ThrowsAsync<PdfSigningException>(() => client.GetTimestampTokenAsync(
+            SHA256.HashData("value"u8), PdfDigestAlgorithm.Sha256, TestContext.Current.CancellationToken));
+
+        // Assert: refused as oversize after reading nothing (declared) or at most one read past the limit (undeclared)
+        Assert.Contains("maximum response size", exception.Message, StringComparison.Ordinal);
+        Assert.True(body.BytesRead <= (declareLength ? 0 : 2048 + 65_536), $"{body.BytesRead} bytes were read.");
+    }
+
+    /// <summary>
     ///     Proves that invalid construction arguments and request arguments are refused.
     /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
@@ -157,6 +183,29 @@ public class PdfHttpTimestampClientTests
         Assert.False(signature.IsDecoded && signature.IsSignatureValid);
         Assert.False(garbage.IsDecoded);
         Assert.False(noBinding.IsDecoded);
+    }
+
+    /// <summary>
+    ///     Proves that a token with a SHA-1 message imprint is still checked but reported as weak, and a SHA-256 one is not.
+    /// </summary>
+    [Fact]
+    public void TimestampToken_Check_Sha1Imprint_ReportedWeak()
+    {
+        // Arrange: tokens for the same data with SHA-1 and SHA-256 imprints
+        var data = "data"u8.ToArray();
+        var sha1 = TestTimestampAuthority.CreateToken(SHA1.HashData(data), "1.3.14.3.2.26", null, DateTimeOffset.UtcNow);
+        var sha256 = TestTimestampAuthority.CreateToken(
+            SHA256.HashData(data), TestTimestampAuthority.HashOid(PdfDigestAlgorithm.Sha256), null, DateTimeOffset.UtcNow);
+
+        // Act: check both
+        var weak = TimestampToken.Check(sha1, name => Hash(name, data));
+        var strong = TimestampToken.Check(sha256, name => Hash(name, data));
+
+        // Assert: both valid; only the SHA-1 token is weak
+        Assert.True(weak.IsDecoded && weak.IsImprintValid && weak.IsSignatureValid);
+        Assert.True(weak.IsImprintWeak);
+        Assert.True(strong.IsImprintValid);
+        Assert.False(strong.IsImprintWeak);
     }
 
     /// <summary>
@@ -244,5 +293,116 @@ public class PdfHttpTimestampClientTests
         /// <inheritdoc />
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             answer(request);
+    }
+
+    /// <summary>
+    ///     A response body of zero bytes, produced on demand, that counts how many bytes were read from it.
+    /// </summary>
+    /// <param name="size">The body length.</param>
+    /// <param name="declareSize">Whether the length is declared in the headers.</param>
+    private sealed class CountingContent(long size, bool declareSize) : HttpContent
+    {
+        /// <summary>
+        ///     The number of bytes read.
+        /// </summary>
+        private long _bytesRead;
+
+        /// <summary>
+        ///     Gets the number of bytes read from the body so far, by streaming or buffering.
+        /// </summary>
+        public long BytesRead => Interlocked.Read(ref _bytesRead);
+
+        /// <summary>
+        ///     Produces up to a number of bytes, counting them.
+        /// </summary>
+        /// <param name="count">The bytes wanted.</param>
+        /// <returns>The bytes produced; 0 at the end of the body.</returns>
+        public int Take(int count)
+        {
+            var produced = (int)Math.Min(count, size - BytesRead);
+            Interlocked.Add(ref _bytesRead, produced);
+            return produced;
+        }
+
+        /// <inheritdoc />
+        protected override async Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context)
+        {
+            var chunk = new byte[16384];
+            int produced;
+            while ((produced = Take(chunk.Length)) > 0)
+            {
+                await stream.WriteAsync(chunk.AsMemory(0, produced));
+            }
+        }
+
+        /// <inheritdoc />
+        protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromResult<Stream>(new CountingStream(this));
+
+        /// <inheritdoc />
+        protected override bool TryComputeLength(out long length)
+        {
+            length = size;
+            return declareSize;
+        }
+    }
+
+    /// <summary>
+    ///     A read-only stream over a <see cref="CountingContent"/>.
+    /// </summary>
+    /// <param name="content">The content that produces and counts the bytes.</param>
+    private sealed class CountingStream(CountingContent content) : Stream
+    {
+        /// <inheritdoc />
+        public override bool CanRead => true;
+
+        /// <inheritdoc />
+        public override bool CanSeek => false;
+
+        /// <inheritdoc />
+        public override bool CanWrite => false;
+
+        /// <inheritdoc />
+        public override long Length => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        /// <inheritdoc />
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        /// <inheritdoc />
+        public override int Read(Span<byte> buffer)
+        {
+            var produced = content.Take(buffer.Length);
+            buffer[..produced].Clear();
+            return produced;
+        }
+
+        /// <inheritdoc />
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(Read(buffer.Span));
+
+        /// <inheritdoc />
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            Task.FromResult(Read(buffer.AsSpan(offset, count)));
+
+        /// <inheritdoc />
+        public override void Flush()
+        {
+            // Read-only: nothing to flush
+        }
+
+        /// <inheritdoc />
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

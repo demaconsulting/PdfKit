@@ -16,9 +16,12 @@ namespace DemaConsulting.PdfKit.Signing;
 ///     </para>
 ///     <para>
 ///         The caller supplies and owns the <see cref="HttpClient"/>, so authentication headers, proxies, timeouts,
-///         and handler lifetime follow the application's own HTTP policy; the client never disposes it. Responses are
-///         read up to <see cref="MaxResponseSize"/> bytes. The client keeps no per-request state and is thread-safe
-///         as long as the <see cref="HttpClient"/> is (which it is for concurrent requests).
+///         and handler lifetime follow the application's own HTTP policy; the client never disposes it. Only the
+///         response headers are read before the size is checked: a declared length above
+///         <see cref="MaxResponseSize"/> is refused before the body is read, and an undeclared body is streamed and
+///         abandoned as soon as it passes the limit, so at most that many bytes are ever held. The client keeps no
+///         per-request state and is thread-safe as long as the <see cref="HttpClient"/> is (which it is for concurrent
+///         requests).
 ///     </para>
 /// </remarks>
 public sealed class PdfHttpTimestampClient : IPdfTimestampClient
@@ -88,6 +91,7 @@ public sealed class PdfHttpTimestampClient : IPdfTimestampClient
 
     /// <summary>
     ///     Gets the largest response accepted, in bytes; 1 048 576 by default. Must be between 1024 and 16 777 216.
+    ///     The response body is never buffered beyond this size.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Thrown on init when the value is outside the range.</exception>
     public int MaxResponseSize
@@ -145,10 +149,13 @@ public sealed class PdfHttpTimestampClient : IPdfTimestampClient
             nonce,
             requestSignerCertificates: true);
 
-        // Post it and read a bounded response
+        // Post it and read a bounded response; only the headers are read before the size is checked
         using var content = new ByteArrayContent(request.Encode());
         content.Headers.ContentType = new MediaTypeHeaderValue(RequestMediaType);
-        using var response = await _httpClient.PostAsync(ServiceUri, content, cancellationToken).ConfigureAwait(false);
+        using var message = new HttpRequestMessage(HttpMethod.Post, ServiceUri) { Content = content };
+        using var response = await _httpClient
+            .SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
             throw new PdfSigningException(

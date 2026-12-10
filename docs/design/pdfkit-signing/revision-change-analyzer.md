@@ -48,9 +48,13 @@ Classification by role in the new revision:
 4. Pages may only change `/Annots` (list rule).
 5. A new signature field is signatures (document security for a document timestamp); an existing signature field may
    gain `/V` once and change `/AP`; another field may change `/V`, `/AS`, and `/AP` (form filling, its name recorded);
-   any other field change, and any new non-signature field, is other.
-6. A new `/Sig` or `/DocTimeStamp` dictionary is signatures or document security; changing an existing one is other;
-   added or changed annotations other than widgets are annotations.
+   any other field change, and any new non-signature field, is other. A new or newly signed signature field must be
+   empty or hold its own signature: a value object the revision defines whose byte range ends with this revision
+   (`SignatureByteRange.FindRevision` on the revision's bytes); a field whose value copies or reuses an earlier
+   signature is other.
+6. A new `/Sig` or `/DocTimeStamp` dictionary whose byte range ends with this revision is signatures or document
+   security; one whose byte range ends elsewhere (a copy of another signature) is other, and so is changing an existing
+   one; added or changed annotations other than widgets are annotations.
 
 Classified changes then pass their class to the added objects they refer to, transitively (appearance streams, fonts,
 font programs, images). Remaining changes (added objects nothing changed refers to, changed objects without a role) and
@@ -67,6 +71,8 @@ Never throws for document content: unreadable or unbounded revisions become trun
 ### Dependencies
 
 - **SignatureFieldReader** — the fields and widgets of the new revision and the form names.
+- **SignatureByteRange** — the revision boundary search for the byte range of an added signature.
+- **PdfSigningTypes** — the certification levels the modification levels are documented against.
 - PdfKitCore: `PdfDocument` (opening the revision slices, `Revisions`, `GetObject`, `Pages`, `Catalog`), `PdfRevision`
   (`DefinedObjects`, `FreedObjectNumbers`), and the object model (`PdfObject`, `PdfDictionary`, `PdfArray`,
   `PdfStream`).

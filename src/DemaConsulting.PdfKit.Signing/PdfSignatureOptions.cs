@@ -87,7 +87,8 @@ public sealed class PdfSignatureOptions
 
     /// <summary>
     ///     Gets the fields whose values this signature locks (FieldMDP), or null (the default) for none. When an existing
-    ///     field with a <c>/Lock</c> dictionary is filled and no lock is given, the field's lock is applied.
+    ///     field with a <c>/Lock</c> dictionary is filled, the field's own lock is always applied; a lock given here must
+    ///     then be the same, or signing fails with a <see cref="PdfSigningException"/> before the signer is called.
     /// </summary>
     public PdfFieldLock? FieldLock { get; init; }
 

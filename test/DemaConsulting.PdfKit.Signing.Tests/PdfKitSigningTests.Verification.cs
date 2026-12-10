@@ -1,5 +1,6 @@
 using System.Security.Cryptography.Pkcs;
 using System.Text;
+using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Signing.Tests.TestSupport;
 
 namespace DemaConsulting.PdfKit.Signing.Tests;
@@ -180,6 +181,83 @@ public partial class PdfKitSigningTests
         var signature = Assert.Single(verification.Signatures);
         Assert.False(signature.IsIntact);
         Assert.Contains(signature.Issues, issue => issue.Kind == expected);
+    }
+
+    /// <summary>
+    ///     Proves that a signature is bound to the dictionary and field it signed: a later, unsigned revision that adds a
+    ///     field copying an existing signature's byte range and contents with its own reason, name, and time, adds a field
+    ///     that points at the existing signature, or rewrites the existing signature's reason is reported, with the
+    ///     signed reason shown and the spoofed one never, whether or not later changes are analyzed.
+    /// </summary>
+    /// <param name="attack">The kind of spoofing update.</param>
+    /// <param name="analyzeChanges">Whether later revisions are analyzed.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData("CopiedSignature", true)]
+    [InlineData("CopiedSignature", false)]
+    [InlineData("SharedValue", true)]
+    [InlineData("SharedValue", false)]
+    [InlineData("RewrittenReason", true)]
+    [InlineData("RewrittenReason", false)]
+    public async Task PdfKitSigning_Verify_SpoofedSignatureDictionary_ReportedNotCovered(string attack, bool analyzeChanges)
+    {
+        // Arrange: Alice signs; an unsigned update then spoofs a signature or rewrites hers
+        var signed = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.SimpleDocument(),
+            TestCertificates.Signer(),
+            new PdfSignatureOptions { Reason = "Reviewed" },
+            TestContext.Current.CancellationToken);
+        var spoofed = SigningTestDocuments.Update(signed, document =>
+        {
+            var original = SignatureFieldReader.ReadFields(document, out _).Single(field => field.IsSignature);
+            var dictionary = original.ValueDictionary!;
+            switch (attack)
+            {
+                case "CopiedSignature":
+                    var copy = new PdfDictionary
+                    {
+                        [PdfName.Type] = new PdfName("Sig"),
+                        ["Filter"] = dictionary["Filter"],
+                        ["SubFilter"] = dictionary["SubFilter"],
+                        ["ByteRange"] = dictionary["ByteRange"],
+                        [PdfName.Contents] = dictionary[PdfName.Contents],
+                        ["Reason"] = PdfString.FromText("APPROVED FOR RELEASE"),
+                        ["Name"] = PdfString.FromText("Mallory"),
+                        ["M"] = PdfString.FromText("D:20301231000000Z"),
+                    };
+                    SigningTestDocuments.AddField(document, "FinalApproval", document.AddObject(copy));
+                    break;
+                case "SharedValue":
+                    SigningTestDocuments.AddField(document, "FinalApproval", new PdfReference(original.ValueId!.Value));
+                    break;
+                default:
+                    dictionary["Reason"] = PdfString.FromText("APPROVED FOR RELEASE");
+                    break;
+            }
+        });
+
+        // Act: verify
+        var verification = PdfSignatureVerifier.Verify(spoofed, new PdfVerificationOptions { AnalyzeChanges = analyzeChanges });
+
+        // Assert: the spoofed or rewritten signature is not intact and never shows the spoofed text
+        var spoof = verification.Signatures.Single(signature => attack == "RewrittenReason" || signature.FieldName == "FinalApproval");
+        Assert.False(spoof.IsIntact);
+        Assert.Contains(spoof.Issues, issue => issue.Kind == PdfSignatureIssueKind.SignatureNotCovered);
+        Assert.NotEqual("APPROVED FOR RELEASE", spoof.Reason);
+        Assert.NotEqual("Mallory", spoof.Name);
+        if (attack != "CopiedSignature")
+        {
+            Assert.Equal("Reviewed", spoof.Reason);
+        }
+
+        // Alice's own signature is bound; with analysis, an update that is not a real signature is not permitted
+        var alice = verification.Signatures[0];
+        Assert.Equal("Reviewed", alice.Reason);
+        if (attack != "RewrittenReason")
+        {
+            Assert.DoesNotContain(alice.Issues, issue => issue.Kind == PdfSignatureIssueKind.SignatureNotCovered);
+            Assert.Equal(!analyzeChanges, alice.IsIntact);
+        }
     }
 
     /// <summary>

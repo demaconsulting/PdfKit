@@ -418,13 +418,13 @@ public static class PdfDocumentSigner
         AddText(signature, SignatureNames.ContactInfo, options.ContactInfo);
         var signatureReference = document.AddObject(signature);
 
-        // Permissions: certification, and the requested lock or the field's own lock
+        // Permissions: certification, and the field's own lock (a requested lock must not differ from it)
         if (options.Certification is { } level)
         {
             SignatureFieldBuilder.Certify(document, signature, signatureReference, level);
         }
 
-        if ((options.FieldLock ?? target.FieldLock) is { } fieldLock)
+        if (ChooseFieldLock(target, options.FieldLock) is { } fieldLock)
         {
             SignatureFieldBuilder.AddFieldLock(signature, fieldLock);
         }
@@ -445,6 +445,31 @@ public static class PdfDocumentSigner
 
         SignatureFieldBuilder.Apply(document, target, signatureReference, appearance, options.FieldLock);
         return new PreparedSignature(signature, target.FullName);
+    }
+
+    /// <summary>
+    ///     Chooses the field lock a signature records: the signed field's own lock, which the form author set and which
+    ///     always applies, or else the requested one.
+    /// </summary>
+    /// <param name="target">The resolved signature field.</param>
+    /// <param name="requested">The lock requested in the options, or null.</param>
+    /// <returns>The lock, or null for none.</returns>
+    /// <exception cref="PdfSigningException">Thrown when the field has its own lock and a different one is requested.</exception>
+    private static PdfFieldLock? ChooseFieldLock(SignatureFieldTarget target, PdfFieldLock? requested)
+    {
+        if (target.FieldLock is not { } own)
+        {
+            return requested;
+        }
+
+        // A different request is refused rather than replacing (weakening) or merging the author's lock
+        if (requested is not null && !requested.IsSameAs(own))
+        {
+            throw new PdfSigningException(
+                $"The signature field \"{target.FullName}\" has its own field lock; a different field lock cannot be requested for it.");
+        }
+
+        return own;
     }
 
     /// <summary>

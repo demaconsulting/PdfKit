@@ -37,11 +37,14 @@ sections:
           - id: PdfKitSigning-CmsSignatureBuilder-EcdsaForms
             title: >-
               The CmsSignatureBuilder unit shall accept ECDSA signature values in the IEEE P1363 form and in the DER
-              form, embedding the DER form.
+              form, embedding the DER form, and use a complete DER value as DER even when it is as long as the P1363
+              form.
             justification: |
-              Platform keys and Azure Key Vault return P1363 values while CMS requires DER; some tokens return DER.
+              Platform keys and Azure Key Vault return P1363 values while CMS requires DER; some tokens return DER. A
+              DER value of exactly two coordinates must not be misread as P1363, or a valid signer would fail.
             tests:
               - CmsSignatureBuilder_BuildAsync_EcdsaDerValue_Accepted
+              - CmsSignatureBuilder_NormalizeSignature_DerValueOfP1363Length_UsedAsDer
               - CmsSignatureBuilder_BuildAsync_DetachedContent_CheckSignatureSucceeds
 
           - id: PdfKitSigning-CmsSignatureBuilder-VerifyValue

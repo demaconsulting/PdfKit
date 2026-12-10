@@ -40,19 +40,32 @@ digits, at most `maxContentsSize` bytes, starting with `<`, ending with `>`, and
 decodes the gap and trims it to the length of its outer ASN.1 value (or its trailing zeros when it is not one value);
 and finds the revision whose `EndOffset` equals `b + c`, also accepting the end without up to two end-of-line bytes
 after `%%EOF`. A document without revisions (repaired) is accepted only when the range ends at the end of the file.
+**FindRevision(file, revisions, end)** (internal) is that boundary search, also used by the change analyzer.
+
+**IsInsideObject(file, values, id)**: scans back from the gap for the nearest `obj` keyword (letters followed by
+whitespace or a delimiter) and forward from the gap's end for the next one, each within `MaxObjectScan` (1 MiB) bytes.
+The keyword before must be an object header `N G obj` (decimal numbers of up to ten digits separated by whitespace,
+preceded by whitespace, a delimiter, or the file start) with the object's number and generation, and the keyword after
+must be `endobj`; an `endobj` before or a header after means the gap is outside the object. The bytes around a gap are
+the signer's own signed bytes, so this textual check cannot be steered by a later revision; a signature dictionary in
+an object stream has no written `/Contents` and does not pass.
 
 ### Error Handling
 
 `PdfSigningException` when a byte range does not fit its placeholder (a file of 10 GB or more); `ArgumentException`
-when contents exceed the reservation. Check never throws for malformed values: it returns a finding with a problem.
+when contents exceed the reservation. Check and IsInsideObject never throw for malformed values: Check returns a
+finding with a problem and IsInsideObject returns false.
 
 ### Dependencies
 
+- **PdfSigningTypes** — the signing exception.
 - PdfKitCore: `PdfString`, `PdfArray`, `PdfInteger` (placeholders), `PdfByteRange` and `PdfSaveResult` (written
-  positions), and `PdfRevision` (boundaries).
+  positions), `PdfRevision` (boundaries), and `PdfObjectId` (the object the gap must lie in).
 - `System.Formats.Asn1` for the encoded length, part of the framework.
 
 ### Callers
 
 - The PdfDocumentSigner unit creates, patches, digests, and fills the placeholders.
-- The PdfSignatureVerifier unit checks byte ranges and digests covered bytes.
+- The PdfSignatureVerifier unit checks byte ranges, digests covered bytes, and checks that each gap lies inside its
+  signature dictionary.
+- The RevisionChangeAnalyzer unit checks that an added signature's byte range ends with the revision that added it.

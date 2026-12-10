@@ -7,9 +7,9 @@ namespace DemaConsulting.PdfKit.Signing;
 /// <remarks>
 ///     <para>
 ///         Signing with a lock records it in the signature, so that a verifier reports a later change to a locked
-///         field's value as not permitted; filling a signature field that carries a <c>/Lock</c> dictionary applies
-///         that lock automatically. The lock does not stop a PDF editor from changing the field; it makes such a
-///         change detectable.
+///         field's value as not permitted; filling a signature field that carries a <c>/Lock</c> dictionary always
+///         applies that lock (requesting a different lock for such a field is refused). The lock does not stop a PDF
+///         editor from changing the field; it makes such a change detectable.
 ///     </para>
 ///     <para>
 ///         Field names are fully qualified (parent names joined with periods). Instances are immutable once
@@ -51,6 +51,16 @@ public sealed class PdfFieldLock
             _ => true,
         };
     }
+
+    /// <summary>
+    ///     Determines whether another lock protects exactly the same fields: the same action and, unless every field is
+    ///     locked, the same set of listed names.
+    /// </summary>
+    /// <param name="other">The other lock.</param>
+    /// <returns><see langword="true"/> when the locks are the same.</returns>
+    internal bool IsSameAs(PdfFieldLock other) =>
+        Action == other.Action &&
+        (Action == PdfFieldLockAction.All || Fields.ToHashSet(StringComparer.Ordinal).SetEquals(other.Fields));
 
     /// <summary>
     ///     Checks that the lock can be written.

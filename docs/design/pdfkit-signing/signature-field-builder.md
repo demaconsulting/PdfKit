@@ -49,7 +49,7 @@ widget, the parent of other fields, a page that is not an indirect object, or no
 ### Dependencies
 
 - **SignatureFieldReader** — the form, the fields, the names, and the lock decoding.
-- **PdfDocumentSigner** — the public `PdfFieldLock` and `PdfCertificationLevel` types.
+- **PdfSigningTypes** — the field lock and certification level types, and the signing exception.
 - PdfKitCore: `PdfDocument` (catalog, pages, `AddObject`), `PdfPage`, `PdfDictionary`, `PdfArray`, `PdfString`,
   `PdfReference`, `PdfInteger`, `PdfReal`, and `PdfRectangle`.
 

@@ -6,12 +6,11 @@
 
 The `PdfDocumentSigner` unit is the public signing facade: it signs a document, or adds a document timestamp, by one
 incremental update whose `/Contents` is filled after the update is saved, so the signed bytes and every earlier
-signature stay intact. It owns the signing options, the result, the field lock and certification types, and the
-signing exception.
+signature stay intact. It owns the signing options and the result; the field lock, certification level, and signing
+exception types it uses belong to the PdfSigningTypes unit.
 
 Source files: `src/DemaConsulting.PdfKit.Signing/PdfDocumentSigner.cs`, `PdfSignatureOptions.cs`,
-`PdfDocumentTimestampOptions.cs`, `PdfSubFilter.cs`, `PdfCertificationLevel.cs`, `PdfFieldLock.cs`,
-`PdfFieldLockAction.cs`, `PdfSigningResult.cs`, and `PdfSigningException.cs`.
+`PdfDocumentTimestampOptions.cs`, `PdfSubFilter.cs`, and `PdfSigningResult.cs`.
 
 ### Data Model
 
@@ -22,11 +21,9 @@ name), `Reason`, `Location`, `ContactInfo`, `SigningTime` (default now), `Certif
 `FieldName`, `DigestAlgorithm`, and `ContentsSize`.
 
 `PdfSubFilter`: `CadesDetached` (`/ETSI.CAdES.detached`) and `Pkcs7Detached` (`/adbe.pkcs7.detached`).
-`PdfCertificationLevel`: `NoChanges` (1), `FormFilling` (2), `FormFillingAndAnnotations` (3). `PdfFieldLock`:
-`Action` (`All`, `Include`, `Exclude`) and `Fields`, with `Locks(name)` (a listed field or any descendant).
 
 `PdfSigningResult` (public sealed class, immutable): `FieldName`, `ByteRange`, `ContentsSize`, `SignatureSize`,
-`Length`, `SigningTime`, and `TimestampTime`. `PdfSigningException` derives from `PdfException`.
+`Length`, `SigningTime`, and `TimestampTime`.
 
 ### Key Methods
 
@@ -39,8 +36,10 @@ pending edits become their own revision and the document object is not changed).
    certification when a signature or certification exists.
 2. Resolve the field (SignatureFieldBuilder); a visible signature needs an area.
 3. Add the signature dictionary `/Type /Sig /Filter /Adobe.PPKLite /SubFilter /M /Name` plus the reason, location, and
-   contact information, the DocMDP and FieldMDP references (the requested lock, or the field's own), the appearance
-   (SignatureAppearanceBuilder), and the field.
+   contact information, the DocMDP and FieldMDP references, the appearance (SignatureAppearanceBuilder), and the
+   field. The FieldMDP lock is the filled field's own `/Lock` whenever it has one, or else the requested lock; a
+   requested lock that differs from the field's own (`PdfFieldLock.IsSameAs`) is refused with `PdfSigningException`
+   before the signer is called.
 4. Add the placeholders, save incrementally to memory with them tracked, patch the byte range, and digest the covered
    bytes (SignatureByteRange).
 5. Build the CMS (CmsSignatureBuilder) with the signing time as attribute only for `Pkcs7Detached`; failures of the
@@ -52,6 +51,13 @@ pending edits become their own revision and the document object is not changed).
 
 The reservation is the CMS estimate plus 10 percent, plus 512 bytes, rounded up to 1 KiB, between 1 KiB and 4 MiB.
 The signing time is truncated to whole seconds (the resolution of a PDF date).
+
+A field's own `/Lock` is the form author's statement of what signing that field locks (ISO 32000-2 §12.7.5.5), so it
+is always applied and a different requested lock is refused rather than replacing it (which would let a signer weaken
+the author's lock) or being merged with it. A merge was rejected because the union of two locks is not always one
+`/Action` and `/Fields` pair (an include list and an exclude list over nested field names), and several FieldMDP
+references in one signature are not applied consistently by validators; refusing keeps the recorded lock exactly the
+author's and the failure visible to the caller. A requested lock equal to the field's own is accepted.
 
 **AddDocumentTimestampAsync**: the same flow with `/Type /DocTimeStamp /Filter /Adobe.PPKLite /SubFilter
 /ETSI.RFC3161`, an invisible field named `TimestampN` without an appearance (ISO 32000-2 recommends none, and
@@ -76,6 +82,7 @@ is written to the output unless signing succeeds.
 - **SignatureFieldReader** — fields and permissions.
 - **SignatureFieldBuilder** — the field, certification, and lock structures.
 - **SignatureAppearanceBuilder** — the appearance.
+- **PdfSigningTypes** — the certification level and field lock options, the lock comparison, and the signing exception.
 - PdfKitCore: `PdfDocument` (open, revisions, save), `PdfSaveOptions`, `PdfSaveResult`, `PdfDictionary`, `PdfString`,
   `PdfDate`, and `PdfException`.
 

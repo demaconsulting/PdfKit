@@ -1,5 +1,6 @@
 package PdfKitSigning_PdfDocumentSigner {
     private import SoftwareItemMetadata::*;
+    private import PdfKitSigning_PdfSigningTypes::*;
     private import PdfKitSigning_PdfCertificateSigner::*;
     private import PdfKitSigning_CmsSignatureBuilder::*;
     private import PdfKitSigning_PdfHttpTimestampClient::*;
@@ -14,7 +15,7 @@ package PdfKitSigning_PdfDocumentSigner {
     private import PdfKitCore_PdfException::*;
 
     part def PdfDocumentSigner {
-        doc /* The public signing facade: signs a document or adds a document timestamp by one incremental update, leaving the document and its earlier signatures unchanged; refuses encrypted and repaired documents, signatures a certification forbids, and late certifications; adds the signature dictionary, permissions, appearance, and field, saves with placeholders, patches the byte range, builds the CMS or checks the timestamp token, and writes it in place, rebuilding once with a larger reservation when the estimate was too small; wraps signer and authority failures; with the signing options, timestamp options, encodings, certification levels, field locks, result, and signing exception. */
+        doc /* The public signing facade: signs a document or adds a document timestamp by one incremental update, leaving the document and its earlier signatures unchanged; refuses encrypted and repaired documents, signatures a certification forbids, and late certifications; adds the signature dictionary, permissions, appearance, and field, saves with placeholders, patches the byte range, builds the CMS or checks the timestamp token, and writes it in place, rebuilding once with a larger reservation when the estimate was too small; wraps signer and authority failures; always applies a filled field's own lock and refuses a different requested one; with the signing options, timestamp options, encodings, and result. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -22,11 +23,7 @@ package PdfKitSigning_PdfDocumentSigner {
                 "src/DemaConsulting.PdfKit.Signing/PdfSignatureOptions.cs",
                 "src/DemaConsulting.PdfKit.Signing/PdfDocumentTimestampOptions.cs",
                 "src/DemaConsulting.PdfKit.Signing/PdfSubFilter.cs",
-                "src/DemaConsulting.PdfKit.Signing/PdfCertificationLevel.cs",
-                "src/DemaConsulting.PdfKit.Signing/PdfFieldLock.cs",
-                "src/DemaConsulting.PdfKit.Signing/PdfFieldLockAction.cs",
-                "src/DemaConsulting.PdfKit.Signing/PdfSigningResult.cs",
-                "src/DemaConsulting.PdfKit.Signing/PdfSigningException.cs"
+                "src/DemaConsulting.PdfKit.Signing/PdfSigningResult.cs"
             );
             testFiles = ("test/DemaConsulting.PdfKit.Signing.Tests/PdfDocumentSignerTests.cs");
             designFiles = ("docs/design/pdfkit-signing/pdf-document-signer.md");
@@ -55,6 +52,9 @@ package PdfKitSigning_PdfDocumentSigner {
 
     // Draws the appearance of the widget
     dependency PdfDocumentSigner to SignatureAppearanceBuilder;
+
+    // Takes the certification level and field lock options, compares locks, and throws the signing exception
+    dependency PdfDocumentSigner to PdfSigningTypes;
 
     // Opens the snapshot, saves the update with tracked placeholders, writes the signing time, and reports failures
     dependency PdfDocumentSigner to PdfDocument;

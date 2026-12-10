@@ -1,0 +1,106 @@
+namespace DemaConsulting.PdfKit.Signing.Tests;
+
+/// <summary>
+///     Unit tests for the PdfSigningTypes unit: the signing exception, the certification levels, and the field lock.
+/// </summary>
+/// <remarks>
+///     The types have no collaborators other than the PdfKitCore exception base class, so they are tested directly.
+/// </remarks>
+public class PdfSigningTypesTests
+{
+    /// <summary>
+    ///     Proves that a field lock locks the listed fields, their descendants, all fields, or all but the listed ones.
+    /// </summary>
+    [Fact]
+    public void PdfFieldLock_Locks_ActionsAndAncestors()
+    {
+        // Arrange: one lock of each action
+        var include = new PdfFieldLock { Action = PdfFieldLockAction.Include, Fields = ["form.total"] };
+        var exclude = new PdfFieldLock { Action = PdfFieldLockAction.Exclude, Fields = ["notes"] };
+        var all = new PdfFieldLock();
+
+        // Act / Assert: which fields each lock protects
+        Assert.True(include.Locks("form.total"));
+        Assert.True(include.Locks("form.total.cents"));
+        Assert.False(include.Locks("form.totals"));
+        Assert.False(exclude.Locks("notes"));
+        Assert.True(exclude.Locks("total"));
+        Assert.True(all.Locks("anything"));
+    }
+
+    /// <summary>
+    ///     Proves that two locks are the same only with the same action and the same set of listed fields (in any
+    ///     order), and that the field list of a lock of every field does not matter.
+    /// </summary>
+    [Fact]
+    public void PdfFieldLock_IsSameAs_ActionAndFieldSet()
+    {
+        // Arrange: locks that differ in order, content, and action
+        var lockAb = new PdfFieldLock { Action = PdfFieldLockAction.Include, Fields = ["A", "B"] };
+        var lockBa = new PdfFieldLock { Action = PdfFieldLockAction.Include, Fields = ["B", "A"] };
+        var lockA = new PdfFieldLock { Action = PdfFieldLockAction.Include, Fields = ["A"] };
+        var excludeAb = new PdfFieldLock { Action = PdfFieldLockAction.Exclude, Fields = ["A", "B"] };
+        var all = new PdfFieldLock();
+        var allListed = new PdfFieldLock { Action = PdfFieldLockAction.All, Fields = ["A"] };
+
+        // Act / Assert: the comparisons
+        Assert.True(lockAb.IsSameAs(lockBa));
+        Assert.False(lockAb.IsSameAs(lockA));
+        Assert.False(lockAb.IsSameAs(excludeAb));
+        Assert.True(all.IsSameAs(allListed));
+        Assert.False(all.IsSameAs(lockAb));
+    }
+
+    /// <summary>
+    ///     Proves that an undefined action, an empty field name, and an include lock without fields are refused.
+    /// </summary>
+    [Fact]
+    public void PdfFieldLock_Validate_InvalidLocks_Throw()
+    {
+        // Arrange: the invalid locks and a valid one
+        var undefined = new PdfFieldLock { Action = (PdfFieldLockAction)7 };
+        var emptyName = new PdfFieldLock { Action = PdfFieldLockAction.Exclude, Fields = [string.Empty] };
+        var emptyInclude = new PdfFieldLock { Action = PdfFieldLockAction.Include };
+        var valid = new PdfFieldLock { Action = PdfFieldLockAction.Exclude };
+
+        // Act / Assert: refused with the option name; the valid lock passes
+        Assert.Equal("FieldLock", Assert.Throws<ArgumentException>(() => undefined.Validate("FieldLock")).ParamName);
+        Assert.Throws<ArgumentException>(() => emptyName.Validate("FieldLock"));
+        Assert.Throws<ArgumentException>(() => emptyInclude.Validate("FieldLock"));
+        valid.Validate("FieldLock");
+    }
+
+    /// <summary>
+    ///     Proves that the certification levels carry the DocMDP permission values 1 to 3.
+    /// </summary>
+    [Fact]
+    public void PdfCertificationLevel_Values_MatchDocMdpPermissions()
+    {
+        // Act / Assert: the values written as /P
+        Assert.Equal(1, (int)PdfCertificationLevel.NoChanges);
+        Assert.Equal(2, (int)PdfCertificationLevel.FormFilling);
+        Assert.Equal(3, (int)PdfCertificationLevel.FormFillingAndAnnotations);
+    }
+
+    /// <summary>
+    ///     Proves that the signing exception is a PdfKit exception with a default message, a message, and a cause.
+    /// </summary>
+    [Fact]
+    public void PdfSigningException_Constructors_MessageAndCause()
+    {
+        // Arrange: a cause
+        var cause = new InvalidOperationException("token service down");
+
+        // Act: construct each way
+        var withDefault = new PdfSigningException();
+        var withMessage = new PdfSigningException("no space");
+        var withCause = new PdfSigningException("signer failed", cause);
+
+        // Assert: PdfKit exceptions with the message and cause
+        Assert.IsAssignableFrom<PdfException>(withDefault);
+        Assert.False(string.IsNullOrEmpty(withDefault.Message));
+        Assert.Equal("no space", withMessage.Message);
+        Assert.Equal("signer failed", withCause.Message);
+        Assert.Same(cause, withCause.InnerException);
+    }
+}

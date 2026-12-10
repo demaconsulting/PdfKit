@@ -67,3 +67,38 @@ sections:
               Timestamps prove when a signature or document existed; their authority must be trusted separately.
             tests:
               - PdfSignatureVerifier_Verify_Timestamps_ReportAuthorityAndChain
+
+          - id: PdfKitSigning-PdfSignatureVerifier-WeakTimestamp
+            title: >-
+              The PdfSignatureVerifier unit shall report a signature timestamp or document timestamp whose token uses a
+              SHA-1 message imprint as using a weak algorithm, while still checking it.
+            justification: |
+              SHA-1 is broken for collision resistance; a timestamp over a SHA-1 imprint is weak evidence, as a SHA-1
+              signature digest is, and the relying party must be told.
+            tests:
+              - PdfSignatureVerifier_Verify_Sha1DocumentTimestamp_ReportedWeak
+
+          - id: PdfKitSigning-PdfSignatureVerifier-Binding
+            title: >-
+              The PdfSignatureVerifier unit shall report a signature as not covered and not intact, whether or not later
+              changes are analyzed, when its field's value is not an indirect signature dictionary that was written in
+              or before the revision its byte range covers, when a later revision changed or freed that dictionary, when
+              the byte range gap is not inside that dictionary's own object in the signed bytes, or when the field did
+              not hold that dictionary in the covered revision.
+            justification: |
+              Without this binding an unsigned later revision could copy a signature's byte range and contents into a
+              new field, or rewrite the signature's reason, name, or time, and present an intact signature with
+              spoofed meaning, breaking the signature manifestation required by 21 CFR 11.50 and 11.70.
+            tests:
+              - PdfSignatureVerifier_Verify_RewrittenOrBorrowedDictionary_NotCovered
+
+          - id: PdfKitSigning-PdfSignatureVerifier-SignedEntries
+            title: >-
+              The PdfSignatureVerifier unit shall report the name, reason, location, contact information, and signing
+              time of a signature from its signature dictionary as it was in the covered revision, and none when the
+              dictionary is not part of that revision.
+            justification: |
+              Only the entries the signer signed carry the signer's meaning; text added or changed later must never be
+              shown as the signer's.
+            tests:
+              - PdfSignatureVerifier_Verify_RewrittenOrBorrowedDictionary_NotCovered

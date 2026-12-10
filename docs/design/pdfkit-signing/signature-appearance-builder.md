@@ -50,6 +50,7 @@ an automatic size below 4 points. Exceptions of a custom drawing propagate uncha
 
 ### Dependencies
 
+- **PdfSigningTypes** — the signing exception.
 - PdfKitCore: `PdfDocument.CreateFormXObject`, `PdfFormXObject`, `PdfContentBuilder`, `PdfFont`, `PdfStandardFont`,
   `PdfColor`, `PdfMatrix`, and `PdfRectangle`.
 

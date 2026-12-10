@@ -2010,12 +2010,24 @@ reviews:
       - "src/DemaConsulting.PdfKit.Signing/PdfSignatureOptions.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Signing/PdfDocumentTimestampOptions.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Signing/PdfSubFilter.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Signing/PdfSigningResult.cs"             # unit source
+      - "test/DemaConsulting.PdfKit.Signing.Tests/PdfDocumentSignerTests.cs"  # unit tests
+
+  # PdfKitSigning-PdfSigningTypes Review (one per unit)
+  - id: PdfKitSigning-PdfSigningTypes
+    title: Review that PdfKitSigning PdfSigningTypes Implementation is Correct
+    context:
+      - "docs/design/pdfkit-signing.md"
+      - "docs/reqstream/pdfkit-signing.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-signing/pdf-signing-types.yaml"              # unit requirements
+      - "docs/design/pdfkit-signing/pdf-signing-types.md"                   # unit design
+      - "docs/verification/pdfkit-signing/pdf-signing-types.md"             # unit verification
+      - "src/DemaConsulting.PdfKit.Signing/PdfSigningException.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Signing/PdfCertificationLevel.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Signing/PdfFieldLock.cs"                 # unit source
       - "src/DemaConsulting.PdfKit.Signing/PdfFieldLockAction.cs"           # unit source
-      - "src/DemaConsulting.PdfKit.Signing/PdfSigningResult.cs"             # unit source
-      - "src/DemaConsulting.PdfKit.Signing/PdfSigningException.cs"          # unit source
-      - "test/DemaConsulting.PdfKit.Signing.Tests/PdfDocumentSignerTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Signing.Tests/PdfSigningTypesTests.cs"  # unit tests
 
   # PdfKitSigning-RevisionChangeAnalyzer Review (one per unit)
   - id: PdfKitSigning-RevisionChangeAnalyzer

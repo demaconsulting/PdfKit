@@ -16,7 +16,8 @@ sections:
               fields, as document security when it adds a document timestamp, as form filling when it changes the
               values of other fields, as annotations when it adds or changes annotations other than widgets, and as
               other changes when it changes page content, document information, adds other fields, adds objects nothing
-              changed refers to, or deletes objects.
+              changed refers to, deletes objects, or adds a signature field or signature value that is not a new
+              signature whose byte range ends with that update (a copy or reuse of an earlier signature).
             justification: |
               The DocMDP permission levels (ISO 32000-2 §12.8.2.2) are defined by these kinds of change; a verifier must
               tell a later approval from a change to signed content.

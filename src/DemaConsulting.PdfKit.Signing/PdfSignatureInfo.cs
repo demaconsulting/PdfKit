@@ -14,6 +14,14 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         revision (<see cref="CoversWholeFile"/> is false) and <see cref="LaterRevisions"/> lists what they changed.
 ///     </para>
 ///     <para>
+///         The descriptive entries (<see cref="Name"/>, <see cref="Reason"/>, <see cref="Location"/>,
+///         <see cref="ContactInfo"/>, and <see cref="SigningTime"/>) are read from the signature dictionary as it was in
+///         the revision the signature covers, so a later revision cannot change what is shown; they are null when the
+///         dictionary is not part of the covered revision (an issue of kind
+///         <see cref="PdfSignatureIssueKind.SignatureNotCovered"/> or <see cref="PdfSignatureIssueKind.InvalidByteRange"/>
+///         says why).
+///     </para>
+///     <para>
 ///         Immutable and thread-safe.
 ///     </para>
 /// </remarks>
@@ -169,9 +177,16 @@ public sealed class PdfSignatureInfo
     public IReadOnlyList<PdfSignatureIssue> Issues { get; internal init; } = [];
 
     /// <summary>
-    ///     Gets a value indicating whether the signature is intact: valid byte range, digest, and signature, a bound
-    ///     signer certificate for PAdES, a valid timestamp when present, and only permitted later changes.
+    ///     Gets a value indicating whether the signature is intact: valid byte range, digest, and signature, a signature
+    ///     dictionary and field bound to the signed revision (written in or before it, unchanged since, and excluded by
+    ///     the byte range as its own <c>/Contents</c>), a bound signer certificate for PAdES, a valid timestamp when
+    ///     present, and only permitted later changes.
     /// </summary>
+    /// <remarks>
+    ///     With <see cref="PdfVerificationOptions.AnalyzeChanges"/> off, later revisions are not judged: the value then
+    ///     says only that the covered revision is intact and that the signature itself was not changed afterwards;
+    ///     whether later revisions changed the document in permitted ways is not known.
+    /// </remarks>
     public bool IsIntact { get; internal init; }
 
     /// <summary>

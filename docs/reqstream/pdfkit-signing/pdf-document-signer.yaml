@@ -3,7 +3,7 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfDocumentSigner unit of the PdfKitSigning system: the signing facade with its
-#   options, results, field locks, and exception
+#   options and results
 
 sections:
   - title: PdfKitSigning Requirements
@@ -42,11 +42,12 @@ sections:
 
           - id: PdfKitSigning-PdfDocumentSigner-Permissions
             title: >-
-              The PdfDocumentSigner unit shall refuse a certification when the document already has a signature and
-              apply the lock of an existing signature field when no lock is requested.
+              The PdfDocumentSigner unit shall refuse a certification when the document already has a signature, always
+              apply the lock of an existing signature field, and refuse a requested lock that differs from it before the
+              signer is called.
             justification: |
               Only the first signature may certify a document (ISO 32000-2 §12.8.2.2); a prepared field lock expresses
-              the workflow's intent.
+              the form author's intent (ISO 32000-2 §12.7.5.5) and must not be weakened or replaced by the signer.
             tests:
               - PdfDocumentSigner_SignAsync_PermissionRules_EnforcedAndLocksApplied
 
@@ -58,12 +59,3 @@ sections:
               A document timestamp is evidence of time only when its token is valid for the document.
             tests:
               - PdfDocumentSigner_AddDocumentTimestampAsync_TokenChecked
-
-          - id: PdfKitSigning-PdfDocumentSigner-FieldLock
-            title: >-
-              The PdfDocumentSigner unit shall define field locks that protect the listed fields and their descendants,
-              every field, or every field except the listed ones.
-            justification: |
-              Callers state which field values a signature protects; verifiers apply the same rule.
-            tests:
-              - PdfFieldLock_Locks_ActionsAndAncestors

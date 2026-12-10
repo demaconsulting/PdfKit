@@ -1,5 +1,6 @@
 package PdfKitSigning_SignatureAppearanceBuilder {
     private import SoftwareItemMetadata::*;
+    private import PdfKitSigning_PdfSigningTypes::*;
     private import PdfKitCore_PdfDocument::*;
     private import PdfKitCore_PdfFormXObject::*;
     private import PdfKitCore_PdfContentBuilder::*;
@@ -22,6 +23,9 @@ package PdfKitSigning_SignatureAppearanceBuilder {
             requirementFiles = ("docs/reqstream/pdfkit-signing/signature-appearance-builder.yaml");
         }
     }
+
+    // Throws the signing exception for text the font cannot encode
+    dependency SignatureAppearanceBuilder to PdfSigningTypes;
 
     // Creates and draws the appearance form XObject
     dependency SignatureAppearanceBuilder to PdfDocument;

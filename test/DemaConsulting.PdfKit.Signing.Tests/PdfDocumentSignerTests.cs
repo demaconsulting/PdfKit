@@ -4,7 +4,7 @@ using DemaConsulting.PdfKit.Signing.Tests.TestSupport;
 namespace DemaConsulting.PdfKit.Signing.Tests;
 
 /// <summary>
-///     Unit tests for the PdfDocumentSigner unit: the signing facade, its options, results, and field locks.
+///     Unit tests for the PdfDocumentSigner unit: the signing facade, its options, and results.
 /// </summary>
 /// <remarks>
 ///     The external signer and the time-stamping authority are the in-process test doubles, which record their calls;
@@ -112,7 +112,7 @@ public class PdfDocumentSignerTests
 
     /// <summary>
     ///     Proves that certification is refused after another signature, and that the lock of an existing field is
-    ///     applied when no lock is given.
+    ///     always applied: when no lock is given or the same lock is given, while a different requested lock is refused.
     /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
     [Fact]
@@ -121,17 +121,32 @@ public class PdfDocumentSignerTests
         // Arrange: a signed document, and a form whose approval field locks the comment field
         var token = TestContext.Current.CancellationToken;
         var signed = await PdfDocumentSigner.SignAsync(SigningTestDocuments.SimpleDocument(), TestCertificates.Signer(), null, token);
-        var form = SigningTestDocuments.FormDocument(new PdfFieldLock { Action = PdfFieldLockAction.Include, Fields = ["Comment"] });
+        var commentLock = new PdfFieldLock { Action = PdfFieldLockAction.Include, Fields = ["Comment"] };
+        var form = SigningTestDocuments.FormDocument(commentLock);
+        var signer = new AsyncTestSigner(TestCertificates.Rsa2048);
 
-        // Act: certify the signed document, and sign the locked field
+        // Act: certify the signed document, sign the locked field with a weaker lock, with no lock, and with the same lock
         await Assert.ThrowsAsync<PdfSigningException>(() => PdfDocumentSigner.SignAsync(
             signed, TestCertificates.Signer(), new PdfSignatureOptions { Certification = PdfCertificationLevel.FormFilling }, token));
+        var weaker = new PdfSignatureOptions
+        {
+            FieldName = "Approval",
+            FieldLock = new PdfFieldLock { Action = PdfFieldLockAction.Include, Fields = ["Other"] },
+        };
+        var refused = await Assert.ThrowsAsync<PdfSigningException>(() => PdfDocumentSigner.SignAsync(form, signer, weaker, token));
         var locked = await PdfDocumentSigner.SignAsync(form, TestCertificates.Signer(), new PdfSignatureOptions { FieldName = "Approval" }, token);
-        using var document = PdfDocument.Open(locked);
-        var signature = SignatureFieldReader.ReadFields(document, out _).Single(field => field.FullName == "Approval").ValueDictionary!;
+        var same = await PdfDocumentSigner.SignAsync(
+            form, TestCertificates.Signer(), new PdfSignatureOptions { FieldName = "Approval", FieldLock = commentLock }, token);
 
-        // Assert: the field's lock became the signature's FieldMDP lock
-        Assert.Equal(["Comment"], SignatureFieldReader.GetFieldLock(document, signature)!.Fields);
+        // Assert: the refusal names the field before the signer is called; the field's lock became the FieldMDP lock
+        Assert.Contains("Approval", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(0, signer.Calls);
+        foreach (var file in new[] { locked, same })
+        {
+            using var document = PdfDocument.Open(file);
+            var signature = SignatureFieldReader.ReadFields(document, out _).Single(field => field.FullName == "Approval").ValueDictionary!;
+            Assert.Equal(["Comment"], SignatureFieldReader.GetFieldLock(document, signature)!.Fields);
+        }
     }
 
     /// <summary>
@@ -160,25 +175,5 @@ public class PdfDocumentSignerTests
         Assert.Equal("Stamp", result.FieldName);
         await Assert.ThrowsAsync<ArgumentException>(() => PdfDocumentSigner.AddDocumentTimestampAsync(
             pdf, authority, new PdfDocumentTimestampOptions { ContentsSize = 1 }, token));
-    }
-
-    /// <summary>
-    ///     Proves that a field lock locks the listed fields, their descendants, all fields, or all but the listed ones.
-    /// </summary>
-    [Fact]
-    public void PdfFieldLock_Locks_ActionsAndAncestors()
-    {
-        // Arrange: one lock of each action
-        var include = new PdfFieldLock { Action = PdfFieldLockAction.Include, Fields = ["form.total"] };
-        var exclude = new PdfFieldLock { Action = PdfFieldLockAction.Exclude, Fields = ["notes"] };
-        var all = new PdfFieldLock();
-
-        // Act / Assert: which fields each lock protects
-        Assert.True(include.Locks("form.total"));
-        Assert.True(include.Locks("form.total.cents"));
-        Assert.False(include.Locks("form.totals"));
-        Assert.False(exclude.Locks("notes"));
-        Assert.True(exclude.Locks("total"));
-        Assert.True(all.Locks("anything"));
     }
 }

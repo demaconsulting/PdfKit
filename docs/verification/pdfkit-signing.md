@@ -9,7 +9,7 @@ The PdfKitSigning system is verified through system-level tests that exercise th
 perspective of a consumer. Each test uses only the public API: it generates a PDF document with the public PdfKitCore
 API, signs it with `PdfDocumentSigner` (with `PdfCertificateSigner` or an external asynchronous test signer), and checks
 the signed file with `PdfSignatureVerifier`, and independently with PdfKitCore (the written field, widget, and
-appearance) and System.Security.Cryptography.Pkcs (the CMS attributes). The whole integrated system (all eleven units)
+appearance) and System.Security.Cryptography.Pkcs (the CMS attributes). The whole integrated system (all twelve units)
 runs as a real caller would use it; the only test doubles are the key holder of the external signer and an in-process
 time-stamping authority, both at the system's external interfaces.
 
@@ -148,6 +148,15 @@ A byte range that is a number, negative, overlapping, outside the file, or not a
 unparsable signature dictionary; contents over the limit; malformed CMS; and a CMS with two signers are each reported
 with their issue kind, the signature not intact, and nothing thrown. This scenario is tested by
 `PdfKitSigning_Verify_HostileInputs_ReportsIssuesWithoutThrowing`.
+
+### Verification: Spoofed Signature Dictionaries
+
+After Alice signs with the reason "Reviewed", an unsigned update adds a field `FinalApproval` whose new dictionary
+copies her byte range and contents with its own reason, name, and time; or adds a field that points at her dictionary;
+or rewrites her dictionary's reason. With and without change analysis, the spoofed or rewritten signature is not intact
+with a `SignatureNotCovered` issue and never shows the spoofed text (the rewritten and borrowed ones show "Reviewed");
+Alice's own signature stays bound, and the copying update is a not-permitted other change when changes are analyzed.
+This scenario is tested by `PdfKitSigning_Verify_SpoofedSignatureDictionary_ReportedNotCovered`.
 
 ### Timestamps
 

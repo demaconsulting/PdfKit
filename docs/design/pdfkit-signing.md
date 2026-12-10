@@ -10,9 +10,11 @@ PdfKitSigning is the digital signature library of PdfKit. It signs PDF documents
 bytes and every earlier signature stay intact, and verifies the signatures and timestamps of a document. It serves
 regulated record workflows such as ReviewCenter's 21 CFR Part 11 attestations, in which several signers sign the same
 record in sequence with local certificates or keys held in Azure Key Vault or hardware tokens. The system is built on
-the public API of PdfKitCore and the System.Security.Cryptography.Pkcs runtime OTS item, and consists of eleven units,
+the public API of PdfKitCore and the System.Security.Cryptography.Pkcs runtime OTS item, and consists of twelve units,
 all directly under the system:
 
+- **PdfSigningTypes**: the public types shared by the other units: the signing exception, the certification levels,
+  and the field lock
 - **PdfCertificateSigner**: the `IPdfSigner` contract of the key operation and the signer for certificates whose
   private key the process can use (RSA PKCS #1 v1.5 and PSS, ECDSA P-256, P-384, and P-521)
 - **CmsSignatureBuilder**: builds the detached CMS SignedData around a signature value awaited from the signer, with the
@@ -43,7 +45,8 @@ flowchart TD
     subgraph Verification
         V1[PdfSignatureVerifier] --> V2[SignatureFieldReader: signed fields]
         V2 --> V3[SignatureByteRange: check against raw file]
-        V3 --> V4[CmsSignatureReader or timestamp token check]
+        V3 --> V3B[Binding: dictionary and field as in the covered revision]
+        V3B --> V4[CmsSignatureReader or timestamp token check]
         V4 --> V5[RevisionChangeAnalyzer: later revisions]
         V5 --> V6[PdfSignatureVerification]
     end
@@ -126,10 +129,13 @@ within the library, not segregated items.
 1. **Input**: PDF bytes (with a password when encrypted) and options
 2. **Fields**: the signed signature fields, the certification signature and level
 3. **Byte range**: checked against the raw file; contents taken from the gap and compared with a direct `/Contents`
-4. **Cryptography**: CMS digest, signature, binding, and signature timestamp; or the document timestamp token
-5. **Trust**: chains under the caller's policies, when given
-6. **Changes**: the revisions after the covered one analyzed and judged against the certification and field lock
-7. **Output**: a `PdfSignatureVerification` with one `PdfSignatureInfo` per signature
+4. **Binding**: the signature dictionary must be in force in the covered revision and never rewritten later, the gap
+   must lie inside that dictionary's own object, and the field must hold it in the covered revision; the descriptive
+   entries are read from that revision
+5. **Cryptography**: CMS digest, signature, binding, and signature timestamp; or the document timestamp token
+6. **Trust**: chains under the caller's policies, when given
+7. **Changes**: the revisions after the covered one analyzed and judged against the certification and field lock
+8. **Output**: a `PdfSignatureVerification` with one `PdfSignatureInfo` per signature
 
 ## Design Constraints
 
@@ -156,6 +162,16 @@ within the library, not segregated items.
   own revision) and a created one in full; signing works on a fresh document opened from those bytes.
 - **Verification from raw bytes.** The signature contents are read from the byte range gap, so encrypted documents
   verify even where the parser decrypted an indirect `/Contents`.
+- **Signature bound to its signed revision.** A valid byte range and CMS prove only that some bytes were signed; they
+  do not prove that the dictionary claiming them is the one that was signed. The verifier therefore requires the
+  signature dictionary to be in force in the covered revision and unchanged since (from the cross-reference entries of
+  each revision), the byte range gap to lie inside that dictionary's own written object, and the field to hold the
+  dictionary in the covered revision, and it reads every descriptive entry from that revision. This defeats the
+  signature duplication and attribute spoofing attacks (a later unsigned field copying a genuine signature with its own
+  reason, name, or time, or a later rewrite of the genuine dictionary) independently of `AnalyzeChanges`; the change
+  analyzer also counts such a copy as another change rather than a signature.
+- **Shared types in their own unit.** The exception, certification level, and field lock are used by most units; they
+  form the PdfSigningTypes unit below the facades so that no unit depends on the signing facade for them.
 - **Change classification.** Each later revision is compared object by object with the previous one through
   `PdfRevision.DefinedObjects`; changes are classified by role, and added objects inherit the class of what refers to
   them (see *RevisionChangeAnalyzer*). Without certification, changes up to annotations are permitted.
@@ -184,12 +200,13 @@ filling.
 | --- | --- | --- |
 | `PdfSignatureOptions.ContentsSize` | Estimate, one retry | `PdfSigningException` naming the size needed |
 | Reservation | 1 KiB to 4 MiB | Options refused, or the signature fails |
-| `PdfHttpTimestampClient.MaxResponseSize` | 1 MiB | `PdfSigningException` |
+| `PdfHttpTimestampClient.MaxResponseSize` | 1 MiB | `PdfSigningException`; never buffered past the limit |
 | `PdfVerificationOptions.MaxSignatureContentsSize` | 1 MiB | Invalid byte range issue |
 | `PdfVerificationOptions.MaxRevisionsAnalyzed` | 100 | Truncated analysis; not intact |
 | `PdfVerificationOptions.MaxChangedObjects` | 10 000 | Truncated revision; not intact |
 | `PdfVerificationOptions.MaxSignatures` | 1000 | Further signatures not verified; document issue |
 | Field tree (SignatureFieldReader) | 64 levels, 10 000 fields | Partial field list; document issue |
+| Object scan around a gap (SignatureByteRange) | 1 MiB each way | Gap not inside its object; not intact |
 
 Tests assert completion and the reported findings, never wall-clock time.
 

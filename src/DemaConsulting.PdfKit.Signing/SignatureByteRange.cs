@@ -41,7 +41,9 @@ internal sealed record ByteRangeCheck(
 ///         arithmetic before any byte is touched: four non-negative integers starting at 0, a gap that is exactly one
 ///         hexadecimal string of bounded size, and an end inside the file that is a revision boundary. The signature
 ///         contents are taken from the raw gap bytes rather than the parsed dictionary, so they are available even
-///         when an encrypted document's parser decrypted an indirect string. Stateless and thread-safe.
+///         when an encrypted document's parser decrypted an indirect string. <see cref="IsInsideObject"/> then lets the
+///         verifier confirm that the gap is the <c>/Contents</c> of the signature dictionary that claims it, so a copy
+///         of another signature's byte range is recognized. Stateless and thread-safe.
 ///     </para>
 /// </remarks>
 internal static class SignatureByteRange
@@ -50,6 +52,11 @@ internal static class SignatureByteRange
     ///     The value of each placeholder integer: ten digits, enough for any offset below 10 GB.
     /// </summary>
     public const long PlaceholderValue = 9_999_999_999;
+
+    /// <summary>
+    ///     The largest distance, in bytes, scanned from a byte range gap for the keywords of the object around it.
+    /// </summary>
+    public const int MaxObjectScan = 1_048_576;
 
     /// <summary>
     ///     Creates the zero-filled hexadecimal <c>/Contents</c> placeholder.
@@ -209,13 +216,41 @@ internal static class SignatureByteRange
     }
 
     /// <summary>
+    ///     Determines whether the gap of a checked byte range lies inside the written definition of an indirect
+    ///     object, that is whether the excluded hexadecimal string is that object's own <c>/Contents</c>.
+    /// </summary>
+    /// <remarks>
+    ///     The bytes around the gap are signed, so they are the signer's own: the nearest object keyword before the
+    ///     gap must be the header <c>N G obj</c> of the object, and the nearest one after it the <c>endobj</c> that
+    ///     closes it. Both scans stop after <see cref="MaxObjectScan"/> bytes, which keeps the work bounded for hostile
+    ///     files. A signature dictionary stored in an object stream has no written <c>/Contents</c> and never passes.
+    /// </remarks>
+    /// <param name="file">The file, or the bytes of the covered revision.</param>
+    /// <param name="values">The four checked byte range values.</param>
+    /// <param name="id">The identity of the signature dictionary.</param>
+    /// <returns><see langword="true"/> when the gap is inside the object's definition.</returns>
+    public static bool IsInsideObject(ReadOnlySpan<byte> file, IReadOnlyList<long> values, PdfObjectId id)
+    {
+        if (values.Count != 4 || values[2] > file.Length)
+        {
+            return false;
+        }
+
+        // The nearest keyword before the gap is this object's header, and the nearest after it is endobj
+        var before = FindKeyword(file, (int)values[1], backward: true);
+        var after = FindKeyword(file, (int)values[2], backward: false);
+        return before is { IsEnd: false } header && header.Number == id.Number && header.Generation == id.Generation &&
+               after is { IsEnd: true };
+    }
+
+    /// <summary>
     ///     Finds the revision a byte range ending at an offset covers.
     /// </summary>
     /// <param name="file">The file.</param>
     /// <param name="revisions">The revisions.</param>
     /// <param name="end">The end of the covered bytes.</param>
     /// <returns>The revision index, or null when the offset is not a revision boundary.</returns>
-    private static int? FindRevision(ReadOnlySpan<byte> file, IReadOnlyList<PdfRevision> revisions, long end)
+    internal static int? FindRevision(ReadOnlySpan<byte> file, IReadOnlyList<PdfRevision> revisions, long end)
     {
         foreach (var revision in revisions)
         {
@@ -240,6 +275,124 @@ internal static class SignatureByteRange
 
         return null;
     }
+
+    /// <summary>
+    ///     Finds the nearest <c>obj</c> or <c>endobj</c> keyword before or after an offset, within
+    ///     <see cref="MaxObjectScan"/> bytes.
+    /// </summary>
+    /// <param name="file">The file.</param>
+    /// <param name="offset">The offset to scan from.</param>
+    /// <param name="backward">Whether to scan toward the start of the file.</param>
+    /// <returns>The keyword found, or null when none is within the bound.</returns>
+    private static ObjectKeyword? FindKeyword(ReadOnlySpan<byte> file, int offset, bool backward)
+    {
+        var step = backward ? -1 : 1;
+        var start = backward ? offset - 3 : offset;
+        var limit = backward ? Math.Max(0, offset - MaxObjectScan) : Math.Min(file.Length - 3, offset + MaxObjectScan);
+        for (var index = start; backward ? index >= limit : index <= limit; index += step)
+        {
+            if (index < 0 || index + 3 > file.Length || !file.Slice(index, 3).SequenceEqual("obj"u8) ||
+                (index + 3 < file.Length && !IsWhitespaceOrDelimiter(file[index + 3])))
+            {
+                continue;
+            }
+
+            if (ReadKeyword(file, index) is { } keyword)
+            {
+                return keyword;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     Reads the keyword whose <c>obj</c> letters start at an offset: <c>endobj</c>, or an object header.
+    /// </summary>
+    /// <param name="file">The file.</param>
+    /// <param name="index">The offset of the <c>obj</c> letters.</param>
+    /// <returns>The keyword, or null when the letters belong to other text.</returns>
+    private static ObjectKeyword? ReadKeyword(ReadOnlySpan<byte> file, int index)
+    {
+        if (index >= 3 && file.Slice(index - 3, 3).SequenceEqual("end"u8))
+        {
+            return index == 3 || IsWhitespaceOrDelimiter(file[index - 4]) ? new ObjectKeyword(true, 0, 0) : null;
+        }
+
+        // An object header is "number whitespace generation whitespace obj"
+        var position = index;
+        if (!SkipWhitespace(file, ref position) ||
+            ReadNumberBackward(file, ref position) is not { } generation ||
+            !SkipWhitespace(file, ref position) ||
+            ReadNumberBackward(file, ref position) is not { } number ||
+            (position > 0 && !IsWhitespaceOrDelimiter(file[position - 1])))
+        {
+            return null;
+        }
+
+        return new ObjectKeyword(false, number, generation);
+    }
+
+    /// <summary>
+    ///     Moves backward over at least one whitespace byte.
+    /// </summary>
+    /// <param name="file">The file.</param>
+    /// <param name="position">The position after the whitespace; moved to its first byte.</param>
+    /// <returns><see langword="true"/> when at least one whitespace byte was skipped.</returns>
+    private static bool SkipWhitespace(ReadOnlySpan<byte> file, ref int position)
+    {
+        var start = position;
+        while (position > 0 && IsWhitespace(file[position - 1]))
+        {
+            position--;
+        }
+
+        return position < start;
+    }
+
+    /// <summary>
+    ///     Reads a non-negative decimal integer of up to ten digits that ends at a position.
+    /// </summary>
+    /// <param name="file">The file.</param>
+    /// <param name="position">The position after the digits; moved to the first digit.</param>
+    /// <returns>The value, or null when there are no digits or it is too large.</returns>
+    private static int? ReadNumberBackward(ReadOnlySpan<byte> file, ref int position)
+    {
+        var end = position;
+        while (position > 0 && end - position < 10 && char.IsAsciiDigit((char)file[position - 1]))
+        {
+            position--;
+        }
+
+        if (position == end || (position > 0 && char.IsAsciiDigit((char)file[position - 1])))
+        {
+            return null;
+        }
+
+        var value = 0L;
+        foreach (var digit in file[position..end])
+        {
+            value = (value * 10) + (digit - '0');
+        }
+
+        return value <= int.MaxValue ? (int)value : null;
+    }
+
+    /// <summary>
+    ///     Determines whether a byte is PDF whitespace (ISO 32000-2 §7.2.3).
+    /// </summary>
+    /// <param name="value">The byte.</param>
+    /// <returns><see langword="true"/> for whitespace.</returns>
+    private static bool IsWhitespace(byte value) => value is 0 or 9 or 10 or 12 or 13 or 32;
+
+    /// <summary>
+    ///     Determines whether a byte is PDF whitespace or a delimiter.
+    /// </summary>
+    /// <param name="value">The byte.</param>
+    /// <returns><see langword="true"/> for whitespace and delimiters.</returns>
+    private static bool IsWhitespaceOrDelimiter(byte value) =>
+        IsWhitespace(value) || value is (byte)'(' or (byte)')' or (byte)'<' or (byte)'>' or (byte)'[' or (byte)']' or
+            (byte)'{' or (byte)'}' or (byte)'/' or (byte)'%';
 
     /// <summary>
     ///     Determines whether every byte is a hexadecimal digit.
@@ -291,4 +444,12 @@ internal static class SignatureByteRange
     /// <returns>The findings.</returns>
     private static ByteRangeCheck Invalid(IReadOnlyList<long> values, string problem) =>
         new(values, false, problem, null, null, false);
+
+    /// <summary>
+    ///     An object keyword found near a byte range gap.
+    /// </summary>
+    /// <param name="IsEnd">Whether it is <c>endobj</c> rather than an object header.</param>
+    /// <param name="Number">The object number of a header.</param>
+    /// <param name="Generation">The generation number of a header.</param>
+    private readonly record struct ObjectKeyword(bool IsEnd, int Number, int Generation);
 }

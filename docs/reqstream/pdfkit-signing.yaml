@@ -84,6 +84,7 @@ sections:
           - PdfKitSigning-CmsSignatureBuilder-AsyncSigner
           - PdfKitSigning-CmsSignatureBuilder-VerifyValue
           - PdfKitSigning-PdfDocumentSigner-Failures
+          - PdfKitSigning-PdfSigningTypes-Exception
         tests:
           - PdfKitSigning_Sign_ExternalAsyncSigner_SignsWithoutPrivateKey
 
@@ -119,6 +120,7 @@ sections:
         children:
           - PdfKitSigning-PdfDocumentSigner-Update
           - PdfKitSigning-PdfSignatureVerifier-Enumerate
+          - PdfKitSigning-PdfSignatureVerifier-SignedEntries
           - PdfKitSigning-CmsSignatureReader-Decode
         tests:
           - PdfKitSigning_Verify_SignedDocument_ReportsSignatureProperties
@@ -166,6 +168,7 @@ sections:
           - PdfKitSigning-SignatureFieldBuilder-Permissions
           - PdfKitSigning-SignatureFieldReader-Permissions
           - PdfKitSigning-PdfDocumentSigner-Permissions
+          - PdfKitSigning-PdfSigningTypes-CertificationLevels
         tests:
           - PdfKitSigning_Sign_CertifiedNoChanges_RefusesFurtherSignature
           - PdfKitSigning_Workflow_CertifiedFormFillingThenApprovals_ChangesPermitted
@@ -173,13 +176,15 @@ sections:
       - id: PdfKitSigning-FieldLocks
         title: >-
           The library shall record field locks (all fields, the listed fields, or all but the listed fields) in a
-          signature, apply the lock of an existing signature field, and report later changes to locked fields as not
-          permitted.
+          signature, always apply the lock of an existing signature field (refusing a different requested lock), and
+          report later changes to locked fields as not permitted.
         tags: [system]
         justification: |
           Field locks (FieldMDP, ISO 32000-2 §12.8.2.4) protect the values a signer approved.
         children:
-          - PdfKitSigning-PdfDocumentSigner-FieldLock
+          - PdfKitSigning-PdfSigningTypes-FieldLock
+          - PdfKitSigning-PdfSigningTypes-FieldLockComparison
+          - PdfKitSigning-PdfSigningTypes-FieldLockValidation
           - PdfKitSigning-PdfDocumentSigner-Permissions
           - PdfKitSigning-SignatureFieldBuilder-Permissions
           - PdfKitSigning-RevisionChangeAnalyzer-Objects
@@ -227,6 +232,7 @@ sections:
           - PdfKitSigning-PdfHttpTimestampClient-Request
           - PdfKitSigning-PdfHttpTimestampClient-Response
           - PdfKitSigning-PdfHttpTimestampClient-Arguments
+          - PdfKitSigning-CmsSignatureBuilder-EcdsaForms
           - PdfKitSigning-PdfHttpTimestampClient-TokenCheck
         tests:
           - PdfKitSigning_Sign_SignatureTimestamp_EmbedsValidToken
@@ -304,7 +310,9 @@ sections:
           A timestamp is only evidence when it covers the signature or document and verifies.
         children:
           - PdfKitSigning-PdfSignatureVerifier-Timestamps
+          - PdfKitSigning-PdfSignatureVerifier-WeakTimestamp
           - PdfKitSigning-PdfHttpTimestampClient-TokenCheck
+          - PdfKitSigning-PdfHttpTimestampClient-WeakImprint
           - PdfKitSigning-CmsSignatureReader-Attributes
         tests:
           - PdfKitSigning_Sign_SignatureTimestamp_EmbedsValidToken
@@ -338,7 +346,7 @@ sections:
           must be reported.
         children:
           - PdfKitSigning-SignatureFieldReader-Permissions
-          - PdfKitSigning-PdfDocumentSigner-FieldLock
+          - PdfKitSigning-PdfSigningTypes-FieldLock
           - PdfKitSigning-RevisionChangeAnalyzer-Classification
         tests:
           - PdfKitSigning_Workflow_CertifiedFormFillingThenApprovals_ChangesPermitted
@@ -355,6 +363,28 @@ sections:
           - PdfKitSigning-PdfSignatureVerifier-Inputs
         tests:
           - PdfKitSigning_Verify_EncryptedSignedFixture_VerifiesSignature
+
+      - id: PdfKitSigning-SignatureBinding
+        title: >-
+          The library shall report a signature as not intact, and never show text added or changed after it as the
+          signer's, when its signature dictionary or field is not bound to the revision its byte range covers: the
+          dictionary was written after that revision or changed or removed later, the byte range does not exclude that
+          dictionary's own contents, or the field did not hold the signature in that revision; this holds whether or not
+          later changes are analyzed, and an update that adds such a copied or reused signature is not a signature
+          change.
+        tags: [system]
+        justification: |
+          An unsigned later revision could otherwise copy a genuine signature's byte range and contents into a new
+          field, or rewrite the signature's reason, name, or time, and present it as an intact signature with a spoofed
+          meaning. 21 CFR 11.50 and 11.70 require the meaning of a signature to be shown and the signature to be linked
+          to its record so that it cannot be transferred.
+        children:
+          - PdfKitSigning-PdfSignatureVerifier-Binding
+          - PdfKitSigning-PdfSignatureVerifier-SignedEntries
+          - PdfKitSigning-SignatureByteRange-ObjectSpan
+          - PdfKitSigning-RevisionChangeAnalyzer-Classification
+        tests:
+          - PdfKitSigning_Verify_SpoofedSignatureDictionary_ReportedNotCovered
 
       - id: PdfKitSigning-HostileInput
         title: >-

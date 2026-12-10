@@ -1,4 +1,5 @@
 package PdfKitSigning {
+    public import PdfKitSigning_PdfSigningTypes::*;
     public import PdfKitSigning_PdfCertificateSigner::*;
     public import PdfKitSigning_CmsSignatureBuilder::*;
     public import PdfKitSigning_CmsSignatureReader::*;
@@ -40,6 +41,7 @@ package PdfKitSigning {
             requirementFiles = ("docs/reqstream/pdfkit-signing.yaml");
         }
 
+        part signingTypes : PdfSigningTypes;
         part certificateSigner : PdfCertificateSigner;
         part cmsSignatureBuilder : CmsSignatureBuilder;
         part cmsSignatureReader : CmsSignatureReader;

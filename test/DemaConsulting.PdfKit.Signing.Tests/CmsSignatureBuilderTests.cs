@@ -1,4 +1,5 @@
 using System.Formats.Asn1;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
@@ -117,6 +118,52 @@ public class CmsSignatureBuilderTests
         var cms = new SignedCms(new ContentInfo(Content), detached: true);
         cms.Decode(signature.Encoded);
         cms.CheckSignature(verifySignatureOnly: true);
+    }
+
+    /// <summary>
+    ///     Proves that a DER ECDSA value exactly as long as the IEEE P1363 form (two coordinates) is used as DER rather
+    ///     than misread as P1363, and that a malformed value is refused.
+    /// </summary>
+    [Fact]
+    public void CmsSignatureBuilder_NormalizeSignature_DerValueOfP1363Length_UsedAsDer()
+    {
+        // Arrange: a P-256 signer and a valid signature (r, s) whose DER form is 64 bytes, made by choosing s with a
+        // known nonce k and solving the digest: h = s * k - r * d (mod n)
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var certificate = new CertificateRequest("CN=Normalize", key, HashAlgorithmName.SHA256)
+            .CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        using var nonce = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var order = new BigInteger(Convert.FromHexString(
+            "FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551"), isUnsigned: true, isBigEndian: true);
+        var nonceParameters = nonce.ExportParameters(true);
+        var k = new BigInteger(nonceParameters.D, isUnsigned: true, isBigEndian: true);
+        var r = new BigInteger(nonceParameters.Q.X, isUnsigned: true, isBigEndian: true) % order;
+        var d = new BigInteger(key.ExportParameters(true).D, isUnsigned: true, isBigEndian: true);
+        var sBytes = RandomNumberGenerator.GetBytes(58 - r.GetByteCount());
+        sBytes[0] = (byte)((sBytes[0] & 0x7F) | 0x01);
+        var s = new BigInteger(sBytes, isUnsigned: true, isBigEndian: true);
+        var h = (((s * k) - (r * d)) % order + order) % order;
+        var hash = new byte[32];
+        var hBytes = h.ToByteArray(isUnsigned: true, isBigEndian: true);
+        hBytes.CopyTo(hash, 32 - hBytes.Length);
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            writer.WriteInteger(r);
+            writer.WriteInteger(s);
+        }
+
+        var der = writer.Encode();
+
+        // Act: normalize the DER value, and a malformed value of another length
+        var normalized = CmsSignatureBuilder.NormalizeSignature(certificate, PdfSignatureAlgorithm.Ecdsa, PdfDigestAlgorithm.Sha256, hash, der);
+
+        // Assert: the 64-byte DER value verifies and is used unchanged; the malformed value is refused
+        Assert.Equal(64, der.Length);
+        Assert.True(key.VerifyHash(hash, der, DSASignatureFormat.Rfc3279DerSequence));
+        Assert.Equal(der, normalized);
+        Assert.Throws<PdfSigningException>(() => CmsSignatureBuilder.NormalizeSignature(
+            certificate, PdfSignatureAlgorithm.Ecdsa, PdfDigestAlgorithm.Sha256, hash, new byte[63]));
     }
 
     /// <summary>

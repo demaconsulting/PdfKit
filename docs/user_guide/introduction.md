@@ -2511,7 +2511,8 @@ changes keep the certification valid:
 Certification is refused with `PdfSigningException` when the document already has a signature. `FieldLock`
 (`PdfFieldLock`, a FieldMDP lock) locks form fields once the signature is made: `Action` is `All`, `Include` (the
 `Fields` named), or `Exclude` (all but the `Fields` named). An existing signature field that carries its own `/Lock`
-applies it when signed.
+always applies it when signed: the form author's lock cannot be replaced, so a `FieldLock` that differs from it is
+refused with `PdfSigningException` before your signer is called (the same lock, or none, is accepted).
 
 ### Timestamps
 
@@ -2528,10 +2529,10 @@ var options = new PdfSignatureOptions
 };
 ```
 
-The token is checked before it is embedded: it must decode, cover the signature value, and verify. Its time is
-reported as `PdfSigningResult.TimestampTime`. `PdfHttpTimestampClient` limits the response to `MaxResponseSize`
-(1 MiB by default) and can ask for a `PolicyOid`; `EstimatedTokenSize` (8,192 bytes by default) is the room reserved for
-the token.
+The token is checked before it is embedded: it must decode, cover the signature value, and verify. Its time is reported
+as `PdfSigningResult.TimestampTime`. `PdfHttpTimestampClient` limits the response to `MaxResponseSize` (1 MiB by
+default; a larger response is refused while it is read, never buffered whole) and can ask for a `PolicyOid`;
+`EstimatedTokenSize` (8,192 bytes by default) is the room reserved for the token.
 
 A document timestamp (`/DocTimeStamp`, `/ETSI.RFC3161`) timestamps the whole document as it is, with no signer:
 `PdfDocumentSigner.AddDocumentTimestampAsync(document, output, client, options)` adds one in a new revision, with
@@ -2625,7 +2626,9 @@ document `IsEncrypted`, document-level `Issues`, and `AreAllIntact`. Each `PdfSi
 
 - What was signed: `FieldName`, `Kind` (`Approval`, `Certification`, or `DocumentTimestamp`), `Filter`, `SubFilter`,
   `Name`, `Reason`, `Location`, `ContactInfo`, `SigningTime` (`/M`), and `CmsSigningTime` (the signing-time attribute,
-  when present).
+  when present). The descriptive entries are read from the signature dictionary as it was in the revision the
+  signature covers, so a later update cannot change what is shown; they are `null` when the dictionary is not part of
+  that revision.
 - The signer: `SignerCertificate` and the embedded `Certificates`, with their subject, issuer, serial number, and
   validity.
 - The checks: `ByteRange` and `IsByteRangeValid` (the range starts at 0, leaves out exactly the `/Contents` string, and
@@ -2638,7 +2641,15 @@ document `IsEncrypted`, document-level `Issues`, and `AreAllIntact`. Each `PdfSi
   signature: `None`, `DocumentSecurity`, `Signatures`, `FormFilling`, `Annotations`, or `Other`.
 - The verdict: `CertificationLevel` and `FieldLock` of the signature, `AreChangesPermitted`, `Issues`
   (`PdfSignatureIssue`: `Kind` and `Message`), and `IsIntact`, which is true when the byte range, digest, and signature
-  are valid, a PAdES signer certificate is bound, a timestamp, when present, is valid, and later changes are permitted.
+  are valid, the signature is bound to the revision it signed, a PAdES signer certificate is bound, a timestamp, when
+  present, is valid, and later changes are permitted.
+
+A signature is bound to the revision it signed when its signature dictionary was written in or before that revision and
+never rewritten afterwards, the byte range leaves out that dictionary's own `/Contents`, and the field already held the
+signature in that revision. A later, unsigned update that copies a genuine signature into a new field with its own
+reason, name, or time, points a new field at a genuine signature, or rewrites a signature's reason is therefore
+reported with a `SignatureNotCovered` issue and is not intact, whether or not later changes are analyzed. A SHA-1
+digest in a signature or a timestamp token is reported with a `WeakAlgorithm` issue.
 
 A signature without certification permits later signatures, form filling, and annotations, but not other changes. With
 certification, the level decides; a field lock also forbids changes to the locked fields. An edited page after a
@@ -2676,7 +2687,10 @@ added to its extra store. `TimestampChainPolicy` checks the chain of the time-st
 Verification is bounded so that a hostile file cannot exhaust memory or time: `MaxSignatureContentsSize` (1 MiB),
 `MaxSignatures` (1,000), `MaxRevisionsAnalyzed` (100), and `MaxChangedObjects` (10,000) in `PdfVerificationOptions`.
 A signature over a limit is reported with an issue; a change analysis cut short is reported with a
-`ChangeAnalysisIncomplete` issue and does not count as permitted. `AnalyzeChanges = false` skips the change analysis.
+`ChangeAnalysisIncomplete` issue and does not count as permitted. `AnalyzeChanges = false` skips the change analysis:
+`LaterRevisions` is then empty and `IsIntact` says only that the signed revision is intact and the signature was not
+rewritten; whether later updates changed the document in permitted ways is not judged, so keep the analysis on when
+you rely on `IsIntact` for a document with later revisions.
 
 ### Interoperability and Limitations
 
@@ -3477,7 +3491,7 @@ PdfVerificationOptions? options = null)` and `Verify(Stream stream, PdfVerificat
 `public sealed record PdfSignatureIssue(PdfSignatureIssueKind Kind, string Message)`. `public enum
 PdfSignatureIssueKind`: `MalformedSignature`, `InvalidByteRange`, `ContentsMismatch`, `MalformedCms`, `Unsupported`,
 `WeakAlgorithm`, `DigestMismatch`, `InvalidSignature`, `SigningCertificateNotBound`, `InvalidTimestamp`,
-`UntrustedCertificate`, `DisallowedChanges`, and `ChangeAnalysisIncomplete`.
+`UntrustedCertificate`, `DisallowedChanges`, `ChangeAnalysisIncomplete`, and `SignatureNotCovered`.
 
 ### Object Model
 

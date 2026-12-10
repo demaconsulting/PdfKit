@@ -36,6 +36,11 @@ content and record the digest algorithm. This scenario is tested by
 **CmsSignatureBuilder_BuildAsync_EcdsaDerValue_Accepted**: a DER ECDSA value is accepted. This scenario is tested by
 `CmsSignatureBuilder_BuildAsync_EcdsaDerValue_Accepted`.
 
+**CmsSignatureBuilder_NormalizeSignature_DerValueOfP1363Length_UsedAsDer** (boundary): a valid P-256 signature
+constructed so that its DER form is exactly 64 bytes (two coordinates) is used unchanged as DER rather than misread as
+IEEE P1363, and a 63-byte value in neither form is refused. This scenario is tested by
+`CmsSignatureBuilder_NormalizeSignature_DerValueOfP1363Length_UsedAsDer`.
+
 **CmsSignatureBuilder_BuildAsync_WrongSignatureValue_Throws** (error path): random bytes from the signer are refused.
 This scenario is tested by `CmsSignatureBuilder_BuildAsync_WrongSignatureValue_Throws`.
 

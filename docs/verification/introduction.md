@@ -160,6 +160,7 @@ and the planned PDF commands of PdfKitTool are not yet verified.
   - **StructureLayout (Unit)** — the layout of a page from the tagged structure
   - **PdfLayoutAnalyzer (Unit)** — public facade: path selection, extraction, options, and the result model
 - **PdfKitSigning (System)** — the `DemaConsulting.PdfKit.Signing` library package
+  - **PdfSigningTypes (Unit)** — the shared signing exception, certification levels, and field lock
   - **PdfCertificateSigner (Unit)** — the signer contract and the local-certificate signer, with the algorithms
   - **CmsSignatureBuilder (Unit)** — the detached CMS SignedData around an asynchronous signature value
   - **CmsSignatureReader (Unit)** — decoding and checking the CMS of a signature
@@ -170,7 +171,7 @@ and the planned PDF commands of PdfKitTool are not yet verified.
   - **SignatureAppearanceBuilder (Unit)** — the appearance of signature widgets, with its public options
   - **RevisionChangeAnalyzer (Unit)** — what later revisions changed, and its classification
   - **PdfSignatureVerifier (Unit)** — public verification facade, options, and result model
-  - **PdfDocumentSigner (Unit)** — public signing facade, options, result, and exception
+  - **PdfDocumentSigner (Unit)** — public signing facade, options, and result
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface

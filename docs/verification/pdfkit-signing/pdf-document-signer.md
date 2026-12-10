@@ -34,13 +34,11 @@ the time truncated to seconds, the length, the byte range, and sizes. This scena
 `PdfDocumentSigner_SignAsync_PendingEdits_SavedAsOwnRevisionWithResult`.
 
 **PdfDocumentSigner_SignAsync_PermissionRules_EnforcedAndLocksApplied**: certifying a signed document is refused;
-signing a field with a lock dictionary records its lock as the signature's FieldMDP lock. This scenario is tested by
+signing a field with a lock dictionary records its lock as the signature's FieldMDP lock, both without a requested lock
+and with the same requested lock; a different (weaker) requested lock is refused with a signing exception naming the
+field, before the signer is called. This scenario is tested by
 `PdfDocumentSigner_SignAsync_PermissionRules_EnforcedAndLocksApplied`.
 
 **PdfDocumentSigner_AddDocumentTimestampAsync_TokenChecked**: a token with a wrong imprint is refused; a valid one
 reports the authority's time and the field name; a 1-byte reservation is refused. This scenario is tested by
 `PdfDocumentSigner_AddDocumentTimestampAsync_TokenChecked`.
-
-**PdfFieldLock_Locks_ActionsAndAncestors**: an include lock protects its field and descendants but not a similarly named
-field; an exclude lock protects every other field; the default locks every field. This scenario is tested by
-`PdfFieldLock_Locks_ActionsAndAncestors`.

@@ -26,12 +26,14 @@ sections:
           - id: PdfKitSigning-PdfHttpTimestampClient-Response
             title: >-
               The PdfHttpTimestampClient unit shall refuse an HTTP error status, a rejection, a response larger than its
-              limit, and a token that does not answer the request.
+              limit (a declared length before the body is read, an undeclared one as soon as the limit is passed,
+              never buffering the body beyond the limit), and a token that does not answer the request.
             justification: |
               A failed or forged answer must fail the signing rather than embed a wrong token, and a hostile service
               must not exhaust memory.
             tests:
               - PdfHttpTimestampClient_GetTimestampTokenAsync_BadResponse_Throws
+              - PdfHttpTimestampClient_GetTimestampTokenAsync_StreamedOversizeResponse_RefusedWithoutBuffering
 
           - id: PdfKitSigning-PdfHttpTimestampClient-Arguments
             title: >-
@@ -56,3 +58,12 @@ sections:
             tests:
               - TimestampToken_Check_ValidToken_ReportsTimeAndAuthority
               - TimestampToken_Check_InvalidTokens_ReportsFindings
+
+          - id: PdfKitSigning-PdfHttpTimestampClient-WeakImprint
+            title: >-
+              The PdfHttpTimestampClient unit shall check a timestamp token whose message imprint uses SHA-1 and report
+              the imprint as weak.
+            justification: |
+              Existing tokens made with SHA-1 must remain checkable, while the verifier reports them as weak evidence.
+            tests:
+              - TimestampToken_Check_Sha1Imprint_ReportedWeak

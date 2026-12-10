@@ -1,5 +1,6 @@
 package PdfKitSigning_SignatureFieldBuilder {
     private import SoftwareItemMetadata::*;
+    private import PdfKitSigning_PdfSigningTypes::*;
     private import PdfKitSigning_SignatureFieldReader::*;
     private import PdfKitCore_PdfDocument::*;
     private import PdfKitCore_PdfPage::*;
@@ -29,6 +30,6 @@ package PdfKitSigning_SignatureFieldBuilder {
     dependency SignatureFieldBuilder to PdfArray;
     dependency SignatureFieldBuilder to PdfString;
 
-    // Writes the public field lock and certification level types of the signing facade
-    dependency SignatureFieldBuilder to PdfKitSigning_PdfDocumentSigner::PdfDocumentSigner;
+    // Writes the field lock and certification level, and throws the signing exception for unusable fields
+    dependency SignatureFieldBuilder to PdfSigningTypes;
 }

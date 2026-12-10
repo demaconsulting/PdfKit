@@ -117,6 +117,7 @@ includes:
   - docs/reqstream/pdfkit-layout/pdf-layout-analyzer.yaml
   - docs/reqstream/pdfkit-layout/platform-requirements.yaml
   - docs/reqstream/pdfkit-signing.yaml
+  - docs/reqstream/pdfkit-signing/pdf-signing-types.yaml
   - docs/reqstream/pdfkit-signing/pdf-certificate-signer.yaml
   - docs/reqstream/pdfkit-signing/cms-signature-builder.yaml
   - docs/reqstream/pdfkit-signing/cms-signature-reader.yaml

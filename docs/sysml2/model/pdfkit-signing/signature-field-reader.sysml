@@ -1,5 +1,6 @@
 package PdfKitSigning_SignatureFieldReader {
     private import SoftwareItemMetadata::*;
+    private import PdfKitSigning_PdfSigningTypes::*;
     private import PdfKitCore_PdfDocument::*;
     private import PdfKitCore_PdfDictionary::*;
     private import PdfKitCore_PdfArray::*;
@@ -23,6 +24,6 @@ package PdfKitSigning_SignatureFieldReader {
     dependency SignatureFieldReader to PdfArray;
     dependency SignatureFieldReader to PdfName;
 
-    // Returns the public field lock and certification level types of the signing facade
-    dependency SignatureFieldReader to PdfKitSigning_PdfDocumentSigner::PdfDocumentSigner;
+    // Returns the field lock and certification level of signatures and fields
+    dependency SignatureFieldReader to PdfSigningTypes;
 }

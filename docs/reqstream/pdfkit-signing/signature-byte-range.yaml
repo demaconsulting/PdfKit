@@ -63,3 +63,14 @@ sections:
               revision unsigned.
             tests:
               - SignatureByteRange_Check_RevisionBoundary_WithAndWithoutEndOfLine
+
+          - id: PdfKitSigning-SignatureByteRange-ObjectSpan
+            title: >-
+              The SignatureByteRange unit shall determine whether a byte range gap lies inside the written definition of
+              a given object (its header the nearest object keyword before the gap and its endobj the nearest after),
+              scanning a bounded distance.
+            justification: |
+              The excluded string must be the /Contents of the signature dictionary that claims it; otherwise another
+              dictionary could borrow a genuine signature.
+            tests:
+              - SignatureByteRange_IsInsideObject_GapPosition_FoundInOwnObjectOnly

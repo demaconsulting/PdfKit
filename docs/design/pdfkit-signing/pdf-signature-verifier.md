@@ -5,9 +5,10 @@
 ### Purpose
 
 The `PdfSignatureVerifier` unit is the public verification facade: it finds every signature and document timestamp of a
-document and reports, for each, its descriptive entries, certificates, byte range, covered revision, digest and
-signature validity, certificate binding, timestamp, trust under the caller's chain policy, and the changes made after
-it with the verdict of the certification level and field lock. It owns the verification options and result model.
+document and reports, for each, its descriptive entries as signed, certificates, byte range, covered revision, binding
+to that revision, digest and signature validity, certificate binding, timestamp, trust under the caller's chain policy,
+and the changes made after it with the verdict of the certification level and field lock. It owns the verification
+options and result model.
 
 Source files: `src/DemaConsulting.PdfKit.Signing/PdfSignatureVerifier.cs`, `PdfVerificationOptions.cs`,
 `PdfSignatureVerification.cs`, `PdfSignatureInfo.cs`, `PdfSignatureKind.cs`, `PdfTimestampInfo.cs`,
@@ -37,21 +38,41 @@ level, and verifies each signature field whose value exists, up to `MaxSignature
 revision analysis. Per signature:
 
 1. A value that is not a readable dictionary is a malformed signature.
-2. Kind: a document timestamp for `/ETSI.RFC3161` or `/Type /DocTimeStamp`; the certification signature when the value
-   is the catalog's DocMDP signature; otherwise an approval.
-3. Check the byte range against the raw file (SignatureByteRange) and, for a direct `/Contents`, that it equals the gap
-   bytes followed only by zeros (an indirect `/Contents` may have been decrypted, so the raw gap is authoritative).
-4. Approval and certification: only `adbe.pkcs7.detached` and `ETSI.CAdES.detached` are supported; the CMS is read and
+2. Check the byte range against the raw file (SignatureByteRange).
+3. Bind the signature to the covered revision (issue `SignatureNotCovered` for each failure, whatever
+   `AnalyzeChanges` says): the field's `/V` must be an indirect object; the last cross-reference entry for its number
+   at or before the covered revision must define it with the same generation, and no later revision may define or free
+   that number (`PdfRevision.DefinedObjects` and `FreedObjectNumbers`, indexed once per document); the byte range gap
+   must lie inside that object's written definition in the covered revision's bytes
+   (`SignatureByteRange.IsInsideObject`); and in the document as of the covered revision (opened once per revision;
+   the last revision reuses the document itself) the field of the same name must hold that object. The signature
+   dictionary as of the covered revision is then the source of every entry read: kind and encoding, the `/Contents`
+   comparison, the field lock, and the descriptive entries `/Name`, `/Reason`, `/Location`, `/ContactInfo`, and `/M`.
+   When the dictionary is not part of the covered revision the descriptive entries are null; the other entries fall
+   back to the current dictionary only for diagnostics.
+4. Kind: a document timestamp for `/ETSI.RFC3161` or `/Type /DocTimeStamp`; the certification signature when the value
+   is the catalog's DocMDP signature; otherwise an approval. For a direct `/Contents`, it must equal the gap bytes
+   followed only by zeros (an indirect `/Contents` may have been decrypted, so the raw gap is authoritative).
+5. Approval and certification: only `adbe.pkcs7.detached` and `ETSI.CAdES.detached` are supported; the CMS is read and
    checked (CmsSignatureReader); a PAdES signature must bind its certificate; SHA-1 is reported weak; a signature
    timestamp is checked over the signature value; with `ChainPolicy` the signer chain is validated.
-5. Document timestamp: only `ETSI.RFC3161`; the token is checked over the digest of the covered bytes with its own hash
-   algorithm; the authority is the signer certificate.
-6. With `AnalyzeChanges` and a covered revision, the later revisions are analyzed (RevisionChangeAnalyzer). The changes
+6. Document timestamp: only `ETSI.RFC3161`; the token is checked over the digest of the covered bytes with its own hash
+   algorithm; the authority is the signer certificate. A signature or document timestamp token with a SHA-1 imprint
+   is reported as `WeakAlgorithm`, like a SHA-1 CMS digest, without making the signature not intact.
+7. With `AnalyzeChanges` and a covered revision, the later revisions are analyzed (RevisionChangeAnalyzer). The changes
    are permitted when their level is at most document security for `NoChanges`, form filling for `FormFilling`, and
    annotations otherwise (also without certification), when no field the signature locks was changed or signed, and
-   when the analysis is complete.
-7. Intact: valid byte range, matching contents, valid digest and signature, a valid binding, a valid timestamp when
-   present, and permitted changes.
+   when the analysis is complete. Without `AnalyzeChanges`, later revisions are not judged and `IsIntact` covers the
+   signed revision and the signature's own binding only (documented on `IsIntact` and `AnalyzeChanges`).
+8. Intact: valid byte range, binding to the covered revision, matching contents, valid digest and signature, a valid
+   certificate binding, a valid timestamp when present, and permitted changes.
+
+The binding closes the signature duplication attack: an unsigned later revision that adds a field whose value copies
+another signature's `/ByteRange` and `/Contents` with its own `/Reason`, `/Name`, and `/M` fails because that
+dictionary is not in the covered revision and the gap lies in another object; a field that points at the genuine
+dictionary fails because the field did not hold it in the covered revision; and an update that rewrites the genuine
+dictionary's entries fails because the dictionary was redefined after the covered revision, while the entries shown
+remain the signed ones.
 
 **Verify(stream, options)**: reads the stream to its end and verifies the bytes.
 
@@ -73,7 +94,8 @@ its kind. Only invalid options (`ArgumentException`), a null or unreadable strea
 - **CmsSignatureReader** — the CMS checks.
 - **PdfHttpTimestampClient** — the token check.
 - **RevisionChangeAnalyzer** — the later revisions.
-- PdfKitCore: `PdfDocument` (open, revisions, encryption) and `PdfDate` (`/M`).
+- **PdfSigningTypes** — the certification level and field lock types reported and applied.
+- PdfKitCore: `PdfDocument` (open, revisions with their defined and freed objects, encryption) and `PdfDate` (`/M`).
 - .NET `X509Chain` for chain validation.
 
 ### Callers

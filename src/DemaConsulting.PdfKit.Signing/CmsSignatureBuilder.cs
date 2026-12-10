@@ -112,12 +112,7 @@ internal static class CmsSignatureBuilder
                     ?? throw new PdfSigningException("The signer returned no signature value.");
 
         // Normalize and verify the value with the certificate's public key before it is embedded
-        var signature = NormalizeSignature(certificate, signer.SignatureAlgorithm, value);
-        if (!VerifySignature(certificate, signer.SignatureAlgorithm, digestAlgorithm, attributesDigest, signature))
-        {
-            throw new PdfSigningException(
-                "The signer returned a signature value that does not verify with the signer certificate's public key.");
-        }
+        var signature = NormalizeSignature(certificate, signer.SignatureAlgorithm, digestAlgorithm, attributesDigest, value);
 
         // A signature timestamp certifies the signature value; it is checked before it is embedded
         byte[]? token = null;
@@ -228,23 +223,48 @@ internal static class CmsSignatureBuilder
     }
 
     /// <summary>
-    ///     Converts an ECDSA signature value from the IEEE P1363 form to DER; other values are returned unchanged.
+    ///     Converts a signature value to the form embedded in the SignerInfo and checks it with the certificate's public
+    ///     key.
     /// </summary>
-    /// <param name="certificate">The signer certificate, whose key size gives the coordinate length.</param>
+    /// <remarks>
+    ///     An ECDSA value may be the IEEE P1363 form (r and s, each one coordinate long) or a DER Ecdsa-Sig-Value. A DER
+    ///     value can be exactly two coordinates long too, so the length alone does not decide: a complete DER value is
+    ///     tried first, then, for a value of two coordinates, the P1363 reading converted to DER; the first that
+    ///     verifies is used. RSA values are used as given.
+    /// </remarks>
+    /// <param name="certificate">The signer certificate, whose key verifies the value and gives the coordinate length.</param>
     /// <param name="algorithm">The signature algorithm.</param>
+    /// <param name="digestAlgorithm">The digest algorithm.</param>
+    /// <param name="hash">The signed digest.</param>
     /// <param name="value">The value from the signer.</param>
-    /// <returns>The value as embedded in the SignerInfo.</returns>
-    /// <exception cref="PdfSigningException">Thrown when an ECDSA value is neither P1363 nor DER.</exception>
-    internal static byte[] NormalizeSignature(X509Certificate2 certificate, PdfSignatureAlgorithm algorithm, byte[] value)
+    /// <returns>The verified value as embedded in the SignerInfo (DER for ECDSA).</returns>
+    /// <exception cref="PdfSigningException">
+    ///     Thrown when an ECDSA value is neither P1363 nor DER, or no reading of the value verifies.
+    /// </exception>
+    internal static byte[] NormalizeSignature(
+        X509Certificate2 certificate,
+        PdfSignatureAlgorithm algorithm,
+        PdfDigestAlgorithm digestAlgorithm,
+        byte[] hash,
+        byte[] value)
     {
         if (algorithm != PdfSignatureAlgorithm.Ecdsa)
         {
-            return value;
+            return VerifySignature(certificate, algorithm, digestAlgorithm, hash, value) ? value : throw NotVerified();
         }
 
-        using var key = certificate.GetECDsaPublicKey()
-                        ?? throw new PdfSigningException("The signer certificate has no ECDSA key.");
-        var coordinate = (key.KeySize + 7) / 8;
+        int coordinate;
+        using (var key = certificate.GetECDsaPublicKey() ?? throw new PdfSigningException("The signer certificate has no ECDSA key."))
+        {
+            coordinate = (key.KeySize + 7) / 8;
+        }
+
+        // A complete DER Ecdsa-Sig-Value that verifies is used as given
+        var isDer = IsDerEcdsaValue(value);
+        if (isDer && VerifySignature(certificate, algorithm, digestAlgorithm, hash, value))
+        {
+            return value;
+        }
 
         // The IEEE P1363 form is r and s, each exactly one coordinate long
         if (value.Length == 2 * coordinate)
@@ -256,10 +276,22 @@ internal static class CmsSignatureBuilder
                 writer.WriteIntegerUnsigned(TrimLeadingZeros(value.AsSpan(coordinate)));
             }
 
-            return writer.Encode();
+            var converted = writer.Encode();
+            return VerifySignature(certificate, algorithm, digestAlgorithm, hash, converted) ? converted : throw NotVerified();
         }
 
-        // Otherwise it must be a complete DER Ecdsa-Sig-Value
+        throw isDer
+            ? NotVerified()
+            : new PdfSigningException("The signer returned an ECDSA signature value that is neither IEEE P1363 nor DER.");
+    }
+
+    /// <summary>
+    ///     Determines whether a value is exactly one DER Ecdsa-Sig-Value: a SEQUENCE of two INTEGERs and nothing else.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns><see langword="true"/> when it is.</returns>
+    private static bool IsDerEcdsaValue(byte[] value)
+    {
         try
         {
             var reader = new AsnReader(value, AsnEncodingRules.DER);
@@ -268,13 +300,20 @@ internal static class CmsSignatureBuilder
             sequence.ReadInteger();
             sequence.ThrowIfNotEmpty();
             reader.ThrowIfNotEmpty();
-            return value;
+            return true;
         }
-        catch (AsnContentException ex)
+        catch (AsnContentException)
         {
-            throw new PdfSigningException("The signer returned an ECDSA signature value that is neither IEEE P1363 nor DER.", ex);
+            return false;
         }
     }
+
+    /// <summary>
+    ///     Creates the exception for a signature value that does not verify.
+    /// </summary>
+    /// <returns>The exception.</returns>
+    private static PdfSigningException NotVerified() =>
+        new("The signer returned a signature value that does not verify with the signer certificate's public key.");
 
     /// <summary>
     ///     Removes the leading zero bytes of an unsigned big-endian integer, keeping at least one byte, because DER

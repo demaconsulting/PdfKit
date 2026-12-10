@@ -39,7 +39,17 @@ range is replaced by the first one's is reported with a contents mismatch. This 
 revisions and the signature is intact; with a limit of one revision the analysis is incomplete and the signature not
 intact. This scenario is tested by `PdfSignatureVerifier_Verify_ChangeAnalysisOptions_OffOrIncomplete`.
 
+**PdfSignatureVerifier_Verify_RewrittenOrBorrowedDictionary_NotCovered** (error path): without change analysis, a
+signature whose location a later update rewrote is not intact with a `SignatureNotCovered` issue and reports the signed
+location and reason; a later field that points at the signature's dictionary is not intact with the same issue, while
+the original signature stays intact. This scenario is tested by
+`PdfSignatureVerifier_Verify_RewrittenOrBorrowedDictionary_NotCovered`.
+
 **PdfSignatureVerifier_Verify_Timestamps_ReportAuthorityAndChain**: a signature timestamp and a document timestamp
 report the authority and a valid chain under the timestamp chain policy, while the signer chain is not evaluated; the
 document timestamp is intact with the authority as signer. This scenario is tested by
 `PdfSignatureVerifier_Verify_Timestamps_ReportAuthorityAndChain`.
+
+**PdfSignatureVerifier_Verify_Sha1DocumentTimestamp_ReportedWeak**: a document timestamp whose token is replaced in
+place by a SHA-1 token over the same covered bytes is valid and intact, with a `WeakAlgorithm` issue. This scenario is
+tested by `PdfSignatureVerifier_Verify_Sha1DocumentTimestamp_ReportedWeak`.

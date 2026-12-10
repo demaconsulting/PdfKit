@@ -168,6 +168,7 @@ self-validation; its PDF commands are planned.
   - **StructureLayout (Unit)** — the layout of a page from the tagged structure
   - **PdfLayoutAnalyzer (Unit)** — public facade: path selection, extraction, options, and the result model
 - **PdfKitSigning (System)** — the `DemaConsulting.PdfKit.Signing` library package
+  - **PdfSigningTypes (Unit)** — the shared signing exception, certification levels, and field lock
   - **PdfCertificateSigner (Unit)** — the signer contract and the local-certificate signer, with the algorithms
   - **CmsSignatureBuilder (Unit)** — the detached CMS SignedData around an asynchronous signature value
   - **CmsSignatureReader (Unit)** — decoding and checking the CMS of a signature
@@ -178,7 +179,7 @@ self-validation; its PDF commands are planned.
   - **SignatureAppearanceBuilder (Unit)** — the appearance of signature widgets, with its public options
   - **RevisionChangeAnalyzer (Unit)** — what later revisions changed, and its classification
   - **PdfSignatureVerifier (Unit)** — public verification facade, options, and result model
-  - **PdfDocumentSigner (Unit)** — public signing facade, options, result, and exception
+  - **PdfDocumentSigner (Unit)** — public signing facade, options, and result
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -246,15 +247,15 @@ nine units directly under the system: the public `PdfLayoutAnalyzer` facade, `St
 geometric pipeline `LayoutGeometry`, `WordGrouper`, `LineGrouper`, `BlockSegmenter`, `FigureDetector`,
 `ReadingOrderDetector`, and `HeaderFooterDetector`. It depends only on the public API of PdfKitCore; its units name the
 PdfKitCore units they use as model dependencies, and PdfKitCore depends on nothing of PdfKitLayout. PdfKitSigning is
-structured as eleven units directly under the system: the public `PdfDocumentSigner` and `PdfSignatureVerifier`
-facades, the signer and timestamp contracts with their implementations (`PdfCertificateSigner`,
-`PdfHttpTimestampClient`), the CMS units (`CmsSignatureBuilder`, `CmsSignatureReader`), the PDF structure units
-(`SignatureByteRange`, `SignatureFieldReader`, `SignatureFieldBuilder`, `SignatureAppearanceBuilder`), and
-`RevisionChangeAnalyzer`. It depends on the public API of PdfKitCore and on the runtime OTS item CryptographyPkcs, a
-part of the system that its CMS and timestamp units depend on. PdfKitTool is
-structured as the `Program` entry point plus the Cli, SelfTest, and Utilities subsystems. The tool project references
-the PdfKitCore project so that the library ships inside the tool package, but no tool unit uses a PdfKitCore type yet,
-so the model shows no dependency between the systems.
+structured as twelve units directly under the system: the public `PdfDocumentSigner` and `PdfSignatureVerifier` facades,
+the shared public types (`PdfSigningTypes`), the signer and timestamp contracts with their implementations
+(`PdfCertificateSigner`, `PdfHttpTimestampClient`), the CMS units (`CmsSignatureBuilder`, `CmsSignatureReader`), the PDF
+structure units (`SignatureByteRange`, `SignatureFieldReader`, `SignatureFieldBuilder`, `SignatureAppearanceBuilder`),
+and `RevisionChangeAnalyzer`. It depends on the public API of PdfKitCore and on the runtime OTS item CryptographyPkcs, a
+part of the system that its CMS and timestamp units depend on. PdfKitTool is structured as the `Program` entry point
+plus the Cli, SelfTest, and Utilities subsystems. The tool project references the PdfKitCore project so that the library
+ships inside the tool package, but no tool unit uses a PdfKitCore type yet, so the model shows no dependency between the
+systems.
 
 The diagram below complements the structure view by showing the systems in their run-time context:
 how an application calls the library, how a user or CI pipeline runs the `pdfkit` tool, and which
@@ -355,6 +356,8 @@ src/
 │   └── PdfLayoutAnalyzer.cs      — PdfLayoutAnalyzer unit (also PdfLayoutOptions.cs, PdfLayoutMode.cs,
 │                                   PdfLayoutSource.cs, PdfLayoutDocument.cs, PdfLayoutPage.cs)
 ├── DemaConsulting.PdfKit.Signing/ — PdfKitSigning library (one folder; units by file)
+│   ├── PdfSigningException.cs    — PdfSigningTypes unit (also PdfCertificationLevel.cs, PdfFieldLock.cs,
+│   │                               PdfFieldLockAction.cs)
 │   ├── PdfCertificateSigner.cs   — PdfCertificateSigner unit (also IPdfSigner.cs, PdfSignatureAlgorithm.cs,
 │   │                               PdfDigestAlgorithm.cs)
 │   ├── CmsSignatureBuilder.cs    — CmsSignatureBuilder unit (also CmsObjectIdentifiers.cs)
@@ -370,9 +373,7 @@ src/
 │   │                               PdfSignatureVerification.cs, PdfSignatureInfo.cs, PdfSignatureKind.cs,
 │   │                               PdfTimestampInfo.cs, PdfChainValidation.cs, PdfSignatureIssue.cs)
 │   └── PdfDocumentSigner.cs      — PdfDocumentSigner unit (also PdfSignatureOptions.cs,
-│                                   PdfDocumentTimestampOptions.cs, PdfSubFilter.cs, PdfCertificationLevel.cs,
-│                                   PdfFieldLock.cs, PdfFieldLockAction.cs, PdfSigningResult.cs,
-│                                   PdfSigningException.cs)
+│                                   PdfDocumentTimestampOptions.cs, PdfSubFilter.cs, PdfSigningResult.cs)
 └── DemaConsulting.PdfKit.Tool/   — PdfKitTool dotnet tool (command pdfkit)
     ├── Program.cs                — entry point and execution orchestrator
     ├── Cli/                      — command-line interface subsystem (Context.cs, HelpCommand.cs)

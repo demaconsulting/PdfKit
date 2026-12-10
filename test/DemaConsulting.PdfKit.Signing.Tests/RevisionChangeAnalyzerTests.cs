@@ -15,7 +15,8 @@ public class RevisionChangeAnalyzerTests
 {
     /// <summary>
     ///     Proves that each kind of update is classified by its role: a signature field, a document timestamp, a field
-    ///     value, an annotation, page content, document information, and an unreferenced new object.
+    ///     value, an annotation, page content, document information, an unreferenced new object, and a new signature
+    ///     field whose value copies or shares an earlier signature instead of signing the update.
     /// </summary>
     /// <param name="update">The kind of update.</param>
     /// <param name="expected">The expected classification.</param>
@@ -29,6 +30,8 @@ public class RevisionChangeAnalyzerTests
     [InlineData("Information", PdfModificationLevel.Other)]
     [InlineData("Orphan", PdfModificationLevel.Other)]
     [InlineData("NewTextField", PdfModificationLevel.Other)]
+    [InlineData("CopiedSignature", PdfModificationLevel.Other)]
+    [InlineData("SharedSignature", PdfModificationLevel.Other)]
     public void RevisionChangeAnalyzer_AnalyzeRevision_UpdateKinds_Classified(string update, PdfModificationLevel expected)
     {
         // Arrange: the form document, then one update of the kind
@@ -43,6 +46,9 @@ public class RevisionChangeAnalyzerTests
             "Content" => SigningTestDocuments.ChangeContent(form),
             "Information" => SigningTestDocuments.Update(form, document => document.Info.Title = "Changed"),
             "Orphan" => SigningTestDocuments.Update(form, document => document.AddObject(PdfString.FromText("unreferenced"))),
+            "CopiedSignature" or "SharedSignature" => SigningTestDocuments.Update(
+                SigningTestDocuments.AddSignatureField(form, "First"),
+                document => ReuseSignature(document, update == "CopiedSignature")),
             _ => SigningTestDocuments.Update(form, document =>
             {
                 var field = document.AddObject(new PdfDictionary { ["FT"] = new PdfName("Tx"), ["T"] = PdfString.FromText("Added") });
@@ -135,6 +141,30 @@ public class RevisionChangeAnalyzerTests
         Assert.Equal(PdfModificationLevel.Other, limited[2].Level);
         Assert.Equal(2, cache.Count);
         Assert.True(objects.IsTruncated);
+    }
+
+    /// <summary>
+    ///     Adds a signature field whose value is an earlier signature's dictionary, or a copy of it with its own reason.
+    /// </summary>
+    /// <param name="document">The opened document; changed.</param>
+    /// <param name="copy">Whether to add a copy rather than share the dictionary.</param>
+    private static void ReuseSignature(PdfDocument document, bool copy)
+    {
+        var original = SignatureFieldReader.ReadFields(document, out _).First(field => field.FullName == "First");
+        PdfObject value = new PdfReference(original.ValueId!.Value);
+        if (copy)
+        {
+            var dictionary = original.ValueDictionary!;
+            value = document.AddObject(new PdfDictionary
+            {
+                [PdfName.Type] = new PdfName("Sig"),
+                ["ByteRange"] = dictionary["ByteRange"],
+                [PdfName.Contents] = dictionary[PdfName.Contents],
+                ["Reason"] = PdfString.FromText("Spoofed"),
+            });
+        }
+
+        SigningTestDocuments.AddField(document, "Forged", value);
     }
 
     /// <summary>

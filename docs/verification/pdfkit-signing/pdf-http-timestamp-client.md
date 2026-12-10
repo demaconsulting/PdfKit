@@ -27,6 +27,11 @@ hash. This scenario is tested by `PdfHttpTimestampClient_GetTimestampTokenAsync_
 past a 2048-byte limit, and a token with another nonce are refused. This scenario is tested by
 `PdfHttpTimestampClient_GetTimestampTokenAsync_BadResponse_Throws`.
 
+**PdfHttpTimestampClient_GetTimestampTokenAsync_StreamedOversizeResponse_RefusedWithoutBuffering** (error path and
+boundary): a 64 MiB body that counts the bytes read from it is refused against a 2048-byte limit; with its length
+declared no byte is read, and without it at most one chunk past the limit is read, so the body is never buffered. This
+scenario is tested by `PdfHttpTimestampClient_GetTimestampTokenAsync_StreamedOversizeResponse_RefusedWithoutBuffering`.
+
 **PdfHttpTimestampClient_Constructor_InvalidArguments_Throw** (error path): relative and FTP addresses, a null client,
 limits below their minimums, and a 5-byte digest are refused; the default estimate is 8192 bytes. This scenario is
 tested by `PdfHttpTimestampClient_Constructor_InvalidArguments_Throw`.
@@ -38,3 +43,7 @@ certificate, the policy, and passing imprint and signature checks. This scenario
 **TimestampToken_Check_InvalidTokens_ReportsFindings** (error path): a token for other data verifies but fails its
 imprint; a tampered token is not decoded or fails its signature; garbage and a token without a signing-certificate
 attribute are not decoded. This scenario is tested by `TimestampToken_Check_InvalidTokens_ReportsFindings`.
+
+**TimestampToken_Check_Sha1Imprint_ReportedWeak**: a valid token with a SHA-1 imprint is decoded, its imprint and
+signature valid, and reported weak; a SHA-256 token is not weak. This scenario is tested by
+`TimestampToken_Check_Sha1Imprint_ReportedWeak`.

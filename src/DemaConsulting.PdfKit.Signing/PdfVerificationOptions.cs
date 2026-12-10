@@ -41,6 +41,12 @@ public sealed class PdfVerificationOptions
     ///     Gets a value indicating whether the revisions after each signature are analyzed and classified;
     ///     <see langword="true"/> by default.
     /// </summary>
+    /// <remarks>
+    ///     Turning the analysis off saves work but leaves later revisions without a verdict:
+    ///     <see cref="PdfSignatureInfo.IsIntact"/> then covers the signed revision and the signature's own dictionary
+    ///     and field only. The binding of each signature to its signed revision, and the descriptive entries read from
+    ///     that revision, do not depend on this option.
+    /// </remarks>
     public bool AnalyzeChanges { get; init; } = true;
 
     /// <summary>

@@ -115,6 +115,7 @@ input-files:
   - docs/design/pdfkit-layout/structure-layout.md
   - docs/design/pdfkit-layout/pdf-layout-analyzer.md
   - docs/design/pdfkit-signing.md
+  - docs/design/pdfkit-signing/pdf-signing-types.md
   - docs/design/pdfkit-signing/pdf-certificate-signer.md
   - docs/design/pdfkit-signing/cms-signature-builder.md
   - docs/design/pdfkit-signing/cms-signature-reader.md

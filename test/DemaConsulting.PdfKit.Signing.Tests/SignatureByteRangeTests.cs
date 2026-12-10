@@ -179,6 +179,34 @@ public class SignatureByteRangeTests
     }
 
     /// <summary>
+    ///     Proves that a gap is found inside its own object's definition only: not for another object number or
+    ///     generation, not after the object's <c>endobj</c>, and not without a closing <c>endobj</c>; other text
+    ///     ending in "obj" is not taken for a keyword.
+    /// </summary>
+    /// <param name="text">The file text; the gap is the hexadecimal string <c>&lt;AB&gt;</c>.</param>
+    /// <param name="inside">Whether the gap is inside object 5 0.</param>
+    [Theory]
+    [InlineData("%PDF-1.7\n5 0 obj\n<< /Type /Sig /Contents <AB> >>\nendobj\n", true)]
+    [InlineData("%PDF-1.7\n15 0 obj\n<< /Type /Sig /Contents <AB> >>\nendobj\n", false)]
+    [InlineData("%PDF-1.7\n5 1 obj\n<< /Type /Sig /Contents <AB> >>\nendobj\n", false)]
+    [InlineData("%PDF-1.7\n5 0 obj\n<< /Type /Sig >>\nendobj\n<AB>\n6 0 obj\n1\nendobj\n", false)]
+    [InlineData("%PDF-1.7\n5 0 obj\n<< /Type /Sig /Contents <AB> >>\n", false)]
+    [InlineData("%PDF-1.7\n5 0 obj\n<< /Prop_obj 1 /Contents <AB> >>\nendobj\n", true)]
+    public void SignatureByteRange_IsInsideObject_GapPosition_FoundInOwnObjectOnly(string text, bool inside)
+    {
+        // Arrange: the byte range around the hexadecimal string
+        var file = Encoding.ASCII.GetBytes(text);
+        var gapStart = text.IndexOf("<AB>", StringComparison.Ordinal);
+        var values = new long[] { 0, gapStart, gapStart + 4, file.Length - gapStart - 4 };
+
+        // Act: check the position
+        var result = SignatureByteRange.IsInsideObject(file, values, new PdfObjectId(5, 0));
+
+        // Assert: inside the object 5 0 definition only
+        Assert.Equal(inside, result);
+    }
+
+    /// <summary>
     ///     Parses PDF array text into an object.
     /// </summary>
     /// <param name="text">The text: an integer or an array of integers.</param>

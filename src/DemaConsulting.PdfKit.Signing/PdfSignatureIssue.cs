@@ -34,7 +34,7 @@ public enum PdfSignatureIssueKind
     Unsupported,
 
     /// <summary>
-    ///     The signature uses a weak algorithm (SHA-1).
+    ///     The signature, its timestamp, or a document timestamp uses a weak algorithm (SHA-1).
     /// </summary>
     WeakAlgorithm,
 
@@ -73,6 +73,14 @@ public enum PdfSignatureIssueKind
     ///     The later revisions could not be analyzed completely (a limit was reached or a revision could not be read).
     /// </summary>
     ChangeAnalysisIncomplete,
+
+    /// <summary>
+    ///     The signature is not bound to what it signed: its signature dictionary was not written in or before the
+    ///     revision its byte range covers, a later revision changed or removed that dictionary, the byte range does not
+    ///     exclude that dictionary's own <c>/Contents</c>, or the field did not hold the signature in the covered
+    ///     revision. Copying another signature's byte range and contents into a new or edited field is reported so.
+    /// </summary>
+    SignatureNotCovered,
 }
 
 /// <summary>

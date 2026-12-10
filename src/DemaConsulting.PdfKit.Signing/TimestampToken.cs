@@ -16,6 +16,7 @@ namespace DemaConsulting.PdfKit.Signing;
 /// <param name="PolicyOid">The authority's policy object identifier, or null when not decoded.</param>
 /// <param name="Certificates">The certificates embedded in the token.</param>
 /// <param name="Encoded">The token in DER form (normalized), or the input when not decoded.</param>
+/// <param name="IsImprintWeak">Whether the token's message imprint uses the weak SHA-1 hash.</param>
 internal sealed record TimestampTokenCheck(
     bool IsDecoded,
     DateTimeOffset? Time,
@@ -24,7 +25,8 @@ internal sealed record TimestampTokenCheck(
     X509Certificate2? Authority,
     string? PolicyOid,
     IReadOnlyList<X509Certificate2> Certificates,
-    byte[] Encoded);
+    byte[] Encoded,
+    bool IsImprintWeak = false);
 
 /// <summary>
 ///     Decodes and checks RFC 3161 timestamp tokens for the signer (before embedding a token) and the verifier
@@ -35,7 +37,8 @@ internal sealed record TimestampTokenCheck(
 ///     the digest of the timestamped data, so that a token for other data is reported as an imprint mismatch rather
 ///     than as a broken signature. Decoding and verification use System.Security.Cryptography.Pkcs
 ///     (<see cref="Rfc3161TimestampToken"/>), which also requires the token to bind its signer certificate with a
-///     signing-certificate attribute. Stateless and thread-safe.
+///     signing-certificate attribute. A SHA-1 imprint is still checked, so that existing tokens can be verified, and
+///     reported as weak. Stateless and thread-safe.
 /// </remarks>
 internal static class TimestampToken
 {
@@ -96,7 +99,15 @@ internal static class TimestampToken
         }
 
         return new TimestampTokenCheck(
-            true, info.Timestamp, isImprintValid, isSignatureValid, authority, info.PolicyId.Value, certificates, cms.Encode());
+            true,
+            info.Timestamp,
+            isImprintValid,
+            isSignatureValid,
+            authority,
+            info.PolicyId.Value,
+            certificates,
+            cms.Encode(),
+            hashName == HashAlgorithmName.SHA1);
     }
 
     /// <summary>

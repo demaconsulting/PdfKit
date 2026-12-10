@@ -173,7 +173,8 @@ internal static class SigningTestDocuments
 
     /// <summary>
     ///     Appends an update that adds an invisible signature field with an unsigned signature (or document timestamp)
-    ///     dictionary, laid out like a signing update, without any cryptography.
+    ///     dictionary, laid out like a signing update (a byte range around zero-filled contents that ends with the
+    ///     update), without any cryptography.
     /// </summary>
     /// <param name="pdf">The file.</param>
     /// <param name="fieldName">The new field name.</param>
@@ -182,12 +183,36 @@ internal static class SigningTestDocuments
     public static byte[] AddSignatureField(byte[] pdf, string fieldName, bool documentTimestamp = false)
     {
         using var document = PdfDocument.Open(pdf);
-        var page = document.Pages[0];
+        var contents = SignatureByteRange.CreateContentsPlaceholder(64);
+        var byteRange = SignatureByteRange.CreateByteRangePlaceholder();
         var value = document.AddObject(new PdfDictionary
         {
             [PdfName.Type] = new PdfName(documentTimestamp ? "DocTimeStamp" : "Sig"),
             ["Filter"] = new PdfName("Adobe.PPKLite"),
+            ["ByteRange"] = byteRange,
+            [PdfName.Contents] = contents,
         });
+        AddField(document, fieldName, value);
+
+        // Save with the placeholders tracked and write the byte range around the contents
+        using var output = new MemoryStream();
+        var saved = document.Save(
+            output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, TrackedObjects = [contents, byteRange] });
+        var file = output.ToArray();
+        SignatureByteRange.Patch(file, saved.GetPositions(contents)[0], saved.GetPositions(byteRange)[0]);
+        return file;
+    }
+
+    /// <summary>
+    ///     Adds an invisible signature field with a value to the first page of an opened document, creating the form
+    ///     when missing.
+    /// </summary>
+    /// <param name="document">The opened document; changed.</param>
+    /// <param name="fieldName">The new field name.</param>
+    /// <param name="value">The field value: a reference to a signature dictionary.</param>
+    public static void AddField(PdfDocument document, string fieldName, PdfObject value)
+    {
+        var page = document.Pages[0];
         var widget = document.AddObject(new PdfDictionary
         {
             [PdfName.Type] = new PdfName("Annot"),
@@ -221,8 +246,6 @@ internal static class SigningTestDocuments
         {
             page.Dictionary[PdfName.Annots] = new PdfArray([widget]);
         }
-
-        return document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
     }
 
     /// <summary>

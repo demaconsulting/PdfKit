@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using System.Text;
+using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Signing.Tests.TestSupport;
 
 namespace DemaConsulting.PdfKit.Signing.Tests;
@@ -158,5 +160,65 @@ public class PdfSignatureVerifierTests
         Assert.True(documentTimestamp.Timestamp!.IsValid);
         Assert.True(documentTimestamp.Chain!.IsValid);
         Assert.True(documentTimestamp.IsIntact);
+    }
+
+    /// <summary>
+    ///     Proves that, even without change analysis, a signature whose dictionary a later revision rewrote is not
+    ///     covered and reports the entries as signed, and a later field that borrows the signature is not covered.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfSignatureVerifier_Verify_RewrittenOrBorrowedDictionary_NotCovered()
+    {
+        // Arrange: a signature, then an update that rewrites its location and one that adds a field pointing at it
+        var signed = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.SimpleDocument(),
+            TestCertificates.Signer(),
+            new PdfSignatureOptions { Reason = "Reviewed", Location = "Lab" },
+            TestContext.Current.CancellationToken);
+        var rewritten = SigningTestDocuments.Update(signed, document =>
+            SignatureFieldReader.ReadFields(document, out _).Single().ValueDictionary!["Location"] = PdfString.FromText("Elsewhere"));
+        var borrowed = SigningTestDocuments.Update(signed, document => SigningTestDocuments.AddField(
+            document, "Borrowed", new PdfReference(SignatureFieldReader.ReadFields(document, out _).Single().ValueId!.Value)));
+        var options = new PdfVerificationOptions { AnalyzeChanges = false };
+
+        // Act: verify both without change analysis
+        var rewrittenSignature = Assert.Single(PdfSignatureVerifier.Verify(rewritten, options).Signatures);
+        var borrowedSignatures = PdfSignatureVerifier.Verify(borrowed, options).Signatures;
+
+        // Assert: the rewritten signature is not covered but shows what was signed; only the borrowing field fails
+        Assert.False(rewrittenSignature.IsIntact);
+        Assert.Contains(rewrittenSignature.Issues, issue => issue.Kind == PdfSignatureIssueKind.SignatureNotCovered);
+        Assert.Equal("Lab", rewrittenSignature.Location);
+        Assert.Equal("Reviewed", rewrittenSignature.Reason);
+        Assert.True(borrowedSignatures[0].IsIntact);
+        Assert.Equal("Borrowed", borrowedSignatures[1].FieldName);
+        Assert.False(borrowedSignatures[1].IsIntact);
+        Assert.Contains(borrowedSignatures[1].Issues, issue => issue.Kind == PdfSignatureIssueKind.SignatureNotCovered);
+    }
+
+    /// <summary>
+    ///     Proves that a document timestamp whose token uses a SHA-1 imprint is verified but reported as weak.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfSignatureVerifier_Verify_Sha1DocumentTimestamp_ReportedWeak()
+    {
+        // Arrange: a document timestamp whose token is replaced in place by a SHA-1 token over the same covered bytes
+        var stamped = await PdfDocumentSigner.AddDocumentTimestampAsync(
+            SigningTestDocuments.SimpleDocument(), new TestTimestampAuthority(), null, TestContext.Current.CancellationToken);
+        var range = Assert.Single(PdfSignatureVerifier.Verify(stamped).Signatures).ByteRange;
+        var imprint = SHA1.HashData(SignatureByteRange.GetSignedBytes(stamped, range));
+        var sha1Token = TestTimestampAuthority.CreateToken(imprint, "1.3.14.3.2.26", null, DateTimeOffset.UtcNow);
+        var hex = Convert.ToHexString(sha1Token).PadRight((int)(range[2] - range[1] - 2), '0');
+        Encoding.ASCII.GetBytes(hex).CopyTo(stamped, range[1] + 1);
+
+        // Act: verify
+        var timestamp = Assert.Single(PdfSignatureVerifier.Verify(stamped).Signatures);
+
+        // Assert: valid and intact, but the weak digest is reported
+        Assert.True(timestamp.Timestamp!.IsValid);
+        Assert.True(timestamp.IsIntact);
+        Assert.Contains(timestamp.Issues, issue => issue.Kind == PdfSignatureIssueKind.WeakAlgorithm);
     }
 }

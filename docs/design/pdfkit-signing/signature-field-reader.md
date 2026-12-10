@@ -49,7 +49,7 @@ propagates except for unreadable field values.
 
 - PdfKitCore: `PdfDocument` (catalog and resolution), `PdfDictionary`, `PdfArray`, `PdfName`, `PdfString`,
   `PdfReference`, and `PdfInteger`.
-- **PdfDocumentSigner** — the public `PdfFieldLock` and `PdfCertificationLevel` types it returns.
+- **PdfSigningTypes** — the field lock and certification level types it returns.
 
 ### Callers
 

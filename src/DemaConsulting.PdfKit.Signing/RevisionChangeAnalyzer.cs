@@ -26,8 +26,10 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         field list and flags, and the pages' annotation lists). Added objects reached only from classified changes
 ///         (appearance streams, their fonts and images) take the class of what refers to them. Everything else,
 ///         including deleted objects, added objects nothing changed refers to, and any revision that cannot be read,
-///         is <see cref="PdfModificationLevel.Other"/>. The rules follow the DocMDP permission levels of
-///         ISO 32000-2 §12.8.2.2.
+///         is <see cref="PdfModificationLevel.Other"/>. A signature counts as a signature change only when the revision
+///         added its dictionary and its byte range ends with that revision: a field whose value copies or reuses an
+///         earlier signature signs nothing and is <see cref="PdfModificationLevel.Other"/>. The rules follow the DocMDP
+///         permission levels of ISO 32000-2 §12.8.2.2.
 ///     </para>
 ///     <para>
 ///         Work is bounded by the number of revisions analyzed and objects compared; a revision past a bound is
@@ -126,7 +128,7 @@ internal static class RevisionChangeAnalyzer
                 return Truncated(index);
             }
 
-            return Compare(before, after, revision, index);
+            return Compare(before, after, revision, index, data[..(int)revision.EndOffset]);
         }
         catch (PdfException)
         {
@@ -141,8 +143,9 @@ internal static class RevisionChangeAnalyzer
     /// <param name="after">The document ending at the revision.</param>
     /// <param name="revision">The revision.</param>
     /// <param name="index">The revision index.</param>
+    /// <param name="data">The bytes of the file up to the end of the revision.</param>
     /// <returns>The changes.</returns>
-    private static PdfRevisionChanges Compare(PdfDocument before, PdfDocument after, PdfRevision revision, int index)
+    private static PdfRevisionChanges Compare(PdfDocument before, PdfDocument after, PdfRevision revision, int index, ReadOnlyMemory<byte> data)
     {
         // Added and modified objects, skipping structure and identical rewrites
         var added = new List<PdfObjectId>();
@@ -171,7 +174,7 @@ internal static class RevisionChangeAnalyzer
             .ToList();
 
         // Classify by role, then let added objects inherit the class of the changes that refer to them
-        var context = new ClassificationContext(before, after);
+        var context = new ClassificationContext(before, after, revision, data);
         var levels = new Dictionary<PdfObjectId, PdfModificationLevel>();
         foreach (var id in added.Concat(modified))
         {
@@ -410,14 +413,28 @@ internal static class RevisionChangeAnalyzer
         private readonly PdfObjectId? _securityStore;
 
         /// <summary>
+        ///     The analyzed revision.
+        /// </summary>
+        private readonly PdfRevision _revision;
+
+        /// <summary>
+        ///     The bytes of the file up to the end of the analyzed revision.
+        /// </summary>
+        private readonly ReadOnlyMemory<byte> _data;
+
+        /// <summary>
         ///     Initializes a new instance of the <see cref="ClassificationContext"/> class.
         /// </summary>
         /// <param name="before">The document ending at the previous revision.</param>
         /// <param name="after">The document ending at the analyzed revision.</param>
-        public ClassificationContext(PdfDocument before, PdfDocument after)
+        /// <param name="revision">The analyzed revision.</param>
+        /// <param name="data">The bytes of the file up to the end of the analyzed revision.</param>
+        public ClassificationContext(PdfDocument before, PdfDocument after, PdfRevision revision, ReadOnlyMemory<byte> data)
         {
             _before = before;
             _after = after;
+            _revision = revision;
+            _data = data;
 
             // The fields and widgets of the new revision
             foreach (var field in SignatureFieldReader.ReadFields(after, out _))
@@ -515,16 +532,17 @@ internal static class RevisionChangeAnalyzer
             }
 
             // Signature values and annotations; other dictionaries and streams have no role of their own
+            // A signature value added by an update must sign that update; a copy of an earlier signature is not one
             if (value is PdfDictionary dictionary && dictionary.Get(PdfName.Type) is PdfName type)
             {
                 if (type == SignatureNames.Sig)
                 {
-                    return isAdded ? PdfModificationLevel.Signatures : PdfModificationLevel.Other;
+                    return isAdded && SignsThisRevision(dictionary) ? PdfModificationLevel.Signatures : PdfModificationLevel.Other;
                 }
 
                 if (type == SignatureNames.DocTimeStamp)
                 {
-                    return isAdded ? PdfModificationLevel.DocumentSecurity : PdfModificationLevel.Other;
+                    return isAdded && SignsThisRevision(dictionary) ? PdfModificationLevel.DocumentSecurity : PdfModificationLevel.Other;
                 }
             }
 
@@ -740,7 +758,7 @@ internal static class RevisionChangeAnalyzer
             // A new signature field and widget; other new fields are not form filling
             if (old is null)
             {
-                if (!field.IsSignature)
+                if (!field.IsSignature || !HasOwnValue(field))
                 {
                     return PdfModificationLevel.Other;
                 }
@@ -758,10 +776,10 @@ internal static class RevisionChangeAnalyzer
 
             if (field.IsSignature)
             {
-                // A signature field may be signed once; an existing value must not change
+                // A signature field may be signed once, by a signature of this update; an existing value must not change
                 if (keys.Contains(SignatureNames.V))
                 {
-                    if (old.Get(SignatureNames.V) is not (null or PdfNull))
+                    if (old.Get(SignatureNames.V) is not (null or PdfNull) || !HasOwnValue(field))
                     {
                         return PdfModificationLevel.Other;
                     }
@@ -785,6 +803,46 @@ internal static class RevisionChangeAnalyzer
         /// </summary>
         /// <param name="field">The field.</param>
         private void AddSignedField(SignatureFieldEntry field) => AddedSignatureFields.Add(field.FullName);
+
+        /// <summary>
+        ///     Determines whether a signature field's value, if it has one, is a signature that this revision added and
+        ///     that signs this revision.
+        /// </summary>
+        /// <param name="field">The signature field.</param>
+        /// <returns><see langword="true"/> for an empty field or a value of this revision's own signature.</returns>
+        private bool HasOwnValue(SignatureFieldEntry field)
+        {
+            if (field.Value is null or PdfNull)
+            {
+                return true;
+            }
+
+            return field.ValueId is { } id && _revision.DefinedObjects.Contains(id) &&
+                   field.ValueDictionary is { } signature && SignsThisRevision(signature);
+        }
+
+        /// <summary>
+        ///     Determines whether a signature or document timestamp dictionary's byte range ends with this revision.
+        /// </summary>
+        /// <param name="signature">The dictionary.</param>
+        /// <returns><see langword="true"/> when the byte range is four non-negative integers ending at the revision's end.</returns>
+        private bool SignsThisRevision(PdfDictionary signature)
+        {
+            if (_after.Resolve(signature.Get(SignatureNames.ByteRange)) is not PdfArray { Count: 4 } array ||
+                array.Any(item => item is not PdfInteger { Value: >= 0 }))
+            {
+                return false;
+            }
+
+            var gapEnd = ((PdfInteger)array[2]).Value;
+            var tail = ((PdfInteger)array[3]).Value;
+            if (gapEnd > _data.Length || tail > _data.Length - gapEnd)
+            {
+                return false;
+            }
+
+            return SignatureByteRange.FindRevision(_data.Span, [_revision], gapEnd + tail) == _revision.Index;
+        }
 
         /// <summary>
         ///     Lists the keys whose values differ between two dictionaries.

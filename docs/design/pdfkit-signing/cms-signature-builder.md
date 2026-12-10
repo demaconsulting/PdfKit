@@ -31,9 +31,12 @@ and 32 bytes for the timestamp attribute wrapper.
    signed PDF bytes, signing-certificate-v2 (RFC 5035; the SHA-256 hash of the signer certificate with its issuer and
    serial number), and signing time (UTCTime, or GeneralizedTime outside 1950 to 2049) only when a time is given.
 2. Digest the encoding and await `SignHashAsync`.
-3. Normalize the value: an ECDSA value of exactly two coordinates is IEEE P1363 and is converted to a DER
-   Ecdsa-Sig-Value (leading zeros trimmed); otherwise it must be a complete DER value.
-4. Verify the value with the certificate's public key (PKCS #1 v1.5, PSS, or ECDSA DER).
+3. Normalize and verify the value with the certificate's public key (PKCS #1 v1.5, PSS, or ECDSA DER): an RSA value is
+   used as given; an ECDSA value that is a complete DER Ecdsa-Sig-Value (a SEQUENCE of two INTEGERs and nothing else)
+   is used when it verifies; otherwise a value of exactly two coordinates is read as IEEE P1363, converted to DER
+   (leading zeros trimmed), and used when it verifies. A DER value can be exactly two coordinates long (about once in
+   2²⁴ P-256 signatures), so the length alone never decides the form.
+4. A value in neither form, or one with no reading that verifies, is refused.
 5. With a timestamp client, request a token over the digest of the signature value and check it with the
    PdfHttpTimestampClient unit's token check (decoded, imprint, signature); keep its normalized DER and time.
 6. Encode ContentInfo/SignedData version 1: the digest algorithm, detached id-data content, the certificates
@@ -57,6 +60,7 @@ document signer wraps them. Cancellation propagates as `OperationCanceledExcepti
 
 - **PdfCertificateSigner** — the `IPdfSigner` contract and the digest algorithm mapping.
 - **PdfHttpTimestampClient** — the `IPdfTimestampClient` contract and the token check.
+- **PdfSigningTypes** — the signing exception.
 - **CryptographyPkcs** (runtime OTS) — `SignedCms` decodes the result as a self-check.
 - `System.Formats.Asn1` and .NET cryptography, part of the framework.
 
