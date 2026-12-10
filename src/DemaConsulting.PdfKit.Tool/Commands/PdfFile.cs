@@ -42,6 +42,26 @@ internal static class PdfFile
         ["Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", "ModDate"];
 
     /// <summary>
+    ///     The flags of the commands that import pages, each of which leaves one kind of document-level feature out.
+    /// </summary>
+    public static readonly string[] ImportFlags = ["--no-outlines", "--no-forms", "--no-structure"];
+
+    /// <summary>
+    ///     Reads the import options a command's flags select: outlines, form fields, and structure are imported unless
+    ///     the matching flag is given.
+    /// </summary>
+    /// <param name="reader">The parsed arguments of the command.</param>
+    /// <param name="copyDocumentInfo">Whether the target takes the document information of the first source.</param>
+    /// <returns>The options.</returns>
+    public static PdfImportOptions ReadImportOptions(ArgumentReader reader, bool copyDocumentInfo) => new()
+    {
+        ImportOutlines = !reader.HasFlag("--no-outlines"),
+        ImportFormFields = !reader.HasFlag("--no-forms"),
+        ImportStructure = !reader.HasFlag("--no-structure"),
+        CopyDocumentInfo = copyDocumentInfo,
+    };
+
+    /// <summary>
     ///     Reads the bytes of an input file.
     /// </summary>
     /// <param name="path">The path of the file.</param>

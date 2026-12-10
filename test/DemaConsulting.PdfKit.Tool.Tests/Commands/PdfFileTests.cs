@@ -351,4 +351,61 @@ public class PdfFileTests
         // Act / Assert: one line says there is nothing
         Assert.Equal(["(no document information)"], PdfFile.DescribeInfo(document.Info));
     }
+
+    /// <summary>
+    ///     Test that the import flags name the three feature switches, so that a command accepts exactly those.
+    /// </summary>
+    [Fact]
+    public void PdfFile_ImportFlags_Names_AreTheThreeFeatureSwitches()
+    {
+        // Act / Assert: outlines, forms, and structure each have a flag, and document information has none
+        Assert.Equal(["--no-outlines", "--no-forms", "--no-structure"], PdfFile.ImportFlags);
+    }
+
+    /// <summary>
+    ///     Test that without flags every feature is imported and the document information follows the caller's choice.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PdfFile_ReadImportOptions_NoFlags_ImportsEveryFeature(bool copyDocumentInfo)
+    {
+        // Arrange: arguments without a feature flag
+        var reader = ArgumentReader.Parse("test", ["in.pdf"], [], PdfFile.ImportFlags);
+
+        // Act
+        var options = PdfFile.ReadImportOptions(reader, copyDocumentInfo);
+
+        // Assert
+        Assert.True(options.ImportOutlines);
+        Assert.True(options.ImportFormFields);
+        Assert.True(options.ImportStructure);
+        Assert.Equal(copyDocumentInfo, options.CopyDocumentInfo);
+    }
+
+    /// <summary>
+    ///     Test that each flag leaves out exactly its own feature.
+    /// </summary>
+    [Theory]
+    [InlineData("--no-outlines", false, true, true)]
+    [InlineData("--no-forms", true, false, true)]
+    [InlineData("--no-structure", true, true, false)]
+    public void PdfFile_ReadImportOptions_Flag_LeavesOutOnlyThatFeature(
+        string flag,
+        bool outlines,
+        bool forms,
+        bool structure)
+    {
+        // Arrange: arguments with one flag
+        var reader = ArgumentReader.Parse("test", ["in.pdf", flag], [], PdfFile.ImportFlags);
+
+        // Act
+        var options = PdfFile.ReadImportOptions(reader, copyDocumentInfo: false);
+
+        // Assert
+        Assert.Equal(outlines, options.ImportOutlines);
+        Assert.Equal(forms, options.ImportFormFields);
+        Assert.Equal(structure, options.ImportStructure);
+        Assert.False(options.CopyDocumentInfo);
+    }
 }

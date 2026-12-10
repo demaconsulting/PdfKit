@@ -105,6 +105,44 @@ public class CommandsSubsystemTests
         Assert.DoesNotContain("Opened with:", plain.Output, StringComparison.Ordinal);
     }
     /// <summary>
+    ///     Test that merge and pages carry bookmarks, form fields, and tag structure with the pages, and the switches
+    ///     leave them out.
+    /// </summary>
+    [Fact]
+    public void CommandsSubsystem_MergeAndPages_CarryFeaturesWithPages()
+    {
+        // Arrange: a two-page and a one-page file with bookmarks and fields, and a tagged file
+        using var folder = new TempFolder();
+        var a = folder.Write("a.pdf", CreateFeatureDocument(2));
+        var b = folder.Write("b.pdf", CreateFeatureDocument(1));
+        var tagged = folder.Write("tagged.pdf", CreateTaggedDocument());
+        var merged = folder.File("merged.pdf");
+        var selected = folder.File("selected.pdf");
+        var deleted = folder.File("deleted.pdf");
+        var plain = folder.File("plain.pdf");
+        var mergedTagged = folder.File("merged-tagged.pdf");
+        var plainTagged = folder.File("plain-tagged.pdf");
+
+        // Act: merge, select from the merge, delete from the merge, merge without features, and merge tagged files
+        Assert.Equal(0, Dispatch(folder, "merge", "-o", merged, a, b).ExitCode);
+        Assert.Equal(0, Dispatch(folder, "pages", merged, "-o", selected, "--select", "3,2").ExitCode);
+        Assert.Equal(0, Dispatch(folder, "pages", merged, "-o", deleted, "--delete", "2").ExitCode);
+        Assert.Equal(
+            0,
+            Dispatch(folder, "merge", "-o", plain, a, b, "--no-outlines", "--no-forms", "--no-structure", "--no-info").ExitCode);
+        Assert.Equal(0, Dispatch(folder, "merge", "-o", mergedTagged, tagged, tagged).ExitCode);
+        Assert.Equal(0, Dispatch(folder, "merge", "-o", plainTagged, tagged, tagged, "--no-structure").ExitCode);
+
+        // Assert: the features follow the pages through both commands (in document order), the fields renamed on collision
+        AssertFeatures(merged, ["Chapter 1", "Chapter 2", "Chapter 1"], ["Field 1", "Field 2", "Field 1_2"]);
+        AssertFeatures(selected, ["Chapter 2", "Chapter 1"], ["Field 2", "Field 1_2"]);
+        AssertFeatures(deleted, ["Chapter 1", "Chapter 1"], ["Field 1", "Field 1_2"]);
+        AssertFeatures(plain, [], []);
+        Assert.Equal(4, ReadTaggedText(mergedTagged).Count);
+        Assert.Empty(ReadTaggedText(plainTagged));
+    }
+
+    /// <summary>
     ///     Test that the check commands give exit code 0 for a good file and 1 for a bad one.
     /// </summary>
     [Fact]

@@ -621,6 +621,22 @@ sections:
         tests:
           - PdfKitCore_ImportPages_MergeDocuments_SharedResourcesCopiedOnce
 
+      - id: PdfKitCore-ImportFeatures
+        title: >-
+          The library shall carry the outline items, form fields, and tagged structure that belong to imported pages
+          (and, when asked, the document information) to the target document, and remove what belongs to a removed
+          page, so that bookmarks, forms, and accessibility structure keep working for the pages a document holds.
+        tags: [system]
+        justification: |
+          Merged and cut-down documents are only useful when their bookmarks, forms, and tagged structure still work;
+          a signature, which cannot survive a merge, must not be claimed by a document it does not cover.
+        children:
+          - PdfKitCore-Document-ImportFeatures
+          - PdfKitCore-StructureWriting-ImportSupport
+        tests:
+          - PdfKitCore_ImportFeatures_OutlinesFormsStructure_FollowImportedAndRemovedPages
+          - PdfKitCore_ImportFeatures_SignedSignatureField_ImportedEmpty
+
       - id: PdfKitCore-NoCryptFilters
         title: >-
           The library shall write no crypt filter in any saved file, including full saves, incremental updates, and

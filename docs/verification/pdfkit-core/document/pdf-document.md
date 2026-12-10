@@ -16,6 +16,11 @@ structure builder that the document creates and completes. They drive a created 
 members and read the saved result back, the structure writing subsystem and the Content subsystem being documented
 dependencies used as they are.
 
+Likewise the import options of the page import and the features that leave with a removed page have no test of their
+own here: the `PageFeatureEditor` tests (`Document/PageFeatureEditorTests.cs`) drive them through the public members of
+a created or opened `PdfDocument` (`ImportPages`, `AppendDocument`, and `RemovePage`), save the document, and read the
+result back, the page feature editor and the import options being documented dependencies used as they are.
+
 #### Test Environment
 
 The file tests write a temporary file under the system temporary folder and delete it; otherwise N/A - standard test
@@ -47,6 +52,9 @@ environment.
 - Pages are added, inserted, moved, and removed as requested, the returned pages accept content, and positions
   outside the page list are refused; imported pages are inserted in the requested order at the requested position,
   and invalid imports are refused before anything is copied.
+- Imports take the options they are given (the defaults when none): the outline items, form fields, and structure of
+  the imported pages follow them, the document information only when asked, and null options are refused; a removed
+  page takes its outline items, widgets, and structure content with it.
 - Every member throws `ObjectDisposedException` after disposal.
 - XMP metadata reads as text from plain and Flate-compressed streams and from every byte order mark XMP allows, is
   absent without a metadata stream, parses as XML, and is refused as malformed when not well-formed or holding a DTD;
@@ -231,6 +239,15 @@ positions, and importing no pages returns an empty list. This scenario is tested
 **PdfDocument_ImportPages_InvalidArguments_Throw** (error path): a null source or index list, the same document, a
 source index or insertion position out of range, a disposed source, and a null document to append are refused, and
 the target stays empty. This scenario is tested by `PdfDocument_ImportPages_InvalidArguments_Throw`.
+
+**PageFeatureEditor_Import_NullOptions_Refused** (error path): the `ImportPages` and `AppendDocument` overloads that
+require options refuse null options before anything is copied. This scenario is tested by
+`PageFeatureEditor_Import_NullOptions_Refused`.
+
+**PageFeatureEditor_RemovePage_Structure_PrunesEmptiedElementsAndKeepsOthersUsable**: removing a page through
+`PdfDocument.RemovePage` removes its structure content, and moving a page changes nothing in the structure. This
+scenario is tested by `PageFeatureEditor_RemovePage_Structure_PrunesEmptiedElementsAndKeepsOthersUsable`; the other
+features of a removed page and of an import are covered by the scenarios of *PageFeatureEditor*.
 
 **PdfDocument_CreateFormXObject_Values_AddedWhenFinished**: a form created with a bounding box, a scaling matrix, and
 a knockout group reports them, a form created without them reports the identity matrix and no group, and only the

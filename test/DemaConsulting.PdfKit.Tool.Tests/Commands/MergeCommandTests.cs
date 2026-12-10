@@ -50,6 +50,76 @@ public class MergeCommandTests
     }
 
     /// <summary>
+    ///     Test that bookmarks and form fields come with the pages, a field name used twice gets a suffix, and the flags
+    ///     leave the features out.
+    /// </summary>
+    [Fact]
+    public void MergeCommand_Run_BookmarksAndFields_FollowPagesUnlessSwitchedOff()
+    {
+        // Arrange: a two-page and a one-page file, each with bookmarks and fields
+        using var folder = new TempFolder();
+        var a = folder.Write("a.pdf", CreateFeatureDocument(2));
+        var b = folder.Write("b.pdf", CreateFeatureDocument(1));
+        var all = folder.File("all.pdf");
+        var plain = folder.File("plain.pdf");
+
+        // Act: merge by default, then without bookmarks and fields
+        Run(folder, MergeCommand.Run, "-o", all, a, b);
+        Run(folder, MergeCommand.Run, "-o", plain, a, b, "--no-outlines", "--no-forms");
+
+        // Assert: three bookmarks, three fields with the repeated name renamed; nothing without the switches
+        AssertFeatures(all, ["Chapter 1", "Chapter 2", "Chapter 1"], ["Field 1", "Field 2", "Field 1_2"]);
+        AssertFeatures(plain, [], []);
+    }
+
+    /// <summary>
+    ///     Test that the document information of the first input is kept unless <c>--no-info</c> is given.
+    /// </summary>
+    [Fact]
+    public void MergeCommand_Run_DocumentInfo_FromFirstInputUnlessSwitchedOff()
+    {
+        // Arrange: a titled and an untitled file
+        using var folder = new TempFolder();
+        var titled = folder.Write("titled.pdf", CreateDocument(1, "First title"));
+        var other = folder.Write("other.pdf", CreateDocument(1, "Second title"));
+        var kept = folder.File("kept.pdf");
+        var dropped = folder.File("dropped.pdf");
+
+        // Act
+        Run(folder, MergeCommand.Run, "-o", kept, titled, other);
+        Run(folder, MergeCommand.Run, "-o", dropped, titled, other, "--no-info");
+
+        // Assert
+        using var keptDocument = PdfDocument.Open(kept);
+        using var droppedDocument = PdfDocument.Open(dropped);
+        Assert.Equal("First title", keptDocument.Info.Title);
+        Assert.Null(droppedDocument.Info.Title);
+    }
+
+    /// <summary>
+    ///     Test that the tag structure of the inputs is kept unless <c>--no-structure</c> is given.
+    /// </summary>
+    [Fact]
+    public void MergeCommand_Run_Structure_KeptUnlessSwitchedOff()
+    {
+        // Arrange: a tagged file named twice
+        using var folder = new TempFolder();
+        var tagged = folder.Write("tagged.pdf", CreateTaggedDocument());
+        var kept = folder.File("kept.pdf");
+        var plain = folder.File("plain.pdf");
+
+        // Act: merge by default, then without the structure
+        Run(folder, MergeCommand.Run, "-o", kept, tagged, tagged);
+        Run(folder, MergeCommand.Run, "-o", plain, tagged, tagged, "--no-structure");
+
+        // Assert: both copies of the headings and paragraphs are in the tree; there is no tree without the switch
+        Assert.Equal(
+            ["Tagged heading", "Tagged paragraph text", "Tagged heading", "Tagged paragraph text"],
+            ReadTaggedText(kept));
+        Assert.Empty(ReadTaggedText(plain));
+    }
+
+    /// <summary>
     ///     Test that a page range after a colon selects pages of one input.
     /// </summary>
     [Fact]

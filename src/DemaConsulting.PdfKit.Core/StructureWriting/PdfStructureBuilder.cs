@@ -48,7 +48,7 @@ namespace DemaConsulting.PdfKit;
 ///         thread-safe, like its document.
 ///     </para>
 /// </remarks>
-public sealed class PdfStructureBuilder
+public sealed partial class PdfStructureBuilder
 {
     /// <summary>
     ///     The structure tree root entry of the catalog.

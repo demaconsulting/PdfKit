@@ -13,7 +13,7 @@ package PdfKitCore_ObjectImporter {
     private import PdfKitCore_FilterPipeline::*;
 
     part def ObjectImporter {
-        doc /* Copies pages and every object they reach from another document into a document, numbering each copy before copying it so cycles end, copying objects shared by imports from the same source once, and leaving out the source's page tree, parents, structure parents, beads, links to pages that were not imported, and the crypt filters of copied streams. */
+        doc /* Copies pages and every object they reach from another document into a document, numbering each copy before copying it so cycles end, copying objects shared by imports from the same source once, and leaving out the source's page tree, parents, structure parents, beads, links to pages that were not imported, the crypt filters of copied streams, and the value and appearance of signature fields that hold a signature; keeps the mappings from the imported source pages and annotations to their copies, and copies the values and field nodes of document-level features with the same mapping. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Document/ObjectImporter.cs");

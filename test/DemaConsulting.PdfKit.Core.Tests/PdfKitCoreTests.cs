@@ -2077,6 +2077,75 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that a document assembled from pages of another document keeps the outline items, form fields, and
+    ///     structure that belong to its pages, grouped under a title, and loses what belonged to a page that is removed
+    ///     afterwards.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ImportFeatures_OutlinesFormsStructure_FollowImportedAndRemovedPages()
+    {
+        // Arrange: a saved source of three pages with an outline, a form, and structure
+        using var source = PdfDocument.Open(ImportFeatureFixture.Build().ToArray());
+        using var target = PdfDocument.Create();
+
+        // Act: import the last two pages with their outline items grouped under a title
+        target.ImportPages(source, [1, 2], new PdfImportOptions { OutlineTitle = "From source" });
+        using var imported = PdfDocument.Open(target.ToArray());
+
+        // Assert: the chapter of the first page stays as a plain item to hold its section, and the form and structure follow
+        Assert.Equal(
+            ["From source", "From source/Ch1", "From source/Ch1/S1@0", "From source/Ch2@1"],
+            ImportFeatureFixture.Outline(imported));
+        Assert.Equal(["Other", "Third"], ImportFeatureFixture.FieldNames(imported));
+        Assert.Equal(3, ImportFeatureFixture.StructureElementCount(imported));
+
+        // Act: remove the first imported page, and save
+        target.RemovePage(0);
+        using var removed = PdfDocument.Open(target.ToArray());
+
+        // Assert: the section and the field of the page are gone; the structure is tagged content of the other page only
+        Assert.Equal(["From source", "From source/Ch1", "From source/Ch2@0"], ImportFeatureFixture.Outline(removed));
+        Assert.Equal(["Third"], ImportFeatureFixture.FieldNames(removed));
+        Assert.Equal(2, ImportFeatureFixture.StructureElementCount(removed));
+        var logical = PdfLogicalStructure.Read(removed);
+        Assert.True(logical.IsTagged);
+        var page = Assert.Single(logical.Pages);
+        Assert.True(page.IsUsable);
+        Assert.Equal(1.0, page.Coverage.TextCoverage);
+
+        // Assert: the source is unchanged
+        Assert.Equal(3, source.PageCount);
+        Assert.Equal(["Name", "Other", "Third"], ImportFeatureFixture.FieldNames(source));
+    }
+
+    /// <summary>
+    ///     Proves that a signature field of an imported page is imported empty, so the target never claims a valid
+    ///     signature, while the other fields keep their values and the source is unchanged.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ImportFeatures_SignedSignatureField_ImportedEmpty()
+    {
+        // Arrange: a saved source with a signed signature field and a text field with a value
+        using var source = PdfDocument.Open(ImportFeatureFixture.BuildSigned().ToArray());
+        using var target = PdfDocument.Create();
+
+        // Act
+        target.ImportPages(source, [0]);
+        using var reopened = PdfDocument.Open(target.ToArray());
+
+        // Assert: the signature field stays, empty; the text field keeps its value
+        Assert.Equal(["Sign", "Name"], ImportFeatureFixture.FieldNames(reopened));
+        var signature = ImportFeatureFixture.Field(reopened, "Sign");
+        Assert.Equal("Sig", Assert.IsType<PdfName>(signature["FT"]).Value);
+        Assert.False(signature.ContainsKey("V"));
+        Assert.False(signature.ContainsKey("AP"));
+        Assert.Equal("Ada", Assert.IsType<PdfString>(ImportFeatureFixture.Field(reopened, "Name")["V"]).ToText());
+
+        // Assert: the source still holds its signature
+        Assert.True(ImportFeatureFixture.Field(source, "Sign").ContainsKey("V"));
+    }
+
+    /// <summary>
     ///     Opens data and reads the pages, their content, and the information, reporting any exception that is not
     ///     a PDF exception.
     /// </summary>

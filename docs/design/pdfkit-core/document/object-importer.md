@@ -6,26 +6,36 @@
 
 The `ObjectImporter` unit copies pages, and every object they use, from one document into another, renumbering them
 into the target, so that documents can be merged and pages assembled from several sources. It copies what the pages
-need and nothing of the source's page tree, structure tree, article threads, form, or crypt filters, and copies
-objects shared by imported pages once. New in PdfKit.
+need and nothing of the source's page tree, article threads, or crypt filters, and copies objects shared by imported
+pages once. It also keeps the mappings from the source pages and annotations to their copies after the import, and
+copies the values of document-level features (actions, resources, form field nodes) with the same mapping, so that
+`PageFeatureEditor` can bring the outline items, form fields, and structure of the imported pages and share their fonts
+and resources with the copied pages. A signature that a copied field holds does not survive: the copy is an empty
+signature field. New in PdfKit.
 
 Source file: `src/DemaConsulting.PdfKit.Core/Document/ObjectImporter.cs`.
 
 #### Data Model
 
-An internal sealed class used for one import call, created by the static `Import` method. It holds:
+An internal sealed class used for one import call, created by the static `Create` method (or, for a call that needs
+nothing after it, run by the static `Import` method). It holds:
 
 - the source resolver, the target resolver, and the target's `ChangeTracker`;
 - the shared mapping from source identities to target references, owned by the target document per source document
   instance (a `ConditionalWeakTable` in `PdfDocument`) and updated by every import from that source;
-- a local mapping for objects copied fresh for this import (the annotations of the imported pages);
-- the mapping of the imported source pages to their copies (the first copy when a page is imported twice);
+- a local mapping for objects copied fresh for this import (the annotations of the imported pages), exposed after the
+  import as `ImportedAnnotations`;
+- the mapping of the imported source pages to their copies (the first copy when a page is imported twice), exposed as
+  `ImportedPages`;
 - the identities of every page and page tree node of the source, from the source's page list and ancestry;
 - a queue of source objects that have a target number but are not copied yet.
 
 #### Key Methods
 
-**Import(source, sourcePages, pages, target, tracker, shared)**: runs one import and returns the copied pages (their
+**Create(source, sourcePages, target, tracker, shared)**: creates the importer, whose state stays available after
+`Run`. **Import(source, sourcePages, pages, target, tracker, shared)** creates one and runs it.
+
+**Run(pages)**: runs one import and returns the copied pages (their
 references and dictionaries, without `/Parent`), in order:
 
 1. Reserve a target number for each imported page, so references between imported pages map to their copies.
@@ -36,9 +46,20 @@ references and dictionaries, without `/Parent`), in order:
 4. Remove from each copied page's `/Annots` the link annotations whose explicit destination (`/Dest`, or the `/D` of a
    `/GoTo` action) is an array whose first element became null.
 
+**CopyValue(value)**: copies a source value of a document-level feature (an action, a resource, an attribute) with
+every object it reaches, using the importer's mapping, so that references lead to copies shared with the imported
+pages, and returns the copy.
+
+**CopyFieldNode(node)**: copies a form field dictionary that is not a widget annotation (a non-terminal field, or a
+terminal field whose widgets are separate annotations) without its `/Kids` and `/Parent`; the caller links the copy
+to the kids it imports. A signature field that holds a signature loses its `/V` and `/AP`.
+
 **Copy(value, depth)**: arrays and dictionaries are copied (dictionaries without `/Parent`, `/StructParent`, and
-`/StructParents`), streams are copied by `CopyStream`, references are mapped, and other values are shared because
-they are immutable. A value nested deeper than `ObjectParser.MaxNestingDepth` is refused.
+`/StructParents`, and a signed signature field without `/V` and `/AP`), streams are copied by `CopyStream`,
+references are mapped, and other values are shared because they are immutable. A value nested deeper than
+`ObjectParser.MaxNestingDepth` is refused. A signed signature field is a dictionary of type `/Sig` (own or inherited
+through `/Parent`, at most 64 levels) with a non-null value (own or inherited): a signature cannot survive a merge, so
+the copy is an empty signature field, and the target never claims a valid signature.
 
 **CopyStream(stream, depth)** (private): copies a stream's dictionary without `/Parent`, `/StructParent`,
 `/StructParents`, and `/Length`, and keeps the same encoded data (the memory is shared with the source and never
@@ -79,4 +100,5 @@ thread-safe.
 
 #### Callers
 
-- **PdfDocument** — `ImportPages` and `AppendDocument`.
+- **PdfDocument** — `ImportPages` and `AppendDocument` create the importer and run it.
+- **PageFeatureEditor** — reads `ImportedPages` and `ImportedAnnotations`, and calls `CopyValue` and `CopyFieldNode`.

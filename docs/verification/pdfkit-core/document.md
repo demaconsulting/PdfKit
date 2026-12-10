@@ -58,6 +58,9 @@ afterwards; otherwise N/A - standard test environment.
   counts and no empty nodes; page geometry and content edits are saved; pages imported in separate calls share one
   copy of their common font, links to pages that were not imported are removed, and only the needed objects are
   written; pages imported from an encrypted document name no crypt filter, in memory or after an incremental save.
+- Pages imported with the default options bring the outline items that lead to them, the form fields whose widgets
+  are on them, and the tagged structure of their content, which a reader finds again after saving; removing a page
+  takes its outline items, widgets, and structure content with it.
 - Content built repeatedly on a page wraps its existing content once and isolates each appended part, without changing
   another page that shares its content array, after a full and an incremental save.
 - A page whose content is split over two streams is read as one list of operations without issues, and the edited list
@@ -222,6 +225,20 @@ unencrypted classic fixture; the four copied content streams name no crypt filte
 the incremental save keeps the original bytes, contains neither `/Crypt`, `/StdCF`, nor `/Encrypt`, reopens
 unencrypted with two revisions, and the imported page's content decodes to the source's content. This scenario is
 tested by `DocumentSubsystem_ImportPages_EncryptedSource_CopiesWithoutCryptFilters`.
+
+**DocumentSubsystem_ImportPages_OutlinesFormsStructure_FollowPages**: pages of a source that has outline items, a form
+with fields, and a tagged structure tree are imported into a target with its own outline, form, and structure; after
+saving and reading back, the target's outline lists its own items followed by the items of the imported pages (an item
+that led to a page that was not imported is absent), the form lists its own fields and the imported fields of the
+imported pages (a name the target used is renamed), and the structure tree holds the target's own elements followed by
+the imported ones, found by the reader for the imported pages. This scenario is tested by
+`DocumentSubsystem_ImportPages_OutlinesFormsStructure_FollowPages`.
+
+**DocumentSubsystem_RemovePage_OutlinesFormsStructure_Removed**: a page that has outline items, widgets, and tagged
+content is removed from a document; after saving and reading back, the outline items that led to it are gone, its
+widgets and the fields left empty are gone from the form, and its structure content and the elements left empty are
+gone from the structure tree, while the other pages keep theirs. This scenario is tested by
+`DocumentSubsystem_RemovePage_OutlinesFormsStructure_Removed`.
 
 **DocumentSubsystem_BuildPageContent_AppendAndReplace_SavedIncrementally**: two pages of a built file inherit `/F1` from
 their parent; text in a new font appended to the first page reads `q`, the old content, `Q`, and the new text with `/F2`

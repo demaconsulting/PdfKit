@@ -17,6 +17,8 @@ N/A - standard test environment.
   take keys from the same counter.
 - The parent tree holds the existing entries as they were, the annotation entries, and an array of elements for each
   owner, in key order.
+- Annotation keys and page entries added after the others take the next keys; a removed key or owner leaves no pair in
+  the parent tree.
 - Writing the tree again replaces the objects of the first write in the same places and adds none.
 
 #### Test Scenarios
@@ -40,3 +42,12 @@ was, the owner's array of two elements, and the annotation's element. This scena
 **StructureBookkeeper_WriteParentTree_WrittenAgain_ReusesObjects** (boundary): a tree of 100 annotation entries, which
 takes five node objects, written twice gives the same root and adds no object the second time. This scenario is
 tested by `StructureBookkeeper_WriteParentTree_WrittenAgain_ReusesObjects`.
+
+**StructureBookkeeper_AddPageEntry_RecordsElementsUnderNewKey**: an imported page's elements (one of them null) recorded
+with `AddPageEntry` get the next key from the same counter as owners and annotations, and the written parent tree holds
+an array of the elements at that key. This scenario is tested by
+`StructureBookkeeper_AddPageEntry_RecordsElementsUnderNewKey`.
+
+**StructureBookkeeper_RemoveKeyAndOwner_DropEntriesAndNumbering**: after `RemoveKey` the written tree has no pair for
+that key, and after `RemoveOwner` the owner is no longer found or listed and has no pair; the other keys and owners
+are unchanged. This scenario is tested by `StructureBookkeeper_RemoveKeyAndOwner_DropEntriesAndNumbering`.

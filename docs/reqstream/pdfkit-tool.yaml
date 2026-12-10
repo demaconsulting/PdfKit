@@ -314,6 +314,20 @@ sections:
         tests:
           - PdfKitTool_ModifyCommands_MergeAndPages_WriteNewFiles
 
+      - id: PdfKitTool-ImportFeatures
+        title: >-
+          The tool shall carry the bookmarks, form fields, and tag structure of the pages it merges, selects, or
+          deletes with those pages, and leave a kind of feature out on request.
+        tags: [system]
+        justification: |
+          A merged or reduced document that loses its bookmarks, form fields, or tag structure, or keeps those
+          of pages that are gone, is broken for navigation, form filling, and accessibility. Users who want
+          plain pages need a switch to leave a kind of feature out.
+        children:
+          - PdfKitTool-Commands-ImportFeatures
+        tests:
+          - PdfKitTool_MergeAndPages_BookmarksFieldsAndStructure_FollowPages
+
       - id: PdfKitTool-Metadata
         title: >-
           The tool shall show and change the document information and XMP metadata of a PDF file when run with

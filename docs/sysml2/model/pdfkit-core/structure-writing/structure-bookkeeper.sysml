@@ -7,7 +7,7 @@ package PdfKitCore_StructureBookkeeper {
     private import PdfKitCore_PdfDictionary::*;
 
     part def StructureBookkeeper {
-        doc /* Keeps the numbers that tie tagged content to structure elements: one parent tree key per page, form XObject, and annotation with structure from a single counter that starts after the keys of an existing parent tree, the elements of each page's and form's marked-content identifiers by position, and the pending references and painted page of a form; and writes the parent tree as a balanced number tree from the existing, annotation, and owner entries, reusing the node objects of earlier writes so that saving again does not leave nodes behind. */
+        doc /* Keeps the numbers that tie tagged content to structure elements: one parent tree key per page, form XObject, and annotation with structure from a single counter that starts after the keys of an existing parent tree, the elements of each page's and form's marked-content identifiers by position, and the pending references and painted page of a form; and writes the parent tree as a balanced number tree from the existing, annotation, and owner entries, reusing the node objects of earlier writes so that saving again does not leave nodes behind; and records the elements of an imported page's marked content under a new key, and drops the keys and owners of removed pages. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/StructureWriting/StructureBookkeeper.cs");

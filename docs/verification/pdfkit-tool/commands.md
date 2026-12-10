@@ -22,6 +22,8 @@ N/A - standard test environment.
 - Every command that writes a PDF file refuses its input as its output, with exit code 1, and leaves the input
   unchanged.
 - `decrypt` writes a copy that the other commands can read.
+- `merge` and `pages` carry the bookmarks, form fields, and tag structure of the pages with the pages (a deleted page
+  takes its features away), and the flags leave a kind of feature out.
 
 ### Test Scenarios
 
@@ -29,6 +31,14 @@ N/A - standard test environment.
 merged, two pages are selected from the result in a new order, a title is set, and the result is inspected with `info`
 and `text`. The final file has two pages, the new title, and the text of the selected pages in the selected order.
 This scenario is tested by `CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument`.
+
+**CommandsSubsystem_MergeAndPages_CarryFeaturesWithPages**: Two files with a bookmark and a form field per page and a
+tagged file are generated. The feature files are merged; pages are selected from and deleted from the merge; they
+are merged again with all four switches (`--no-outlines`, `--no-forms`, `--no-structure`, `--no-info`); and the tagged
+file is merged with itself with and without `--no-structure`. The merge has all bookmarks and fields with a repeated
+field name renamed with a suffix; the selection and the deletion keep the bookmarks and fields of their pages; the
+switched-off merge has none; the tagged merge has both copies of the heading and paragraph in its tag tree and the
+`--no-structure` merge has none. This scenario is tested by `CommandsSubsystem_MergeAndPages_CarryFeaturesWithPages`.
 
 **CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes**: `verify` is run on a signed document
 and on a copy with a changed byte, and `check-ua` on a PDF/UA document and on an untagged one. The good files give

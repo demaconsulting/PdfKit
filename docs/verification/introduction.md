@@ -52,6 +52,9 @@ not software items, and have no verification design here.
       standard page sizes; page-space quadrilaterals; the display transformation and display-space rectangles
     - **PageEditor (Unit)** — page insertion, removal, and moves with count maintenance
     - **ObjectImporter (Unit)** — deep copy of pages and their objects from another document
+    - **PageFeatureEditor (Unit)** — outline items, form fields, structure, and information that go with imported and
+      removed pages
+    - **PdfImportOptions (Unit)** — public choices of which features an import carries
     - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
     - **PdfDate (Unit)** — PDF date string parsing and formatting
     - **PdfAnnotation (Unit)** — typed, read-only annotations of a page: links, text markup, popups, and others

@@ -1,0 +1,134 @@
+---
+# PageFeatureEditor Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PageFeatureEditor unit of the Document subsystem: the outline items, form fields,
+#   structure, and document information that travel with imported pages, and what a removed page leaves behind
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PageFeatureEditor Unit Requirements
+            requirements:
+              - id: PdfKitCore-PageFeatureEditor-Outlines
+                title: >-
+                  The PageFeatureEditor unit shall append to the target's outline the outline items of the source whose
+                  destination (a destination, a GoTo action, or a named destination) leads to an imported page, with an
+                  explicit destination to the copy of the page, drop an item that leads to a page that was not imported
+                  unless it has kept descendants (then keep it as a plain item without a destination), keep an item
+                  with no page destination of its own as it is, and keep the links, counts, and closed state of the
+                  items right, optionally under one new item with a given title.
+                justification: |
+                  Bookmarks are how readers navigate a document; an assembled document needs the bookmarks of its pages
+                  (ISO 32000-2 §12.3.3) without items that lead to pages it does not hold, and without losing the
+                  hierarchy of the items it keeps.
+                tests:
+                  - PageFeatureEditor_Import_Outlines_KeepsItemsOfImportedPages
+                  - PageFeatureEditor_Import_Outlines_ParentOfKeptKidsStaysPlain
+                  - PageFeatureEditor_Import_Outlines_NamedAndActionDestinationsResolved
+                  - PageFeatureEditor_Import_Outlines_AppendedAfterOwnItemsUnderTitle
+                  - PageFeatureEditor_Import_Outlines_OptionOff_NothingImported
+
+              - id: PdfKitCore-PageFeatureEditor-Forms
+                title: >-
+                  The PageFeatureEditor unit shall add to the target's form the fields whose widgets are on imported
+                  pages, with their parent fields and only the imported kids, renaming a top-level field whose name the
+                  target's form already uses by a numeric suffix so that no fully qualified name is shared, merging the
+                  default resources, default appearance, quadding, and appearance generation request of the source's
+                  form so that every field keeps its look, and leaving the widgets on their pages without fields when
+                  the form fields are not imported.
+                justification: |
+                  A merged document must keep its forms usable (ISO 32000-2 §12.7): fields keep working, no two fields
+                  share a name (which would make them one field), and their fonts and defaults still resolve.
+                tests:
+                  - PageFeatureEditor_Import_Forms_BringsFieldsWithParentsAndImportedKids
+                  - PageFeatureEditor_Import_Forms_NameCollision_RenamedWithSuffix
+                  - PageFeatureEditor_Import_Forms_OptionOff_NoFieldsImported
+
+              - id: PdfKitCore-PageFeatureEditor-Signatures
+                title: >-
+                  The PageFeatureEditor unit shall import a signature field of an imported page without its signature
+                  value and appearance, keeping the field itself.
+                justification: |
+                  A signature covers the exact bytes of the file it was made in, so it cannot survive a merge; a target
+                  that kept the value would claim a valid signature it does not have.
+                tests:
+                  - PageFeatureEditor_Import_Forms_SignedSignatureField_ImportedEmpty
+
+              - id: PdfKitCore-PageFeatureEditor-Structure
+                title: >-
+                  The PageFeatureEditor unit shall add to the target's structure tree, in the source's logical order,
+                  copies of the structure elements that refer to the content or annotations of imported pages, leaving
+                  out subtrees that refer only to pages that were not imported and elements left empty, creating the
+                  tree and marking the document as tagged when the target has none, optionally under one new element of
+                  a given type, giving the pages and annotations new parent tree keys, and copying the language when the
+                  target has none, so that the imported pages stay usable through the target's structure.
+                justification: |
+                  Tagged content is accessible only through its structure (ISO 32000-2 §14.7, ISO 14289-1); assembling
+                  tagged documents must not leave their pages untagged, and must not tag content that was left out.
+                tests:
+                  - PageFeatureEditor_Import_Structure_ImportedPagesUsableUnderWrapper
+                  - PageFeatureEditor_Import_Structure_AppendsToExistingTreeWithAnnotations
+                  - PageFeatureEditor_Import_Structure_OptionOffOrNothingTagged_NoTreeCreated
+
+              - id: PdfKitCore-PageFeatureEditor-RoleAndClassMaps
+                title: >-
+                  The PageFeatureEditor unit shall merge the role map and class map of the source into the target's when
+                  structure is imported: a role map entry the target lacks is added, an imported element whose type the
+                  target maps differently gets the standard type the source maps it to, and an imported class whose
+                  name the target already defines is renamed by a numeric suffix.
+                justification: |
+                  Role and class maps give custom types and attribute classes their meaning (ISO 32000-2 §14.7.3,
+                  §14.8.5.2); the target's own elements must keep their meaning, and the imported ones must not take
+                  another.
+                tests:
+                  - PageFeatureEditor_Import_Structure_RoleMapAndClassConflicts_Resolved
+
+              - id: PdfKitCore-PageFeatureEditor-Info
+                title: >-
+                  The PageFeatureEditor unit shall, when asked, give a target that has none of the title, author,
+                  subject, and keywords the source's title, author, subject, keywords, creator, creation date, and
+                  metadata stream (when the target has none), never the producer and modification date, and shall leave
+                  the target's own document information alone by default.
+                justification: |
+                  A document assembled from one source is usually that document in another shape and should keep its
+                  descriptive information, while a document that already has its own must not lose it.
+                tests:
+                  - PageFeatureEditor_Import_Info_CopiedOnlyWhenRequestedAndTargetHasNone
+
+              - id: PdfKitCore-PageFeatureEditor-Removal
+                title: >-
+                  The PageFeatureEditor unit shall, when a page is removed, drop the outline items that lead to it (an
+                  item with kept descendants stays as a plain item), take its widgets out of their form fields and
+                  remove fields and parent fields left without widgets from the form, remove the structure content that
+                  refers to it and the elements that leaves empty, and drop the parent tree entries of the page and its
+                  annotations, keeping links and counts right and leaving the other pages usable.
+                justification: |
+                  A removed page must not leave bookmarks that lead nowhere, fields that belong to no page, or tagged
+                  content that refers to a page that is gone.
+                tests:
+                  - PageFeatureEditor_RemovePage_Outlines_DropsItemsOfRemovedPage
+                  - PageFeatureEditor_RemovePage_Outlines_ParentWithKeptKidsStaysPlain
+                  - PageFeatureEditor_RemovePage_Forms_RemovesFieldsOfRemovedPage
+                  - PageFeatureEditor_RemovePage_Structure_PrunesEmptiedElementsAndKeepsOthersUsable
+
+              - id: PdfKitCore-PageFeatureEditor-Bounded
+                title: >-
+                  The PageFeatureEditor unit shall limit the depth of the outline items it imports, so that a damaged or
+                  hostile outline cannot exhaust the stack.
+                justification: |
+                  Outlines of files from outside are untrusted; unbounded recursion over them is a denial of service.
+                tests:
+                  - PageFeatureEditor_Import_Outlines_VeryDeepOutline_DepthBounded
+
+              - id: PdfKitCore-PageFeatureEditor-Refusals
+                title: >-
+                  The PageFeatureEditor unit shall refuse an import with structure when the target's existing structure
+                  tree cannot be appended to, and shall import without structure when the structure is not requested.
+                justification: |
+                  Merging into a tree that cannot be merged safely would corrupt it; callers need a way to import the
+                  pages anyway.
+                tests:
+                  - PageFeatureEditor_Import_Structure_UnmergeableTargetTree_RefusedUnlessOff

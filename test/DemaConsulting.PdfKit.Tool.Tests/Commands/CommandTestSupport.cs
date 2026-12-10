@@ -20,6 +20,7 @@
 
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Signing;
 using DemaConsulting.PdfKit.Tool.Cli;
 
@@ -100,6 +101,126 @@ internal static class CommandTestSupport
         }
 
         return document.ToArray();
+    }
+
+    /// <summary>
+    ///     Creates a document whose page <c>n</c> shows the text <c>Sample page n</c>, has a bookmark <c>Chapter n</c> that
+    ///     leads to it, and carries a text form field <c>Field n</c>.
+    /// </summary>
+    /// <param name="pageCount">The number of pages.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateFeatureDocument(int pageCount)
+    {
+        using var document = PdfDocument.Create();
+        var root = new PdfDictionary { ["Type"] = new PdfName("Outlines") };
+        var rootReference = document.AddObject(root);
+        var items = new List<PdfReference>();
+        var fields = new List<PdfObject>();
+        for (var number = 1; number <= pageCount; number++)
+        {
+            var page = document.AddPage(PdfPageSize.Letter);
+            var content = page.BeginContent();
+            DrawLine(content, 72, 700 - (60 * (number - 1)), $"Sample page {number}");
+            content.Finish();
+
+            var pageReference = new PdfReference(page.ObjectId!.Value);
+            items.Add(document.AddObject(new PdfDictionary
+            {
+                ["Title"] = PdfString.FromText($"Chapter {number}"),
+                ["Parent"] = rootReference,
+                ["Dest"] = new PdfArray([pageReference, new PdfName("Fit")]),
+            }));
+            var field = document.AddObject(new PdfDictionary
+            {
+                ["Type"] = new PdfName("Annot"),
+                ["Subtype"] = new PdfName("Widget"),
+                ["FT"] = new PdfName("Tx"),
+                ["T"] = PdfString.FromText($"Field {number}"),
+                ["Rect"] = new PdfArray([new PdfInteger(72), new PdfInteger(100), new PdfInteger(200), new PdfInteger(120)]),
+                ["P"] = pageReference,
+            });
+            page.Dictionary["Annots"] = new PdfArray([field]);
+            fields.Add(field);
+        }
+
+        for (var index = 0; index < items.Count; index++)
+        {
+            var item = (PdfDictionary)document.GetObject(items[index].Id);
+            if (index > 0)
+            {
+                item["Prev"] = items[index - 1];
+            }
+
+            if (index < items.Count - 1)
+            {
+                item["Next"] = items[index + 1];
+            }
+        }
+
+        root["First"] = items[0];
+        root["Last"] = items[^1];
+        root["Count"] = new PdfInteger(items.Count);
+        document.Catalog["Outlines"] = rootReference;
+        document.Catalog["AcroForm"] = new PdfDictionary { ["Fields"] = new PdfArray(fields) };
+        return document.ToArray();
+    }
+
+    /// <summary>
+    ///     Asserts the bookmarks and form fields of a file.
+    /// </summary>
+    /// <param name="path">The path of the file.</param>
+    /// <param name="bookmarks">The expected titles of the top-level bookmarks, in order.</param>
+    /// <param name="fields">The expected names of the top-level form fields, in order.</param>
+    public static void AssertFeatures(string path, string[] bookmarks, string[] fields)
+    {
+        var (actualBookmarks, actualFields) = ReadFeatures(path);
+        Assert.Equal(bookmarks, actualBookmarks);
+        Assert.Equal(fields, actualFields);
+    }
+
+    /// <summary>
+    ///     Reads the titles of the top-level bookmarks and the names of the top-level form fields of a file.
+    /// </summary>
+    /// <param name="path">The path of the file.</param>
+    /// <returns>The bookmark titles and the field names, in order.</returns>
+    public static (IReadOnlyList<string> Bookmarks, IReadOnlyList<string> Fields) ReadFeatures(string path)
+    {
+        using var document = PdfDocument.Open(path);
+        var bookmarks = new List<string>();
+        if (document.Resolve(document.Catalog.Get("Outlines")) is PdfDictionary root)
+        {
+            var next = root.Get("First");
+            while (document.Resolve(next) is PdfDictionary item)
+            {
+                bookmarks.Add(((PdfString)item["Title"]).ToText());
+                next = item.Get("Next");
+            }
+        }
+
+        var fields = new List<string>();
+        if (document.Resolve(document.Catalog.Get("AcroForm")) is PdfDictionary form &&
+            document.Resolve(form.Get("Fields")) is PdfArray list)
+        {
+            fields.AddRange(list.Select(field => ((PdfString)((PdfDictionary)document.Resolve(field))["T"]).ToText()));
+        }
+
+        return (bookmarks, fields);
+    }
+
+    /// <summary>
+    ///     Reads the text of the headings and paragraphs in the tag tree of a file.
+    /// </summary>
+    /// <param name="path">The path of the file.</param>
+    /// <returns>The text of each <c>H1</c> and <c>P</c> element in tree order; empty when the file is not tagged.</returns>
+    public static IReadOnlyList<string> ReadTaggedText(string path)
+    {
+        using var document = PdfDocument.Open(path);
+        var structure = PdfLogicalStructure.Read(document);
+        return structure.IsTagged
+            ? [.. structure.EnumerateElements()
+                .Where(element => element.StandardType?.Value is "H1" or "P")
+                .Select(element => element.GetText())]
+            : [];
     }
 
     /// <summary>

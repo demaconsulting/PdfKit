@@ -124,6 +124,67 @@ public class StructureBookkeeperTests
     }
 
     /// <summary>
+    ///     Proves that the elements of an imported page recorded with a page entry get the next key from the same
+    ///     counter as owners and annotations, and are written as an array at that key.
+    /// </summary>
+    [Fact]
+    public void StructureBookkeeper_AddPageEntry_RecordsElementsUnderNewKey()
+    {
+        // Arrange: a bookkeeper at key 4 with an owner (key 4)
+        var bookkeeper = new StructureBookkeeper(new Dictionary<long, PdfObject>(), 4);
+        var owner = new object();
+        bookkeeper.GetOrAdd(owner, owner);
+        var first = new PdfReference(new PdfObjectId(7, 0));
+        var second = new PdfReference(new PdfObjectId(8, 0));
+
+        // Act: record a page whose MCID 1 has no element, then an annotation
+        var pageKey = bookkeeper.AddPageEntry([first, PdfNull.Instance, second]);
+        var annotationKey = bookkeeper.AddAnnotation(first);
+        var root = bookkeeper.WriteParentTree(Add, Set);
+
+        // Assert: the keys follow in sequence and the page's array is written at its key
+        Assert.Equal((5L, 6L, 7L), (pageKey, annotationKey, bookkeeper.NextKey));
+        var nums = Assert.IsType<PdfArray>(Assert.IsType<PdfDictionary>(_objects[root.Id.Number])["Nums"]);
+        var position = Enumerable.Range(0, nums.Count / 2).Single(index => ((PdfInteger)nums[index * 2]).Value == pageKey) * 2;
+        var elements = Assert.IsType<PdfArray>(nums[position + 1]);
+        Assert.Equal([first, PdfNull.Instance, second], elements);
+    }
+
+    /// <summary>
+    ///     Proves that a removed key and a removed owner leave no pair in the parent tree, and that the owner is no
+    ///     longer found or listed, while the other keys and owners stay.
+    /// </summary>
+    [Fact]
+    public void StructureBookkeeper_RemoveKeyAndOwner_DropEntriesAndNumbering()
+    {
+        // Arrange: two owners and two annotations
+        var bookkeeper = new StructureBookkeeper(new Dictionary<long, PdfObject>(), 0);
+        var kept = new object();
+        var removed = new object();
+        var keptEntry = bookkeeper.GetOrAdd(kept, kept);
+        var removedEntry = bookkeeper.GetOrAdd(removed, removed);
+        var element = new PdfReference(new PdfObjectId(7, 0));
+        keptEntry.Elements.Add(element);
+        removedEntry.Elements.Add(element);
+        var keptAnnotation = bookkeeper.AddAnnotation(element);
+        var removedAnnotation = bookkeeper.AddAnnotation(element);
+
+        // Act
+        bookkeeper.RemoveKey(removedAnnotation);
+        bookkeeper.RemoveOwner(removed);
+        bookkeeper.RemoveOwner(new object());
+        var root = bookkeeper.WriteParentTree(Add, Set);
+
+        // Assert: only the kept owner and the kept annotation are written; the counter does not go back
+        Assert.Null(bookkeeper.Find(removed));
+        Assert.Same(keptEntry, bookkeeper.Find(kept));
+        Assert.Equal([keptEntry], bookkeeper.Owners);
+        var nums = Assert.IsType<PdfArray>(Assert.IsType<PdfDictionary>(_objects[root.Id.Number])["Nums"]);
+        Assert.Equal([keptEntry.Key, keptAnnotation], Enumerable.Range(0, nums.Count / 2).Select(index => ((PdfInteger)nums[index * 2]).Value));
+        Assert.Equal(4, bookkeeper.NextKey);
+    }
+
+    /// <summary>
     ///     Proves that writing the tree again replaces the objects of the first write, in the same places,
     ///     and adds none.
     /// </summary>

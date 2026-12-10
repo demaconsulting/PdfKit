@@ -52,6 +52,73 @@ public class PagesCommandTests
     }
 
     /// <summary>
+    ///     Test that a selection keeps the bookmarks and form fields of the selected pages, a deletion removes those of
+    ///     the deleted pages, and the switches leave features out of a selection.
+    /// </summary>
+    [Fact]
+    public void PagesCommand_Run_BookmarksAndFields_FollowThePages()
+    {
+        // Arrange: a three-page file with a bookmark and a field per page
+        using var folder = new TempFolder();
+        var path = folder.Write("three.pdf", CreateFeatureDocument(3));
+        var selected = folder.File("selected.pdf");
+        var deleted = folder.File("deleted.pdf");
+        var plain = folder.File("plain.pdf");
+
+        // Act
+        Run(folder, PagesCommand.Run, path, "-o", selected, "--select", "3,1");
+        Run(folder, PagesCommand.Run, path, "-o", deleted, "--delete", "2");
+        Run(folder, PagesCommand.Run, path, "-o", plain, "--select", "1", "--no-outlines", "--no-forms");
+
+        // Assert
+        AssertFeatures(selected, ["Chapter 1", "Chapter 3"], ["Field 1", "Field 3"]);
+        Assert.Equal(["Sample page 3", "Sample page 1"], PageTexts(selected).Take(2));
+        AssertFeatures(deleted, ["Chapter 1", "Chapter 3"], ["Field 1", "Field 3"]);
+        AssertFeatures(plain, [], []);
+    }
+
+    /// <summary>
+    ///     Test that the merge-only <c>--no-info</c> flag is not accepted by the pages command.
+    /// </summary>
+    [Fact]
+    public void PagesCommand_Run_NoInfoFlag_ThrowsArgumentException()
+    {
+        // Arrange: a file
+        using var folder = new TempFolder();
+        var path = folder.Write("two.pdf", CreateDocument(2));
+        var output = folder.File("out.pdf");
+
+        // Act: select a page with the merge-only flag
+        var exception = Assert.Throws<ArgumentException>(
+            () => Run(folder, PagesCommand.Run, path, "-o", output, "--select", "1", "--no-info"));
+
+        // Assert: the option is unsupported and nothing is written
+        Assert.Contains("Unsupported option '--no-info'", exception.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(output));
+    }
+
+    /// <summary>
+    ///     Test that a selection keeps the tag structure of the selected page only, and <c>--no-structure</c> leaves it out.
+    /// </summary>
+    [Fact]
+    public void PagesCommand_Run_Structure_FollowsSelectionUnlessSwitchedOff()
+    {
+        // Arrange: a tagged one-page file
+        using var folder = new TempFolder();
+        var path = folder.Write("tagged.pdf", CreateTaggedDocument());
+        var kept = folder.File("kept.pdf");
+        var plain = folder.File("plain.pdf");
+
+        // Act
+        Run(folder, PagesCommand.Run, path, "-o", kept, "--select", "1");
+        Run(folder, PagesCommand.Run, path, "-o", plain, "--select", "1", "--no-structure");
+
+        // Assert
+        Assert.Equal(["Tagged heading", "Tagged paragraph text"], ReadTaggedText(kept));
+        Assert.Empty(ReadTaggedText(plain));
+    }
+
+    /// <summary>
     ///     Test that deleting pages removes exactly those pages.
     /// </summary>
     [Fact]

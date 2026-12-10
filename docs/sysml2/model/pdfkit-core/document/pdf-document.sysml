@@ -14,6 +14,8 @@ package PdfKitCore_PdfDocument {
     private import PdfKitCore_ChangeTracker::*;
     private import PdfKitCore_PageEditor::*;
     private import PdfKitCore_ObjectImporter::*;
+    private import PdfKitCore_PageFeatureEditor::*;
+    private import PdfKitCore_PdfImportOptions::*;
     private import PdfKitCore_DocumentWriter::*;
     private import PdfKitCore_IncrementalWriter::*;
     private import PdfKitCore_PdfSaveOptions::*;
@@ -25,7 +27,7 @@ package PdfKitCore_PdfDocument {
     private import PdfKitCore_NameTreeReader::*;
 
     part def PdfDocument {
-        doc /* Public entry point: opens a document from a stream, file, or memory or creates an empty one, reports its versions, trailer, catalog, revisions (with the objects each revision defines and frees), encryption, and repair, resolves, adds, and replaces objects, sets the version, edits and imports pages, creates form XObjects and the per-document resource cache shared by its pages and forms, builds the page list and document information on first access, and saves the document in full or incrementally, completing its embedded fonts and the tagged structure its builder wrote before every save and completing its embedded fonts before its pages are imported elsewhere; gives the builder of tagged PDF structure on first access; reads its XMP metadata stream as text decoded from its filters and encoding and as safely parsed XML, writes checked XML as a new uncompressed metadata stream named by the catalog, removes it, and finds the index of a page by its dictionary and the value of a named destination in the catalog's destinations dictionary and name tree for the annotation readers. */
+        doc /* Public entry point: opens a document from a stream, file, or memory or creates an empty one, reports its versions, trailer, catalog, revisions (with the objects each revision defines and frees), encryption, and repair, resolves, adds, and replaces objects, sets the version, edits and imports pages, with the outline items, form fields, and structure of the imported pages as the import options choose, and removes pages with theirs, creates form XObjects and the per-document resource cache shared by its pages and forms, builds the page list and document information on first access, and saves the document in full or incrementally, completing its embedded fonts and the tagged structure its builder wrote before every save and completing its embedded fonts before its pages are imported elsewhere; gives the builder of tagged PDF structure on first access; reads its XMP metadata stream as text decoded from its filters and encoding and as safely parsed XML, writes checked XML as a new uncompressed metadata stream named by the catalog, removes it, and finds the index of a page by its dictionary and the value of a named destination in the catalog's destinations dictionary and name tree for the annotation readers. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -60,6 +62,10 @@ package PdfKitCore_PdfDocument {
     // Inserts, removes, moves, and imports pages
     dependency PdfDocument to PageEditor;
     dependency PdfDocument to ObjectImporter;
+
+    // Brings the outline items, form fields, structure, and information of imported pages as the import options choose, and takes the features of a removed page with it
+    dependency PdfDocument to PageFeatureEditor;
+    dependency PdfDocument to PdfImportOptions;
 
     // Builds the page list and the document information on first access
     dependency PdfDocument to PageTree;

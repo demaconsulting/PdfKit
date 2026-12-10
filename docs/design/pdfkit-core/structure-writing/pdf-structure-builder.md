@@ -14,6 +14,7 @@ file, enforces the painting rules of tagged form XObjects, applies the handling 
 PDF/UA identification. New in PdfKit.
 
 Source files: `src/DemaConsulting.PdfKit.Core/StructureWriting/PdfStructureBuilder.cs`,
+`src/DemaConsulting.PdfKit.Core/StructureWriting/PdfStructureBuilder.Import.cs`,
 `src/DemaConsulting.PdfKit.Core/StructureWriting/PdfStandardStructureType.cs`, and
 `src/DemaConsulting.PdfKit.Core/StructureWriting/PdfStructureWritingEnums.cs`.
 
@@ -103,6 +104,14 @@ the annotation a key from the bookkeeper (`/StructParent`) and the element an `/
 **EnablePdfUa(title)**: writes the PDF/UA identification and the title with the unit's metadata helper and sets
 `DisplayDocumentTitle`. **Language** reads and writes the catalog's `/Lang`.
 
+**OpenForEditing()**, **GetMap(key)**, **AddElementObject(value)**, and **NotePage(page)** (internal, in
+`PdfStructureBuilder.Import.cs`): the members with which `PageFeatureEditor` imports the structure of whole pages.
+`OpenForEditing` runs `EnsureRoot` (creating the tree and marking the document tagged, or opening the existing tree for
+appending, with the same refusals) and returns the reference to the root, its `/K` array, and the bookkeeper.
+`GetMap` returns the root's role map or class map (`EnsureMap`), creating it when missing, for a tree that has been
+opened. `AddElementObject` adds an element to the document with the document's add delegate and returns its reference.
+`NotePage` records a page in the pages that have structure, so that `Complete` gives it its tab order.
+
 #### Error Handling
 
 Invalid arguments throw `ArgumentNullException`, `ArgumentException` (an empty custom name or title, a standard type
@@ -132,6 +141,8 @@ cannot be read, and `ObjectDisposedException` when the document is disposed. Not
 
 - **PdfDocument** (Document subsystem) — creates it on first access of `StructureBuilder` and completes it before every
   save.
+- **PageFeatureEditor** (Document subsystem) — opens the tree for editing and writes the imported elements, through the
+  internal members above.
 - **PdfContentBuilder** (Content subsystem) — `Tag` allocates marked-content identifiers; drawing methods apply the
   untagged content handling and report painted forms.
 - **PdfStructureElementBuilder** — begins child elements, registers identifiers, checks classes, and adds annotations

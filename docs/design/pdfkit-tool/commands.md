@@ -43,12 +43,15 @@ reads a file also accepts `--password <text>` for an encrypted file.
 | `info` | `<file>` | Version, pages, encryption, revisions, tags, signatures, information |
 | `text` | `<file> [--pages r] [--raw] [--include-decorations]` | `--- Page N ---` separator, then the page text |
 | `structure` | `<file>` | Indented tag tree and artifacts summary |
-| `merge` | `-o <out> <file>[:ranges]...` | `Wrote {out}: N pages from M files` |
+| `merge` | `-o <out> <file>[:ranges]... [--no-*]` | `Wrote {out}: N pages from M files` |
 | `pages` | `<file> -o <out> --select r`, `--delete r`, or `--rotate a:r` | `Wrote {out}: N pages` |
 | `metadata` | `<file> [-o <out>] [--set K=V] [--remove K] [--xmp f] [--xmp-out f]` | Information, or `Wrote {out}` |
 | `decrypt` | `<file> -o <out>` | `Wrote unencrypted copy {out}` |
 | `verify` | `<file> [--trust cert]...` | One block per signature, verdict |
 | `check-ua` | `<file>` | One line per issue, verdict |
+
+The `--no-*` switches of `merge` are `--no-outlines`, `--no-forms`, `--no-structure`, and `--no-info`;
+`pages --select` accepts the first three. Each leaves one kind of document-level feature out of the imported pages.
 
 **Exit codes**: 0 for success; 1 for every failure, including a failed check. Errors are written as
 `Error: {message}`.
@@ -78,12 +81,20 @@ not an input is replaced.
 **One operation for `pages`.** The `pages` command takes exactly one of `--select`, `--delete`, and `--rotate`, so
 every page number refers to the input file. To combine operations, run the command again on its output.
 
+**Features follow the pages.** `merge` and `pages` import pages with a `PdfImportOptions` value, so the bookmarks,
+form fields, and tag structure that belong to the pages come with them (`pages --delete` removes them with the pages),
+and `merge` also takes the document information of its first input. `PdfFile.ImportFlags` and
+`PdfFile.ReadImportOptions` define the `--no-outlines`, `--no-forms`, and `--no-structure` flags once for both commands;
+`--no-info` belongs to `merge` only, because `pages` keeps the information of its input. A form field whose name is
+already used gets a numeric suffix, a signature field is copied empty, and named destinations and links on pages that
+were not copied are not adjusted.
+
 **Exit codes.** Failures and failed checks share exit code 1; the report on the standard output tells a check that
 failed (`Verification failed: ...`, `PDF/UA check failed: ...`) from an error (`Error: ...` on the standard error).
 
 **Library use.** `info` reads pages, boxes, rotation, revisions, and the structure tree with PdfKitCore and the
-signature summary with `PdfSignatureVerifier`; `text` uses `PdfLayoutAnalyzer` and `PdfTextExtractor`; `structure`
-uses `PdfLogicalStructure`; `merge` and `pages` use `PdfDocument.ImportPages`, `RemovePage`, and `PdfPage.Rotation`;
-`metadata` uses `PdfDocumentInfo` and the XMP methods of `PdfDocument`; `decrypt` saves with
-`PdfSaveOptions.RemoveEncryption`; `verify` uses `PdfSignatureVerifier` with an `X509ChainPolicy` that trusts only
-the given roots; and `check-ua` uses `PdfUaChecker`.
+signature summary with `PdfSignatureVerifier`; `text` uses `PdfLayoutAnalyzer` and `PdfTextExtractor`; `structure` uses
+`PdfLogicalStructure`; `merge` and `pages` use `PdfDocument.ImportPages` with `PdfImportOptions`, `RemovePage`, and
+`PdfPage.Rotation`; `metadata` uses `PdfDocumentInfo` and the XMP methods of `PdfDocument`; `decrypt` saves with
+`PdfSaveOptions.RemoveEncryption`; `verify` uses `PdfSignatureVerifier` with an `X509ChainPolicy` that trusts only the
+given roots; and `check-ua` uses `PdfUaChecker`.

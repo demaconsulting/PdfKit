@@ -159,10 +159,20 @@ public sealed partial class PdfDocument
     ///     Removes a page from the document.
     /// </summary>
     /// <remarks>
-    ///     The page leaves the page tree, and page tree nodes left without kids are removed too (never the root);
-    ///     the counts of the page tree are updated. The page object stays in the document until a full save leaves
-    ///     it out, and annotations or outlines of other pages that point to it are not changed.
-    ///     <see cref="PdfPage"/> instances obtained before the call are out of date afterwards.
+    ///     <para>
+    ///         The page leaves the page tree, and page tree nodes left without kids are removed too (never the root);
+    ///         the counts of the page tree are updated. The page object stays in the document until a full save leaves
+    ///         it out, and link annotations of other pages that point to it are not changed.
+    ///         <see cref="PdfPage"/> instances obtained before the call are out of date afterwards.
+    ///     </para>
+    ///     <para>
+    ///         The document-level features of the page go with it: outline items whose destination is the page are
+    ///         dropped (an item with kept descendants stays as a plain item without a destination); the widgets of the
+    ///         page leave their form fields, and a field with no widget left leaves the form; the structure content
+    ///         that refers to the page is removed, elements left empty by that are removed, and the parent tree entries
+    ///         of the page and its annotations are dropped. Named destinations are not edited. A structure tree that
+    ///         cannot be opened for editing is left as it is.
+    ///     </para>
     /// </remarks>
     /// <param name="index">The position of the page to remove, from 0 to <see cref="PageCount"/> minus 1.</param>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="index"/> is not a page position.</exception>
@@ -172,8 +182,15 @@ public sealed partial class PdfDocument
     public void RemovePage(int index)
     {
         ThrowIfDisposed();
+        var removed = index >= 0 && index < Pages.Count ? Pages[index] : null;
         PageEditor.Remove(Pages, index, this);
         RebuildPages();
+
+        // What the page held in the outline, the form, and the structure tree goes with it
+        if (removed is not null)
+        {
+            PageFeatureEditor.RemovePage(this, removed.Dictionary, removed.ObjectId);
+        }
     }
 
     /// <summary>
@@ -184,6 +201,8 @@ public sealed partial class PdfDocument
     ///     moved page). A page that changes node first receives the inherited <c>/Resources</c>,
     ///     <c>/MediaBox</c>, <c>/CropBox</c>, and <c>/Rotate</c> values it used as entries of its own, so it looks
     ///     the same in its new place; nodes left without kids are removed and the counts are updated.
+    ///     The page keeps its identity, so outline destinations, form fields, and structure content that refer to it
+    ///     need no change: the logical order of the structure tree does not depend on the order of the pages.
     ///     <see cref="PdfPage"/> instances obtained before the call are out of date afterwards.
     /// </remarks>
     /// <param name="fromIndex">The position of the page to move.</param>
@@ -230,11 +249,15 @@ public sealed partial class PdfDocument
     ///         Each page is copied with every object it uses (content, resources, fonts, images, annotations),
     ///         renumbered into this document. Objects shared by imported pages are copied once, also across calls
     ///         that import from the same source instance, so merging documents that share fonts does not duplicate
-    ///         them. The attributes a page inherits in the source become its own entries. Nothing of the source's
-    ///         page tree, document structure, article threads, or forms is copied: references to pages that are not
-    ///         imported become null, link annotations to such pages are removed, and form fields are not merged into
-    ///         this document's form. An encrypted source is allowed (its objects are held decrypted); the copies are
-    ///         not encrypted.
+    ///         them. The attributes a page inherits in the source become its own entries. The source's page tree and
+    ///         article threads are not copied: references to pages that are not imported become null, and link
+    ///         annotations to such pages are removed. The document-level features of the pages are imported as
+    ///         <paramref name="options"/> ask (all but the document information by default): the outline items that
+    ///         lead to the pages, the form fields of their widgets, and the logical structure of their tagged content;
+    ///         see <see cref="PdfImportOptions"/> for the rules (what happens to items that lead elsewhere, name
+    ///         collisions of fields, signature fields, and conflicts of role maps). A page imported more than once is
+    ///         known to the outline, form, and structure by its first copy. An encrypted source is allowed (its objects
+    ///         are held decrypted); the copies are not encrypted.
     ///     </para>
     ///     <para>
     ///         The source is read but not changed, except that the embedded fonts it uses are completed for the
@@ -247,6 +270,7 @@ public sealed partial class PdfDocument
     /// <param name="source">The document to copy from; must not be this document.</param>
     /// <param name="sourcePageIndexes">The positions of the pages to copy, in the order they are inserted; may repeat.</param>
     /// <param name="insertIndex">The position of the first new page, from 0 to <see cref="PageCount"/>.</param>
+    /// <param name="options">The features to import with the pages, or <see langword="null"/> for the defaults.</param>
     /// <returns>The new pages, in order.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="source"/> is this document.</exception>
@@ -258,7 +282,7 @@ public sealed partial class PdfDocument
     /// <exception cref="PdfFormatException">Thrown when a page tree or a source object cannot be read.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the node that receives the pages is not an indirect object.</exception>
     /// <exception cref="InvalidOperationException">Thrown when a source value is nested too deeply to copy.</exception>
-    public IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, int insertIndex)
+    public IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, int insertIndex, PdfImportOptions? options)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(sourcePageIndexes);
@@ -288,10 +312,60 @@ public sealed partial class PdfDocument
 
         // Copy the pages and their objects, then link the copies into the page tree
         var shared = _importMaps.GetValue(source, _ => []);
-        var copies = ObjectImporter.Import(source, sourcePages, [.. indexes.Select(index => sourcePages[index])], this, _tracker, shared);
+        var importer = ObjectImporter.Create(source, sourcePages, this, _tracker, shared);
+        var copies = importer.Run([.. indexes.Select(index => sourcePages[index])]);
         PageEditor.InsertAt(point, copies, this);
-        return [.. RebuildPages().Skip(insertIndex).Take(copies.Count)];
+        var imported = RebuildPages();
+
+        // Then what belongs to the pages beyond their own objects: outline items, form fields, structure, information
+        PageFeatureEditor.Import(source, this, importer, imported, options ?? PdfImportOptions.Default);
+        return [.. imported.Skip(insertIndex).Take(copies.Count)];
     }
+
+    /// <summary>
+    ///     Imports pages from another document at the end of this document, with the given import options.
+    /// </summary>
+    /// <remarks>
+    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int, PdfImportOptions?)"/>.
+    /// </remarks>
+    /// <param name="source">The document to copy from; must not be this document.</param>
+    /// <param name="sourcePageIndexes">The positions of the pages to copy, in the order they are added; may repeat.</param>
+    /// <param name="options">The features to import with the pages; must not be null.</param>
+    /// <returns>The new pages, in order.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="source"/> is this document.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a source index is not a page position of the source.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when either document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when a page tree or a source object cannot be read.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the node that receives the pages is not an indirect object.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when a value is nested too deeply to copy, or the structure tree cannot be appended to.</exception>
+    public IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, PdfImportOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ThrowIfDisposed();
+        return ImportPages(source, sourcePageIndexes, Pages.Count, options);
+    }
+
+    /// <summary>
+    ///     Imports pages from another document, inserting them at a position of this document, with the default
+    ///     import options.
+    /// </summary>
+    /// <remarks>
+    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int, PdfImportOptions?)"/>.
+    /// </remarks>
+    /// <param name="source">The document to copy from; must not be this document.</param>
+    /// <param name="sourcePageIndexes">The positions of the pages to copy, in the order they are inserted; may repeat.</param>
+    /// <param name="insertIndex">The position of the first new page, from 0 to <see cref="PageCount"/>.</param>
+    /// <returns>The new pages, in order.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="source"/> is this document.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a source index or <paramref name="insertIndex"/> is out of range.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when either document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when a page tree or a source object cannot be read.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the node that receives the pages is not an indirect object.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when a value is nested too deeply to copy, or the structure tree cannot be appended to.</exception>
+    public IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, int insertIndex) =>
+        ImportPages(source, sourcePageIndexes, insertIndex, null);
 
     /// <summary>
     ///     Appends every page of another document to the end of this document, in order.
@@ -310,6 +384,28 @@ public sealed partial class PdfDocument
     {
         ArgumentNullException.ThrowIfNull(source);
         return ImportPages(source, Enumerable.Range(0, source.PageCount));
+    }
+
+    /// <summary>
+    ///     Appends every page of another document to the end of this document, in order, with the given import options.
+    /// </summary>
+    /// <remarks>
+    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int, PdfImportOptions?)"/> for what is copied.
+    /// </remarks>
+    /// <param name="source">The document to copy from; must not be this document.</param>
+    /// <param name="options">The features to import with the pages; must not be null.</param>
+    /// <returns>The new pages, in order.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="source"/> is this document.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when either document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when a page tree or a source object cannot be read.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the node that receives the pages is not an indirect object.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when a value is nested too deeply to copy, or the structure tree cannot be appended to.</exception>
+    public IReadOnlyList<PdfPage> AppendDocument(PdfDocument source, PdfImportOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(options);
+        return ImportPages(source, Enumerable.Range(0, source.PageCount), options);
     }
 
     /// <summary>

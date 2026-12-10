@@ -6,7 +6,7 @@ package PdfKitTool_MergeCommand {
     private import PdfKitTool_Context::*;
 
     part def MergeCommand {
-        doc /* The merge command: combines the pages of several PDF files into a new file. */
+        doc /* The merge command: combines the pages of several PDF files into a new file, with the bookmarks, form fields, and tag structure of the pages and the document information of the first input unless a flag leaves them out. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Tool/Commands/MergeCommand.cs");

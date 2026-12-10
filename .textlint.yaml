@@ -77,6 +77,7 @@ words:
   - ciphertexts
   - clast
   - cmap
+  - Cour
   - currentdict
   - currentfile
   - defineresource
@@ -115,6 +116,7 @@ words:
   - GPOS
   - GSUB
   - gstate
+  - Helv
   - hhea
   - hmtx
   - IDAT
@@ -125,6 +127,7 @@ words:
   - Klampfl
   - Granitzer
   - Monz
+  - quadding
   - Todoran
   - Worring
   - loca

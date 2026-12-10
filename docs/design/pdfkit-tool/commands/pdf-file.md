@@ -13,9 +13,19 @@ for every command, and every output file is checked and prepared the same way.
 
 `PdfFile` holds no instance state. The class is `internal static`. **StandardInfoKeys**: `string[]`
 constant — the document information entries that `DescribeInfo` lists first, in the order `Title`,
-`Author`, `Subject`, `Keywords`, `Creator`, `Producer`, `CreationDate`, `ModDate`.
+`Author`, `Subject`, `Keywords`, `Creator`, `Producer`, `CreationDate`, `ModDate`. **ImportFlags**:
+`string[]` constant — the flags `--no-outlines`, `--no-forms`, and `--no-structure` of the commands that
+import pages.
 
 #### Key Methods
+
+**ReadImportOptions**: Reads the import options that the flags of a command select.
+
+- *Parameters*: `ArgumentReader reader` — the parsed arguments; `bool copyDocumentInfo` — whether the
+  target takes the document information of the first source.
+- *Returns*: `PdfImportOptions` — with `ImportOutlines`, `ImportFormFields`, and `ImportStructure` on
+  unless `--no-outlines`, `--no-forms`, or `--no-structure` was given, and `CopyDocumentInfo` as passed.
+- *Preconditions*: `reader` was parsed with `ImportFlags` as flag options.
 
 **ReadAllBytes**: Reads the bytes of an input file.
 
@@ -110,7 +120,7 @@ into an `Error:` message and exit code 1.
 #### Dependencies
 
 - **PathHelpers** (Utilities) — `Save` calls `PathHelpers.CreateParentDirectory`.
-- **DemaConsulting.PdfKit** library — `PdfDocument`, `PdfDocumentInfo`, `PdfSaveOptions`,
+- **DemaConsulting.PdfKit** library — `PdfDocument`, `PdfDocumentInfo`, `PdfSaveOptions`, `PdfImportOptions`,
   `PdfException`, `PdfPasswordException`, and `PdfString`.
 - **.NET BCL** — `File`, `Path`, `DateTimeOffset`, and `CultureInfo`.
 
@@ -121,5 +131,6 @@ into an `Error:` message and exit code 1.
   files with `Open` or `ReadAllBytes` and `ReadFailure`.
 - **MergeCommand**, **PagesCommand**, **MetadataCommand**, and **DecryptCommand** — call
   `RequireOutput` and `Save` for the output file.
+- **MergeCommand** and **PagesCommand** — call `ReadImportOptions` with `ImportFlags`.
 - **InfoCommand** and **MetadataCommand** — call `DescribeInfo`.
 - **VerifyCommand** — calls `FormatDate`.

@@ -83,6 +83,71 @@ public class StructureWritingSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the structure of pages imported into a document that is already tagged is appended to its tree
+    ///     with keys that do not collide with its own, that the builder keeps tagging afterwards, and that the reader
+    ///     finds every element and every page usable after a save.
+    /// </summary>
+    [Fact]
+    public void StructureWritingSubsystem_ImportedStructure_AppendedToTaggedTarget_ReaderFindsElements()
+    {
+        // Arrange: a tagged target page, and a saved tagged source page
+        using var target = TaggedDocument("Own text");
+        using var source = PdfDocument.Open(TaggedDocument("Imported text").ToArray());
+
+        // Act: import the source page, then tag a third page with the builder of the target
+        target.ImportPages(source, [0]);
+        var page = target.AddPage(PdfPageSize.A4);
+        var content = page.BeginContent();
+        using (var paragraph = target.StructureBuilder.BeginElement(PdfStandardStructureType.P))
+        {
+            using (content.Tag(paragraph))
+            {
+                Line(content, "Added text");
+            }
+
+            content.Finish();
+        }
+
+        using var reopened = PdfDocument.Open(target.ToArray());
+
+        // Assert: three pages, each with its own parent tree key, and their text found through the elements
+        var tree = PdfStructureTree.Read(reopened);
+        Assert.True(tree.IsUsable);
+        Assert.Equal(3, reopened.PageCount);
+        var keys = reopened.Pages.Select(item => Assert.IsType<PdfInteger>(item.Dictionary["StructParents"]).Value).ToList();
+        Assert.Equal(3, keys.Distinct().Count());
+        string[] expected = ["Own text", "Imported text", "Added text"];
+        var paragraphs = tree.EnumerateElements().Where(element => element.StandardType?.Value == "P").ToList();
+        Assert.Equal(3, paragraphs.Count);
+        for (var index = 0; index < 3; index++)
+        {
+            Assert.Equal(expected[index], PdfStructureContent.Link(tree, reopened.Pages[index]).GetText(paragraphs[index]).Trim());
+        }
+
+        Assert.All(reopened.Pages, item => Assert.Equal(0, PdfStructureContent.Link(tree, item).Coverage.UnreferencedLetterCount));
+    }
+
+    /// <summary>
+    ///     Builds a one-page tagged document that shows a paragraph of the given text.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The document.</returns>
+    private static PdfDocument TaggedDocument(string text)
+    {
+        var document = PdfDocument.Create();
+        var page = document.AddPage(PdfPageSize.A4);
+        var content = page.BeginContent();
+        using var paragraph = document.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+        using (content.Tag(paragraph))
+        {
+            Line(content, text);
+        }
+
+        content.Finish();
+        return document;
+    }
+
+    /// <summary>
     ///     Proves that an identifier removed between two saves leaves no stale node in the ID tree, and that the objects of the tree are
     ///     reused, the ones no longer needed emptied.
     /// </summary>

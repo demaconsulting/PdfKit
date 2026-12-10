@@ -421,6 +421,26 @@ Appends the three-page fixture to a created document, imports the two pages of a
 separate calls at the front and the end, saves, and asserts five pages in order with their geometry and content and
 one shared font.
 
+### Import Features: Outlines, Forms, and Structure Follow Imported and Removed Pages
+
+**Test**: `PdfKitCore_ImportFeatures_OutlinesFormsStructure_FollowImportedAndRemovedPages`
+
+Builds a three-page source with outline items (one leading to each page, one with a child), a form with a text field
+on the first page and a radio group on the first and second pages, and tagged content on every page, and a target with
+its own outline item, field, and tagged page. Imports the first and second source pages with the default options, saves
+and reopens. Asserts that the outline lists the target's own item first, then the imported items with explicit
+destinations to the page copies and without the item of the third page; that the form holds the target's field and the
+imported fields (a name the target used renamed with a suffix); and that the structure tree holds the target's own
+elements and the imported ones, which the reader finds for the imported pages. Removes an imported page, saves and
+reopens, and asserts that its outline item, widgets, and structure content are gone and the other pages keep theirs.
+
+### Import Features: Signed Signature Field Imported Empty
+
+**Test**: `PdfKitCore_ImportFeatures_SignedSignatureField_ImportedEmpty`
+
+Imports a page whose widget belongs to a signature field with a value and an appearance into a created document, saves
+and reopens. Asserts that the field is in the target's form, still of type `/Sig`, and has neither `/V` nor `/AP`.
+
 ### No Crypt Filters: Pages Imported from an Encrypted Document
 
 **Test**: `PdfKitCore_NoCryptFilters_PagesImportedFromEncryptedSource_SavedWithoutCryptFilters`

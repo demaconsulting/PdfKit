@@ -653,6 +653,39 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/ObjectImporter.cs"           # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/ObjectImporterTests.cs"  # unit tests
 
+  # PdfKitCore-Document-PageFeatureEditor Review (one per unit)
+  - id: PdfKitCore-Document-PageFeatureEditor
+    title: Review that PdfKitCore Document PageFeatureEditor Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/page-feature-editor.yaml"        # unit requirements
+      - "docs/design/pdfkit-core/document/page-feature-editor.md"             # unit design
+      - "docs/verification/pdfkit-core/document/page-feature-editor.md"       # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PageFeatureEditor.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PageFeatureEditor.Forms.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PageFeatureEditor.Structure.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PageFeatureEditor.Removal.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PageFeatureEditorTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfImportOptions Review (one per unit)
+  - id: PdfKitCore-Document-PdfImportOptions
+    title: Review that PdfKitCore Document PdfImportOptions Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-import-options.yaml"         # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-import-options.md"              # unit design
+      - "docs/verification/pdfkit-core/document/pdf-import-options.md"        # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfImportOptions.cs"         # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfImportOptionsTests.cs"  # unit tests
+
   # PdfKitCore-Document-PdfDocumentInfo Review (one per unit)
   - id: PdfKitCore-Document-PdfDocumentInfo
     title: Review that PdfKitCore Document PdfDocumentInfo Implementation is Correct
@@ -2128,6 +2161,7 @@ reviews:
       - "docs/design/pdfkit-core/structure-writing/pdf-structure-builder.md"  # unit design
       - "docs/verification/pdfkit-core/structure-writing/pdf-structure-builder.md"  # unit verification
       - "src/DemaConsulting.PdfKit.Core/StructureWriting/PdfStructureBuilder.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/StructureWriting/PdfStructureBuilder.Import.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/StructureWriting/PdfStandardStructureType.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/StructureWriting/PdfStructureWritingEnums.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/StructureWriting/PdfStructureBuilderTests.cs"  # unit tests

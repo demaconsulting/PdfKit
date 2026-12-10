@@ -133,3 +133,18 @@ sections:
               - PdfKitCore-PdfUaChecker-Suspect
             tests:
               - StructureWritingSubsystem_PdfUa_IdentificationWrittenAndCheckerReportsProblems
+
+          - id: PdfKitCore-StructureWriting-ImportSupport
+            title: >-
+              The StructureWriting subsystem shall let the structure of pages imported from another document be
+              appended to a document's tree, creating the tree when missing, with parent tree keys that continue those
+              of the tree and bookkeeping that leaves no entry for a page that was removed, so that the pages stay
+              usable through the structure after a save.
+            justification: |
+              Imported structure must extend the one tree and parent tree that the builder writes; colliding keys or
+              entries of removed pages would break the links from content to elements.
+            children:
+              - PdfKitCore-PdfStructureBuilder-ImportSupport
+              - PdfKitCore-StructureBookkeeper-ImportedEntries
+            tests:
+              - StructureWritingSubsystem_ImportedStructure_AppendedToTaggedTarget_ReaderFindsElements

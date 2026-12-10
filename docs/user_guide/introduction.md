@@ -201,13 +201,20 @@ message and exit code 0.
 
 `pdfkit merge -o <out> <file>[:ranges] ...` copies the pages of the inputs, in the order given, into a new file. A file
 name followed by a colon and a page-range list takes only those pages, as in `a.pdf:1-3,5`. The new file keeps the pages
-with their content and resources, and not the document information, tag tree, bookmarks, or form fields of the inputs.
+with their content and resources, and what belongs to them: the bookmarks that lead to the copied pages, the form fields
+of their widgets, and the tag structure of their content. A form field whose name is already used gets a numeric suffix
+(`Name_2`), a signature field is copied empty because a signature cannot survive a merge, and the document information
+is taken from the first input. `--no-outlines`, `--no-forms`, `--no-structure`, and `--no-info` leave the matching
+feature out. Named destinations and links on pages that were not copied are not adjusted, and tag structure inside form
+XObjects is not carried.
 
 `pdfkit pages <file> -o <out> (--select <list> | --delete <list> | --rotate <entries>)` changes the pages of one file.
 Exactly one operation is given per run, so every page number refers to the input; to combine operations, run the command
 again on its output. `--select` keeps the listed pages in the listed order and may repeat a page, `--delete` removes
 pages (not all of them), and `--rotate` turns pages clockwise: the entries are `angle:pages` with the angle 90, 180, or
-270, as in `90:2-5,180:7`, and the angle is added to the rotation the page has.
+270, as in `90:2-5,180:7`, and the angle is added to the rotation the page has. Bookmarks, form fields, and tag
+structure follow the pages: `--delete` takes those of the removed pages with them, and `--select` keeps those of the
+selected pages unless `--no-outlines`, `--no-forms`, or `--no-structure` leaves a kind out.
 
 `pdfkit metadata <file>` prints the document information and whether the file has XMP metadata. With `--set Key=Value`
 (repeatable), `--remove Key` (repeatable, applied first), or `--xmp <file.xml>` it needs `-o <out>` and writes a new
@@ -1516,8 +1523,12 @@ again afterwards. The pages that `AddPage`, `InsertPage`, and `ImportPages` retu
 - A moved page keeps its appearance: when it changes page tree node, the resources, media box, crop box, and rotation
   it inherited become entries of its own.
 - A removed page leaves the page tree, and page tree nodes left without pages are removed with it. The page object
-  stays in the document until a full save leaves it out, and links or bookmarks of other pages that point to it are
-  not changed.
+  stays in the document until a full save leaves it out. What belongs to the page goes with it: the bookmarks that lead
+  to it are dropped (a bookmark with kept descendants stays as a plain bookmark without a destination), its widgets
+  leave their form fields (a field left without widgets leaves the form), and the tag structure of its content is
+  removed together with the elements that leaves empty. Named destinations and links of other pages that point to the
+  page are not changed, and a structure tree that cannot be opened for editing is left as it is. `MovePage` needs no
+  such change: the page keeps its identity, and the logical order of the structure does not depend on the page order.
 - Editing needs page tree nodes that are indirect objects, as ISO 32000-2 requires; a file whose receiving node is a
   direct dictionary throws `PdfUnsupportedFeatureException`. Indexes outside the page list throw
   `ArgumentOutOfRangeException`.
@@ -2627,15 +2638,92 @@ The copy follows these rules:
 - **Links stay inside the copy.** A link annotation whose destination is a page that was not imported is removed,
   and other references to such pages become null. Named destinations are kept as they are, so they work only when this
   document defines the same names.
-- **Document-level structures are not merged.** The source's page tree, structure tree (tagged PDF), bookmarks
-  (outlines), interactive form fields, and article threads are not copied, and the page entries that refer to them
-  are dropped.
+- **Features of the pages come with them.** Unless you say otherwise (see *Importing Features With Pages* below), the
+  bookmarks that lead to the copied pages, the form fields of their widgets, and the tag structure of their content
+  are carried to this document. The source's page tree and article threads are not copied, and the page entries that
+  refer to them are dropped.
 - **The source is not changed.** It is only read, and it may be disposed after the import. An encrypted source is
   allowed; the copies are not encrypted, and their streams name no crypt filter, so the saved document is valid for
   every PDF reader.
 
 A source index outside the source's pages throws `ArgumentOutOfRangeException` before anything is copied, and a page
 may be listed more than once. Importing from the document itself throws `ArgumentException`: use `MovePage` instead.
+
+### Importing Features With Pages
+
+`ImportPages` and `AppendDocument` take an optional `PdfImportOptions` that chooses which document-level features
+travel with the pages. The defaults import outlines, form fields, and structure, and leave the target's own document
+information alone:
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `ImportOutlines` | `true` | Carries the bookmarks that lead to imported pages. |
+| `OutlineTitle` | `null` | Groups the imported bookmarks under one new bookmark with this title. |
+| `ImportFormFields` | `true` | Carries the form fields whose widgets are on imported pages. |
+| `ImportStructure` | `true` | Carries the tag structure of the imported pages' content. |
+| `StructureWrapper` | `null` | Groups the imported structure under one new element of this standard type. |
+| `CopyDocumentInfo` | `false` | Gives a target without document information the source's. |
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var merged = PdfDocument.Create();
+using var report = PdfDocument.Open("report.pdf");
+
+// Pages 2 and 3 with their bookmarks, form fields, and tags; the bookmarks are grouped under "Report"
+merged.ImportPages(report, [1, 2], new PdfImportOptions
+{
+    OutlineTitle = "Report",
+    StructureWrapper = PdfStandardStructureType.Part,
+    CopyDocumentInfo = true,
+});
+
+// The whole document as plain pages: no bookmarks, form fields, or tags
+merged.AppendDocument(report, new PdfImportOptions { ImportOutlines = false, ImportFormFields = false, ImportStructure = false });
+```
+
+The features follow these rules:
+
+- **Bookmarks.** A bookmark whose destination (a destination, a GoTo action, or a named destination of the source)
+  is an imported page is kept, with a destination written for the copy of the page. A bookmark that leads to a page
+  that was not imported is dropped, unless it has kept descendants: then it stays as a plain bookmark without a
+  destination, so that the kept ones keep their place. A bookmark with no page destination of its own (for example a
+  web link) is kept as it is. The imported bookmarks are appended after the target's own, and the links, counts, and
+  closed state are kept right. Outlines nested deeper than 64 levels are cut at that depth.
+- **Form fields.** A field comes with its parent fields and only the kids whose widgets were imported. When the
+  target's form already has a top-level field of the same name, the imported field gets the suffix `_2`, `_3`, and so
+  on, so that no two fields share a name. Fields that the source shares between separate imports are different
+  fields in the target. The default resources of the source's form are merged into the target's (an entry the
+  target already has wins), a field without its own default appearance or text alignment takes the source form's when it
+  differs from the target's, and a source that asks readers to regenerate appearances makes the target ask too. With
+  `ImportFormFields` off, the widgets stay on their pages but belong to no field.
+- **Signature fields are imported empty.** A signature covers the exact bytes of the file it was made in, so it
+  cannot survive a merge: the field stays on the page, without its signature value and appearance, so that the
+  target never claims a signature it does not have. The import does not carry the calculation order of the form,
+  JavaScript that names other fields, or XFA data.
+- **Tag structure.** The structure elements that refer to the content or annotations of imported pages are copied,
+  in the source's logical order (not the order of the import), as kids of the target's structure tree root, or of one
+  new element of the `StructureWrapper` type. The tree is created, and the document marked as tagged, when the target
+  has none. Subtrees that refer only to pages that were not imported, and elements left empty by that, are left out.
+  The pages and annotations get new parent tree keys, and the language of the source is copied when the target has
+  none. The role maps are merged: an entry the target lacks is added, and when the target maps a custom type
+  differently, the imported element gets the standard type the source maps it to (the target wins). A class whose
+  name the target already defines is renamed with a suffix (`Name_2`). Element identifiers (`/ID`) and element
+  references (`/Ref`) are not carried, and neither is marked content inside form XObjects.
+- **Document information.** With `CopyDocumentInfo`, a target that has none of the title, author, subject, and
+  keywords takes the source's title, author, subject, keywords, creator, creation date, and (when it has none) XMP
+  metadata, but never the producer or modification date. The first source imported into a new document supplies
+  them, and later sources do not change them.
+
+Limits to know:
+
+- A page that is imported more than once is known to the outline, form, and structure by its first copy: bookmarks
+  lead to that copy, and only it is tagged.
+- Named destinations and the link annotations of other pages are not adjusted: a link to a page that was not
+  imported is removed, as described above, but a named destination is kept as it is.
+- A target whose existing structure tree cannot be appended to (for example a tree root that is not an indirect
+  object) makes an import with structure throw `InvalidOperationException`: import with `ImportStructure = false`
+  instead. Null options throw `ArgumentNullException`.
 
 ## Saving
 
@@ -3224,10 +3312,14 @@ new.
   page at the end or at a position.
 - `void RemovePage(int index)`: removes a page.
 - `void MovePage(int fromIndex, int toIndex)`: moves a page so that it ends up at `toIndex`.
-- `IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes)` and
-  `ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, int insertIndex)`: copy pages of another
-  document to the end or to a position.
-- `IReadOnlyList<PdfPage> AppendDocument(PdfDocument source)`: copies every page of another document to the end.
+- `IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes)`,
+  `ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, int insertIndex)`,
+  `ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, PdfImportOptions options)`, and
+  `ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, int insertIndex, PdfImportOptions? options)`:
+  copy pages of another document to the end or to a position, with the features the options choose (the defaults
+  without options).
+- `IReadOnlyList<PdfPage> AppendDocument(PdfDocument source)` and `AppendDocument(PdfDocument source,
+  PdfImportOptions options)`: copy every page of another document to the end.
 - `PdfFormXObject CreateFormXObject(PdfRectangle boundingBox, PdfMatrix? matrix = null, PdfTransparencyGroup? group =
   null)`: creates a form XObject of this document; it is added when its content is finished.
 - `PdfSaveResult Save(Stream output, PdfSaveOptions? options = null)` and

@@ -153,6 +153,37 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that merge and pages carry bookmarks, form fields, and tag structure with the pages.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_MergeAndPages_BookmarksFieldsAndStructure_FollowPages()
+    {
+        // Arrange: a two-page file with bookmarks and fields, and a tagged file
+        using var folder = new TempFolder();
+        folder.Write("a.pdf", CreateFeatureDocument(2));
+        folder.Write("tagged.pdf", CreateTaggedDocument());
+
+        // Act: merge the file twice, select pages from the merge, delete a page, and merge a tagged file with and
+        // without its structure
+        var merge = RunTool(folder, out _, "merge", "-o", "merged.pdf", "a.pdf", "a.pdf");
+        var select = RunTool(folder, out _, "pages", "merged.pdf", "-o", "selected.pdf", "--select", "4,1");
+        var delete = RunTool(folder, out _, "pages", "merged.pdf", "-o", "deleted.pdf", "--delete", "1-2");
+        var tagged = RunTool(folder, out _, "merge", "-o", "tagged-out.pdf", "tagged.pdf");
+        var plain = RunTool(folder, out _, "merge", "-o", "plain-out.pdf", "tagged.pdf", "--no-structure");
+
+        // Assert: every step succeeded and the features followed the pages
+        Assert.Equal([0, 0, 0, 0, 0], [merge, select, delete, tagged, plain]);
+        AssertFeatures(
+            folder.File("merged.pdf"),
+            ["Chapter 1", "Chapter 2", "Chapter 1", "Chapter 2"],
+            ["Field 1", "Field 2", "Field 1_2", "Field 2_2"]);
+        AssertFeatures(folder.File("selected.pdf"), ["Chapter 1", "Chapter 2"], ["Field 1", "Field 2_2"]);
+        AssertFeatures(folder.File("deleted.pdf"), ["Chapter 1", "Chapter 2"], ["Field 1_2", "Field 2_2"]);
+        Assert.Equal(["Tagged heading", "Tagged paragraph text"], ReadTaggedText(folder.File("tagged-out.pdf")));
+        Assert.Empty(ReadTaggedText(folder.File("plain-out.pdf")));
+    }
+
+    /// <summary>
     ///     Test that a command never overwrites its input.
     /// </summary>
     [Fact]

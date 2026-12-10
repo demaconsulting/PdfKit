@@ -30,6 +30,9 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 ///     file: <c>--select</c> keeps the listed pages in the listed order (pages may repeat), <c>--delete</c> removes
 ///     the listed pages, and <c>--rotate</c> turns the listed pages clockwise by an angle added to the rotation
 ///     they have. To combine operations, run the command again on its output. The output must differ from the input.
+///     The document-level features of the pages (bookmarks, form fields, and tag structure) follow the pages: removing a
+///     page removes what belongs to it, and selecting imports it again; <c>--no-outlines</c>, <c>--no-forms</c>, and
+///     <c>--no-structure</c> leave a kind of feature out of a selection.
 /// </remarks>
 internal static class PagesCommand
 {
@@ -53,7 +56,7 @@ internal static class PagesCommand
     public static void Run(Context context, IReadOnlyList<string> args)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var reader = ArgumentReader.Parse(Name, args, ValueOptions, []);
+        var reader = ArgumentReader.Parse(Name, args, ValueOptions, PdfFile.ImportFlags);
         var path = reader.RequireSingleInput(Name);
 
         var operations = new[] { "--select", "--delete", "--rotate" }.Where(name => reader.GetValue(name) != null).ToList();
@@ -70,7 +73,7 @@ internal static class PagesCommand
         switch (operations[0])
         {
             case "--select":
-                Select(document, path, password, PageRangeParser.Parse(spec, document.PageCount));
+                Select(document, path, password, PageRangeParser.Parse(spec, document.PageCount), PdfFile.ReadImportOptions(reader, copyDocumentInfo: false));
                 break;
             case "--delete":
                 Delete(document, PageRangeParser.Parse(spec, document.PageCount));
@@ -91,17 +94,20 @@ internal static class PagesCommand
     /// <param name="path">The path of the document, which is opened a second time as the source of the copies.</param>
     /// <param name="password">The password, or <see langword="null"/>.</param>
     /// <param name="indexes">The zero-based indexes of the pages to keep.</param>
-    private static void Select(PdfDocument document, string path, string? password, IReadOnlyList<int> indexes)
+    /// <param name="options">The features to import with the pages.</param>
+    private static void Select(PdfDocument document, string path, string? password, IReadOnlyList<int> indexes, PdfImportOptions options)
     {
-        // A document cannot import from itself, so the pages come from a second copy; the original pages are then
-        // removed, which keeps the document information and the catalog of the input
+        // A document cannot import from itself, so the pages come from a second copy. The original pages are removed
+        // first (taking their bookmarks, form fields, and structure content with them), so that the imported
+        // features meet an empty outline, form, and structure tree and no field is renamed; the document information
+        // and the catalog of the input stay
         using var source = PdfFile.Open(path, password);
-        var originalCount = document.PageCount;
-        document.ImportPages(source, indexes);
-        for (var index = originalCount - 1; index >= 0; index--)
+        for (var index = document.PageCount - 1; index >= 0; index--)
         {
             document.RemovePage(index);
         }
+
+        document.ImportPages(source, indexes, options);
     }
 
     /// <summary>

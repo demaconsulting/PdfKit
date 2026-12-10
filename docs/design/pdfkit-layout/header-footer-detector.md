@@ -61,11 +61,14 @@ digit with `@`, collapses white-space runs into one space, trims, and keeps at m
 the same place on every page can be body content (the same line on each page of a two-page document, a repeated note, a
 form field). After scoring, the candidates above the threshold are filtered per page with these named constants:
 
-| Constant | Value | Rationale |
-| --- | --- | --- |
-| `MinPagesForRepetition` | 3 | On two pages a block repeats on exactly one other page, which is too little evidence to tell page furniture from repeating body text. From three pages a header must repeat on two other pages. |
-| `MinPagesForPageNumbers` | 2 | A text that matches the page number pattern in an edge band is unambiguous enough for two pages, so a two-page document still loses its page numbers; a two-page running head is kept as body. |
-| `EdgeBandFraction` | 0.15 | The top and bottom 15 percent of the page height form the header and footer bands. Page margins are usually 6 to 12 percent of the height (1 inch of a letter page, 2 cm of an A4 page), so 15 percent covers a tall header or a footer set well above the edge and still excludes body text in the middle of the page. |
+- **`MinPagesForRepetition` = 3**: on two pages a block repeats on exactly one other page, which is too little
+  evidence to tell page furniture from repeating body text. From three pages a header must repeat on two other pages.
+- **`MinPagesForPageNumbers` = 2**: a text that matches the page number pattern in an edge band is unambiguous enough
+  for two pages, so a two-page document still loses its page numbers; a two-page running head is kept as body.
+- **`EdgeBandFraction` = 0.15**: the top and bottom 15 percent of the page height form the header and footer bands.
+  Page margins are usually 6 to 12 percent of the height (1 inch of a letter page, 2 cm of an A4 page), so 15
+  percent covers a tall header or a footer set well above the edge and still excludes body text in the middle of
+  the page.
 
 A candidate is kept only when all of these hold: (1) the page count is at least `MinPagesForRepetition`, or at least
 `MinPagesForPageNumbers` and the text is a page number; (2) it lies outside the body's extent, where the body is the

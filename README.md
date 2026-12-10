@@ -74,9 +74,11 @@ Available today:
 - 🆕 **Creating Documents**: Create a document, add pages in standard or custom sizes, and set its version and
   document information
 - 📑 **Page Editing**: Insert, remove, and move pages, set their media box, crop box, and rotation, and set or append
-  raw page content
+  raw page content; a removed page takes its bookmarks, form fields, and tag structure with it
 - 🔀 **Merging**: Import chosen pages or whole documents from other PDF files; fonts and images shared by the pages are
-  copied once
+  copied once, and the bookmarks, form fields (renamed when a name collides; signature fields are imported empty),
+  and tag structure that belong to the pages come with them, as the `PdfImportOptions` choose; links on other pages,
+  named destinations, form calculation order, XFA, and marked content inside form XObjects are not carried
 - 💾 **Saving**: Write a complete new file with a classic cross-reference table, or a compact one with
   cross-reference and object streams; unfiltered streams are compressed, new streams can be encoded with
   `FlateDecode`, `ASCIIHexDecode`, or `ASCII85Decode`, and an encrypted document can be saved as a decrypted copy
@@ -157,7 +159,9 @@ Available today:
   `DemaConsulting.PdfKit.Layout` (layout analysis library), `DemaConsulting.PdfKit.Signing` (signing and verification
   library), and `DemaConsulting.PdfKit.Tool` (`pdfkit` command)
 - 🧰 **PDF Commands**: `pdfkit` inspects (`info`, `text`, `structure`), changes (`merge`, `pages`, `metadata`,
-  `decrypt`), and checks (`verify`, `check-ua`) PDF files, with a shared page-range syntax and documented exit codes
+  `decrypt`), and checks (`verify`, `check-ua`) PDF files, with a shared page-range syntax and documented exit codes;
+  `merge` and `pages` carry bookmarks, form fields, and tag structure with the pages (`--no-outlines`, `--no-forms`,
+  `--no-structure`, and `--no-info` for `merge` leave them out)
 - 🧭 **Standard Options**: `pdfkit` handles `--version`, `--help`, `--silent`, `--log`, and `--depth`
 - 💡 **Built-in Help**: `pdfkit help` serves help topics with runnable examples, searchable and as JSON
 - ✅ **Self-Validation**: `pdfkit --validate` proves the installed tool works and saves TRX or JUnit results
@@ -216,7 +220,7 @@ option; `pdfkit help commands` lists them, and `pdfkit help <command>` shows the
 pdfkit info report.pdf                                  # version, pages and sizes, tags, signatures
 pdfkit text report.pdf --pages 1-3                      # text in reading order, after "--- Page N ---" lines
 pdfkit structure report.pdf                             # the tag tree and the artifacts
-pdfkit merge -o all.pdf a.pdf b.pdf:2-4                 # pages of several files, optionally with page ranges
+pdfkit merge -o all.pdf a.pdf b.pdf:2-4                 # pages of several files, with their bookmarks, form fields, tags
 pdfkit pages all.pdf -o short.pdf --delete 2,5-6        # or --select 3,1-2, or --rotate 90:2-5,180:7
 pdfkit metadata all.pdf -o titled.pdf --set Title=Report --set CreationDate=2026-12-10T10:46:49Z
 pdfkit decrypt secret.pdf --password pw -o plain.pdf    # an unencrypted copy
@@ -285,10 +289,10 @@ cover.BeginContent()
     .DrawImage(PdfImage.FromJpeg(File.ReadAllBytes("photo.jpg")), 72, 72, 120, 90)
     .Finish();
 
-// Fonts and images the report's pages share are copied once
+// Fonts and images the report's pages share are copied once; its bookmarks, form fields, and tags come along
 using (var report = PdfDocument.Open("report.pdf"))
 {
-    document.AppendDocument(report);
+    document.AppendDocument(report, new PdfImportOptions { OutlineTitle = "Report" });
 }
 
 document.Save("report-with-cover.pdf");

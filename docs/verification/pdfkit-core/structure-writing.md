@@ -30,6 +30,8 @@ N/A - standard test environment; all inputs are created in memory.
 - Content drawn outside any tag or artifact is allowed, recorded, or refused as the caller chooses.
 - Enabling PDF/UA writes the identification and title, the checker accepts the complete document, and it reports a
   document without the identification.
+- The structure of imported pages, appended to an already tagged target through the builder's import support, is
+  found by the reader for the imported pages after a save, together with the target's own elements.
 
 ### Test Scenarios
 
@@ -61,3 +63,11 @@ PDF/UA enabled with a title, and one tagged paragraph, saved and reopened: the X
 identification and the title, the information dictionary agrees, and the checker reports nothing; the same document with
 the title only in the information dictionary and no identification is reported as missing the PDF/UA identification.
 This scenario is tested by `StructureWritingSubsystem_PdfUa_IdentificationWrittenAndCheckerReportsProblems`.
+
+**StructureWritingSubsystem_ImportedStructure_AppendedToTaggedTarget_ReaderFindsElements**: a tagged target (a
+`Document` with a paragraph on its page) and a tagged source page are saved, the source page is imported into the
+target with the
+default options, and the target is saved and reopened: the structure tree holds the target's own elements followed by
+the imported ones, the reader finds the imported page's marked content under the imported elements, the parent tree
+keys of the imported page do not collide with the target's, and the tree is usable. This scenario is tested by
+`StructureWritingSubsystem_ImportedStructure_AppendedToTaggedTarget_ReaderFindsElements`.

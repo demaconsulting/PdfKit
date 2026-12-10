@@ -35,6 +35,14 @@ order they got their keys.
 **AddAnnotation(element)**: records the element of an annotation under the next key and returns the key for the
 annotation's `/StructParent`.
 
+**AddPageEntry(elements)**: records the elements of the marked content of an imported page (the element of each MCID,
+null for an MCID no element uses) under the next key and returns the key for the page's `/StructParents`. Like
+`AddAnnotation`, it throws `InvalidOperationException` before recording anything when no key is left.
+
+**RemoveKey(key)**: drops the fixed entry of a key, for a page or annotation that left the document.
+**RemoveOwner(ownerKey)**: forgets a page or form the bookkeeper numbered, with its entry in the parent tree and its
+place in the owner order.
+
 **WriteParentTree(add, set)**: builds the pairs from the fixed entries and, for every owner, the array of the elements
 of its MCIDs, and writes them as a balanced number tree with `TreeWriter`, in key order. The nodes come in a fixed
 order: the object of an earlier write at the same position is replaced through `set`, and only the nodes beyond the
@@ -56,3 +64,5 @@ handed out only once, so an owner or annotation never gets two parent tree keys.
 
 - **PdfStructureBuilder** — creates the bookkeeper (from the existing parent tree when the document has one), asks it
   for MCID keys and annotation keys, and writes the parent tree from `Complete` at every save.
+- **PageFeatureEditor** (Document subsystem) — through the builder, asks for page and annotation keys of imported
+  pages (`AddPageEntry`, `AddAnnotation`) and drops the keys and owners of removed pages (`RemoveKey`, `RemoveOwner`).

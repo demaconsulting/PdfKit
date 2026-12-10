@@ -39,3 +39,18 @@ sections:
                   - PagesCommand_Run_NoOperationOrTwo_ThrowsArgumentException
                   - PagesCommand_Run_OutputIsInput_ThrowsArgumentException
                   - PagesCommand_Run_InvalidRange_ThrowsArgumentExceptionAndWritesNothing
+
+              - id: PdfKitTool-PagesCommand-Features
+                title: >-
+                  The PagesCommand class shall keep the bookmarks, form fields, and tag structure of the
+                  selected pages, remove those of deleted pages, leave a kind of feature out of a selection
+                  with --no-outlines, --no-forms, and --no-structure, and reject --no-info.
+                justification: |
+                  The features belong to the pages: a deleted page must not leave a dead bookmark, a stray
+                  form field, or tagged content behind, and a selection keeps what belongs to the pages it
+                  keeps. The document information is that of the input, so the merge-only --no-info
+                  switch has no meaning here and is reported as an unsupported option.
+                tests:
+                  - PagesCommand_Run_BookmarksAndFields_FollowThePages
+                  - PagesCommand_Run_Structure_FollowsSelectionUnlessSwitchedOff
+                  - PagesCommand_Run_NoInfoFlag_ThrowsArgumentException

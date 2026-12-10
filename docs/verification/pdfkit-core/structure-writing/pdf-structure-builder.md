@@ -29,6 +29,9 @@ N/A - standard test environment; all documents are created in memory.
   cannot be merged is refused.
 - The PDF/UA identification and the title are written into new and existing metadata, keeping other properties.
 - A tagged form must be finished and painted exactly once, directly on a page.
+- The import support opens a new or existing tree for editing and reports its root, kids, and bookkeeping; creates and
+  reuses the role map and class map; adds element objects to the document; and gives a noted page its tab order at the
+  next save.
 
 #### Test Scenarios
 
@@ -123,3 +126,21 @@ title; an empty title is refused. This scenario is tested by
 while not finished, and again while not painted; painting it on a page works, painting it a second time is refused, the
 save then gives bytes, and painting it inside another form is refused. This scenario is tested by
 `PdfStructureBuilder_TaggedForm_PaintingRules_Enforced`.
+
+**PdfStructureBuilder_OpenForEditing_NewAndExistingTree_ReturnsRootKidsAndBookkeeper**: on a document without a
+structure tree, `OpenForEditing` creates the root, marks the document as tagged, and returns the root reference, its
+empty kids array, and a bookkeeper; on a tagged document that was saved and opened again, it returns the existing
+root with its kids and a bookkeeper that continues the parent tree keys. This scenario is tested by
+`PdfStructureBuilder_OpenForEditing_NewAndExistingTree_ReturnsRootKidsAndBookkeeper`.
+
+**PdfStructureBuilder_GetMap_CreatesAndReusesMap**: `GetMap` creates the role map of the root when it is missing and
+returns the same dictionary on the next call, and does the same for the class map. This scenario is tested by
+`PdfStructureBuilder_GetMap_CreatesAndReusesMap`.
+
+**PdfStructureBuilder_AddElementObject_AddsObjectToDocument**: an element dictionary passed to `AddElementObject` is
+added to the document and resolves through the returned reference. This scenario is tested by
+`PdfStructureBuilder_AddElementObject_AddsObjectToDocument`.
+
+**PdfStructureBuilder_NotePage_PageGetsTabOrderAtSave**: a page noted with `NotePage` gets `/Tabs /S` when the document
+is saved, like a page that has tagged content. This scenario is tested by
+`PdfStructureBuilder_NotePage_PageGetsTabOrderAtSave`.

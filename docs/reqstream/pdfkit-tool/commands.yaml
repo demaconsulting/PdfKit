@@ -89,6 +89,20 @@ sections:
             tests:
               - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument
 
+          - id: PdfKitTool-Commands-ImportFeatures
+            title: >-
+              The Commands subsystem shall carry the bookmarks, form fields, and tag structure of the pages with the
+              pages in the merge and pages commands, and leave a kind of feature out on request.
+            justification: |
+              The features belong to the pages. Merging and selecting import them with the pages, deleting removes
+              them with the pages, and the switches give plain pages when the features are not wanted.
+            children:
+              - PdfKitTool-MergeCommand-Features
+              - PdfKitTool-PagesCommand-Features
+              - PdfKitTool-PdfFile-ImportOptions
+            tests:
+              - CommandsSubsystem_MergeAndPages_CarryFeaturesWithPages
+
           - id: PdfKitTool-Commands-Metadata
             title: The Commands subsystem shall show and change the document information and XMP metadata with the
               metadata command.
