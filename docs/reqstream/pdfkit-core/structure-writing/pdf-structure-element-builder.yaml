@@ -1,0 +1,63 @@
+---
+# PdfStructureElementBuilder Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfStructureElementBuilder unit of the StructureWriting subsystem: the text
+#   properties, lifecycle, attributes, and annotations of a structure element being written
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: StructureWriting Subsystem Requirements
+        sections:
+          - title: PdfStructureElementBuilder Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfStructureElementBuilder-Properties
+                title: >-
+                  The PdfStructureElementBuilder unit shall write the title, language, alternate description, actual
+                  text, and expansion of an element as text strings, return them from its properties, and remove each
+                  entry when it is set to null.
+                justification: |
+                  Alternate descriptions, replacement text, and the language are what assistive technology reads in
+                  place of content (ISO 32000-2 §14.7.2, §14.9.3), and a caller must be able to correct them until the
+                  document is saved.
+                tests:
+                  - PdfStructureElementBuilder_TextProperties_WrittenAndRemoved
+
+              - id: PdfKitCore-PdfStructureElementBuilder-Lifecycle
+                title: >-
+                  The PdfStructureElementBuilder unit shall keep an element open until it is ended or disposed, end it
+                  once however often it is ended, refuse kids of either kind once it has ended, and report the end to
+                  its builder so that open elements are counted.
+                justification: |
+                  A table element stays open while its rows are tagged on several pages; the count of open elements
+                  lets the document refuse to save a structure that is not complete.
+                tests:
+                  - PdfStructureElementBuilder_End_EndedElement_RefusesKidsAndEndsOnDispose
+
+              - id: PdfKitCore-PdfStructureElementBuilder-Attributes
+                title: >-
+                  The PdfStructureElementBuilder unit shall keep one attribute dictionary per attribute owner, written
+                  as the element's attribute dictionary for one owner and as an array for several, replace a value
+                  that is set again, refuse the owner entry as an attribute and null arguments, and write the
+                  standard layout, table, and list attributes with their standard names and values, leaving out a
+                  span of 1 and refusing values that are not defined.
+                justification: |
+                  The attributes carry what readers need to present tables, lists, and layout (ISO 32000-2 §14.8.5);
+                  writing them through typed helpers keeps the names and values standard.
+                tests:
+                  - PdfStructureElementBuilder_SetAttribute_PerOwner_DictionaryOrArray
+                  - PdfStructureElementBuilder_TypedAttributes_WriteStandardValues
+
+              - id: PdfKitCore-PdfStructureElementBuilder-Annotations
+                title: >-
+                  The PdfStructureElementBuilder unit shall add an annotation of a page, given as a reference or as
+                  an annotation read from the page, as an object reference kid with the page and the annotation, give
+                  the annotation a structure parent key that leads back to the element, and refuse an annotation that
+                  already has structure, a reference that is not a dictionary, a page of another document, an ended
+                  element, and null arguments.
+                justification: |
+                  Links and other annotations are reached through the structure tree by assistive technology (ISO
+                  32000-2 §14.7.5.4), which needs the object reference and the parent tree key to agree.
+                tests:
+                  - PdfStructureElementBuilder_AddAnnotation_ObjectReferenceAndStructParent

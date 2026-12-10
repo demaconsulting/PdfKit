@@ -12,14 +12,18 @@ document once and named in the resources of each page or form that uses it. Form
 any number of pages, are built with the same builder. Shaped glyph runs, produced by the caller's own shaping engine,
 are shown with embedded fonts at the positions the caller computed. Existing content is read the other way: a tolerant
 parser turns content-stream bytes into content operations (an operator with its operands, or an inline image), which
-applications edit as a list and write back in the builder's syntax.
+applications edit as a list and write back in the builder's syntax. For Tagged PDF the builder also tags content as
+content of structure elements, marks artifacts, and guards against content that is neither; the structure itself is
+written by the StructureWriting subsystem.
 
 The subsystem lives in the `Content/` source folder. Its consumer-facing types are in the root namespace
 `DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Content`. It contains nine units:
 
-- **PdfContentBuilder** — the public builder (`PdfContentBuilder` in five partial files), with the value types it uses
-  (`PdfColor`, `PdfColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`, `PdfTextItem`, and
-  `PdfContentPlacement`) and the internal `IContentTarget` contract with the page or form it writes to.
+- **PdfContentBuilder** — the public builder (`PdfContentBuilder` in six partial files, one for tagging), with the
+  value types it uses (`PdfColor`, `PdfColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`,
+  `PdfTextRenderingMode`, `PdfTextItem`, and `PdfContentPlacement`), the tagging types `PdfMarkedContentScope`,
+  `PdfArtifactType`, `PdfArtifactSubtype`, and `PdfArtifactEdges`, and the internal `IContentTarget` contract with the
+  page or form it writes to.
 - **PdfMatrix** — the public transformation matrix.
 - **ContentWriter** — the internal syntax of content-stream operands and operators.
 - **ResourceRegistry** — the internal naming of resources in one resource dictionary (`ResourceRegistry`) and the
@@ -34,11 +38,13 @@ The subsystem lives in the `Content/` source folder. Its consumer-facing types a
 
 The subsystem does not know pages or documents: a page target (`PageContentTarget`, a part of the PdfPage unit of the
 Document subsystem) and the form's own target implement `IContentTarget`, and the per-document cache receives the
-document's "add object" callback. It parses existing content into operations but does not interpret them (the
-Interpretation subsystem executes them with their graphics state, fonts, and positions), shape text (glyph substitution,
-glyph positioning, and bidirectional reordering are the caller's), build font programs (the Fonts subsystem does,
-when the cache completes the document's fonts), or raise the document version for features that need a later one
-(transparency needs PDF 1.4, embedded OpenType font programs PDF 1.6).
+document's "add object" callback and, once it exists, the document's structure builder. It tags content for the
+structure elements the caller names, but builds no structure (the StructureWriting subsystem does) and infers none:
+what each piece of content belongs to is the caller's to say. It parses existing content into operations but does not
+interpret them (the Interpretation subsystem executes them with their graphics state, fonts, and positions), shape text
+(glyph substitution, glyph positioning, and bidirectional reordering are the caller's), build font programs (the Fonts
+subsystem does, when the cache completes the document's fonts), or raise the document version for features that need a
+later one (transparency needs PDF 1.4, embedded OpenType font programs PDF 1.6; tagged content needs PDF 1.4 too).
 
 ### Interfaces
 
@@ -52,18 +58,23 @@ when the cache completes the document's fonts), or raise the document version fo
   `S`, `s`, `f`, `f*`, `B`, `B*`, `b`, `b*`, `n`, `W`, `W*`, `BT`, `ET`, `Tf`, `Tc`, `Tw`, `Tz`, `TL`, `Tr`, `Ts`, `Td`,
   `TD`, `Tm`, `T*`, `Tj`/`TJ` (`ShowText` with optional kerning, or explicit `PdfTextItem` arrays, and `ShowGlyphs`
   for glyph runs), `'`, `"`, `Do`
-  (`DrawImage`, `DrawForm`, in place or placed), `BMC`, `BDC` (property list or MCID), and `EMC`; `Finish()` stores the
-  content once; `IsFinished`, `StateDepth`, `InTextObject`, and `UnmappableCharacters` report and configure state.
-- *Constraints*: Not thread-safe. Misuse throws `InvalidOperationException` (state), `ArgumentOutOfRangeException`,
-  `ArgumentException`, or `ArgumentNullException` (operands) before anything is written; registration and `Finish`
-  throw `ObjectDisposedException` once the document is disposed.
+  (`DrawImage`, `DrawForm`, in place or placed), `BMC`, `BDC` (property list or MCID), and `EMC`; `Tag(element)` and
+  `Artifact(type, subtype, boundingBox, attached)`, which tag content for a structure element or mark an artifact and
+  return a `PdfMarkedContentScope` that ends the sequence when disposed; `Finish()` stores the content once;
+  `IsFinished`, `StateDepth`, `InTextObject`, and `UnmappableCharacters` report and configure state.
+- *Constraints*: Not thread-safe. Misuse throws `InvalidOperationException` (state, and drawing outside any tag or
+  artifact when the document's untagged-content handling is `Throw`), `ArgumentOutOfRangeException`,
+  `ArgumentException` (also an element of another document), or `ArgumentNullException` (operands) before anything is
+  written; registration and `Finish` throw `ObjectDisposedException` once the document is disposed.
 
 **PdfFormXObject**: the public form XObject.
 
 - *Type*: Public sealed class with an internal constructor; created by `PdfDocument.CreateFormXObject`.
 - *Role*: Provider, consumed by applications and drawn by `PdfContentBuilder.DrawForm`.
-- *Contract*: `BoundingBox`, `Matrix`, `Group`, `IsFinished`, `Reference`, and `BeginContent()` (once).
-- *Constraints*: Belongs to one document; must be finished before it is drawn.
+- *Contract*: `BoundingBox`, `Matrix`, `Group`, `IsFinished`, `Reference`, and `BeginContent()` (once); the builder it
+  returns can tag content with `Tag`, which gives the form marked-content references for the structure tree.
+- *Constraints*: Belongs to one document; must be finished before it is drawn; a form with tagged content must be
+  painted exactly once, directly on a page.
 
 **PdfGlyphRun**: the public shaped glyph run.
 
@@ -106,18 +117,23 @@ describe defects found when content is interpreted.
 
 **IContentTarget**: the internal contract between the builder and the page or form it writes to.
 
-- *Type*: Internal interface with `ResourceCache`, `GetResources()` (the target's `ResourceRegistry`, created on first
-  use), and `WriteContent(byte[])`.
+- *Type*: Internal interface with `ResourceCache`, `Owner` (the `PdfPage` or `PdfFormXObject` the content is for, which
+  tagging numbers marked content by and tells apart), `GetResources()` (the target's `ResourceRegistry`, created on
+  first use), and `WriteContent(byte[])`.
 - *Role*: Consumed by `PdfContentBuilder`; implemented by `PageContentTarget` (Document subsystem) and by the form's
   nested target.
 
 **DocumentResourceCache**: the internal per-document cache, created lazily by `PdfDocument` with its `AddObject`
-callback and handed to its pages and forms. `CompleteFonts(Action<PdfObjectId, PdfObject> setObject)` completes every
-font the document has used, in first-use order; `PdfDocument` calls it before saving and before its pages are imported.
+callback and handed to its pages and forms. Its `Structure` property (`PdfStructureBuilder?`) is set when the document
+creates its structure builder and gives content builders access to it. `CompleteFonts(Action<PdfObjectId, PdfObject>
+setObject)` completes every font the document has used, in first-use order; `PdfDocument` calls it before saving and
+before its pages are imported.
 
 **Consumed**: `PdfFont` (`MapText`, `GetKerning`, `GetCodeBytes`, `CreateResource`), `PdfFontResource` (`Reference`,
 `RecordUse`, `Complete`), and `PdfEmbeddedFont` (`GlyphCount` and `GetGlyph`, for glyph runs) from the *Fonts*
 subsystem; `PdfImage.AddTo` from the *Images* subsystem;
+`PdfStructureBuilder` and `PdfStructureElementBuilder` (marked-content identifiers, the untagged-content handling, and
+tagged forms) from the *StructureWriting* subsystem;
 `ObjectSerializer.FormatReal` and `ObjectSerializer.ToBytes` from the *Writing* subsystem; `Lexer`, `Token`, and
 `ObjectParser` (`ParseObject`, `CostOf`, `ValueBudget`, `MaxNestingDepth`) from the *Parsing* subsystem; the object
 model and `PdfStream` decoding from the *Objects* subsystem; `PdfRectangle` from the PdfPage unit of the *Document*
@@ -207,6 +223,33 @@ including other forms. The stream is stored unfiltered and compressed by the sav
 
 **Placement.** `DrawImage(image, x, y, width, height)` and `DrawForm(form, x, y)` write `q`, the placing `cm`, `Do`,
 and `Q`, so the placement does not leak into later content.
+
+**Tagging.** `Tag(element)` asks the document's structure builder (`DocumentResourceCache.Structure`) for the next
+marked-content identifier of the target's `Owner`, the page or form, and writes the element's structure type with it as
+`/P <</MCID 0>> BDC … EMC`; the structure builder records the kid in the element in call order, so one element can be
+tagged on several pages and in forms. A form's builder does the same: the element gets a marked-content reference that
+is completed with the form's stream and page when the document is saved, so a tagged form must be finished, painted
+exactly once, and directly on a page (`DrawForm` tells the structure builder where it is painted). `Artifact` writes
+`/Artifact BMC` or `/Artifact <<…>> BDC` with the type, subtype, bounding box, and attached edges. Both return a
+`PdfMarkedContentScope`, whose disposal ends the sequence and which must be disposed in the reverse order of beginning.
+A sequence that is an artifact or has an `/MCID` is covering; the builder counts the covering sequences that are open.
+
+```mermaid
+flowchart LR
+    Tag[Tag element] -->|next MCID of page or form| Structure[PdfStructureBuilder]
+    Structure -->|kid: MCID or MCR| Element[structure element]
+    Tag -->|BDC with MCID| Writer[ContentWriter]
+    Artifact -->|BMC or BDC| Writer
+    Draw[painting, text, image, form] -->|no covering sequence| Guard[untagged-content guard]
+    Guard -->|Report or Throw| Structure
+```
+
+**Untagged-content guard.** Every painting operator except `n`, every text-showing call, `DrawImage`, and `DrawForm` of
+a form without tagged content notes the drawing before it is written. When no covering sequence is open and the
+document's untagged-content handling is not `Allow`, the structure builder records one issue for the page's content
+builder (`Report`) or the builder throws before anything is written (`Throw`). Content builders of forms are exempt;
+a form with tagged content is its own tag. Tagging is the caller's statement of what content belongs to: the subsystem
+checks that such statements are consistent, not that they are right.
 
 **Parsing existing content.** `PdfContentParser` reads tokens with the Parsing subsystem's `Lexer`: numbers,
 strings, names, and `true`/`false`/`null` become operands directly, arrays and dictionaries are read by `ObjectParser`

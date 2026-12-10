@@ -11,7 +11,7 @@ package PdfKitCore_ContentSubsystem {
     private import SoftwareItemMetadata::*;
 
     part def ContentSubsystem {
-        doc /* Builds the content streams of pages and form XObjects with checked graphics state, color, path, shape, text, image, form, transparency, and marked-content operators and shaped glyph runs written in deterministic syntax, refuses misuse before anything is written, names the fonts, images, forms, and graphics states that content uses uniquely in the resources of each page or form, and adds each to a document once; parses existing content tolerantly into content operations and writes edited operations back in the same syntax. */
+        doc /* Builds the content streams of pages and form XObjects with checked graphics state, color, path, shape, text, image, form, transparency, and marked-content operators and shaped glyph runs written in deterministic syntax, refuses misuse before anything is written, names the fonts, images, forms, and graphics states that content uses uniquely in the resources of each page or form, and adds each to a document once; tags content as content of the structure elements the caller names (also in forms), marks artifacts, and guards against untagged content, with the form XObjects' marked-content reference hooks; parses existing content tolerantly into content operations and writes edited operations back in the same syntax. */
 
         metadata info : SoftwareInfo {
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Content/ContentSubsystemTests.cs");

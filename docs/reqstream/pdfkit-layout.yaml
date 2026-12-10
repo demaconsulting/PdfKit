@@ -289,6 +289,7 @@ sections:
           - PdfKitLayout-PdfLayoutAnalyzer-Result
         tests:
           - PdfKitLayout_Analyze_TaggedDocument_UsesStructureWithTypes
+          - PdfKitLayout_Analyze_DocumentWrittenWithStructureBuilder_UsesStructureAndSkipsArtifacts
 
       - id: PdfKitLayout-Fallback
         title: >-

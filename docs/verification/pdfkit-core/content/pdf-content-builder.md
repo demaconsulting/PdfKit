@@ -10,6 +10,14 @@ the resource cache (whose added objects go to a `TestImageCollector`), the stand
 `PdfMatrix` are documented dependencies used as they are; nothing is mocked.
 The expected Bézier coordinates and kerning values are computed by hand from κ = 0.5522847498 and the Adobe AFM files.
 
+The tagging members (`Tag`, `Artifact`, `PdfMarkedContentScope`, and the untagged-content guard) are verified in
+`Content/PdfContentBuilderTaggingTests.cs`, whose tests use the prefix `PdfContentBuilderTagging_`; it is an accepted
+part of the unit's tests, in addition to the main file `PdfContentBuilderTests.cs`. Artifact tests use the
+`RecordingContentTarget`, which stands in for a page. Tag and guard tests need the document's structure builder, which
+a test double does not have, and therefore a real `PdfDocument`, with its pages and forms, `PdfStructureBuilder`, and
+`PdfStructureElementBuilder`, documented dependencies used as they are. The saved structure tree is not read here; the
+StructureWriting subsystem test reads it back.
+
 #### Test Environment
 
 N/A - standard test environment.
@@ -35,6 +43,16 @@ N/A - standard test environment.
 - Images and forms are registered once per name; unfinished and foreign forms are refused.
 - Operators out of place, invalid operands, and incomplete content are refused without writing; the content is stored
   once.
+- A tag writes the element's type with the next marked-content identifier of the page or form, numbered per page across
+  content builders, and registers the kid in call order (an integer on the element's page, a reference with `/Pg`
+  elsewhere, a pending reference on a form); an element of another document or none, an ended element, and a tag in a
+  path are refused without registering anything.
+- Scopes end their sequence when disposed, once, in the reverse order of beginning only.
+- An artifact is written as `BMC`, or as `BDC` with the type, subtype, bounding box, and attached edges; undefined
+  values and a subtype without a pagination type are refused before anything is written.
+- Under the throwing handling, the painting operators outside any artifact or covering sequence are refused, a clip
+  that is only ended with `n` is not drawing, and drawing inside an artifact or a sequence with an `/MCID` is allowed
+  (the guard calls for text, images, and forms share the one check and are not exercised separately).
 
 #### Test Scenarios
 
@@ -192,3 +210,48 @@ are refused and the content is stored once. This scenario is tested by
 **PdfContentBuilder_Properties_StateDepthAndTextObject_Reported**: two `q` and `BT` give depth 2 and a text object,
 substitution is the default, and no resources were requested. This scenario is tested by
 `PdfContentBuilder_Properties_StateDepthAndTextObject_Reported`.
+
+**PdfContentBuilderTagging_Artifact_NoProperties_WritesBmcAndEmc**: an artifact without properties around a filled
+rectangle is written as `/Artifact BMC` and `EMC`; disposing its scope twice writes one `EMC`. This scenario is tested
+by `PdfContentBuilderTagging_Artifact_NoProperties_WritesBmcAndEmc`.
+
+**PdfContentBuilderTagging_Artifact_Properties_WritesPropertyList**: a pagination artifact with the footer subtype, a
+bounding box, and the bottom and left edges is written as
+`/Artifact <</Type /Pagination /Subtype /Footer /BBox [1 2 3 4] /Attached [/Bottom /Left]>> BDC`, and a background
+artifact as `/Artifact <</Type /Background>> BDC`. This scenario is tested by
+`PdfContentBuilderTagging_Artifact_Properties_WritesPropertyList`.
+
+**PdfContentBuilderTagging_Artifact_InvalidArguments_Refused** (error path): an undefined type, subtype, or edge flag
+throws `ArgumentOutOfRangeException`, and a subtype with a layout type or with no type throws `ArgumentException`;
+nothing is written. This scenario is tested by `PdfContentBuilderTagging_Artifact_InvalidArguments_Refused`.
+
+**PdfContentBuilderTagging_Scope_Order_Enforced** (error path): with two nested artifacts, disposing the outer scope
+first and finishing with scopes open are refused with `InvalidOperationException`; disposing in reverse order and then
+finishing succeeds. This scenario is tested by `PdfContentBuilderTagging_Scope_Order_Enforced`.
+
+**PdfContentBuilderTagging_Tag_ElementOfOtherDocument_Refused** (error path): a null element throws
+`ArgumentNullException`, and an element tagged with a builder of a target double without a structure builder, or of
+another document, throws `ArgumentException`. This scenario is tested by
+`PdfContentBuilderTagging_Tag_ElementOfOtherDocument_Refused`.
+
+**PdfContentBuilderTagging_Tag_NumbersPerPageAndRegistersKids**: on two pages, an element tagged twice on the first
+page (across two content builders) and once on the second, and a second element between them, are written as
+`/P <</MCID 0>>`, `/H2 <</MCID 1>>`, and `/P <</MCID 2>>` on the first page and `/P <</MCID 0>>` on the second; the
+first element's kids are the integers 0 and 2 and a marked-content reference with `/MCID 0` and the second page, and
+its `/Pg` is the first page. This scenario is tested by `PdfContentBuilderTagging_Tag_NumbersPerPageAndRegistersKids`.
+
+**PdfContentBuilderTagging_Tag_InvalidState_RefusedWithoutRegistering** (error path): tagging with an ended element
+and in a path throws `InvalidOperationException` and the element gets no kid; a tag begun and ended inside a text
+object registers one kid. This scenario is tested by
+`PdfContentBuilderTagging_Tag_InvalidState_RefusedWithoutRegistering`.
+
+**PdfContentBuilderTagging_Tag_FormTaggedContent_RegistersPendingReference**: tagging through the builder of a form
+XObject gives the element one marked-content reference with `/MCID 0` that has neither `/Stm` nor `/Pg` yet (they are
+completed when the document is saved), and the element has no `/Pg`. This scenario is tested by
+`PdfContentBuilderTagging_Tag_FormTaggedContent_RegistersPendingReference`.
+
+**PdfContentBuilderTagging_Guard_DrawingOutsideTags_ThrowsExceptInsideTags** (error path): under the throwing
+handling, a rectangle filled inside an artifact and one stroked inside a sequence with `/MCID 7` are drawn; a fill
+inside a sequence without an identifier, and a stroke, a fill, and a fill-and-stroke outside any sequence, throw
+`InvalidOperationException`; a rectangle that is only clipped and ended is not drawing. This scenario is tested by
+`PdfContentBuilderTagging_Guard_DrawingOutsideTags_ThrowsExceptInsideTags`.

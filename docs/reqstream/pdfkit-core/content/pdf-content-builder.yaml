@@ -4,7 +4,7 @@
 # PURPOSE:
 # - Define requirements for the PdfContentBuilder unit of the Content subsystem: the checked, fluent builder of
 #   content streams with its colors, text items, graphics enumerations, placements, content target contract, and
-#   glyph-run showing
+#   glyph-run showing, tagging content for structure elements, artifacts, scopes, and the untagged-content guard
 
 sections:
   - title: PdfKitCore Requirements
@@ -193,6 +193,67 @@ sections:
                 tests:
                   - PdfContentBuilder_MarkedContent_AllForms_WritesBmcBdcEmc
                   - PdfContentBuilder_Validation_MarkedContentAcrossTextObject_ThrowsInvalidOperationException
+
+              - id: PdfKitCore-PdfContentBuilder-Tag
+                title: >-
+                  The PdfContentBuilder unit shall tag content for a structure element with the element's type and the
+                  next marked-content identifier of the page or form, number the identifiers per page across content
+                  builders, register the content as a kid of the element in the order of the calls, and refuse an
+                  element of another document, an ended element, and a tag in a path or after a clip, without
+                  registering anything.
+                justification: |
+                  A reader finds the content of a structure element by the marked-content identifiers its kids hold
+                  (ISO 32000-2 §14.7.4.2), so the numbering and the kids must agree exactly; the content of one
+                  element on several pages is what keeps a table that continues on the next page one table.
+                tests:
+                  - PdfContentBuilderTagging_Tag_NumbersPerPageAndRegistersKids
+                  - PdfContentBuilderTagging_Tag_ElementOfOtherDocument_Refused
+                  - PdfContentBuilderTagging_Tag_InvalidState_RefusedWithoutRegistering
+
+              - id: PdfKitCore-PdfContentBuilder-TagScopes
+                title: >-
+                  The PdfContentBuilder unit shall end the marked-content sequence of a tag or artifact scope when it
+                  is disposed, once, and refuse to end a scope that is not the innermost open one.
+                justification: |
+                  Tags and artifacts must nest properly (ISO 32000-2 §14.6); a scope that ends the wrong sequence would
+                  attach content to the wrong structure element.
+                tests:
+                  - PdfContentBuilderTagging_Scope_Order_Enforced
+
+              - id: PdfKitCore-PdfContentBuilder-TagForms
+                title: >-
+                  The PdfContentBuilder unit shall tag content on a form XObject with a marked-content reference that
+                  the save completes with the form's stream and page.
+                justification: |
+                  A form is painted by a page, so the structure tree must say which stream and page its marked content
+                  is in (ISO 32000-2 §14.7.4.2); the page is known only when the form is painted.
+                tests:
+                  - PdfContentBuilderTagging_Tag_FormTaggedContent_RegistersPendingReference
+
+              - id: PdfKitCore-PdfContentBuilder-Artifacts
+                title: >-
+                  The PdfContentBuilder unit shall mark content as an artifact with /Artifact BMC, or with /Artifact
+                  BDC and a property list of the type, subtype, bounding box, and attached edges, and refuse undefined
+                  values and a subtype for an artifact that is not a pagination artifact, before writing anything.
+                justification: |
+                  Running headers and footers, watermarks, and decoration are not part of the logical structure
+                  (ISO 32000-2 §14.8.2.2); readers leave them out only when they are marked.
+                tests:
+                  - PdfContentBuilderTagging_Artifact_NoProperties_WritesBmcAndEmc
+                  - PdfContentBuilderTagging_Artifact_Properties_WritesPropertyList
+                  - PdfContentBuilderTagging_Artifact_InvalidArguments_Refused
+
+              - id: PdfKitCore-PdfContentBuilder-UntaggedGuard
+                title: >-
+                  The PdfContentBuilder unit shall apply the structure builder's handling of untagged content to the
+                  painting operators other than n, text showing, images, and forms without tagged content of a page's
+                  content builder when no artifact or sequence with a marked-content identifier is open, throwing
+                  before anything is written under the throwing handling.
+                justification: |
+                  A tagged document must not hold content that is neither tagged nor an artifact, or a reader loses it
+                  from the logical structure; the guard tells the caller where it happened.
+                tests:
+                  - PdfContentBuilderTagging_Guard_DrawingOutsideTags_ThrowsExceptInsideTags
 
               - id: PdfKitCore-PdfContentBuilder-StateValidation
                 title: >-

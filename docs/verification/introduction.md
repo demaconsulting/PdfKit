@@ -25,13 +25,14 @@ PdfKitCore reads, creates, edits, merges, and saves PDF documents, provides the 
 and OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped glyph runs, creates images
 from JPEG, PNG, and pixel data, builds page and form XObject content, parses and edits existing content, decodes the
 fonts of existing documents, interprets content for application devices, extracts the text and images of pages, reads
-and writes XMP metadata, reads annotations and links, and reads the logical structure of tagged documents, and these
+and writes XMP metadata, reads annotations and links, and reads and writes the logical structure of tagged documents,
+and these
 capabilities are verified here. PdfKitLayout groups the letters of a page into words, lines, and blocks, detects
 columns, figures, and running headers, footers, and page numbers, and orders blocks and figures for reading, from the
 tagged structure where it is usable and by geometry elsewhere, and is verified here too. PdfKitSigning signs documents
 by incremental update (PAdES baseline and adbe.pkcs7.detached, visible or invisible, certification, field locks,
 sequential signers, local or external signers, and signature and document timestamps) and verifies signatures and
-timestamps, and is verified here as well. The planned capabilities (writing tagged PDF and long-term validation data)
+timestamps, and is verified here as well. The planned capabilities (long-term validation data)
 and the planned PDF commands of PdfKitTool are not yet verified.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
@@ -54,6 +55,7 @@ and the planned PDF commands of PdfKitTool are not yet verified.
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs
+    - **TreeWriter (Unit)** — balanced number tree and name tree writing
   - **Objects (Subsystem)** — the public PDF object model
     - **PdfObject (Unit)** — object hierarchy root, scalars, identifiers, references, and resolver
     - **PdfName (Unit)** — name objects with byte-exact value semantics
@@ -148,6 +150,13 @@ and the planned PDF commands of PdfKitTool are not yet verified.
     - **StructureRoleMap (Unit)** — role map and PDF 2.0 namespace resolution to standard types
     - **PdfStructureContent (Unit)** — public linking of the tree to one page's content, artifacts, and coverage
     - **PdfLogicalStructure (Unit)** — public logical reading order with element content, text, and usability
+  - **StructureWriting (Subsystem)** — writing the logical structure of tagged documents
+    - **PdfStructureBuilder (Unit)** — public structure builder of a document: elements, classes, save-time bookkeeping,
+      appending to an existing tree, the untagged content guard, and PDF/UA identification
+    - **PdfStructureElementBuilder (Unit)** — public element under construction: properties, attributes, classes, and
+      annotations
+    - **StructureBookkeeper (Unit)** — marked-content identifiers, parent tree keys, and the parent tree
+    - **PdfUaChecker (Unit)** — PDF/UA identification metadata and the checker of common accessibility problems
 - **PdfKitLayout (System)** — the `DemaConsulting.PdfKit.Layout` library package
   - **LayoutGeometry (Unit)** — glyph projection into text-direction frames, font styles, artifact sequences, robust
     statistics, the bounded neighbor grid, font statistics, and option checks

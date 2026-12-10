@@ -9,17 +9,19 @@ decrypts its objects on demand, and presents the document as consumers think of 
 list of pages with their geometry, resources, and content, the document information, and the revisions of the file. It
 records the objects the caller adds and replaces, finds the loaded objects the caller edited, edits the page list and
 imports pages from other documents, saves the document in full or as an incremental update, reads and writes the XMP
-metadata, and lists each page's annotations with their links resolved in the document. Everything else in the
+metadata, lists each page's annotations with their links resolved in the document, adds link annotations to pages,
+and completes the structure of a tagged document whenever it is saved. Everything else in the
 library serves it: the `Parsing` subsystem reads the cross-reference data and the objects, the `Filters` subsystem
 decodes and encodes streams, the `Security` subsystem decrypts encrypted documents, the `Writing` subsystem writes the
 saved file, and the `Objects` subsystem is the vocabulary in which all of them exchange values.
 
 The subsystem lives in the `Document/` source folder but uses the root `DemaConsulting.PdfKit` namespace, so that a
-consumer needs a single `using` directive for the common types. It contains thirteen units:
+consumer needs a single `using` directive for the common types. It contains fourteen units:
 
 - **PdfDocument** — the public entry point: the `Open` overloads, `Create`, versions, trailer, catalog, revisions,
   object access, adding and replacing objects, saving, the lazily built page list and document information, the XMP
-  metadata, and the page and named destination lookups used by annotations. `PdfRevision` belongs to this unit.
+  metadata, the page and named destination lookups used by annotations, and the builder of tagged structure with its
+  completion at every save. `PdfRevision` belongs to this unit.
 - **ObjectStore** — the internal engine that reads or rebuilds the cross-reference table, sets up decryption, and
   loads, decrypts, and caches indirect objects, clearing their modification flags as they are cached.
 - **ChangeTracker** — the internal record of added and replaced objects, the allocator of new object numbers, and
@@ -30,7 +32,7 @@ consumer needs a single `using` directive for the common types. It contains thir
   to, read and stored as an editable list of content operations, or built with a content builder. `PdfRectangle`,
   `PdfQuadrilateral` (a transformed rectangle with its corners), `PdfDisplayRectangle` (a rectangle in the page's
   top-left-origin display space), `PdfPageSize`, and the internal `PageContentTarget` belong to this unit; the page also
-  gives its display transformation for its crop box and rotation.
+  gives its display transformation for its crop box and rotation, and adds link annotations to a URI or to a page.
 - **PageEditor** — the internal page tree editing: insertion, removal with pruning, moves with materialized inherited
   attributes, and count maintenance.
 - **ObjectImporter** — the internal deep copy of pages and the objects they use from another document.
@@ -46,11 +48,15 @@ consumer needs a single `using` directive for the common types. It contains thir
   shared by the readers of document structure.
 - **NumberTreeReader** — the internal, bounded, cycle-safe read of all key and value pairs of a number tree, used by the
   `Structure` subsystem for the parent tree of tagged documents.
+- **TreeWriter** — the internal writer of number trees and name trees as balanced trees of small nodes, used by the
+  `StructureWriting` subsystem for the parent tree and the ID tree of tagged documents.
 
 Not covered here: the syntax of the saved file, which is the `Writing` subsystem's; the syntax of content operations,
 which is the `Content` subsystem's; interpreting content streams and extracting text and images, which are the
 `Interpretation` and `Extraction` subsystems' (they use the page, not the other way round); the meaning of XMP
-properties (the metadata is exchanged as XML text or an XML document, without schema modeling); writing annotations;
+properties (the metadata is exchanged as XML text or an XML document, without schema modeling); writing annotations
+other than links; the logical structure of a tagged document, which is the `StructureWriting` subsystem's (the document
+only gives its builder and completes it at save);
 and signatures, a later step. The object model, revisions, stable object
 instances, and the positions reported by saves are already shaped for them.
 
@@ -88,7 +94,7 @@ instances, and the positions reported by saves are already shaped for them.
   `AppendDocument(PdfDocument)`, `CreateFormXObject(PdfRectangle, PdfMatrix?, PdfTransparencyGroup?)`,
   `Save(Stream, PdfSaveOptions?)`, `Save(string, PdfSaveOptions?)`,
   `ToArray(PdfSaveOptions?)`, `GetXmpMetadata()`, `GetXmpMetadataDocument()`, `SetXmpMetadata(string)`,
-  `SetXmpMetadata(XDocument)`, `RemoveXmpMetadata()`, and `Dispose()`.
+  `SetXmpMetadata(XDocument)`, `RemoveXmpMetadata()`, `StructureBuilder`, and `Dispose()`.
   `PdfDocument` implements `IPdfObjectResolver` and `IDisposable`.
 - *Role*: Provider, consumed by applications and by later PdfKit steps.
 - *Contract*: Objects are loaded on first access and the same instance is returned every time; added and replaced
@@ -97,7 +103,9 @@ instances, and the positions reported by saves are already shaped for them.
   Page operations keep counts and effective attributes; imports copy shared objects once per source document. Edits
   to loaded objects are found when saving. A full save writes the reachable objects
   renumbered; an incremental save writes the original bytes, then the changed objects; neither changes the document
-  in memory. After `Dispose` every member throws `ObjectDisposedException`.
+  in memory. After `Dispose` every member throws `ObjectDisposedException`. `StructureBuilder` creates the builder of
+  tagged structure on first access; every save then completes the structure it wrote, and refuses (with
+  `InvalidOperationException`) while an element is open or a tagged form is not finished or painted.
 - *Constraints*: Not thread-safe. Lazy access throws `PdfFormatException` (or `PdfUnsupportedFeatureException`) when
   an object it needs cannot be read. Saving refuses incremental saves of created and repaired documents
   (`InvalidOperationException`) and encrypted documents, and full saves of encrypted documents without
@@ -114,7 +122,8 @@ the document reports.
   `out IReadOnlyList<PdfContentIssue>`), `SetContent(ReadOnlySpan<byte>)`,
   `SetContent(IEnumerable<PdfContentOperation>)`, `AppendContent(ReadOnlySpan<byte>)`, and
   `BeginContent(PdfContentPlacement)`, `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, `ToDisplay` (a point, a
-  `PdfRectangle`, or a `PdfQuadrilateral`), and `GetAnnotations()` (also with `out IReadOnlyList<PdfAnnotationIssue>`);
+  `PdfRectangle`, or a `PdfQuadrilateral`), `GetAnnotations()` (also with `out IReadOnlyList<PdfAnnotationIssue>`), and
+  `AddLinkAnnotation` (to a URI, or to a page of the document, with optional description and quadrilateral areas);
   `PdfDisplayRectangle` exposes `X`, `Y`, `Width`, `Height`, `Right`, and
   `Bottom`; `PdfPageSize` provides `Letter`,
   `Legal`, `A3`, `A4`, and `A5`; `PdfQuadrilateral` exposes its four corners, `FromRectangle`, and `GetBounds`;
@@ -122,7 +131,8 @@ the document reports.
   dictionary; `PdfDate.TryParse` parses and `PdfDate.Format` writes a date string; `PdfRevision` exposes `Index`,
   `CrossReferenceOffset`, `IsCrossReferenceStream`, `HybridStreamOffset`, `EndOffset`, and `Trailer`.
 - *Constraints*: Page content methods throw `ObjectDisposedException` once the document is disposed; malformed
-  content operators are reported as issues, never thrown.
+  content operators are reported as issues, never thrown. `AddLinkAnnotation` refuses a null or non-ASCII URI, a
+  target of another document, and a coordinate that is not finite, before adding anything.
 
 **PdfAnnotation, PdfAction, PdfDestination, and their companions**: the annotations of a page and their targets.
 
@@ -149,6 +159,10 @@ resolver, `XmlWriter`, and `XDocument` for the XMP metadata.
 and `PdfSaveResult`. **Content subsystem** (consumed): `PdfContentBuilder` with the `IContentTarget` contract,
 `ResourceRegistry`, `DocumentResourceCache`, `PdfFormXObject`, `PdfMatrix`, `PdfTransparencyGroup`,
 `PdfContentParser.Parse`, and `PdfContentOperation.Serialize`.
+**StructureWriting subsystem** (consumed): `PdfStructureBuilder`, created by `PdfDocument.StructureBuilder` and
+completed by every save (`Complete`), and `PdfStructureElementBuilder.AddAnnotation`, which takes the reference
+`PdfPage.AddLinkAnnotation` returns. The subsystem in turn consumes the document's objects, pages, and `TreeWriter`
+(internal), which writes the number tree and name tree of the structure.
 **Objects subsystem** (consumed): the object model, `IPdfObjectResolver`, the containers'
 modification flags, `PdfString.FromText`, and `PdfStream.Create`.
 
@@ -273,6 +287,17 @@ Metadata and annotations work as follows:
    found with `PdfDocument.FindPageIndex` (a map from page dictionary identity to index, rebuilt with the page list); a
    named destination with `PdfDocument.FindNamedDestination`, which looks in the catalog's `/Dests` dictionary and the
    `/Names /Dests` name tree (`NameTreeReader`), in the order the name's form suggests and then the other.
+4. **Link annotations.** `PdfPage.AddLinkAnnotation` adds a link (a URI action or a go-to action naming a page of the
+   same document) as a new indirect object through the tracker and appends its reference to the page's `/Annots`
+   array, in place when the array is indirect, so that an incremental save carries the annotation and the array; the
+   returned reference is what a structure element's `AddAnnotation` takes.
+5. **Tagged structure.** `PdfDocument.StructureBuilder` creates the `PdfStructureBuilder` on first access, with
+   `AddObject` and the tracker's `Set` as its callbacks, and hands it to the resource cache, so that content builders
+   and forms tag their content. Every save calls `CompleteStructure` after the fonts are completed (and, for an
+   incremental save, after the refusals and before the changes are collected). The completion writes the parent tree
+   and the ID tree as number and name trees through `TreeWriter`, the structure tree root, and the page and catalog
+   entries; its objects are numbered once and set again by later saves, so repeated saves write the same objects. An
+   open element or an unfinished tagged form makes the save fail before anything is written.
 
 Robustness limits: the page tree is walked to a depth of 64 below the root and each node is visited once; reference
 chains, `/Prev` chains, and `/Extends` chains are followed with visited sets; object loads nest at most 32 deep, every
@@ -282,7 +307,8 @@ because of damage are remembered; the joined content of a page and the cached ob
 total, and the parsed objects of a document to 16 Mi units of about 50 bytes; name trees are searched at most 32 levels
 deep and 1,048,576 tree entries (the root, each kid entry, and each pair) per lookup, each node once per pass; number
 trees are read at most 32 levels deep and 1,048,576 tree entries (the root, each kid entry, and each pair) per read,
-each node once, every kid entry charged before it is resolved; nesting and decoded sizes are limited by the Parsing and
+each node once, every kid entry charged before it is resolved; number and name trees are written as balanced trees of
+at most 32 pairs or kids per node; nesting and decoded sizes are limited by the Parsing and
 Filters subsystems. Damage is tolerated where the intent is clear: junk before the header, broken or missing
 cross-reference data, wrong offsets, wrong stream lengths, invalid page attributes, invalid kids, cycles in the page
 tree, a missing media box (US Letter), and invalid information entries (null).

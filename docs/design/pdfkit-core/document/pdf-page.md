@@ -12,12 +12,13 @@ normalized rectangle used for the media box and crop box, `PdfQuadrilateral`, a 
 transformation that keeps its corners in their own order (the outline of a rotated glyph or placed image),
 `PdfDisplayRectangle`, a rectangle in the page's top-left-origin display space, and `PdfPageSize`, the common paper
 sizes. The page also gives its display transformation, which maps page space to the space of the page as a viewer shows
-it, and lists its annotations (read by the *PdfAnnotation* unit). The content
+it, lists its annotations (read by the *PdfAnnotation* unit), and adds link annotations that open a URI or go to a
+page of the document, which a tagged document attaches to the structure of its link text. The content
 concatenation logic was extracted from the CanvasNet content-stream reader (same owner, MIT).
 
-Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs`, `Document/PdfRectangle.cs`,
-`Document/PdfQuadrilateral.cs`, `Document/PdfDisplayRectangle.cs`, `Document/PdfPageSize.cs`, and
-`Document/PageContentTarget.cs`.
+Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs`, `Document/PdfPage.Links.cs`,
+`Document/PdfRectangle.cs`, `Document/PdfQuadrilateral.cs`, `Document/PdfDisplayRectangle.cs`,
+`Document/PdfPageSize.cs`, and `Document/PageContentTarget.cs`.
 
 #### Data Model
 
@@ -32,7 +33,8 @@ internal `Document`, the owning `PdfDocument`, set with them, through which anno
 `Resources` has a private setter: it starts as the effective (possibly inherited or detached) dictionary and becomes
 the page's own dictionary once `EnsureOwnResources` has run. The internal `Resolver` property exposes the resolver to
 content interpretation, which follows the references of the page's resources. Invariant: `CropBox` is the declared
-crop box limited to `MediaBox`, or `MediaBox`.
+crop box limited to `MediaBox`, or `MediaBox`. The link members, in the partial file `PdfPage.Links.cs`, add one
+constant, `PrintFlag` (4, bit 3 of an annotation's `/F`), and no state.
 
 `PageContentTarget` is an internal sealed class implementing `IContentTarget` (Content subsystem) for one builder: it
 holds the page, the placement, the cache, and the `ResourceRegistry` over the page's own resources, created on first
@@ -179,6 +181,26 @@ is not finite.
 *PdfAnnotation*), which reads `/Annots` through the page's resolver, places each rectangle with `DisplayTransform`, and
 resolves link destinations through `Document`; each call reads afresh.
 
+**AddLinkAnnotation(rectangle, uri, contents, quadPoints)**: refuses a null URI (`ArgumentNullException`) and a URI
+that is empty or has a character outside the printable ASCII range (`ArgumentException`), builds the action
+`<< /S /URI /URI (...) >>` with the URI as ASCII bytes, and passes it to `AddLink` as the annotation's `/A`.
+
+**AddLinkAnnotation(rectangle, target, left, top, contents, quadPoints)**: refuses a null target
+(`ArgumentNullException`), a `left` or `top` that is not finite (`ArgumentOutOfRangeException`), and a target that is
+not a page of the same document or has no object identifier (`ArgumentException`). The action is
+`<< /S /GoTo /D [target /Fit] >>` when both coordinates are null, else `<< /S /GoTo /D [target /XYZ left top null] >>`
+where a missing coordinate is null (keep the current value) and the zoom is null. It is passed to `AddLink`.
+
+**AddLink(rectangle, actionKey, action, contents, quadPoints)** (private): the single implementation of both. It
+requires the tracker (`InvalidOperationException` for a page without a document) and builds the annotation dictionary
+`/Type /Annot /Subtype /Link /Rect /Border [0 0 0] /F 4` with the action, the `/Contents` text (`PdfString.FromText`)
+when given, and, when `quadPoints` is not null or empty, `/QuadPoints` with the corners of each quadrilateral in the
+order top left, top right, bottom left, bottom right, which is the order viewers write. The annotation is added as a
+new indirect object, and its reference is appended to the page's `/Annots` array, in place when `/Annots` is an array
+or resolves to one (so an indirect array of the page is updated, not copied), else a new direct array replaces the
+entry. The reference is returned so that the caller can add it to a structure element
+(`PdfStructureElementBuilder.AddAnnotation`).
+
 **PdfDisplayRectangle(x, y, width, height)**: throws `ArgumentOutOfRangeException` for a value that is not finite or a
 negative size. **FromPoints** (internal): the bounds of four points. **TryCreate(transform, quadrilateral, out
 rectangle)** (internal): the bounds of a quadrilateral mapped by a transformation, refusing (false) any value or size
@@ -214,6 +236,10 @@ axis-aligned `PdfRectangle` of the four corners.
 - `InvalidOperationException` from the content methods (including `BeginContent`) of a page without a tracker;
   `ObjectDisposedException` from them after the document is disposed (the tracker is closed), and from a builder's
   registration or `Finish`; `ArgumentOutOfRangeException` from `BeginContent` for an undefined placement.
+- `ArgumentNullException`, `ArgumentException`, and `ArgumentOutOfRangeException` from `AddLinkAnnotation` for a null
+  URI or target, an empty or non-ASCII URI, a target of another document, and a coordinate that is not finite, all
+  before anything is added; `InvalidOperationException` for a page without a tracker; `ObjectDisposedException` after
+  the document is disposed (the tracker is closed).
 
 A page from before a structural edit of its document is out of date (its index and inherited values describe the old
 tree); the document's page list is rebuilt after every such edit. The dictionaries the page returns are the
@@ -222,24 +248,30 @@ document's own mutable objects. Not thread-safe.
 #### Dependencies
 
 - **PdfStream** — decoding, `MaxDecodedBytes` (the value of the content limit), and `Create` for new content.
-- **ChangeTracker** — adds the new content streams to the document.
+- **ChangeTracker** — adds the new content streams and the new link annotations to the document.
 - **PdfContentParser** and **PdfContentOperation** (Content subsystem) — parse the joined content into operations and
   serialize edited operations.
 - **PdfContentBuilder**, **ResourceRegistry** (with `DocumentResourceCache`), and the `IContentTarget` contract
   (Content subsystem) — the builder `BeginContent` returns and the registry of the page's resources.
-- **PdfDictionary**, **PdfArray**, **PdfName**, and **PdfObject** — `/Contents`, rectangle arrays, and `/Rotate`.
+- **PdfDictionary**, **PdfArray**, **PdfName**, and **PdfObject** — `/Contents`, rectangle arrays, `/Rotate`, and the
+  link annotations (`PdfString` for the URI and the description, `PdfInteger` and `PdfReal` for the flags and
+  coordinates, `PdfReference` for the destination and the result).
 - **PdfMatrix** (Content subsystem) — the transformation of `PdfQuadrilateral.FromRectangle` and the display
   transformation.
 - **PdfException** — `PdfFormatException`.
 - **PdfAnnotation** — reads the page's annotations (`GetAnnotations`); `PdfAnnotationIssue` reports skipped entries.
-- **PdfDocument** — the owning document (`Document`) passed to the annotation reader.
+- **PdfDocument** — the owning document (`Document`) passed to the annotation reader and compared with a link
+  target's document.
 
 #### Callers
 
 - **PageTree** — creates the pages and reads rectangles.
 - **PdfDocument** — returns the pages, sets their tracker, resource cache, and document, and creates rectangles for new
   pages; applications use them.
-- **PdfAnnotation** — reads the page's dictionary, resolver, document, and display transformation.
+- **PdfAnnotation** — reads the page's dictionary, resolver, document, and display transformation, and so reads back
+  the link annotations the page wrote.
+- **PdfStructureElementBuilder** (StructureWriting subsystem) — receives the reference `AddLinkAnnotation` returns, to
+  attach the annotation to the structure element of its link text; applications call `AddLinkAnnotation`.
 - **PdfContentBuilder** (Content subsystem) — through `PageContentTarget`, registers resources and stores content.
 - **PdfFont** and **PdfFormXObject** (Fonts and Content subsystems) — use `PdfRectangle` for bounding boxes.
 - **PageEditor** and **ObjectImporter** — read the pages' dictionaries and ancestors, and write rectangles.

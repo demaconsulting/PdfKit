@@ -24,7 +24,7 @@ package PdfKitCore_PdfDocument {
     private import PdfKitCore_NameTreeReader::*;
 
     part def PdfDocument {
-        doc /* Public entry point: opens a document from a stream, file, or memory or creates an empty one, reports its versions, trailer, catalog, revisions (with the objects each revision defines and frees), encryption, and repair, resolves, adds, and replaces objects, sets the version, edits and imports pages, creates form XObjects and the per-document resource cache shared by its pages and forms, builds the page list and document information on first access, and saves the document in full or incrementally, completing its embedded fonts before every save and before its pages are imported elsewhere; reads its XMP metadata stream as text decoded from its filters and encoding and as safely parsed XML, writes checked XML as a new uncompressed metadata stream named by the catalog, removes it, and finds the index of a page by its dictionary and the value of a named destination in the catalog's destinations dictionary and name tree for the annotation readers. */
+        doc /* Public entry point: opens a document from a stream, file, or memory or creates an empty one, reports its versions, trailer, catalog, revisions (with the objects each revision defines and frees), encryption, and repair, resolves, adds, and replaces objects, sets the version, edits and imports pages, creates form XObjects and the per-document resource cache shared by its pages and forms, builds the page list and document information on first access, and saves the document in full or incrementally, completing its embedded fonts and the tagged structure its builder wrote before every save and completing its embedded fonts before its pages are imported elsewhere; gives the builder of tagged PDF structure on first access; reads its XMP metadata stream as text decoded from its filters and encoding and as safely parsed XML, writes checked XML as a new uncompressed metadata stream named by the catalog, removes it, and finds the index of a page by its dictionary and the value of a named destination in the catalog's destinations dictionary and name tree for the annotation readers. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -33,6 +33,7 @@ package PdfKitCore_PdfDocument {
                 "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Saving.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Metadata.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Destinations.cs",
+                "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Structure.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"
             );
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs");
@@ -76,6 +77,9 @@ package PdfKitCore_PdfDocument {
 
     // Finds the header to read the version
     dependency PdfDocument to CrossReferenceReader;
+
+    // Gives the builder of tagged PDF structure and completes it before every save (the builder imports PdfDocument, so the qualified name is used here)
+    dependency PdfDocument to PdfKitCore_PdfStructureBuilder::PdfStructureBuilder;
 
     // Resolves references, reads the catalog version and information entries, and builds the created document
     dependency PdfDocument to PdfObject;

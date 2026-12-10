@@ -8,11 +8,14 @@ The `PdfContentBuilder` unit writes the content stream of a page or form XObject
 per content-stream operator plus shape and placement helpers, and registers the resources the content uses. Its single
 responsibility is to turn drawing calls into valid content: it refuses an operator outside the graphics object that
 allows it, text without a font, unbalanced or improperly nested pairs, and invalid operands, and stores the content only
-when it is complete.
+when it is complete. For Tagged PDF it also ties content to the structure tree: `Tag` marks content as content of a
+structure element, `Artifact` marks content that is not part of the logical structure, and a guard applies the
+structure builder's handling of content drawn outside both.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.cs` (state, graphics state, colors, marked
 content, and `Finish`), `PdfContentBuilder.Paths.cs`, `PdfContentBuilder.Text.cs`, `PdfContentBuilder.Glyphs.cs`,
-`PdfContentBuilder.XObjects.cs`,
+`PdfContentBuilder.XObjects.cs`, `PdfContentBuilder.Tagging.cs` (`Tag`, `Artifact`, and the guard),
+`PdfMarkedContentScope.cs`, `PdfArtifactEnums.cs` (`PdfArtifactType`, `PdfArtifactSubtype`, `PdfArtifactEdges`),
 `IContentTarget.cs`, `PdfColor.cs` (with `PdfColorSpace`), `PdfGraphicsEnums.cs` (`PdfLineCap`, `PdfLineJoin`,
 `PdfFillRule`, `PdfTextRenderingMode`), `PdfTextItem.cs`, and `PdfContentPlacement.cs`.
 
@@ -27,19 +30,35 @@ content, and `Finish`), `PdfContentBuilder.Paths.cs`, `PdfContentBuilder.Text.cs
 - `_textRise` (`double`): the text rise in effect, set by `SetTextRise`, starting at 0.
 - `_savedStates` (`Stack<SavedState>`, a private record struct of the font state and the text rise): the tracked
   graphics state at each open `q`; its count is `StateDepth`.
-- `_markedContent` (`Stack<bool>`): the open marked-content sequences, `true` for one begun in the current text object.
+- `_markedContent` (`Stack<MarkedSequence>`, a private readonly record struct of `InText` and `Covering`): the open
+  marked-content sequences; `InText` is `true` for one begun in the current text object, `Covering` for one that tags
+  the content it holds (an artifact, or a property list with an `/MCID` entry).
+- `_coveringSequences` (`int`): the number of open covering sequences; drawing is untagged when it is 0.
+- `_untaggedNoted` (`bool`): set once the untagged drawing of this builder has been recorded, so that it is recorded
+  once per builder.
 - `_unmappableCharacters`: the handling of characters the font cannot encode (`Substitute` by default).
 - `IsFinished`: set once the target has stored the content.
 
-Invariants: `_object` is `PageLevel` when `Finish` writes; `_markedContent` entries marked `true` exist only while
-`_object` is `Text`; nothing is written by a call that throws.
+Invariants: `_object` is `PageLevel` when `Finish` writes; `_markedContent` entries with `InText` exist only while
+`_object` is `Text`; `_coveringSequences` is the number of entries with `Covering`; nothing is written by a call that
+throws.
+
+`PdfMarkedContentScope` (public sealed class, internal constructor, `IDisposable`) holds the builder, the number of open
+sequences right after its own sequence was begun (`_depth`), and a disposed flag. `PdfArtifactType` (`Pagination`,
+`Layout`, `Page`, `Background`), `PdfArtifactSubtype` (`Header`, `Footer`, `Watermark`), and `PdfArtifactEdges` (a flags
+enumeration: `None`, `Top`, `Bottom`, `Left`, `Right`) are public enumerations whose names are the PDF names of the
+`/Type`, `/Subtype`, and `/Attached` entries of an artifact property list (ISO 32000-2 §14.8.2.2.2).
 
 `PdfColor` is a readonly record struct of a `PdfColorSpace` and up to four components held in fields (so equality is by
 value), with factories `FromGray`, `FromRgb` (components 0 to 1), `FromRgbBytes` (8-bit components divided by 255), and
 `FromCmyk`, and `Black` and `White`; the default value is black. `PdfTextItem` is a readonly record struct holding a
 text or an adjustment (`IsText`, `Text`, `Adjustment`), with implicit conversions from `string` and `double` and the
-named factories `FromString` and `FromDouble`. `IContentTarget` has `ResourceCache`, `GetResources()`, and
-`WriteContent(byte[])`.
+named factories `FromString` and `FromDouble`. `IContentTarget` has `ResourceCache`, `Owner`, `GetResources()`, and
+`WriteContent(byte[])`. `Owner` is the page or form XObject the content is for (`PageContentTarget` returns its
+`PdfPage`, the form's nested target its `PdfFormXObject`, test doubles themselves); tagging numbers marked content per
+owner and tells pages, whose content the guard checks, from forms, which it exempts. The internal
+`DocumentResourceCache.Structure` (`PdfStructureBuilder?`, set by `PdfDocument` when its structure builder is created,
+null before) is the builder's access to the document's structure builder; with none, nothing is tagged or guarded.
 
 #### Key Methods
 
@@ -149,7 +168,40 @@ prefix `Im`) or the form (same cache instance as the target, else `ArgumentExcep
 **BeginMarkedContent(tag)**, **(tag, properties)**, **(tag, mcid)** and **EndMarkedContent()**: write `BMC`, or `BDC`
 with the property list serialized before anything is written (refused when it holds a reference or stream) or
 `<</MCID n>>`, and push the sequence; `EMC` pops it, refusing an empty stack or a sequence begun on the other side of a
-text object boundary.
+text object boundary. A sequence is covering (it tags its content) when its tag is `Artifact` or its property list has
+an `/MCID` entry; popping a covering sequence lowers `_coveringSequences`.
+
+**Tag(element)**: requires page level or a text object (like `BDC`), refuses (`ArgumentException`) an element whose
+builder is not the document's `DocumentResourceCache.Structure`, then asks the structure builder to allocate the next
+marked-content identifier of the owner (`AllocateMarkedContent(element, Owner)`), which also adds the kid to the
+element, and writes `/Type <</MCID n>> BDC` with the element's structure type as the tag. The kid is an integer when
+the content is on the element's own page, or a marked-content reference with `/Pg` otherwise; for a form XObject it is
+a marked-content reference that is completed with `/Stm` and `/Pg` when the document is saved. The sequence is a
+covering one. Returns a `PdfMarkedContentScope` over the new sequence. One element can be tagged many times, on several
+pages and in forms, which is how a table that continues on the next page stays one `Table`.
+
+**Artifact(type, subtype, boundingBox, attached)**: checks the optional values (undefined enumeration values, a
+subtype without a `Pagination` type, undefined edge flags), builds the property list (`/Type`, `/Subtype`, `/BBox` from
+`PdfRectangle.ToPdfArray`, and `/Attached` as the names of the set edges in the order Top, Bottom, Left, Right), and
+begins the sequence with `BeginMarkedContent(Artifact)` (`/Artifact BMC`) when the list is empty and with the list
+(`/Artifact <<…>> BDC`) otherwise. The sequence is a covering one. Readers that rebuild the logical text leave
+artifacts out, which is how a running header or footer, or a table header repeated on a continuation page, is not read
+twice. Returns a `PdfMarkedContentScope`.
+
+**PdfMarkedContentScope.Dispose()**: calls `EndScope(depth)` on the builder and then marks the scope disposed; a second
+call does nothing. **EndScope(depth)** does nothing once the builder is finished, refuses a sequence that is not the
+innermost open one (the open count differs from `depth`), and otherwise calls `EndMarkedContent()`, so a scope stays
+open when `EMC` is refused and can be disposed again after the cause is removed.
+
+**Untagged-content guard (`NoteDrawing`)**: called before the operator is written by every painting operator except
+`n` (so a path that is only a clip is not drawing), by text showing (through `RequireFont`, after the font is checked),
+by `DrawImage`, and by `DrawForm`, unless the form carries tagged content. When a covering sequence is open, the builder
+was already noted, or there is no structure builder or its handling is `Allow`, it does nothing; otherwise it calls
+`NoteUntaggedDrawing(Owner)`, which under `Report` records one issue per content builder of a page (and under `Throw`
+throws before anything is written). Content builders of forms are exempt. **NoteFormDrawn(form)**, called by both
+`DrawForm` overloads after the form is registered, calls `NoteFormPainted(form, Owner)`, which returns whether the form
+carries tagged content and, for such a form, records the page it is painted on, refusing painting it inside another
+form or more than once.
 
 **Finish()**: refuses a finished builder, a state other than page level, an open `q`, and an open sequence, then calls
 `WriteContent` and sets `IsFinished`; a failure of the target leaves the builder unfinished.
@@ -161,8 +213,14 @@ text without a font, a glyph run without an embedded font, `Q` or `EMC` without 
 incomplete `Finish`, and any call after `Finish`. `ArgumentOutOfRangeException` reports numbers that are not finite and
 values outside their range (line width, miter limit, dash lengths and phase, radii, MCID, enumerations),
 `ArgumentException` an all-zero dash pattern, a property list with indirect values, a null text item, an character that
-cannot be encoded with `Throw` handling, a glyph ID the font does not have, and a form of another document, and
-`ArgumentNullException` null arguments. `ObjectDisposedException` from the document cache or the target propagates. Not
+cannot be encoded with `Throw` handling, a glyph ID the font does not have, a form of another document, a tagged
+element of another document (or of none), and an artifact subtype without a `Pagination` type, and
+`ArgumentNullException` null arguments. `Tag` also throws `InvalidOperationException` for an element that has ended, in
+a path or after a clip, and when the page cannot be numbered (it already has a `/StructParents` entry that the
+structure builder did not write); nothing is registered by a refused `Tag`. Drawing outside any tag or artifact throws
+`InvalidOperationException` when the structure builder's untagged-content handling is `Throw`, and so does painting a
+form with tagged content inside another form or more than once. Disposing a scope out of order throws
+`InvalidOperationException`. `ObjectDisposedException` from the document cache or the target propagates. Not
 thread-safe.
 
 #### Dependencies
@@ -172,6 +230,13 @@ thread-safe.
 - **ResourceRegistry** — `ResourceRegistry` names resources; `DocumentResourceCache` adds them to the document.
 - **PdfExtGState** — the graphics state parameters of `gs`.
 - **PdfFormXObject** — forms to draw (their reference and document).
+- **PdfStructureBuilder** (StructureWriting subsystem) — `AllocateMarkedContent`, `NoteFormPainted`,
+  `NoteUntaggedDrawing`, and `UntaggedContent`, reached through `DocumentResourceCache.Structure`; the document's
+  `PdfStructureBuilder` and this builder depend on each other, as the structure builder tells forms from pages by their
+  type.
+- **PdfStructureElementBuilder** (StructureWriting subsystem) — the element tagged: its `Builder` (to check the
+  document) and its `Type`.
+- **PdfRectangle** (PdfPage unit, Document subsystem) — the bounding box of an artifact.
 - **PdfFont** (Fonts subsystem) — `MapText`, `GetKerning`, `GetCodeBytes`, and `PdfFontResource.RecordUse`.
 - **PdfEmbeddedFont** (Fonts subsystem) — `GlyphCount` and `GetGlyph` for glyph runs, and the check of whether shown
   text maps back through its ToUnicode texts.
@@ -186,6 +251,8 @@ thread-safe.
 
 - **PdfPage** (Document subsystem) — `BeginContent` creates a builder over a `PageContentTarget`.
 - **PdfFormXObject** — `BeginContent` creates a builder over the form's target.
+- **PdfStructureBuilder** (StructureWriting subsystem) — reads `IContentTarget.Owner` through the hooks above to tell
+  pages from forms.
 - **PdfGraphicsState** and **PdfContentInterpreter** (Interpretation subsystem) — use the enumerations `PdfLineCap`,
   `PdfLineJoin`, `PdfFillRule`, and `PdfTextRenderingMode` for the interpreted state and events.
 - Applications draw through the builder.

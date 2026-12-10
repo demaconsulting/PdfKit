@@ -21,6 +21,7 @@ input-files:
   - docs/verification/pdfkit-core/document/pdf-action.md
   - docs/verification/pdfkit-core/document/name-tree-reader.md
   - docs/verification/pdfkit-core/document/number-tree-reader.md
+  - docs/verification/pdfkit-core/document/tree-writer.md
   - docs/verification/pdfkit-core/objects.md
   - docs/verification/pdfkit-core/objects/pdf-object.md
   - docs/verification/pdfkit-core/objects/pdf-name.md
@@ -101,6 +102,11 @@ input-files:
   - docs/verification/pdfkit-core/structure/structure-role-map.md
   - docs/verification/pdfkit-core/structure/pdf-structure-content.md
   - docs/verification/pdfkit-core/structure/pdf-logical-structure.md
+  - docs/verification/pdfkit-core/structure-writing.md
+  - docs/verification/pdfkit-core/structure-writing/pdf-structure-builder.md
+  - docs/verification/pdfkit-core/structure-writing/pdf-structure-element-builder.md
+  - docs/verification/pdfkit-core/structure-writing/structure-bookkeeper.md
+  - docs/verification/pdfkit-core/structure-writing/pdf-ua-checker.md
   - docs/verification/pdfkit-layout.md
   - docs/verification/pdfkit-layout/layout-geometry.md
   - docs/verification/pdfkit-layout/word-grouper.md

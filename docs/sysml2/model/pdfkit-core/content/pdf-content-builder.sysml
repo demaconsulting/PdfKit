@@ -16,9 +16,11 @@ package PdfKitCore_PdfContentBuilder {
     private import PdfKitCore_PdfArray::*;
     private import PdfKitCore_PdfStream::*;
     private import PdfKitCore_PdfString::*;
+    private import PdfKitCore_PdfStructureElementBuilder::*;
+    private import PdfKitCore_PdfStructureBuilder::*;
 
     part def PdfContentBuilder {
-        doc /* The public checked, fluent content builder of a page or form XObject: writes graphics state, color, path, shape, text, image, form, graphics state, and marked-content operators, shows shaped glyph runs with embedded fonts, tracks the graphics object, the font and text rise in effect, and open pairs to refuse misuse before writing, registers the resources it uses, and stores the content once when finished; with its colors, text items, graphics enumerations, placements, and content target contract. */
+        doc /* The public checked, fluent content builder of a page or form XObject: writes graphics state, color, path, shape, text, image, form, graphics state, and marked-content operators, shows shaped glyph runs with embedded fonts, tracks the graphics object, the font and text rise in effect, and open pairs to refuse misuse before writing, registers the resources it uses, and stores the content once when finished; tags content for structure elements and marks artifacts with scopes that end their sequence, and applies the structure builder's handling of untagged content; with its colors, text items, graphics enumerations, placements, artifact enumerations, and content target contract. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -27,13 +29,19 @@ package PdfKitCore_PdfContentBuilder {
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Text.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Glyphs.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.XObjects.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.Tagging.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/PdfMarkedContentScope.cs",
+                "src/DemaConsulting.PdfKit.Core/Content/PdfArtifactEnums.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/IContentTarget.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfColor.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfGraphicsEnums.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfTextItem.cs",
                 "src/DemaConsulting.PdfKit.Core/Content/PdfContentPlacement.cs"
             );
-            testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentBuilderTests.cs");
+            testFiles = (
+                "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentBuilderTests.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfContentBuilderTaggingTests.cs"
+            );
             designFiles = ("docs/design/pdfkit-core/content/pdf-content-builder.md");
             verificationFiles = ("docs/verification/pdfkit-core/content/pdf-content-builder.md");
             requirementFiles = ("docs/reqstream/pdfkit-core/content/pdf-content-builder.yaml");
@@ -72,4 +80,11 @@ package PdfKitCore_PdfContentBuilder {
     dependency PdfContentBuilder to PdfArray;
     dependency PdfContentBuilder to PdfStream;
     dependency PdfContentBuilder to PdfString;
+
+    // Tags content for structure elements and applies the document's handling of untagged content
+    dependency PdfContentBuilder to PdfStructureBuilder;
+    dependency PdfContentBuilder to PdfStructureElementBuilder;
+
+    // Writes the bounding box of an artifact as a PdfRectangle; qualified, because PdfPage imports the content units
+    dependency PdfContentBuilder to PdfKitCore_PdfPage::PdfPage;
 }

@@ -1,0 +1,47 @@
+---
+# TreeWriter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the TreeWriter unit of the Document subsystem: writing the key and value pairs of a PDF
+#   number tree or name tree as a balanced tree of small nodes
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: TreeWriter Unit Requirements
+            requirements:
+              - id: PdfKitCore-TreeWriter-NumberTree
+                title: >-
+                  The TreeWriter unit shall write the pairs of a number tree as a single root holding /Nums and no
+                  /Limits when there are at most 32 of them (an empty array when there are none), and otherwise as a
+                  balanced tree of leaves of at most 32 pairs with /Limits, intermediate levels of at most 32 kids
+                  with /Limits, and a root of at most 32 /Kids without /Limits, so that every pair is found again.
+                justification: |
+                  The parent tree of a tagged document is a number tree (ISO 32000-2 §7.9.7) with one key per page,
+                  form, and annotation; small nodes keep every save and every reader cheap, and the depth stays far
+                  below the depth the reader follows.
+                tests:
+                  - TreeWriter_WriteNumberTree_SmallTree_IsSingleRootWithoutLimits
+                  - TreeWriter_WriteNumberTree_LargeTree_IsBalancedAndReadable
+
+              - id: PdfKitCore-TreeWriter-NameTree
+                title: >-
+                  The TreeWriter unit shall write the pairs of a name tree, with keys in byte order, in the same
+                  balanced shape under /Names, so that every name is found again.
+                justification: |
+                  The ID tree of a tagged document is a name tree (ISO 32000-2 §7.9.6) with one entry per
+                  identified element and the same need for small nodes.
+                tests:
+                  - TreeWriter_WriteNameTree_ManyNames_FoundByReader
+
+              - id: PdfKitCore-TreeWriter-Arguments
+                title: >-
+                  The TreeWriter unit shall refuse null arguments and keys that are repeated or not in ascending
+                  order, before it writes any node.
+                justification: |
+                  A tree with unordered keys cannot be searched, and a node that has been written cannot be taken
+                  back, so the check must come first.
+                tests:
+                  - TreeWriter_Write_InvalidArguments_Refused

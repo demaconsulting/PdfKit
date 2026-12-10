@@ -16,6 +16,14 @@ implementation (see `Fixtures/README.md`), and files built by the independent `P
 updates, versions, and document information, and for a file with compressed XMP metadata and annotations of every
 kind on a cropped and rotated page, with named destinations in a `/Dests` dictionary and a name tree with kids.
 
+The writing of trees, link annotations, and structure at save is not exercised by `Document/DocumentSubsystemTests.cs`.
+Its subsystem-level evidence is the integration tests of the *StructureWriting* subsystem, in
+`StructureWriting/StructureWritingSubsystemTests.cs`, listed in the last scenarios below. Their documents are built with
+the structure builder, content builders, pages, a link annotation, and a tagged form, saved by this subsystem, and read
+back with the *Structure* subsystem's reader, so they exercise the internal `TreeWriter` (the parent tree and the ID
+tree), `PdfPage.AddLinkAnnotation`, and the completion of the structure by the saves of `PdfDocument`. The unit tests
+of `TreeWriter`, `PdfPage`, and `PdfDocument` (through the structure builder tests) verify the details.
+
 ### Test Environment
 
 The test that opens a file by path writes a temporary file under the system temporary folder and deletes it
@@ -62,6 +70,12 @@ afterwards; otherwise N/A - standard test environment.
   page indexes and views, and remote and launch files as written.
 - A page label number tree with kids, a repeated kid, and a kid listing the root is read completely through the
   document's objects, and a small budget cuts the read and reports it.
+- A document built with elements, pages, a link annotation, and a tagged form, saved, has its trees written by
+  `TreeWriter` and read back by the structure reader with every content reference and the link found, and an
+  identifier removed between two saves leaves no stale entry in the ID tree (evidence from the *StructureWriting*
+  subsystem tests).
+- An incremental update of a tagged document keeps the original bytes and appends the structure of a new page, read
+  back with the original's (evidence from the *StructureWriting* subsystem tests).
 
 ### Test Scenarios
 
@@ -264,3 +278,23 @@ scenario is tested by `DocumentSubsystem_Links_HandWrittenFile_ActionsAndDestina
 file, a root with two kids (the second listed twice and listing the root again), gives keys 0, 3, and 9 with key 3's
 style `/D` read through the document; a budget of two tree entries gives fewer keys and reports truncation. This
 scenario is tested by `DocumentSubsystem_NumberTrees_HandWrittenTree_LookupBounded`.
+
+**StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks**: a created document with a paragraph, a
+link, and a note that is a tagged form is saved and reopened; the parent tree, the page and form entries, and the link
+annotation written by this subsystem lead the structure reader to every element and content reference, the form's note
+text and the link's annotation are found, no letter or annotation is unreferenced, and the PDF/UA checker reports
+nothing. This scenario exercises the writing of the trees, the link annotation, and the structure at save, and is
+tested by `StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks`, a test of the *StructureWriting*
+subsystem.
+
+**StructureWritingSubsystem_IdsRemovedBetweenSaves_IdTreeShrinksInPlace** (boundary): 100 identified elements are saved,
+then all but ten identifiers are removed and the document is saved again; the root of the ID tree changes, the first
+root object is emptied, the remaining identifiers are found by the reader, and the removed ones are not. This scenario
+exercises the writing of the ID tree on repeated saves and is tested by
+`StructureWritingSubsystem_IdsRemovedBetweenSaves_IdTreeShrinksInPlace`, a test of the *StructureWriting* subsystem.
+
+**StructureWritingSubsystem_IncrementalSave_KeepsOriginalBytes**: a tagged original is opened, a page with a second
+paragraph is added, and the document is saved incrementally; the output starts with the original bytes, has two pages
+and two top-level elements with the next parent tree key 2, and the second page's content resolves to its element. This
+scenario exercises the structure at an incremental save and is tested by
+`StructureWritingSubsystem_IncrementalSave_KeepsOriginalBytes`, a test of the *StructureWriting* subsystem.

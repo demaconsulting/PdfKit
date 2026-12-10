@@ -1,0 +1,147 @@
+---
+# PdfStructureBuilder Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfStructureBuilder unit of the StructureWriting subsystem: writing the structure tree
+#   root and elements, the marked-content bookkeeping, the completion of the structure at every save, the append to an
+#   existing tree, identifiers, the painting rules of tagged forms, the handling of untagged content, and the PDF/UA
+#   identification
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: StructureWriting Subsystem Requirements
+        sections:
+          - title: PdfStructureBuilder Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfStructureBuilder-Elements
+                title: >-
+                  The PdfStructureBuilder unit shall create the structure tree root with the first element begun, mark
+                  the catalog as tagged, and write each element of a standard type under its own name as the next kid
+                  of its explicit parent or of the root, refusing undefined types, parents of another document, and
+                  parents that have ended.
+                justification: |
+                  The structure tree and its elements are the logical structure of a tagged PDF (ISO 32000-2 §14.7.2);
+                  the caller gives each parent explicitly so an element can stay open across pages, and a wrong parent
+                  must fail where it is given rather than corrupt the tree.
+                tests:
+                  - PdfStructureBuilder_BeginElement_FirstElement_CreatesRootAndMarksDocument
+                  - PdfStructureBuilder_BeginElement_StandardType_WritesTypeName
+                  - PdfStructureBuilder_BeginElement_ExplicitParent_AddsKidsInOrder
+                  - PdfStructureBuilder_BeginElement_InvalidArguments_Refused
+
+              - id: PdfKitCore-PdfStructureBuilder-CustomTypes
+                title: >-
+                  The PdfStructureBuilder unit shall write an element of a type of the caller's own under that name and
+                  map it to the standard type in the role map, accepting a repeated identical mapping and refusing a
+                  conflicting one and a name that is empty or a standard type.
+                justification: |
+                  The role map tells readers which standard type to treat a producer's own type as (ISO 32000-2
+                  §14.7.3); a conflicting mapping would change what earlier elements mean.
+                tests:
+                  - PdfStructureBuilder_BeginElement_CustomType_AddsRoleMapEntry
+
+              - id: PdfKitCore-PdfStructureBuilder-Classes
+                title: >-
+                  The PdfStructureBuilder unit shall define each class once in the class map with its owner and
+                  attributes, so that elements can name it, and refuse a class that is defined twice or empty.
+                justification: |
+                  Classes let elements share attributes (ISO 32000-2 §14.7.6.4); an element naming an undefined class
+                  would leave readers a dangling name.
+                tests:
+                  - PdfStructureBuilder_DefineClass_ClassMapEntry_UsableByElements
+
+              - id: PdfKitCore-PdfStructureBuilder-Completion
+                title: >-
+                  The PdfStructureBuilder unit shall, when the document is saved, write the parent tree, the next key
+                  (/ParentTreeNextKey), the ID tree, the tab order of the pages that have structure, and the title
+                  display preference, with the language settable on the catalog, and shall not write the preference or
+                  the tab order when they are switched off.
+                justification: |
+                  Readers resolve content to its element through the parent tree and its keys (ISO 32000-2 §14.7.5.4),
+                  and assistive technology follows the structure for the tab order and the title preference (ISO
+                  14289-1); callers that manage these entries themselves must be able to turn the writing off.
+                tests:
+                  - PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries
+                  - PdfStructureBuilder_Complete_OptionsOff_WritesNeitherPreferenceNorTabs
+
+              - id: PdfKitCore-PdfStructureBuilder-SaveRules
+                title: >-
+                  The PdfStructureBuilder unit shall refuse to save a document with an element still open, and shall
+                  reuse the parent tree and ID tree objects when the document is saved again, so that saving twice
+                  does not grow the file.
+                justification: |
+                  An open element may still get kids, so the tree is not final; documents are saved repeatedly (for
+                  example in a signing workflow), and every save must produce the same objects, not new ones.
+                tests:
+                  - PdfStructureBuilder_Complete_OpenElement_SaveRefused
+                  - PdfStructureBuilder_Complete_SavedTwice_ReusesTreeObjects
+
+              - id: PdfKitCore-PdfStructureBuilder-Identifiers
+                title: >-
+                  The PdfStructureBuilder unit shall keep element identifiers unique, allow them to be changed and
+                  removed, and write the identifiers in use as an ID tree of the elements.
+                justification: |
+                  Header cells and other references name elements by identifier (ISO 32000-2 §14.7.2); two elements
+                  with one identifier would make the references ambiguous.
+                tests:
+                  - PdfStructureBuilder_RegisterId_Identifiers_UniqueAndInIdTree
+
+              - id: PdfKitCore-PdfStructureBuilder-UntaggedContent
+                title: >-
+                  The PdfStructureBuilder unit shall, for content drawn on a page outside any tag or artifact, allow it
+                  (the default), record one issue per content builder, or refuse it before anything is written, as its
+                  handling setting says, and refuse an undefined setting.
+                justification: |
+                  Untagged content makes a document unusable for assistive technology and violates PDF/UA (ISO 14289-1);
+                  callers need to find it while building or to refuse it outright.
+                tests:
+                  - PdfStructureBuilder_UntaggedContent_Handling_AllowReportThrow
+
+              - id: PdfKitCore-PdfStructureBuilder-Append
+                title: >-
+                  The PdfStructureBuilder unit shall append to an existing structure tree: add new top-level elements
+                  to the root's kids, keep the existing parent tree entries, continue the keys after the existing
+                  ones, and extend the role map and class map.
+                justification: |
+                  An incremental update must extend the existing structure and keep the original bytes valid; replacing
+                  the tree would drop what earlier producers wrote.
+                tests:
+                  - PdfStructureBuilder_BeginElement_ExistingTree_AppendsOrRefuses
+
+              - id: PdfKitCore-PdfStructureBuilder-AppendRefusals
+                title: >-
+                  The PdfStructureBuilder unit shall refuse with an InvalidOperationException what it cannot merge
+                  safely: a structure tree root that is not an indirect object, a parent tree that cannot be read
+                  completely, a page that already has structure getting more tagged content, a role mapped to another
+                  standard type, and identifiers when an ID tree exists.
+                justification: |
+                  Merging a tree that cannot be read completely, or whose numbers cannot be continued, would corrupt
+                  the parent tree and break the links from content to elements.
+                tests:
+                  - PdfStructureBuilder_BeginElement_ExistingTree_AppendsOrRefuses
+                  - PdfStructureBuilder_BeginElement_UnmergeableRoot_Refused
+
+              - id: PdfKitCore-PdfStructureBuilder-PdfUa
+                title: >-
+                  The PdfStructureBuilder unit shall mark the document as PDF/UA-1 by writing the identification
+                  (pdfuaid:part 1) and the title into new or existing XMP metadata, keeping its other properties, and
+                  into the information dictionary, and shall refuse an empty title.
+                justification: |
+                  PDF/UA-1 (ISO 14289-1) requires the identification and the title in the XMP metadata, and the title
+                  in the information dictionary must agree with it.
+                tests:
+                  - PdfStructureBuilder_EnablePdfUa_WritesIdentificationAndTitle
+
+              - id: PdfKitCore-PdfStructureBuilder-FormTagging
+                title: >-
+                  The PdfStructureBuilder unit shall complete the marked-content references of a tagged form XObject
+                  with the form and the page it is painted on and give the form its parent tree key, and shall refuse
+                  to save a form that is not finished or not painted, to paint it more than once, or to paint it
+                  inside another form.
+                justification: |
+                  A reference into a form's content must name the form stream and the page that shows it (ISO 32000-2
+                  §14.7.5.2); a form painted twice or inside another form has no single page, so its references would
+                  be wrong.
+                tests:
+                  - PdfStructureBuilder_TaggedForm_PaintingRules_Enforced

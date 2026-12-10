@@ -4,7 +4,8 @@
 # PURPOSE:
 # - Define requirements for the PdfDocument unit of the Document subsystem: the public entry point that opens a
 #   PDF file and exposes its version, trailer, catalog, objects, pages, document information, and revisions, its XMP
-#   metadata, and the page and named destination lookups that annotations use
+#   metadata, the page and named destination lookups that annotations use, and the builder of tagged PDF structure
+#   that every save completes
 
 sections:
   - title: PdfKitCore Requirements
@@ -385,3 +386,27 @@ sections:
                   Files mix the PDF 1.1 and PDF 1.2 forms of named destinations; readers accept both.
                 tests:
                   - PdfDocument_FindNamedDestination_NameAndStringForms_BothPlaces
+
+              - id: PdfKitCore-PdfDocument-StructureBuilder
+                title: >-
+                  The PdfDocument unit shall give the builder of tagged PDF structure of the document, created on
+                  first access without adding anything to the document until an element is begun, so that a save
+                  writes the structure it was given.
+                justification: |
+                  Tagged output is written through one builder per document, which content builders and forms reach
+                  through the document; creating it lazily keeps documents that are not tagged unchanged.
+                tests:
+                  - PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries
+
+              - id: PdfKitCore-PdfDocument-CompleteStructureOnSave
+                title: >-
+                  The PdfDocument unit shall complete the structure its builder wrote in every full save and in every
+                  incremental save that passes its refusals, before the changes are collected, refuse a save while an
+                  element is open, and reuse the objects of the trees so that saving twice does not grow the file.
+                justification: |
+                  The parent tree and the page and catalog entries are only known when the document is complete, so
+                  they are written by the save; a structure with an open element is incomplete, and repeated saves
+                  must stay repeatable.
+                tests:
+                  - PdfStructureBuilder_Complete_OpenElement_SaveRefused
+                  - PdfStructureBuilder_Complete_SavedTwice_ReusesTreeObjects
