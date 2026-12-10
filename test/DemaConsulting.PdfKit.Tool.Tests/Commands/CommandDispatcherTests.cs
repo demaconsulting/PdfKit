@@ -27,6 +27,7 @@ namespace DemaConsulting.PdfKit.Tool.Tests.Commands;
 /// <summary>
 ///     Unit tests for the <see cref="CommandDispatcher"/> class.
 /// </summary>
+[Collection("Sequential")]
 public class CommandDispatcherTests
 {
     /// <summary>
@@ -129,6 +130,31 @@ public class CommandDispatcherTests
 
         // Act / Assert: the dispatcher needs a command
         Assert.Throws<InvalidOperationException>(() => CommandDispatcher.Run(context));
+    }
+
+    /// <summary>
+    ///     Test that running a command makes the console encoding UTF-8 without a byte order mark.
+    /// </summary>
+    [Fact]
+    public void CommandDispatcher_Run_Command_SetsConsoleOutputEncodingToUtf8()
+    {
+        // Arrange: a document and the console encoding to restore afterwards
+        using var folder = new TempFolder();
+        var path = folder.Write("a.pdf", CreateDocument(1));
+        var original = Console.OutputEncoding;
+        try
+        {
+            // Act: dispatch a command
+            Dispatch(folder, "info", path);
+
+            // Assert: the console writes UTF-8 and emits no byte order mark
+            Assert.Equal("utf-8", Console.OutputEncoding.WebName);
+            Assert.Empty(Console.OutputEncoding.GetPreamble());
+        }
+        finally
+        {
+            Console.OutputEncoding = original;
+        }
     }
 
     /// <summary>

@@ -20,6 +20,7 @@ sections:
                   feeds the help, and a mistyped command must tell the user which commands exist.
                 tests:
                   - CommandDispatcher_Run_KnownCommand_RunsIt
+                  - CommandDispatcher_Run_Command_SetsConsoleOutputEncodingToUtf8
                   - CommandDispatcher_Run_UnknownCommand_WritesErrorWithCommandList
                   - CommandDispatcher_Run_NoCommand_ThrowsInvalidOperationException
                   - CommandDispatcher_CommandNames_Listed_AreTheNineCommands

@@ -117,8 +117,9 @@ folder of an output file before writing it. For readability the diagram omits th
 - *Contract*: Writes version, banner, help text, validation summary, the report of a PDF command, or the "no
   command" message depending on the flags provided. A PDF command prints no banner, so its output can be piped.
   Suppressed when `--silent` is active; the log file still receives all output.
-- *Constraints*: Human-readable text; no machine-parseable format contract. The `text` command writes Unicode text;
-  a console that does not use UTF-8 shows it incorrectly, so redirect it to a file and read the file as UTF-8.
+- *Constraints*: Human-readable text; no machine-parseable format contract. The `text` command writes Unicode text; the
+  dispatcher sets the console output encoding to UTF-8 without a byte order mark before a command runs, so it also
+  shows\n correctly on a Windows console. The `--log` file is always UTF-8.
 
 **Standard Error**: Error message output written to `Console.Error`.
 

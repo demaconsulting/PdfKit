@@ -29,6 +29,10 @@ N/A - standard test environment.
 document; the exit code is 0 and the log contains `Pages: 2`. This scenario is tested by
 `CommandDispatcher_Run_KnownCommand_RunsIt`.
 
+**CommandDispatcher_Run_Command_SetsConsoleOutputEncodingToUtf8**: A command is dispatched; afterwards the console
+output encoding is UTF-8 without a byte order mark. The original encoding is restored by the test. This scenario is
+tested by `CommandDispatcher_Run_Command_SetsConsoleOutputEncodingToUtf8`.
+
 **CommandDispatcher_Run_UnknownCommand_WritesErrorWithCommandList**: The command `bogus` is
 dispatched; the exit code is 1 and the log contains `Error: Unknown command 'bogus'` and the
 command list, including `check-ua`. This scenario is tested by

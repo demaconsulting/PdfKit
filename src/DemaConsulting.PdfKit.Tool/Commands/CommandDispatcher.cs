@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Text;
 using DemaConsulting.PdfKit.Tool.Cli;
 
 namespace DemaConsulting.PdfKit.Tool.Commands;
@@ -67,6 +68,7 @@ internal static class CommandDispatcher
             throw new InvalidOperationException("The context names no command");
         }
 
+        ConfigureConsoleEncoding();
         try
         {
             var command = Commands.FirstOrDefault(entry => entry.Name == context.Command);
@@ -81,6 +83,27 @@ internal static class CommandDispatcher
         catch (Exception ex) when (Program.IsExpectedError(ex))
         {
             context.WriteError($"Error: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    ///     Makes the console write UTF-8 without a byte order mark, so that document text (titles, text of pages,
+    ///     signer names) is shown correctly on a Windows console and in redirected output.
+    /// </summary>
+    /// <remarks>
+    ///     Only the encoding of the console streams changes; a writer installed with <see cref="Console.SetOut"/>
+    ///     is left as it is, and the <c>--log</c> file is always UTF-8. A host that has no console to configure
+    ///     (the setter throws <see cref="IOException"/>) keeps its encoding.
+    /// </remarks>
+    private static void ConfigureConsoleEncoding()
+    {
+        try
+        {
+            Console.OutputEncoding = new UTF8Encoding(false);
+        }
+        catch (IOException)
+        {
+            // No console to configure: keep the encoding the host has
         }
     }
 }

@@ -403,6 +403,7 @@ sections:
         tests:
           - PdfKitTool_InfoCommand_File_PrintsSummary
           - PdfKitTool_CommandOutput_LogOption_WritesReportToLogFile
+          - PdfKitTool_CommandOutput_NonAsciiText_IsWrittenAsUtf8
 
       - id: PdfKitTool-CommandHelp
         title: The tool shall provide a help topic with examples for every PDF command.

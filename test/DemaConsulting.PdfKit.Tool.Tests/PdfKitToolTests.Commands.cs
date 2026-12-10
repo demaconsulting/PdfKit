@@ -251,6 +251,37 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that a command writes document text as UTF-8 to a redirected standard output.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_CommandOutput_NonAsciiText_IsWrittenAsUtf8()
+    {
+        // Arrange: a file whose title has non-ASCII characters
+        using var folder = new TempFolder();
+        folder.Write("a.pdf", CreateDocument(1, "Caf\u00e9 \u65e5\u672c"));
+        var startInfo = new System.Diagnostics.ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            StandardOutputEncoding = new System.Text.UTF8Encoding(false),
+            WorkingDirectory = folder.Path
+        };
+        foreach (var argument in new[] { _dllPath, "info", "a.pdf" })
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        // Act: run the tool and decode its standard output as UTF-8
+        using var process = System.Diagnostics.Process.Start(startInfo)!;
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+
+        // Assert: the title comes back unchanged
+        Assert.Equal(0, process.ExitCode);
+        Assert.Contains("Title: Caf\u00e9 \u65e5\u672c", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that a command honors the log option for its normal output.
     /// </summary>
     [Fact]

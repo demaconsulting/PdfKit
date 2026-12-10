@@ -27,10 +27,12 @@ exit code apply the same way for every command.
 - *Postconditions*: The command has run, or its expected failure has been written as an error through
   `context.WriteError`, which sets the exit code to 1.
 
-Steps: (1) reject a null context and a context without a command; (2) find the command by name,
-and throw an `ArgumentException` listing the command names when there is none; (3) call the command
-with `context.CommandArguments`; (4) catch an exception for which `Program.IsExpectedError` is true
-and write `Error: {message}` through `context.WriteError`. Any other exception propagates.
+Steps: (1) reject a null context and a context without a command; (1a) set `Console.OutputEncoding` to UTF-8 without a
+byte order mark (ignoring an `IOException` from a host without a console), so document text is shown correctly on a
+Windows console and in redirected output; (2) find the command by name, and throw an `ArgumentException` listing the
+command names when there is none; (3) call the command with `context.CommandArguments`; (4) catch an exception for which
+`Program.IsExpectedError` is true and write `Error: {message}` through `context.WriteError`. Any other exception
+propagates.
 
 #### Error Handling
 

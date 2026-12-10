@@ -34,4 +34,5 @@ is followed by its text and an empty line. The separators are always printed, al
 can split the output on them ([[#pages]]). `--pages` takes a page-range list (see [[page-ranges]]); without it, all
 pages are printed.
 
-The output is Unicode text. On a terminal that does not use UTF-8, redirect it to a file and read the file as UTF-8.
+The output is UTF-8 text without a byte order mark: the tool sets the console encoding itself, so non-ASCII text also
+shows correctly on a Windows console, and a redirected file is UTF-8.

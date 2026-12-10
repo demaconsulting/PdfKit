@@ -181,6 +181,10 @@ range past the end of the file, a file that is not a PDF, and an unknown command
 the error to the log. This scenario is tested by
 `PdfKitTool_CommandErrors_MissingFileBadRangeUnknownCommand_ReportErrorWithExitCodeOne`.
 
+**PdfKitTool_CommandOutput_NonAsciiText_IsWrittenAsUtf8**: A file whose title holds non-ASCII characters is inspected
+with `info` and the redirected standard output is decoded as UTF-8; the title comes back unchanged. This scenario is
+tested by `PdfKitTool_CommandOutput_NonAsciiText_IsWrittenAsUtf8`.
+
 **PdfKitTool_CommandOutput_LogOption_WritesReportToLogFile**: `info a.pdf --silent --log info.log` is run; the
 console output is empty and the log holds the report. This scenario is tested by
 `PdfKitTool_CommandOutput_LogOption_WritesReportToLogFile`.
