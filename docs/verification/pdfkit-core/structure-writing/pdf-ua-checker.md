@@ -23,6 +23,11 @@ N/A - standard test environment.
   annotation in the structure with the tab order is not.
 - Table rows and cells outside their parents and figures and formulas without a description are reported; properly
   nested tables and described figures are not.
+- Text in fonts that are not embedded and text that shows the `.notdef` glyph are reported; text in an embedded font
+  that has its characters is not.
+- Annotations without a description are reported; annotations with `/Contents` or an alternate description are not.
+- Lists with misplaced children, headings that start below `H1`, skip a level, or mix `H` with `H1` to `H6`, tables
+  with header cells without a scope or rows of unequal width are reported; well-formed ones are not.
 - A structure tree marked as suspect is reported as unreliable.
 
 #### Test Scenarios
@@ -50,6 +55,35 @@ a link element with the default tab order is reported for neither. This scenario
 structure issues, and a bare figure and a bare formula give two missing description issues; a table with a section, a
 row, and a cell, a figure with an alternate description, and a formula with replacement text give neither. This
 scenario is tested by `PdfUaChecker_Check_ElementRules_TablesFiguresFormulas`.
+
+**PdfUaChecker_Check_Fonts_ReportsFontsThatAreNotEmbedded**: the same tagged page drawn with Helvetica reports one
+font-not-embedded issue naming the font on page 0, drawn with an embedded font it reports none. This scenario is tested
+by `PdfUaChecker_Check_Fonts_ReportsFontsThatAreNotEmbedded`.
+
+**PdfUaChecker_Check_MissingCharacter_ReportsNotdefGlyph** (error path): text with a private use character that the
+embedded font lacks reports one `.notdef` issue; text the font can show reports none. This scenario is tested by
+`PdfUaChecker_Check_MissingCharacter_ReportsNotdefGlyph`.
+
+**PdfUaChecker_Check_LinkDescription_ReportedUnlessGiven**: a link in the structure without `/Contents` and without an
+alternate description is reported; a link with contents, and a link whose element has an alternate description, are
+not. This scenario is tested by `PdfUaChecker_Check_LinkDescription_ReportedUnlessGiven`.
+
+**PdfUaChecker_Check_ListRules_ReportsMisplacedChildren**: a list holding a paragraph and a list item holding a
+paragraph give two list structure issues; a list with a caption, an item with a label and a body, and a nested list give
+none. This scenario is tested by `PdfUaChecker_Check_ListRules_ReportsMisplacedChildren`.
+
+**PdfUaChecker_Check_HeadingRules_ReportsStartSkipAndMix**: `H2` then `H4` give two heading issues (wrong start and a
+skipped level), `H1 H2 H2 H3 H1 H2` none, and `H1` with a plain `H` one (mixed). This scenario is tested by
+`PdfUaChecker_Check_HeadingRules_ReportsStartSkipAndMix`.
+
+**PdfUaChecker_Check_TableColumns_ReportsIrregularRows**: rows of two and one cells are reported, as are a row span
+whose next row repeats its column; a row span that the next row's single cell completes and a column span that fills the
+row are not. This scenario is tested by `PdfUaChecker_Check_TableColumns_ReportsIrregularRows`.
+
+**PdfUaChecker_Check_TableHeaders_ReportsHeadersWithoutScope**: a header cell without scope next to a data cell without
+headers is reported; a scope on the header cell, or headers of the data cell that resolve to a header cell, satisfy the
+check; an unresolved identifier, or one that resolves to a data cell or a paragraph, does not. This scenario is tested
+by `PdfUaChecker_Check_TableHeaders_ReportsHeadersWithoutScope`.
 
 **PdfUaChecker_Check_SuspectStructure_ReportsUnreliable** (error path): tagged content whose mark information has
 `/Suspects true` is reported as an unreliable structure. This scenario is tested by

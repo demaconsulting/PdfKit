@@ -1571,7 +1571,9 @@ page.SetContent([.. "q\n"u8, .. page.GetContentData(), .. "\nQ\n"u8, .. stamp]);
 font program: `Helvetica`, `HelveticaBold`, `HelveticaOblique`, `HelveticaBoldOblique`, `TimesRoman`, `TimesBold`,
 `TimesItalic`, `TimesBoldItalic`, `Courier`, `CourierBold`, `CourierOblique`, `CourierBoldOblique`, `Symbol`, and
 `ZapfDingbats`, also available as `PdfStandardFont.Get(PdfStandardFontName.CourierBold)`. Each font has one instance,
-which is immutable, thread-safe, and usable in any number of documents.
+which is immutable, thread-safe, and usable in any number of documents. Standard fonts are not embedded, so a document
+that uses them cannot conform to PDF/UA (or PDF/A), whose rules require every font program in the file; use an embedded
+font for such documents (see *Embedded Fonts*).
 
 The 12 text fonts encode text with WinAnsiEncoding, the Windows code page 1252 character set: Latin-1 plus the euro
 sign, curly quotes, dashes, and a few more. Text for Symbol and ZapfDingbats is written with the Unicode characters
@@ -2230,6 +2232,9 @@ content.Finish();
 document.Save("report.pdf");
 ```
 
+The examples in this section draw with the standard fonts to stay short. A document that has to conform to PDF/UA must
+draw with embedded fonts instead (`PdfEmbeddedFont`; see *PDF/UA Helpers*).
+
 Elements are created with `BeginElement(type, parent)` on the builder, or `BeginChild(type)` on an element, and are
 added to the document at once, as the next kid of their parent (or of the structure tree root when there is no parent).
 An element stays *open* until `End()` (or `Dispose()`, which the `using` statements do), so you can keep a parent open
@@ -2385,11 +2390,36 @@ foreach (var issue in PdfUaChecker.Check(reopened))
 ```
 
 It reports a document that is not tagged or whose structure is unreliable, text and images that are neither tagged nor
-artifacts, figures and formulas without an alternate description or replacement text, table cells outside rows, rows
-outside tables, annotations outside the structure, pages with annotations that do not follow the structure in tab order,
-and a missing language, title, title display preference, or PDF/UA identification. It is a checker, not a validator: an
-empty result does not mean that the document conforms (fonts, contrast, heading order, and many other requirements are
-not checked), so use a validator such as veraPDF for conformance.
+artifacts, text in fonts that are not embedded, text that shows the `.notdef` glyph of an embedded font (a character the
+font lacks), figures and formulas without an alternate description or replacement text, table cells outside rows, rows
+outside tables, tables whose rows do not span the same number of columns, lists and list items with the wrong kinds of
+children, headings that do not start at `H1`, skip a level, or mix `H` with `H1` to `H6`, annotations outside the
+structure, annotations (such as links) without a description, pages with annotations that do not follow the structure
+in tab order, and a missing language, title, title display preference, or PDF/UA identification. It is a checker, not a
+validator: an empty result does not mean that the document conforms (contrast, reading order, and many other
+requirements are not checked), so use a validator such as veraPDF for conformance.
+
+#### Conforming to PDF/UA-1
+
+PdfKit writes the bookkeeping PDF/UA-1 (ISO 14289-1) needs: the structure tree, parent tree, marked-content identifiers,
+role map, `/MarkInfo`, `/StructParents` and `/StructParent` keys, `/Tabs /S`, `/Lang`, `/DisplayDocTitle`, and the XMP
+identification and title, also for incremental updates. Documents built the way this guide describes pass the PDF/UA-1
+profile of veraPDF (checked with veraPDF 1.30) provided that your application takes care of what only it can decide:
+
+- **Embed every font.** Draw with `PdfEmbeddedFont`. The 14 standard fonts (`PdfStandardFont`, including Symbol and
+  ZapfDingbats) are not embedded and fail the rule that every font program must be in the file.
+- **Draw only characters the font has.** A character that the font lacks is drawn as `.notdef`, which PDF/UA forbids.
+  Check with `CanEncode`, or set `UnmappableCharacters` to `Throw`, and pick another font for such text.
+- **Tag or mark everything.** Every painted path, text, and image is either tagged with `Tag` or marked with `Artifact`
+  (`structure.UntaggedContent = PdfUntaggedContentHandling.Throw` finds the places). Mark repeated table header rows,
+  running headers and footers, and decoration as artifacts.
+- **Describe what has no text.** Give every `Figure` and `Formula` an `AlternateDescription` (or `ActualText`), and
+  every link annotation a `contents` description.
+- **Structure the content properly.** Start with `H1` and do not skip levels in a descending sequence, do not mix `H`
+  with `H1` to `H6`, give lists `LI` items with `Lbl` and `LBody`, give every row of a table the same number of columns
+  (counting spans), and give header cells a scope or identifier (`SetTableScope`, `Id`).
+- **Add the link to the structure.** A link annotation goes into a `Link` element with `AddAnnotation`.
+- **Use PDF 1.7 structure.** PDF/UA-2 (ISO 14289-2), which needs PDF 2.0 and structure namespaces, is not supported.
 
 ## Editing Objects
 
@@ -3615,8 +3645,9 @@ structural problems; a checker, not a validator.
 
 `public sealed record PdfUaIssue(PdfUaIssueKind Kind, string Message, int? PageIndex = null)`. `PdfUaIssueKind` is
 `NotTagged`, `UntaggedContent`, `MissingAlternateDescription`, `MissingLanguage`, `MissingTitle`, `DisplayTitleNotSet`,
-`MissingPdfUaIdentification`, `TableStructure`, `UnreferencedAnnotation`, `TabOrderNotStructure`, or
-`UnreliableStructure`.
+`MissingPdfUaIdentification`, `TableStructure`, `UnreferencedAnnotation`, `TabOrderNotStructure`,
+`UnreliableStructure`, `ListStructure`, `HeadingStructure`, `FontNotEmbedded`, `NotdefGlyph`, or
+`MissingAnnotationDescription`.
 
 ### PdfLayoutAnalyzer and PdfLayoutOptions
 

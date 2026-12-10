@@ -5,8 +5,8 @@ namespace DemaConsulting.PdfKit;
 
 /// <summary>
 ///     Looks for common structural problems that keep a document from being accessible and from conforming to PDF/UA
-///     (ISO 14289-1): untagged content, figures without a description, a missing language or title, table cells outside
-///     rows, and annotations outside the structure.
+///     (ISO 14289-1): untagged content, figures without a description, a missing language or title, table, list, and
+///     heading structure, fonts that are not embedded, and annotations outside the structure or without a description.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -15,15 +15,17 @@ namespace DemaConsulting.PdfKit;
 ///         <list type="bullet">
 ///             <item><description>the document is not tagged, or its structure is unreliable or could not be read completely;</description></item>
 ///             <item><description>text or images of a page that are neither in the structure tree nor artifacts;</description></item>
+///             <item><description>text in fonts whose font program is not embedded (such as the standard fonts), and text that shows the <c>.notdef</c> glyph of a composite font;</description></item>
 ///             <item><description>figure and formula elements without an alternate description or replacement text;</description></item>
-///             <item><description>table cells (<c>TD</c>, <c>TH</c>) outside a table row, and rows outside a table or table section;</description></item>
-///             <item><description>annotations other than popups that are not referenced by the structure tree, and pages with annotations whose tab order does not follow the structure;</description></item>
+///             <item><description>table cells (<c>TD</c>, <c>TH</c>) outside a table row, rows outside a table or table section, rows that span different numbers of columns, and header cells without a scope when the data cells name no resolvable header cells;</description></item>
+///             <item><description>lists and list items with children of the wrong types, and headings that start below <c>H1</c>, skip a level, or mix <c>H</c> with <c>H1</c> to <c>H6</c>;</description></item>
+///             <item><description>annotations other than popups that are not referenced by the structure tree, visible annotations without a description (<c>/Contents</c> or an alternate description of their element), and pages with annotations whose tab order does not follow the structure;</description></item>
 ///             <item><description>a missing document language, title, or title display preference;</description></item>
 ///             <item><description>XMP metadata without the PDF/UA identification.</description></item>
 ///         </list>
-///         An empty result means that none of these was found, not that the document conforms: fonts, color contrast,
-///         reading order, heading hierarchy, and many other PDF/UA requirements are not checked. Use a PDF/UA validator
-///         such as veraPDF for conformance. The checker is stateless and never changes the document.
+///         An empty result means that none of these was found, not that the document conforms: color contrast, reading
+///         order, and many other PDF/UA requirements are not checked. Use a PDF/UA validator such as veraPDF for
+///         conformance. The checker is stateless and never changes the document.
 ///     </para>
 /// </remarks>
 public static class PdfUaChecker
@@ -103,12 +105,14 @@ public static class PdfUaChecker
     }
 
     /// <summary>
-    ///     Checks the elements: descriptions of figures and formulas, and the table structure.
+    ///     Checks the elements: descriptions of figures and formulas, the table and list structure, and the heading
+    ///     levels.
     /// </summary>
     /// <param name="tree">The structure tree.</param>
     /// <param name="issues">Receives the problems.</param>
     private static void CheckElements(PdfStructureTree tree, List<PdfUaIssue> issues)
     {
+        var headings = new HeadingState();
         foreach (var element in tree.EnumerateElements())
         {
             var type = element.StandardType?.Value;
@@ -127,8 +131,186 @@ public static class PdfUaChecker
                     issues.Add(new PdfUaIssue(PdfUaIssueKind.TableStructure, "A table row (TR) is not a child of a table or table section.", page));
                     break;
 
+                case "Table":
+                    CheckTable(tree, element, page, issues);
+                    break;
+
+                case "L" or "LI":
+                    CheckListChildren(element, type, page, issues);
+                    break;
+
+                case "H" or "H1" or "H2" or "H3" or "H4" or "H5" or "H6":
+                    CheckHeading(element, headings, page, issues);
+                    break;
+
                 default:
                     break;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Tracks the headings seen so far: the level of the last numbered heading and whether plain and numbered
+    ///     headings were mixed.
+    /// </summary>
+    private sealed class HeadingState
+    {
+        /// <summary>Gets or sets the level of the last numbered heading (0 before the first one).</summary>
+        public int LastLevel { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether a plain <c>H</c> element was seen.</summary>
+        public bool SawPlain { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether a numbered heading was seen.</summary>
+        public bool SawNumbered { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether the mix of plain and numbered headings was reported.</summary>
+        public bool MixReported { get; set; }
+    }
+
+    /// <summary>
+    ///     Checks a heading: the first numbered heading must be <c>H1</c>, a descending sequence must not skip a level,
+    ///     and plain <c>H</c> and numbered headings must not be mixed (ISO 14289-1 7.4.2 and 7.4.4).
+    /// </summary>
+    /// <param name="element">The heading element.</param>
+    /// <param name="state">The headings seen so far.</param>
+    /// <param name="page">The zero-based page index of the element, or null.</param>
+    /// <param name="issues">Receives the problems.</param>
+    private static void CheckHeading(PdfStructureElement element, HeadingState state, int? page, List<PdfUaIssue> issues)
+    {
+        if (element.HeadingLevel is not { } level)
+        {
+            state.SawPlain = true;
+        }
+        else
+        {
+            if (level > state.LastLevel + 1)
+            {
+                var message = state.LastLevel == 0
+                    ? $"The first heading is H{level}; the first numbered heading must be H1."
+                    : $"A heading H{level} follows H{state.LastLevel}, which skips a heading level.";
+                issues.Add(new PdfUaIssue(PdfUaIssueKind.HeadingStructure, message, page));
+            }
+
+            state.LastLevel = level;
+            state.SawNumbered = true;
+        }
+
+        if (state.SawPlain && state.SawNumbered && !state.MixReported)
+        {
+            state.MixReported = true;
+            issues.Add(new PdfUaIssue(PdfUaIssueKind.HeadingStructure, "The document uses both plain H headings and numbered headings (H1 to H6).", page));
+        }
+    }
+
+    /// <summary>
+    ///     Checks that a list holds only lists, list items, and captions, and a list item only labels and bodies.
+    /// </summary>
+    /// <param name="element">The <c>L</c> or <c>LI</c> element.</param>
+    /// <param name="type">The standard type of the element.</param>
+    /// <param name="page">The zero-based page index of the element, or null.</param>
+    /// <param name="issues">Receives the problems.</param>
+    private static void CheckListChildren(PdfStructureElement element, string type, int? page, List<PdfUaIssue> issues)
+    {
+        var isList = type == "L";
+        var offender = element.Elements.FirstOrDefault(child => isList
+            ? child.StandardType?.Value is not ("L" or "LI" or "Caption")
+            : child.StandardType?.Value is not ("Lbl" or "LBody"));
+        if (offender is not null)
+        {
+            var message = isList
+                ? $"A list (L) holds a {offender.StandardType?.Value ?? offender.Type.Value} element; a list may hold only L, LI, and Caption elements."
+                : $"A list item (LI) holds a {offender.StandardType?.Value ?? offender.Type.Value} element; a list item may hold only Lbl and LBody elements.";
+            issues.Add(new PdfUaIssue(PdfUaIssueKind.ListStructure, message, page));
+        }
+    }
+
+    /// <summary>
+    ///     Tells whether a cell names its headers: it has a <c>/Headers</c> list and every identifier in it resolves to a
+    ///     header cell (<c>TH</c>) of the structure tree.
+    /// </summary>
+    /// <param name="tree">The structure tree.</param>
+    /// <param name="cell">The cell.</param>
+    /// <returns>True when the list is not empty and all its identifiers resolve to header cells.</returns>
+    private static bool NamesHeaders(PdfStructureTree tree, PdfStructureElement cell) =>
+        cell.TableHeaders.Count > 0 &&
+        cell.TableHeaders.All(id => tree.FindById(id.Bytes.Span)?.StandardType?.Value == "TH");
+
+    /// <summary>
+    ///     Checks a table: header cells need a scope unless the data cells name their headers (ISO 14289-1 7.5), and every
+    ///     row must span the same number of columns, counting column spans and the rows that row spans of earlier rows still
+    ///     occupy (7.2).
+    /// </summary>
+    /// <param name="tree">The structure tree, which resolves the identifiers of the headers.</param>
+    /// <param name="table">The <c>Table</c> element.</param>
+    /// <param name="page">The zero-based page index of the element, or null.</param>
+    /// <param name="issues">Receives the problems.</param>
+    private static void CheckTable(PdfStructureTree tree, PdfStructureElement table, int? page, List<PdfUaIssue> issues)
+    {
+        var rows = new List<PdfStructureElement>();
+        foreach (var child in table.Elements)
+        {
+            switch (child.StandardType?.Value)
+            {
+                case "TR":
+                    rows.Add(child);
+                    break;
+
+                case "THead" or "TBody" or "TFoot":
+                    rows.AddRange(child.Elements.Where(row => row.StandardType?.Value == "TR"));
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        // The header cells need a scope unless the data cells name their headers (each identifier must be a TH)
+        var cells = rows.SelectMany(row => row.Elements).Where(item => item.StandardType?.Value is "TD" or "TH").ToList();
+        if (cells.Any(cell => cell.StandardType?.Value == "TH" && cell.TableScope is null) &&
+            cells.Any(cell => cell.StandardType?.Value == "TD" && !NamesHeaders(tree, cell)))
+        {
+            issues.Add(new PdfUaIssue(PdfUaIssueKind.TableStructure, "A table has header cells (TH) without a scope, and its data cells do not name their headers; set the scope of the header cells (SetTableScope) or the headers of the data cells (SetTableHeaders).", page));
+        }
+
+        // The rows each column is still occupied by an earlier cell with a row span
+        var occupied = new List<int>();
+        int? expected = null;
+        foreach (var row in rows)
+        {
+            var column = 0;
+            foreach (var cell in row.Elements.Where(item => item.StandardType?.Value is "TD" or "TH"))
+            {
+                while (column < occupied.Count && occupied[column] > 0)
+                {
+                    column++;
+                }
+
+                for (var span = 0; span < Math.Max(cell.ColSpan, 1); span++)
+                {
+                    while (occupied.Count <= column + span)
+                    {
+                        occupied.Add(0);
+                    }
+
+                    occupied[column + span] = Math.Max(cell.RowSpan, 1);
+                }
+
+                column += Math.Max(cell.ColSpan, 1);
+            }
+
+            // The row ends after its last cell or the last column a row span of an earlier row still occupies
+            var width = occupied.FindLastIndex(rowsLeft => rowsLeft > 0) + 1;
+            for (var index = 0; index < occupied.Count; index++)
+            {
+                occupied[index] = Math.Max(occupied[index] - 1, 0);
+            }
+
+            expected ??= width;
+            if (width != expected)
+            {
+                issues.Add(new PdfUaIssue(PdfUaIssueKind.TableStructure, $"A table row spans {width} column(s) but an earlier row spans {expected}; all rows of a table must span the same number of columns.", page));
+                return;
             }
         }
     }
@@ -159,10 +341,73 @@ public static class PdfUaChecker
                 page.Index));
         }
 
+        CheckFonts(content, page, issues);
+        CheckAnnotationDescriptions(tree, content, page, issues);
+
         if (content.Annotations.Count > 0 &&
             NameTreeReader.TryResolve(page.Dictionary.Get("Tabs"), page.Resolver) is not PdfName { Value: "S" })
         {
             issues.Add(new PdfUaIssue(PdfUaIssueKind.TabOrderNotStructure, $"Page {page.Index + 1} has annotations but its tab order does not follow the structure (/Tabs /S).", page.Index));
+        }
+    }
+
+    /// <summary>
+    ///     Checks the fonts of the text of a page: every font program must be embedded (ISO 14289-1 7.21.4.1) and no
+    ///     text may show the <c>.notdef</c> glyph (7.21.8).
+    /// </summary>
+    /// <param name="content">The structure content of the page.</param>
+    /// <param name="page">The page.</param>
+    /// <param name="issues">Receives the problems.</param>
+    private static void CheckFonts(PdfStructureContent content, PdfPage page, List<PdfUaIssue> issues)
+    {
+        var reported = new HashSet<PdfDocumentFont>();
+        var notdef = new HashSet<PdfDocumentFont>();
+        foreach (var letter in content.Text.Letters)
+        {
+            var font = letter.Font;
+            if (font.Kind is not (PdfDocumentFontKind.Type3 or PdfDocumentFontKind.Unknown) && font.Program is null && reported.Add(font))
+            {
+                issues.Add(new PdfUaIssue(
+                    PdfUaIssueKind.FontNotEmbedded,
+                    $"The font {font.BaseFontName} used on page {page.Index + 1} is not embedded; PDF/UA requires every font program to be embedded (use PdfEmbeddedFont, not a standard font).",
+                    page.Index));
+            }
+
+            if (font.IsComposite && letter.GlyphId == 0 && notdef.Add(font))
+            {
+                issues.Add(new PdfUaIssue(
+                    PdfUaIssueKind.NotdefGlyph,
+                    $"Text on page {page.Index + 1} shows the .notdef glyph of the font {font.BaseFontName}; the font lacks a character of the text.",
+                    page.Index));
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Checks that a visible annotation other than a popup or widget has a description: a <c>/Contents</c> entry, or
+    ///     an alternate description of the structure element that holds it (ISO 14289-1 7.18.1 and 7.18.5).
+    /// </summary>
+    /// <param name="tree">The structure tree.</param>
+    /// <param name="content">The structure content of the page.</param>
+    /// <param name="page">The page.</param>
+    /// <param name="issues">Receives the problems.</param>
+    private static void CheckAnnotationDescriptions(PdfStructureTree tree, PdfStructureContent content, PdfPage page, List<PdfUaIssue> issues)
+    {
+        foreach (var annotation in content.Annotations)
+        {
+            if (annotation is PdfPopupAnnotation ||
+                annotation.Subtype?.Value == "Widget" ||
+                annotation.Flags.HasFlag(PdfAnnotationFlag.Hidden) ||
+                !string.IsNullOrWhiteSpace(annotation.Contents) ||
+                !string.IsNullOrWhiteSpace(tree.FindElement(annotation)?.AlternateDescription))
+            {
+                continue;
+            }
+
+            issues.Add(new PdfUaIssue(
+                PdfUaIssueKind.MissingAnnotationDescription,
+                $"A {annotation.Subtype?.Value ?? "untyped"} annotation on page {page.Index + 1} has no description (/Contents).",
+                page.Index));
         }
     }
 }
