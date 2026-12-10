@@ -528,10 +528,16 @@ internal static partial class HeaderFooterDetector
     ///     The page number pattern: an optional opening dash, parenthesis, or bracket, an optional "page", a decimal or
     ///     Roman number, an optional "of n" or "/ n", and an optional closing dash, parenthesis, or bracket.
     /// </summary>
+    /// <remarks>
+    ///     Hostile input is bounded by the caller, which matches only a trimmed text of at most
+    ///     <see cref="MaxPageNumberLength"/> characters, so the work is small and fixed. The timeout is therefore only a
+    ///     backstop and is generous: a short one made the match fail spuriously when the machine was busy (the source
+    ///     generator does not support <see cref="RegexOptions.NonBacktracking"/>, which would be the alternative).
+    /// </remarks>
     /// <returns>The compiled pattern.</returns>
     [GeneratedRegex(
         @"^[-\u2013\u2014(\[]?\s*(?:page\s+)?(?<number>[0-9]+|m{0,4}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3}))(?:\s*(?:of|/)\s*[0-9]+)?\s*[-\u2013\u2014)\]]?$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-        matchTimeoutMilliseconds: 100)]
+        matchTimeoutMilliseconds: 2000)]
     private static partial Regex PageNumberPattern();
 }
