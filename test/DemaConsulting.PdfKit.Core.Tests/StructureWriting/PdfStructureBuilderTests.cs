@@ -1,0 +1,523 @@
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Core.Tests.StructureWriting;
+
+/// <summary>
+///     Unit tests for the PdfStructureBuilder unit.
+/// </summary>
+/// <remarks>
+///     The builder is tested through a real document, which is its documented dependency: it adds its objects to the
+///     document and completes them when the document is saved.
+/// </remarks>
+public class PdfStructureBuilderTests
+{
+    /// <summary>
+    ///     Gets the structure tree root of a document.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <returns>The root dictionary.</returns>
+    private static PdfDictionary Root(PdfDocument document) =>
+        Assert.IsType<PdfDictionary>(document.Resolve(document.Catalog["StructTreeRoot"]));
+
+    /// <summary>
+    ///     Draws a line of text on a content builder.
+    /// </summary>
+    /// <param name="content">The content builder.</param>
+    private static void Text(PdfContentBuilder content) =>
+        content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Text").EndText();
+
+    /// <summary>
+    ///     Proves that the first element creates the structure tree root, marks the document as tagged, and is a kid of
+    ///     the root with the root as parent, and that nothing is written before.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_BeginElement_FirstElement_CreatesRootAndMarksDocument()
+    {
+        // Arrange: a new document and its builder
+        using var document = PdfDocument.Create();
+        var builder = document.StructureBuilder;
+        Assert.False(builder.IsStarted);
+        Assert.False(document.Catalog.ContainsKey("StructTreeRoot"));
+
+        // Act: begin the first element
+        var element = builder.BeginElement(PdfStandardStructureType.Document);
+
+        // Assert: root with Type and K, mark information, the element's own entries
+        var root = Root(document);
+        Assert.True(builder.IsStarted);
+        Assert.Equal("StructTreeRoot", Assert.IsType<PdfName>(root[PdfName.Type]).Value);
+        Assert.Equal(element.ObjectId, Assert.IsType<PdfReference>(Assert.Single(Assert.IsType<PdfArray>(root["K"]))).Id);
+        Assert.True(Assert.IsType<PdfBoolean>(Assert.IsType<PdfDictionary>(document.Catalog["MarkInfo"])["Marked"]).Value);
+        Assert.Same(builder, document.StructureBuilder);
+        Assert.Equal(("StructElem", "Document"), (((PdfName)element.Dictionary[PdfName.Type]).Value, ((PdfName)element.Dictionary["S"]).Value));
+        Assert.Equal(document.Catalog["StructTreeRoot"], element.Dictionary[PdfName.P]);
+        Assert.True(element.IsOpen);
+        Assert.Equal(1, builder.OpenElementCount);
+    }
+
+    /// <summary>
+    ///     Proves that every standard type is written under its own name, and that the standard type is kept.
+    /// </summary>
+    /// <param name="type">The standard type.</param>
+    [Theory]
+    [MemberData(nameof(StandardTypes))]
+    public void PdfStructureBuilder_BeginElement_StandardType_WritesTypeName(PdfStandardStructureType type)
+    {
+        // Arrange and act
+        using var document = PdfDocument.Create();
+        var element = document.StructureBuilder.BeginElement(type);
+
+        // Assert: the name equals the member name
+        Assert.Equal(type.ToString(), Assert.IsType<PdfName>(element.Dictionary["S"]).Value);
+        Assert.Equal(type, element.StandardType);
+    }
+
+    /// <summary>
+    ///     Gets every standard structure type.
+    /// </summary>
+    /// <returns>The theory data.</returns>
+    public static TheoryData<PdfStandardStructureType> StandardTypes() =>
+        [.. Enum.GetValues<PdfStandardStructureType>()];
+
+    /// <summary>
+    ///     Proves that an element can be begun under an explicit parent, in order, so a child is a kid of its parent and
+    ///     ending the parent while a child is open is refused.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_BeginElement_ExplicitParent_AddsKidsInOrder()
+    {
+        // Arrange: a table with two rows
+        using var document = PdfDocument.Create();
+        var table = document.StructureBuilder.BeginElement(PdfStandardStructureType.Table);
+        var first = document.StructureBuilder.BeginElement(PdfStandardStructureType.TR, table);
+        var second = table.BeginChild(PdfStandardStructureType.TR);
+
+        // Act and assert: kids in order, parents set, the open child blocks ending
+        var kids = Assert.IsType<PdfArray>(table.Dictionary["K"]);
+        Assert.Equal([first.ObjectId, second.ObjectId], kids.Select(kid => Assert.IsType<PdfReference>(kid).Id));
+        Assert.Equal(table.Reference, first.Dictionary[PdfName.P]);
+        Assert.Same(table, first.Parent);
+        Assert.Throws<InvalidOperationException>(table.End);
+        first.End();
+        second.End();
+        table.End();
+        Assert.Equal(0, document.StructureBuilder.OpenElementCount);
+    }
+
+    /// <summary>
+    ///     Proves that invalid arguments are refused: an undefined type, an ended parent, a parent of another document,
+    ///     and custom type names that are empty or standard.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_BeginElement_InvalidArguments_Refused()
+    {
+        // Arrange
+        using var document = PdfDocument.Create();
+        using var other = PdfDocument.Create();
+        var builder = document.StructureBuilder;
+        var ended = builder.BeginElement(PdfStandardStructureType.Div);
+        ended.End();
+        var foreign = other.StructureBuilder.BeginElement(PdfStandardStructureType.Div);
+
+        // Act and assert
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.BeginElement((PdfStandardStructureType)999));
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.BeginElement("Mine", (PdfStandardStructureType)999));
+        Assert.Throws<InvalidOperationException>(() => builder.BeginElement(PdfStandardStructureType.P, ended));
+        Assert.Throws<ArgumentException>(() => builder.BeginElement(PdfStandardStructureType.P, foreign));
+        Assert.Throws<ArgumentException>(() => builder.BeginElement(string.Empty, PdfStandardStructureType.P));
+        Assert.Throws<ArgumentNullException>(() => builder.BeginElement(null!, PdfStandardStructureType.P));
+        Assert.Throws<ArgumentException>(() => builder.BeginElement("Table", PdfStandardStructureType.P));
+        Assert.Equal(0, builder.OpenElementCount);
+    }
+
+    /// <summary>
+    ///     Proves that a type of your own is written under its name, mapped in the role map, that the same mapping may be
+    ///     repeated, and that a conflicting mapping is refused.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_BeginElement_CustomType_AddsRoleMapEntry()
+    {
+        // Arrange and act: two elements of the same custom type
+        using var document = PdfDocument.Create();
+        var builder = document.StructureBuilder;
+        var first = builder.BeginElement("Callout", PdfStandardStructureType.Div);
+        var second = builder.BeginElement("Callout", PdfStandardStructureType.Div, first);
+
+        // Assert: one role map entry; type and role; a different mapping is refused and adds nothing
+        var roleMap = Assert.IsType<PdfDictionary>(Root(document)["RoleMap"]);
+        Assert.Equal("Div", Assert.IsType<PdfName>(roleMap["Callout"]).Value);
+        Assert.Equal(("Callout", PdfStandardStructureType.Div), (second.Type.Value, second.StandardType));
+        Assert.Throws<InvalidOperationException>(() => builder.BeginElement("Callout", PdfStandardStructureType.P));
+        Assert.Equal(2, builder.OpenElementCount);
+    }
+
+    /// <summary>
+    ///     Proves that classes are defined once in the class map, that elements can use only defined classes, and that
+    ///     the class entry holds a name or an array of names.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_DefineClass_ClassMapEntry_UsableByElements()
+    {
+        // Arrange and act: define a class and use it
+        using var document = PdfDocument.Create();
+        var builder = document.StructureBuilder;
+        builder.DefineClass("Wide", new PdfName("Table"), [KeyValuePair.Create(new PdfName("ColSpan"), (PdfObject)new PdfInteger(2))]);
+        var element = builder.BeginElement(PdfStandardStructureType.TD);
+        element.AddClass("Wide");
+
+        // Assert: the definition has its owner and attributes; the element names the class
+        var definition = Assert.IsType<PdfDictionary>(Assert.IsType<PdfDictionary>(Root(document)["ClassMap"])["Wide"]);
+        Assert.Equal(("Table", 2L), (Assert.IsType<PdfName>(definition["O"]).Value, Assert.IsType<PdfInteger>(definition["ColSpan"]).Value));
+        Assert.Equal("Wide", Assert.IsType<PdfName>(element.Dictionary["C"]).Value);
+        Assert.Throws<ArgumentException>(() => builder.DefineClass("Wide", new PdfName("Table"), []));
+        Assert.Throws<InvalidOperationException>(() => element.AddClass("Missing"));
+        Assert.Throws<ArgumentException>(() => element.AddClass("Wide"));
+        Assert.Throws<ArgumentException>(() => builder.DefineClass(string.Empty, new PdfName("Table"), []));
+        Assert.Throws<ArgumentNullException>(() => builder.DefineClass("X", null!, []));
+        Assert.Throws<ArgumentNullException>(() => builder.DefineClass("X", new PdfName("Table"), null!));
+        builder.DefineClass("Narrow", new PdfName("Table"), []);
+        element.AddClass("Narrow");
+        Assert.Equal(["Wide", "Narrow"], Assert.IsType<PdfArray>(element.Dictionary["C"]).Select(name => ((PdfName)name).Value));
+    }
+
+    /// <summary>
+    ///     Proves that saving writes the parent tree, the next key, the root entries of the identifiers, the page tab
+    ///     order, and the title preference.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries()
+    {
+        // Arrange: one tagged page with an identified element
+        using var document = PdfDocument.Create();
+        var builder = document.StructureBuilder;
+        builder.Language = "de-DE";
+        var page = document.AddPage(PdfPageSize.A4);
+        var content = page.BeginContent();
+        using var element = builder.BeginElement(PdfStandardStructureType.P);
+        element.Id = "p1";
+        using (content.Tag(element))
+        {
+            Text(content);
+        }
+
+        content.Finish();
+        element.End();
+
+        // Act
+        _ = document.ToArray();
+
+        // Assert: tree entries, page and catalog entries
+        var root = Root(document);
+        var parentTree = Assert.IsType<PdfDictionary>(document.Resolve(root["ParentTree"]));
+        var array = Assert.IsType<PdfArray>(parentTree["Nums"]);
+        Assert.Equal(0L, Assert.IsType<PdfInteger>(array[0]).Value);
+        Assert.Equal([element.ObjectId], Assert.IsType<PdfArray>(array[1]).Select(item => Assert.IsType<PdfReference>(item).Id));
+        Assert.Equal(1L, Assert.IsType<PdfInteger>(root["ParentTreeNextKey"]).Value);
+        Assert.IsType<PdfReference>(root["IDTree"]);
+        Assert.Equal(0L, Assert.IsType<PdfInteger>(page.Dictionary["StructParents"]).Value);
+        Assert.Equal("S", Assert.IsType<PdfName>(page.Dictionary["Tabs"]).Value);
+        Assert.Equal("de-DE", builder.Language);
+        Assert.Equal("de-DE", ((PdfString)document.Catalog["Lang"]).ToText());
+        Assert.True(Assert.IsType<PdfBoolean>(Assert.IsType<PdfDictionary>(document.Catalog["ViewerPreferences"])["DisplayDocTitle"]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that the title preference and the tab order are not written when switched off, and that the language
+    ///     can be removed.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_Complete_OptionsOff_WritesNeitherPreferenceNorTabs()
+    {
+        // Arrange: a tagged page with both options off
+        using var document = PdfDocument.Create();
+        var builder = document.StructureBuilder;
+        builder.DisplayDocumentTitle = false;
+        builder.TabOrderFollowsStructure = false;
+        builder.Language = "en";
+        builder.Language = null;
+        var page = document.AddPage(PdfPageSize.A4);
+        var content = page.BeginContent();
+        using var element = builder.BeginElement(PdfStandardStructureType.P);
+        using (content.Tag(element))
+        {
+            Text(content);
+        }
+
+        content.Finish();
+        element.End();
+
+        // Act
+        _ = document.ToArray();
+
+        // Assert
+        Assert.False(document.Catalog.ContainsKey("ViewerPreferences"));
+        Assert.False(document.Catalog.ContainsKey("Lang"));
+        Assert.False(page.Dictionary.ContainsKey("Tabs"));
+        Assert.Null(builder.Language);
+    }
+
+    /// <summary>
+    ///     Proves that a save with an element still open is refused, and works once the element has ended.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_Complete_OpenElement_SaveRefused()
+    {
+        // Arrange: an open element
+        using var document = PdfDocument.Create();
+        var element = document.StructureBuilder.BeginElement(PdfStandardStructureType.Document);
+
+        // Act and assert
+        Assert.Throws<InvalidOperationException>(() => document.ToArray());
+        element.End();
+        Assert.NotEmpty(document.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that saving twice reuses the parent tree and ID tree objects instead of adding new ones.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_Complete_SavedTwice_ReusesTreeObjects()
+    {
+        // Arrange: 40 identified tagged pages, so both trees have several nodes
+        using var document = PdfDocument.Create();
+        using var root = document.StructureBuilder.BeginElement(PdfStandardStructureType.Document);
+        for (var index = 0; index < 40; index++)
+        {
+            var content = document.AddPage(PdfPageSize.A4).BeginContent();
+            using var element = root.BeginChild(PdfStandardStructureType.P);
+            element.Id = "id-" + index;
+            using (content.Tag(element))
+            {
+                Text(content);
+            }
+
+            content.Finish();
+        }
+
+        root.End();
+
+        // Act: save twice
+        _ = document.ToArray();
+        var parentTree = Root(document)["ParentTree"];
+        var idTree = Root(document)["IDTree"];
+        var count = document.ToArray().Length;
+        _ = document.ToArray();
+
+        // Assert: the roots are the same objects, and the file does not grow
+        Assert.Equal(parentTree, Root(document)["ParentTree"]);
+        Assert.Equal(idTree, Root(document)["IDTree"]);
+        Assert.Equal(count, document.ToArray().Length);
+    }
+
+    /// <summary>
+    ///     Proves that an identifier is unique, can be changed and removed, and appears in the ID tree.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_RegisterId_Identifiers_UniqueAndInIdTree()
+    {
+        // Arrange: two elements
+        using var document = PdfDocument.Create();
+        var builder = document.StructureBuilder;
+        var first = builder.BeginElement(PdfStandardStructureType.TH);
+        var second = builder.BeginElement(PdfStandardStructureType.TH);
+
+        // Act: set, repeat, change, and clear
+        first.Id = "a";
+        Assert.Throws<ArgumentException>(() => second.Id = "a");
+        first.Id = "b";
+        second.Id = "a";
+        second.Id = null;
+        first.End();
+        second.End();
+        _ = document.ToArray();
+
+        // Assert: only the remaining identifier is in the tree
+        var tree = Assert.IsType<PdfDictionary>(document.Resolve(Root(document)["IDTree"]));
+        var names = Assert.IsType<PdfArray>(tree["Names"]);
+        Assert.Equal(("b", first.Reference), (((PdfString)names[0]).ToText(), names[1]));
+        Assert.Equal(2, names.Count);
+        Assert.Equal("b", first.Id);
+        Assert.False(second.Dictionary.ContainsKey("ID"));
+    }
+
+    /// <summary>
+    ///     Proves that the untagged-content handling is checked and applies to drawing outside tags on pages only: allowed
+    ///     by default, recorded once per content builder when reporting, and refused before anything is written when
+    ///     throwing.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_UntaggedContent_Handling_AllowReportThrow()
+    {
+        // Arrange
+        using var document = PdfDocument.Create();
+        var builder = document.StructureBuilder;
+        var page = document.AddPage(PdfPageSize.A4);
+        Assert.Equal(PdfUntaggedContentHandling.Allow, builder.UntaggedContent);
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.UntaggedContent = (PdfUntaggedContentHandling)99);
+
+        // Act and assert: allowed without a record
+        var content = page.BeginContent();
+        Text(content);
+        Assert.Empty(builder.UntaggedContentIssues);
+
+        // Reporting records once per content builder, with the page
+        builder.UntaggedContent = PdfUntaggedContentHandling.Report;
+        Text(content);
+        Text(content);
+        var issue = Assert.Single(builder.UntaggedContentIssues);
+        Assert.Equal((PdfUaIssueKind.UntaggedContent, 0), (issue.Kind, issue.PageIndex));
+        content.Finish();
+
+        // Throwing refuses the drawing
+        builder.UntaggedContent = PdfUntaggedContentHandling.Throw;
+        var next = page.BeginContent();
+        next.BeginText().SetFont(PdfStandardFont.Helvetica, 12);
+        Assert.Throws<InvalidOperationException>(() => next.ShowText("x"));
+    }
+
+    /// <summary>
+    ///     Proves that appending to an existing structure tree keeps its elements and parent tree entries, continues the
+    ///     keys, adds to its role map, and refuses what cannot be merged: an ID tree, a conflicting role, and a page that
+    ///     already has structure.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_BeginElement_ExistingTree_AppendsOrRefuses()
+    {
+        // Arrange: a saved tagged document with a role map and an ID tree, opened again
+        byte[] saved;
+        using (var built = PdfDocument.Create())
+        {
+            var content = built.AddPage(PdfPageSize.A4).BeginContent();
+            using var element = built.StructureBuilder.BeginElement("Callout", PdfStandardStructureType.Div);
+            element.Id = "c1";
+            using (content.Tag(element))
+            {
+                Text(content);
+            }
+
+            content.Finish();
+            element.End();
+            saved = built.ToArray();
+        }
+
+        // Act: append a new page's element to the opened document
+        using var document = PdfDocument.Open(saved);
+        var builder = document.StructureBuilder;
+        var page = document.AddPage(PdfPageSize.A4);
+        var appended = builder.BeginElement("Note2", PdfStandardStructureType.Note);
+        var content2 = page.BeginContent();
+        using (content2.Tag(appended))
+        {
+            Text(content2);
+        }
+
+        content2.Finish();
+        appended.End();
+        _ = document.ToArray();
+
+        // Assert: the old and the new kids, both mappings, the next key past the old one
+        var root = Root(document);
+        Assert.Equal(2, Assert.IsType<PdfArray>(root["K"]).Count);
+        var roleMap = Assert.IsType<PdfDictionary>(document.Resolve(root["RoleMap"]));
+        Assert.Equal(["Div", "Note"], new[] { "Callout", "Note2" }.Select(name => ((PdfName)roleMap[name]).Value));
+        Assert.Equal(2L, Assert.IsType<PdfInteger>(root["ParentTreeNextKey"]).Value);
+        Assert.Equal(1L, Assert.IsType<PdfInteger>(page.Dictionary["StructParents"]).Value);
+
+        // Refusals: an existing ID tree is not merged, a conflicting role is refused, an already tagged page is refused
+        Assert.Throws<InvalidOperationException>(() => appended.Id = "n1");
+        Assert.Throws<InvalidOperationException>(() => builder.BeginElement("Callout", PdfStandardStructureType.P));
+        var tagged = document.Pages[0].BeginContent();
+        using var again = builder.BeginElement(PdfStandardStructureType.P);
+        Assert.Throws<InvalidOperationException>(() => tagged.Tag(again));
+    }
+
+    /// <summary>
+    ///     Proves that a structure tree root that is a direct dictionary is refused rather than appended to, and that a
+    ///     root with a single kid keeps it as the first kid of an array.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_BeginElement_UnmergeableRoot_Refused()
+    {
+        // Arrange: a document whose catalog holds the root directly
+        using var direct = PdfDocument.Create();
+        direct.Catalog["StructTreeRoot"] = new PdfDictionary { [PdfName.Type] = new PdfName("StructTreeRoot") };
+
+        // Act and assert
+        Assert.Throws<InvalidOperationException>(() => direct.StructureBuilder.BeginElement(PdfStandardStructureType.P));
+
+        // A root whose single kid is an element reference becomes the first of an array when appending
+        using var single = PdfDocument.Create();
+        var existingElement = single.AddObject(new PdfDictionary { ["S"] = new PdfName("Document") });
+        var root = new PdfDictionary { [PdfName.Type] = new PdfName("StructTreeRoot"), ["K"] = existingElement };
+        single.Catalog["StructTreeRoot"] = single.AddObject(root);
+        single.StructureBuilder.BeginElement(PdfStandardStructureType.P).End();
+        Assert.Equal(2, Assert.IsType<PdfArray>(root["K"]).Count);
+        Assert.Equal(existingElement, Assert.IsType<PdfArray>(root["K"])[0]);
+    }
+
+    /// <summary>
+    ///     Proves that the PDF/UA helper writes the title and the identification into new XMP metadata, keeps the
+    ///     properties of existing metadata, and replaces an earlier title.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_EnablePdfUa_WritesIdentificationAndTitle()
+    {
+        // Arrange: existing XMP metadata with another property and an old title
+        using var document = PdfDocument.Create();
+        document.SetXmpMetadata("""
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:CreatorTool="Tool"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Old</rdf:li></rdf:Alt></dc:title></rdf:Description></rdf:RDF></x:xmpmeta>
+            """);
+
+        // Act: enable, then again for a document without metadata
+        document.StructureBuilder.EnablePdfUa("New title");
+        var xmp = document.GetXmpMetadata();
+        using var fresh = PdfDocument.Create();
+        fresh.StructureBuilder.EnablePdfUa("Fresh");
+        var freshXmp = fresh.GetXmpMetadata();
+
+        // Assert: identification and new title, old title gone, other property kept; the information dictionary agrees
+        Assert.Contains("pdfuaid:part", xmp, StringComparison.Ordinal);
+        Assert.Contains(">1<", xmp, StringComparison.Ordinal);
+        Assert.Contains("New title", xmp, StringComparison.Ordinal);
+        Assert.DoesNotContain("Old", xmp, StringComparison.Ordinal);
+        Assert.Contains("CreatorTool=\"Tool\"", xmp, StringComparison.Ordinal);
+        Assert.Equal("New title", document.Info.Title);
+        Assert.Contains("Fresh", freshXmp, StringComparison.Ordinal);
+        Assert.Contains("xpacket", freshXmp, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => document.StructureBuilder.EnablePdfUa(string.Empty));
+    }
+
+    /// <summary>
+    ///     Proves that a tagged form must be finished and painted on a page exactly once, directly on the page.
+    /// </summary>
+    [Fact]
+    public void PdfStructureBuilder_TaggedForm_PaintingRules_Enforced()
+    {
+        // Arrange: a tagged form that is not finished
+        using var document = PdfDocument.Create();
+        var builder = document.StructureBuilder;
+        var page = document.AddPage(PdfPageSize.A4);
+        var form = document.CreateFormXObject(new PdfRectangle(0, 0, 100, 20));
+        var element = builder.BeginElement(PdfStandardStructureType.P);
+        var formContent = form.BeginContent();
+        using (formContent.Tag(element))
+        {
+            Text(formContent);
+        }
+
+        element.End();
+
+        // Act and assert: unfinished, then finished but not painted, then painted twice, then inside another form
+        Assert.Throws<InvalidOperationException>(() => document.ToArray());
+        formContent.Finish();
+        Assert.Throws<InvalidOperationException>(() => document.ToArray());
+        var content = page.BeginContent();
+        content.DrawForm(form);
+        Assert.Throws<InvalidOperationException>(() => content.DrawForm(form, 10, 10));
+        content.Finish();
+        Assert.NotEmpty(document.ToArray());
+        var outer = document.CreateFormXObject(new PdfRectangle(0, 0, 100, 20));
+        var outerContent = outer.BeginContent();
+        Assert.Throws<InvalidOperationException>(() => outerContent.DrawForm(form));
+    }
+}

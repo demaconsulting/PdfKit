@@ -79,6 +79,7 @@ public sealed partial class PdfDocument
 
         // Write the embedded fonts' programs, widths, and ToUnicode maps for the glyphs shown so far
         CompleteEmbeddedFonts();
+        CompleteStructure();
         return DocumentWriter.Write(output, new FullSaveInput(this, _trailer, _version, IsEncrypted), options);
     }
 
@@ -162,6 +163,7 @@ public sealed partial class PdfDocument
 
         // Complete the embedded fonts before collecting the changes, so their final objects are written
         CompleteEmbeddedFonts();
+        CompleteStructure();
 
         // Append to the newest section, in the original's offset convention
         var newest = store.Sections[^1];

@@ -60,6 +60,9 @@ internal sealed class RecordingContentTarget : IContentTarget
     public DocumentResourceCache ResourceCache { get; }
 
     /// <inheritdoc />
+    public object Owner => this;
+
+    /// <inheritdoc />
     public ResourceRegistry GetResources()
     {
         ResourceRequests++;

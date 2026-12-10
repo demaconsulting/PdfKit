@@ -33,7 +33,7 @@ namespace DemaConsulting.PdfKit;
 ///         describe the old page tree, so read <see cref="PdfDocument.Pages"/> again after such an edit.
 ///     </para>
 /// </remarks>
-public sealed class PdfPage
+public sealed partial class PdfPage
 {
     /// <summary>
     ///     The limit on the joined content returned by <see cref="GetContentData()"/>: 512 MiB, the same as the

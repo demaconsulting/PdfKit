@@ -45,6 +45,87 @@ public partial class PdfKitLayoutTests
     }
 
     /// <summary>
+    ///     Proves that a document written with the structure builder is laid out from its structure on every page: the
+    ///     repeated header row of a table that continues on the second page is an artifact and appears once as a
+    ///     decoration, not as table content, and the running header and footer are decorations.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_Analyze_DocumentWrittenWithStructureBuilder_UsesStructureAndSkipsArtifacts()
+    {
+        // Arrange: a table with a header row and a data row on page 1, the header row repeated as an artifact and a
+        // second data row on page 2, and a running header and footer on both pages
+        using var built = PdfDocument.Create();
+        var structure = built.StructureBuilder;
+        var pages = new[] { built.AddPage(PdfPageSize.A4), built.AddPage(PdfPageSize.A4) };
+        using (var table = structure.BeginElement(PdfStandardStructureType.Table))
+        {
+            for (var index = 0; index < pages.Length; index++)
+            {
+                var content = pages[index].BeginContent();
+                using (content.Artifact(PdfArtifactType.Pagination, PdfArtifactSubtype.Header))
+                {
+                    Text(content, 72, 810, "Running header");
+                }
+
+                if (index == 0)
+                {
+                    using var headerRow = table.BeginChild(PdfStandardStructureType.TR);
+                    using var headerCell = headerRow.BeginChild(PdfStandardStructureType.TH);
+                    using (content.Tag(headerCell))
+                    {
+                        Text(content, 72, 700, "Item");
+                    }
+                }
+                else
+                {
+                    using (content.Artifact(PdfArtifactType.Layout))
+                    {
+                        Text(content, 72, 700, "Item");
+                    }
+                }
+
+                using (var row = table.BeginChild(PdfStandardStructureType.TR))
+                {
+                    using var cell = row.BeginChild(PdfStandardStructureType.TD);
+                    using (content.Tag(cell))
+                    {
+                        Text(content, 72, 680, "Row " + (index + 1));
+                    }
+                }
+
+                using (content.Artifact(PdfArtifactType.Pagination, PdfArtifactSubtype.Footer))
+                {
+                    Text(content, 72, 30, "Page " + (index + 1));
+                }
+
+                content.Finish();
+            }
+        }
+
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Act: analyze the document
+        var layout = PdfLayoutAnalyzer.Analyze(document);
+
+        // Assert: both pages from structure; the table reads as one table of three rows without a second "Item"
+        Assert.True(layout.UsedStructure);
+        Assert.All(layout.Pages, page => Assert.Equal(PdfLayoutSource.Structure, page.Source));
+        var cells = layout.Pages.SelectMany(page => page.Blocks).Select(block => block.Text).ToList();
+        Assert.Equal(["Item", "Row 1", "Row 2"], cells);
+        Assert.All(layout.Pages, page => Assert.Contains(page.Decorations, decoration => decoration is { Kind: PdfLayoutDecorationKind.Header, Text: "Running header" }));
+        Assert.All(layout.Pages, page => Assert.Contains(page.Decorations, decoration => decoration.Text.StartsWith("Page ", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    ///     Draws a line of text.
+    /// </summary>
+    /// <param name="content">The content builder.</param>
+    /// <param name="x">The horizontal position.</param>
+    /// <param name="y">The vertical position.</param>
+    /// <param name="text">The text.</param>
+    private static void Text(PdfContentBuilder content, double x, double y, string text) =>
+        content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(x, y).ShowText(text).EndText();
+    /// <summary>
     ///     Proves that pages without a usable structure fall back to geometry, page by page, and say so.
     /// </summary>
     [Fact]

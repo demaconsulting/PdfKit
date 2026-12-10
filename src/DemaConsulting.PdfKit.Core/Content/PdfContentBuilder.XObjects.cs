@@ -26,6 +26,7 @@ public sealed partial class PdfContentBuilder
     {
         ArgumentNullException.ThrowIfNull(image);
         RequirePageLevel("Do");
+        NoteDrawing();
         _writer.Name(RegisterImage(image));
         _writer.Operator("Do");
         return this;
@@ -56,6 +57,7 @@ public sealed partial class PdfContentBuilder
         RequireFinite(width);
         RequireFinite(height);
         RequirePageLevel("Do");
+        NoteDrawing();
         return WritePlaced(RegisterImage(image), new PdfMatrix(width, 0, 0, height, x, y));
     }
 
@@ -78,7 +80,15 @@ public sealed partial class PdfContentBuilder
     {
         ArgumentNullException.ThrowIfNull(form);
         RequirePageLevel("Do");
-        _writer.Name(RegisterForm(form));
+        var name = RegisterForm(form);
+
+        // A form that carries tagged content is its own tag, so it is not untagged drawing
+        if (!NoteFormDrawn(form))
+        {
+            NoteDrawing();
+        }
+
+        _writer.Name(name);
         _writer.Operator("Do");
         return this;
     }
@@ -102,7 +112,15 @@ public sealed partial class PdfContentBuilder
         RequireFinite(x);
         RequireFinite(y);
         RequirePageLevel("Do");
-        return WritePlaced(RegisterForm(form), PdfMatrix.Translation(x, y));
+        var name = RegisterForm(form);
+
+        // A form that carries tagged content is its own tag, so it is not untagged drawing
+        if (!NoteFormDrawn(form))
+        {
+            NoteDrawing();
+        }
+
+        return WritePlaced(name, PdfMatrix.Translation(x, y));
     }
 
     /// <summary>

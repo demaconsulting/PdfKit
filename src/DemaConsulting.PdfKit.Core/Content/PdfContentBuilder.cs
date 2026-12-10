@@ -69,7 +69,19 @@ public sealed partial class PdfContentBuilder
     ///     The open marked-content sequences, innermost on top: <see langword="true"/> for a sequence opened inside
     ///     the current text object.
     /// </summary>
-    private readonly Stack<bool> _markedContent = new();
+    private readonly Stack<MarkedSequence> _markedContent = new();
+
+    /// <summary>
+    ///     The number of open marked-content sequences that tag the content they hold: an artifact, or a sequence
+    ///     with a marked-content identifier.
+    /// </summary>
+    private int _coveringSequences;
+
+    /// <summary>
+    ///     A value indicating whether drawing outside any tag or artifact has already been noted for this builder, so
+    ///     that it is reported once.
+    /// </summary>
+    private bool _untaggedNoted;
 
     /// <summary>
     ///     The graphics object the content is in.
@@ -422,7 +434,7 @@ public sealed partial class PdfContentBuilder
         RequirePageOrText("BMC");
         _writer.Name(tag);
         _writer.Operator("BMC");
-        OpenMarkedContent();
+        OpenMarkedContent(tag == ArtifactTag);
         return this;
     }
 
@@ -489,12 +501,16 @@ public sealed partial class PdfContentBuilder
             throw new InvalidOperationException("The EMC operator has no matching BMC or BDC operator.");
         }
 
-        if (_markedContent.Peek() != InTextObject)
+        if (_markedContent.Peek().InText != InTextObject)
         {
             throw new InvalidOperationException("A marked-content sequence must begin and end in the same text object, or both outside text objects.");
         }
 
-        _markedContent.Pop();
+        if (_markedContent.Pop().Covering)
+        {
+            _coveringSequences--;
+        }
+
         _writer.Operator("EMC");
         return this;
     }
@@ -649,19 +665,28 @@ public sealed partial class PdfContentBuilder
     /// <exception cref="InvalidOperationException">Thrown when the property list cannot be serialized.</exception>
     private PdfContentBuilder WritePropertyList(PdfName tag, PdfDictionary properties)
     {
+        var covering = tag == ArtifactTag || properties.ContainsKey(McidKey);
         // Serialize the property list first, so a list that cannot be written leaves the content unchanged
         var bytes = ObjectSerializer.ToBytes(properties, SerializerSettings.Plain);
         _writer.Name(tag);
         _writer.Raw(bytes);
         _writer.Operator("BDC");
-        OpenMarkedContent();
+        OpenMarkedContent(covering);
         return this;
     }
 
     /// <summary>
     ///     Records a newly opened marked-content sequence.
     /// </summary>
-    private void OpenMarkedContent() => _markedContent.Push(InTextObject);
+    /// <param name="covering">Whether the sequence tags the content it holds (an artifact, or a marked-content identifier).</param>
+    private void OpenMarkedContent(bool covering)
+    {
+        _markedContent.Push(new MarkedSequence(InTextObject, covering));
+        if (covering)
+        {
+            _coveringSequences++;
+        }
+    }
 
     /// <summary>
     ///     Throws when the builder has finished.
@@ -726,4 +751,11 @@ public sealed partial class PdfContentBuilder
     /// <param name="Font">The font in effect, or <see langword="null"/> when none is set.</param>
     /// <param name="TextRise">The text rise in effect, in unscaled text space units.</param>
     private readonly record struct SavedState(FontState? Font, double TextRise);
+
+    /// <summary>
+    ///     An open marked-content sequence: whether it began inside a text object, and whether it tags its content.
+    /// </summary>
+    /// <param name="InText">Whether the sequence was begun inside a text object.</param>
+    /// <param name="Covering">Whether the sequence is an artifact or has a marked-content identifier.</param>
+    private readonly record struct MarkedSequence(bool InText, bool Covering);
 }

@@ -49,7 +49,7 @@ public sealed partial class PdfContentBuilder
     public PdfContentBuilder EndText()
     {
         RequireText("ET");
-        if (_markedContent.Count > 0 && _markedContent.Peek())
+        if (_markedContent.Count > 0 && _markedContent.Peek().InText)
         {
             throw new InvalidOperationException("A marked-content sequence begun inside the text object must end before ET.");
         }
@@ -628,7 +628,11 @@ public sealed partial class PdfContentBuilder
     private FontState RequireFont(string name)
     {
         RequireText(name);
-        return _font ?? throw new InvalidOperationException($"The {name} operator needs a font; set one with SetFont first.");
+        var font = _font ?? throw new InvalidOperationException($"The {name} operator needs a font; set one with SetFont first.");
+
+        // Every caller shows text next
+        NoteDrawing();
+        return font;
     }
 
     /// <summary>
