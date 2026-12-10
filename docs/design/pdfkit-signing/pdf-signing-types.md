@@ -29,7 +29,8 @@ values written as `/P` of the DocMDP transform parameters (ISO 32000-2 §12.8.2.
 by a period (locking a field locks its kids); `Include` locks listed names, `Exclude` all others, and `All` every field.
 
 **PdfFieldLock.IsSameAs(other)** (internal): the same action and, unless the action is `All`, the same set of listed
-names compared by ordinal string comparison in any order. The signer uses it to accept a requested lock equal to a field's own lock.
+names compared by ordinal string comparison in any order. The signer uses it to accept a requested lock equal to a
+field's own lock.
 
 **PdfFieldLock.Validate(parameterName)** (internal): refuses an undefined action, a null field list or a null or empty
 name, and an `Include` lock without names, naming the option that holds the lock.
