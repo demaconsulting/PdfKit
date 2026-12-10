@@ -146,6 +146,20 @@ public class PdfGraphicsStateTests
     }
 
     /// <summary>
+    ///     Proves that the shared initial color cannot be changed through its component list.
+    /// </summary>
+    [Fact]
+    public void PdfColorState_Initial_Components_CannotBeMutated()
+    {
+        // Arrange: the shared initial color's component list, seen as a mutable list
+        var list = Assert.IsAssignableFrom<IList<PdfObject>>(PdfColorState.Initial.Components);
+
+        // Act / Assert: a write through the list is refused, so the initial color is unchanged
+        Assert.Throws<NotSupportedException>(() => list[0] = new PdfInteger(1));
+        Assert.Equal([0.0], PdfColorState.Initial.GetValues());
+    }
+
+    /// <summary>
     ///     Proves that dash patterns copy their lengths, compare by value, and describe themselves.
     /// </summary>
     [Fact]

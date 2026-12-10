@@ -17,8 +17,6 @@ sections:
                 justification: |
                   Provides a built-in mechanism to verify the tool is functioning correctly
                   in the deployment environment. A summary is printed for human review.
-                children:
-                  - PdfKitTool-Utilities-SafePaths
                 tests:
                   - Validation_Run_WithSilentContext_PrintsSummary
                   - Validation_Run_InformationTable_AllRowsHaveSameWidth

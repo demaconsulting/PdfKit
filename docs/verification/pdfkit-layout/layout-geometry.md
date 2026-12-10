@@ -69,6 +69,10 @@ sequence 1 with no subtype. This scenario is tested by `LayoutGlyph_Project_Arti
 ±10,000,000, a reversed box is reordered, a NaN size falls back to the box height, a size of 10⁹ is bounded to 100,000,
 and a zero size with a zero box becomes 0.1. This scenario is tested by `LayoutGlyph_Create_HostileValues_Sanitized`.
 
+**LayoutGlyph_Create_HostileDisplayBounds_Bounded**: display bounds of 10³⁰⁰ points are bounded to ±10,000,000 on every
+edge with a finite area, and ordinary bounds are kept. This scenario is tested by
+`LayoutGlyph_Create_HostileDisplayBounds_Bounded`.
+
 **LayoutGlyph_Create_TextClasses_SpacesAndMarks**: a space and a no-break space are whitespace; U+0301 is a combining
 mark; a ligature, an empty text, and an unmapped glyph are neither. This scenario is tested by
 `LayoutGlyph_Create_TextClasses_SpacesAndMarks`.
@@ -80,6 +84,10 @@ touching it in insertion order, not the distant one. This scenario is tested by
 **SpatialGrid_Query_AllAtOnePoint_CappedCandidates**: with 10,000 items at one point, a query returns exactly the first
 64 items, and the first 3 with a limit of 3. This scenario is tested by
 `SpatialGrid_Query_AllAtOnePoint_CappedCandidates`.
+
+**SpatialGrid_Query_LimitReached_ReportsTruncation**: with 200 items at one point, a query with the default limit
+returns 64 items and reports truncation, a query with a limit of 201 returns all 200 and reports none, and a query on
+one far item reports none. This scenario is tested by `SpatialGrid_Query_LimitReached_ReportsTruncation`.
 
 **SpatialGrid_Query_HugeBoxes_FoundWithBoundedCells**: an item two million units wide is found by a small query inside
 it, and a query over everything finds the huge item and two sparse items in insertion order. This scenario is tested

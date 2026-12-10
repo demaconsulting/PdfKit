@@ -55,6 +55,11 @@ tagged page and a blank unreferenced page are usable, and so is the whole; a one
 has a usable tree but is not usable. This scenario is tested by
 `PdfLogicalStructure_IsUsable_AllReferencesEmpty_NotUsable`.
 
+**PdfLogicalStructure_IsUsable_TruncatedTextExtraction_NotUsable** (boundary): a fully tagged page is usable when read
+with the default limits; read with a text length limit of two letters, the page and the document are flagged truncated
+and are not usable, although the letters extracted are all covered. This scenario is tested by
+`PdfLogicalStructure_IsUsable_TruncatedTextExtraction_NotUsable`.
+
 **PdfLogicalStructure_Read_ArtifactsKeptOnlyWhenRequested**: the page number artifact and five loose letters are kept
 only with `IncludeArtifacts`; the coverage is the same either way. This scenario is tested by
 `PdfLogicalStructure_Read_ArtifactsKeptOnlyWhenRequested`.

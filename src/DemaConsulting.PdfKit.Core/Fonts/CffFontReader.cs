@@ -337,13 +337,58 @@ internal sealed class CffFontReader
     /// <returns>The glyph count; 0 when unknown.</returns>
     private static int ReadGlyphCount(ReadOnlySpan<byte> data, Dictionary<int, double[]> topDict, ICollection<string> warnings)
     {
-        if (!TryGetOffset(topDict, CharStringsOperator, data.Length, out var offset) || offset + 2L > data.Length)
+        // The whole INDEX (offset size, offsets, and data range) must be usable before its count is believed
+        if (!TryGetOffset(topDict, CharStringsOperator, data.Length, out var offset))
         {
             warnings.Add("The CFF program has no readable CharStrings INDEX; its glyphs are not mapped.");
             return 0;
         }
 
-        return (data[offset] << 8) | data[offset + 1];
+        try
+        {
+            var position = offset;
+            return ReadIndex(data, ref position).Length;
+        }
+        catch (PdfFormatException)
+        {
+            warnings.Add("The CFF program has no readable CharStrings INDEX; its glyphs are not mapped.");
+            return 0;
+        }
+    }
+
+    /// <summary>
+    ///     Validates the INDEXes a CFF program must hold: the Name, Top DICT, String, and global subroutine INDEXes and a
+    ///     non-empty CharStrings INDEX that the first Top DICT locates.
+    /// </summary>
+    /// <param name="data">The program bytes (the bare CFF data).</param>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when an INDEX is truncated or has invalid offsets, the Top DICT is empty or malformed, or the
+    ///     CharStrings INDEX is missing or empty.
+    /// </exception>
+    public static void ValidateStructure(ReadOnlySpan<byte> data)
+    {
+        Require(data, 0, 4);
+        var position = (int)data[2];
+        ReadIndex(data, ref position);
+        var topDicts = ReadIndex(data, ref position);
+        ReadIndex(data, ref position);
+        ReadIndex(data, ref position);
+        if (topDicts.Length == 0)
+        {
+            throw new PdfFormatException("The CFF Top DICT INDEX is empty.", position);
+        }
+
+        var topDict = ReadDict(data, topDicts[0].Offset, topDicts[0].Length);
+        if (!TryGetOffset(topDict, CharStringsOperator, data.Length, out var offset))
+        {
+            throw new PdfFormatException("The CFF program has no CharStrings INDEX.", position);
+        }
+
+        position = offset;
+        if (ReadIndex(data, ref position).Length == 0)
+        {
+            throw new PdfFormatException("The CFF CharStrings INDEX is empty.", offset);
+        }
     }
 
     /// <summary>

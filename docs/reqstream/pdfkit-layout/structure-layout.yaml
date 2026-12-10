@@ -40,12 +40,14 @@ sections:
               The StructureLayout unit shall lay out each figure-like element (figures, formulas, and form fields) as
               one figure with its first drawn image, its alternate description, and the text and letters tagged inside
               it, and each image under another element as a figure of that element, leaving images out when images are
-              not included.
+              not included, and key the images of the page by one page-wide ranking so that images of different
+              figures in the same slot have distinct content keys.
             justification: |
               Tagged figures carry the descriptions consumers need for images; images inside paragraphs are content
               too.
             tests:
               - StructureLayout_Layout_FiguresAndImages_FiguresWithDescriptions
+              - StructureLayout_Layout_ImagesInSeparateFigures_DistinctPageWideKeys
 
           - id: PdfKitLayout-StructureLayout-Types
             title: >-

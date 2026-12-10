@@ -260,7 +260,15 @@ internal static class SigningTestDocuments
         AddField(document, fieldName, value);
         if (certifyLevel is not null)
         {
-            document.Catalog["Perms"] = new PdfDictionary { ["DocMDP"] = value };
+            // Like the signing workflow: /DocMDP joins existing permissions, or new permissions are created
+            if (document.Catalog.Get<PdfDictionary>("Perms", document) is { } permissions)
+            {
+                permissions["DocMDP"] = value;
+            }
+            else
+            {
+                document.Catalog["Perms"] = new PdfDictionary { ["DocMDP"] = value };
+            }
         }
 
         // Save with the placeholders tracked and write the byte range around the contents

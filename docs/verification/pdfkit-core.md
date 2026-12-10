@@ -916,6 +916,14 @@ Reads a hand-written tree with an element that lists itself, an element shared b
 a chain of 10,000 nested elements. Asserts the tree is cut at the default depth of 256 (259 elements), truncated and
 unusable, and that the cycle, sharing, role-map cycle, and depth are reported.
 
+### Tagged Writing: Untagged Content Allowed, Reported, or Refused
+
+**Test**: `PdfKitCore_StructureWriting_UntaggedContent_AllowReportThrow_HandledAsChosen`
+
+Draws a line of text outside any tag on a page under each of the three handlings of untagged content. Asserts that the
+default is to allow it, that allowing it leaves no issue, that reporting it records one `UntaggedContent` issue with
+page index 0, and that refusing it throws for the untagged text while text inside a tag and inside an artifact is drawn.
+
 ### Tagged Writing: Table Across Pages Reads Back as One Table
 
 **Test**: `PdfKitCore_StructureWriting_TableAcrossPages_ReadsBackAsOneTable`

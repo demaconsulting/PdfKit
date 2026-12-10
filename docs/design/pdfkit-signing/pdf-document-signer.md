@@ -33,10 +33,13 @@ cancellationToken)**: validate the arguments and options, then take a snapshot o
 document is refused, a repaired one too, a created document is saved in full, an opened one incrementally so its
 pending edits become their own revision and the document object is not changed). Then:
 
-1. Open the snapshot; read the fields and the certification; refuse a new signature under `NoChanges` and a
-   certification when a signature or certification exists (a signature field counts as signed when it has any
-   non-null `/V`, even one that is not a readable dictionary). The output stream must be writable and, when seekable,
-   at position 0 (`ArgumentException`, like `PdfDocument.Save`).
+1. Open the snapshot; read the fields and the certification (the one recorded by the document's first signed revision:
+   the revision a signature covers is opened and must name that signature in `/Perms /DocMDP` with a valid DocMDP level
+   and no earlier signature, so an unsigned update that removes or redirects the latest catalog's claim does not lift
+   it; the latest catalog is used only when no signature qualifies); refuse a new signature under `NoChanges` and a
+   certification when a signature or certification exists (a signature field counts as signed when it has any non-null
+   `/V`, even one that is not a readable dictionary). The output stream must be writable and, when seekable, at position
+   0 (`ArgumentException`, like `PdfDocument.Save`).
 2. Resolve the field (SignatureFieldBuilder); a visible signature needs an area. A new field in a document certified
    with `FormFilling` (`/P 2`) is refused with `PdfSigningException` before the signer is called, unless
    `AllowNewSignatureFieldsUnderFormFillCertification` is set, because the verifier treats it as a disallowed change;
@@ -53,7 +56,9 @@ pending edits become their own revision and the document object is not changed).
 6. When the CMS fits, write it and return; otherwise, with an estimated reservation, rebuild once from step 1 with the
    measured size plus a margin (calling the signer and authority again); with an explicit reservation, or after the
    retry, throw naming the size needed.
-7. Write the finished file to the output.
+7. Write the finished file to the output. Cancellation is honored only before the first byte is written (the write
+   itself is not canceled, so a canceled call never leaves a partial file), and a seekable stream is then truncated
+   to the end of the file, so stale bytes of longer earlier content do not remain.
 
 The reservation is the CMS estimate plus 10 percent, plus 512 bytes, rounded up to 1 KiB, between 1 KiB and 4 MiB.
 The signing time is truncated to whole seconds (the resolution of a PDF date).
@@ -77,7 +82,8 @@ client's estimate as the reservation.
 (before any key operation); `PdfUnsupportedFeatureException` for encrypted documents; `InvalidOperationException` for
 repaired documents; `PdfSigningException` for permissions, unusable fields, appearance text, insufficient space, and
 failures of the signer or authority (with the inner exception); `OperationCanceledException` on cancellation. Nothing
-is written to the output unless signing succeeds.
+is written to the output unless signing succeeds; an I/O failure while writing is reported as `IOException` and may
+leave a partial file on the stream.
 
 ### Dependencies
 

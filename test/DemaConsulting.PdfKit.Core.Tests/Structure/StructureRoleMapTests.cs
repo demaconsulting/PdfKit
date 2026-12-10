@@ -45,6 +45,15 @@ public class StructureRoleMapTests
         Assert.Equal(7, StructureRoleMap.GetHeadingLevel(h7));
         Assert.Null(StructureRoleMap.GetHeadingLevel(new PdfName("H")));
         Assert.Null(StructureRoleMap.GetHeadingLevel(h0));
+
+        // Act / Assert: PDF 2.0 allows any level, so every level up to Int32.MaxValue is a heading and larger ones are not
+        Assert.Equal(int.MaxValue, StructureRoleMap.GetHeadingLevel(new PdfName("H2147483647")));
+        Assert.Equal(1000000000, StructureRoleMap.GetHeadingLevel(new PdfName("H1000000000")));
+        Assert.True(StructureRoleMap.IsStandardType(new PdfName("H2147483647"), pdf2: true));
+        Assert.Null(StructureRoleMap.GetHeadingLevel(new PdfName("H2147483648")));
+        Assert.Null(StructureRoleMap.GetHeadingLevel(new PdfName("H99999999999")));
+        Assert.Null(StructureRoleMap.GetHeadingLevel(new PdfName("H01")));
+        Assert.False(StructureRoleMap.IsStandardType(new PdfName("H2147483648"), pdf2: true));
     }
 
     /// <summary>

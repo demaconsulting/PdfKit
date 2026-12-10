@@ -106,7 +106,8 @@ chaining with the mutual candidate rule is simpler, bounded, and column-aware.
 `ArgumentNullException` for null lines, blocks, options, or entries; `ArgumentOutOfRangeException` naming the option for
 values outside the ranges above. Line values come from sanitized glyphs, so no input can fail the segmentation; neighbor
 queries are capped by the grid (64 candidates, bounded scan), so hostile pages (many lines at one point) stay
-near-linear.
+near-linear. A capped query cannot confirm what lies near a line, so such a line gets no candidate (it is not joined),
+which splits blocks rather than risking a merge across a neighbor that was not examined.
 
 ### Dependencies
 

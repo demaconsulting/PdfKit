@@ -39,13 +39,15 @@ sections:
                   The PdfAction unit shall report remote go-to actions (file specification, file name from a string or
                   the /UF or /F of a file specification dictionary, destination as written, new-window flag) and launch
                   actions (file specification, also from the Windows parameters, file name, new-window flag) without
-                  opening, resolving, or checking the files.
+                  opening, resolving, or checking the files; the Windows-parameters fallback applies to launch
+                  actions only.
                 justification: |
                   Targets outside the document cannot be resolved by the library and launching files is a security
                   decision of the application.
                 tests:
                   - PdfAction_RemoteGoTo_ReportedRaw
                   - PdfAction_RemoteGoTo_StringFileNoDestination
+                  - PdfAction_RemoteGoTo_WinWithoutFile_HasNoFile
                   - PdfAction_Launch_ReportedRaw
 
               - id: PdfKitCore-PdfAction-Generic

@@ -90,12 +90,13 @@ internal readonly record struct TextFrame
     }
 
     /// <summary>
-    ///     Creates the frame of a direction rounded to a direction tolerance, so that letters whose directions differ
-    ///     by less than the tolerance share one frame.
+    ///     Creates the frame of a direction rounded to a direction tolerance, so that letters whose directions fall in
+    ///     the same bucket of that width share one frame.
     /// </summary>
     /// <remarks>
     ///     The direction is rounded to the nearest multiple of <paramref name="tolerance"/>, so with the default
-    ///     tolerance of 1 degree every direction in [359.5, 0.5) shares the upright frame.
+    ///     tolerance of 1 degree every direction in [359.5, 0.5) shares the upright frame. Buckets are fixed, so two
+    ///     directions less than the tolerance apart can still fall in neighboring buckets and have different frames.
     /// </remarks>
     /// <param name="degrees">The direction in display degrees clockwise; a non-finite value is treated as 0.</param>
     /// <param name="tolerance">The bucket width in degrees; must be finite and greater than 0.</param>

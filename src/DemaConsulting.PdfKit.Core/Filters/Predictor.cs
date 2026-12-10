@@ -114,7 +114,7 @@ internal static class Predictor
         {
             None => data,
             Tiff => DecodeTiff(data, colors, bitsPerComponent, colors * (long)columns, (int)rowBytes),
-            _ => DecodePng(data, (int)Math.Max(1, (long)colors * bitsPerComponent / 8), (int)rowBytes),
+            _ => DecodePng(data, (int)(((long)colors * bitsPerComponent + 7) / 8), (int)rowBytes),
         };
     }
 

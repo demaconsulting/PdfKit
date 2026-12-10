@@ -43,8 +43,8 @@ internal static class ObjectStreamWriter
     /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="objects"/> or a body is null.</exception>
     /// <exception cref="ArgumentException">
-    ///     Thrown when there are no objects, more than <see cref="MaxObjectsPerStream"/>, or an object number is
-    ///     not positive.
+    ///     Thrown when there are no objects, more than <see cref="MaxObjectsPerStream"/>, an object number is
+    ///     not positive, or an object number appears more than once (the number-to-index mapping must be unique).
     /// </exception>
     public static PdfStream Build(IReadOnlyList<(int Number, byte[] Body)> objects, bool compress)
     {
@@ -58,6 +58,7 @@ internal static class ObjectStreamWriter
 
         // Header: "number offset" pairs, where each offset counts from the start of the first body
         var header = new StringBuilder();
+        var seen = new HashSet<int>();
         var bodyOffset = 0L;
         foreach (var (number, body) in objects)
         {
@@ -71,6 +72,10 @@ internal static class ObjectStreamWriter
                 throw new ArgumentException("Object numbers in an object stream must be positive.", nameof(objects));
             }
 
+            if (!seen.Add(number))
+            {
+                throw new ArgumentException($"Object number {number} appears more than once in the object stream.", nameof(objects));
+            }
             header.Append(CultureInfo.InvariantCulture, $"{number} {bodyOffset} ");
             bodyOffset += body.Length + 1;
         }

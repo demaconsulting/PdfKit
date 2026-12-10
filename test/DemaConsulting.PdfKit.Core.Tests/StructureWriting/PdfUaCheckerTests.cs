@@ -88,6 +88,36 @@ public class PdfUaCheckerTests
     }
 
     /// <summary>
+    ///     Proves that identification with a part other than 1 (an empty part, or part 2) is not PDF/UA-1 identification,
+    ///     and that part 1 is, written as an element or as an attribute.
+    /// </summary>
+    [Fact]
+    public void PdfUaChecker_Check_PdfUaPartNotOne_ReportsMissingIdentification()
+    {
+        // Arrange: documents whose XMP states part 2, an empty part, part 1 as an element, and part 1 as an attribute
+        static string Packet(string description) =>
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" +
+            $"<rdf:Description rdf:about=\"\" xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\" {description}</rdf:Description></rdf:RDF></x:xmpmeta>";
+        static List<PdfUaIssueKind> Kinds(string xmp)
+        {
+            using var document = Build((built, _, _) =>
+            {
+                built.StructureBuilder.Language = "en";
+                built.Info.Title = "Title";
+                built.SetXmpMetadata(xmp);
+            });
+            return [.. PdfUaChecker.Check(document).Select(issue => issue.Kind)];
+        }
+
+        // Act / Assert: only part 1 identifies the document as PDF/UA-1
+        Assert.Contains(PdfUaIssueKind.MissingPdfUaIdentification, Kinds(Packet("><pdfuaid:part>2</pdfuaid:part>")));
+        Assert.Contains(PdfUaIssueKind.MissingPdfUaIdentification, Kinds(Packet("><pdfuaid:part></pdfuaid:part>")));
+        Assert.Contains(PdfUaIssueKind.MissingPdfUaIdentification, Kinds(Packet("pdfuaid:part=\"two\">")));
+        Assert.DoesNotContain(PdfUaIssueKind.MissingPdfUaIdentification, Kinds(Packet("><pdfuaid:part>1</pdfuaid:part>")));
+        Assert.DoesNotContain(PdfUaIssueKind.MissingPdfUaIdentification, Kinds(Packet("pdfuaid:part=\"1\">")));
+    }
+
+    /// <summary>
     ///     Proves that a link annotation outside the structure and a page with annotations that does not follow the
     ///     structure for its tab order are reported, and that an annotation in the structure with the tab order is not.
     /// </summary>

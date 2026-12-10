@@ -60,6 +60,14 @@ added. This scenario is tested by `CrossReferenceRepair_AddObjectStreams_ObjectS
 the root of a new trailer, leaving the scanned trailer unchanged. This scenario is tested by
 `CrossReferenceRepair_AddObjectStreams_CompressedCatalog_SetsRoot`.
 
+**CrossReferenceRepair_AddObjectStreams_RootNamesNonCatalog_UsesCompressedCatalog** (error path): a trailer root naming
+an existing page-tree object does not hide the compressed catalog, which becomes the root. This scenario is tested by
+`CrossReferenceRepair_AddObjectStreams_RootNamesNonCatalog_UsesCompressedCatalog`.
+
+**CrossReferenceRepair_AddObjectStreams_RootNamesCompressedCatalog_KeepsRoot**: a root naming a compressed catalog is
+kept even when a later catalog exists. This scenario is tested by
+`CrossReferenceRepair_AddObjectStreams_RootNamesCompressedCatalog_KeepsRoot`.
+
 **CrossReferenceRepair_AddObjectStreams_DirectAndCompressedVersions_LaterWins**: a compressed version after a direct
 one wins, and a direct version after a compressed one wins. This scenario is tested by
 `CrossReferenceRepair_AddObjectStreams_DirectAndCompressedVersions_LaterWins`.

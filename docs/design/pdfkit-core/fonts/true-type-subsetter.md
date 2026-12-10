@@ -7,7 +7,7 @@
 The `TrueTypeSubsetter` unit builds the font programs PdfKit embeds. Its responsibility is the byte-level assembly of
 sfnt font programs: TrueType subsets that keep glyph IDs stable, standalone copies of whole faces, and the table
 directory with its checksums. It validates the glyph data of TrueType faces up front so that building a program can
-never fail on font data. Glyph outlines are copied, never interpreted.
+never fail on font data. Glyph outlines are copied, never interpreted; a simple glyph's payload is only bounds-checked.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Fonts/TrueTypeSubsetter.cs`, `GlyfTable.cs`, and `SfntWriter.cs`.
 
@@ -17,6 +17,7 @@ Source files: `src/DemaConsulting.PdfKit.Core/Fonts/TrueTypeSubsetter.cs`, `Glyf
   a `long[]` of glyph count plus one entries relative to `glyf`, the direct component glyph IDs of each glyph as
   `int[][]` (empty for simple and empty glyphs), and the `yMax` of each glyph header as `short?[]` (null for an empty
   glyph). Invariants: offsets never decrease and stay inside `glyf`; every non-empty glyph holds its 10-byte header;
+  every simple glyph's end points, instructions, flags, and coordinates lie inside the glyph;
   every component ID is below the glyph count; the composite graph is acyclic and at most `MaxCompositeDepth` (16)
   levels deep.
 - **TrueTypeSubsetter** and **SfntWriter** are stateless static classes.
@@ -26,7 +27,10 @@ Source files: `src/DemaConsulting.PdfKit.Core/Fonts/TrueTypeSubsetter.cs`, `Glyf
 **GlyfTable.Read(SfntFace face)**: validates the glyph data of a TrueType face.
 
 - *Algorithm*: read the `loca` offsets (halved 16-bit or 32-bit by `indexToLocFormat`) and check them; read each
-  glyph's header and, for a negative contour count, walk its component records (flags, glyph index, word or byte
+  glyph's header and, for a non-negative contour count above 0, bounds-check the simple glyph (the contour end points,
+  which must not decrease, the instruction length and bytes, the flags with their repeat counts, which must describe
+  exactly the points the last end point implies, and the x and y coordinate bytes the flags announce); for a negative
+  contour count, walk its component records (flags, glyph index, word or byte
   arguments, and an optional scale, x and y scales, or 2 by 2 matrix) inside the glyph's range. Then an iterative
   depth-first walk colors glyphs on the stack: reaching a glyph on the stack is a cycle, and a finished composite's
   depth is one more than its deepest component.

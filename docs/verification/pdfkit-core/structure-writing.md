@@ -10,9 +10,7 @@ StructureBookkeeper, and PdfUaChecker); nothing is mocked. Documents are built w
 builder, form XObjects, and standard fonts and the *Document* subsystem's pages, annotations, and tree writer, saved
 (in full or incrementally) by the *Writing* subsystem, reopened with the *Document* subsystem, and read back with the
 *Structure* subsystem's `PdfStructureTree` and `PdfStructureContent`, which is how a consumer sees them. These are the
-subsystem's documented dependencies and are used as they are. The untagged content guard and the PDF/UA helpers are
-proven by their unit tests (`PdfStructureBuilderTests` and `PdfUaCheckerTests`) until a subsystem-level scenario is
-added.
+subsystem's documented dependencies and are used as they are.
 
 ### Test Environment
 
@@ -29,6 +27,9 @@ N/A - standard test environment; all inputs are created in memory.
   found, the removed ones are not, and the first root object, no longer needed, is emptied.
 - An incremental update of a tagged document keeps the original bytes, appends the new element to the root, continues
   the parent tree keys, and reads back with the original.
+- Content drawn outside any tag or artifact is allowed, recorded, or refused as the caller chooses.
+- Enabling PDF/UA writes the identification and title, the checker accepts the complete document, and it reports a
+  document without the identification.
 
 ### Test Scenarios
 
@@ -48,3 +49,15 @@ scenario is tested by `StructureWritingSubsystem_IdsRemovedBetweenSaves_IdTreeSh
 given a second page with a second paragraph, and saved incrementally: the update starts with the original bytes, has
 two pages, the root has two kids, the next parent tree key is 2, and the second page's MCID 0 finds a `P` element. This
 scenario is tested by `StructureWritingSubsystem_IncrementalSave_KeepsOriginalBytes`.
+
+**StructureWritingSubsystem_UntaggedContent_AllowReportThrow_HandledAsChosen**: text drawn outside any tag under the
+allow handling leaves no record; under the report handling one issue of kind `UntaggedContent` with page index 0 is
+recorded for the content builder; under the throw handling text inside a tag and inside an artifact is drawn and
+untagged text is refused with an `InvalidOperationException`. This scenario is tested by
+`StructureWritingSubsystem_UntaggedContent_AllowReportThrow_HandledAsChosen`.
+
+**StructureWritingSubsystem_PdfUa_IdentificationWrittenAndCheckerReportsProblems**: a document with language `en`,
+PDF/UA enabled with a title, and one tagged paragraph, saved and reopened: the XMP metadata holds the `pdfuaid:part`
+identification and the title, the information dictionary agrees, and the checker reports nothing; the same document with
+the title only in the information dictionary and no identification is reported as missing the PDF/UA identification.
+This scenario is tested by `StructureWritingSubsystem_PdfUa_IdentificationWrittenAndCheckerReportsProblems`.

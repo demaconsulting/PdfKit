@@ -61,5 +61,6 @@ sections:
                   A device that has all it needs, such as a text extractor at its text length limit, must not keep the
                   interpreter working through the rest of a hostile fan-out until an interpreter limit stops it.
                 tests:
+                  - PdfContentDevice_RequestStop_NotedUntilCleared
                   - PdfContentInterpreter_Run_DeviceRequestsStop_RunEnds
                   - PdfTextExtractor_Run_TextLengthLimit_StopsRun

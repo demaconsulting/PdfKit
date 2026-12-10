@@ -30,8 +30,17 @@ leading bytes produce the exact table with the free-list head and the trailer, a
 `CrossReferenceWriter_WriteTable_SparseNumbers_WritesOneSubsectionPerRun`.
 
 **CrossReferenceWriter_WriteTable_InvalidEntries_ThrowsArgumentException** (error path): a duplicate number, object 0,
-a compressed entry, and an eleven-digit offset are refused. This scenario is tested by
+a compressed entry, an eleven-digit offset, a generation above 65535 or below 0, a negative offset, and a free entry
+with an out-of-range generation or offset are refused. This scenario is tested by
 `CrossReferenceWriter_WriteTable_InvalidEntries_ThrowsArgumentException`.
+
+**CrossReferenceWriter_WriteTable_BoundaryValues_Writes20ByteEntries** (boundary): the largest ten-digit offset and
+generation 65535 are written at their full field widths. This scenario is tested by
+`CrossReferenceWriter_WriteTable_BoundaryValues_Writes20ByteEntries`.
+
+**CrossReferenceWriter_WriteStream_InvalidEntries_ThrowsArgumentException** (error path): a negative offset, a
+generation above 65535, and a compressed entry with a negative index are refused by the stream form. This scenario is
+tested by `CrossReferenceWriter_WriteStream_InvalidEntries_ThrowsArgumentException`.
 
 **CrossReferenceWriter_WriteTableAndEnd_MinimalFile_ReadsBack**: a two-object file with a table and its end is read
 by the reader with both objects, the trailer, and one classic section. This scenario is tested by

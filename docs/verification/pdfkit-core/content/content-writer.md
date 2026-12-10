@@ -19,7 +19,8 @@ standard test environment.
 - Operands are separated by single spaces, operators end the line, arrays have no inner padding, and names, strings,
   and dictionaries use object syntax with its escapes.
 - Operations are written on one line each with reals keeping their decimal point and operators written byte for byte;
-  inline images are written with one parameter per line, `ID`, one space, the data, and `EI` on its own line; an
+  inline images are written with one parameter per line, `ID`, one space, the data, and `EI` after a line feed (after a
+  space when the data ends in a carriage return); an
   operation that cannot be written leaves the output unchanged.
 
 #### Test Scenarios
@@ -55,6 +56,11 @@ own lines. This scenario is tested by `ContentWriter_Operation_OperandsAndOperat
 **ContentWriter_InlineImage_ParametersAndData_WrittenWithEi** (boundary): an image whose data begins with a space and
 holds NUL and FF bytes, followed by `Q` and an image without parameters or data, is written as the exact bytes. This
 scenario is tested by `ContentWriter_InlineImage_ParametersAndData_WrittenWithEi`.
+
+**ContentWriter_InlineImage_DataEndingInEndOfLineByte_RoundTrips** (boundary): inline image data ending in CR, a lone
+CR, CR LF CR, LF, and data ending in a plain byte are each written, followed by `Q`, and parsed back with no issue,
+the data unchanged, and `Q` as the next operation. This scenario is tested by
+`ContentWriter_InlineImage_DataEndingInEndOfLineByte_RoundTrips`.
 
 **ContentWriter_Operation_UnwritableOperand_WritesNothing** (error path): an operation and inline image parameters
 holding a name with a NUL byte, and a null operation, are refused, and only the earlier `q` was written. This scenario

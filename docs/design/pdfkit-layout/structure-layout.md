@@ -61,11 +61,12 @@ elements and c content items.
    element ends the run and is visited; when the content is exhausted the run is ended and the frame popped.
    Annotations and content of other pages are skipped.
 2. *Content order.* The letters of the pending items, of the artifacts, and the unreferenced letters are put into
-   content order (`InContentOrder`: by content location path (`PdfContentLocation.GetPath`) element by element, a
-   prefix first, then `PdfLetter.IndexInOperation`, then input position; duplicates by reference removed). The first
+   content order (`InContentOrder`: by content location path (`PdfContentLocation.GetPath`) element by element, a prefix
+   first, then `PdfLetter.IndexInOperation`, then input position; duplicates by reference removed). The first
    `MaxLetters` are kept and projected with `LayoutGlyph.Project`, so their content indexes are comparable with the
-   content keys of images (`FigureDetector.ContentKeys`). The page is truncated when the logical page reports a text
-   extraction limit or letters were dropped.
+   content keys of images (`FigureDetector.ContentKeys`), which are computed once for all drawn images of the page
+   (structured and missed), so that images of different figures in the same slot get distinct ranks. The page is
+   truncated when the logical page reports a text extraction limit or letters were dropped.
 3. *Items.* Each pending item takes the glyphs of its letters that were kept and not yet taken by another item (so
    every glyph lands once). A block groups its glyphs (in content order) with `WordGrouper` and `LineGrouper`, orders
    the lines by the smallest logical position of their glyphs (so a paragraph continued from one column into the next

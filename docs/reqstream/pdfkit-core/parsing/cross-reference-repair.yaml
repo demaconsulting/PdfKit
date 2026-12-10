@@ -52,14 +52,17 @@ sections:
                 title: >-
                   The CrossReferenceRepair unit shall add the objects of the object streams found, letting the later
                   of a direct and a compressed version win, skipping streams that cannot be opened, and taking a
-                  compressed catalog as Root when the trailer has none.
+                  compressed catalog as Root when the trailer's Root is missing or is not a catalog of the generation
+                  named.
                 justification: |
                   In files with object streams most objects, often including the catalog, can only be found inside
-                  the streams.
+                  the streams; a Root naming an existing non-catalog object must not hide the real catalog.
                 tests:
                   - CrossReferenceRepair_Scan_StreamTrailerAndObjectStream_AreRecorded
                   - CrossReferenceRepair_AddObjectStreams_ObjectStream_AddsCompressedObjects
                   - CrossReferenceRepair_AddObjectStreams_CompressedCatalog_SetsRoot
+                  - CrossReferenceRepair_AddObjectStreams_RootNamesNonCatalog_UsesCompressedCatalog
+                  - CrossReferenceRepair_AddObjectStreams_RootNamesCompressedCatalog_KeepsRoot
                   - CrossReferenceRepair_AddObjectStreams_DirectAndCompressedVersions_LaterWins
                   - CrossReferenceRepair_AddObjectStreams_UnreadableStream_IsSkipped
 

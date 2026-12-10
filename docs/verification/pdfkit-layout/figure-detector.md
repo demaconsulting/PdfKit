@@ -58,6 +58,10 @@ by `FigureDetector_ContentKeys_NoLettersOrLocations_RankedInOrder`.
 page `Background`, a region tightly around the text block `TextBackground`, and a large region with the block on it and
 a 20-point-wide region `None`. This scenario is tested by `FigureDetector_Classify_Regions_ExclusionReasons`.
 
+**FigureDetector_Classify_ManyBlocksOnImage_AllCountedForCoverage**: with 100 identical small blocks on a tall narrow
+image and a coverage limit between the coverage of 64 blocks and of all 100, the image is a text background, so every
+block was counted. This scenario is tested by `FigureDetector_Classify_ManyBlocksOnImage_AllCountedForCoverage`.
+
 **FigureDetector_Classify_CustomOptions_LimitsFollowOptions**: a strict option set makes a 150-point region too small
 and a 300-point region a background, a lenient set keeps a 2-point region and a whole-page region, and a page without
 text uses the default body size. This scenario is tested by `FigureDetector_Classify_CustomOptions_LimitsFollowOptions`.

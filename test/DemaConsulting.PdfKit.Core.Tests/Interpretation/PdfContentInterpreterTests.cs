@@ -338,6 +338,24 @@ public class PdfContentInterpreterTests
     }
 
     /// <summary>
+    ///     Proves that close-path without a subpath to close is skipped with an out-of-context issue, and that it
+    ///     still closes a subpath when there is one.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_ClosePathWithoutSubpath_ReportedAsOutOfContext()
+    {
+        // Arrange / Act: h on an empty path, then after a subpath was ended, then in a real subpath
+        var world = new ContentTestWorld();
+        var device = world.Run("h 0 0 m 5 5 l S h 0 0 m 5 0 l h S");
+
+        // Assert: the two stray closes are reported, the one in a subpath is not
+        Assert.Equal([PdfContentIssueKind.OperatorOutOfContext, PdfContentIssueKind.OperatorOutOfContext], device.IssueKinds);
+        Assert.Equal(
+            [PdfPathSegmentKind.MoveTo, PdfPathSegmentKind.LineTo, PdfPathSegmentKind.ClosePath],
+            device.Paths[1].Path.Segments.Select(segment => segment.Kind));
+    }
+
+    /// <summary>
     ///     Proves what each painting operator reports: fill, stroke, close, and fill rule; <c>n</c> and painting an
     ///     empty path report nothing.
     /// </summary>

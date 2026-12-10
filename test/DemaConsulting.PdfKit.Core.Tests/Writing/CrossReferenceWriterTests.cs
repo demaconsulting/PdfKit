@@ -69,16 +69,62 @@ public class CrossReferenceWriterTests
     [Fact]
     public void CrossReferenceWriter_WriteTable_InvalidEntries_ThrowsArgumentException()
     {
-        // Arrange: a duplicate number, object 0, a compressed entry, and an offset beyond ten digits
+        // Arrange: a duplicate number, object 0, a compressed entry, an offset beyond ten digits, and entries whose
+        // generation or offset is outside its range (which would give an entry that is not 20 bytes)
         (int, CrossReferenceEntry)[] duplicate = [(1, CrossReferenceEntry.InUse(1, 0)), (1, CrossReferenceEntry.InUse(2, 0))];
         (int, CrossReferenceEntry)[] zero = [(0, CrossReferenceEntry.InUse(1, 0))];
         (int, CrossReferenceEntry)[] compressed = [(1, CrossReferenceEntry.Compressed(2, 0))];
         (int, CrossReferenceEntry)[] huge = [(1, CrossReferenceEntry.InUse(10_000_000_000, 0))];
+        (int, CrossReferenceEntry)[] generationTooBig = [(1, CrossReferenceEntry.InUse(1, 65_536))];
+        (int, CrossReferenceEntry)[] generationNegative = [(1, CrossReferenceEntry.InUse(1, -1))];
+        (int, CrossReferenceEntry)[] offsetNegative = [(1, CrossReferenceEntry.InUse(-1, 0))];
+        (int, CrossReferenceEntry)[] freeGenerationTooBig = [(1, CrossReferenceEntry.Free(65_536))];
+        (int, CrossReferenceEntry)[] freeOffsetTooBig = [(1, CrossReferenceEntry.Free() with { Offset = 10_000_000_000 })];
 
         // Act / Assert: each is refused
-        foreach (var entries in new[] { duplicate, zero, compressed, huge })
+        foreach (var entries in new[]
+                 {
+                     duplicate, zero, compressed, huge, generationTooBig, generationNegative, offsetNegative,
+                     freeGenerationTooBig, freeOffsetTooBig,
+                 })
         {
             Assert.Throws<ArgumentException>(() => Write(s => CrossReferenceWriter.WriteTable(s, entries, [], true)));
+        }
+    }
+
+    /// <summary>
+    ///     Proves that the boundary generation and offset values are accepted and still written as 20-byte entries.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceWriter_WriteTable_BoundaryValues_Writes20ByteEntries()
+    {
+        // Arrange / Act: the largest generation and the largest ten-digit offset
+        var text = Write(s => CrossReferenceWriter.WriteTable(
+            s,
+            [(1, CrossReferenceEntry.InUse(9_999_999_999, 65_535))],
+            [],
+            false));
+
+        // Assert: both are zero-padded to their field widths
+        Assert.Contains("9999999999 65535 n\r\n", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that a cross-reference stream refuses entries whose fields cannot be expressed.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceWriter_WriteStream_InvalidEntries_ThrowsArgumentException()
+    {
+        // Arrange: a negative offset, an out-of-range generation, and a compressed entry with a negative index
+        (int, CrossReferenceEntry)[] offsetNegative = [(1, CrossReferenceEntry.InUse(-1, 0))];
+        (int, CrossReferenceEntry)[] generationTooBig = [(1, CrossReferenceEntry.InUse(1, 65_536))];
+        (int, CrossReferenceEntry)[] indexNegative = [(1, CrossReferenceEntry.Compressed(2, -1))];
+
+        // Act / Assert: each is refused
+        foreach (var entries in new[] { offsetNegative, generationTooBig, indexNegative })
+        {
+            Assert.Throws<ArgumentException>(() => WriteBytes(
+                s => CrossReferenceWriter.WriteStream(s, 5, entries, [], 0, false, false)));
         }
     }
 

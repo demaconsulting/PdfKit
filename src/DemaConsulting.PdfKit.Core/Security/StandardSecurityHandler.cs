@@ -476,7 +476,8 @@ internal sealed class StandardSecurityHandler
         var isSignature = IsSignatureDictionary(dictionary);
         foreach (var key in dictionary.Keys.ToList())
         {
-            if (isSignature && key == PdfName.Contents)
+            // Only a direct /Contents string is exempt: a signature's value is the one string never encrypted
+            if (isSignature && key == PdfName.Contents && dictionary[key] is PdfString)
             {
                 continue;
             }
@@ -861,9 +862,9 @@ internal sealed class StandardSecurityHandler
             }
 
             // /V selects the algorithm (absent means the undocumented version 0) and /R the revision
-            var version = (int)(GetInteger(dictionary, VKey, resolver) ?? 0);
-            var revision = (int)(GetInteger(dictionary, RKey, resolver)
-                ?? throw new PdfFormatException("The encryption dictionary has no /R revision."));
+            var version = GetInt32(dictionary, VKey, resolver) ?? 0;
+            var revision = GetInt32(dictionary, RKey, resolver)
+                ?? throw new PdfFormatException("The encryption dictionary has no /R revision.");
             ValidateVersionAndRevision(version, revision);
 
             // The password values, the permissions, and the metadata flag (meaningful from version 4)
@@ -872,8 +873,7 @@ internal sealed class StandardSecurityHandler
             var user = GetBytes(dictionary, UKey, resolver, isUnicode ? StandardKeyDerivation.UnicodeValueLength : RequiredLegacyUserLength(revision));
             var ownerEncryptedKey = isUnicode ? GetBytes(dictionary, OEKey, resolver, StandardKeyDerivation.Aes256KeyLength) : [];
             var userEncryptedKey = isUnicode ? GetBytes(dictionary, UEKey, resolver, StandardKeyDerivation.Aes256KeyLength) : [];
-            var permissions = unchecked((int)(GetInteger(dictionary, PKey, resolver)
-                ?? throw new PdfFormatException("The encryption dictionary has no /P permissions.")));
+            var permissions = GetPermissions(dictionary, resolver);
             var encryptMetadata = version < 4 || Resolve(dictionary.Get(EncryptMetadataKey), resolver) is not PdfBoolean { Value: false };
 
             // Versions 1 and 2 encrypt everything with RC4; versions 4 and 5 use named crypt filters
@@ -1084,15 +1084,50 @@ internal sealed class StandardSecurityHandler
         /// <param name="dictionary">The dictionary.</param>
         /// <param name="key">The key.</param>
         /// <param name="resolver">The resolver; may be null.</param>
-        /// <returns>The value (a real is truncated), or null when the entry is absent.</returns>
-        /// <exception cref="PdfFormatException">Thrown when the entry is present but not a number.</exception>
+        /// <returns>The value, or null when the entry is absent; a real is accepted only when it is a whole number.</returns>
+        /// <exception cref="PdfFormatException">
+        ///     Thrown when the entry is present but not a number, or is a real with a fractional part or beyond the
+        ///     64-bit range.
+        /// </exception>
         private static long? GetInteger(PdfDictionary dictionary, PdfName key, IPdfObjectResolver? resolver) =>
             Resolve(dictionary.Get(key), resolver) switch
             {
                 null => null,
                 PdfInteger integer => integer.Value,
-                PdfReal real when Math.Abs(real.Value) < long.MaxValue => (long)real.Value,
+                PdfReal real when Math.Abs(real.Value) < long.MaxValue && double.IsInteger(real.Value) => (long)real.Value,
+                PdfReal => throw new PdfFormatException($"The encryption dictionary entry {key} is not a whole number."),
                 _ => throw new PdfFormatException($"The encryption dictionary entry {key} is not a number."),
+            };
+
+        /// <summary>
+        ///     Reads an integer entry that must fit a 32-bit signed integer.
+        /// </summary>
+        /// <param name="dictionary">The dictionary.</param>
+        /// <param name="key">The key.</param>
+        /// <param name="resolver">The resolver; may be null.</param>
+        /// <returns>The value, or null when the entry is absent.</returns>
+        /// <exception cref="PdfFormatException">Thrown when the entry is malformed or out of range.</exception>
+        private static int? GetInt32(PdfDictionary dictionary, PdfName key, IPdfObjectResolver? resolver) =>
+            GetInteger(dictionary, key, resolver) switch
+            {
+                null => null,
+                >= int.MinValue and <= int.MaxValue and var value => (int)value,
+                _ => throw new PdfFormatException($"The encryption dictionary entry {key} is out of range."),
+            };
+
+        /// <summary>
+        ///     Reads the <c>/P</c> permissions, accepted as a signed or an unsigned 32-bit value.
+        /// </summary>
+        /// <param name="dictionary">The encryption dictionary.</param>
+        /// <param name="resolver">The resolver; may be null.</param>
+        /// <returns>The 32 permission bits as a signed integer.</returns>
+        /// <exception cref="PdfFormatException">Thrown when the entry is missing, malformed, or outside the 32-bit range.</exception>
+        private static int GetPermissions(PdfDictionary dictionary, IPdfObjectResolver? resolver) =>
+            GetInteger(dictionary, PKey, resolver) switch
+            {
+                null => throw new PdfFormatException("The encryption dictionary has no /P permissions."),
+                >= int.MinValue and <= uint.MaxValue and var value => unchecked((int)value),
+                _ => throw new PdfFormatException("The encryption dictionary /P permissions are outside the 32-bit range."),
             };
 
         /// <summary>

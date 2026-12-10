@@ -313,6 +313,130 @@ public class ContentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that content of a page and of a form XObject is tagged as content of structure elements, with
+    ///     marked-content identifiers numbered per page and form.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_Tagging_PageAndFormContent_TaggedAsElementContent()
+    {
+        // Arrange: a document with two elements, a page, and a form (the Document subsystem and the structure builder
+        // are documented dependencies; the content targets here are real pages and forms)
+        using var document = PdfDocument.Create();
+        var heading = document.StructureBuilder.BeginElement(PdfStandardStructureType.H1);
+        var figure = document.StructureBuilder.BeginElement(PdfStandardStructureType.Figure);
+        var page = document.AddPage(PdfPageSize.A4);
+        var form = document.CreateFormXObject(new PdfRectangle(0, 0, 10, 10));
+
+        // Act: tag text and a rectangle on the page, and a rectangle in the form
+        var content = page.BeginContent();
+        using (content.Tag(heading))
+        {
+            content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).ShowText("Title").EndText();
+        }
+
+        using (content.Tag(figure))
+        {
+            content.Rectangle(0, 0, 5, 5).Fill();
+        }
+
+        content.Finish();
+        var formContent = form.BeginContent();
+        using (formContent.Tag(figure))
+        {
+            formContent.Rectangle(0, 0, 5, 5).Fill();
+        }
+
+        formContent.Finish();
+
+        // Assert: the page's marked-content identifiers count from 0 and the elements' kids follow the calls: the
+        // heading has one integer kid, the figure an integer kid on its page and a pending reference from the form
+        var text = System.Text.Encoding.Latin1.GetString(page.GetContentData());
+        Assert.Contains("/H1 <</MCID 0>> BDC", text, StringComparison.Ordinal);
+        Assert.Contains("/Figure <</MCID 1>> BDC", text, StringComparison.Ordinal);
+        Assert.Equal(0L, Assert.IsType<PdfInteger>(Assert.Single(Assert.IsType<PdfArray>(heading.Dictionary["K"]))).Value);
+        var figureKids = Assert.IsType<PdfArray>(figure.Dictionary["K"]);
+        Assert.Equal(2, figureKids.Count);
+        Assert.Equal(1L, Assert.IsType<PdfInteger>(figureKids[0]).Value);
+        var formKid = Assert.IsType<PdfDictionary>(figureKids[1]);
+        Assert.Equal(0L, Assert.IsType<PdfInteger>(formKid["MCID"]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that artifacts are written with their type, subtype, bounding box, and attached edges, on a page and
+    ///     in a form, and that artifact content needs no structure element.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_Artifacts_TypedArtifactsOnTargets_Written()
+    {
+        // Arrange: a target, and a form of a document
+        var target = new RecordingContentTarget();
+        using var document = PdfDocument.Create();
+        var form = document.CreateFormXObject(new PdfRectangle(0, 0, 10, 10));
+
+        // Act: a footer artifact on the target, and a background artifact in the form
+        var builder = new PdfContentBuilder(target);
+        using (builder.Artifact(PdfArtifactType.Pagination, PdfArtifactSubtype.Footer, new PdfRectangle(0, 0, 100, 20), PdfArtifactEdges.Bottom))
+        {
+            builder.Rectangle(0, 0, 100, 20).Fill();
+        }
+
+        builder.Finish();
+        var formContent = form.BeginContent();
+        using (formContent.Artifact(PdfArtifactType.Background))
+        {
+            formContent.Rectangle(0, 0, 10, 10).Fill();
+        }
+
+        formContent.Finish();
+
+        // Assert: the page's property list and sequence, and the form stream's sequence
+        Assert.Equal(
+            "/Artifact <</Type /Pagination /Subtype /Footer /BBox [0 0 100 20] /Attached [/Bottom]>> BDC\n0 0 100 20 re\nf\nEMC\n",
+            target.Text.Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.NotNull(form.Reference);
+    }
+
+    /// <summary>
+    ///     Proves that the document's untagged-content handling applies to every kind of drawing outside a tag or
+    ///     artifact: shown text, images, and forms are refused under the throwing handling, tagged and artifact
+    ///     content is not, and a refused image registers nothing.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_UntaggedGuard_ThrowHandling_RefusesTextImagesAndForms()
+    {
+        // Arrange: a document that throws on untagged content, a finished form, an image, and a page
+        using var document = PdfDocument.Create();
+        var form = document.CreateFormXObject(new PdfRectangle(0, 0, 10, 10));
+        form.BeginContent().Finish();
+        document.StructureBuilder.UntaggedContent = PdfUntaggedContentHandling.Throw;
+        var image = PdfImage.FromPixels([0, 255], 2, 1, PdfPixelFormat.Gray8);
+        var page = document.AddPage(PdfPageSize.A4);
+        var content = page.BeginContent();
+
+        // Act / Assert: images and forms are refused before they are registered
+        Assert.Throws<InvalidOperationException>(() => content.DrawImage(image, 0, 0, 10, 10));
+        Assert.Throws<InvalidOperationException>(() => content.DrawForm(form));
+        Assert.False(page.Resources.ContainsKey("XObject"));
+
+        // Act / Assert: inside an artifact the same drawing is allowed
+        using (content.Artifact())
+        {
+            content.DrawImage(image, 0, 0, 10, 10).DrawForm(form);
+        }
+
+        // Act / Assert: shown text is refused outside, and allowed in a text object inside an artifact
+        content.BeginText().SetFont(PdfStandardFont.Helvetica, 12);
+        Assert.Throws<InvalidOperationException>(() => content.ShowText("x"));
+        using (content.Artifact())
+        {
+            content.ShowText("x");
+        }
+
+        content.EndText().Finish();
+        Assert.Equal(2, Assert.IsType<PdfDictionary>(page.Resources["XObject"]).Count);
+    }
+
+    /// <summary>
     ///     Proves that misuse is refused with the documented exceptions and incomplete content is not stored.
     /// </summary>
     [Fact]
@@ -462,5 +586,158 @@ public class ContentSubsystemTests
                 PdfContentIssueKind.InlineImageEndNotFound,
             ],
             issues.Select(issue => issue.Kind));
+    }
+
+    /// <summary>
+    ///     Draws a line of text.
+    /// </summary>
+    /// <param name="content">The content builder.</param>
+    /// <param name="text">The text.</param>
+    private static void Line(PdfContentBuilder content, string text) =>
+        content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText(text).EndText();
+
+    /// <summary>
+    ///     Proves that content tagged as one element on two pages and in a form is numbered per page and form, that the
+    ///     element's content is found on each, and that the reader of the saved document assigns each text to its element.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_Tagging_ElementOnTwoPagesAndForm_NumberedPerPageAndFound()
+    {
+        // Arrange: a paragraph tagged on two pages, and a note tagged in a form drawn on the first page
+        using var built = PdfDocument.Create();
+        built.StructureBuilder.Language = "en";
+        var first = built.AddPage(PdfPageSize.A4);
+        var second = built.AddPage(PdfPageSize.A4);
+        var form = built.CreateFormXObject(new PdfRectangle(0, 0, 100, 20));
+        using var document = built.StructureBuilder.BeginElement(PdfStandardStructureType.Document);
+        using var paragraph = document.BeginChild(PdfStandardStructureType.P);
+        using var note = document.BeginChild(PdfStandardStructureType.Note);
+
+        // Act: tag the paragraph on both pages and the note in the form, then save and read back
+        var formContent = form.BeginContent();
+        using (formContent.Tag(note))
+        {
+            formContent.BeginText().SetFont(PdfStandardFont.Helvetica, 10).MoveText(2, 5).ShowText("Form note").EndText();
+        }
+
+        formContent.Finish();
+        var firstContent = first.BeginContent();
+        using (firstContent.Tag(paragraph))
+        {
+            Line(firstContent, "First");
+        }
+
+        firstContent.DrawForm(form, 72, 600);
+        firstContent.Finish();
+        var secondContent = second.BeginContent();
+        using (secondContent.Tag(paragraph))
+        {
+            Line(secondContent, "Second");
+        }
+
+        secondContent.Finish();
+        note.End();
+        paragraph.End();
+        document.End();
+        using var reopened = PdfDocument.Open(built.ToArray());
+        var tree = PdfStructureTree.Read(reopened);
+        var firstLinked = PdfStructureContent.Link(tree, reopened.Pages[0]);
+        var secondLinked = PdfStructureContent.Link(tree, reopened.Pages[1]);
+        var paragraphElement = Assert.Single(tree.EnumerateElements(), element => element.StandardType?.Value == "P");
+        var noteElement = Assert.Single(tree.EnumerateElements(), element => element.StandardType?.Value == "Note");
+
+        // Assert: identifiers restart on each page, and each element's content is found, also on the second page
+        Assert.Contains("/P <</MCID 0>> BDC", System.Text.Encoding.Latin1.GetString(built.Pages[0].GetContentData()), StringComparison.Ordinal);
+        Assert.Contains("/P <</MCID 0>> BDC", System.Text.Encoding.Latin1.GetString(built.Pages[1].GetContentData()), StringComparison.Ordinal);
+        Assert.Equal("First", firstLinked.GetText(paragraphElement).Trim());
+        Assert.Equal("Second", secondLinked.GetText(paragraphElement).Trim());
+        Assert.Equal("Form note", firstLinked.GetText(noteElement).Trim());
+    }
+
+    /// <summary>
+    ///     Proves that content marked as an artifact, with a type, subtype, and bounding box, is written with its property list
+    ///     and that the reader of the saved document leaves it out of the logical structure.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_Artifacts_PaginationHeader_WrittenAndLeftOutOfStructure()
+    {
+        // Arrange: a header artifact and a tagged paragraph on one page
+        using var built = PdfDocument.Create();
+        built.StructureBuilder.Language = "en";
+        var page = built.AddPage(PdfPageSize.A4);
+        var paragraph = built.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+
+        // Act
+        var content = page.BeginContent();
+        using (content.Artifact(PdfArtifactType.Pagination, PdfArtifactSubtype.Header, new PdfRectangle(0, 800, 600, 842)))
+        {
+            Line(content, "Running header");
+        }
+
+        using (content.Tag(paragraph))
+        {
+            Line(content, "Body");
+        }
+
+        content.Finish();
+        paragraph.End();
+        using var reopened = PdfDocument.Open(built.ToArray());
+        var tree = PdfStructureTree.Read(reopened);
+        var linked = PdfStructureContent.Link(tree, reopened.Pages[0]);
+        var element = Assert.Single(tree.EnumerateElements());
+
+        // Assert: the property list is written, only the paragraph is in the structure
+        Assert.Contains(
+            "/Artifact <</Type /Pagination /Subtype /Header /BBox [0 800 600 842]>> BDC",
+            System.Text.Encoding.Latin1.GetString(page.GetContentData()),
+            StringComparison.Ordinal);
+        Assert.Equal("Body", linked.GetText(element).Trim());
+        Assert.Equal(1, tree.ContentReferenceCount);
+    }
+
+    /// <summary>
+    ///     Proves that the document's handling of untagged content applies to the drawing of page content: allowed
+    ///     silently, reported once per content builder, or refused, and that tagged content and artifacts are never
+    ///     affected.
+    /// </summary>
+    [Fact]
+    public void ContentSubsystem_UntaggedGuard_AllowReportThrow_AppliedToDrawing()
+    {
+        // Arrange
+        using var document = PdfDocument.Create();
+        var structure = document.StructureBuilder;
+        var page = document.AddPage(PdfPageSize.A4);
+        var element = structure.BeginElement(PdfStandardStructureType.P);
+
+        // Act and assert: allow draws silently
+        var allowed = page.BeginContent();
+        Line(allowed, "Allowed");
+        allowed.Finish();
+        Assert.Empty(structure.UntaggedContentIssues);
+
+        // Report records the drawing once for the content builder, with the page
+        structure.UntaggedContent = PdfUntaggedContentHandling.Report;
+        var reported = page.BeginContent();
+        Line(reported, "Reported");
+        Line(reported, "Again");
+        reported.Finish();
+        var issue = Assert.Single(structure.UntaggedContentIssues);
+        Assert.Equal((PdfUaIssueKind.UntaggedContent, 0), (issue.Kind, issue.PageIndex));
+
+        // Throw refuses drawing outside tags and artifacts, but not inside them
+        structure.UntaggedContent = PdfUntaggedContentHandling.Throw;
+        var refused = page.BeginContent();
+        using (refused.Tag(element))
+        {
+            Line(refused, "Tagged");
+        }
+
+        using (refused.Artifact())
+        {
+            Line(refused, "Artifact");
+        }
+
+        refused.BeginText().SetFont(PdfStandardFont.Helvetica, 12);
+        Assert.Throws<InvalidOperationException>(() => refused.ShowText("Untagged"));
     }
 }

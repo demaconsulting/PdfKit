@@ -159,6 +159,15 @@ internal static class IncrementalWriter
             throw new ArgumentException("The previous section offset, offset base, and size must be consistent.", nameof(input));
         }
 
+        // The offset base must lie within the preserved original, and the previous section must start inside it (strictly
+        // before its end), or the new section's offsets and /Prev would point outside the file
+        if (input.OffsetBase > input.Original.Length || input.PreviousSectionOffset >= input.Original.Length)
+        {
+            throw new ArgumentException(
+                "The offset base must not exceed, and the previous section offset must be less than, the length of the original data.",
+                nameof(input));
+        }
+
         // Each object is written once; object 0 is the free-list head and never holds an object
         var sorted = input.Changes.OrderBy(change => change.Key.Number).ThenBy(change => change.Key.Generation).ToList();
         for (var i = 0; i < sorted.Count; i++)

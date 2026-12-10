@@ -32,12 +32,16 @@ reference walks.
 covered one, oldest first, reusing the cache shared by the signatures of a document; past `maxRevisions` one truncated
 entry stands for the rest.
 
-**AnalyzeRevision(data, revisions, index, password, maxObjects)**: opens the file twice, ending at the previous and at
-this revision's `EndOffset`; a missing boundary, a repaired slice, more than `maxObjects` defined objects, or a
-`PdfException` gives a truncated result. For every object in `PdfRevision.DefinedObjects` (skipping cross-reference and
-object streams): absent before means added, a structural difference means modified, otherwise ignored. Freed numbers
-that held an object are deleted objects; the object is probed with the generation its latest earlier definition had
-(`PreviousGeneration`), so frees of objects with generation 1 or more are detected.
+**AnalyzeRevision(data, revisions, index, password, maxObjects, maxValues)**: opens the file twice, ending at the
+previous and at this revision's `EndOffset`; a missing boundary, a repaired slice, more than `maxObjects` defined
+objects, or a `PdfException` gives a truncated result. A per-revision work budget (`maxValues`, 4 000 000 values by
+default) is shared by every structural comparison and reference traversal of the revision, so one object holding a huge
+array or dictionary cannot consume unbounded time; when it is used up the revision is truncated. For every object in
+`PdfRevision.DefinedObjects` (skipping cross-reference and object streams): absent before means added, a structural
+difference means modified, an object that existed and is redefined as null is modified (a deletion of its content,
+classified as other), otherwise ignored. Freed numbers that held an object are deleted objects; the object is probed
+with the generation its latest earlier definition had (`PreviousGeneration`), so frees of objects with generation 1 or
+more are detected.
 
 Classification by role in the new revision:
 
@@ -45,7 +49,8 @@ Classification by role in the new revision:
    below), and `/DSS`, `/Version`, and `/Extensions` (document security).
 2. The interactive form may change `/Fields` (only appended items, judged by the list rule), `/SigFlags` (signatures),
    and `/DR` or `/NeedAppearances` (form filling).
-3. Field arrays and annotation arrays may only append items and remove annotations other than widgets: signature fields
+3. Field arrays and annotation arrays may only append items (the existing items keep their relative order and come
+   first; a reorder is other) and remove annotations other than widgets: signature fields
    and widgets are signatures (document security for document timestamps), annotations are annotations, and anything
    else is other. Direct items that cannot be tracked by identity must be unchanged.
 4. Pages may only change `/Annots` (list rule).
@@ -69,7 +74,9 @@ Classification by role in the new revision:
    (`SignatureFieldReader.GetDeclaredCertificationLevel`). A signature field of the new revision holds it. No signature
    field held a signature in the previous revision. Otherwise they are other changes: permissions naming an earlier
    approval signature, a certification after another signature, or permissions whose signature declares no DocMDP
-   transform. Changing or removing existing permissions, or changing an existing permissions object, is always other.
+   transform. A first certification may also add `/DocMDP` to permissions that already exist (a direct dictionary, or
+   an indirect one changed in place) when it changes nothing else there; any other change to or removal of existing
+   permissions is other.
    This keeps an unsigned update from turning an earlier approval signature into a certification, or from removing or
    redirecting a certification, while the earlier signatures are still reported intact.
 

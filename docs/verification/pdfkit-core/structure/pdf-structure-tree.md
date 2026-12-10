@@ -42,7 +42,9 @@ description `/Document (Document) 101 0 R`. This scenario is tested by
 integer are read. This scenario is tested by `PdfStructureTree_Read_SingleKidNotArray_Read`.
 
 **PdfStructureTree_FindById_IdTree_FindsElement**: identifiers in an ID tree with kids are found as text and bytes; an
-unknown one is not. This scenario is tested by `PdfStructureTree_FindById_IdTree_FindsElement`.
+unknown one is not. This scenario is tested by `PdfStructureTree_FindById_IdTree_FindsElement`. Non-ASCII identifiers
+written by the structure builder are found by the string, which
+`PdfStructureBuilder_IdTree_NonAsciiIdentifier_FoundByStringThroughTreeReader` verifies together with the builder.
 
 **PdfStructureTree_FindElement_ParentTree_PageFormAndAnnotation**: page MCIDs 0 and 1, a form's MCID 0, an annotation,
 and the first and last extracted letters find their elements; an MCID beyond the array and a negative one find

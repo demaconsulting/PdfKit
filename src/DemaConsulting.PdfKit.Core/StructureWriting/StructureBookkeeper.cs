@@ -87,7 +87,7 @@ internal sealed class StructureBookkeeper
     {
         if (!_owners.TryGetValue(ownerKey, out var entry))
         {
-            entry = new ContentOwnerEntry(owner, NextKey++);
+            entry = new ContentOwnerEntry(owner, AllocateKey());
             _owners[ownerKey] = entry;
             _ownerOrder.Add(entry);
         }
@@ -100,11 +100,32 @@ internal sealed class StructureBookkeeper
     /// </summary>
     /// <param name="element">The reference to the element.</param>
     /// <returns>The key, for the annotation's <c>/StructParent</c>.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when no parent tree key is left to hand out.</exception>
     internal long AddAnnotation(PdfReference element)
     {
-        var key = NextKey++;
+        var key = AllocateKey();
         _fixedEntries[key] = element;
         return key;
+    }
+
+    /// <summary>
+    ///     Hands out the next parent tree key, before anything is recorded under it.
+    /// </summary>
+    /// <remarks>
+    ///     Keys are non-negative integers, so an existing tree that already uses keys up to <see cref="long.MaxValue"/>
+    ///     leaves none: <see cref="NextKey"/> stops at <see cref="long.MaxValue"/> (the largest value a tree can declare
+    ///     as its next key) and no key is handed out from there on, rather than wrapping to a negative or repeated key.
+    /// </remarks>
+    /// <returns>The key.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when no parent tree key is left to hand out.</exception>
+    private long AllocateKey()
+    {
+        if (NextKey >= long.MaxValue)
+        {
+            throw new InvalidOperationException("The parent tree has no key left for more structure.");
+        }
+
+        return NextKey++;
     }
 
     /// <summary>

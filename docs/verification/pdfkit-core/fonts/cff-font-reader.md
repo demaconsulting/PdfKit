@@ -61,6 +61,11 @@ tested by `CffFontReader_Read_FontMatrix_ReadsRealNumbers`.
 beyond the data, and a charset of format 7 leave those parts unknown, with one warning each, while the programs stay
 usable. This scenario is tested by `CffFontReader_Read_MalformedParts_IgnoredWithWarnings`.
 
+**CffFontReader_Read_TruncatedCharStringsIndex_GlyphCountZeroWithWarning** (error path): a program whose last glyph
+program is cut off has a glyph count of 0, no charset, and a warning naming the CharStrings INDEX, instead of the
+count stored in the INDEX. This scenario is tested by
+`CffFontReader_Read_TruncatedCharStringsIndex_GlyphCountZeroWithWarning`.
+
 **CffFontReader_Read_HostilePrograms_NeverThrow** (error path): a CFF2 header, decreasing Name INDEX offsets, a reserved
 DICT byte, and empty data are null with one warning each; every truncation of a valid program is read without an
 exception; a null warnings collection is rejected. This scenario is tested by

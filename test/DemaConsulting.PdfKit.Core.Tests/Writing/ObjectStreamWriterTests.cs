@@ -105,12 +105,14 @@ public class ObjectStreamWriterTests
     [Fact]
     public void ObjectStreamWriter_Build_InvalidObjects_Throws()
     {
-        // Arrange: a non-positive number and a null body
+        // Arrange: a non-positive number, a duplicate number, and a null body
         (int, byte[])[] zero = [(0, "1"u8.ToArray())];
+        (int, byte[])[] duplicate = [(4, "1"u8.ToArray()), (5, "2"u8.ToArray()), (4, "3"u8.ToArray())];
         (int, byte[])[] nullBody = [(1, null!)];
 
-        // Act / Assert: both are refused
+        // Act / Assert: all are refused
         Assert.Throws<ArgumentException>(() => ObjectStreamWriter.Build(zero, compress: false));
+        Assert.Throws<ArgumentException>(() => ObjectStreamWriter.Build(duplicate, compress: false));
         Assert.Throws<ArgumentNullException>(() => ObjectStreamWriter.Build(nullBody, compress: false));
         Assert.Throws<ArgumentNullException>(() => ObjectStreamWriter.Build(null!, compress: false));
     }

@@ -307,6 +307,19 @@ disposed document. This scenario is tested by `PdfDocument_XmpMetadata_Disposed_
 in `/Dests` and one that is only in the name tree; an unknown name and a number find nothing. This scenario is tested
 by `PdfDocument_FindNamedDestination_NameAndStringForms_BothPlaces`.
 
+**PdfDocument_StructureBuilder_FirstAccessAndSave_AddsNothingUntilElementBegun**: the structure builder is created on
+first access without adding a structure tree root or mark information; after an element is begun and ended, a full save
+writes the root with its parent tree. This scenario is tested by
+`PdfDocument_StructureBuilder_FirstAccessAndSave_AddsNothingUntilElementBegun`.
+
+**PdfDocument_Save_StructureElementOpen_RefusedThenIncrementalSaveCompletesStructure** (error path): full and
+incremental saves are refused while an element is open, and an incremental save of an opened document completes the
+structure once it has ended. This scenario is tested by
+`PdfDocument_Save_StructureElementOpen_RefusedThenIncrementalSaveCompletesStructure`.
+
+**PdfDocument_Save_StructureSavedTwice_DoesNotGrowFile** (boundary): saving a structured document repeatedly yields
+files of the same size. This scenario is tested by `PdfDocument_Save_StructureSavedTwice_DoesNotGrowFile`.
+
 **PdfDocument_FindPageIndex_AfterPageEdit_FollowsNewOrder**: the last of three pages is found at index 2, then at 0
 after it is moved to the front; an unrelated dictionary is not found. This scenario is tested by
 `PdfDocument_FindPageIndex_AfterPageEdit_FollowsNewOrder`.

@@ -43,6 +43,10 @@ alternate description gives a figure with all three, its four letters, and the i
 gives a `P` figure after the block with the same element; without images the figure keeps only its label. This
 scenario is tested by `StructureLayout_Layout_FiguresAndImages_FiguresWithDescriptions`.
 
+**StructureLayout_Layout_ImagesInSeparateFigures_DistinctPageWideKeys**: two `Figure` elements that each hold one image
+and share a slot (no letters) give two figures with distinct content keys, ranks 0 and 1 in drawing order. This scenario
+is tested by `StructureLayout_Layout_ImagesInSeparateFigures_DistinctPageWideKeys`.
+
 **StructureLayout_Layout_Types_StandardTypeHeadingLevelAndElement**: a custom type role-mapped to `H2` gives `H2`,
 heading level 2, and the element of type `Heading`; an unknown type keeps its own type and is a container. This
 scenario is tested by `StructureLayout_Layout_Types_StandardTypeHeadingLevelAndElement`.

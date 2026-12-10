@@ -34,8 +34,9 @@ sections:
 
           - id: PdfKitLayout-FigureDetector-Backgrounds
             title: >-
-              The FigureDetector unit shall leave out images covering more than a ratio of the page area and images
-              more than a ratio of whose area is covered by text blocks lying on them, while keeping an image with a
+              The FigureDetector unit shall leave out images covering more than a ratio of the page area and images more
+              than a ratio of whose area is covered by text blocks lying on them (counting every block on the image, and
+              treating an image whose blocks cannot all be examined as a text background), while keeping an image with a
               few labels on it.
             justification: |
               Page and text backgrounds are not figures; keeping them would place a region under the text in the
@@ -44,6 +45,7 @@ sections:
               - FigureDetector_Detect_PageBackground_Excluded
               - FigureDetector_Detect_TextBackgroundAndLabeledChart_BackgroundExcludedChartKept
               - FigureDetector_Classify_Regions_ExclusionReasons
+              - FigureDetector_Classify_ManyBlocksOnImage_AllCountedForCoverage
 
           - id: PdfKitLayout-FigureDetector-Artifacts
             title: >-
@@ -54,6 +56,7 @@ sections:
             tests:
               - FigureDetector_Detect_ArtifactImage_ExcludedWhenHonored
               - FigureDetector_Classify_Regions_ExclusionReasons
+              - FigureDetector_Classify_ManyBlocksOnImage_AllCountedForCoverage
 
           - id: PdfKitLayout-FigureDetector-OffPage
             title: >-
@@ -63,6 +66,7 @@ sections:
             tests:
               - FigureDetector_Detect_OffPageImages_ClippedOrExcluded
               - FigureDetector_Classify_Regions_ExclusionReasons
+              - FigureDetector_Classify_ManyBlocksOnImage_AllCountedForCoverage
 
           - id: PdfKitLayout-FigureDetector-ContentOrder
             title: >-

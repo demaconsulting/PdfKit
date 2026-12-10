@@ -95,7 +95,9 @@ truncation, chunk length, missing `IEND`, `IHDR` order, repetition, length, zero
 type and depth, undefined compression or interlace, chunk type, `PLTE` in a gray image, of a bad length, too long for
 the depth, repeated, or after `IDAT`, palette image without `PLTE`, `tRNS` of a bad length, longer than the palette,
 repeated, before `PLTE`, or after `IDAT`, non-consecutive `IDAT`, no `IDAT`, and a non-empty `IEND`) are each
-rejected. This scenario is tested by `PngReader_Read_MalformedData_ThrowsPdfFormatException`.
+rejected, and the exception's offset is the position of the offending chunk (the start of the data for a bad
+signature, and the end of the data when `IEND` is missing). This scenario is tested by
+`PngReader_Read_MalformedData_ThrowsPdfFormatException`.
 
 **PngReader_ComputeCrc_EndChunk_MatchesKnownValue**: the CRC-32 of `IEND` is `AE426082`. This scenario is tested by
 `PngReader_ComputeCrc_EndChunk_MatchesKnownValue`.

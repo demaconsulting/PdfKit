@@ -95,8 +95,9 @@ image alone. This scenario is tested by `PdfImage_FromPixels_OpaqueSeparateAlpha
 naming `alpha`, and an RGBA buffer with a separate alpha buffer naming `format`. This scenario is tested by
 `PdfImage_FromPixels_SeparateAlphaInvalid_ThrowArgumentExceptions`.
 
-**PdfImage_FromPixels_InvalidArguments_ThrowArgumentExceptions** (error path): a zero width and a short buffer are
-rejected. This scenario is tested by `PdfImage_FromPixels_InvalidArguments_ThrowArgumentExceptions`.
+**PdfImage_FromPixels_InvalidArguments_ThrowArgumentExceptions** (error path): a zero, negative, or `int.MinValue` width
+or height is rejected with `ArgumentOutOfRangeException`, and a short buffer with `ArgumentException`. This scenario is
+tested by `PdfImage_FromPixels_InvalidArguments_ThrowArgumentExceptions`.
 
 **PdfImage_AddTo_CalledTwice_AddsNewObjectsEachTime**: adding an RGBA image twice adds four distinct objects and
 returns references 2 and 4 with equal data. This scenario is tested by

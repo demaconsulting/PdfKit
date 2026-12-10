@@ -26,8 +26,8 @@ public sealed partial class PdfContentBuilder
     {
         ArgumentNullException.ThrowIfNull(image);
         RequirePageLevel("Do");
-        var name = RegisterImage(image);
         NoteDrawing();
+        var name = RegisterImage(image);
         _writer.Name(name);
         _writer.Operator("Do");
         return this;
@@ -58,8 +58,8 @@ public sealed partial class PdfContentBuilder
         RequireFinite(width);
         RequireFinite(height);
         RequirePageLevel("Do");
-        var name = RegisterImage(image);
         NoteDrawing();
+        var name = RegisterImage(image);
         return WritePlaced(name, new PdfMatrix(width, 0, 0, height, x, y));
     }
 
@@ -82,14 +82,16 @@ public sealed partial class PdfContentBuilder
     {
         ArgumentNullException.ThrowIfNull(form);
         RequirePageLevel("Do");
-        var name = RegisterForm(form);
+        var reference = CheckForm(form);
 
-        // A form that carries tagged content is its own tag, so it is not untagged drawing
+        // A form that carries tagged content is its own tag, so it is not untagged drawing; the guard runs before
+        // the form is named in the resources, so a refused drawing changes nothing
         if (!NoteFormDrawn(form))
         {
             NoteDrawing();
         }
 
+        var name = RegisterForm(reference);
         _writer.Name(name);
         _writer.Operator("Do");
         return this;
@@ -114,14 +116,16 @@ public sealed partial class PdfContentBuilder
         RequireFinite(x);
         RequireFinite(y);
         RequirePageLevel("Do");
-        var name = RegisterForm(form);
+        var reference = CheckForm(form);
 
-        // A form that carries tagged content is its own tag, so it is not untagged drawing
+        // A form that carries tagged content is its own tag, so it is not untagged drawing; the guard runs before
+        // the form is named in the resources, so a refused drawing changes nothing
         if (!NoteFormDrawn(form))
         {
             NoteDrawing();
         }
 
+        var name = RegisterForm(reference);
         return WritePlaced(name, PdfMatrix.Translation(x, y));
     }
 
@@ -135,13 +139,13 @@ public sealed partial class PdfContentBuilder
         _target.GetResources().GetName(ResourceRegistry.XObjectCategory, "Im", _target.ResourceCache.GetImage(image));
 
     /// <summary>
-    ///     Checks that a form can be drawn here and registers it in the target.
+    ///     Checks that a form can be drawn here, without changing anything.
     /// </summary>
     /// <param name="form">The form.</param>
-    /// <returns>The form's resource name.</returns>
+    /// <returns>The form's reference.</returns>
     /// <exception cref="ArgumentException">Thrown when the form belongs to another document.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the form is not finished.</exception>
-    private PdfName RegisterForm(PdfFormXObject form)
+    private PdfReference CheckForm(PdfFormXObject form)
     {
         // A form is an object of the document that created it, and exists only once it is finished
         if (!ReferenceEquals(form.ResourceCache, _target.ResourceCache))
@@ -149,10 +153,17 @@ public sealed partial class PdfContentBuilder
             throw new ArgumentException("The form XObject belongs to another document.", nameof(form));
         }
 
-        var reference = form.Reference
+        return form.Reference
             ?? throw new InvalidOperationException("The form XObject must be finished before it is drawn.");
-        return _target.GetResources().GetName(ResourceRegistry.XObjectCategory, "Fm", reference);
     }
+
+    /// <summary>
+    ///     Registers a checked form in the target.
+    /// </summary>
+    /// <param name="reference">The form's reference, from <see cref="CheckForm"/>.</param>
+    /// <returns>The form's resource name.</returns>
+    private PdfName RegisterForm(PdfReference reference) =>
+        _target.GetResources().GetName(ResourceRegistry.XObjectCategory, "Fm", reference);
 
     /// <summary>
     ///     Writes <c>q matrix cm /name Do Q</c>, which draws an XObject under a transformation without changing the

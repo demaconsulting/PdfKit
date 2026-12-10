@@ -37,7 +37,8 @@ standard strings, data only).
   2. The first Top DICT is read into operators and operands: bytes 0 to 21 are operators (12 escapes to 1200 plus the
      next byte), 28 and 29 two- and four-byte integers, 30 a real number (nibbles: digits, `.`, `E`, `E-`, `-`, ended
      by 15), 32 to 254 short integers; other bytes are reserved. At most 48 operands are kept per operator.
-  3. The glyph count is the CharStrings INDEX count at the `CharStrings` offset.
+  3. The glyph count is the entry count of the CharStrings INDEX at the `CharStrings` offset, read as a whole INDEX
+     (offset size, offsets, and data range); an INDEX that cannot be read gives a count of 0 and a warning.
   4. The charset (`charset`, default 0): 0 is ISOAdobe (glyph *i* has SID *i*); 1 and 2 (Expert, ExpertSubset) are
      reported as unsupported; larger values are offsets of a format 0 (one SID per glyph), 1 (ranges with one-byte
      counts), or 2 (ranges with two-byte counts) charset, read from glyph 1 up to the glyph count. In a CID-keyed
@@ -58,10 +59,13 @@ the glyph of a CID in a CID-keyed program, 0 when absent. **GetBuiltInGlyphId(co
 
 Every offset is checked against the data in 64-bit arithmetic; the charset and encoding loops are bounded by the glyph
 count and their one-byte counts. Structural defects (`PdfFormatException` from a truncated header, INDEX, or DICT, a
-reserved DICT byte, or decreasing INDEX offsets) are caught in `Read` and reported as one warning with a null result.
-A charset or encoding outside the data or of an unknown format, the predefined Expert charsets and encoding, a font
-matrix that is not six finite numbers, and a missing CharStrings INDEX are warnings with the part left unknown.
-`ArgumentNullException` is thrown for a null warnings collection.
+reserved DICT byte, or decreasing INDEX offsets) are caught in `Read` and reported as one warning with a null result. A
+charset or encoding outside the data or of an unknown format, the predefined Expert charsets and encoding, a font matrix
+that is not six finite numbers, and a missing or unreadable CharStrings INDEX are warnings with the part left unknown.
+`ArgumentNullException` is thrown for a null warnings collection. **ValidateStructure(data)** is the strict counterpart
+used by `SfntReader` for CFF outlines of an OpenType face: it reads the Name, Top DICT, String, and global subroutine
+INDEXes and the CharStrings INDEX and throws `PdfFormatException` when one is malformed or the CharStrings INDEX is
+missing or empty.
 
 #### Dependencies
 

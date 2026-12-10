@@ -65,6 +65,37 @@ public class StructureBookkeeperTests
     }
 
     /// <summary>
+    ///     Proves that no key is handed out from the largest possible one on: an allocation is refused before anything is
+    ///     recorded, instead of wrapping to a negative or repeated key.
+    /// </summary>
+    [Fact]
+    public void StructureBookkeeper_KeyAllocation_AtInt64Boundary_RefusedWithoutChange()
+    {
+        // Arrange: a bookkeeper with one key left below the maximum, and one that starts at the maximum
+        var nearEnd = new StructureBookkeeper(new Dictionary<long, PdfObject>(), long.MaxValue - 1);
+        var atEnd = new StructureBookkeeper(
+            new Dictionary<long, PdfObject> { [long.MaxValue] = new PdfReference(new PdfObjectId(1, 0)) },
+            long.MaxValue);
+        var owner = new object();
+
+        // Act / Assert: the last free key is handed out once, then nothing; the NextKey never wraps
+        Assert.Equal(long.MaxValue - 1, nearEnd.GetOrAdd(owner, owner).Key);
+        Assert.Equal(long.MaxValue, nearEnd.NextKey);
+        var another = new object();
+        Assert.Throws<InvalidOperationException>(() => nearEnd.GetOrAdd(another, another));
+        Assert.Throws<InvalidOperationException>(() => nearEnd.AddAnnotation(new PdfReference(new PdfObjectId(2, 0))));
+        Assert.Null(nearEnd.Find(another));
+        Assert.Single(nearEnd.Owners);
+        Assert.Equal(long.MaxValue, nearEnd.NextKey);
+
+        // Assert: a tree that already uses the maximum key has none left
+        Assert.Throws<InvalidOperationException>(() => atEnd.GetOrAdd(owner, owner));
+        Assert.Throws<InvalidOperationException>(() => atEnd.AddAnnotation(new PdfReference(new PdfObjectId(2, 0))));
+        Assert.Empty(atEnd.Owners);
+        Assert.Equal(long.MaxValue, atEnd.NextKey);
+    }
+
+    /// <summary>
     ///     Proves that the parent tree holds the existing entries as they were, the annotation entries, and an array of
     ///     elements for each owner, in key order.
     /// </summary>

@@ -25,11 +25,14 @@ sections:
           - id: PdfKitSigning-PdfDocumentSigner-Failures
             title: >-
               The PdfDocumentSigner unit shall stop on cancellation and report a failure of the signer or the
-              time-stamping authority as a signing exception with the cause, writing nothing to the output.
+              time-stamping authority as a signing exception with the cause, writing nothing to the output; shall
+              honor cancellation only before the first byte is written; and shall truncate a seekable output stream to
+              the end of the signed file, so that it holds exactly that file.
             justification: |
               A failed signature must never leave a partial file, and callers need the underlying cause.
             tests:
               - PdfDocumentSigner_SignAsync_CanceledOrSignerFails_NothingWritten
+              - PdfDocumentSigner_SignAsync_LongerExistingStream_TruncatedToSignedFile
 
           - id: PdfKitSigning-PdfDocumentSigner-Update
             title: >-
@@ -48,7 +51,9 @@ sections:
               signature field with any non-null value counts), always
               apply the lock of an existing signature field, and refuse a requested lock that differs from it before the
               signer is called, and refuse to create a new signature field in a document certified with form filling
-              (/P 2) unless the caller allows it, while still signing an existing empty field.
+              (/P 2) unless the caller allows it, while still signing an existing empty field; the certification that
+              applies is the one recorded by the document's first signed revision, never only the latest catalog's
+              /Perms /DocMDP claim, which an unsigned update could remove or redirect.
             justification: |
               Only the first signature may certify a document (ISO 32000-2 §12.8.2.2); a prepared field lock expresses
               the form author's intent (ISO 32000-2 §12.7.5.5) and must not be weakened or replaced by the signer; a new
@@ -57,6 +62,8 @@ sections:
               - PdfDocumentSigner_SignAsync_PermissionRules_EnforcedAndLocksApplied
               - PdfDocumentSigner_SignAsync_CertifyWithUnreadableSignatureValue_Throws
               - PdfDocumentSigner_SignAsync_NewFieldUnderFormFillCertification_RefusedUnlessAllowed
+              - PdfDocumentSigner_SignAsync_CertificationPermsTamperedLater_StillRefused
+              - PdfDocumentSigner_SignAsync_CertifyingFieldRenamedLater_StillRefused
 
           - id: PdfKitSigning-PdfDocumentSigner-DocumentTimestamp
             title: >-

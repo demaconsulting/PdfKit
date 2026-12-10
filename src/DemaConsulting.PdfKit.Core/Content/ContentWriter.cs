@@ -214,7 +214,8 @@ internal sealed class ContentWriter
     ///     The layout is <c>BI</c> on its own line, one key and value per line, <c>ID</c> followed by a single space
     ///     (the one white-space byte ISO 32000-2 §8.9.7 requires before the data), the data unchanged, and <c>EI</c>
     ///     on a line of its own. The line feed before <c>EI</c> lets a reader find the end of the data, which it
-    ///     strips again. The parameters are serialized before anything is written.
+    ///     strips again; data that ends in a carriage return is followed by a space instead, because a reader would
+    ///     read a carriage return and line feed as one end of line. The parameters are serialized before anything is written.
     /// </remarks>
     /// <param name="parameters">The image parameters as they are to be written; must not be null.</param>
     /// <param name="data">The image data, encoded by the filters the parameters name.</param>
@@ -245,7 +246,10 @@ internal sealed class ContentWriter
         Token("ID"u8);
         Write(" "u8);
         Write(data);
-        Write("\nEI\n"u8);
+
+        // A line feed after data that ends in a carriage return would read back as one CR LF end of line and cost the
+        // data its last byte, so a space separates the data from EI then
+        Write(data.Length > 0 && data[^1] == (byte)'\r' ? " EI\n"u8 : "\nEI\n"u8);
         _needsSpace = false;
     }
 

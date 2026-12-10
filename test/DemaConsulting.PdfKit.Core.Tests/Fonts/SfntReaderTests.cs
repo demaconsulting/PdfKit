@@ -320,6 +320,9 @@ public class SfntReaderTests
     [InlineData("TruncatedCffIndex")]
     [InlineData("BadCffOffsets")]
     [InlineData("ReservedCffDictByte")]
+    [InlineData("CffCharStringsTruncated")]
+    [InlineData("CffCharStringsMissing")]
+    [InlineData("CffCharStringsEmpty")]
     [InlineData("CollectionVersion3")]
     [InlineData("CollectionWithoutFaces")]
     [InlineData("CollectionFaceOutsideData")]
@@ -557,6 +560,17 @@ public class SfntReaderTests
                 return CffFont().AddTable("CFF ", [1, 0, 4, 4, 0, 1, 1, 1, 200, 0x41]).Build();
             case "ReservedCffDictByte":
                 return CffFont().AddTable("CFF ", [1, 0, 4, 4, 0, 0, 0, 1, 1, 1, 2, 255]).Build();
+            case "CffCharStringsTruncated":
+                return CffFont().AddTable("CFF ", Cff(3)[..^1]).Build();
+            case "CffCharStringsEmpty":
+                return CffFont().AddTable("CFF ", Cff(0)).Build();
+            case "CffCharStringsMissing":
+                {
+                    // The Top DICT's CharStrings operator (17) is the byte after its 5-byte offset operand, at 28
+                    var cff = Cff(3);
+                    cff[28] = 0;
+                    return CffFont().AddTable("CFF ", cff).Build();
+                }
             case "CollectionVersion3":
                 var version3 = Ttc([data]);
                 PatchUInt16(version3, 4, 3);

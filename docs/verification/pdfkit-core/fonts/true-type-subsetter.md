@@ -81,9 +81,14 @@ are read in order, with glyph ranges, tops, and range errors. This scenario is t
 `GlyfTable_Read_CompositeGlyphs_ReadsComponents`.
 
 **GlyfTable_Read_MalformedGlyphData_ThrowsPdfFormatException** (error path): a short, decreasing, or overlong `loca`
-table, a glyph shorter than its header, a component outside the font, and truncated component records, arguments, or
-transformations are rejected with an offset. This scenario is tested by
-`GlyfTable_Read_MalformedGlyphData_ThrowsPdfFormatException`.
+table, a glyph shorter than its header, a component outside the font, truncated component records, arguments, or
+transformations, and simple glyphs with truncated end points, decreasing end points, truncated instructions, flags, or
+coordinates, or repeated flags that describe more points than the contours end at are rejected with an offset. This
+scenario is tested by `GlyfTable_Read_MalformedGlyphData_ThrowsPdfFormatException`.
+
+**GlyfTable_Read_SimpleGlyphWithRepeatedAndShortCoordinates_Accepted** (boundary): a simple glyph with a repeated flag,
+one-byte positive coordinates, and repeated coordinates is accepted whole (28 bytes), and the same glyph cut by two
+bytes is rejected. This scenario is tested by `GlyfTable_Read_SimpleGlyphWithRepeatedAndShortCoordinates_Accepted`.
 
 **GlyfTable_Read_CompositeCycle_ThrowsPdfFormatException** (error path): two composites referring to each other and a
 composite referring to itself are cycles. This scenario is tested by

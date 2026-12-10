@@ -174,6 +174,37 @@ public class PdfLayoutAnalyzerTests
     }
 
     /// <summary>
+    ///     Proves that the facade reads a figure and the blocks around it as one sequence of items in reading order,
+    ///     with the order exact by default and flagged approximate when the item limit is hit.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Analyze_FigureBetweenBlocks_InterleavedSequenceAndApproximateFlag()
+    {
+        // Arrange: two short blocks with a gap between them, and an image drawn last that fits the gap
+        using var document = LayoutTestDocuments.Build(content => content
+            .TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "first block")
+            .TextLines(PdfStandardFont.Helvetica, Size, 72, 450, Leading, "second block")
+            .Picture(72, 520, 200, 100));
+
+        // Act: analyze by default and with an item limit of 2
+        var exact = PdfLayoutAnalyzer.Analyze(document).Pages[0];
+        var limited = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { ReadingOrder = new PdfReadingOrderOptions { MaxGraphItems = 2 } }).Pages[0];
+
+        // Assert: the complete sequence, numbered, with the figure between the blocks and the order exact
+        Assert.Equal(
+            [PdfLayoutItemKind.Block, PdfLayoutItemKind.Figure, PdfLayoutItemKind.Block],
+            exact.Items.Select(item => item.Kind));
+        Assert.Equal([0, 1, 2], exact.Items.Select(item => item.ReadingIndex));
+        Assert.Equal(["first block", "second block"], exact.Blocks.Select(block => block.Text));
+        Assert.Equal((false, false), (exact.IsTruncated, exact.IsReadingOrderApproximate));
+
+        // Assert: the limit keeps every item but flags the order as approximate
+        Assert.Equal(3, limited.Items.Count);
+        Assert.Single(limited.Figures);
+        Assert.Equal((false, true), (limited.IsTruncated, limited.IsReadingOrderApproximate));
+    }
+
+    /// <summary>
     ///     Proves that headers and footers are found by repetition across the analyzed geometric pages, and not when a
     ///     page is analyzed alone.
     /// </summary>

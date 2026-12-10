@@ -67,13 +67,15 @@ sections:
               - id: PdfKitCore-PdfContentInterpreter-Paths
                 title: >-
                   The PdfContentInterpreter unit shall build paths with m, l, c, v, y, h, and re in page space (a line
-                  or curve without a current point beginning a subpath at its end point), and report the path at S, s,
+                  or curve without a current point beginning a subpath at its end point, and h without a subpath
+                  being skipped, both with an OperatorOutOfContext issue), and report the path at S, s,
                   f, F, f*, B, B*, b, and b* with its fill, stroke, close, and fill rule, reporting nothing for n and
                   for painting without a path.
                 justification: |
                   Path construction and painting (ISO 32000-2 §8.5) produce all vector graphics.
                 tests:
                   - PdfContentInterpreter_Run_PathConstruction_SegmentsInPageSpace
+                  - PdfContentInterpreter_Run_ClosePathWithoutSubpath_ReportedAsOutOfContext
                   - PdfContentInterpreter_Run_PathPainting_EachOperatorReported
 
               - id: PdfKitCore-PdfContentInterpreter-Clipping

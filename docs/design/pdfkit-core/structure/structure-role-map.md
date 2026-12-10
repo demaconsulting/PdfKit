@@ -15,10 +15,11 @@ Source files: `src/DemaConsulting.PdfKit.Core/Structure/StructureRoleMap.cs` and
 
 `StructureRoleMap` (internal sealed class): the root's role map (or null), a function giving the namespace of a
 `/RoleMapNS` array's namespace entry, the resolver, and a memo from (type, namespace) to (standard type or null, cycle
-flag). Constants: `MaxChain` = 32; the PDF 1.7 standard types (Document, Part, Art, Sect, Div, BlockQuote, Caption,
-TOC, TOCI, Index, NonStruct, Private, P, H, H1–H6, L, LI, Lbl, LBody, Table, TR, TH, TD, THead, TBody, TFoot, Span,
-Quote, Note, Reference, BibEntry, Code, Link, Annot, Ruby, RB, RT, RP, Warichu, WT, WP, Figure, Formula, Form) and the
-PDF 2.0 additions (DocumentFragment, Aside, Title, FENote, Sub, Em, Strong, Artifact, and H*n* for any n of at least 1).
+flag). Constants: `MaxChain` = 32; the PDF 1.7 standard types (Document, Part, Art, Sect, Div, BlockQuote, Caption, TOC,
+TOCI, Index, NonStruct, Private, P, H, H1–H6 (and, in the PDF 2.0 set, `Hn` for any `n` up to `Int32.MaxValue`), L, LI,
+Lbl, LBody, Table, TR, TH, TD, THead, TBody, TFoot, Span, Quote, Note, Reference, BibEntry, Code, Link, Annot, Ruby, RB,
+RT, RP, Warichu, WT, WP, Figure, Formula, Form) and the PDF 2.0 additions (DocumentFragment, Aside, Title, FENote, Sub,
+Em, Strong, Artifact, and H*n* for any n of at least 1).
 
 `PdfStructureNamespace` (public sealed class, internal constructor): `Uri` (`/NS`), `Dictionary`, `IsStandard` (the URI
 is `http://iso.org/pdf/ssn` or `http://iso.org/pdf2/ssn`), and the internal `IsPdf2` and `RoleMap` (`/RoleMapNS`). One

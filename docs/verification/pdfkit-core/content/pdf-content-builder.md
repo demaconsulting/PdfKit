@@ -51,8 +51,8 @@ N/A - standard test environment.
 - An artifact is written as `BMC`, or as `BDC` with the type, subtype, bounding box, and attached edges; undefined
   values and a subtype without a pagination type are refused before anything is written.
 - Under the throwing handling, the painting operators outside any artifact or covering sequence are refused, a clip
-  that is only ended with `n` is not drawing, and drawing inside an artifact or a sequence with an `/MCID` is allowed
-  (the guard calls for text, images, and forms share the one check and are not exercised separately).
+  that is only ended with `n` is not drawing, drawing inside an artifact or a sequence with an `/MCID` is allowed, and
+  shown text, images, and forms are refused by the same check, an image or form before it is registered.
 
 #### Test Scenarios
 
@@ -255,3 +255,9 @@ handling, a rectangle filled inside an artifact and one stroked inside a sequenc
 inside a sequence without an identifier, and a stroke, a fill, and a fill-and-stroke outside any sequence, throw
 `InvalidOperationException`; a rectangle that is only clipped and ended is not drawing. This scenario is tested by
 `PdfContentBuilderTagging_Guard_DrawingOutsideTags_ThrowsExceptInsideTags`.
+
+**PdfContentBuilderTagging_Guard_TextImageAndForm_ThrowWithoutSideEffects** (error path): under the throwing handling,
+shown text (both overloads), both `DrawImage` overloads, and both `DrawForm` overloads outside any tag throw
+`InvalidOperationException`; the page's resources then hold no `/XObject`, and the same builder draws the image and
+form inside an artifact, after which two XObjects are named. This scenario is tested by
+`PdfContentBuilderTagging_Guard_TextImageAndForm_ThrowWithoutSideEffects`.

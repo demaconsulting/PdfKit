@@ -20,7 +20,8 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>When to fall back.</b> <see cref="IsTagged"/> tells whether the document claims to be tagged;
 ///         <see cref="IsUsable"/> and <see cref="PdfLogicalPage.IsUsable"/> tell whether the structure is worth using:
-///         the tree must be usable (<see cref="PdfStructureTree.IsUsable"/>), reference at least
+///         the tree must be usable (<see cref="PdfStructureTree.IsUsable"/>), no page's text may be cut short by a
+///         limit, it must reference at least
 ///         <see cref="PdfLogicalReadingOptions.MinimumCoverage"/> of the non-artifact text, and, when it has references
 ///         to the pages, find content for at least one of them. A consumer falls back to layout analysis for the pages,
 ///         or the document, where it is not.
@@ -56,7 +57,7 @@ public sealed class PdfLogicalStructure
         Pages = pages;
         Coverage = pages.Aggregate(default(PdfStructureCoverage), (sum, page) => sum + page.Coverage);
         IsTruncated = tree.IsTruncated || pages.Any(page => page.IsTruncated);
-        IsUsable = tree.IsUsable && PdfLogicalPage.IsCovered(Coverage, options.MinimumCoverage);
+        IsUsable = tree.IsUsable && !IsTruncated && PdfLogicalPage.IsCovered(Coverage, options.MinimumCoverage);
     }
 
     /// <summary>
@@ -86,7 +87,8 @@ public sealed class PdfLogicalStructure
     public bool IsTagged => Tree.IsTagged;
 
     /// <summary>
-    ///     Gets a value indicating whether the structure is usable for the pages read together: the tree is usable,
+    ///     Gets a value indicating whether the structure is usable for the pages read together: the tree is usable, no
+    ///     page's text extraction was cut short by a limit (<see cref="IsTruncated"/>), the tree
     ///     references at least <see cref="PdfLogicalReadingOptions.MinimumCoverage"/> of their non-artifact text, and,
     ///     when it has references to them, at least one of them found content.
     /// </summary>

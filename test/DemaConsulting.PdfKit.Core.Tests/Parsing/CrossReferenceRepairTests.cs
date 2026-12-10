@@ -300,6 +300,49 @@ public class CrossReferenceRepairTests
     }
 
     /// <summary>
+    ///     Proves that a trailer root naming an existing object that is not a catalog does not suppress the
+    ///     discovery of the real compressed catalog.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_AddObjectStreams_RootNamesNonCatalog_UsesCompressedCatalog()
+    {
+        // Arrange: object 1 is a page tree, named as root by the trailer, while the catalog is compressed
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .ObjectStream(3, (2, Catalog))
+            .Raw("trailer\n<< /Root 1 0 R >>\n")
+            .Build();
+        var scanned = CrossReferenceRepair.Scan(data);
+
+        // Act: add the object streams
+        var table = CrossReferenceRepair.AddObjectStreams(scanned, id => OpenObjectStream(data, scanned, id));
+
+        // Assert: the compressed catalog replaces the non-catalog root; the scanned trailer is unchanged
+        Assert.Equal(new PdfReference(1, 0), scanned.Trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(2, 0), table.Trailer[PdfName.Root]);
+    }
+
+    /// <summary>
+    ///     Proves that a trailer root naming a compressed catalog is kept.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_AddObjectStreams_RootNamesCompressedCatalog_KeepsRoot()
+    {
+        // Arrange: two compressed catalogs, the trailer naming the first
+        var data = new PdfTestFileBuilder()
+            .ObjectStream(3, (1, Catalog), (2, Catalog))
+            .Raw("trailer\n<< /Root 1 0 R >>\n")
+            .Build();
+        var scanned = CrossReferenceRepair.Scan(data);
+
+        // Act: add the object streams
+        var table = CrossReferenceRepair.AddObjectStreams(scanned, id => OpenObjectStream(data, scanned, id));
+
+        // Assert: the named catalog stays the root
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+    }
+
+    /// <summary>
     ///     Proves that a file without any object is reported.
     /// </summary>
     [Fact]

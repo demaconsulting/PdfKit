@@ -376,7 +376,10 @@ public sealed class PdfStructureBuilder
     /// </summary>
     /// <param name="className">The class name; must not be empty and not already defined.</param>
     /// <param name="owner">The attribute owner, for example <c>Table</c>.</param>
-    /// <param name="attributes">The attributes by name; must not be null.</param>
+    /// <param name="attributes">
+    ///     The attributes by name; must not be null. An attribute named <c>O</c> is ignored: the owner is the
+    ///     <paramref name="owner"/> argument.
+    /// </param>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ArgumentException">Thrown when the name is empty or the class is already defined.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the document's existing structure cannot be appended to.</exception>
@@ -394,10 +397,14 @@ public sealed class PdfStructureBuilder
             throw new ArgumentException($"The class {name} is already defined.", nameof(className));
         }
 
+        // The owner parameter decides /O: an attribute named O would overwrite it, so it is left out
         var definition = new PdfDictionary { ["O"] = owner };
         foreach (var (key, value) in attributes)
         {
-            definition[key] = value;
+            if (key.Value != "O")
+            {
+                definition[key] = value;
+            }
         }
 
         classMap[name] = definition;
@@ -934,7 +941,10 @@ public sealed class PdfStructureBuilder
                 throw new InvalidOperationException("The document's parent tree is too large to read completely; it cannot be appended to.");
             }
 
-            nextKey = existingPairs.Count == 0 ? 0 : existingPairs.Keys.Max() + 1;
+            // The next key follows the highest one; with none left (Int64.MaxValue is taken) it stays at the maximum
+            // and the bookkeeper refuses to hand out keys
+            var highestKey = existingPairs.Count == 0 ? -1 : existingPairs.Keys.Max();
+            nextKey = highestKey == long.MaxValue ? long.MaxValue : Math.Max(0, highestKey + 1);
             if (_document.Resolve(existing.Get(ParentTreeNextKeyKey)) is PdfInteger { Value: >= 0 } declared)
             {
                 nextKey = Math.Max(nextKey, declared.Value);
@@ -1026,8 +1036,9 @@ public sealed class PdfStructureBuilder
             return;
         }
 
+        // The keys are the bytes of the elements' /ID strings, which RegisterId writes with PdfString.FromText
         var pairs = _ids
-            .Select(pair => KeyValuePair.Create(Encoding.UTF8.GetBytes(pair.Key), (PdfObject)pair.Value.Reference))
+            .Select(pair => KeyValuePair.Create(PdfString.FromText(pair.Key).Bytes.ToArray(), (PdfObject)pair.Value.Reference))
             .OrderBy(pair => pair.Key, Comparer<byte[]>.Create((left, right) => left.AsSpan().SequenceCompareTo(right)))
             .ToList();
 

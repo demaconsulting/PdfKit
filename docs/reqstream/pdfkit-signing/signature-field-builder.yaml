@@ -31,6 +31,7 @@ sections:
               Documents from other producers store these structures in either form; names must not collide.
             tests:
               - SignatureFieldBuilder_Apply_ExistingDirectFormAndIndirectAnnots_Appends
+              - SignatureFieldBuilder_Apply_IndirectFormAndFields_Appends
 
           - id: PdfKitSigning-SignatureFieldBuilder-FillField
             title: >-

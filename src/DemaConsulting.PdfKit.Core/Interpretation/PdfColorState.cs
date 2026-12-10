@@ -30,7 +30,7 @@ public sealed record PdfColorState
     {
         ColorSpaceName = new PdfName("DeviceGray"),
         ColorSpace = new PdfName("DeviceGray"),
-        Components = [new PdfInteger(0)],
+        Components = Array.AsReadOnly<PdfObject>([new PdfInteger(0)]),
     };
 
     /// <summary>

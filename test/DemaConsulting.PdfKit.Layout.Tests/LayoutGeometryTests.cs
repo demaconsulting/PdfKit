@@ -267,6 +267,54 @@ public class LayoutGeometryTests
     }
 
     /// <summary>
+    ///     Proves that display bounds given for a glyph, such as those of a hostile letter, are bounded like every other
+    ///     coordinate, so enormous finite values cannot overflow later geometry.
+    /// </summary>
+    [Fact]
+    public void LayoutGlyph_Create_HostileDisplayBounds_Bounded()
+    {
+        // Act: glyphs given display bounds that are huge, offset, and ordinary
+        var huge = LayoutGlyph.Create("x", TextFrame.Horizontal, 0, 0, 5, 10, 8, 10, 0, displayBounds: new PdfDisplayRectangle(-1e300, 1e300, 1e300, 1e300));
+        var ordinary = LayoutGlyph.Create("x", TextFrame.Horizontal, 0, 0, 5, 10, 8, 10, 1, displayBounds: new PdfDisplayRectangle(1, 2, 3, 4));
+
+        // Assert: every edge is within the coordinate bound and the area stays finite; ordinary bounds are kept
+        var bounds = huge.DisplayBounds;
+        Assert.All([bounds.X, bounds.Y, bounds.Right, bounds.Bottom], edge => Assert.InRange(edge, -LayoutGlyph.MaxCoordinate, LayoutGlyph.MaxCoordinate));
+        Assert.True(double.IsFinite(bounds.Width * bounds.Height));
+        Assert.Equal(new PdfDisplayRectangle(1, 2, 3, 4), ordinary.DisplayBounds);
+    }
+
+    /// <summary>
+    ///     Proves that a query reports when its candidate limit or scan budget may have hidden items, and not when the
+    ///     search was complete.
+    /// </summary>
+    [Fact]
+    public void SpatialGrid_Query_LimitReached_ReportsTruncation()
+    {
+        // Arrange: 200 items at one point and one item far away
+        var grid = new SpatialGrid<int>(1);
+        for (var index = 0; index < 200; index++)
+        {
+            grid.Add(index, 5, 5, 5.5, 5.5);
+        }
+
+        grid.Add(999, 500, 500, 501, 501);
+
+        // Act: query the crowded point with the default limit and with a limit above the count, and the far item
+        var crowded = grid.Query(5, 5, 6, 6, out var isCrowdedTruncated);
+        var complete = grid.Query(5, 5, 6, 6, out var isCompleteTruncated, 201);
+        var far = grid.Query(500, 500, 501, 501, out var isFarTruncated);
+
+        // Assert: only the capped search is flagged, and the complete one found every item
+        Assert.Equal(SpatialGrid<int>.DefaultMaxCandidates, crowded.Count);
+        Assert.True(isCrowdedTruncated);
+        Assert.Equal(200, complete.Count);
+        Assert.False(isCompleteTruncated);
+        Assert.Equal([999], far);
+        Assert.False(isFarTruncated);
+    }
+
+    /// <summary>
     ///     Proves that a glyph's own text classifies it as an explicit space or a combining mark, and that ligatures,
     ///     empty text, and unmapped glyphs are neither.
     /// </summary>

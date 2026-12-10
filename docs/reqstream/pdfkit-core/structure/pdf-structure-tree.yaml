@@ -41,11 +41,13 @@ sections:
               - id: PdfKitCore-PdfStructureTree-IdTree
                 title: >-
                   The PdfStructureTree unit shall find an element by its identifier through the ID tree, given as text
-                  or bytes.
+                  (converted to the bytes of a PDF text string, as the structure builder writes identifiers, so
+                  non-ASCII identifiers are found) or as bytes.
                 justification: |
                   Table header cells and other references name elements by identifier (ISO 32000-2 §14.7.2).
                 tests:
                   - PdfStructureTree_FindById_IdTree_FindsElement
+                  - PdfStructureBuilder_IdTree_NonAsciiIdentifier_FoundByStringThroughTreeReader
 
               - id: PdfKitCore-PdfStructureTree-ParentTree
                 title: >-
