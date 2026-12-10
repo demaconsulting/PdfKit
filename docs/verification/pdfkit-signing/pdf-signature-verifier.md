@@ -61,3 +61,18 @@ These are reported as `Approval` with no level and an `InvalidCertification` iss
 naming an approval signature, a certification after another signature, a certification without a DocMDP transform, and
 one with `/P 7`. No other signature is ever reported as a certification. This scenario is tested by
 `PdfSignatureVerifier_Verify_CertificationClaims_OnlySignedFirstCertification`.
+
+**PdfSignatureVerifier_Verify_SignatureLimit_IncompleteNotAllIntact** (boundary): with two intact signatures, a run with
+`MaxSignatures` of 1 verifies one intact signature but reports the verification incomplete (`IsComplete` false, a
+document issue) and `AreAllIntact` false, while the unlimited run is complete and intact. This scenario is tested by
+`PdfSignatureVerifier_Verify_SignatureLimit_IncompleteNotAllIntact`.
+
+**PdfSignatureVerifier_Verify_EarlierSignatureLock_AppliesToLaterSignature** (error path): Alice signs locking
+`Comment`, Bob signs another field without a lock, and the comment is then changed. Before the change both are intact;
+after it Bob's signature has no lock of its own but is not intact, with a `DisallowedChanges` issue naming `Comment`,
+and Alice's is not intact either. This scenario is tested by
+`PdfSignatureVerifier_Verify_EarlierSignatureLock_AppliesToLaterSignature`.
+
+**PdfSignatureVerifier_Verify_IndirectContents_ContentsMismatch** (error path): without change analysis, a signature
+whose `/Contents` string is an indirect object is reported with a `ContentsMismatch` issue and is not intact. This
+scenario is tested by `PdfSignatureVerifier_Verify_IndirectContents_ContentsMismatch`.

@@ -133,7 +133,7 @@ internal static class RevisionChangeAnalyzer
                 return Truncated(index);
             }
 
-            return Compare(before, after, revision, index, data[..(int)revision.EndOffset]);
+            return Compare(before, after, revision, index, data[..(int)revision.EndOffset], revisions);
         }
         catch (PdfException)
         {
@@ -149,8 +149,15 @@ internal static class RevisionChangeAnalyzer
     /// <param name="revision">The revision.</param>
     /// <param name="index">The revision index.</param>
     /// <param name="data">The bytes of the file up to the end of the revision.</param>
+    /// <param name="revisions">The revisions of the file, used to recover the generation of a freed object.</param>
     /// <returns>The changes.</returns>
-    private static PdfRevisionChanges Compare(PdfDocument before, PdfDocument after, PdfRevision revision, int index, ReadOnlyMemory<byte> data)
+    private static PdfRevisionChanges Compare(
+        PdfDocument before,
+        PdfDocument after,
+        PdfRevision revision,
+        int index,
+        ReadOnlyMemory<byte> data,
+        IReadOnlyList<PdfRevision> revisions)
     {
         // Added and modified objects, skipping structure and identical rewrites
         var added = new List<PdfObjectId>();
@@ -174,8 +181,10 @@ internal static class RevisionChangeAnalyzer
             }
         }
 
+        // A freed number is a deletion when the object existed before; it is probed with the generation it last had
+        // (a generation of 1 or more is common after earlier reuse), not a fixed 0
         var freed = revision.FreedObjectNumbers
-            .Where(number => before.GetObject(new PdfObjectId(number, 0)) is not PdfNull)
+            .Where(number => before.GetObject(new PdfObjectId(number, PreviousGeneration(revisions, index, number))) is not PdfNull)
             .ToList();
 
         // Classify by role, then let added objects inherit the class of the changes that refer to them
@@ -211,8 +220,37 @@ internal static class RevisionChangeAnalyzer
             FreedObjectNumbers = freed.AsReadOnly(),
             Level = overall,
             AddedSignatureFields = context.AddedSignatureFields.Distinct().ToList().AsReadOnly(),
+            CreatedSignatureFields = context.CreatedSignatureFields.Distinct().ToList().AsReadOnly(),
             ChangedFields = context.ChangedFields.Distinct().ToList().AsReadOnly(),
         };
+    }
+
+    /// <summary>
+    ///     Finds the generation an object number had in the revisions before a revision.
+    /// </summary>
+    /// <param name="revisions">The revisions of the file.</param>
+    /// <param name="index">The revision index; the revisions before it are searched, newest first.</param>
+    /// <param name="number">The object number.</param>
+    /// <returns>The generation of its latest earlier definition, or 0 when none is listed.</returns>
+    private static int PreviousGeneration(IReadOnlyList<PdfRevision> revisions, int index, int number)
+    {
+        for (var earlier = index - 1; earlier >= 0; earlier--)
+        {
+            foreach (var defined in revisions[earlier].DefinedObjects)
+            {
+                if (defined.Number == number)
+                {
+                    return defined.Generation;
+                }
+            }
+
+            if (revisions[earlier].FreedObjectNumbers.Contains(number))
+            {
+                break;
+            }
+        }
+
+        return 0;
     }
 
     /// <summary>
@@ -428,6 +466,11 @@ internal static class RevisionChangeAnalyzer
         private bool? _isFirstCertification;
 
         /// <summary>
+        ///     The fields of the previous revision, read once when needed.
+        /// </summary>
+        private IReadOnlyList<SignatureFieldEntry>? _beforeFields;
+
+        /// <summary>
         ///     The bytes of the file up to the end of the analyzed revision.
         /// </summary>
         private readonly ReadOnlyMemory<byte> _data;
@@ -487,6 +530,11 @@ internal static class RevisionChangeAnalyzer
         ///     Gets the names of the signature fields added or signed.
         /// </summary>
         public List<string> AddedSignatureFields { get; } = [];
+
+        /// <summary>
+        ///     Gets the names of the signature fields (or widgets of fields) the revision created.
+        /// </summary>
+        public List<string> CreatedSignatureFields { get; } = [];
 
         /// <summary>
         ///     Gets the names of the other fields whose values or appearances changed.
@@ -776,6 +824,13 @@ internal static class RevisionChangeAnalyzer
                     return PdfModificationLevel.Other;
                 }
 
+                // Creating a field (or widget) is recorded apart from signing an existing one, because a certification
+                // that permits form filling and signing does not permit new signature fields
+                if (!IsDocumentTimestamp(field))
+                {
+                    CreatedSignatureFields.Add(field.FullName);
+                }
+
                 AddSignedField(field);
                 return signatureLevel;
             }
@@ -789,18 +844,23 @@ internal static class RevisionChangeAnalyzer
 
             if (field.IsSignature)
             {
-                // A signature field may be signed once, by a signature of this update; an existing value must not change
+                // A signature field may be signed once, by a signature of this update; an existing value must not change.
+                // Only that empty-to-signed transition is a signature change
+                var wasSigned = WasSigned(field, old);
                 if (keys.Contains(SignatureNames.V))
                 {
-                    if (old.Get(SignatureNames.V) is not (null or PdfNull) || !HasOwnValue(field))
+                    if (wasSigned || !HasOwnValue(field))
                     {
                         return PdfModificationLevel.Other;
                     }
 
                     AddSignedField(field);
+                    return signatureLevel;
                 }
 
-                return signatureLevel;
+                // Rewriting the appearance of a signed field could disguise what was signed; of an empty field, it is
+                // form filling
+                return wasSigned ? PdfModificationLevel.Other : PdfModificationLevel.FormFilling;
             }
 
             if (keys.Count > 0)
@@ -809,6 +869,23 @@ internal static class RevisionChangeAnalyzer
             }
 
             return PdfModificationLevel.FormFilling;
+        }
+
+        /// <summary>
+        ///     Determines whether a signature field already held a value before this revision.
+        /// </summary>
+        /// <param name="field">The field as of the new revision.</param>
+        /// <param name="old">The previous version of the changed dictionary.</param>
+        /// <returns><see langword="true"/> when the field or its inherited value was set before.</returns>
+        private bool WasSigned(SignatureFieldEntry field, PdfDictionary old)
+        {
+            if (old.Get(SignatureNames.V) is not (null or PdfNull))
+            {
+                return true;
+            }
+
+            _beforeFields ??= SignatureFieldReader.ReadFields(_before, out _);
+            return _beforeFields.Any(item => item.FullName == field.FullName && item.Value is not null and not PdfNull);
         }
 
         /// <summary>

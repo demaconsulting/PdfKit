@@ -49,6 +49,49 @@ public class PdfDocumentSignerTests
     }
 
     /// <summary>
+    ///     Proves that a signature field whose value exists, even when it is not a readable signature dictionary,
+    ///     counts as signed, so a document with such a field cannot be certified.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_SignAsync_CertifyWithUnreadableSignatureValue_Throws()
+    {
+        // Arrange: a form whose signature field has a value that is not a dictionary
+        var pdf = SigningTestDocuments.Update(
+            SigningTestDocuments.FormDocument(),
+            document => SignatureFieldReader.ReadFields(document, out _).Single(field => field.FullName == "Approval")
+                .Field["V"] = PdfString.FromText("not a signature"));
+        var signer = new AsyncTestSigner(TestCertificates.Rsa2048);
+
+        // Act / Assert: certification is refused before the signer is called; a plain signature is not
+        await Assert.ThrowsAsync<PdfSigningException>(() => PdfDocumentSigner.SignAsync(
+            pdf, signer, new PdfSignatureOptions { Certification = PdfCertificationLevel.FormFilling }, TestContext.Current.CancellationToken));
+        Assert.Equal(0, signer.Calls);
+    }
+
+    /// <summary>
+    ///     Proves that a seekable output stream that is not at position 0 is refused before anything is written.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_SignAsync_OutputNotAtStart_Throws()
+    {
+        // Arrange: a document and a seekable stream already holding bytes
+        using var document = PdfDocument.Open(SigningTestDocuments.SimpleDocument());
+        using var output = new MemoryStream();
+        output.Write([1, 2, 3]);
+        var signer = new AsyncTestSigner(TestCertificates.Rsa2048);
+
+        // Act / Assert: signing and adding a document timestamp are refused, with nothing signed or written
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => PdfDocumentSigner.SignAsync(document, output, signer, null, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => PdfDocumentSigner.AddDocumentTimestampAsync(document, output, new TestTimestampAuthority(), null, TestContext.Current.CancellationToken));
+        Assert.Equal(0, signer.Calls);
+        Assert.Equal(3, output.Length);
+    }
+
+    /// <summary>
     ///     Proves that cancellation stops signing, and that a signer failure is wrapped and nothing is written.
     /// </summary>
     /// <returns>A task that completes when the test has run.</returns>

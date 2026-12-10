@@ -45,13 +45,15 @@ sections:
           - id: PdfKitSigning-PdfCertificateSigner-Refusals
             title: >-
               The PdfCertificateSigner unit shall refuse a certificate without a usable private key, an RSA key shorter
-              than 2048 bits, an EC key on another curve, an algorithm that does not match the key, a key object that
+              than 2048 bits, an EC key on a curve other than NIST P-256, P-384, or P-521 (identified by curve object
+              identifier, not key size), an algorithm that does not match the key, a key object that
               does not belong to the certificate, and null arguments or chain entries.
             justification: |
               Problems with keys must be found when the signer is set up, not produce signatures that validators
               reject.
             tests:
               - PdfCertificateSigner_Constructor_UnusableKeyOrAlgorithm_Throws
+              - PdfCertificateSigner_Constructor_NonNistCurveOf256Bits_Throws
 
           - id: PdfKitSigning-PdfCertificateSigner-Arguments
             title: >-

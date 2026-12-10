@@ -35,12 +35,16 @@ sections:
 
           - id: PdfKitSigning-CmsSignatureReader-Malformed
             title: >-
-              The CmsSignatureReader unit shall report a CMS that does not decode or does not have exactly one signer as
-              a problem, without throwing.
+              The CmsSignatureReader unit shall report a CMS that does not decode, does not have exactly one signer, or
+              whose encapsulated content type or signed contentType attribute is not id-data as a problem, without
+              throwing.
             justification: |
-              Signatures come from untrusted files; hostile content must be reported, not crash verification.
+              Signatures come from untrusted files; hostile content must be reported, not crash verification, and a
+              PDF signature signs raw bytes (id-data), so another content type is not the structure verified here.
             tests:
               - CmsSignatureReader_Read_MalformedOrTwoSigners_ReportsProblem
+              - CmsSignatureReader_Read_NonDataContentType_ReportsProblem
+              - CmsSignatureReader_Read_NonDataContentTypeAttribute_ReportsProblem
 
           - id: PdfKitSigning-CmsSignatureReader-Binding
             title: >-

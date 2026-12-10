@@ -33,7 +33,9 @@ document is refused, a repaired one too, a created document is saved in full, an
 pending edits become their own revision and the document object is not changed). Then:
 
 1. Open the snapshot; read the fields and the certification; refuse a new signature under `NoChanges` and a
-   certification when a signature or certification exists.
+   certification when a signature or certification exists (a signature field counts as signed when it has any
+   non-null `/V`, even one that is not a readable dictionary). The output stream must be writable and, when seekable,
+   at position 0 (`ArgumentException`, like `PdfDocument.Save`).
 2. Resolve the field (SignatureFieldBuilder); a visible signature needs an area.
 3. Add the signature dictionary `/Type /Sig /Filter /Adobe.PPKLite /SubFilter /M /Name` plus the reason, location, and
    contact information, the DocMDP and FieldMDP references, the appearance (SignatureAppearanceBuilder), and the

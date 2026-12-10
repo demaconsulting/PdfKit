@@ -32,6 +32,8 @@ public class RevisionChangeAnalyzerTests
     [InlineData("NewTextField", PdfModificationLevel.Other)]
     [InlineData("CopiedSignature", PdfModificationLevel.Other)]
     [InlineData("SharedSignature", PdfModificationLevel.Other)]
+    [InlineData("SignedFieldAppearance", PdfModificationLevel.Other)]
+    [InlineData("EmptyFieldAppearance", PdfModificationLevel.FormFilling)]
     public void RevisionChangeAnalyzer_AnalyzeRevision_UpdateKinds_Classified(string update, PdfModificationLevel expected)
     {
         // Arrange: the form document, then one update of the kind
@@ -49,6 +51,9 @@ public class RevisionChangeAnalyzerTests
             "CopiedSignature" or "SharedSignature" => SigningTestDocuments.Update(
                 SigningTestDocuments.AddSignatureField(form, "First"),
                 document => ReuseSignature(document, update == "CopiedSignature")),
+            "SignedFieldAppearance" => SigningTestDocuments.Update(
+                SigningTestDocuments.AddSignatureField(form, "First"), document => RewriteAppearance(document, "First")),
+            "EmptyFieldAppearance" => SigningTestDocuments.Update(form, document => RewriteAppearance(document, "Approval")),
             _ => SigningTestDocuments.Update(form, document =>
             {
                 var field = document.AddObject(new PdfDictionary { ["FT"] = new PdfName("Tx"), ["T"] = PdfString.FromText("Added") });
@@ -132,6 +137,8 @@ public class RevisionChangeAnalyzerTests
         Assert.Equal(2, signature.AddedObjects.Count);
         Assert.NotEmpty(signature.ModifiedObjects);
         Assert.Equal(["Approver"], signature.AddedSignatureFields);
+        Assert.Equal(["Approver"], signature.CreatedSignatureFields);
+        Assert.Empty(fill.CreatedSignatureFields);
         Assert.Empty(signature.FreedObjectNumbers);
     }
 
@@ -183,6 +190,36 @@ public class RevisionChangeAnalyzerTests
         Assert.Equal(PdfModificationLevel.Other, limited[2].Level);
         Assert.Equal(2, cache.Count);
         Assert.True(objects.IsTruncated);
+    }
+
+    /// <summary>
+    ///     Rewrites the appearance entry of an existing signature field.
+    /// </summary>
+    /// <param name="document">The opened document; changed.</param>
+    /// <param name="fieldName">The field name.</param>
+    private static void RewriteAppearance(PdfDocument document, string fieldName) =>
+        SignatureFieldReader.ReadFields(document, out _).First(field => field.FullName == fieldName).Field["AP"] =
+            new PdfDictionary { ["N"] = new PdfDictionary() };
+
+    /// <summary>
+    ///     Proves that freeing an object whose generation is 1 or more is detected as a deletion and classified as
+    ///     other changes, rather than only generation 0 objects.
+    /// </summary>
+    [Fact]
+    public void RevisionChangeAnalyzer_AnalyzeRevision_FreedGenerationOneObject_DetectedAsOther()
+    {
+        // Arrange: a file whose update frees object 4, generation 1
+        var pdf = SigningTestDocuments.FreedGenerationOneObject();
+        using var document = PdfDocument.Open(pdf);
+
+        // Act: analyze the update
+        var changes = RevisionChangeAnalyzer.AnalyzeRevision(pdf, document.Revisions, 1, null, 10_000);
+
+        // Assert: the deletion is reported and classified
+        Assert.Equal(2, document.Revisions.Count);
+        Assert.Equal([4], changes.FreedObjectNumbers);
+        Assert.Equal(PdfModificationLevel.Other, changes.Level);
+        Assert.False(changes.IsTruncated);
     }
 
     /// <summary>

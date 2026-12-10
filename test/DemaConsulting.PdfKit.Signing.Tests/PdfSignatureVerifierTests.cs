@@ -133,6 +133,89 @@ public class PdfSignatureVerifierTests
     }
 
     /// <summary>
+    ///     Proves that verification that stopped at a limit is incomplete, so a document is not reported as having all
+    ///     signatures intact even when the signatures that were verified are.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfSignatureVerifier_Verify_SignatureLimit_IncompleteNotAllIntact()
+    {
+        // Arrange: two intact signatures and a limit of one
+        var token = TestContext.Current.CancellationToken;
+        var signed = await PdfDocumentSigner.SignAsync(SigningTestDocuments.SimpleDocument(), TestCertificates.Signer(), null, token);
+        signed = await PdfDocumentSigner.SignAsync(signed, TestCertificates.Signer(TestCertificates.EcP256), null, token);
+
+        // Act: verify with and without the limit
+        var complete = PdfSignatureVerifier.Verify(signed);
+        var limited = PdfSignatureVerifier.Verify(signed, new PdfVerificationOptions { MaxSignatures = 1 });
+
+        // Assert: the full run is complete and intact; the limited one verified an intact signature but is incomplete
+        Assert.True(complete.IsComplete);
+        Assert.True(complete.AreAllIntact);
+        Assert.Single(limited.Signatures);
+        Assert.True(limited.Signatures[0].IsIntact);
+        Assert.False(limited.IsComplete);
+        Assert.False(limited.AreAllIntact);
+        Assert.NotEmpty(limited.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that the field locks of earlier signatures apply to the changes after a later signature: a change to
+    ///     a field an earlier signature locked, made after a later signature, makes the later signature not intact too.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfSignatureVerifier_Verify_EarlierSignatureLock_AppliesToLaterSignature()
+    {
+        // Arrange: Alice signs locking Comment, Bob signs another field without a lock, then Comment is changed
+        var token = TestContext.Current.CancellationToken;
+        var alice = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.FormDocument(),
+            TestCertificates.Signer(),
+            new PdfSignatureOptions
+            {
+                FieldName = "Approval",
+                FieldLock = new PdfFieldLock { Action = PdfFieldLockAction.Include, Fields = ["Comment"] },
+            },
+            token);
+        var bob = await PdfDocumentSigner.SignAsync(
+            alice, TestCertificates.Signer(TestCertificates.EcP256), new PdfSignatureOptions { FieldName = "Bob" }, token);
+        var changed = SigningTestDocuments.FillField(bob, "Comment", "changed after both signed");
+        var unchanged = PdfSignatureVerifier.Verify(bob);
+
+        // Act: verify after the change
+        var verification = PdfSignatureVerifier.Verify(changed);
+
+        // Assert: before the change both are intact; after it neither is, and Bob's issue names the locked field
+        Assert.True(unchanged.AreAllIntact);
+        var bobResult = verification.Signatures.Single(signature => signature.FieldName == "Bob");
+        Assert.Null(bobResult.FieldLock);
+        Assert.False(bobResult.AreChangesPermitted);
+        Assert.False(bobResult.IsIntact);
+        Assert.Contains(bobResult.Issues, issue => issue.Kind == PdfSignatureIssueKind.DisallowedChanges &&
+                                                    issue.Message.Contains("Comment", StringComparison.Ordinal));
+        Assert.False(verification.Signatures.Single(signature => signature.FieldName == "Approval").IsIntact);
+    }
+
+    /// <summary>
+    ///     Proves that a <c>/Contents</c> that is an indirect object is not accepted as the bytes the byte range
+    ///     excludes.
+    /// </summary>
+    [Fact]
+    public void PdfSignatureVerifier_Verify_IndirectContents_ContentsMismatch()
+    {
+        // Arrange: an unsigned signature layout whose /Contents string is an indirect object
+        var pdf = SigningTestDocuments.AddSignatureField(SigningTestDocuments.FormDocument(), "First", indirectContents: true);
+
+        // Act: verify without change analysis
+        var signature = Assert.Single(PdfSignatureVerifier.Verify(pdf, new PdfVerificationOptions { AnalyzeChanges = false }).Signatures);
+
+        // Assert: reported as a contents mismatch
+        Assert.Contains(signature.Issues, issue => issue.Kind == PdfSignatureIssueKind.ContentsMismatch);
+        Assert.False(signature.IsIntact);
+    }
+
+    /// <summary>
     ///     Proves that a document timestamp and the timestamp of a signature are reported with their authority and chain.
     /// </summary>
     /// <returns>A task that completes when the test has run.</returns>

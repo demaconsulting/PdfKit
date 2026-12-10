@@ -48,6 +48,23 @@ public class PdfCertificateSignerTests
     }
 
     /// <summary>
+    ///     Proves that an EC key is accepted by its curve rather than by its size: a 256-bit key on a non-NIST curve is
+    ///     refused.
+    /// </summary>
+    [Fact]
+    public void PdfCertificateSigner_Constructor_NonNistCurveOf256Bits_Throws()
+    {
+        // Arrange: a self-signed certificate on brainpoolP256r1, whose key size is 256 bits like P-256
+        using var key = ECDsa.Create(ECCurve.NamedCurves.brainpoolP256r1);
+        var request = new CertificateRequest("CN=Brainpool", key, HashAlgorithmName.SHA256);
+        using var certificate = request.CreateSelfSigned(TestCertificates.NotBefore, TestCertificates.NotAfter);
+
+        // Act / Assert: refused with the supported curves named
+        var exception = Assert.Throws<ArgumentException>(() => new PdfCertificateSigner(certificate));
+        Assert.Contains("1.2.840.10045.3.1.7", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves that the signature value of every supported algorithm verifies with the certificate's public key.
     /// </summary>
     /// <param name="key">The test key.</param>

@@ -21,7 +21,9 @@ Source file: `src/DemaConsulting.PdfKit.Signing/CmsSignatureReader.cs` (with `Cm
 
 **Read(encoded, signedBytes)**:
 
-1. Decode with `SignedCms.Decode`; a `CryptographicException` or a signer count other than one is a problem.
+1. Decode with `SignedCms.Decode`; a `CryptographicException` or a signer count other than one is a problem. The
+   encapsulated content type and, when the signer has signed attributes, the signed contentType attribute must both be
+   id-data (1.2.840.113549.1.7.1); anything else is a problem.
 2. Map the digest algorithm (SHA-1, SHA-256, SHA-384, SHA-512); compare the messageDigest attribute with the digest of
    the signed bytes (supplied by a callback, so they are only assembled when needed).
 3. Check the signature with a `SignedCms` that holds the signed bytes as detached content:

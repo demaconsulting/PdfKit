@@ -14,11 +14,13 @@ sections:
             title: >-
               The PdfDocumentSigner unit shall refuse undefined option values, a negative or out-of-range page index, an
               invalid field lock, an appearance without a usable rectangle or font size, a reservation outside 1024
-              bytes to 4 MiB, a null signer, and an output stream that cannot be written, before any key operation.
+              bytes to 4 MiB, a null signer, and an output stream that cannot be written or, when seekable, is not at
+              position 0, before any key operation.
             justification: |
               Invalid requests must fail early, without using a remote key or a hardware token.
             tests:
               - PdfDocumentSigner_SignAsync_InvalidOptions_ThrowsBeforeSigning
+              - PdfDocumentSigner_SignAsync_OutputNotAtStart_Throws
 
           - id: PdfKitSigning-PdfDocumentSigner-Failures
             title: >-
@@ -42,7 +44,8 @@ sections:
 
           - id: PdfKitSigning-PdfDocumentSigner-Permissions
             title: >-
-              The PdfDocumentSigner unit shall refuse a certification when the document already has a signature, always
+              The PdfDocumentSigner unit shall refuse a certification when the document already has a signature (a
+              signature field with any non-null value counts), always
               apply the lock of an existing signature field, and refuse a requested lock that differs from it before the
               signer is called.
             justification: |
@@ -50,6 +53,7 @@ sections:
               the form author's intent (ISO 32000-2 §12.7.5.5) and must not be weakened or replaced by the signer.
             tests:
               - PdfDocumentSigner_SignAsync_PermissionRules_EnforcedAndLocksApplied
+              - PdfDocumentSigner_SignAsync_CertifyWithUnreadableSignatureValue_Throws
 
           - id: PdfKitSigning-PdfDocumentSigner-DocumentTimestamp
             title: >-

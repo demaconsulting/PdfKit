@@ -251,12 +251,27 @@ internal static class SignatureFieldReader
             return result;
         }
 
-        // Depth-first walk in tree order with an explicit stack; the visited set ends cycles
+        // Depth-first walk in tree order with an explicit stack; the visited set ends cycles. Every queued node counts
+        // against MaxFields as it is queued, so a huge array is never queued whole
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         var stack = new Stack<(PdfObject Node, string Parent, PdfName? Type, PdfObject? Value, int Depth)>();
-        foreach (var root in roots.Reverse())
+        var queued = 0;
+        var rootItems = new List<PdfObject>();
+        foreach (var root in roots)
         {
-            stack.Push((root, string.Empty, null, null, 0));
+            if (queued >= MaxFields)
+            {
+                isTruncated = true;
+                break;
+            }
+
+            rootItems.Add(root);
+            queued++;
+        }
+
+        for (var index = rootItems.Count - 1; index >= 0; index--)
+        {
+            stack.Push((rootItems[index], string.Empty, null, null, 0));
         }
 
         while (stack.TryPop(out var item))
@@ -278,15 +293,35 @@ internal static class SignatureFieldReader
             var type = field.Get<PdfName>(SignatureNames.FT, document) ?? item.Type;
             var value = field.Get(SignatureNames.V) ?? item.Value;
 
-            // Kids with names are child fields; kids without names are the field's widgets
+            // Kids with names are child fields (collected lazily, up to the remaining capacity); kids without names are
+            // the field's widgets
             var kids = field.Get<PdfArray>(PdfName.Kids, document);
-            var childFields = kids?.Where(kid => document.Resolve(kid) is PdfDictionary child &&
-                                                 child.ContainsKey(SignatureNames.T)).ToList() ?? [];
+            var childFields = new List<PdfObject>();
+            if (kids is not null)
+            {
+                foreach (var kid in kids)
+                {
+                    if (document.Resolve(kid) is not PdfDictionary child || !child.ContainsKey(SignatureNames.T))
+                    {
+                        continue;
+                    }
+
+                    if (queued >= MaxFields)
+                    {
+                        isTruncated = true;
+                        break;
+                    }
+
+                    childFields.Add(kid);
+                    queued++;
+                }
+            }
+
             if (childFields.Count > 0)
             {
-                foreach (var child in Enumerable.Reverse(childFields))
+                for (var index = childFields.Count - 1; index >= 0; index--)
                 {
-                    stack.Push((child, name, type, value, item.Depth + 1));
+                    stack.Push((childFields[index], name, type, value, item.Depth + 1));
                 }
 
                 continue;

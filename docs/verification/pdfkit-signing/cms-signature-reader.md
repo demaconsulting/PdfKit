@@ -41,3 +41,11 @@ covers are reported. This scenario is tested by `CmsSignatureReader_Read_Signing
 **CmsSignatureReader_Read_Sha1Digest_ReportedWeak** (boundary): a SHA-1 signature without signed attributes is
 supported, valid through its signature check, and weak. This scenario is tested by
 `CmsSignatureReader_Read_Sha1Digest_ReportedWeak`.
+
+**CmsSignatureReader_Read_NonDataContentType_ReportsProblem** (error path): a signature over content typed as a
+timestamp TSTInfo instead of id-data is not decoded and carries a problem naming id-data. This scenario is tested by
+`CmsSignatureReader_Read_NonDataContentType_ReportsProblem`.
+
+**CmsSignatureReader_Read_NonDataContentTypeAttribute_ReportsProblem** (error path): a signature whose signed
+contentType attribute is changed to another identifier is not decoded and carries a problem naming the attribute. This
+scenario is tested by `CmsSignatureReader_Read_NonDataContentTypeAttribute_ReportsProblem`.

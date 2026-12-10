@@ -44,6 +44,48 @@ public class SignatureFieldReaderTests
     }
 
     /// <summary>
+    ///     Proves that a root field list or a kids array larger than the field limit is queued only up to the limit and
+    ///     reported truncated.
+    /// </summary>
+    [Fact]
+    public void SignatureFieldReader_ReadFields_OversizedFieldLists_CappedAndTruncated()
+    {
+        // Arrange: a document whose root list holds more terminal fields than the limit, and one whose single parent
+        // holds more kid fields than the limit
+        using var roots = PdfDocument.Open(SigningTestDocuments.SimpleDocument());
+        var rootFields = new PdfArray();
+        for (var index = 0; index < SignatureFieldReader.MaxFields + 5; index++)
+        {
+            rootFields.Add(new PdfDictionary { ["T"] = PdfString.FromText("f" + index) });
+        }
+
+        roots.Catalog["AcroForm"] = new PdfDictionary { ["Fields"] = rootFields };
+        using var kids = PdfDocument.Open(SigningTestDocuments.SimpleDocument());
+        var kidFields = new PdfArray();
+        for (var index = 0; index < SignatureFieldReader.MaxFields + 5; index++)
+        {
+            kidFields.Add(new PdfDictionary { ["T"] = PdfString.FromText("k" + index) });
+        }
+
+        kids.Catalog["AcroForm"] = new PdfDictionary
+        {
+            ["Fields"] = new PdfArray([new PdfDictionary { ["T"] = PdfString.FromText("p"), [PdfName.Kids] = kidFields }]),
+        };
+
+        // Act: read both
+        var rootResult = SignatureFieldReader.ReadFields(roots, out var rootsTruncated);
+        var kidResult = SignatureFieldReader.ReadFields(kids, out var kidsTruncated);
+
+        // Assert: both are capped and reported truncated, keeping the leading fields in order
+        Assert.True(rootsTruncated);
+        Assert.True(rootResult.Count <= SignatureFieldReader.MaxFields);
+        Assert.Equal("f0", rootResult[0].FullName);
+        Assert.True(kidsTruncated);
+        Assert.True(kidResult.Count < SignatureFieldReader.MaxFields);
+        Assert.Equal("p.k0", kidResult[0].FullName);
+    }
+
+    /// <summary>
     ///     Proves that a field tree that contains itself ends, a tree deeper than the limit is reported truncated, and a
     ///     document without a form has no fields.
     /// </summary>

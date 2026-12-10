@@ -235,14 +235,21 @@ public sealed class PdfCertificateSigner : IPdfSigner
             }
         }
 
-        // EC keys: the three NIST curves PAdES validators accept
+        // EC keys: the three NIST curves PAdES validators accept, identified by curve (a 256-bit key could be
+        // secp256k1 or brainpoolP256r1, which validators do not accept)
         using (var ecdsa = certificate.GetECDsaPublicKey())
         {
             if (ecdsa is not null)
             {
-                if (ecdsa.KeySize is not (256 or 384 or 521))
+                var curve = ecdsa.ExportParameters(false).Curve;
+                var isSupportedCurve = curve.IsNamed &&
+                                       (curve.Oid.Value is "1.2.840.10045.3.1.7" or "1.3.132.0.34" or "1.3.132.0.35" ||
+                                        curve.Oid.FriendlyName is "nistP256" or "nistP384" or "nistP521");
+                if (!isSupportedCurve)
                 {
-                    throw new ArgumentException("ECDSA keys must be on the P-256, P-384, or P-521 curve.", nameof(certificate));
+                    throw new ArgumentException(
+                        "ECDSA keys must be on the NIST P-256 (1.2.840.10045.3.1.7), P-384 (1.3.132.0.34), or P-521 (1.3.132.0.35) curve.",
+                        nameof(certificate));
                 }
 
                 return requested is null or PdfSignatureAlgorithm.Ecdsa

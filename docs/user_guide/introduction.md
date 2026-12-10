@@ -2504,8 +2504,12 @@ changes keep the certification valid:
 
 - `PdfCertificationLevel.NoChanges` (`/P 1`): no later changes at all, not even further signatures. A later signature
   throws `PdfSigningException`.
-- `FormFilling` (`/P 2`): filling in form fields, signing, and document timestamps. Use this level for a multi-step
-  approval workflow in which later signers add their approvals.
+- `FormFilling` (`/P 2`): filling in form fields, signing existing signature fields, and document timestamps. Use this
+  level for a multi-step approval workflow in which later signers add their approvals, and create (pre-create) every
+  signature field those signers will use before certifying: like Acrobat and pyHanko, the verifier treats creating a new
+  signature field (a new widget annotation) after a `/P 2` certification as a disallowed change, so the certification
+  is then not intact. Set `PdfVerificationOptions.AllowNewSignatureFieldsUnderFormFillCertification` to accept that
+  lenient reading. Level 3 permits new fields because it permits annotations.
 - `FormFillingAndAnnotations` (`/P 3`): as `FormFilling`, plus adding, changing, and deleting annotations.
 
 Certification is refused with `PdfSigningException` when the document already has a signature. `FieldLock`
@@ -2622,7 +2626,8 @@ foreach (var signature in verification.Signatures)
 ```
 
 `PdfSignatureVerification` gives the `Signatures` in the order they were signed, the `RevisionCount`, whether the
-document `IsEncrypted`, document-level `Issues`, and `AreAllIntact`. Each `PdfSignatureInfo` reports:
+document `IsEncrypted`, `IsComplete` (false when a limit or an unreadable form left verification partial, which also
+makes `AreAllIntact` false), document-level `Issues`, and `AreAllIntact`. Each `PdfSignatureInfo` reports:
 
 - What was signed: `FieldName`, `Kind` (`Approval`, `Certification`, or `DocumentTimestamp`), `Filter`, `SubFilter`,
   `Name`, `Reason`, `Location`, `ContactInfo`, `SigningTime` (`/M`), and `CmsSigningTime` (the signing-time attribute,
@@ -2636,7 +2641,8 @@ document `IsEncrypted`, document-level `Issues`, and `AreAllIntact`. Each `PdfSi
   signing-certificate attribute names the signer certificate; `null` when there is none), `DigestAlgorithmOid`,
   `SignatureAlgorithmOid`, and `Timestamp` (`PdfTimestampInfo`: `Time`, `Authority`, `PolicyOid`, and `IsValid`).
 - The revisions: `CoveredRevisionIndex`, `CoversWholeFile`, `LaterRevisions` (`PdfRevisionChanges` for each later
-  revision: the `AddedObjects`, `ModifiedObjects`, and `FreedObjectNumbers`, the `AddedSignatureFields` and
+  revision: the `AddedObjects`, `ModifiedObjects`, and `FreedObjectNumbers`, the `AddedSignatureFields`,
+  `CreatedSignatureFields`, and
   `ChangedFields`, and the `Level` of the change), and `Modifications`, the highest level of change after the
   signature: `None`, `DocumentSecurity`, `Signatures`, `FormFilling`, `Annotations`, or `Other`.
 - The verdict: `CertificationLevel` and `FieldLock` of the signature, `AreChangesPermitted`, `Issues`
@@ -2662,7 +2668,10 @@ signatures are not intact. A certification whose permissions were later removed 
 it was signed as.
 
 A signature without certification permits later signatures, form filling, and annotations, but not other changes. With
-certification, the level decides; a field lock also forbids changes to the locked fields. An edited page after a
+certification, the level decides; a field lock also forbids changes to the locked fields, and the locks of every
+earlier signature apply to the changes after a later signature too. Under `FormFilling` (`/P 2`), creating a new
+signature field is a disallowed change (see the option in Interoperability and Limitations); signing a field that
+already exists is permitted. An edited page after a
 signature leaves the signature itself valid (`IsDigestValid` and `IsSignatureValid` stay true for the revision it
 covers) but makes `AreChangesPermitted` and `IsIntact` false with a `DisallowedChanges` issue.
 
@@ -2704,12 +2713,14 @@ you rely on `IsIntact` for a document with later revisions.
 
 ### Interoperability and Limitations
 
-Signatures, timestamps, and certifications made by PdfKit validate with pyHanko. pyHanko is stricter than some other
-readers in one case: by default it does not accept a new visible signature field after a certification signature. For a
-certified document that pyHanko must also accept, sign the later approvals invisibly, or certify a document whose empty
-signature fields already exist. Long-term validation (embedding revocation data in a document security store, PAdES B-LT
-and B-LTA) is not supported yet, nor are revocation checks beyond what the chain policy asks for, signing encrypted
-documents, or creating empty signature fields for later signers.
+Signatures, timestamps, and certifications made by PdfKit validate with pyHanko. Like pyHanko and Acrobat, the verifier
+is strict about a `/P 2` (`FormFilling`) certification: creating a new signature field (a new widget) after it, visible
+or not, is a disallowed change, so a multi-step workflow certified at that level must have its signature fields in the
+document before certifying (build them with the PdfKit.Core form API or another tool; this library does not create empty
+signature fields). Set `AllowNewSignatureFieldsUnderFormFillCertification` in `PdfVerificationOptions` to accept new
+fields under `/P 2`, or certify with `FormFillingAndAnnotations`. Long-term validation (embedding revocation data in a
+document security store, PAdES B-LT and B-LTA) is not supported yet, nor are revocation checks beyond what the chain
+policy asks for, signing encrypted documents, or creating empty signature fields for later signers.
 
 ## Handling Errors
 
@@ -3472,11 +3483,12 @@ HttpClient httpClient)`, `ServiceUri`, `PolicyOid`, `EstimatedTokenSize` (8,192)
 PdfVerificationOptions? options = null)` and `Verify(Stream stream, PdfVerificationOptions? options = null)`.
 
 `public sealed class PdfVerificationOptions`: `Password`, `X509ChainPolicy? ChainPolicy` and `TimestampChainPolicy`
-(null: no chain validation), `AnalyzeChanges` (`true`), `MaxSignatureContentsSize` (1 MiB), `MaxRevisionsAnalyzed`
-(100), `MaxChangedObjects` (10,000), and `MaxSignatures` (1,000).
+(null: no chain validation), `AnalyzeChanges` (`true`), `AllowNewSignatureFieldsUnderFormFillCertification` (`false`),
+`MaxSignatureContentsSize` (1 MiB), `MaxRevisionsAnalyzed` (100), `MaxChangedObjects` (10,000), and `MaxSignatures`
+(1,000).
 
-`public sealed class PdfSignatureVerification`: `Signatures`, `RevisionCount`, `IsEncrypted`, `Issues`, and
-`AreAllIntact`.
+`public sealed class PdfSignatureVerification`: `Signatures`, `RevisionCount`, `IsEncrypted`, `IsComplete`, `Issues`,
+and `AreAllIntact`.
 
 ### PdfSignatureInfo and Its Parts
 
@@ -3493,7 +3505,7 @@ PdfVerificationOptions? options = null)` and `Verify(Stream stream, PdfVerificat
 `public sealed class PdfChainValidation`: `IsValid`, `Elements`, and `Status`.
 
 `public sealed class PdfRevisionChanges`: `RevisionIndex`, `AddedObjects`, `ModifiedObjects`, `FreedObjectNumbers`,
-`PdfModificationLevel Level`, `AddedSignatureFields`, `ChangedFields`, and `IsTruncated`.
+`PdfModificationLevel Level`, `AddedSignatureFields`, `CreatedSignatureFields`, `ChangedFields`, and `IsTruncated`.
 
 `public enum PdfModificationLevel`: `None`, `DocumentSecurity`, `Signatures`, `FormFilling`, `Annotations`, and
 `Other`, in increasing order.

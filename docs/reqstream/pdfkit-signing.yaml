@@ -348,10 +348,13 @@ sections:
           - PdfKitSigning-SignatureFieldReader-Permissions
           - PdfKitSigning-PdfSigningTypes-FieldLock
           - PdfKitSigning-RevisionChangeAnalyzer-Classification
+          - PdfKitSigning-PdfSignatureVerifier-FieldLocks
+          - PdfKitSigning-PdfSignatureVerifier-FormFillCertification
         tests:
           - PdfKitSigning_Workflow_CertifiedFormFillingThenApprovals_ChangesPermitted
           - PdfKitSigning_Verify_AnnotationAfterCertification_PermittedOnlyAtLevel3
           - PdfKitSigning_Sign_FieldLock_LockedFieldChangeNotPermitted
+          - PdfKitSigning_Verify_NewSignatureFieldAfterCertification_StrictUnlessLenient
 
       - id: PdfKitSigning-EncryptedVerification
         title: The library shall verify signatures in encrypted documents opened with their password.

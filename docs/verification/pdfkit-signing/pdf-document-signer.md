@@ -42,3 +42,11 @@ field, before the signer is called. This scenario is tested by
 **PdfDocumentSigner_AddDocumentTimestampAsync_TokenChecked**: a token with a wrong imprint is refused; a valid one
 reports the authority's time and the field name; a 1-byte reservation is refused. This scenario is tested by
 `PdfDocumentSigner_AddDocumentTimestampAsync_TokenChecked`.
+
+**PdfDocumentSigner_SignAsync_OutputNotAtStart_Throws** (error path): a seekable stream that already holds bytes is
+refused for signing and for adding a document timestamp, before the signer is called and without writing. This scenario
+is tested by `PdfDocumentSigner_SignAsync_OutputNotAtStart_Throws`.
+
+**PdfDocumentSigner_SignAsync_CertifyWithUnreadableSignatureValue_Throws** (error path): a signature field whose value
+is not a dictionary still counts as signed, so certification is refused before the signer is called. This scenario is
+tested by `PdfDocumentSigner_SignAsync_CertifyWithUnreadableSignatureValue_Throws`.

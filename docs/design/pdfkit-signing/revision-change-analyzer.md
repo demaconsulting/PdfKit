@@ -17,7 +17,9 @@ Source files: `src/DemaConsulting.PdfKit.Signing/RevisionChangeAnalyzer.cs`, `Pd
 `Other`.
 
 `PdfRevisionChanges` (public sealed class, immutable): `RevisionIndex`, `AddedObjects`, `ModifiedObjects`,
-`FreedObjectNumbers`, `Level`, `AddedSignatureFields`, `ChangedFields`, and `IsTruncated`.
+`FreedObjectNumbers`, `Level`, `AddedSignatureFields`, `CreatedSignatureFields` (signature fields or widgets the
+revision created, as opposed to signing an existing empty field; document timestamps excluded), `ChangedFields`, and
+`IsTruncated`.
 
 The analyzer is a static class with a private `ClassificationContext` per revision that maps the identities of the new
 revision's fields and widgets (from the SignatureFieldReader unit), pages, indirect annotation arrays, catalog,
@@ -34,7 +36,8 @@ entry stands for the rest.
 this revision's `EndOffset`; a missing boundary, a repaired slice, more than `maxObjects` defined objects, or a
 `PdfException` gives a truncated result. For every object in `PdfRevision.DefinedObjects` (skipping cross-reference and
 object streams): absent before means added, a structural difference means modified, otherwise ignored. Freed numbers
-that held an object are deleted objects.
+that held an object are deleted objects; the object is probed with the generation its latest earlier definition had
+(`PreviousGeneration`), so frees of objects with generation 1 or more are detected.
 
 Classification by role in the new revision:
 
@@ -46,8 +49,11 @@ Classification by role in the new revision:
    and widgets are signatures (document security for document timestamps), annotations are annotations, and anything
    else is other. Direct items that cannot be tracked by identity must be unchanged.
 4. Pages may only change `/Annots` (list rule).
-5. A new signature field is signatures (document security for a document timestamp); an existing signature field may
-   gain `/V` once and change `/AP`; another field may change `/V`, `/AS`, and `/AP` (form filling, its name recorded);
+5. A new signature field is signatures (document security for a document timestamp) and is recorded in
+   `CreatedSignatureFields`; an existing signature field may gain `/V` once (the empty-to-signed transition is the only
+   change that counts as a new signature) and change `/AP`. An appearance-only rewrite of an already-signed signature
+   field is other (it could disguise what was signed), of an empty one form filling. Another field may change `/V`,
+   `/AS`, and `/AP` (form filling, its name recorded);
    any other field change, and any new non-signature field, is other. A new or newly signed signature field must be
    empty or hold its own signature: a value object the revision defines whose byte range ends with this revision
    (`SignatureByteRange.FindRevision` on the revision's bytes); a field whose value copies or reuses an earlier

@@ -57,6 +57,7 @@ words:
   - begincodespacerange
   - beginnotdefchar
   - beginnotdefrange
+  - brainpool
   - Aiello
   - bfchar
   - bfrange

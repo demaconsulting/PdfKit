@@ -113,8 +113,12 @@ the first reports the later two signatures as signature changes. This scenario i
 A certification permitting form filling stays intact through a filled field and an approval in the prepared field,
 reporting the changed field and the signed field; a certification with no changes refuses another signature but accepts
 a document timestamp as a document security change; an annotation after a certification is permitted only at level 3.
-This scenario is tested by `PdfKitSigning_Workflow_CertifiedFormFillingThenApprovals_ChangesPermitted`,
-`PdfKitSigning_Sign_CertifiedNoChanges_RefusesFurtherSignature`, and
+Under form filling (`/P 2`), signing an existing signature field is permitted, while creating a new signature field is a
+disallowed change by default (the certification is then not intact) and is accepted only with
+`AllowNewSignatureFieldsUnderFormFillCertification`; level 3 accepts it. This scenario is tested by
+`PdfKitSigning_Workflow_CertifiedFormFillingThenApprovals_ChangesPermitted`,
+`PdfKitSigning_Sign_CertifiedNoChanges_RefusesFurtherSignature`,
+`PdfKitSigning_Verify_NewSignatureFieldAfterCertification_StrictUnlessLenient`, and
 `PdfKitSigning_Verify_AnnotationAfterCertification_PermittedOnlyAtLevel3`.
 
 ### Workflow: Field Locks

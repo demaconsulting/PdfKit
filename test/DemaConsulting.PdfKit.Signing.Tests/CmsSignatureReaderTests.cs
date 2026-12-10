@@ -91,6 +91,50 @@ public class CmsSignatureReaderTests
     }
 
     /// <summary>
+    ///     Proves that a CMS whose encapsulated content type is not id-data is reported as a problem.
+    /// </summary>
+    [Fact]
+    public void CmsSignatureReader_Read_NonDataContentType_ReportsProblem()
+    {
+        // Arrange: a signature over content typed as a timestamp TSTInfo, whose contentType attribute follows suit
+        var cms = new SignedCms(new ContentInfo(new Oid("1.2.840.113549.1.9.16.1.4"), Content), detached: true);
+        cms.ComputeSignature(new CmsSigner(TestCertificates.Rsa2048));
+
+        // Act: read it
+        var content = CmsSignatureReader.Read(cms.Encode(), () => Content);
+
+        // Assert: not accepted as intact PDF signature content
+        Assert.False(content.IsDecoded);
+        Assert.Contains("id-data", content.Problem, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that a signed contentType attribute that is not id-data is reported as a problem.
+    /// </summary>
+    [Fact]
+    public void CmsSignatureReader_Read_NonDataContentTypeAttribute_ReportsProblem()
+    {
+        // Arrange: an id-data signature whose signed contentType attribute (the last id-data in the encoding, after the
+        // encapsulated content type) is changed to the id-digestedData identifier
+        var cms = new SignedCms(new ContentInfo(Content), detached: true);
+        var signer = new CmsSigner(TestCertificates.Rsa2048);
+        signer.SignedAttributes.Add(new Pkcs9SigningTime());
+        cms.ComputeSignature(signer);
+        var encoded = cms.Encode();
+        byte[] idData = [0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x01];
+        var position = encoded.AsSpan().LastIndexOf(idData);
+        Assert.True(position > encoded.AsSpan().IndexOf(idData));
+        encoded[position + idData.Length - 1] = 0x06;
+
+        // Act: read it
+        var content = CmsSignatureReader.Read(encoded, () => Content);
+
+        // Assert: reported, not intact
+        Assert.False(content.IsDecoded);
+        Assert.Contains("contentType", content.Problem, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves that the signing-certificate binding is reported as missing, matching, or naming another certificate.
     /// </summary>
     [Fact]

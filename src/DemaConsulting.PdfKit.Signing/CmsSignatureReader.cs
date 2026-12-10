@@ -130,7 +130,20 @@ internal static class CmsSignatureReader
             return Failed($"The CMS signature has {cms.SignerInfos.Count} signers instead of exactly one.");
         }
 
+        // A PDF signature signs the raw bytes, so the encapsulated content type and the signed contentType attribute
+        // must both be id-data; anything else is not the PDF signature structure this reader verifies
+        if (cms.ContentInfo.ContentType.Value != CmsObjectIdentifiers.Data)
+        {
+            return Failed($"The CMS encapsulated content type is {cms.ContentInfo.ContentType.Value}, not id-data.");
+        }
+
         var signerInfo = cms.SignerInfos[0];
+        if (signerInfo.SignedAttributes.Count > 0 &&
+            !IsDataContentTypeAttribute(FindAttribute(signerInfo.SignedAttributes, CmsObjectIdentifiers.ContentType)))
+        {
+            return Failed("The CMS signed contentType attribute is missing, malformed, or not id-data.");
+        }
+
         var certificates = cms.Certificates.Cast<X509Certificate2>().ToList().AsReadOnly();
         var signerCertificate = signerInfo.Certificate;
         var digestOid = signerInfo.DigestAlgorithm.Value;
@@ -252,6 +265,31 @@ internal static class CmsSignatureReader
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     Checks that a contentType attribute value is exactly the id-data object identifier.
+    /// </summary>
+    /// <param name="value">The attribute value, or null when the attribute is absent.</param>
+    /// <returns>True when the value is id-data.</returns>
+    private static bool IsDataContentTypeAttribute(AsnEncodedData? value)
+    {
+        if (value is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            var reader = new AsnReader(value.RawData, AsnEncodingRules.BER);
+            var oid = reader.ReadObjectIdentifier();
+            reader.ThrowIfNotEmpty();
+            return oid == CmsObjectIdentifiers.Data;
+        }
+        catch (AsnContentException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

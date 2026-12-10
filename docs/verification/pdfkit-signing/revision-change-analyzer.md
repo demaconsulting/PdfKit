@@ -45,3 +45,9 @@ its permissions with its own signature is signatures. These are other changes: p
 naming an earlier approval signature, a certification after another signature, permissions whose signature declares no
 DocMDP transform, and a later update that removes a certification's permissions or redirects them to a later
 signature. This scenario is tested by `RevisionChangeAnalyzer_AnalyzeRevision_PermissionUpdates_Classified`.
+
+**RevisionChangeAnalyzer_AnalyzeRevision_FreedGenerationOneObject_DetectedAsOther** (error path): a hand-written file
+whose update frees an object of generation 1 reports the freed number and classifies the update as other changes. This
+scenario is tested by `RevisionChangeAnalyzer_AnalyzeRevision_FreedGenerationOneObject_DetectedAsOther`. The update
+kinds scenario also covers an appearance-only rewrite, which is other changes for an already-signed field and form
+filling for an empty one.

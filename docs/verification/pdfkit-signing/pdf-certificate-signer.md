@@ -38,3 +38,7 @@ ECDSA key object. This scenario is tested by `PdfCertificateSigner_SignHashAsync
 **PdfCertificateSigner_SignHashAsync_InvalidRequest_Throws** (error path): a 20-byte digest for SHA-256, an undefined
 digest algorithm, and a canceled token are refused. This scenario is tested by
 `PdfCertificateSigner_SignHashAsync_InvalidRequest_Throws`.
+
+**PdfCertificateSigner_Constructor_NonNistCurveOf256Bits_Throws** (error path): a certificate whose key is on
+brainpoolP256r1, which is 256 bits like P-256, is refused with the supported curve identifiers named. This scenario is
+tested by `PdfCertificateSigner_Constructor_NonNistCurveOf256Bits_Throws`.

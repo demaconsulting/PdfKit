@@ -88,6 +88,55 @@ public partial class PdfKitSigningTests
     }
 
     /// <summary>
+    ///     Proves that signing an existing signature field after a certification permitting form filling keeps it
+    ///     intact, while creating a new signature field is a disallowed change unless the lenient option is set, and
+    ///     that a certification permitting annotations accepts the new field.
+    /// </summary>
+    /// <param name="level">The certification level.</param>
+    /// <param name="newField">Whether the second signature creates a new field rather than signing the existing one.</param>
+    /// <param name="lenient">Whether the lenient option is set.</param>
+    /// <param name="expectedIntact">Whether the certification and the document are expected to stay intact.</param>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Theory]
+    [InlineData(PdfCertificationLevel.FormFilling, false, false, true)]
+    [InlineData(PdfCertificationLevel.FormFilling, true, false, false)]
+    [InlineData(PdfCertificationLevel.FormFilling, true, true, true)]
+    [InlineData(PdfCertificationLevel.FormFillingAndAnnotations, true, false, true)]
+    public async Task PdfKitSigning_Verify_NewSignatureFieldAfterCertification_StrictUnlessLenient(
+        PdfCertificationLevel level,
+        bool newField,
+        bool lenient,
+        bool expectedIntact)
+    {
+        // Arrange: a form certified at the level, then signed in an existing or a new signature field
+        var token = TestContext.Current.CancellationToken;
+        var certified = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.FormDocument(),
+            TestCertificates.Signer(),
+            new PdfSignatureOptions { Certification = level, Reason = "Authored" },
+            token);
+        var signed = await PdfDocumentSigner.SignAsync(
+            certified,
+            TestCertificates.Signer(TestCertificates.EcP384),
+            new PdfSignatureOptions { FieldName = newField ? "Late" : "Approval" },
+            token);
+
+        // Act: verify with the default or the lenient option
+        var verification = PdfSignatureVerifier.Verify(
+            signed, new PdfVerificationOptions { AllowNewSignatureFieldsUnderFormFillCertification = lenient });
+
+        // Assert: the late signature is intact; the certification is intact unless a new field broke form-fill permissions
+        var certification = verification.Signatures.Single(signature => signature.Kind == PdfSignatureKind.Certification);
+        Assert.True(verification.Signatures.Single(signature => signature.FieldName == (newField ? "Late" : "Approval")).IsIntact);
+        Assert.Equal(expectedIntact, certification.IsIntact);
+        Assert.Equal(expectedIntact, verification.AreAllIntact);
+        Assert.Equal(
+            newField && !lenient && level == PdfCertificationLevel.FormFilling,
+            certification.Issues.Any(issue => issue.Kind == PdfSignatureIssueKind.DisallowedChanges));
+        Assert.Equal(newField ? ["Late"] : [], certification.LaterRevisions.SelectMany(change => change.CreatedSignatureFields));
+    }
+
+    /// <summary>
     ///     Proves that a document certified with no changes permitted refuses another signature but still accepts a
     ///     document timestamp, which keeps the certification intact.
     /// </summary>

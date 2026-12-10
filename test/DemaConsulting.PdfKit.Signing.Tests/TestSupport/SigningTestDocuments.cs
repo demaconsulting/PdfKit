@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Signing.Tests.TestSupport;
@@ -112,6 +114,42 @@ internal static class SigningTestDocuments
     }
 
     /// <summary>
+    ///     Creates a hand-written file whose second revision frees an object that has generation 1 (a number reused
+    ///     once before), which the PdfKitCore writer cannot produce.
+    /// </summary>
+    /// <returns>The file: the original and an update that frees object 4.</returns>
+    public static byte[] FreedGenerationOneObject()
+    {
+        var text = new StringBuilder("%PDF-1.7\n");
+        var offsets = new long[5];
+        void Add(int number, int generation, string body)
+        {
+            offsets[number] = text.Length;
+            text.Append(string.Create(CultureInfo.InvariantCulture, $"{number} {generation} obj\n{body}\nendobj\n"));
+        }
+
+        Add(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
+        Add(2, 0, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Add(3, 0, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>");
+        Add(4, 1, "(deleted later)");
+
+        // The original cross-reference section, then an update whose section frees object 4 (generation 1 becomes 2)
+        var first = text.Length;
+        text.Append("xref\n0 5\n0000000000 65535 f \n");
+        for (var number = 1; number <= 4; number++)
+        {
+            text.Append(string.Create(CultureInfo.InvariantCulture, $"{offsets[number]:D10} {(number == 4 ? 1 : 0):D5} n \n"));
+        }
+
+        text.Append(string.Create(CultureInfo.InvariantCulture, $"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{first}\n%%EOF\n"));
+        var second = text.Length;
+        text.Append("xref\n4 1\n0000000000 00002 f \n");
+        text.Append(string.Create(
+            CultureInfo.InvariantCulture, $"trailer\n<< /Size 5 /Root 1 0 R /Prev {first} >>\nstartxref\n{second}\n%%EOF\n"));
+        return Encoding.Latin1.GetBytes(text.ToString());
+    }
+
+    /// <summary>
     ///     Appends an update that sets the value of a text field.
     /// </summary>
     /// <param name="pdf">The file.</param>
@@ -186,13 +224,15 @@ internal static class SigningTestDocuments
     /// <param name="documentTimestamp">Whether the value is a document timestamp.</param>
     /// <param name="certifyLevel">The DocMDP <c>/P</c> value of a certification, or null for none.</param>
     /// <param name="docMdpTransform">Whether a certification's signature declares its DocMDP transform.</param>
+    /// <param name="indirectContents">Whether the <c>/Contents</c> string is an indirect object rather than a direct string.</param>
     /// <returns>The updated file.</returns>
     public static byte[] AddSignatureField(
         byte[] pdf,
         string fieldName,
         bool documentTimestamp = false,
         long? certifyLevel = null,
-        bool docMdpTransform = true)
+        bool docMdpTransform = true,
+        bool indirectContents = false)
     {
         using var document = PdfDocument.Open(pdf);
         var contents = SignatureByteRange.CreateContentsPlaceholder(64);
@@ -202,7 +242,7 @@ internal static class SigningTestDocuments
             [PdfName.Type] = new PdfName(documentTimestamp ? "DocTimeStamp" : "Sig"),
             ["Filter"] = new PdfName("Adobe.PPKLite"),
             ["ByteRange"] = byteRange,
-            [PdfName.Contents] = contents,
+            [PdfName.Contents] = indirectContents ? document.AddObject(contents) : contents,
         };
         if (certifyLevel is { } level && docMdpTransform)
         {

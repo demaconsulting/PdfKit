@@ -17,7 +17,9 @@ sections:
               values of other fields, as annotations when it adds or changes annotations other than widgets, and as
               other changes when it changes page content, document information, adds other fields, adds objects nothing
               changed refers to, deletes objects, or adds a signature field or signature value that is not a new
-              signature whose byte range ends with that update (a copy or reuse of an earlier signature).
+              signature whose byte range ends with that update (a copy or reuse of an earlier signature); a signature
+              field counts as newly signed only when the update changes its value from empty to a signature, so an
+              appearance-only rewrite of an already-signed field is other changes (of an empty field, form filling).
             justification: |
               The DocMDP permission levels (ISO 32000-2 §12.8.2.2) are defined by these kinds of change; a verifier must
               tell a later approval from a change to signed content.
@@ -27,12 +29,13 @@ sections:
           - id: PdfKitSigning-RevisionChangeAnalyzer-Objects
             title: >-
               The RevisionChangeAnalyzer unit shall report the objects an update added, the existing objects it changed,
-              the objects it deleted, the signature fields it added or signed, and the other fields whose values or
-              appearances it changed.
+              the objects it deleted (whatever their generation), the signature fields it added or signed, the signature
+              fields it created, and the other fields whose values or appearances it changed.
             justification: |
               Reviewers and audit trails need to know exactly what a later revision did.
             tests:
               - RevisionChangeAnalyzer_AnalyzeRevision_SignatureAndFill_ListsObjectsAndFields
+              - RevisionChangeAnalyzer_AnalyzeRevision_FreedGenerationOneObject_DetectedAsOther
 
           - id: PdfKitSigning-RevisionChangeAnalyzer-IdenticalRewrite
             title: >-

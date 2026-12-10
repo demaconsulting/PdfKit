@@ -27,7 +27,9 @@ cancellationToken)` returning `Task<byte[]>`.
 
 `PdfCertificateSigner` (public sealed class): the certificate, a read-only copy of the chain, the algorithm, an optional
 separate key object (`AsymmetricAlgorithm`, owned by the caller), and a lock object. Invariants: the certificate key is
-RSA of at least 2048 bits or ECDSA on P-256, P-384, or P-521; the algorithm matches the key; a separate key holds the
+RSA of at least 2048 bits or ECDSA on the NIST P-256 (1.2.840.10045.3.1.7), P-384 (1.3.132.0.34), or P-521
+(1.3.132.0.35) curve, identified by the curve object identifier rather than the key size (other 256-, 384-, or 521-bit
+curves are refused with an `ArgumentException`); the algorithm matches the key; a separate key holds the
 certificate's public key.
 
 ### Key Methods

@@ -22,12 +22,14 @@ sections:
           - id: PdfKitSigning-SignatureFieldReader-Bounded
             title: >-
               The SignatureFieldReader unit shall walk a field tree that contains itself without hanging, report a tree
-              deeper than 64 levels or larger than 10 000 fields as truncated, and report no fields for a document
+              deeper than 64 levels or larger than 10 000 fields as truncated (counting root and child fields as they
+              are queued, so an oversized list is never queued whole), and report no fields for a document
               without a form.
             justification: |
               Field trees come from untrusted files and must not exhaust time or memory.
             tests:
               - SignatureFieldReader_ReadFields_CyclicOrDeepOrMissing_Bounded
+              - SignatureFieldReader_ReadFields_OversizedFieldLists_CappedAndTruncated
 
           - id: PdfKitSigning-SignatureFieldReader-Permissions
             title: >-

@@ -50,6 +50,22 @@ public sealed class PdfVerificationOptions
     public bool AnalyzeChanges { get; init; } = true;
 
     /// <summary>
+    ///     Gets a value indicating whether creating new signature fields (new widget annotations) after a certification
+    ///     that permits form filling and signing (<see cref="PdfCertificationLevel.FormFilling"/>, DocMDP
+    ///     <c>/P 2</c>) is accepted; <see langword="false"/> by default.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         By default the verifier is strict, like Acrobat and pyHanko: under <c>/P 2</c> only filling existing form
+    ///         fields and signing existing signature fields are permitted, and a later revision that creates a new
+    ///         signature field is a disallowed change. Set this option for the lenient reading, which treats creating
+    ///         a signature field as part of signing. Levels 1 and 3 are not affected: level 3 permits annotations
+    ///         (which include widgets) and level 1 permits no signature changes at all.
+    ///     </para>
+    /// </remarks>
+    public bool AllowNewSignatureFieldsUnderFormFillCertification { get; init; }
+
+    /// <summary>
     ///     Gets the largest signature contents accepted, in bytes; 1 048 576 by default. Must be at least 1024.
     /// </summary>
     public int MaxSignatureContentsSize { get; init; } = 1_048_576;

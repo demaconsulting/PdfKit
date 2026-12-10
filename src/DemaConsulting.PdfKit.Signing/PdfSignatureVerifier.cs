@@ -49,14 +49,17 @@ public static class PdfSignatureVerifier
         options.Validate();
         using var document = PdfDocument.Open(pdf, options.Password);
 
-        // The signature fields; a damaged or oversized field tree is reported, not thrown
+        // The signature fields; a damaged or oversized field tree is reported, not thrown. Any limit or failure leaves
+        // the verification incomplete, so the document is not reported as having all signatures intact
         var issues = new List<PdfSignatureIssue>();
+        var isComplete = true;
         IReadOnlyList<SignatureFieldEntry> fields;
         try
         {
             fields = SignatureFieldReader.ReadFields(document, out var isTruncated);
             if (isTruncated)
             {
+                isComplete = false;
                 issues.Add(new PdfSignatureIssue(
                     PdfSignatureIssueKind.MalformedSignature, "The form field tree is too large or too deep; it was read in part."));
             }
@@ -64,6 +67,7 @@ public static class PdfSignatureVerifier
         catch (PdfException ex)
         {
             fields = [];
+            isComplete = false;
             issues.Add(new PdfSignatureIssue(PdfSignatureIssueKind.MalformedSignature, "The form fields cannot be read: " + ex.Message));
         }
 
@@ -76,6 +80,7 @@ public static class PdfSignatureVerifier
         }
         catch (PdfException ex)
         {
+            isComplete = false;
             issues.Add(new PdfSignatureIssue(PdfSignatureIssueKind.MalformedSignature, "The permissions cannot be read: " + ex.Message));
         }
 
@@ -84,6 +89,7 @@ public static class PdfSignatureVerifier
         var signed = fields.Where(field => field.IsSignature && field.Value is not null and not PdfNull).ToList();
         if (signed.Count > options.MaxSignatures)
         {
+            isComplete = false;
             issues.Add(new PdfSignatureIssue(
                 PdfSignatureIssueKind.MalformedSignature, $"Only the first {options.MaxSignatures} signatures were verified."));
         }
@@ -96,6 +102,7 @@ public static class PdfSignatureVerifier
             Signatures = signatures.AsReadOnly(),
             RevisionCount = document.Revisions.Count,
             IsEncrypted = document.IsEncrypted,
+            IsComplete = isComplete,
             Issues = issues.AsReadOnly(),
         };
     }
@@ -296,7 +303,7 @@ public static class PdfSignatureVerifier
                     data, document.Revisions, covered, options.Password, options.MaxRevisionsAnalyzed, options.MaxChangedObjects, _changes)
                 : [];
             var modifications = later.Count == 0 ? PdfModificationLevel.None : later.Max(change => change.Level);
-            var permitted = ArePermitted(later, modifications, certification?.Level, fieldLock, issues);
+            var permitted = ArePermitted(later, modifications, certification?.Level, LocksOf(field, range, fieldLock), issues);
 
             var intact = range.IsValid && binding.IsBound && contentsMatch && crypto.IsDigestValid && crypto.IsSignatureValid &&
                          crypto.IsBindingValid && (crypto.Timestamp?.IsValid ?? true) && permitted;
@@ -644,15 +651,27 @@ public static class PdfSignatureVerifier
         /// <summary>
         ///     Checks that a direct <c>/Contents</c> string holds the bytes the byte range excludes.
         /// </summary>
+        /// <remarks>
+        ///     A <c>/Contents</c> that is not a direct string (an indirect reference, or absent) is not proven to be the
+        ///     excluded gap, so it is reported as a mismatch.
+        /// </remarks>
         /// <param name="signature">The signature dictionary.</param>
         /// <param name="gapContents">The contents read from the gap, or null.</param>
         /// <param name="issues">The issues; extended.</param>
-        /// <returns><see langword="true"/> when they match or the string is indirect (and possibly decrypted).</returns>
+        /// <returns><see langword="true"/> when the direct string matches the gap.</returns>
         private static bool CheckContents(PdfDictionary signature, byte[]? gapContents, List<PdfSignatureIssue> issues)
         {
-            if (gapContents is null || signature.Get(PdfName.Contents) is not PdfString direct)
+            if (gapContents is null)
             {
                 return true;
+            }
+
+            if (signature.Get(PdfName.Contents) is not PdfString direct)
+            {
+                issues.Add(new PdfSignatureIssue(
+                    PdfSignatureIssueKind.ContentsMismatch,
+                    "The /Contents entry is not a direct string, so it is not proven to be the bytes the /ByteRange excludes."));
+                return false;
             }
 
             // The string holds the encoded value followed by zero padding
@@ -815,19 +834,71 @@ public static class PdfSignatureVerifier
         }
 
         /// <summary>
+        ///     Collects the field locks that bind the changes after a signature: its own lock and the locks of every
+        ///     signature signed before it, as signed.
+        /// </summary>
+        /// <remarks>
+        ///     A lock restricts everything that happens after its signature, so a change after a later signature still
+        ///     breaks an earlier signature's lock; the later signature is then not intact either.
+        /// </remarks>
+        /// <param name="field">The signed field being verified.</param>
+        /// <param name="range">Its checked byte range.</param>
+        /// <param name="own">Its own field lock, or null.</param>
+        /// <returns>The locks; empty when none apply.</returns>
+        private List<PdfFieldLock> LocksOf(SignatureFieldEntry field, ByteRangeCheck range, PdfFieldLock? own)
+        {
+            var locks = new List<PdfFieldLock>();
+            if (own is not null)
+            {
+                locks.Add(own);
+            }
+
+            if (range.CoveredRevisionIndex is not { } index)
+            {
+                return locks;
+            }
+
+            foreach (var other in fields)
+            {
+                if (ReferenceEquals(other, field) || other.ValueId is not { } id || other.ValueDictionary is not { } signature)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    // Only signatures that covered an earlier revision, read from the revision they signed
+                    if (RangeOf(other, signature).CoveredRevisionIndex is { } otherIndex && otherIndex < index &&
+                        OpenCovered(otherIndex) is { } covered &&
+                        covered.Document.GetObject(id) is PdfDictionary signed &&
+                        SignatureFieldReader.GetFieldLock(covered.Document, signed) is { } earlier)
+                    {
+                        locks.Add(earlier);
+                    }
+                }
+                catch (PdfException)
+                {
+                    // An unreadable earlier signature adds no lock; it is reported for its own field
+                }
+            }
+
+            return locks;
+        }
+
+        /// <summary>
         ///     Decides whether the later changes are permitted and reports the ones that are not.
         /// </summary>
         /// <param name="later">The later revisions.</param>
         /// <param name="modifications">Their highest level.</param>
         /// <param name="certification">The document's certification level as signed, or null when not certified.</param>
-        /// <param name="fieldLock">The signature's field lock, or null.</param>
+        /// <param name="fieldLocks">The field locks of this and every earlier signature.</param>
         /// <param name="issues">The issues; extended.</param>
         /// <returns><see langword="true"/> when every change is permitted and the analysis is complete.</returns>
-        private static bool ArePermitted(
+        private bool ArePermitted(
             IReadOnlyList<PdfRevisionChanges> later,
             PdfModificationLevel modifications,
             PdfCertificationLevel? certification,
-            PdfFieldLock? fieldLock,
+            IReadOnlyList<PdfFieldLock> fieldLocks,
             List<PdfSignatureIssue> issues)
         {
             if (later.Any(change => change.IsTruncated))
@@ -850,11 +921,25 @@ public static class PdfSignatureVerifier
                     PdfSignatureIssueKind.DisallowedChanges, $"A later revision made changes of kind {modifications}, beyond the permitted {allowed}."));
             }
 
+            // Form filling and signing (DocMDP /P 2) covers existing signature fields only, not creating new ones
+            if (certification == PdfCertificationLevel.FormFilling && !options.AllowNewSignatureFieldsUnderFormFillCertification)
+            {
+                var created = later.SelectMany(change => change.CreatedSignatureFields).Distinct().ToList();
+                if (created.Count > 0)
+                {
+                    issues.Add(new PdfSignatureIssue(
+                        PdfSignatureIssueKind.DisallowedChanges,
+                        "A later revision created new signature fields (" + string.Join(", ", created) +
+                        "), which a certification permitting only form filling and signing does not allow."));
+                    permitted = false;
+                }
+            }
+
             // A field lock forbids later changes to the locked fields' values
-            var locked = fieldLock is null
+            var locked = fieldLocks.Count == 0
                 ? []
                 : later.SelectMany(change => change.ChangedFields.Concat(change.AddedSignatureFields))
-                    .Where(fieldLock.Locks)
+                    .Where(name => fieldLocks.Any(fieldLock => fieldLock.Locks(name)))
                     .Distinct()
                     .ToList();
             if (locked.Count > 0)

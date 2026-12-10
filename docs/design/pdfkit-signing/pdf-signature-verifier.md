@@ -17,10 +17,13 @@ Source files: `src/DemaConsulting.PdfKit.Signing/PdfSignatureVerifier.cs`, `PdfV
 ### Data Model
 
 `PdfVerificationOptions` (public sealed class, init-only): `Password`, `ChainPolicy` (null for no trust evaluation),
-`TimestampChainPolicy` (null for `ChainPolicy`), `AnalyzeChanges` (true), `MaxSignatureContentsSize` (1 048 576, at
-least 1024), `MaxRevisionsAnalyzed` (100), `MaxChangedObjects` (10 000), and `MaxSignatures` (1000).
+`TimestampChainPolicy` (null for `ChainPolicy`), `AnalyzeChanges` (true),
+`AllowNewSignatureFieldsUnderFormFillCertification` (false), `MaxSignatureContentsSize` (1 048 576, at least 1024),
+`MaxRevisionsAnalyzed` (100), `MaxChangedObjects` (10 000), and `MaxSignatures` (1000).
 
-`PdfSignatureVerification`: `Signatures`, `RevisionCount`, `IsEncrypted`, `Issues`, and `AreAllIntact`.
+`PdfSignatureVerification`: `Signatures`, `RevisionCount`, `IsEncrypted`, `IsComplete`, `Issues`, and `AreAllIntact`
+(complete, at least one signature, and every signature intact). `IsComplete` is false when the field tree was read in
+part, the form or permissions could not be read, or more signatures exist than `MaxSignatures`.
 `PdfSignatureInfo`: `FieldName`, `Kind` (`Approval`, `Certification`, `DocumentTimestamp`), `Filter`, `SubFilter`,
 `Name`, `Reason`, `Location`, `ContactInfo`, `SigningTime` (`/M`), `CmsSigningTime`, `SignerCertificate`,
 `Certificates`, `DigestAlgorithmOid`, `SignatureAlgorithmOid`, `ByteRange`, `IsByteRangeValid`,
@@ -56,20 +59,25 @@ signature:
    When the dictionary is not part of the covered revision the descriptive entries are null; the other entries fall
    back to the current dictionary only for diagnostics.
 4. Kind: a document timestamp for `/ETSI.RFC3161` or `/Type /DocTimeStamp`; the certification signature only when it is
-   the document's certification as signed (below); otherwise an approval. For a direct `/Contents`, it must equal the
-   gap bytes followed only by zeros (an indirect `/Contents` may have been decrypted, so the raw gap is authoritative).
+   the document's certification as signed (below); otherwise an approval. A `/Contents` must be a direct string equal to
+   the gap bytes followed only by zeros; an indirect or missing `/Contents` is not proven to be the excluded gap and is
+   reported as `ContentsMismatch`.
 5. Approval and certification: only `adbe.pkcs7.detached` and `ETSI.CAdES.detached` are supported; the CMS is read and
-   checked (CmsSignatureReader); a PAdES signature must bind its certificate; SHA-1 is reported weak; a signature
+   checked (CmsSignatureReader; its encapsulated content type and signed contentType attribute must be id-data); a PAdES
+   signature must bind its certificate; SHA-1 is reported weak; a signature
    timestamp is checked over the signature value; with `ChainPolicy` the signer chain is validated.
 6. Document timestamp: only `ETSI.RFC3161`; the token is checked over the digest of the covered bytes with its own hash
    algorithm; the authority is the signer certificate. A signature or document timestamp token with a SHA-1 imprint
    is reported as `WeakAlgorithm`, like a SHA-1 CMS digest, without making the signature not intact.
 7. With `AnalyzeChanges` and a covered revision, the later revisions are analyzed (RevisionChangeAnalyzer). The changes
    are permitted when their level is at most document security for `NoChanges`, form filling for `FormFilling`, and
-   annotations otherwise (also without certification), when no field the signature locks was changed or signed, and
-   when the analysis is complete. The certification level is the one the certification signature signed, never one
-   claimed by a later catalog. Without `AnalyzeChanges`, later revisions are not judged and `IsIntact` covers the
-   signed revision and the signature's own binding only (documented on `IsIntact` and `AnalyzeChanges`).
+   annotations otherwise (also without certification), when no field locked by this signature or by any earlier
+   signature (each read as signed) was changed or signed after it, under `FormFilling` when no new signature field was
+   created (signing existing fields is permitted; creating one is a disallowed change unless
+   `AllowNewSignatureFieldsUnderFormFillCertification` is set), and when the analysis is complete. The certification
+   level is the one the certification signature signed, never one claimed by a later catalog. Without `AnalyzeChanges`,
+   later revisions are not judged and `IsIntact` covers the signed revision and the signature's own binding only
+   (documented on `IsIntact` and `AnalyzeChanges`).
 8. Intact: valid byte range, binding to the covered revision, matching contents, valid digest and signature, a valid
    certificate binding, a valid timestamp when present, and permitted changes.
 

@@ -29,7 +29,9 @@ Limits: `MaxDepth` 64 nesting levels and `MaxFields` 10 000 field dictionaries.
 reference-identity visited set, starting at `/AcroForm /Fields`. Each node's partial name `/T` extends its parent's name
 with a period; `/FT` and `/V` are inherited (ISO 32000-2 §12.7.4). Kids with `/T` are child fields; a node whose kids
 have no `/T` (or that has no kids) is terminal, its unnamed kids (or itself) being its widgets. A value that cannot be
-read leaves `ValueDictionary` null so the field is still reported. Exceeding a limit sets `isTruncated`.
+read leaves `ValueDictionary` null so the field is still reported. Every queued node (root `/Fields` entries and child
+fields) counts against `MaxFields` as it is queued, and `/Kids` are iterated lazily up to the remaining capacity, so a
+huge array is never queued whole; exceeding a limit sets `isTruncated`.
 
 **GetDocMdpSignature(document, out id)**: the dictionary that `/Perms /DocMDP` refers to, with its identity (used by
 the signer's permission checks).

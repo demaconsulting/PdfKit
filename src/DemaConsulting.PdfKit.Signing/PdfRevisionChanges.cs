@@ -41,6 +41,17 @@ public sealed class PdfRevisionChanges
     public IReadOnlyList<string> AddedSignatureFields { get; internal init; } = [];
 
     /// <summary>
+    ///     Gets the fully qualified names of the signature fields (or the fields of widgets) the revision created, as
+    ///     opposed to signing an existing empty field; document timestamp fields are not listed.
+    /// </summary>
+    /// <remarks>
+    ///     A certification that permits form filling and signing
+    ///     (<see cref="PdfCertificationLevel.FormFilling"/>) permits signing existing signature fields but not creating
+    ///     new ones, unless <see cref="PdfVerificationOptions.AllowNewSignatureFieldsUnderFormFillCertification"/> is set.
+    /// </remarks>
+    public IReadOnlyList<string> CreatedSignatureFields { get; internal init; } = [];
+
+    /// <summary>
     ///     Gets the fully qualified names of the other form fields whose values or appearances the revision changed.
     /// </summary>
     public IReadOnlyList<string> ChangedFields { get; internal init; } = [];

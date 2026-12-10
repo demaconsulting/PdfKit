@@ -41,22 +41,50 @@ sections:
 
           - id: PdfKitSigning-PdfSignatureVerifier-ContentsMismatch
             title: >-
-              The PdfSignatureVerifier unit shall report a signature whose direct /Contents string differs from the
-              bytes its byte range excludes.
+              The PdfSignatureVerifier unit shall report a signature whose /Contents is not a direct string, or whose
+              direct /Contents string differs from the bytes its byte range excludes, as a contents mismatch.
             justification: |
-              A byte range that points at another signature's contents would otherwise verify the wrong signature.
+              A byte range that points at another signature's contents would otherwise verify the wrong signature, and
+              an indirect /Contents is not proven to be the excluded gap.
             tests:
               - PdfSignatureVerifier_Verify_ByteRangeOfOtherSignature_ContentsMismatch
+              - PdfSignatureVerifier_Verify_IndirectContents_ContentsMismatch
 
           - id: PdfKitSigning-PdfSignatureVerifier-ChangeOptions
             title: >-
-              The PdfSignatureVerifier unit shall skip the analysis of later revisions when asked, and report an
-              analysis stopped by its limits as incomplete and the signature as not intact.
+              The PdfSignatureVerifier unit shall skip the analysis of later revisions when asked, report an
+              analysis stopped by its limits as incomplete and the signature as not intact, and report a verification
+              that stopped at a limit (signature count or field tree size) as incomplete, so that not all signatures
+              are reported intact.
             justification: |
-              Callers that only need integrity can avoid the analysis; an incomplete analysis cannot vouch for the
-              changes.
+              Callers that only need integrity can avoid the analysis; an incomplete analysis or verification cannot
+              vouch for the changes or for the signatures that were not examined.
             tests:
               - PdfSignatureVerifier_Verify_ChangeAnalysisOptions_OffOrIncomplete
+              - PdfSignatureVerifier_Verify_SignatureLimit_IncompleteNotAllIntact
+
+          - id: PdfKitSigning-PdfSignatureVerifier-FieldLocks
+            title: >-
+              The PdfSignatureVerifier unit shall apply to the changes after a signature the field locks of that
+              signature and of every earlier signature, as signed, reporting a signature followed by a change to a
+              locked field as not intact.
+            justification: |
+              A field lock restricts everything after its signature (ISO 32000-2 §12.8.2.4); a later signer must not
+              make a change to a field an earlier signer locked look permitted.
+            tests:
+              - PdfSignatureVerifier_Verify_EarlierSignatureLock_AppliesToLaterSignature
+
+          - id: PdfKitSigning-PdfSignatureVerifier-FormFillCertification
+            title: >-
+              The PdfSignatureVerifier unit shall report creating a new signature field after a certification that
+              permits form filling and signing (DocMDP /P 2) as a disallowed change, while accepting the signing of an
+              existing signature field, unless the caller allows new signature fields under that certification, and
+              shall not apply the rule to certifications permitting annotations.
+            justification: |
+              Acrobat and pyHanko permit only filling and signing existing fields under /P 2; the strict reading is the
+              default, and the lenient one is an explicit opt-in.
+            tests:
+              - PdfKitSigning_Verify_NewSignatureFieldAfterCertification_StrictUnlessLenient
 
           - id: PdfKitSigning-PdfSignatureVerifier-Timestamps
             title: >-

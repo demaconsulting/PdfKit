@@ -387,7 +387,7 @@ public static class PdfDocumentSigner
         }
 
         if (options.Certification is not null &&
-            (certification is not null || fields.Any(field => field.IsSignature && field.ValueDictionary is not null)))
+            (certification is not null || fields.Any(field => field.IsSignature && field.Value is not null and not PdfNull)))
         {
             throw new PdfSigningException("Only the first signature of a document can certify it.");
         }
@@ -586,6 +586,12 @@ public static class PdfDocumentSigner
         if (!output.CanWrite)
         {
             throw new ArgumentException("The output stream must be writable.", nameof(output));
+        }
+
+        // Matches PdfDocument.Save: the written file must start at the stream's first byte
+        if (output.CanSeek && output.Position != 0)
+        {
+            throw new ArgumentException("A seekable output stream must be at position 0, where the file starts.", nameof(output));
         }
     }
 
