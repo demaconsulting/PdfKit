@@ -54,8 +54,20 @@ public class PdfCertificateSignerTests
     [Fact]
     public void PdfCertificateSigner_Constructor_NonNistCurveOf256Bits_Throws()
     {
-        // Arrange: a self-signed certificate on brainpoolP256r1, whose key size is 256 bits like P-256
-        using var key = ECDsa.Create(ECCurve.NamedCurves.brainpoolP256r1);
+        // Arrange: a self-signed certificate on brainpoolP256r1, whose key size is 256 bits like P-256; platforms that
+        // cannot create brainpool keys (macOS) skip the test
+        ECDsa key;
+        try
+        {
+            key = ECDsa.Create(ECCurve.NamedCurves.brainpoolP256r1);
+        }
+        catch (Exception ex) when (ex is PlatformNotSupportedException or CryptographicException)
+        {
+            Assert.Skip("This platform cannot create keys on the brainpoolP256r1 curve: " + ex.Message);
+            return;
+        }
+
+        using var _ = key;
         var request = new CertificateRequest("CN=Brainpool", key, HashAlgorithmName.SHA256);
         using var certificate = request.CreateSelfSigned(TestCertificates.NotBefore, TestCertificates.NotAfter);
 
