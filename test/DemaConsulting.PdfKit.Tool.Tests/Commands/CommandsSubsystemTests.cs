@@ -1,0 +1,121 @@
+// Copyright (c) DEMA Consulting
+// 
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+// 
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+// 
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+using DemaConsulting.PdfKit.Tool.Cli;
+using DemaConsulting.PdfKit.Tool.Commands;
+using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
+
+namespace DemaConsulting.PdfKit.Tool.Tests.Commands;
+
+/// <summary>
+///     Subsystem tests for the Commands subsystem: the commands working together through the dispatcher.
+/// </summary>
+public class CommandsSubsystemTests
+{
+    /// <summary>
+    ///     Runs a command line through <see cref="Context"/> and <see cref="CommandDispatcher"/> and returns the output
+    ///     and the exit code.
+    /// </summary>
+    /// <param name="folder">The folder for the log file.</param>
+    /// <param name="args">The command line.</param>
+    /// <returns>The output and the exit code.</returns>
+    private static (string Output, int ExitCode) Dispatch(TempFolder folder, params string[] args)
+    {
+        var log = folder.File($"{Guid.NewGuid()}.log");
+        int exitCode;
+        using (var context = Context.Create(["--silent", "--log", log, .. args]))
+        {
+            CommandDispatcher.Run(context);
+            exitCode = context.ExitCode;
+        }
+
+        return (File.ReadAllText(log), exitCode);
+    }
+
+    /// <summary>
+    ///     Test that merge, pages, metadata, info, and text compose: the output of one command is the input of the next.
+    /// </summary>
+    [Fact]
+    public void CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument()
+    {
+        // Arrange: two documents
+        using var folder = new TempFolder();
+        var a = folder.Write("a.pdf", CreateDocument(3));
+        var b = folder.Write("b.pdf", CreateDocument(2));
+        var merged = folder.File("merged.pdf");
+        var selected = folder.File("selected.pdf");
+        var titled = folder.File("titled.pdf");
+
+        // Act: merge, keep the last pages, set a title, then inspect and extract the text
+        Assert.Equal(0, Dispatch(folder, "merge", "-o", merged, a, b).ExitCode);
+        Assert.Equal(0, Dispatch(folder, "pages", merged, "-o", selected, "--select", "5,1").ExitCode);
+        Assert.Equal(0, Dispatch(folder, "metadata", selected, "-o", titled, "--set", "Title=Combined").ExitCode);
+        var info = Dispatch(folder, "info", titled);
+        var text = Dispatch(folder, "text", titled);
+
+        // Assert: two pages, titled, with the text of the selected pages in order
+        Assert.Contains("Pages: 2", info.Output, StringComparison.Ordinal);
+        Assert.Contains("Title: Combined", info.Output, StringComparison.Ordinal);
+        Assert.True(
+            text.Output.IndexOf("Sample page 2", StringComparison.Ordinal) < text.Output.IndexOf("Sample page 1", StringComparison.Ordinal),
+            text.Output);
+    }
+
+    /// <summary>
+    ///     Test that the check commands give exit code 0 for a good file and 1 for a bad one.
+    /// </summary>
+    [Fact]
+    public void CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes()
+    {
+        // Arrange: a signed document, a tampered copy, and a PDF/UA document
+        using var folder = new TempFolder();
+        var signed = CreateSignedDocument(out _);
+        var good = folder.Write("signed.pdf", signed);
+        var bad = folder.Write("tampered.pdf", Tamper(signed));
+        var tagged = folder.Write("tagged.pdf", CreateCleanPdfUaDocument());
+        var plain = folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act / Assert: verify and check-ua pass for good files and fail for bad ones
+        Assert.Equal(0, Dispatch(folder, "verify", good).ExitCode);
+        Assert.Equal(1, Dispatch(folder, "verify", bad).ExitCode);
+        Assert.Equal(0, Dispatch(folder, "check-ua", tagged).ExitCode);
+        Assert.Equal(1, Dispatch(folder, "check-ua", plain).ExitCode);
+    }
+
+    /// <summary>
+    ///     Test that decrypt output can be read by the other commands.
+    /// </summary>
+    [Fact]
+    public void CommandsSubsystem_Decrypt_CopyOfDocument_CanBeInspected()
+    {
+        // Arrange: a document
+        using var folder = new TempFolder();
+        var path = folder.Write("a.pdf", CreateDocument(2, "Copy me"));
+        var copy = folder.File("copy.pdf");
+
+        // Act: decrypt it, then inspect the copy
+        Assert.Equal(0, Dispatch(folder, "decrypt", path, "-o", copy).ExitCode);
+        var info = Dispatch(folder, "info", copy);
+
+        // Assert: the copy has the pages and the title
+        Assert.Contains("Pages: 2", info.Output, StringComparison.Ordinal);
+        Assert.Contains("Title: Copy me", info.Output, StringComparison.Ordinal);
+    }
+}

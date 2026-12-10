@@ -19,6 +19,9 @@
 // SOFTWARE.
 
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using DemaConsulting.PdfKit.Signing;
 using DemaConsulting.PdfKit.Tool.Cli;
 using DemaConsulting.PdfKit.Tool.Utilities;
 using DemaConsulting.TestResults.IO;
@@ -58,6 +61,9 @@ internal static class Validation
         // Run core functionality tests
         RunVersionTest(context, testResults);
         RunHelpTest(context, testResults);
+
+        // Run the PDF command tests on documents generated in memory
+        RunCommandTests(context, testResults);
 
         // Calculate totals
         var totalTests = testResults.Results.Count;
@@ -298,6 +304,283 @@ internal static class Validation
 
         FinalizeTestResult(test, startTime, testResults);
     }
+
+    /// <summary>
+    ///     Runs one self-test for each PDF command, on small documents that PdfKit generates in a temporary folder.
+    /// </summary>
+    /// <param name="context">The context for output.</param>
+    /// <param name="testResults">The test results collection.</param>
+    /// <remarks>
+    ///     Each test runs the command through <see cref="Program.Run"/> with <c>--silent</c> and <c>--log</c>, reads
+    ///     the log, and checks the exit code and a fragment of the report. No fixture files, network, or installed
+    ///     certificates are needed: the signed document uses a self-signed certificate created for the test.
+    /// </remarks>
+    private static void RunCommandTests(Context context, DemaConsulting.TestResults.TestResults testResults)
+    {
+        (string Name, Action<TemporaryDirectory> Check)[] tests =
+        [
+            ("PdfKitTool_InfoCommand", CheckInfoCommand),
+            ("PdfKitTool_TextCommand", CheckTextCommand),
+            ("PdfKitTool_StructureCommand", CheckStructureCommand),
+            ("PdfKitTool_MergeCommand", CheckMergeCommand),
+            ("PdfKitTool_PagesCommand", CheckPagesCommand),
+            ("PdfKitTool_MetadataCommand", CheckMetadataCommand),
+            ("PdfKitTool_DecryptCommand", CheckDecryptCommand),
+            ("PdfKitTool_VerifyCommand", CheckVerifyCommand),
+            ("PdfKitTool_CheckUaCommand", CheckCheckUaCommand)
+        ];
+
+        foreach (var (name, check) in tests)
+        {
+            var startTime = DateTime.UtcNow;
+            var test = CreateTestResult(name);
+            try
+            {
+                using var tempDir = new TemporaryDirectory();
+                check(tempDir);
+                test.Outcome = DemaConsulting.TestResults.TestOutcome.Passed;
+                context.WriteLine($"✓ {name} - Passed");
+            }
+            // Generic catch is justified here as this is a test framework - any exception should be
+            // recorded as a test failure to ensure robust test execution and reporting.
+            catch (Exception ex)
+            {
+                HandleTestException(test, context, name, ex);
+            }
+
+            FinalizeTestResult(test, startTime, testResults);
+        }
+    }
+
+    /// <summary>
+    ///     Checks that <c>info</c> reports the pages and the title of a generated document.
+    /// </summary>
+    /// <param name="dir">The temporary folder of the test.</param>
+    private static void CheckInfoCommand(TemporaryDirectory dir)
+    {
+        var path = WriteDocument(dir, "info.pdf", 2, "Self-test");
+        var (exitCode, output) = RunCommand(dir, "info", path);
+        Expect(exitCode == 0 && output.Contains("Pages: 2") && output.Contains("Title: Self-test"), $"info gave exit code {exitCode}: {output}");
+    }
+
+    /// <summary>
+    ///     Checks that <c>text</c> prints the text of the pages, in reading order and raw.
+    /// </summary>
+    /// <param name="dir">The temporary folder of the test.</param>
+    private static void CheckTextCommand(TemporaryDirectory dir)
+    {
+        var path = WriteDocument(dir, "text.pdf", 2);
+        var (exitCode, output) = RunCommand(dir, "text", path, "--pages", "2");
+        var (rawExitCode, rawOutput) = RunCommand(dir, "text", path, "--raw");
+        Expect(exitCode == 0 && output.Contains("--- Page 2 ---") && output.Contains("Self-test page 2"), $"text gave exit code {exitCode}: {output}");
+        Expect(rawExitCode == 0 && rawOutput.Contains("Self-test page 1"), $"text --raw gave exit code {rawExitCode}: {rawOutput}");
+    }
+
+    /// <summary>
+    ///     Checks that <c>structure</c> prints the tag tree of a generated tagged document.
+    /// </summary>
+    /// <param name="dir">The temporary folder of the test.</param>
+    private static void CheckStructureCommand(TemporaryDirectory dir)
+    {
+        var path = Path.Join(dir.DirectoryPath, "tagged.pdf");
+        File.WriteAllBytes(path, CreateTaggedDocument());
+        var (exitCode, output) = RunCommand(dir, "structure", path);
+        Expect(exitCode == 0 && output.Contains("H1") && output.Contains("Self-test heading"), $"structure gave exit code {exitCode}: {output}");
+    }
+
+    /// <summary>
+    ///     Checks that <c>merge</c> combines pages of two documents.
+    /// </summary>
+    /// <param name="dir">The temporary folder of the test.</param>
+    private static void CheckMergeCommand(TemporaryDirectory dir)
+    {
+        var first = WriteDocument(dir, "first.pdf", 2);
+        var second = WriteDocument(dir, "second.pdf", 2);
+        var merged = Path.Join(dir.DirectoryPath, "merged.pdf");
+        var (exitCode, output) = RunCommand(dir, "merge", "-o", merged, first, $"{second}:2");
+        var (infoExitCode, info) = RunCommand(dir, "info", merged);
+        Expect(exitCode == 0, $"merge gave exit code {exitCode}: {output}");
+        Expect(infoExitCode == 0 && info.Contains("Pages: 3"), $"the merged file has the wrong pages: {info}");
+    }
+
+    /// <summary>
+    ///     Checks that <c>pages</c> deletes and rotates pages.
+    /// </summary>
+    /// <param name="dir">The temporary folder of the test.</param>
+    private static void CheckPagesCommand(TemporaryDirectory dir)
+    {
+        var path = WriteDocument(dir, "pages.pdf", 3);
+        var shorter = Path.Join(dir.DirectoryPath, "shorter.pdf");
+        var rotated = Path.Join(dir.DirectoryPath, "rotated.pdf");
+        var (deleteExitCode, deleteOutput) = RunCommand(dir, "pages", path, "-o", shorter, "--delete", "2");
+        var (rotateExitCode, rotateOutput) = RunCommand(dir, "pages", shorter, "-o", rotated, "--rotate", "90:1");
+        var (_, info) = RunCommand(dir, "info", rotated);
+        Expect(deleteExitCode == 0 && rotateExitCode == 0, $"pages failed: {deleteOutput}{rotateOutput}");
+        Expect(info.Contains("Pages: 2") && info.Contains("rotation 90"), $"the changed file has the wrong pages: {info}");
+    }
+
+    /// <summary>
+    ///     Checks that <c>metadata</c> sets a title that it then prints.
+    /// </summary>
+    /// <param name="dir">The temporary folder of the test.</param>
+    private static void CheckMetadataCommand(TemporaryDirectory dir)
+    {
+        var path = WriteDocument(dir, "metadata.pdf", 1);
+        var titled = Path.Join(dir.DirectoryPath, "titled.pdf");
+        var (setExitCode, setOutput) = RunCommand(dir, "metadata", path, "-o", titled, "--set", "Title=Retitled");
+        var (showExitCode, show) = RunCommand(dir, "metadata", titled);
+        Expect(setExitCode == 0, $"metadata --set gave exit code {setExitCode}: {setOutput}");
+        Expect(showExitCode == 0 && show.Contains("Title: Retitled") && show.Contains("XMP metadata: none"), $"metadata printed: {show}");
+    }
+
+    /// <summary>
+    ///     Checks that <c>decrypt</c> writes a readable copy of a document.
+    /// </summary>
+    /// <param name="dir">The temporary folder of the test.</param>
+    private static void CheckDecryptCommand(TemporaryDirectory dir)
+    {
+        var path = WriteDocument(dir, "decrypt.pdf", 2);
+        var copy = Path.Join(dir.DirectoryPath, "copy.pdf");
+        var (exitCode, output) = RunCommand(dir, "decrypt", path, "-o", copy);
+        var (infoExitCode, info) = RunCommand(dir, "info", copy);
+        Expect(exitCode == 0, $"decrypt gave exit code {exitCode}: {output}");
+        Expect(infoExitCode == 0 && info.Contains("Pages: 2") && info.Contains("Encrypted: no"), $"the copy is wrong: {info}");
+    }
+
+    /// <summary>
+    ///     Checks that <c>verify</c> trusts the signature of a signed document, and rejects a tampered copy.
+    /// </summary>
+    /// <param name="dir">The temporary folder of the test.</param>
+    private static void CheckVerifyCommand(TemporaryDirectory dir)
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=PdfKit Self-Test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+        var root = Path.Join(dir.DirectoryPath, "root.cer");
+        File.WriteAllBytes(root, certificate.Export(X509ContentType.Cert));
+
+        // Sign a generated document, then change a byte of the header version of a copy to break its digest
+        var unsigned = File.ReadAllBytes(WriteDocument(dir, "unsigned.pdf", 1));
+        var signed = PdfDocumentSigner.SignAsync(unsigned, new PdfCertificateSigner(certificate)).GetAwaiter().GetResult();
+        var signedPath = Path.Join(dir.DirectoryPath, "signed.pdf");
+        File.WriteAllBytes(signedPath, signed);
+        var tamperedPath = Path.Join(dir.DirectoryPath, "tampered.pdf");
+        signed[7] = signed[7] == (byte)'3' ? (byte)'4' : (byte)'3';
+        File.WriteAllBytes(tamperedPath, signed);
+
+        var (exitCode, output) = RunCommand(dir, "verify", signedPath, "--trust", root);
+        var (tamperedExitCode, tamperedOutput) = RunCommand(dir, "verify", tamperedPath);
+        Expect(exitCode == 0 && output.Contains("Trusted: yes"), $"verify gave exit code {exitCode}: {output}");
+        Expect(tamperedExitCode == 1 && tamperedOutput.Contains("Intact: no"), $"verify of the tampered copy gave exit code {tamperedExitCode}: {tamperedOutput}");
+    }
+
+    /// <summary>
+    ///     Checks that <c>check-ua</c> reports the issues of an untagged document with exit code 1.
+    /// </summary>
+    /// <param name="dir">The temporary folder of the test.</param>
+    private static void CheckCheckUaCommand(TemporaryDirectory dir)
+    {
+        var path = WriteDocument(dir, "untagged.pdf", 1);
+        var (exitCode, output) = RunCommand(dir, "check-ua", path);
+        Expect(exitCode == 1 && output.Contains("NotTagged"), $"check-ua gave exit code {exitCode}: {output}");
+    }
+
+    /// <summary>
+    ///     Runs the tool with a command line, writing only to a log file, and reads the log.
+    /// </summary>
+    /// <param name="dir">The temporary folder of the test.</param>
+    /// <param name="args">The command and its arguments.</param>
+    /// <returns>The exit code and the log text.</returns>
+    private static (int ExitCode, string Output) RunCommand(TemporaryDirectory dir, params string[] args)
+    {
+        var log = Path.Join(dir.DirectoryPath, $"{Guid.NewGuid()}.log");
+        int exitCode;
+        using (var testContext = Context.Create(["--silent", "--log", log, .. args]))
+        {
+            Program.Run(testContext);
+            exitCode = testContext.ExitCode;
+        }
+
+        return (exitCode, File.ReadAllText(log));
+    }
+
+    /// <summary>
+    ///     Fails the self-test when a condition does not hold.
+    /// </summary>
+    /// <param name="condition">The condition that must hold.</param>
+    /// <param name="message">The failure message.</param>
+    /// <exception cref="InvalidOperationException">Thrown when the condition does not hold.</exception>
+    private static void Expect(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new InvalidOperationException(message);
+        }
+    }
+
+    /// <summary>
+    ///     Writes a generated document whose page <c>n</c> shows <c>Self-test page n</c> at a different height on each
+    ///     page, so that no page text is taken for a repeated header or footer.
+    /// </summary>
+    /// <param name="dir">The temporary folder of the test.</param>
+    /// <param name="name">The file name.</param>
+    /// <param name="pageCount">The number of pages.</param>
+    /// <param name="title">The title of the document, or <see langword="null"/> for none.</param>
+    /// <returns>The path of the file.</returns>
+    private static string WriteDocument(TemporaryDirectory dir, string name, int pageCount, string? title = null)
+    {
+        using var document = PdfDocument.Create();
+        for (var number = 1; number <= pageCount; number++)
+        {
+            var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+            DrawLine(content, 700 - (60 * (number - 1)), $"Self-test page {number}");
+            content.Finish();
+        }
+
+        document.Info.Title = title;
+        var path = Path.Join(dir.DirectoryPath, name);
+        File.WriteAllBytes(path, document.ToArray());
+        return path;
+    }
+
+    /// <summary>
+    ///     Creates a one-page tagged document with a heading and a paragraph.
+    /// </summary>
+    /// <returns>The bytes of the document.</returns>
+    private static byte[] CreateTaggedDocument()
+    {
+        using var document = PdfDocument.Create();
+        var structure = document.StructureBuilder;
+        structure.Language = "en-US";
+        structure.EnablePdfUa("Self-test");
+        var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+        using (var root = structure.BeginElement(PdfStandardStructureType.Document))
+        {
+            using var heading = root.BeginChild(PdfStandardStructureType.H1);
+            using (content.Tag(heading))
+            {
+                DrawLine(content, 720, "Self-test heading");
+            }
+
+            using var paragraph = root.BeginChild(PdfStandardStructureType.P);
+            using (content.Tag(paragraph))
+            {
+                DrawLine(content, 690, "Self-test paragraph");
+            }
+        }
+
+        content.Finish();
+        return document.ToArray();
+    }
+
+    /// <summary>
+    ///     Draws one line of Helvetica text at the left margin.
+    /// </summary>
+    /// <param name="content">The content builder of the page.</param>
+    /// <param name="y">The vertical position in points.</param>
+    /// <param name="text">The text.</param>
+    private static void DrawLine(PdfContentBuilder content, double y, string text) =>
+        content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, y).ShowText(text).EndText();
 
     /// <summary>
     ///     Writes test results to a file in TRX or JUnit format.

@@ -20,6 +20,7 @@
 
 using System.Reflection;
 using DemaConsulting.PdfKit.Tool.Cli;
+using DemaConsulting.PdfKit.Tool.Commands;
 using DemaConsulting.PdfKit.Tool.SelfTest;
 
 namespace DemaConsulting.PdfKit.Tool;
@@ -110,9 +111,9 @@ internal static class Program
     /// <returns>
     ///     <see langword="true"/> for argument and operation errors, file-system errors
     ///     (<see cref="IOException"/> and its subclasses, <see cref="UnauthorizedAccessException"/>,
-    ///     <see cref="NotSupportedException"/> for an unsupported path format), and bad-data errors
-    ///     (<see cref="FormatException"/>, <see cref="InvalidDataException"/>); otherwise
-    ///     <see langword="false"/>.
+    ///     <see cref="NotSupportedException"/> for an unsupported path format), bad-data errors
+    ///     (<see cref="FormatException"/>, <see cref="InvalidDataException"/>), and errors the PDF library
+    ///     reports about a file (<see cref="PdfException"/>); otherwise <see langword="false"/>.
     /// </returns>
     /// <remarks>
     ///     These failures come from what the user supplied (arguments, files, data), so a one-line
@@ -128,15 +129,18 @@ internal static class Program
             or UnauthorizedAccessException
             or NotSupportedException
             or FormatException
-            or InvalidDataException;
+            or InvalidDataException
+            or PdfException;
 
     /// <summary>
     ///     Runs the program logic based on the provided context.
     /// </summary>
     /// <param name="context">The context containing command line arguments and program state.</param>
     /// <remarks>
-    ///     Dispatch is priority-ordered: version check first, then help, then self-validation,
-    ///     then main tool logic. Only the highest-priority matching action is executed per invocation.
+    ///     Dispatch is priority-ordered: version check first, then help, then self-validation, then the PDF
+    ///     command, then the placeholder for a run without a command. Only the highest-priority matching action is
+    ///     executed per invocation. The banner is printed for every run except a version query or a PDF command,
+    ///     so the output of a command (such as the text of a file) can be piped without it.
     /// </remarks>
     public static void Run(Context context)
     {
@@ -147,12 +151,10 @@ internal static class Program
             return;
         }
 
-        // Print application banner
-        PrintBanner(context);
-
         // Priority 2: Help
         if (context.Help)
         {
+            PrintBanner(context);
             PrintHelp(context);
             return;
         }
@@ -160,11 +162,20 @@ internal static class Program
         // Priority 3: Self-Validation
         if (context.Validate)
         {
+            PrintBanner(context);
             Validation.Run(context);
             return;
         }
 
-        // Priority 4: Main tool functionality
+        // Priority 4: A PDF command, which prints its own output only
+        if (context.Command != null)
+        {
+            CommandDispatcher.Run(context);
+            return;
+        }
+
+        // Priority 5: No command
+        PrintBanner(context);
         RunToolLogic(context);
     }
 
@@ -185,8 +196,20 @@ internal static class Program
     /// <param name="context">The context for output.</param>
     private static void PrintHelp(Context context)
     {
-        context.WriteLine($"Usage: {HelpCommand.ToolName} [options]");
+        context.WriteLine($"Usage: {HelpCommand.ToolName} <command> [arguments] [options]");
+        context.WriteLine($"       {HelpCommand.ToolName} [options]");
         context.WriteLine($"       {HelpCommand.ToolName} help [topic]");
+        context.WriteLine("");
+        context.WriteLine("Commands:");
+        context.WriteLine("  info <file>                Print version, pages, encryption, tags, and signatures");
+        context.WriteLine("  text <file>                Print the text, in reading order or with --raw");
+        context.WriteLine("  structure <file>           Print the tag tree and the artifacts");
+        context.WriteLine("  merge -o <out> <file>...   Merge files, optionally with page ranges (file.pdf:1-3)");
+        context.WriteLine("  pages <file> -o <out>      Select (--select), delete (--delete), or rotate (--rotate) pages");
+        context.WriteLine("  metadata <file>            Show or change document information and XMP metadata");
+        context.WriteLine("  decrypt <file> -o <out>    Write an unencrypted copy");
+        context.WriteLine("  verify <file>              Verify signatures and timestamps");
+        context.WriteLine("  check-ua <file>            Check for PDF/UA accessibility issues");
         context.WriteLine("");
         context.WriteLine("Options:");
         context.WriteLine("  -v, --version              Display version information");
@@ -197,21 +220,22 @@ internal static class Program
         context.WriteLine("  --depth <#>                Set heading depth for markdown output (default: 1)");
         context.WriteLine("  --log <file>               Write output to log file");
         context.WriteLine("");
+        context.WriteLine("Exit codes: 0 success; 1 error or failed check (verify, check-ua).");
+        context.WriteLine("");
         context.WriteLine(HelpCommand.Default.Footer);
     }
 
     /// <summary>
-    ///     Runs the main tool logic.
+    ///     Runs the main tool logic for a run without a command.
     /// </summary>
     /// <param name="context">The context containing command line arguments and program state.</param>
     /// <remarks>
-    ///     The PDF commands are not implemented yet, so this placeholder only says so and points to the
-    ///     usage information.
+    ///     Without a command there is nothing to do, so the tool points to the usage information.
     /// </remarks>
     private static void RunToolLogic(Context context)
     {
-        context.WriteLine("PDF commands are not available yet.");
+        context.WriteLine("No command was given.");
         context.WriteLine("");
-        context.WriteLine($"Run '{HelpCommand.ToolName} --help' for the available options.");
+        context.WriteLine($"Run '{HelpCommand.ToolName} --help' for the available commands and options.");
     }
 }

@@ -1,0 +1,147 @@
+// Copyright (c) DEMA Consulting
+// 
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+// 
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+// 
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+using DemaConsulting.PdfKit.Tool.Commands;
+using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
+
+namespace DemaConsulting.PdfKit.Tool.Tests.Commands;
+
+/// <summary>
+///     Unit tests for the <see cref="InfoCommand"/> class.
+/// </summary>
+public class InfoCommandTests
+{
+    /// <summary>
+    ///     Test that the summary of a plain document lists version, pages, encryption, tags, signatures, and title.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_PlainDocument_PrintsSummary()
+    {
+        // Arrange: a two-page document with a title
+        using var folder = new TempFolder();
+        var path = folder.Write("plain.pdf", CreateDocument(2, "Plain sample"));
+
+        // Act: run the command
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: every part of the summary is there, and identical pages are collapsed into one line
+        Assert.Equal(0, exitCode);
+        Assert.Contains($"File: {path}", output, StringComparison.Ordinal);
+        Assert.Contains("PDF version: ", output, StringComparison.Ordinal);
+        Assert.Contains("Pages: 2", output, StringComparison.Ordinal);
+        Assert.Contains("pages 1-2: MediaBox 612 x 792 pt, CropBox 612 x 792 pt, rotation 0", output, StringComparison.Ordinal);
+        Assert.Contains("Encrypted: no", output, StringComparison.Ordinal);
+        Assert.Contains("Revisions: 1", output, StringComparison.Ordinal);
+        Assert.Contains("Tagged: no", output, StringComparison.Ordinal);
+        Assert.Contains("Signatures: none", output, StringComparison.Ordinal);
+        Assert.Contains("  Title: Plain sample", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that pages of different sizes and rotations get one line per size.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_MixedPageSizes_PrintsOneLinePerSize()
+    {
+        // Arrange: three pages: Letter, A4 rotated, Letter
+        using var folder = new TempFolder();
+        using (var document = PdfDocument.Create())
+        {
+            document.AddPage(PdfPageSize.Letter);
+            document.AddPage(PdfPageSize.A4).Rotation = 90;
+            document.AddPage(PdfPageSize.Letter);
+            File.WriteAllBytes(folder.File("mixed.pdf"), document.ToArray());
+        }
+
+        // Act: run the command
+        var (output, _) = Run(folder, InfoCommand.Run, folder.File("mixed.pdf"));
+
+        // Assert: the Letter pages share a line even though they are not adjacent
+        Assert.Contains("Pages: 3", output, StringComparison.Ordinal);
+        Assert.Contains("pages 1,3: MediaBox 612 x 792 pt", output, StringComparison.Ordinal);
+        Assert.Contains("page 2: MediaBox 595.28 x 841.89 pt, CropBox 595.28 x 841.89 pt, rotation 90", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a tagged document is reported as tagged with a usable structure.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_TaggedDocument_ReportsTagged()
+    {
+        // Arrange: a tagged document
+        using var folder = new TempFolder();
+        var path = folder.Write("tagged.pdf", CreateTaggedDocument());
+
+        // Act: run the command
+        var (output, _) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: tagged with a usable structure
+        Assert.Contains("Tagged: yes (structure usable: yes", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a signed document reports its signature and a tampered one reports it as not intact.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_SignedAndTamperedDocuments_SummarizesSignatures()
+    {
+        // Arrange: a signed document and a copy with a changed byte
+        using var folder = new TempFolder();
+        var signed = CreateSignedDocument(out _);
+        var intactPath = folder.Write("signed.pdf", signed);
+        var tamperedPath = folder.Write("tampered.pdf", Tamper(signed));
+
+        // Act: run the command on both
+        var (intact, _) = Run(folder, InfoCommand.Run, intactPath);
+        var (tampered, _) = Run(folder, InfoCommand.Run, tamperedPath);
+
+        // Assert: the summaries differ in the intact count
+        Assert.Contains("Signatures: 1 (intact: 1, not intact: 0)", intact, StringComparison.Ordinal);
+        Assert.Contains("Signatures: 1 (intact: 0, not intact: 1)", tampered, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that arguments are validated: no file, two files, and an unknown option.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_InvalidArguments_ThrowsArgumentException()
+    {
+        // Arrange: a context that writes to a log
+        using var folder = new TempFolder();
+
+        // Act / Assert: each invalid call is an argument error
+        Assert.Throws<ArgumentException>(() => Run(folder, InfoCommand.Run));
+        Assert.Throws<ArgumentException>(() => Run(folder, InfoCommand.Run, "a.pdf", "b.pdf"));
+        Assert.Throws<ArgumentException>(() => Run(folder, InfoCommand.Run, "a.pdf", "--bogus"));
+    }
+
+    /// <summary>
+    ///     Test that a missing file is an error.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_MissingFile_ThrowsFileNotFoundException()
+    {
+        // Arrange: a path that does not exist
+        using var folder = new TempFolder();
+
+        // Act / Assert: the command reports the missing file
+        Assert.Throws<FileNotFoundException>(() => Run(folder, InfoCommand.Run, folder.File("missing.pdf")));
+    }
+}

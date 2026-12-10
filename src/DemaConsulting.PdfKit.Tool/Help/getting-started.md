@@ -9,6 +9,7 @@ tags:
   - tutorial
 order: 1
 see-also:
+  - commands
   - command-line
   - self-validation
 examples:
@@ -75,9 +76,9 @@ It reads and writes only the files that options name (creating their folders), a
 2. **Check it.** The command that [[#version]] prints shows the version.
    The command from [[#validate]] runs the built-in self-tests and exits 0
    when all pass; see [[self-validation]].
-3. **Learn the options.** [[command-line]] lists every option. With no
-   arguments, the tool prints a banner and runs its main function, which for
-   now reports that the PDF commands are not available yet.
+3. **Learn the commands.** [[commands]] lists the PDF commands with their exit codes, for example
+   `{{tool}} info file.pdf` or `{{tool}} text file.pdf --pages 1-3`. [[command-line]] lists the global options.
+   Run `{{tool}} --help` for a short overview.
 
 Print any help topic with `{{tool}} help <topic>`, as in the command that
 [[#topic]] prints. Add `--search <words>` to find a topic, and `--json` to
