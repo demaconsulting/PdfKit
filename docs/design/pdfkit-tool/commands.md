@@ -41,7 +41,7 @@ reads a file also accepts `--password <text>` for an encrypted file.
 | Command | Arguments | Report |
 | --- | --- | --- |
 | `info` | `<file>` | Version, pages, encryption, revisions, tags, signatures, information |
-| `text` | `<file> [--pages r] [--raw]` | `--- Page N ---` separator, then the page text |
+| `text` | `<file> [--pages r] [--raw] [--include-decorations]` | `--- Page N ---` separator, then the page text |
 | `structure` | `<file>` | Indented tag tree and artifacts summary |
 | `merge` | `-o <out> <file>[:ranges]...` | `Wrote {out}: N pages from M files` |
 | `pages` | `<file> -o <out> --select r`, `--delete r`, or `--rotate a:r` | `Wrote {out}: N pages` |

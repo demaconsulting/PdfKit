@@ -114,6 +114,118 @@ public class HeaderFooterDetectorTests
     }
 
     /// <summary>
+    ///     Proves that a two-page document whose pages hold the same single line keeps it as body: repetition on two
+    ///     pages is ambiguous, and a page whose every block repeats keeps its blocks.
+    /// </summary>
+    [Fact]
+    public void HeaderFooterDetector_Detect_TwoPagesSameSingleLine_StaysBody()
+    {
+        // Arrange: two pages with the same one line near the top
+        using var document = LayoutTestDocuments.BuildPages(2, (content, _) => content
+            .TextLines(PdfStandardFont.Helvetica, 10, 72, 760, 12, "Terms and conditions apply"));
+        var pages = Pages(document);
+
+        // Act: detect the decorations
+        var results = HeaderFooterDetector.Detect(pages, PdfHeaderFooterOptions.Default);
+
+        // Assert: nothing is a decoration and the line is the body of both pages
+        Assert.All(results, result => Assert.Empty(result.Decorations));
+        Assert.All(results, result => Assert.Equal("Terms and conditions apply", Assert.Single(result.Body).Text));
+    }
+
+    /// <summary>
+    ///     Proves that on two pages a page number in the footer band is still found, while a repeated running head is
+    ///     not, because two pages are too few to tell the head from repeating body content.
+    /// </summary>
+    [Fact]
+    public void HeaderFooterDetector_Detect_TwoPagesPageNumbers_OnlyPageNumbersFound()
+    {
+        // Arrange: two pages with a repeated head, a body paragraph, and "Page n" at the foot
+        using var document = LayoutTestDocuments.BuildPages(2, (content, index) => content
+            .TextLines(PdfStandardFont.Helvetica, 9, 72, 760, 11, "Annual Report on Layout Analysis")
+            .Paragraph(PdfStandardFont.Helvetica, 10, 72, 600, 468, 12, LayoutTestDocuments.Filler(900 + index, 60))
+            .TextLines(PdfStandardFont.Helvetica, 9, 500, 40, 11, $"Page {index + 1}"));
+
+        // Act: detect the decorations
+        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default);
+
+        // Assert: one page number per page; the head stays in the body with the paragraph
+        Assert.All(results, result => Assert.Equal(PdfLayoutDecorationKind.PageNumber, Assert.Single(result.Decorations).Kind));
+        Assert.All(results, result => Assert.Equal(2, result.Body.Count));
+    }
+
+    /// <summary>
+    ///     Proves that a line repeated at the same place in the middle of every page, between body paragraphs, is not
+    ///     in a margin band and stays body.
+    /// </summary>
+    [Fact]
+    public void HeaderFooterDetector_Detect_RepeatedMidPageLine_StaysBody()
+    {
+        // Arrange: four pages with the same line in the middle, between two different paragraphs
+        using var document = LayoutTestDocuments.BuildPages(4, (content, index) => content
+            .Paragraph(PdfStandardFont.Helvetica, 10, 72, 700, 468, 12, LayoutTestDocuments.Filler(1000 + index, 40))
+            .TextLines(PdfStandardFont.Helvetica, 10, 72, 400, 12, "Note: see the appendix for details")
+            .Paragraph(PdfStandardFont.Helvetica, 10, 72, 200, 468, 12, LayoutTestDocuments.Filler(1100 + index, 40)));
+
+        // Act: detect the decorations
+        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default);
+
+        // Assert: no decoration, all three blocks kept
+        Assert.All(results, result => Assert.Empty(result.Decorations));
+        Assert.All(results, result => Assert.Equal(3, result.Body.Count));
+    }
+
+    /// <summary>
+    ///     Proves that a repeated line in the top band is body when other body content starts above it: it is not
+    ///     outside the body's extent.
+    /// </summary>
+    [Fact]
+    public void HeaderFooterDetector_Detect_RepeatedLineBelowBodyStart_StaysBody()
+    {
+        // Arrange: four pages whose first line differs and whose second line, still in the top band, repeats
+        using var document = LayoutTestDocuments.BuildPages(4, (content, index) => content
+            .TextLines(PdfStandardFont.Helvetica, 10, 72, 770, 12, LayoutTestDocuments.Filler(1200 + index, 3))
+            .TextLines(PdfStandardFont.Helvetica, 10, 72, 700, 12, "Repeated lead-in sentence")
+            .Paragraph(PdfStandardFont.Helvetica, 10, 72, 500, 468, 12, LayoutTestDocuments.Filler(1300 + index, 40)));
+
+        // Act: detect the decorations
+        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default);
+
+        // Assert: nothing is a decoration
+        Assert.All(results, result => Assert.Empty(result.Decorations));
+    }
+
+    /// <summary>
+    ///     Proves that a page whose only content is a repeated line keeps it as body, while the other pages still
+    ///     have their running head.
+    /// </summary>
+    [Fact]
+    public void HeaderFooterDetector_Detect_PageOnlyRepeatedLine_KeepsItAsBody()
+    {
+        // Arrange: four pages with a running head and a body paragraph, except page three, which has the head only
+        using var document = LayoutTestDocuments.BuildPages(4, (content, index) =>
+        {
+            content.TextLines(PdfStandardFont.Helvetica, 9, 72, 760, 11, "Annual Report on Layout Analysis");
+            if (index != 2)
+            {
+                content.Paragraph(PdfStandardFont.Helvetica, 10, 72, 600, 468, 12, LayoutTestDocuments.Filler(1400 + index, 60));
+            }
+        });
+
+        // Act: detect the decorations
+        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default);
+
+        // Assert: page three keeps its only line as body; the others have the head as a header
+        Assert.Empty(results[2].Decorations);
+        Assert.Equal("Annual Report on Layout Analysis", Assert.Single(results[2].Body).Text);
+        foreach (var index in new[] { 0, 1, 3 })
+        {
+            Assert.Equal(PdfLayoutDecorationKind.Header, Assert.Single(results[index].Decorations).Kind);
+            Assert.Single(results[index].Body);
+        }
+    }
+
+    /// <summary>
     ///     Proves that a single page has no repeating decorations.
     /// </summary>
     [Fact]

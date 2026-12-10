@@ -39,6 +39,16 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         </description></item>
 ///     </list>
 ///     <para>
+///         Repetition is necessary but not sufficient, because a line repeated at the same place on every page is not
+///         always page furniture: in a short document the same body line may legitimately appear on each page. A
+///         candidate is therefore kept as a decoration only when it also passes the position and page-count tests of
+///         the private <c>Restrict</c> step: the document has at least three pages (two pages only for text that is a
+///         page number), the candidate's center is in the top or bottom 15 percent of the page height and it lies
+///         beyond the body's first or last block (or entirely beside the body, for margin texts), and the page keeps
+///         at least one body block, so the only content of a page is never taken for decoration. Losing body text is
+///         worse than keeping a decoration, so every test errs toward body.
+///     </para>
+///     <para>
 ///         With fewer than two pages nothing repeats and no decoration is found. The work per page is bounded by
 ///         4 × candidates × candidates × 4 comparisons of at most <see cref="PdfHeaderFooterOptions.MaxCompareLength"/>
 ///         squared steps. The result depends only on the pages and the options. Stateless and safe for concurrent use.
@@ -60,6 +70,28 @@ internal static partial class HeaderFooterDetector
     ///     The longest text that is tested against the page number pattern.
     /// </summary>
     private const int MaxPageNumberLength = 64;
+
+    /// <summary>
+    ///     The fewest pages from which any repeating block is a decoration. Repetition on two pages is ambiguous: a
+    ///     block repeated on both pages of a two-page document may as well be body content that happens to repeat
+    ///     (a form, a short notice, a table row). With three pages a block must repeat on two other pages.
+    /// </summary>
+    private const int MinPagesForRepetition = 3;
+
+    /// <summary>
+    ///     The fewest pages from which a repeating block whose text is a page number ("3", "Page 3 of 10") is a
+    ///     decoration. A page number pattern in an edge band is unambiguous enough for two pages.
+    /// </summary>
+    private const int MinPagesForPageNumbers = 2;
+
+    /// <summary>
+    ///     The fraction of the page height at each of the top and bottom edges that forms the header and footer band
+    ///     (the center of a header or footer must be inside it). Running heads and feet sit in the page margin, which
+    ///     is usually 6 to 12 percent of the height (about 1 inch of a letter page or 2 cm of an A4 page), so 15
+    ///     percent leaves room for a tall header or a footer set well above the edge and still excludes body text in
+    ///     the middle of the page.
+    /// </summary>
+    private const double EdgeBandFraction = 0.15;
 
     /// <summary>
     ///     Finds the decorations repeating across pages.
@@ -101,7 +133,9 @@ internal static partial class HeaderFooterDetector
                 }
             }
 
-            // Keep the other blocks as the body; their extent tells margin texts from headers and footers
+            // Keep only the candidates that are decoration by position, then the other blocks as the body; their
+            // extent tells margin texts from headers and footers
+            best = Restrict(best, pages[page].Blocks, pages[page].Height, pages.Count);
             var body = pages[page].Blocks.Where(block => !best.ContainsKey(block)).ToList();
             var bodyLeft = body.Count == 0 ? double.NegativeInfinity : body.Min(block => block.DisplayBounds.X);
             var bodyRight = body.Count == 0 ? double.PositiveInfinity : body.Max(block => block.DisplayBounds.Right);
@@ -259,6 +293,88 @@ internal static partial class HeaderFooterDetector
         }
 
         return previous[second.Length];
+    }
+
+    /// <summary>
+    ///     Keeps only the repeating candidates that are decoration by position and that leave body content on the page.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Repetition alone does not make a decoration: a line repeated on every page may be body content. A
+    ///         candidate is kept only when (1) the document has at least <see cref="MinPagesForRepetition"/> pages, or
+    ///         at least <see cref="MinPagesForPageNumbers"/> pages and the text is a page number; (2) it lies outside
+    ///         the page's body extent: its center is in the top <see cref="EdgeBandFraction"/> of the page height and
+    ///         it ends above the first body block, or its center is in the bottom band and it starts below the last
+    ///         body block, or it lies entirely left or right of the body (margin text); and (3) the page keeps at
+    ///         least one body block, so a page whose every block would be decoration keeps all of them as body.
+    ///     </para>
+    ///     <para>
+    ///         The body is the page's blocks that are not kept, so a rejected candidate joins the body and the test is
+    ///         repeated until it is stable; each round rejects at least one candidate, so it ends.
+    ///     </para>
+    /// </remarks>
+    /// <param name="scored">The candidates above the threshold with their scores.</param>
+    /// <param name="blocks">The blocks of the page.</param>
+    /// <param name="pageHeight">The display height of the page.</param>
+    /// <param name="pageCount">The number of pages of the document.</param>
+    /// <returns>The candidates that are decorations.</returns>
+    private static Dictionary<PdfLayoutBlock, double> Restrict(Dictionary<PdfLayoutBlock, double> scored, IReadOnlyList<PdfLayoutBlock> blocks, double pageHeight, int pageCount)
+    {
+        // Short documents keep only the page numbers
+        var kept = new Dictionary<PdfLayoutBlock, double>(ReferenceEqualityComparer.Instance);
+        foreach (var (block, score) in scored)
+        {
+            if (pageCount >= MinPagesForRepetition || (pageCount >= MinPagesForPageNumbers && IsPageNumber(block.GetText(new PdfBlockTextOptions { LineBreaks = false }))))
+            {
+                kept.Add(block, score);
+            }
+        }
+
+        while (kept.Count > 0)
+        {
+            // Without body nothing is a decoration
+            var body = blocks.Where(block => !kept.ContainsKey(block)).ToList();
+            if (body.Count == 0)
+            {
+                return new Dictionary<PdfLayoutBlock, double>(ReferenceEqualityComparer.Instance);
+            }
+
+            // Reject the candidates inside the body's extent or outside the edge bands
+            var top = body.Min(block => block.DisplayBounds.Y);
+            var bottom = body.Max(block => block.DisplayBounds.Bottom);
+            var left = body.Min(block => block.DisplayBounds.X);
+            var right = body.Max(block => block.DisplayBounds.Right);
+            var rejected = kept.Keys.Where(block => !IsOutsideBody(block.DisplayBounds, pageHeight, top, bottom, left, right)).ToList();
+            if (rejected.Count == 0)
+            {
+                break;
+            }
+
+            foreach (var block in rejected)
+            {
+                kept.Remove(block);
+            }
+        }
+
+        return kept;
+    }
+
+    /// <summary>
+    ///     Decides whether bounds lie outside the body extent in a header band, a footer band, or a side margin.
+    /// </summary>
+    /// <param name="bounds">The bounds of the candidate.</param>
+    /// <param name="pageHeight">The display height of the page.</param>
+    /// <param name="bodyTop">The top of the body extent.</param>
+    /// <param name="bodyBottom">The bottom of the body extent.</param>
+    /// <param name="bodyLeft">The left edge of the body extent.</param>
+    /// <param name="bodyRight">The right edge of the body extent.</param>
+    /// <returns>True when the bounds are above the body in the top band, below it in the bottom band, or beside it.</returns>
+    private static bool IsOutsideBody(PdfDisplayRectangle bounds, double pageHeight, double bodyTop, double bodyBottom, double bodyLeft, double bodyRight)
+    {
+        var center = bounds.Y + (bounds.Height / 2.0);
+        var inTopBand = center < pageHeight * EdgeBandFraction && bounds.Bottom <= bodyTop;
+        var inBottomBand = center > pageHeight * (1.0 - EdgeBandFraction) && bounds.Y >= bodyBottom;
+        return inTopBand || inBottomBand || bounds.Right <= bodyLeft || bounds.X >= bodyRight;
     }
 
     /// <summary>

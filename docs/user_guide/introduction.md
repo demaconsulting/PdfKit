@@ -183,11 +183,14 @@ number of
 revisions; whether it is tagged and the structure usable; the number of signatures and how many are intact; and the
 document information, including custom entries.
 
-`pdfkit text <file> [--pages <list>] [--raw]` prints the text of the pages. Each page starts with a line
-`--- Page N ---`, so a script can split the output. By default the text is in reading order: the tag tree is followed
-when the file has a usable one, and the page geometry is analyzed otherwise (the Layout library). With `--raw` the text
-is in content order, as the content stream draws it. The output is UTF-8 text without a byte order mark; the tool sets
-the console encoding itself, so non-ASCII text also shows correctly on a Windows console.
+`pdfkit text <file> [--pages <list>] [--raw] [--include-decorations]` prints the text of the pages. Each page starts
+with a line `--- Page N ---`, so a script can split the output. By default the text is in reading order: the tag tree is
+followed when the file has a usable one, and the page geometry is analyzed otherwise (the Layout library); running
+headers, footers, and page numbers are left out. With `--include-decorations` they are kept in their reading position (a
+header before the body, a footer or page number after it). Decorations are found by comparing the analyzed pages, so
+`--pages` limits what can be compared. With `--raw` the text is in content order, as the content stream draws it. The
+output is UTF-8 text without a byte order mark; the tool sets the console encoding itself, so non-ASCII text also shows
+correctly on a Windows console.
 
 `pdfkit structure <file>` prints the tag tree as an indented list: the structure type (`Type -> Standard` when a role
 map changes it), the language, alternate description, and actual text where present, and a snippet of the text of the
@@ -1357,8 +1360,14 @@ found two ways:
 - **Repetition**: blocks near the page edges that repeat on the neighboring pages, at the same place with similar text
   (digits count as equal, so "Page 3" repeats "Page 2"), including headers that alternate between odd and even pages.
   Their kind is `PageNumber` for a page number ("3", "iv", "Page 3", "3 of 10", "- 3 -"), `Margin` beside the body,
-  and `Header` or `Footer` by position. Repetition needs at least two analyzed pages, so `AnalyzePage` finds only
-  artifacts; analyze consecutive pages for the best results.
+  and `Header` or `Footer` by position. Repetition alone does not make a decoration, because a line repeated on every
+  page can be body content. A repeating block is a decoration only when (1) at least three pages are analyzed (two
+  pages are enough for a page number), (2) its center is in the top or bottom 15 percent of the page height and it lies
+  above the first or below the last body block (or beside the body, for margin text), and (3) the page keeps at least
+  one body block, so a page's only content is never dropped as decoration. `AnalyzePage` finds only artifacts;
+  analyze consecutive pages for the best results.
+
+The `pdfkit text` command omits decorations by default; `--include-decorations` keeps them in their reading position.
 
 ### Tagged Documents and Fallback
 
@@ -4538,9 +4547,12 @@ Console.Write(markdown);
 ```
 
 For the untagged two-page article of the README (a running header, a title, two columns with an image in the second,
-and page numbers), the output is:
+and page numbers), the output is below. The running header stays in the body because two pages are too few to tell a
+repeated header from repeating body text; in a document of three or more pages it would be left out.
 
 ```text
+Field Notes on PDF Layout
+
 # Reading Order
 
 Columns are read top to bottom before the next column starts.
@@ -4552,6 +4564,8 @@ Figures are placed where they appear.
 ![Figure on page 1](figure.png)
 
 Tagged pages use their structure.
+
+Field Notes on PDF Layout
 
 Every letter lands in exactly one block or decoration.
 ```

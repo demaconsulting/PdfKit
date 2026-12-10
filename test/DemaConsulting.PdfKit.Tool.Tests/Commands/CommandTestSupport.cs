@@ -103,6 +103,35 @@ internal static class CommandTestSupport
     }
 
     /// <summary>
+    ///     Creates a document with a running header, a running footer, and a page number on every page, and a different
+    ///     body line on each.
+    /// </summary>
+    /// <param name="pageCount">The number of pages.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateDecoratedDocument(int pageCount)
+    {
+        string[] bodies =
+        [
+            "Body line of page 1 begins the story of an old lighthouse keeper",
+            "Body line of page 2 turns to harvest festivals in the northern valley",
+            "Body line of page 3 describes a quiet railway station at midnight",
+            "Body line of page 4 ends with fireworks above a crowded harbor town",
+        ];
+        using var document = PdfDocument.Create();
+        for (var number = 1; number <= pageCount; number++)
+        {
+            var content = document.AddPage(PdfPageSize.Letter).BeginContent();
+            DrawLine(content, 72, 750, "Quarterly Report");
+            DrawLine(content, 72, 400, bodies[number - 1]);
+            DrawLine(content, 72, 40, "Confidential draft");
+            DrawLine(content, 500, 40, $"Page {number}");
+            content.Finish();
+        }
+
+        return document.ToArray();
+    }
+
+    /// <summary>
     ///     Creates a one-page tagged document that PDF/UA identifies and the checker accepts: it has a title, a
     ///     language, and a structure tree, and shows no text (a standard font cannot be embedded, so any text would be
     ///     reported by the checker).

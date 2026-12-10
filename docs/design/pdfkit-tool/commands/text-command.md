@@ -2,9 +2,9 @@
 
 #### Purpose
 
-`TextCommand` implements the `text` command. Its responsibility is to print the text of a PDF file
-page by page, in reading order by default or in content order with `--raw`, for all pages or for
-the pages named by `--pages`.
+`TextCommand` implements the `text` command. Its responsibility is to print the text of a PDF file page by page, in
+reading order by default (without page decorations unless `--include-decorations` is given) or in content order with
+`--raw`, for all pages or for the pages named by `--pages`.
 
 #### Data Model
 
@@ -12,7 +12,7 @@ the pages named by `--pages`.
 
 - `Name` — the public constant `"text"`, the command name as the user types it.
 - `ValueOptions` — the private array `["--pages", "--password"]`.
-- `FlagOptions` — the private array `["--raw"]`.
+- `FlagOptions` — the private array `["--raw", "--include-decorations"]`.
 
 #### Key Methods
 
@@ -33,8 +33,18 @@ select the page indexes: all pages without `--pages`, otherwise the result of
 twice is printed once; (4) with `--raw`, write each selected page with the text from
 `PdfTextExtractor.Extract` (PdfKitCore), in content order; (5) otherwise call
 `PdfLayoutAnalyzer.Analyze` (PdfKitLayout) once with `PdfLayoutOptions.PageIndexes` set to the
-selected indexes and write each returned page with `GetText()`. The layout analyzer follows the
+selected indexes and write each returned page with `GetText()`, or with `GetTextWithDecorations` when
+`--include-decorations` is given. The layout analyzer follows the
 tag tree when the document has a usable one and the page geometry otherwise.
+
+**GetTextWithDecorations**: Returns the text of a layout page with its decorations kept in their reading position. The
+text of each body block (in reading order) is the starting list; the decoration blocks, ordered by display top then
+left, are inserted one by one before the first entry whose top is lower on the page than the decoration's top, or
+appended when none is; so a header comes first, a footer or page number last, and a margin text beside the body lines it
+is level with. The texts are joined with blank lines like `PdfLayoutPage.GetText`. Because decorations come from
+repetition across the analyzed pages, `--pages` limits what the analyzer can compare; a single selected page has no
+repeating decorations (only artifacts), so its headers and footers stay in the body either way. `--include-decorations`
+has no effect with `--raw`, whose text already holds every letter.
 
 **WritePage**: Writes the separator line, the text, and an empty line for one page.
 

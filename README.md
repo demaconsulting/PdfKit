@@ -387,21 +387,23 @@ foreach (var page in layout.Pages)
 ```
 
 For a two-page untagged article with a running header and page numbers, a title, two columns, and an image in the
-second column, the output is:
+second column, the output is below. With only two pages the repeated running header is ambiguous, so it stays in the
+body; the page numbers are still found. From three pages on, a running header, footer, or page number in the top or
+bottom margin band is reported as a decoration.
 
 ```text
 Page 1 (Geometry):
+  Field Notes on PDF Layout
   Reading Order
   Columns are read top to bottom before the next column starts.
   Headers and page numbers are kept apart.
   Figures are placed where they appear.
   [figure 200 x 120]
   Tagged pages use their structure.
-  (Header: Field Notes on PDF Layout)
   (PageNumber: 1)
 Page 2 (Geometry):
+  Field Notes on PDF Layout
   Every letter lands in exactly one block or decoration.
-  (Header: Field Notes on PDF Layout)
   (PageNumber: 2)
 ```
 

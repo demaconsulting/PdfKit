@@ -21,11 +21,21 @@ examples:
     description: Print the text in the order the content stream draws it.
     content: '{{tool}} text sample.pdf --raw'
     expect: '--- Page 3 ---'
+  - name: decorations
+    kind: command
+    language: shell
+    description: Print the text with the running headers, footers, and page numbers kept in place.
+    content: '{{tool}} text sample.pdf --include-decorations'
+    expect: '--- Page 1 ---'
 ---
-`{{tool}} text <file> [--pages <list>] [--raw] [--password <text>]` prints the text of a file.
+`{{tool}} text <file> [--pages <list>] [--raw] [--include-decorations] [--password <text>]` prints the text of a file.
 
 By default the text is in **reading order**. A file with a usable tag tree is read in the order of its tags;
-otherwise the page geometry decides, with columns, headers, and footers recognized. With `--raw` the text is in
+otherwise the page geometry decides, with columns, headers, and footers recognized and **left out**. With
+`--include-decorations` the running headers, footers, page numbers, and margin texts are kept in their reading
+position instead: a header comes before the body, and a footer or page number after it. Decorations are found by
+comparing the pages that are printed, so a header needs at least three pages in the printed range (two for page
+numbers) and is found only in the top or bottom margin band. With `--raw` the text is in
 **content order**, exactly as the content stream draws it, which is fast and predictable but can scramble columns
 ([[#raw]]).
 

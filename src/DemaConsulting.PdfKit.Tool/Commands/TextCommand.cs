@@ -29,7 +29,10 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 /// <remarks>
 ///     By default the text is in reading order, from <see cref="PdfLayoutAnalyzer"/>, which follows the tag tree
 ///     when the document has a usable one and the page geometry otherwise. With <c>--raw</c> the text is in content
-///     order, as <see cref="PdfTextExtractor"/> finds it. Each page is introduced by a separator line
+///     order, as <see cref="PdfTextExtractor"/> finds it. By default the running headers, footers, page numbers, and
+///     other decorations that <see cref="PdfLayoutAnalyzer"/> finds are omitted; with <c>--include-decorations</c>
+///     they are kept in their reading position instead (the option has no effect with <c>--raw</c>, which already
+///     holds every letter). Each page is introduced by a separator line
 ///     <c>--- Page N ---</c> and followed by its text, so the page boundaries are never lost.
 /// </remarks>
 internal static class TextCommand
@@ -47,7 +50,7 @@ internal static class TextCommand
     /// <summary>
     ///     The options of the command that take no value.
     /// </summary>
-    private static readonly string[] FlagOptions = ["--raw"];
+    private static readonly string[] FlagOptions = ["--raw", "--include-decorations"];
 
     /// <summary>
     ///     Runs the command.
@@ -80,11 +83,40 @@ internal static class TextCommand
             return;
         }
 
+        var includeDecorations = reader.HasFlag("--include-decorations");
         var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = indexes });
         foreach (var page in layout.Pages)
         {
-            WritePage(context, page.PageIndex, page.GetText());
+            WritePage(context, page.PageIndex, includeDecorations ? GetTextWithDecorations(page) : page.GetText());
         }
+    }
+
+    /// <summary>
+    ///     Returns the text of a page with its decorations kept in their reading position.
+    /// </summary>
+    /// <remarks>
+    ///     The decorations (running headers, footers, page numbers, margin texts, and artifacts) are merged into the
+    ///     text blocks by position: each is placed before the first block, in reading order, that starts lower on the
+    ///     page than the decoration, or after the last block when none does. A header therefore comes first and a
+    ///     footer or page number last, and decorations at the same height keep their left to right order. The blocks
+    ///     keep their reading order.
+    /// </remarks>
+    /// <param name="page">The page layout.</param>
+    /// <returns>The texts of the blocks and decorations, separated by blank lines.</returns>
+    private static string GetTextWithDecorations(PdfLayoutPage page)
+    {
+        var texts = page.Blocks.Select(block => (Block: block, Text: block.GetText(null))).ToList();
+        var ordered = page.Decorations
+            .Select(decoration => decoration.Block)
+            .OrderBy(block => block.DisplayBounds.Y)
+            .ThenBy(block => block.DisplayBounds.X);
+        foreach (var block in ordered)
+        {
+            var index = texts.FindIndex(entry => entry.Block.DisplayBounds.Y > block.DisplayBounds.Y);
+            texts.Insert(index < 0 ? texts.Count : index, (block, block.GetText(null)));
+        }
+
+        return string.Join("\n\n", texts.Select(entry => entry.Text).Where(text => text.Length > 0));
     }
 
     /// <summary>
