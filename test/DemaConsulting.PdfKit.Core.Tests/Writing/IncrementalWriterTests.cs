@@ -326,26 +326,30 @@ public class IncrementalWriterTests
     }
 
     /// <summary>
-    ///     Proves that an offset base or previous section offset beyond the length of the original data is refused
-    ///     before anything is written, while the last byte is accepted.
+    ///     Proves that an offset base beyond, or a previous section offset at or beyond, the length of the original
+    ///     data is refused before anything is written.
     /// </summary>
     [Fact]
     public void IncrementalWriter_Write_OffsetsBeyondOriginal_RefusedBeforeWriting()
     {
-        // Arrange: inputs whose previous section offset, and whose offset base with it, lie past the original
+        // Arrange: inputs whose previous section offset equals, or exceeds, the original length, and whose offset
+        // base lies past the original
         var source = new ParsedPdf(FixtureLoader.Load("classic-xref-single-page.pdf"));
         var length = source.Bytes.Length;
         var good = Input(source, (1, PdfNull.Instance));
         var badPrevious = good with { PreviousSectionOffset = length + 1 };
+        var atLength = good with { PreviousSectionOffset = length };
         var badBase = good with { OffsetBase = length + 1, PreviousSectionOffset = length + 1 };
 
         // Act: attempt each update
         using var memory = new MemoryStream();
         var previousError = Record.Exception(() => IncrementalWriter.Write(memory, badPrevious, new PdfSaveOptions()));
+        var atLengthError = Record.Exception(() => IncrementalWriter.Write(memory, atLength, new PdfSaveOptions()));
         var baseError = Record.Exception(() => IncrementalWriter.Write(memory, badBase, new PdfSaveOptions()));
 
-        // Assert: both are refused and nothing was written
+        // Assert: all are refused and nothing was written
         Assert.IsType<ArgumentException>(previousError);
+        Assert.IsType<ArgumentException>(atLengthError);
         Assert.IsType<ArgumentException>(baseError);
         Assert.Equal(0, memory.Length);
     }

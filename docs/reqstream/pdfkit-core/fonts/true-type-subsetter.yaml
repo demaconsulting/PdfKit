@@ -95,10 +95,9 @@ sections:
                 title: >-
                   The TrueTypeSubsetter unit shall reject, with a PdfFormatException, glyph data whose loca table is too
                   short, decreases, or points past the glyf table, whose glyphs are shorter than their header, whose
-                  simple glyphs have end points that decrease or end points, instructions, flags, or coordinates that
-                  leave the glyph, whose
-                  composite records are truncated or name a glyph the font does not have, or whose composite glyphs
-                  form a cycle or nest more than 16 levels deep.
+                  simple glyphs have end points that decrease or have end points, instructions, flags, or coordinates
+                  that leave the glyph, whose composite records are truncated or name a glyph the font does not have,
+                  or whose composite glyphs form a cycle or nest more than 16 levels deep.
                 justification: |
                   Subsets are built when a document is saved; validating the glyph data when the font is read keeps
                   hostile fonts from causing unbounded work, stack exhaustion, or a failure at save time.

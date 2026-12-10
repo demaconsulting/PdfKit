@@ -63,6 +63,7 @@ sections:
               - PdfDocumentSigner_SignAsync_CertifyWithUnreadableSignatureValue_Throws
               - PdfDocumentSigner_SignAsync_NewFieldUnderFormFillCertification_RefusedUnlessAllowed
               - PdfDocumentSigner_SignAsync_CertificationPermsTamperedLater_StillRefused
+              - PdfDocumentSigner_SignAsync_CertifyingFieldRenamedLater_StillRefused
 
           - id: PdfKitSigning-PdfDocumentSigner-DocumentTimestamp
             title: >-

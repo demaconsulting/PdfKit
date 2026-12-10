@@ -36,7 +36,7 @@ timestamps, and is verified here as well. The planned capabilities (long-term va
 and the planned PDF commands of PdfKitTool are not yet verified.
 
 Test projects and test fixtures are outside the scope of this document: they are the means of verification,
-not\nsoftware items, and have no verification design here.
+not software items, and have no verification design here.
 
 - **PdfKitCore (System)** — the `DemaConsulting.PdfKit.Core` library package
   - **PdfException (Unit)** — exception types for malformed input, wrong passwords, and unsupported

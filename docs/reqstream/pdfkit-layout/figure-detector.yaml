@@ -30,7 +30,6 @@ sections:
             tests:
               - FigureDetector_Detect_TinyImages_Excluded
               - FigureDetector_Classify_Regions_ExclusionReasons
-              - FigureDetector_Classify_ManyBlocksOnImage_AllCountedForCoverage
               - FigureDetector_Classify_CustomOptions_LimitsFollowOptions
 
           - id: PdfKitLayout-FigureDetector-Backgrounds

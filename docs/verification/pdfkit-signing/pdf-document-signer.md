@@ -60,6 +60,12 @@ changes permitted, then an unsigned update that removes `/Perms` or redirects `/
 refused for a further signature with a signing exception, before the signer is called. This scenario is tested by
 `PdfDocumentSigner_SignAsync_CertificationPermsTamperedLater_StillRefused`.
 
+**PdfDocumentSigner_SignAsync_CertifyingFieldRenamedLater_StillRefused** (error path): a document certified with no
+changes permitted, then an unsigned update that renames the certifying signature field and removes `/Perms`, is still
+refused for a signature in a new field with a signing exception, before the signer is called, because the covered
+revision's certification is matched by the signature value's object identity rather than the field's name. This
+scenario is tested by `PdfDocumentSigner_SignAsync_CertifyingFieldRenamedLater_StillRefused`.
+
 **PdfDocumentSigner_SignAsync_NewFieldUnderFormFillCertification_RefusedUnlessAllowed** (error path): in a document
 certified with form filling, a new signature field is refused with a signing exception naming it, before the signer is
 called; an existing empty field signs and stays intact; with `AllowNewSignatureFieldsUnderFormFillCertification` the

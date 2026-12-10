@@ -135,6 +135,42 @@ public class PdfDocumentSignerTests
     }
 
     /// <summary>
+    ///     Proves that the covered revision's certification is matched by the signature value's object identity, not by the
+    ///     field's mutable name: an unsigned update that renames the certifying field and removes <c>/Perms /DocMDP</c>
+    ///     does not lift a no-changes certification.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_SignAsync_CertifyingFieldRenamedLater_StillRefused()
+    {
+        // Arrange: a document certified with no changes permitted, then an unsigned update that renames the signed field
+        // and removes the permissions
+        var token = TestContext.Current.CancellationToken;
+        var certified = await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.FormDocument(),
+            TestCertificates.Signer(),
+            new PdfSignatureOptions { Certification = PdfCertificationLevel.NoChanges },
+            token);
+        var tampered = SigningTestDocuments.Update(certified, document =>
+        {
+            SignatureFieldReader.ReadFields(document, out _).Single(field => field.FullName == "Signature1")
+                .Field["T"] = PdfString.FromText("Renamed");
+            document.Catalog.Remove("Perms");
+        });
+        var signer = new AsyncTestSigner(TestCertificates.Rsa2048);
+        using (var reopened = PdfDocument.Open(tampered))
+        {
+            Assert.Contains(SignatureFieldReader.ReadFields(reopened, out _), field => field.FullName == "Renamed" && field.IsSignature);
+            Assert.Null(SignatureFieldReader.GetDocMdpId(reopened));
+        }
+
+        // Act / Assert: signing a new field is refused before the signer is called
+        await Assert.ThrowsAsync<PdfSigningException>(() => PdfDocumentSigner.SignAsync(
+            tampered, signer, new PdfSignatureOptions { FieldName = "Late" }, token));
+        Assert.Equal(0, signer.Calls);
+    }
+
+    /// <summary>
     ///     Proves that a seekable output stream that already holds longer content ends up holding exactly the signed
     ///     file, without stale trailing bytes.
     /// </summary>

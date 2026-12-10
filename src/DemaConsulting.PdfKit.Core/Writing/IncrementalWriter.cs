@@ -159,12 +159,12 @@ internal static class IncrementalWriter
             throw new ArgumentException("The previous section offset, offset base, and size must be consistent.", nameof(input));
         }
 
-        // Both offsets must lie within the preserved original, or the new section's offsets and /Prev would point
-        // outside the file
-        if (input.OffsetBase > input.Original.Length || input.PreviousSectionOffset > input.Original.Length)
+        // The offset base must lie within the preserved original, and the previous section must start inside it (strictly
+        // before its end), or the new section's offsets and /Prev would point outside the file
+        if (input.OffsetBase > input.Original.Length || input.PreviousSectionOffset >= input.Original.Length)
         {
             throw new ArgumentException(
-                "The offset base and the previous section offset must not exceed the length of the original data.",
+                "The offset base must not exceed, and the previous section offset must be less than, the length of the original data.",
                 nameof(input));
         }
 

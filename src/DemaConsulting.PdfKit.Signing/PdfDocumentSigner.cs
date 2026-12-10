@@ -508,7 +508,9 @@ public static class PdfDocumentSigner
                     SignatureFieldReader.GetDeclaredCertificationLevel(covered, signed) is { } level)
                 {
                     var coveredFields = SignatureFieldReader.ReadFields(covered, out _);
-                    var isHeld = coveredFields.Any(item => item.FullName == field.FullName && item.ValueId == id);
+                    // Matched by the signature value's object identity: the field's name is mutable, so a later
+                    // unsigned update renaming or moving the field must not lift the certification
+                    var isHeld = coveredFields.Any(item => item.ValueId == id);
                     var hasEarlier = coveredFields.Any(item =>
                         item.IsSignature && item.Value is not null and not PdfNull && item.ValueId != id);
                     if (isHeld && !hasEarlier)
