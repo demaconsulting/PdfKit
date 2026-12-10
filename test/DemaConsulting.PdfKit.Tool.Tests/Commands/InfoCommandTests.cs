@@ -80,6 +80,32 @@ public class InfoCommandTests
     }
 
     /// <summary>
+    ///     Test that pages whose boxes differ in any coordinate are not grouped, even when the rounded sizes are equal.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_BoxesDifferInOriginOrFraction_PrintsOneLineEach()
+    {
+        // Arrange: three pages with the same displayed size: one at the origin, one shifted, one 0.001 points wider
+        using var folder = new TempFolder();
+        using (var document = PdfDocument.Create())
+        {
+            document.AddPage(new PdfRectangle(0, 0, 612, 792));
+            document.AddPage(new PdfRectangle(10, 10, 622, 802));
+            document.AddPage(new PdfRectangle(0, 0, 612.001, 792));
+            document.AddPage(new PdfRectangle(0, 0, 612, 792));
+            File.WriteAllBytes(folder.File("boxes.pdf"), document.ToArray());
+        }
+
+        // Act: run the command
+        var (output, _) = Run(folder, InfoCommand.Run, folder.File("boxes.pdf"));
+
+        // Assert: only the identical pages 1 and 4 share a line
+        Assert.Contains("pages 1,4: MediaBox 612 x 792 pt", output, StringComparison.Ordinal);
+        Assert.Contains("page 2: MediaBox 612 x 792 pt", output, StringComparison.Ordinal);
+        Assert.Contains("page 3: MediaBox 612 x 792 pt", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that a tagged document is reported as tagged with a usable structure.
     /// </summary>
     [Fact]

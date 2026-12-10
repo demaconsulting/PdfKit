@@ -37,6 +37,8 @@ sections:
                   - MetadataCommand_Run_OutputWithoutModification_ThrowsArgumentException
                   - MetadataCommand_Run_InvalidAssignmentOrDate_ThrowsArgumentException
                   - MetadataCommand_ParseAssignment_ValueWithEquals_SplitsAtFirst
+                  - MetadataCommand_Run_IsoDate_IsAccepted
+                  - MetadataCommand_Run_NonIsoDate_ThrowsArgumentException
 
               - id: PdfKitTool-MetadataCommand-Xmp
                 title: >-
@@ -50,3 +52,4 @@ sections:
                 tests:
                   - MetadataCommand_Run_XmpInAndOut_RoundTripsXmp
                   - MetadataCommand_Run_XmpOutWithoutXmp_ThrowsInvalidOperationException
+                  - MetadataCommand_Run_XmpOutIsAnInput_ThrowsArgumentException

@@ -54,7 +54,10 @@ overload.
 - *Postconditions*: The output names none of the inputs.
 
 Both sides are resolved with `Path.GetFullPath`, so a different spelling of the same path is
-recognized. The comparison ignores case on Windows and macOS and is ordinal elsewhere.
+recognized. The comparison ignores case on Windows and macOS and is ordinal elsewhere. The file name and the folder
+of each path are also resolved through symbolic links and junctions (`FileSystemInfo.ResolveLinkTarget`), so an output
+that reaches an input through a link is refused with the same message. A path that cannot be resolved is compared as
+written. A hard link cannot be recognized by name; `Save` and `WriteFile` make it harmless (see below).
 
 **Save**: Saves a document to a file.
 
@@ -65,7 +68,19 @@ recognized. The comparison ignores case on Windows and macOS and is ordinal else
 - *Postconditions*: The folder of `output` exists and the file holds the document; an existing file is
   replaced.
 
-Calls `PathHelpers.CreateParentDirectory`, then `PdfDocument.Save`.
+Writes through `WriteFile`: the document is saved to a temporary file in the folder of `output` and the temporary
+file is then moved over `output` (`File.Move` with overwrite). The destination is never opened for writing, so an output
+that is a symbolic or hard link to another file (such as an input) replaces the link and never truncates the file it
+points to, and a failed save leaves no partial output.
+
+**WriteFile**: Writes an output file through a temporary file.
+
+- *Parameters*: `string output`; `Action<string> write` — writes the content to the temporary path it is given.
+- *Returns*: `void`.
+- *Postconditions*: The folder of `output` exists; `output` holds the written content, or is unchanged when anything
+  failed; no temporary file (`.{name}.{guid}.tmp`) remains.
+
+**WriteText**: Writes text as UTF-8 without a byte order mark through `WriteFile`; used for the `--xmp-out` file.
 
 **DescribeInfo**: Describes a document information dictionary as `Key: value` lines.
 

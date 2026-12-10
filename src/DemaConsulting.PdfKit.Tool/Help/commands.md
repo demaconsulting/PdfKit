@@ -45,11 +45,12 @@ Run `{{tool}} help <command>` for the options and examples of one command; [[pag
 lists. The global options of [[command-line]] (`--silent`, `--log`, and the others) work with every command,
 before or after it.
 
-**Input and output.** A command that reads a file takes its path as an argument. Every command that reads an
-encrypted file accepts `--password <text>`; the tool never asks for a password. A command that writes a PDF file
-takes `-o <file>` or `--output <file>`. It creates the folder of the file when it does not exist and replaces an
-existing file. **It never overwrites its input**: an output that names the input file is an error, so write to a
-new name and replace the input yourself when you are satisfied.
+**Input and output.** A command that reads a file takes its path as an argument. Every command that reads an encrypted
+file accepts `--password <text>`; the tool never asks for a password. A command that writes a PDF file takes `-o <file>`
+or `--output <file>`. It creates the folder of the file when it does not exist and replaces an existing file, writing
+through a temporary file so that a failure leaves no partial output. **It never overwrites its input**: an output that
+names the input file, also through a link, is an error, so write to a new name and replace the input yourself when you
+are satisfied.
 
 **Output.** A command prints a report on the standard output and no banner, so the output can be piped.
 `--silent` hides it, and `--log <file>` also writes it to a file.

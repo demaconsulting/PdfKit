@@ -177,6 +177,81 @@ public class MetadataCommandTests
     }
 
     /// <summary>
+    ///     Test that the XMP output may not be the input PDF, however its path is spelled, nor the PDF output or the
+    ///     XMP input, and that nothing is written.
+    /// </summary>
+    [Fact]
+    public void MetadataCommand_Run_XmpOutIsAnInput_ThrowsArgumentException()
+    {
+        // Arrange: a PDF, an XMP input file, and an output name
+        using var folder = new TempFolder();
+        var path = folder.Write("a.pdf", CreateDocument(1));
+        var original = File.ReadAllBytes(path);
+        var xmpIn = folder.File("in.xml");
+        File.WriteAllText(xmpIn, Xmp);
+        var output = folder.File("b.pdf");
+        var spelled = Path.Join(folder.Path, "sub", "..", "a.pdf");
+
+        // Act / Assert: each spelling of an input, and the PDF output, is refused
+        Assert.Contains("is the input file", Assert.Throws<ArgumentException>(() => Run(folder, MetadataCommand.Run, path, "--xmp-out", path)).Message, StringComparison.Ordinal);
+        Assert.Contains("is the input file", Assert.Throws<ArgumentException>(() => Run(folder, MetadataCommand.Run, path, "--xmp-out", spelled)).Message, StringComparison.Ordinal);
+        Assert.Contains("is the input file", Assert.Throws<ArgumentException>(() => Run(folder, MetadataCommand.Run, path, "-o", output, "--xmp", xmpIn, "--xmp-out", xmpIn)).Message, StringComparison.Ordinal);
+        Assert.Contains("is the input file", Assert.Throws<ArgumentException>(() => Run(folder, MetadataCommand.Run, path, "-o", output, "--xmp", xmpIn, "--xmp-out", output)).Message, StringComparison.Ordinal);
+        Assert.Equal(original, File.ReadAllBytes(path));
+        Assert.False(File.Exists(output));
+    }
+
+    /// <summary>
+    ///     Test that dates in the documented ISO 8601 formats are accepted, with a zone or as UTC.
+    /// </summary>
+    [Theory]
+    [InlineData("2026-12-10", "2026-12-10T00:00:00+00:00")]
+    [InlineData("2026-12-10T10:46", "2026-12-10T10:46:00+00:00")]
+    [InlineData("2026-12-10T10:46:49", "2026-12-10T10:46:49+00:00")]
+    [InlineData("2026-12-10T10:46:49Z", "2026-12-10T10:46:49+00:00")]
+    [InlineData("2026-12-10T10:46:49.5Z", "2026-12-10T10:46:49+00:00")]
+    [InlineData("2026-12-10T10:46:49.123456+01:00", "2026-12-10T10:46:49+01:00")]
+    [InlineData("2026-12-10T10:46-05:00", "2026-12-10T10:46:00-05:00")]
+    [InlineData("2026-12-10T10:46:49+0100", "2026-12-10T10:46:49+01:00")]
+    public void MetadataCommand_Run_IsoDate_IsAccepted(string value, string expected)
+    {
+        // Arrange: a document
+        using var folder = new TempFolder();
+        var path = folder.Write("a.pdf", CreateDocument(1));
+        var output = folder.File("b.pdf");
+
+        // Act: set the creation date
+        Run(folder, MetadataCommand.Run, path, "-o", output, "--set", $"CreationDate={value}");
+
+        // Assert: the date is stored, shown in ISO 8601 with its offset
+        using var changed = PdfDocument.Open(output);
+        Assert.Contains($"CreationDate: {expected}", PdfFile.DescribeInfo(changed.Info));
+    }
+
+    /// <summary>
+    ///     Test that dates in other formats are rejected, also when the current culture could read them.
+    /// </summary>
+    [Theory]
+    [InlineData("yesterday")]
+    [InlineData("12/10/2026")]
+    [InlineData("10 Dec 2026")]
+    [InlineData("2026-12-10 10:46:49")]
+    [InlineData("2026-12-10T10")]
+    [InlineData("20261210")]
+    [InlineData("2026-12-10T25:00:00Z")]
+    public void MetadataCommand_Run_NonIsoDate_ThrowsArgumentException(string value)
+    {
+        // Arrange: a document
+        using var folder = new TempFolder();
+        var path = folder.Write("a.pdf", CreateDocument(1));
+
+        // Act / Assert: the date is rejected with a message that names the formats
+        var exception = Assert.Throws<ArgumentException>(() =>
+            Run(folder, MetadataCommand.Run, path, "-o", folder.File("b.pdf"), "--set", $"ModDate={value}"));
+        Assert.Contains("ISO 8601", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that an assignment splits at the first equals sign.
     /// </summary>
     [Fact]

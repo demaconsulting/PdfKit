@@ -33,7 +33,8 @@ without a modification; (3) for a modification validate the output with `PdfFile
 parse every `--set` value with `ParseAssignment`, before any file is read; (4) open the input with
 `PdfFile.Open`; (5) apply the `--remove` keys, then the `--set` entries (so a key in both ends with
 the new value), then replace the XMP metadata with `PdfDocument.SetXmpMetadata` using the text of the
-`--xmp` file; (6) when `--xmp-out` is given, write the XMP metadata of the document to that file;
+`--xmp` file; (6) when `--xmp-out` is given, write the XMP metadata of the document to that file (the path was checked in step 3
+against the input, the `--xmp` file, and the output with `PdfFile.RequireOutput`, so it can never be one of them);
 (7) when there is an output, write it with `PdfFile.Save` and return; otherwise print the
 `PdfFile.DescribeInfo` lines indented by two spaces and `XMP metadata: present` or
 `XMP metadata: none` from `PdfDocument.GetXmpMetadata`.
@@ -46,16 +47,18 @@ the new value), then replace the XMP metadata with `PdfDocument.SetXmpMetadata` 
 - *Postconditions*: The key is the text before the first equals sign and the value is the text after
   it, which may itself contain equals signs.
 
-**WriteXmp**: Writes the XMP metadata of the document to a file, creating its folder with
-`PathHelpers.CreateParentDirectory` and writing UTF-8 without a byte order mark.
+**WriteXmp**: Writes the XMP metadata of the document to a file, with `PdfFile.WriteText` (UTF-8 without a byte order
+mark, through a temporary file).
 
 **Set** and **Remove**: Change or clear one `PdfDocumentInfo` entry. The standard keys map to the
 `Title`, `Author`, `Subject`, `Keywords`, `Creator`, `Producer`, `CreationDate`, and
 `ModificationDate` properties; any other key is stored in or removed from `PdfDocumentInfo.Dictionary`
 as a `PdfString` text entry.
 
-**ParseDate**: Parses an ISO 8601 date and time with the invariant culture; a value without an
-offset is read as UTC.
+**ParseDate**: Parses a date with `DateTimeOffset.TryParseExact`, the invariant culture, and an explicit set of ISO 8601
+formats: `yyyy-MM-dd`, or `yyyy-MM-ddTHH:mm`, `yyyy-MM-ddTHH:mm:ss`, or `yyyy-MM-ddTHH:mm:ss.FFFFFFF`, each with no zone
+(read as UTC), `Z`, or an offset such as `+01:00`. Any other text (for example `12/10/2026`, a space instead of `T`, or
+a month name) is rejected, so the result never depends on the current culture.
 
 #### Error Handling
 
@@ -73,7 +76,7 @@ not catch these exceptions; the caller turns them into an `Error:` message and e
   values.
 - **PdfFile** — validates the output path, opens the input, saves the document, and describes the
   document information.
-- **PathHelpers** — creates the folder of the `--xmp-out` file.
+- **PathHelpers** — not used directly any more; `PdfFile` creates the folders of the output files.
 - **Context** — receives the printed information and result lines.
 - **PdfKitCore library** — `PdfDocument.Info`, `PdfDocumentInfo`, `PdfDocument.GetXmpMetadata`, and
   `PdfDocument.SetXmpMetadata` read and change the metadata.

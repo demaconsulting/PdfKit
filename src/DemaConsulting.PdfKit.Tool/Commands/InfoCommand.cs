@@ -90,15 +90,17 @@ internal static class InfoCommand
     {
         context.WriteLine($"Pages: {document.PageCount}");
 
-        // Group the pages by their boxes and rotation, in order of first appearance
+        // Group the pages by the exact boxes (all four coordinates of each) and the rotation, in order of first
+        // appearance; the sizes are rounded only for display
         var groups = document.Pages
-            .GroupBy(page => $"MediaBox {Size(page.MediaBox)}, CropBox {Size(page.CropBox)}, rotation {page.Rotation}")
+            .GroupBy(page => (page.MediaBox, page.CropBox, page.Rotation))
             .ToList();
         foreach (var group in groups)
         {
             var pages = PageRangeParser.Format(group.Select(page => page.Index));
             var label = group.Count() == 1 ? "page" : "pages";
-            context.WriteLine($"  {label} {pages}: {group.Key}");
+            var (mediaBox, cropBox, rotation) = group.Key;
+            context.WriteLine($"  {label} {pages}: MediaBox {Size(mediaBox)}, CropBox {Size(cropBox)}, rotation {rotation}");
         }
     }
 

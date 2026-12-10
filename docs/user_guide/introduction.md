@@ -208,7 +208,9 @@ pages (not all of them), and `--rotate` turns pages clockwise: the entries are `
 (repeatable), `--remove Key` (repeatable, applied first), or `--xmp <file.xml>` it needs `-o <out>` and writes a new
 file. `--xmp-out <file.xml>` writes the XMP metadata of the file to an XML file. The keys `Title`, `Author`, `Subject`,
 `Keywords`, `Creator`, `Producer`, `CreationDate`, and `ModDate` are matched without regard to case; other keys are
-custom text entries. Dates are in ISO 8601, such as `2026-12-10T10:46:49Z`.
+custom text entries. Dates are in ISO 8601: `yyyy-MM-dd`, or `yyyy-MM-ddTHH:mm[:ss[.fraction]]` with an optional `Z` or
+offset such as `+01:00` (read as UTC without one), as in `2026-12-10T10:46:49Z`; other formats are rejected. `--xmp-out`
+may not name the input file, like any output.
 
 `pdfkit decrypt <file> --password <text> -o <out>` writes a copy without encryption. Use it only on files that you are
 allowed to open and change.

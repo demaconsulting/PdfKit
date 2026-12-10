@@ -42,6 +42,6 @@ examples:
   the file has no XMP metadata.
 
 The keys `Title`, `Author`, `Subject`, `Keywords`, `Creator`, `Producer`, `CreationDate`, and `ModDate` (or
-`ModificationDate`) are matched without regard to case. Any other key is a custom text entry. The two dates are
-written in ISO 8601, such as `2026-12-10T10:46:49Z`, and read as UTC when they have no offset; they print the same
-way.
+`ModificationDate`) are matched without regard to case. Any other key is a custom text entry. The two dates are written
+in ISO 8601 (`yyyy-MM-dd`, or `yyyy-MM-ddTHH:mm[:ss[.fraction]]` with an optional `Z` or offset such as `+01:00`; other
+formats are an error) and read as UTC when they have no offset; they print the same way.

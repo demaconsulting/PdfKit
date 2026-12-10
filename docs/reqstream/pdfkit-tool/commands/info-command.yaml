@@ -27,6 +27,7 @@ sections:
                 tests:
                   - InfoCommand_Run_PlainDocument_PrintsSummary
                   - InfoCommand_Run_MixedPageSizes_PrintsOneLinePerSize
+                  - InfoCommand_Run_BoxesDifferInOriginOrFraction_PrintsOneLineEach
                   - InfoCommand_Run_TaggedDocument_ReportsTagged
                   - InfoCommand_Run_SignedAndTamperedDocuments_SummarizesSignatures
                   - InfoCommand_Run_InvalidArguments_ThrowsArgumentException

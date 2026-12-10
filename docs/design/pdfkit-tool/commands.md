@@ -68,9 +68,12 @@ other. They share three helpers:
   overwrites an input), creates the folder of an output file with `PathHelpers.CreateParentDirectory`, and formats
   the document information.
 
-**Same-path policy.** A command that writes a PDF file requires `-o` and refuses an output that is the same file as
-an input, comparing full paths (case-insensitively on Windows and macOS). Users replace the input themselves after
-checking the output. An existing output file that is not an input is replaced.
+**Same-path policy.** A command that writes a PDF file requires `-o` and refuses an output that is the same file as an
+input, comparing full paths (case-insensitively on Windows and macOS) and following symbolic links and junctions. The
+`--xmp-out` file of `metadata` follows the same rule. Every output is written to a temporary file in its folder and then
+moved over the destination, so a hard link to an input is replaced rather than written through, and a failed write
+leaves no partial file. Users replace the input themselves after checking the output. An existing output file that is
+not an input is replaced.
 
 **One operation for `pages`.** The `pages` command takes exactly one of `--select`, `--delete`, and `--rotate`, so
 every page number refers to the input file. To combine operations, run the command again on its output.

@@ -37,6 +37,11 @@ A4 page, and a second Letter page is summarized; the Letter pages share the line
 the A4 page has its own line `page 2` with rotation 90. This scenario is tested by
 `InfoCommand_Run_MixedPageSizes_PrintsOneLinePerSize`.
 
+**InfoCommand_Run_BoxesDifferInOriginOrFraction_PrintsOneLineEach**: Four pages have the same displayed size, but page 2
+has a shifted origin and page 3 is 0.001 points wider. Pages 1 and 4 share one line and pages 2 and 3 each get their
+own, because pages are grouped by the exact boxes and the sizes are rounded only for display. This scenario is tested by
+`InfoCommand_Run_BoxesDifferInOriginOrFraction_PrintsOneLineEach`.
+
 **InfoCommand_Run_TaggedDocument_ReportsTagged**: A tagged document is summarized; the output has
 `Tagged: yes (structure usable: yes`. This scenario is tested by
 `InfoCommand_Run_TaggedDocument_ReportsTagged`.

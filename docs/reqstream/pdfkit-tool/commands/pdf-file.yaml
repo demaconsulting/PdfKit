@@ -36,6 +36,8 @@ sections:
                 tests:
                   - PdfFile_RequireOutput_SameAsInput_ThrowsArgumentException
                   - PdfFile_RequireOutput_MissingOrDifferent_RefusesOrReturns
+                  - PdfFile_OutputIsSymbolicLinkToInput_RefusedAndSaveKeepsTarget
+                  - PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException
 
               - id: PdfKitTool-PdfFile-Save
                 title: >-
@@ -46,6 +48,9 @@ sections:
                   running a command again must replace the earlier result.
                 tests:
                   - PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile
+                  - PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged
+                  - PdfFile_WriteFile_WriteFails_KeepsDestinationAndLeavesNoTemporaryFile
+                  - PdfFile_WriteText_MissingFolder_WritesUtf8WithoutPreamble
 
               - id: PdfKitTool-PdfFile-DescribeInfo
                 title: >-

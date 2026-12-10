@@ -53,6 +53,29 @@ input file" is thrown. This scenario is tested by
 required; it is returned. This scenario is tested by
 `PdfFile_RequireOutput_MissingOrDifferent_RefusesOrReturns`.
 
+**PdfFile_OutputIsSymbolicLinkToInput_RefusedAndSaveKeepsTarget**: An output that is a symbolic link to an input is
+refused with the "is the input file" message, and saving a document over the link replaces the link with a regular file
+and leaves the input byte-for-byte unchanged. The scenario is skipped where symbolic links cannot be created (for
+example Windows without the privilege). This scenario is tested by
+`PdfFile_OutputIsSymbolicLinkToInput_RefusedAndSaveKeepsTarget`.
+
+**PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException**: An output reached through a
+directory link (a junction on Windows) to the folder of the input is refused. The scenario is skipped where directory
+links cannot be created. This scenario is tested by
+`PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException`.
+
+**PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged**: A document is saved over a hard link to the input; the
+input keeps its data and the link name holds the new document, because the destination is replaced by a move and never
+written through. This scenario is tested by `PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged`.
+
+**PdfFile_WriteFile_WriteFails_KeepsDestinationAndLeavesNoTemporaryFile**: A write that creates the temporary file and
+then throws leaves the destination as it was and no temporary file in the folder. This scenario is tested by
+`PdfFile_WriteFile_WriteFails_KeepsDestinationAndLeavesNoTemporaryFile`.
+
+**PdfFile_WriteText_MissingFolder_WritesUtf8WithoutPreamble**: Text with a non-ASCII character is written into a folder
+that does not exist; the file holds UTF-8 bytes without a byte order mark. This scenario is tested by
+`PdfFile_WriteText_MissingFolder_WritesUtf8WithoutPreamble`.
+
 **PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile**: A document is saved to a
 file in a folder that does not exist, the file is overwritten with text, and the document is saved
 again; the file opens as a one-page PDF. This scenario is tested by

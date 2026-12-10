@@ -63,6 +63,19 @@ scenario is tested by `MetadataCommand_Run_XmpInAndOut_RoundTripsXmp`.
 document without XMP metadata. An `InvalidOperationException` is thrown. This scenario is tested by
 `MetadataCommand_Run_XmpOutWithoutXmp_ThrowsInvalidOperationException`.
 
+**MetadataCommand_Run_XmpOutIsAnInput_ThrowsArgumentException**: `--xmp-out` names the input PDF (plainly and with a
+`sub/..` spelling), the `--xmp` input file, or the PDF output; each is refused with "is the input file", no output file
+is written, and the input is unchanged. This scenario is tested by
+`MetadataCommand_Run_XmpOutIsAnInput_ThrowsArgumentException`.
+
+**MetadataCommand_Run_IsoDate_IsAccepted**: Dates in each documented ISO 8601 format (date only; minutes, seconds, or
+fraction, with no zone, `Z`, or an offset) are set as `CreationDate` and print in ISO 8601 with their offset. This
+scenario is tested by `MetadataCommand_Run_IsoDate_IsAccepted`.
+
+**MetadataCommand_Run_NonIsoDate_ThrowsArgumentException**: Dates such as `yesterday`, `12/10/2026`, `10 Dec 2026`, a
+space instead of `T`, a basic date, an hour only, and an hour of 25 are rejected with a message that names ISO 8601.
+This scenario is tested by `MetadataCommand_Run_NonIsoDate_ThrowsArgumentException`.
+
 **MetadataCommand_ParseAssignment_ValueWithEquals_SplitsAtFirst**: `Subject=a=b` is split. The key is
 `Subject` and the value is `a=b`, so the split is at the first equals sign. This scenario is tested
 by `MetadataCommand_ParseAssignment_ValueWithEquals_SplitsAtFirst`.

@@ -33,12 +33,12 @@ pages, `Encrypted:`, and `Revisions:` lines; (6) write the tagged and signature 
 the `Document information:` heading followed by each line of `PdfFile.DescribeInfo`, indented by
 two spaces.
 
-**WritePages**: Writes the `Pages:` line and the page sizes. The pages are grouped with LINQ by
-the key `MediaBox {size}, CropBox {size}, rotation {n}` in order of first appearance, so pages that
-share the key are collapsed into one line even when they are not adjacent. Each line is
-`pages {range}: {key}` (or `page {n}` for a single page); the range is formatted by
-`PageRangeParser.Format` from the zero-based page indexes. A size is `width x height pt` with at
-most two decimals, formatted with the invariant culture.
+**WritePages**: Writes the `Pages:` line and the page sizes. The pages are grouped with LINQ by the key (`MediaBox`,
+`CropBox`, `Rotation`) with all four coordinates of each box, in order of first appearance; the sizes are rounded only
+when a line is printed, so pages that differ by a fraction of a point or in the origin of a box are never merged. Pages
+that share the key are collapsed into one line even when they are not adjacent. Each line is `pages {range}: {key}` (or
+`page {n}` for a single page); the range is formatted by `PageRangeParser.Format` from the zero-based page indexes. A
+size is `width x height pt` with at most two decimals, formatted with the invariant culture.
 
 **WriteTagged**: Reads the structure with `PdfStructureTree.Read` (PdfKitCore) and writes
 `Tagged: yes (structure usable: yes|no, N elements)` or `Tagged: no`.

@@ -159,9 +159,9 @@ folder of an output file before writing it. For readability the diagram omits th
   that writes a PDF file (`merge`, `pages`, `metadata`, `decrypt`) takes `-o <file>`, creates its folder when it does
   not exist, and replaces an existing file. `metadata` also reads an XMP file (`--xmp`) and writes one
   (`--xmp-out`), and `verify` reads certificate files (`--trust`).
-- *Constraints*: A command never overwrites its input: an output that is the same file as an input is an error
-  (exit code 1), checked by full path (ignoring case on Windows and macOS). A missing file, a file that is not a
-  readable PDF document, and a missing or wrong password are errors with exit code 1.
+- *Constraints*: A command never overwrites its input: an output that is the same file as an input (also through a
+  symbolic link) is an error (exit code 1), checked by full path (ignoring case on Windows and macOS). A missing file, a
+  file that is not a readable PDF document, and a missing or wrong password are errors with exit code 1.
 
 ## Dependencies
 

@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using System.Globalization;
+using System.Text;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Tool.Utilities;
 
@@ -132,7 +133,13 @@ internal static class PdfFile
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
         var fullOutput = Path.GetFullPath(output);
-        if (inputs.Any(input => string.Equals(Path.GetFullPath(input), fullOutput, comparison)))
+        var resolvedOutput = ResolveLinks(fullOutput);
+        if (inputs.Any(input =>
+            {
+                var fullInput = Path.GetFullPath(input);
+                return string.Equals(fullInput, fullOutput, comparison) ||
+                       string.Equals(ResolveLinks(fullInput), resolvedOutput, comparison);
+            }))
         {
             throw new ArgumentException($"The output file '{output}' is the input file; choose a different output file");
         }
@@ -141,24 +148,94 @@ internal static class PdfFile
     }
 
     /// <summary>
+    ///     Resolves a symbolic link in the file name or in the folder of a path, so that two spellings of one file
+    ///     compare equal.
+    /// </summary>
+    /// <param name="fullPath">A full path.</param>
+    /// <returns>The full path with the file link and the folder link followed; the path itself when there is none.</returns>
+    private static string ResolveLinks(string fullPath)
+    {
+        try
+        {
+            var folder = Path.GetDirectoryName(fullPath);
+            var name = Path.GetFileName(fullPath);
+            if (folder != null && Directory.Exists(folder))
+            {
+                folder = new DirectoryInfo(folder).ResolveLinkTarget(true)?.FullName ?? folder;
+            }
+
+            var resolved = folder == null ? fullPath : Path.Join(folder, name);
+            return new FileInfo(resolved).ResolveLinkTarget(true)?.FullName ?? resolved;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // A path that cannot be resolved is compared as written
+            return fullPath;
+        }
+    }
+
+    /// <summary>
     ///     Saves a document to a file, creating the folder of the file when it does not exist.
     /// </summary>
     /// <param name="document">The document to save.</param>
     /// <param name="output">The output path; an existing file is replaced.</param>
     /// <param name="options">The save options, or <see langword="null"/> for the defaults.</param>
+    /// <remarks>
+    ///     The file is written to a temporary file in the folder of the output and then moved over it (see
+    ///     <see cref="WriteFile"/>), so a failure leaves no partial output.
+    /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
     /// <exception cref="InvalidDataException">Thrown when the document cannot be written as a PDF file.</exception>
     public static void Save(PdfDocument document, string output, PdfSaveOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(document);
-        PathHelpers.CreateParentDirectory(output);
         try
         {
-            document.Save(output, options);
+            WriteFile(output, temporary => document.Save(temporary, options));
         }
         catch (PdfException ex)
         {
             throw new InvalidDataException($"Cannot write '{output}': {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    ///     Writes text to a file as UTF-8 without a byte order mark, with the safeguards of <see cref="WriteFile"/>.
+    /// </summary>
+    /// <param name="output">The output path; an existing file is replaced.</param>
+    /// <param name="text">The text.</param>
+    public static void WriteText(string output, string text) =>
+        WriteFile(output, temporary => File.WriteAllText(temporary, text, new UTF8Encoding(false)));
+
+    /// <summary>
+    ///     Writes an output file through a temporary file in its folder and then replaces the destination.
+    /// </summary>
+    /// <param name="output">The output path; the folder is created when it does not exist.</param>
+    /// <param name="write">Writes the content to the temporary path it is given.</param>
+    /// <remarks>
+    ///     The destination is replaced by a move, never opened for writing, so an output that is a symbolic or hard
+    ///     link to another file (such as an input) never truncates that file, and a failure leaves no partial output.
+    ///     The temporary file is deleted when anything fails.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="write"/> is null.</exception>
+    public static void WriteFile(string output, Action<string> write)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        PathHelpers.CreateParentDirectory(output);
+        var fullOutput = Path.GetFullPath(output);
+        var temporary = Path.Join(
+            Path.GetDirectoryName(fullOutput),
+            $".{Path.GetFileName(fullOutput)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            write(temporary);
+            File.Move(temporary, fullOutput, overwrite: true);
+        }
+        catch
+        {
+            // Never leave the temporary file behind; the failure itself is reported by the caller
+            File.Delete(temporary);
+            throw;
         }
     }
 

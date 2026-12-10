@@ -64,6 +64,17 @@ internal static class MetadataCommand
         ["Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", "ModDate"];
 
     /// <summary>
+    ///     The ISO 8601 formats a date is accepted in: a date, or a date and time to the minute, second, or fraction of
+    ///     a second, each with no zone (read as UTC), <c>Z</c>, or an offset such as <c>+01:00</c>.
+    /// </summary>
+    private static readonly string[] DateFormats =
+    [
+        "yyyy-MM-dd",
+        .. new[] { "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF" }
+            .SelectMany(time => new[] { time, time + "'Z'", time + "zzz" })
+    ];
+
+    /// <summary>
     ///     Runs the command.
     /// </summary>
     /// <param name="context">The context for output.</param>
@@ -86,8 +97,14 @@ internal static class MetadataCommand
             throw new ArgumentException("--output requires --set, --remove, or --xmp; without them the command only prints");
         }
 
-        // Check the arguments before any file is read
+        // Check the arguments before any file is read; the XMP output is held to the same rules as the PDF output
         var output = modifies ? PdfFile.RequireOutput(outputOption, [path]) : null;
+        var xmpOut = reader.GetValue("--xmp-out");
+        if (xmpOut != null)
+        {
+            PdfFile.RequireOutput(xmpOut, new[] { path, xmpFile, output }.OfType<string>());
+        }
+
         var assignments = sets.Select(ParseAssignment).ToList();
 
         using var document = PdfFile.Open(path, reader.GetValue("--password"));
@@ -109,7 +126,6 @@ internal static class MetadataCommand
             }
         }
 
-        var xmpOut = reader.GetValue("--xmp-out");
         if (xmpOut != null)
         {
             WriteXmp(context, document, xmpOut);
@@ -159,8 +175,7 @@ internal static class MetadataCommand
     {
         var xmp = document.GetXmpMetadata() ??
                   throw new InvalidOperationException("The document has no XMP metadata to write");
-        PathHelpers.CreateParentDirectory(file);
-        File.WriteAllText(file, xmp, new UTF8Encoding(false));
+        PdfFile.WriteText(file, xmp);
         context.WriteLine($"Wrote XMP metadata to {file}");
     }
 
@@ -229,9 +244,11 @@ internal static class MetadataCommand
     /// <exception cref="ArgumentException">Thrown when the text is not a date and time.</exception>
     private static DateTimeOffset ParseDate(string key, string value)
     {
-        if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date))
+        if (!DateTimeOffset.TryParseExact(value, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date))
         {
-            throw new ArgumentException($"Invalid date '{value}' for {key}; use ISO 8601, such as 2026-12-10T10:46:49Z");
+            throw new ArgumentException(
+                $"Invalid date '{value}' for {key}; use ISO 8601: yyyy-MM-dd or yyyy-MM-ddTHH:mm[:ss[.fraction]] " +
+                "with an optional Z or +hh:mm zone, such as 2026-12-10T10:46:49Z");
         }
 
         return date;
