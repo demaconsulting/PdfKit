@@ -37,10 +37,11 @@ import pages.
 **ReadAllText**: Reads the text of an input file as UTF-8 through a scope (the `--xmp` file); the parameters,
 preconditions, and failures are those of `ReadAllBytes`.
 
-**IsFile**: Decides whether a path names an existing regular file through `Scope.TryGetInfo` (`EntryKind.File`; a link
-to a file counts), without ever throwing for a path the scope refuses; it is `false` for a missing path, a folder,
-another kind of entry, and a refused path. `merge` uses it to decide whether `file.pdf:1-3` names a file, so a folder
-never holds back the split of a range.
+**IsFile**: Decides whether a path names an existing regular file through `Scope.FileExists` (a link to a file
+counts), without ever throwing for a path the scope refuses: FileScope has no `Try` form of `FileExists`, so `IsFile`
+catches `PathException` and `PathAccessException` and answers `false`. It is also `false` for a missing path, a folder,
+and another kind of entry. `merge` uses it to decide whether `file.pdf:1-3` names a file, so a folder never holds back
+the split of a range.
 
 **Open** (path): Opens a PDF file by reading its bytes with `ReadAllBytes` and calling the byte
 overload.
@@ -71,14 +72,14 @@ overload.
 - *Preconditions*: `files` and `inputs` are not null.
 - *Postconditions*: The output names none of the inputs.
 
-Each path is reduced to its real path (the private `RealPath`): `Scope.Resolve` resolves the path against the base
-folder of the scope, and `Scope.TryGetInfo(...).FinalPath` reports the real path of an existing entry, with symbolic
-links, junctions, and the on-disk letter case resolved. For an output that does not exist yet, the real path of its
-folder joined (`FsPath.Join`) with its file name is used, and when the folder does not exist either, the lexically
-resolved path. Real paths are compared with `PathIdentity.Comparer`, which follows the case rules of the platform, so
-a different spelling of the same path (dot segments, a link to the file, a junction on the folder, or another letter
-case on Windows and macOS) is recognized. A hard link cannot be recognized by name; `Save` and `WriteText` make it
-harmless (see below).
+Each path is reduced to its real path (the private `RealPath`): `Scope.TryGetRealPath` reports the real path of an
+existing entry, or of a missing entry below an existing folder, with symbolic links, junctions, and the on-disk letter
+case resolved, and when it cannot, the path resolved lexically with `Scope.Resolve` is used. Real paths are compared
+with `PathIdentity.Comparer`, which follows the case rules of the platform, so a different spelling of the same path
+(dot segments, a link to the file, a junction on the folder, or another letter case on Windows and macOS) is
+recognized. A hard link has a real path of its own, so the output is also compared with each input by file identity
+(`Scope.TryIsSameFile`), which recognizes two hard links of one file: an output that is a hard link to an input is
+refused. `Save` and `WriteText` still replace an output and never write through it (see below), as a second safeguard.
 
 **Save**: Saves a document to a file.
 
@@ -89,13 +90,12 @@ harmless (see below).
 - *Postconditions*: The folder of `output` exists and the file holds the document; an existing file is
   replaced.
 
-Streams the document into the output with `PdfDocument.Save(Stream, options)` through `FileScopeGaps.WriteAtomic`,
-which resolves `output` with the scope, creates a temporary file next to it exclusively through `Scope.CreateNew`
-(creating the missing folders), and then moves it over `output` in one step. No PDF is held in memory twice (the
-document is not copied to an array first). The destination is never opened for writing, so an output that is a
-symbolic or hard link to another file (such as an input) replaces the link and never truncates the file it points to,
-and a failed save leaves the existing output in place and no temporary file. FileScope has no streaming atomic writer
-yet, which is why the final replace is done by `FileScopeGaps` (see its design).
+Streams the document into the output with `PdfDocument.Save(Stream, options)` through
+`Scope.Write(output, Action<Stream>)`, the streaming atomic write of FileScope, which creates a temporary file next to
+the output (creating the missing folders) and moves it over `output` in one step when the callback returns. No PDF is
+held in memory twice (the document is not copied to an array first). The destination is never opened for writing, so an
+output that is a symbolic or hard link to another file replaces the link and never truncates the file it points to, and
+a failed save leaves the existing output in place and no temporary file.
 
 **WriteText**: Writes text as UTF-8 without a byte order mark with `Scope.WriteAllText`, which FileScope itself writes
 to a temporary file and moves over the destination, so it has the same safeguards as `Save`; used for the `--xmp-out`
@@ -123,15 +123,15 @@ scope or null inputs and `ArgumentException` when the output is missing (`"An ou
 or names an input (`"The output file '{output}' is the input file; choose a different output file"`). `Save` throws
 `ArgumentNullException` for a null scope or document and `InvalidDataException` (`"Cannot write '{output}': {message}"`)
 when the library cannot write the document; exceptions of FileScope writing (a folder on the way that is a file, access
-refusals, and `IOException`) propagate, and the temporary file is removed first. `DescribeInfo` and `ReadFailure` throw
+refusals, and `IOException`) propagate, and FileScope removes the temporary file first. `DescribeInfo` and
+`ReadFailure` throw
 `ArgumentNullException` for a null parameter. `PdfFile` does not report errors itself; the `CommandDispatcher` turns
 these exceptions into an `Error:` message and exit code 1.
 
 #### Dependencies
 
-- **FileScope** (Shared Package) — `Scope.ReadAllBytes`, `ReadAllText`, `Resolve`, `TryGetInfo` (with `EntryKind`), and
-  `WriteAllText`, `PathIdentity.Comparer`, and `FsPath.Join`.
-- **FileScopeGaps** — `WriteAtomic`, which `Save` uses for the streaming atomic write.
+- **FileScope** (Shared Package) — `Scope.ReadAllBytes`, `ReadAllText`, `Resolve`, `FileExists`, `TryGetRealPath`,
+  `TryIsSameFile`, `Write` (streaming), and `WriteAllText`, and `PathIdentity.Comparer`.
 - **DemaConsulting.PdfKit** library — `PdfDocument`, `PdfDocumentInfo`, `PdfSaveOptions`, `PdfImportOptions`,
   `PdfException`, `PdfPasswordException`, and `PdfString`.
 - **.NET BCL** — `Path.GetDirectoryName` and `Path.GetFileName` (not banned, they do not touch the file system),

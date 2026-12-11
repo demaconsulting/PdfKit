@@ -17,4 +17,4 @@ PdfKitTool in `test/DemaConsulting.PdfKit.Tool.Tests/`, and the ReqStream trace 
 Each Shared Package has an individual verification document (`docs/verification/shared/{package-name}.md`) that records
 the approach and the named test scenarios. Link scenarios (symbolic links, junctions, and hard links) skip on platforms
 or for users that cannot create the link, so every requirement is also mapped to at least one test that runs on every
-platform.
+platform. The test projects of the tool and of the Core library also use FileScope, for their scratch folders only.

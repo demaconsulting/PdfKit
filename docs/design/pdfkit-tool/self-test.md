@@ -35,8 +35,8 @@ The `SelfTest` subsystem contains only the `Validation` unit. When `Program.Run`
 1. `PrintValidationHeader` writes a Markdown heading and a table containing tool version,
    machine name, OS description, .NET runtime description, and timestamp.
 2. A `DemaConsulting.TestResults.TestResults` object is constructed to accumulate results.
-3. Each test runner (`RunVersionTest`, `RunHelpTest`) creates a `TemporaryDirectory`, builds
-   a log file path with `TemporaryDirectory.PathOf` (`FsPath.Join`), invokes `Program.Run` with controlled
+3. Each test runner (`RunVersionTest`, `RunHelpTest`) creates a `ScratchDirectory`, builds
+   a log file path with `ScratchDirectory.PathOf`, invokes `Program.Run` with controlled
    arguments (capturing output to the log file via `--log`), reads the log, and asserts the
    expected content is present. Pass or fail is recorded; any exception is caught and recorded
    via `HandleTestException` so execution continues with the next test.
@@ -48,15 +48,12 @@ Besides the version and help tests, `RunCommandTests` runs one self-test for eac
 `_TextCommand`, `_StructureCommand`, `_MergeCommand`, `_PagesCommand`, `_MetadataCommand`, `_DecryptCommand`,
 `_VerifyCommand`, and `_CheckUaCommand`), so `--validate` proves every command in the deployment environment. The tests
 need no fixture files, network, or installed certificates: each generates small documents in memory with PdfKit
-(`PdfKitCore`) and writes them into its `TemporaryDirectory` through the file scope of that directory (FileScope); the
+(`PdfKitCore`) and writes them into its own `ScratchDirectory` through the file scope of that directory (FileScope); the
 `verify` test signs a document with a self-signed certificate that it creates, using `PdfDocumentSigner` and
 `PdfCertificateSigner` of `PdfKitSigning`. Each test runs its command through `Program.Run` with `--silent` and `--log`,
 reads the log, and checks the exit code and a fragment of the report.
 
-The `TemporaryDirectory` nested class manages temporary directory creation and deletion, and owns the FileScope scope
-over the directory. It creates and deletes the folder through `FileScopeGaps`, the one unit where the tool suppresses
-the banned-API rule for the System.IO file-system types (FileScope has no scratch folder or folder-tree deletion yet;
-see *PdfKitTool*, Design Constraints). Its
-constructor wraps `IOException`, `UnauthorizedAccessException`, and `ArgumentException` in
-`InvalidOperationException`. Its `Dispose` method attempts best-effort deletion; `IOException`
-and `UnauthorizedAccessException` during cleanup are silently ignored.
+Each command self-test creates a `ScratchDirectory`, the scratch workspace of FileScope: a uniquely named folder with a
+trusted scope over it, deleted with everything in it (never entering a link) when the test ends. The tool has no
+suppression of the banned-API rule for the System.IO file-system types (see *PdfKitTool*, Design Constraints). A failure
+to create the folder is recorded as a test failure by the broad `catch (Exception)` of the test runner.

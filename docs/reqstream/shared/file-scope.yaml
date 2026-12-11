@@ -46,45 +46,58 @@ sections:
 
           - id: PdfKit-Shared-FileScope-AtomicWrite
             title: >-
-              FileScope shall write a text or byte content to a file by replacing the destination in one step,
-              creating its missing folders, replacing a link or hard link at the destination instead of writing
-              through it, and leaving neither a partial file nor a temporary file when the write fails.
+              FileScope shall write a text content, a byte content, or a stream that a callback fills to a
+              file by replacing the destination in one step (feature FS-FEAT-005), without holding the
+              content in memory a second time, creating its missing folders, replacing a link or hard link at
+              the destination instead of writing through it, and leaving neither a partial file nor a
+              temporary file when the write fails.
             justification: |
               A failed or interrupted write must not destroy an existing output or leave a half-written file
               for a later step to pick up. An output that is a link to an input must not truncate the input.
-              The folders of an output, such as `artifacts/logs/`, commonly do not exist yet. The tool relies
-              on this for its text outputs (the results file and the XMP text file); a saved PDF file is
-              streamed and replaced by the tool itself, because the write takes the whole content.
+              The folders of an output, such as `artifacts/logs/`, commonly do not exist yet. A PDF file can
+              be large, so the tool streams a saved document through the streaming form of the write instead
+              of buffering it, and uses the text form for its text outputs (the results file and the XMP text
+              file).
             tags: [shared]
             tests:
+              - PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile
+              - PdfFile_Save_ExistingOutput_ReplacesAtomicallyAndLeavesNoTemporaryFile
+              - PdfFile_Save_OutputIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile
+              - PdfFile_Save_FolderOfOutputIsFile_ThrowsAndKeepsFile
               - PdfFile_WriteText_MissingFolder_WritesUtf8WithoutPreamble
               - PdfFile_WriteText_OutputIsFolder_ThrowsAndLeavesNoTemporaryFile
               - Validation_Run_WithResultsFileInMissingFolder_WritesFile
               - Validation_Run_WithResultsFolderBlockedByFile_ReportsError
               - PdfKitTool_OutputFiles_MissingFolder_CreatesFolders
+              - PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles
 
           - id: PdfKit-Shared-FileScope-ExclusiveCreate
             title: >-
-              FileScope shall create a file exclusively, creating its missing folders and failing when the
-              name already exists, and shall delete a file without throwing.
+              FileScope shall create a file exclusively as a writable stream, creating its missing folders and
+              failing when the name already exists, and shall delete a file, failing when the file cannot be
+              deleted.
             justification: |
-              A document that is streamed to its output cannot be written through the replace-in-one-step
-              write of FileScope, so the tool streams into a temporary file and replaces the destination
-              itself. Creating the temporary file exclusively makes sure it never overwrites another file,
-              creating its folders makes the output folder appear like every other output, and a delete that
-              does not throw lets a failed write remove the temporary file without hiding its own error.
+              The log file is written entry by entry so that it survives a crash, which a write that
+              replaces the destination in one step cannot do, because that write appears only when it is
+              committed. The tool deletes the previous log and then creates the new one exclusively, so the
+              new log never reuses a link or hard link at the log path and never appends to an old log.
+              Creating its folders makes the log folder appear like every other output folder, and a delete
+              that fails (for example because another process holds the old log open) keeps the previous
+              log, which may be the only record of an earlier run.
             tags: [shared]
             tests:
-              - FileScopeGaps_WriteAtomic_StreamsToTemporaryFileThenReplaces
-              - FileScopeGaps_WriteAtomic_WriteFails_KeepsDestinationAndLeavesNoTemporaryFile
-              - FileScopeGaps_WriteAtomic_MissingFolders_CreatesThem
-              - PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles
+              - Context_Create_LogFlag_MissingFolder_CreatesLogFile
+              - Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent
+              - Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile
+              - Context_Create_LogFlag_OpenFails_KeepsPreviousLog
+              - Context_Create_LogFlag_FolderCannotBeCreated_ThrowsInvalidOperationException
 
           - id: PdfKit-Shared-FileScope-RealPath
             title: >-
-              FileScope shall report the real path of an existing file or folder, with links and junctions
-              resolved and the spelling the file system stores, and shall provide one comparison of such
-              paths that follows the rules of the platform.
+              FileScope shall report the real path of an existing file or folder, or of a path that does not
+              exist yet below an existing folder (feature FS-FEAT-017), with links and junctions resolved and
+              the spelling the file system stores, and shall provide one comparison of such paths that
+              follows the rules of the platform.
             justification: |
               The tool refuses an output that is the same file as an input. The same file can be named
               through a relative or dot-segment spelling, a symbolic link, a junction on the folder, or a
@@ -98,6 +111,69 @@ sections:
               - PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException
               - PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput
               - PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput
+
+          - id: PdfKit-Shared-FileScope-FileIdentity
+            title: >-
+              FileScope shall tell whether two existing paths name one file by comparing the identity of the
+              files (feature FS-FEAT-018), so that two hard links of one file are recognized as the same file.
+            justification: |
+              A hard link has its own name and path, and its real path is that name, so a comparison of real
+              paths cannot recognize an output that is a hard link to an input. Overwriting that output
+              would destroy the input, so the tool also compares the identity of the files and refuses the
+              output. A hard link needs no privilege to create, so this protection is verified on every
+              platform.
+            tags: [shared]
+            tests:
+              - PdfFile_RequireOutput_OutputIsHardLinkToInput_ThrowsArgumentException
+              - PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged
+
+          - id: PdfKit-Shared-FileScope-ExistenceCheck
+            title: >-
+              FileScope shall tell whether a path names an existing file, or an existing entry of any kind
+              (feature FS-FEAT-020), and report a path that the scope refuses as an invalid path instead of
+              an answer.
+            justification: |
+              The merge command must tell a file name from a file name with a page range, so it asks whether
+              a path is a file and treats a refused path as not a file. The log file is deleted only when it
+              exists, so that creating a log never fails because there is nothing to delete.
+            tags: [shared]
+            tests:
+              - PdfFile_IsFile_FileFolderMissingAndInvalid_OnlyFileIsTrue
+              - Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent
+              - Context_Create_LogFlag_MissingFolder_CreatesLogFile
+
+          - id: PdfKit-Shared-FileScope-ScratchWorkspace
+            title: >-
+              FileScope shall create a uniquely named scratch folder with a scope over it (feature
+              FS-FEAT-015) and delete it with everything in it when it is disposed, without entering a link
+              inside it or touching the target of the link (feature FS-FEAT-016).
+            justification: |
+              The self-validation writes its documents in a private scratch folder, and every test of the
+              tool and of the Core library writes its fixtures in one, and all of them must clean up after
+              themselves. Following a link while deleting could remove files outside the scratch folder,
+              for example the input of a test that links to it.
+            tags: [shared]
+            tests:
+              - Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest
+              - Validation_Run_WithSilentContext_ExitCodeIsZero
+              - PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles
+              - Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent
+
+          - id: PdfKit-Shared-FileScope-TrustedScope
+            title: >-
+              FileScope shall provide a trusted scope that follows links, enforces no root, and takes the
+              working directory at its creation as its base folder (feature FS-FEAT-019).
+            justification: |
+              The tool acts for the person who runs it, so it must be able to read and write wherever that
+              person can, through links and junctions, and a relative path of the command line means a path
+              below the folder the person ran the tool in. The scope takes that folder once, when the run
+              starts, so the tool needs no hidden process state afterward.
+            tags: [shared]
+            tests:
+              - Context_Create_LogFlag_MissingFolder_CreatesLogFile
+              - PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput
+              - PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput
+              - PdfKitTool_OutputFiles_MissingFolder_CreatesFolders
 
           - id: PdfKit-Shared-FileScope-JoinPaths
             title: >-

@@ -14,9 +14,9 @@ whether any errors were reported.
 **_logWriter**: `StreamWriter?` — Log file writer; `null` when logging is not active.
 
 **Files**: `Scope` — The FileScope scope through which the run reads its inputs and writes its outputs: a trusted
-scope (links are followed, no roots are enforced, which is how the tool behaves for the person who runs it) whose base
-folder is the working directory at the time the context was created. Every relative path of the command line is
-resolved against that folder. The context owns the scope and disposes it.
+scope (`Scope.Trusted()`: links are followed, no roots are enforced, which is how the tool behaves for the person who
+runs it) whose base folder is the working directory at the time the context was created. Every relative path of the
+command line is resolved against that folder. The context owns the scope and disposes it.
 
 **_hasErrors**: `bool` — Set to `true` on the first `WriteError` call; once set, cannot return
 to `false` within the same invocation.
@@ -54,11 +54,15 @@ other than the global options; empty when there is no command.
   if `--log` was supplied.
 
 Delegates to the private `ArgumentParser` helper to parse flags, then opens the log file by calling `OpenLogFile` if
-`--log` was present. `OpenLogFile` opens the log through `FileScopeGaps.OpenLog`, which resolves the path with `Files`,
-creates the missing folder, and opens the file for writing with truncation, so a log file in a folder that does not
-exist yet can be written. An existing log file is overwritten (truncated) and, as before FileScope was adopted, a link
-in its place is written through; the old content is discarded only when the new stream opens, so a failure keeps the
-previous log. FileScope offers no overwrite stream, which is why `FileScopeGaps` does this. Throws `ArgumentException`
+`--log` was present. `OpenLogFile` replaces the log with the file scope: when the log path exists it deletes the old
+file (`Files.Exists`, `Files.Delete`), then creates the new file exclusively (`Files.CreateNew`, which also creates the
+missing folder, so a log file in a folder that does not exist yet can be written) and wraps the stream in a
+`StreamWriter` (UTF-8 without a byte order mark, `AutoFlush`). The log is written entry by entry so that it survives a
+crash; FileScope has no stream that truncates a destination in place, and an atomic write appears only when it is
+committed, so it cannot be used for the log. A deletion that fails (for example because another process holds the old
+log open) fails the open and keeps the previous log, and a symbolic or hard link at the log path is replaced and never
+written through (earlier versions wrote through a link). The one residual window is the short time between the
+deletion of the old log and the creation of the new one. Throws `ArgumentException`
 for unknown options before the command and for malformed arguments; throws `InvalidOperationException` if the folder
 cannot be created or the log file cannot be opened. When opening the log file fails, `Create` disposes the context, so
 the scope is not leaked.
@@ -115,11 +119,9 @@ available.
 
 #### Dependencies
 
-- **FileScope** (Shared Package) — `Scope.Trusted` creates the scope, and `Scope.Resolve` resolves the log path (inside
-  `FileScopeGaps.OpenLog`).
-- **FileScopeGaps** — `OpenLog` opens the log stream and creates its folder.
-- **.NET BCL** — `Console`, `StreamWriter`, `UTF8Encoding`, and `Environment.CurrentDirectory` (read once, when the
-  scope is created).
+- **FileScope** (Shared Package) — `Scope.Trusted()` creates the scope; `Scope.Exists`, `Scope.Delete`, and
+  `Scope.CreateNew` replace the log file and create its folder.
+- **.NET BCL** — `Console`, `StreamWriter`, and `UTF8Encoding`.
 
 #### Callers
 

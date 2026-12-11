@@ -3,13 +3,14 @@
 #### Verification Approach
 
 `PdfFile` is verified with unit tests defined in `PdfFileTests.cs`. The tests use real files in a
-temporary folder that each test creates with a unique name and deletes afterward (`TempWorkspace`,
-`test/DemaConsulting.PdfKit.Tool.Tests/TempWorkspace.cs`, a test helper that owns a trusted FileScope scope over the
-folder and creates symbolic links, junctions, and hard links where the platform allows), and documents that the
+scratch folder that each test creates with a unique name and deletes afterward (FileScope's `ScratchDirectory`, which
+owns a trusted FileScope scope over the folder; `ScratchDirectoryExtensions` writes the fixtures and `LinkHelper`,
+both in `test/DemaConsulting.PdfKit.Tool.Tests/`, creates symbolic links, junctions, and hard links where the platform
+allows), and documents that the
 tests generate with the PdfKit library, so no mocking or test doubles are required. FileScope is used as it is. Tests
 call the methods directly with the scope of the workspace and assert on the returned values, the files written, or the
 thrown exception type and message. The link scenarios skip on platforms or users that cannot create the link; the
-others run everywhere.
+others run everywhere, including the refusal of an output that is a hard link to an input.
 
 #### Test Environment
 
@@ -22,10 +23,10 @@ N/A - standard test environment.
   `InvalidDataException`, with messages that name the file.
 - A library password failure is translated into a message that points to `--password`; other library
   failures keep the library message and name the file.
-- An output that is missing, or that names an input in any spelling, is refused; a different output is
-  returned.
-- `Save` creates a missing output folder and replaces an existing file in one step, leaves no temporary file, and
-  replaces a link at the output instead of writing through it.
+- An output that is missing, or that names an input in any spelling (including a hard link to it), is refused; a
+  different output is returned.
+- `Save` creates a missing output folder and replaces an existing file in one step through the streaming atomic write
+  of FileScope, leaves no temporary file, and replaces a link at the output instead of writing through it.
 - `IsFile` is true only for an existing regular file; a folder, a missing path, and a refused path are false.
 - `DescribeInfo` lists the standard entries in a fixed order with ISO 8601 dates, then the custom text
   entries, or a single line when there are none.
@@ -100,7 +101,13 @@ is skipped where hard links cannot be created. This scenario is tested by
 
 **PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged**: A document is saved over a hard link to the input; the
 input keeps its data and the link name holds the new document, because the destination is replaced by a move and never
-written through. This scenario is tested by `PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged`.
+written through. The scenario is skipped where hard links cannot be created. This scenario is tested by
+`PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged`.
+
+**PdfFile_RequireOutput_OutputIsHardLinkToInput_ThrowsArgumentException**: A hard link to the input is created (no
+privilege is needed, so the scenario always runs) and required as the output; its real path differs from the input,
+but the file identity is the same, so an `ArgumentException` whose message contains "is the input file" is thrown. This
+scenario is tested by `PdfFile_RequireOutput_OutputIsHardLinkToInput_ThrowsArgumentException`.
 
 **PdfFile_Save_FolderOfOutputIsFile_ThrowsAndKeepsFile**: The folder of the output is an existing file; the save throws
 and the file is unchanged. This scenario is tested by `PdfFile_Save_FolderOfOutputIsFile_ThrowsAndKeepsFile`.

@@ -384,8 +384,8 @@ sections:
         justification: |
           A failed or mistaken in-place edit would destroy the user's only copy. Requiring an output file
           that differs from every input removes that risk; users replace the input themselves. An output
-          is the input when it names the same real file, also through a symbolic link, a junction, or
-          another spelling of the path.
+          is the input when it names the same real file, also through a symbolic link, a junction, a hard
+          link, or another spelling of the path.
         children:
           - PdfKitTool-Commands-OutputProtection
         tests:

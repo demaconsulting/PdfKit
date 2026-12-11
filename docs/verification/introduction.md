@@ -191,8 +191,6 @@ not software items, and have no verification design here.
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
     - **Context (Unit)** — command-line argument parser and I/O owner
-    - **FileScopeGaps (Unit)** — the file operations FileScope does not offer yet (the only use of the banned System.IO
-      types)
     - **HelpCommand (Unit)** — built-in help command
   - **SelfTest (Subsystem)** — self-validation framework
     - **Validation (Unit)** — self-validation test runner

@@ -38,9 +38,12 @@ sections:
                   Overwriting an input file destroys the user's data. Different spellings of the same path
                   must be recognized, and a missing output must be reported before any work is done.
                   Two paths name the same file when their real paths are equal, so a symbolic link, a
-                  junction, a dot-segment spelling, or a letter-case variant cannot hide an input.
+                  junction, a dot-segment spelling, or a letter-case variant cannot hide an input. Two paths
+                  also name the same file when the files have the same identity, so an output that is a
+                  hard link to an input is refused too, on every platform.
                 children:
                   - PdfKit-Shared-FileScope-RealPath
+                  - PdfKit-Shared-FileScope-FileIdentity
                 tests:
                   - PdfFile_RequireOutput_SameAsInput_ThrowsArgumentException
                   - PdfFile_RequireOutput_RelativeDotSegmentSpelling_ThrowsArgumentException
@@ -48,6 +51,7 @@ sections:
                   - PdfFile_RequireOutput_MissingOrDifferent_RefusesOrReturns
                   - PdfFile_OutputIsSymbolicLinkToInput_RefusedAndSaveKeepsTarget
                   - PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException
+                  - PdfFile_RequireOutput_OutputIsHardLinkToInput_ThrowsArgumentException
 
               - id: PdfKitTool-PdfFile-Save
                 title: >-
@@ -60,7 +64,6 @@ sections:
                   link must be replaced, never written through.
                 children:
                   - PdfKit-Shared-FileScope-AtomicWrite
-                  - PdfKitTool-FileScopeGaps-AtomicWrite
                 tests:
                   - PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile
                   - PdfFile_Save_ExistingOutput_ReplacesAtomicallyAndLeavesNoTemporaryFile
@@ -80,6 +83,8 @@ sections:
                   name that ends in a colon and digits must not stop the range from being split, and a
                   path that cannot be checked must be answered, never raised, because the argument may
                   well be a file name with a range.
+                children:
+                  - PdfKit-Shared-FileScope-ExistenceCheck
                 tests:
                   - PdfFile_IsFile_FileFolderMissingAndInvalid_OnlyFileIsTrue
 

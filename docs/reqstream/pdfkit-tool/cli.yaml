@@ -4,8 +4,7 @@
 # PURPOSE:
 # - Define requirements for the PdfKitTool Cli subsystem
 # - The Cli subsystem spans Context.cs (command-line argument parsing and I/O) and
-#   HelpCommand.cs (the built-in help command), and FileScopeGaps.cs (the file operations that
-#   FileScope does not offer yet)
+#   HelpCommand.cs (the built-in help command)
 # - Subsystem requirements describe the externally visible command-line interface behavior
 
 sections:

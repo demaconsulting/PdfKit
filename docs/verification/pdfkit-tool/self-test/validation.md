@@ -6,9 +6,9 @@
 `Context` object (not mocked) with controlled arguments and assert on exit codes, output
 content, and result files. `Program` and FileScope also execute their real implementations;
 no test doubles are introduced. The command self-tests generate their documents in memory with
-the real PdfKit libraries, so no fixture files are needed. The tests use `TempWorkspace`
-(`test/DemaConsulting.PdfKit.Tool.Tests/TempWorkspace.cs`), a test helper that creates a uniquely named temporary folder
-with a trusted FileScope scope over it, for result file paths, to keep tests isolated.
+the real PdfKit libraries, so no fixture files are needed. The tests use FileScope's `ScratchDirectory`
+(`ScratchDirectory.Create("pdfkit_test_")`, a uniquely named folder with a trusted FileScope scope over it) for result
+file paths, to keep tests isolated.
 
 #### Test Environment
 

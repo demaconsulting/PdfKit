@@ -162,8 +162,9 @@ pdfkit <command> <file> [options]
   never asks for a password.
 - **Output.** A command prints a report on the standard output, without a banner, so the output can be piped. A command
   that writes a PDF file takes `-o <file>` (or `--output <file>`), creates the folder of the file when it does not
-  exist, and replaces an existing file. **A command never overwrites its input**: an output that names the input file
-  is an error, so write to a new name and replace the input yourself when you are satisfied.
+  exist, and replaces an existing file. **A command never overwrites its input**: an output that names the input file,
+  also through a link or a hard link, is an error, so write to a new name and replace the input yourself when you are
+  satisfied.
 - **Global options.** `--silent` hides the output, `--log <file>` also writes it to a file, and both may stand before or
   after the command.
 - **Exit codes.** `0` means success. `1` means a failure: a bad argument, a missing or malformed file, a wrong password,
@@ -4303,8 +4304,9 @@ pdfkit --log output.log
 ```
 
 The folder of the log file is created when it does not exist, for example with
-`--log artifacts/logs/tool.log`. An existing log file is overwritten, not appended to, and only when the new log opens,
-so a log that cannot be opened keeps the previous one; a link at its place is written through.
+`--log artifacts/logs/tool.log`. An existing log file is replaced, not appended to, and only when the old file can be
+deleted, so a log that cannot be opened keeps the previous one; a link or hard link at its place is replaced, and the
+file it points to is not changed.
 
 ## Error Handling
 

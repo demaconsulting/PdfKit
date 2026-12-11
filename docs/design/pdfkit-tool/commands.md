@@ -73,9 +73,9 @@ other. They share three helpers:
 
 **Same-path policy.** A command that writes a PDF file requires `-o` and refuses an output that is the same file as an
 input, comparing real paths (case-insensitively on Windows and macOS) so that symbolic links and junctions are
-followed. The
+followed, and comparing the identity of the files so that a hard link to an input is refused too. The
 `--xmp-out` file of `metadata` follows the same rule. Every output is written to a temporary file in its folder and then
-moved over the destination (by FileScope), so a hard link to an input is replaced rather than written through, and a
+moved over the destination (by FileScope), so an output is replaced rather than written through, and a
 failed write
 leaves no partial file. Users replace the input themselves after checking the output. An existing output file that is
 not an input is replaced.

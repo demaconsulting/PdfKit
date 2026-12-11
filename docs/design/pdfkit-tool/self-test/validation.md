@@ -56,7 +56,7 @@ same width. The method is `internal` so that the tests can format a table with l
 - *Parameters*: `Context context`, `DemaConsulting.TestResults.TestResults testResults`.
 - *Returns*: `void`.
 
-Creates a `TemporaryDirectory`, builds a log path with `TemporaryDirectory.PathOf` (`FsPath.Join`),
+Creates a `ScratchDirectory`, builds a log path with `ScratchDirectory.PathOf`,
 invokes `Program.Run` with `["--silent", "--log", logFile, "--version"]`, reads the log through the scope of the
 directory, and
 asserts the content matches a semver-like regex (`\b\d+\.\d+\.\d+`). Records pass or fail.
@@ -67,7 +67,7 @@ Any exception is caught by a broad `catch (Exception)` and recorded via `HandleT
 - *Parameters*: `Context context`, `DemaConsulting.TestResults.TestResults testResults`.
 - *Returns*: `void`.
 
-Creates a `TemporaryDirectory`, builds a log path with `TemporaryDirectory.PathOf` (`FsPath.Join`),
+Creates a `ScratchDirectory`, builds a log path with `ScratchDirectory.PathOf`,
 invokes `Program.Run` with `["--silent", "--log", logFile, "--help"]`, reads the log through the scope of the
 directory, and
 asserts the content contains both `"Usage:"` and `"Options:"`. Records pass or fail. Any
@@ -81,7 +81,7 @@ exception is caught by a broad `catch (Exception)` and recorded via `HandleTestE
 Holds a table of nine (name, check) pairs: `PdfKitTool_InfoCommand`, `PdfKitTool_TextCommand`,
 `PdfKitTool_StructureCommand`, `PdfKitTool_MergeCommand`, `PdfKitTool_PagesCommand`,
 `PdfKitTool_MetadataCommand`, `PdfKitTool_DecryptCommand`, `PdfKitTool_VerifyCommand`, and
-`PdfKitTool_CheckUaCommand`. For each pair it creates a `TemporaryDirectory`, calls the check
+`PdfKitTool_CheckUaCommand`. For each pair it creates a `ScratchDirectory`, calls the check
 (`CheckInfoCommand`, `CheckTextCommand`, and so on) with it, records a pass, writes
 `✓ {name} - Passed`, and records any exception via `HandleTestException`, so that one failing
 command does not stop the others. Each check follows the same pattern: it generates its input
@@ -91,7 +91,7 @@ of the report; the checks of `merge`, `pages`, `metadata`, and `decrypt` also ru
 
 **RunCommand**: Runs the tool with a command line and returns the exit code and the report.
 
-- *Parameters*: `TemporaryDirectory dir`, `params string[] args` — the command and its arguments.
+- *Parameters*: `ScratchDirectory dir`, `params string[] args` — the command and its arguments.
 - *Returns*: `(int ExitCode, string Output)` — the exit code of the run and the text of the log.
 
 Creates a log path in `dir`, creates a `Context` from `["--silent", "--log", logFile, ...args]`,
@@ -141,16 +141,14 @@ write (including FileScope's `PathException` for a malformed path) are caught by
 Sets `test.Outcome` to `Failed`, records `ex.Message` as `test.ErrorMessage`, and calls
 `context.WriteError` with a failure message.
 
-**TemporaryDirectory** (nested class): Manages a scratch directory for test execution.
-Implements `IDisposable`. It holds no suppression of its own: the folder is created and deleted by `FileScopeGaps`, the
-one unit that uses the System.IO file-system types that `BannedSymbols.txt` bans, because FileScope has no scratch
-folder or folder-tree deletion yet. The constructor calls `FileScopeGaps.CreateScratchFolder` (a private,
-uniquely named folder in the system temporary folder), creates a trusted `Scope` over it (`Files`), and wraps
-`IOException`, `UnauthorizedAccessException`, and `ArgumentException` in
-`InvalidOperationException`. `PathOf` builds the path of an entry with `FsPath.Join`, which refuses a rooted name.
-Every file inside the folder is read and written through `Files`. `Dispose` disposes the scope and then attempts
-best-effort deletion of the directory tree with `FileScopeGaps.DeleteTree`, which never enters a link;
-`IOException` and `UnauthorizedAccessException` during cleanup are silently ignored.
+**Scratch directory**: Each self-test creates its own `ScratchDirectory`
+(`ScratchDirectory.Create("pdfkit_validation_")`,
+the scratch workspace of FileScope). It is a
+uniquely named folder in the system temporary folder with a trusted `Scope` over it (`Scope`), and `PathOf` builds the
+path of an entry in it, refusing a rooted name. Every file inside the folder is read and written through `Scope`.
+`Dispose` deletes the folder with everything in it through the link-safe tree deletion of FileScope, which never enters
+a link or touches its target. A failure to create the folder is caught by the broad `catch (Exception)` of the test
+runner and recorded as a test failure.
 
 #### Error Handling
 
@@ -170,9 +168,9 @@ the method returns without writing a file, causing `context.ExitCode` to return 
 - **Context** — output channel for header lines, test result lines, and summary totals.
 - **Program** — `Program.Run` is called within each test runner to exercise the tool, including
   each PDF command.
-- **FileScope** (Shared Package) — `Scope.WriteAllText` writes the results file and creates its folder; the scope of
-  the scratch directory reads and writes the test files; `FsPath.Join` builds their paths.
-- **FileScopeGaps** — `CreateScratchFolder` and `DeleteTree` create and delete the scratch directory.
+- **FileScope** (Shared Package) — `Scope.WriteAllText` writes the results file and creates its folder;
+  `ScratchDirectory` creates and deletes the scratch folder of each self-test, and its scope reads and writes the test
+  files; `FsPath.Join` builds their paths.
 - **PdfKitCore** — `PdfDocument` and the content builder generate the documents that the command
   self-tests read.
 - **PdfKitSigning** — `PdfDocumentSigner` and `PdfCertificateSigner` sign the document of the

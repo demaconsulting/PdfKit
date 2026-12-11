@@ -3,11 +3,12 @@
 #### Verification Approach
 
 `Context` is verified with unit tests defined in `ContextTests.cs`. `Context` depends on .NET
-BCL types (`Console`, `StreamWriter`) and on the Shared Package FileScope for the file scope and, through
-`FileScopeGaps`, the log file (`PdfKitTool-FileScopeGaps-LogStream`); these
-are used as they are, so no mocking or test doubles are required. The tests that need files use `TempWorkspace`
-(`test/DemaConsulting.PdfKit.Tool.Tests/TempWorkspace.cs`), a test helper that creates a uniquely named temporary folder
-per test with a trusted FileScope scope over it, so tests run in parallel and never change the working directory.
+BCL types (`Console`, `StreamWriter`) and on the Shared Package FileScope for the file scope and the log file
+(`PdfKitTool-Context-Files` and `PdfKitTool-Context-LogFolder`); these
+are used as they are, so no mocking or test doubles are required. The tests that need files use FileScope's
+`ScratchDirectory` (`ScratchDirectory.Create("pdfkit_test_")`, a uniquely named folder per test with a trusted FileScope
+scope over it) with the helpers `ScratchDirectoryExtensions` (writes a fixture file) and `LinkHelper` (creates links)
+in `test/DemaConsulting.PdfKit.Tool.Tests/`, so tests run in parallel and never change the working directory.
 Tests call `Context.Create` with controlled argument arrays, inspect the resulting properties
 and exit codes, and verify output written to captured streams.
 
@@ -26,7 +27,8 @@ N/A - standard test environment.
   the tool given in place of a required value, and its message has no parameter-name suffix.
 - `ExitCode` is 1 after `WriteError` is called and 0 otherwise.
 - Silent mode suppresses console output but does not affect the log file.
-- An existing log file is overwritten, and it is kept when the new log cannot be opened.
+- An existing log file is replaced (never appended to, and a link or hard link at its path is replaced and never written
+  through), and it is kept when it cannot be deleted so the new log cannot be opened.
 
 #### Test Scenarios
 
@@ -197,12 +199,26 @@ This scenario is tested by
 
 **Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent**: `Context.Create` is called with a `--log`
 path of an existing file that holds longer old content, and `WriteLine` is called; the log file holds only
-the new message and the folder holds nothing else, because the old content is truncated, never appended to. This
-scenario is tested by
+the new message and the folder holds nothing else, because the old file is deleted and a new one created, never appended
+to. This scenario is tested by
 `Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent`.
 
+**Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile**: A file and a hard link to its data
+are created (no privilege is needed); `Context.Create` is called with `--log` for the hard link and `WriteLine` is
+called; the other file keeps its content and the link name holds the new message, because the link is replaced and never
+written through. This scenario is tested by
+`Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile`.
+
 **Context_Create_LogFlag_OpenFails_KeepsPreviousLog**: A log file with old content is held open exclusively by another
-handle, so it cannot be opened for writing; `Context.Create` is called with `--log` for it and throws an
+handle, so it cannot be deleted; `Context.Create` is called with `--log` for it and throws an
 `InvalidOperationException` whose message contains `Failed to open log file`, and the previous content is still in the
-file, because the log is truncated only when the new one opens. This scenario is tested by
+file, because the old log is replaced only when it can be deleted. This scenario is tested by
 `Context_Create_LogFlag_OpenFails_KeepsPreviousLog`.
+
+**Trusted file scope** (`PdfKitTool-Context-Files`): The scope of the run is a trusted scope over the working
+directory: the log folder that
+does not exist is created through it (`Context_Create_LogFlag_MissingFolder_CreatesLogFile`), and an output that is the
+input, or that is reached through a junction to the folder of the input, is refused through it, so links are followed
+and cannot hide an input. This requirement is tested by `Context_Create_LogFlag_MissingFolder_CreatesLogFile`,
+`PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput`, and
+`PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput`.

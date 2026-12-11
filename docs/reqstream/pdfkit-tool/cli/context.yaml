@@ -74,19 +74,43 @@ sections:
 
               - id: PdfKitTool-Context-LogFolder
                 title: >-
-                  The Context class shall create the missing folder of the log file and overwrite an existing
-                  log file, keeping the previous log when the new one cannot be opened.
+                  The Context class shall create the missing folder of the log file and replace an existing
+                  log file, never writing through a link at the log path, and keeping the previous log when
+                  the old file cannot be deleted.
                 justification: |
                   Users and CI pipelines direct the log into a folder that a later step collects, which often
-                  does not exist yet, and run the tool again with the same log path. The old log must be
-                  overwritten, not appended to, and a log that cannot be opened must not destroy the previous
-                  one, because that log may be the only record of the earlier run.
+                  does not exist yet, and run the tool again with the same log path. The log is written entry
+                  by entry so that it survives a crash, so it cannot be written in one step. The old log must
+                  be replaced, not appended to, and a link or hard link at the log path is replaced as a name
+                  and never written through, so it cannot truncate the file it points to. The old log is
+                  deleted before the new one is created exclusively; when the deletion fails, for example
+                  because another process holds the old log open, the open fails and the previous log stays,
+                  because that log may be the only record of the earlier run.
                 children:
-                  - PdfKitTool-FileScopeGaps-LogStream
+                  - PdfKit-Shared-FileScope-ExclusiveCreate
+                  - PdfKit-Shared-FileScope-ExistenceCheck
                 tests:
                   - Context_Create_LogFlag_MissingFolder_CreatesLogFile
                   - Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent
+                  - Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile
                   - Context_Create_LogFlag_OpenFails_KeepsPreviousLog
+
+              - id: PdfKitTool-Context-Files
+                title: >-
+                  The Context class shall own one trusted file scope, based on the working directory at the
+                  time it is created, through which the tool resolves and accesses every path of the command
+                  line.
+                justification: |
+                  The tool acts for the person who runs it, so it follows links and enforces no root, and a
+                  relative path means a path below the folder the person ran the tool in. Taking that folder
+                  once, when the run starts, keeps every path of the run pointing at the same file without
+                  hidden process state.
+                children:
+                  - PdfKit-Shared-FileScope-TrustedScope
+                tests:
+                  - Context_Create_LogFlag_MissingFolder_CreatesLogFile
+                  - PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput
+                  - PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput
 
               - id: PdfKitTool-Context-Silent
                 title: The Context class shall suppress console output when the silent flag is set.

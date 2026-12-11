@@ -18,7 +18,9 @@ of it.
 | --- | --- | --- |
 | FileScope | PdfKitTool | Safe, consistent file and path access (see *file-scope.md*) |
 
-FileScope is used by `Context`, `PdfFile`, `Validation`, and the commands through them.
+FileScope is used by `Context`, `PdfFile`, `Validation`, and the commands through them. The test projects of the
+tool and
+of the Core library also use it, for their scratch folders; the shipped libraries do not.
 
 ## Consumption Strategy
 
@@ -28,11 +30,13 @@ FileScope is used by `Context`, `PdfFile`, `Validation`, and the commands throug
   tests passes through them.
 - **Verify through the consumer.** A Shared Package has no test project here. Its requirements are verified by the tests
   of PdfKitTool that exercise the features end to end (see *Shared Package Verification Evidence*).
-- **Enforce the integration.** The tool project bans the APIs that bypass the package (`BannedSymbols.txt`, checked by
-  the BannedApiAnalyzers rule RS0030, an error in the build), so the features that the tool relies on cannot be
-  silently skipped by new code. Any suppression is local, in a unit whose design documents the reason.
+- **Enforce the integration.** The tool project enables the banned-API list that FileScope ships
+  (`<FileScopeBannedApis>true</FileScopeBannedApis>`, checked by the BannedApiAnalyzers rule RS0030, an error in the
+  build), so the features that the tool relies on cannot be silently skipped by new code. The tool has no list of its
+  own and no suppression.
 - **Prerelease dependencies.** A package that is a prerelease makes the dependent package a prerelease: a stable
-  `DemaConsulting.PdfKit.Tool` would fail packing with NU5104. See *PdfKitTool*, Dependencies, and the release process
-  in `CONTRIBUTING.md`.
-- **Upgrades.** The package version is pinned in the project files of the tool and of the tool tests. Upgrading it
-  requires updating both, re-running the tests of the tool, and a review of the design document of the package.
+  `DemaConsulting.PdfKit.Tool` would fail packing with NU5104 (FileScope is at 0.1.0-beta.3). See *PdfKitTool*,
+  Dependencies, and the release process in `CONTRIBUTING.md`.
+- **Upgrades.** The package version is pinned in the project files of the tool, of the tool tests, and of the Core
+  tests. Upgrading it requires updating all three, re-running the tests, and a review of the design document of the
+  package.
