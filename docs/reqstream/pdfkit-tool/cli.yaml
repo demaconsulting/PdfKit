@@ -21,6 +21,7 @@ sections:
               CLI arguments.
             children:
               - PdfKitTool-Context-ArgumentParsing
+              - PdfKitTool-Context-Files
             tests:
               - CliSubsystem_VersionFlow_ContextAndProgram_DisplaysVersionAndExits
               - CliSubsystem_HelpFlow_ContextAndProgram_DisplaysHelpAndExits
