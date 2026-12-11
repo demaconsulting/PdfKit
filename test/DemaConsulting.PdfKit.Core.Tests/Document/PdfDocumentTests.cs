@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 
@@ -47,22 +48,17 @@ public class PdfDocumentTests
     public void PdfDocument_Open_FilePath_ReadsFileAndReleasesIt()
     {
         // Arrange: the file on disk
-        var path = Path.Join(Path.GetTempPath(), $"pdfkit-{Guid.NewGuid():N}.pdf");
-        File.WriteAllBytes(path, SimpleFile());
-        try
-        {
-            // Act: open the document, then delete the file while the document is in use
-            using var document = PdfDocument.Open(path);
-            File.Delete(path);
+        using var workspace = ScratchDirectory.Create("pdfkit-test-");
+        workspace.Scope.WriteFile("document.pdf", SimpleFile());
+        var path = workspace.PathOf("document.pdf");
 
-            // Assert: the document is still readable
-            Assert.Equal(1, document.PageCount);
-            Assert.False(File.Exists(path));
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        // Act: open the document, then delete the file while the document is in use
+        using var document = PdfDocument.Open(path);
+        workspace.Scope.Delete("document.pdf");
+
+        // Assert: the document is still readable
+        Assert.Equal(1, document.PageCount);
+        Assert.False(workspace.Scope.FileExists("document.pdf"));
     }
 
     /// <summary>
@@ -110,7 +106,8 @@ public class PdfDocumentTests
     public void PdfDocument_Open_MissingFile_ThrowsFileNotFoundException()
     {
         // Arrange: a path that does not exist
-        var path = Path.Join(Path.GetTempPath(), $"pdfkit-missing-{Guid.NewGuid():N}.pdf");
+        using var workspace = ScratchDirectory.Create("pdfkit-test-");
+        var path = workspace.PathOf("missing.pdf");
 
         // Act / Assert: the file system error propagates
         Assert.Throws<FileNotFoundException>(() => PdfDocument.Open(path));
@@ -661,27 +658,22 @@ public class PdfDocumentTests
         // Arrange: an opened file with an edited page and a temporary path
         using var document = PdfDocument.Open(SimpleFile());
         document.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(90);
-        var path = Path.Join(Path.GetTempPath(), $"pdfkit-save-{Guid.NewGuid():N}.pdf");
+        using var workspace = ScratchDirectory.Create("pdfkit-test-");
+        var path = workspace.PathOf("save.pdf");
         using var stream = new MemoryStream();
-        try
-        {
-            // Act: save in each way
-            var result = document.Save(stream);
-            document.Save(path);
-            var array = document.ToArray();
 
-            // Assert: identical output, the edit written, and the stream left open
-            Assert.Equal(array, stream.ToArray());
-            Assert.Equal(array, File.ReadAllBytes(path));
-            Assert.Equal(array.Length, result.Length);
-            Assert.True(stream.CanWrite);
-            using var reopened = PdfDocument.Open(array);
-            Assert.Equal(90, reopened.Pages[0].Rotation);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        // Act: save in each way
+        var result = document.Save(stream);
+        document.Save(path);
+        var array = document.ToArray();
+
+        // Assert: identical output, the edit written, and the stream left open
+        Assert.Equal(array, stream.ToArray());
+        Assert.Equal(array, workspace.Scope.ReadAllBytes("save.pdf"));
+        Assert.Equal(array.Length, result.Length);
+        Assert.True(stream.CanWrite);
+        using var reopened = PdfDocument.Open(array);
+        Assert.Equal(90, reopened.Pages[0].Rotation);
     }
 
     /// <summary>

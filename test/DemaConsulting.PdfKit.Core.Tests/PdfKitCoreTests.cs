@@ -1,4 +1,5 @@
 using System.Text;
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 
@@ -67,21 +68,16 @@ public partial class PdfKitCoreTests
     public void PdfKitCore_Open_FilePath_ReadsDocumentWithoutLockingFile()
     {
         // Arrange: a fixture written to a temporary file
-        var path = Path.Join(Path.GetTempPath(), $"pdfkit-system-{Guid.NewGuid():N}.pdf");
-        File.WriteAllBytes(path, FixtureLoader.Load("contents-array-two-streams.pdf"));
-        try
-        {
-            // Act: open the document and overwrite the file while it is open
-            using var document = PdfDocument.Open(path);
-            File.WriteAllBytes(path, [0]);
+        using var workspace = ScratchDirectory.Create("pdfkit-test-");
+        workspace.Scope.WriteFile("system.pdf", FixtureLoader.Load("contents-array-two-streams.pdf"));
+        var path = workspace.PathOf("system.pdf");
 
-            // Assert: the document reads its content from memory
-            Assert.Equal("10 10 40\n40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        // Act: open the document and overwrite the file while it is open
+        using var document = PdfDocument.Open(path);
+        workspace.Scope.WriteFile("system.pdf", [0]);
+
+        // Assert: the document reads its content from memory
+        Assert.Equal("10 10 40\n40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
     }
 
     /// <summary>
@@ -799,31 +795,26 @@ public partial class PdfKitCoreTests
         // Arrange: an opened multi-page fixture with an edit, and a temporary path
         using var document = PdfDocument.Open(FixtureLoader.Load("multi-page-mixed-mediabox-rotate.pdf"));
         document.Catalog["PageLabelsNote"] = document.AddObject(new PdfString(Encoding.ASCII.GetBytes("edited")));
-        var path = Path.Join(Path.GetTempPath(), $"pdfkit-system-save-{Guid.NewGuid():N}.pdf");
+        using var workspace = ScratchDirectory.Create("pdfkit-test-");
+        var path = workspace.PathOf("save.pdf");
         using var stream = new MemoryStream();
-        try
-        {
-            // Act: save in the three ways
-            document.Save(stream);
-            document.Save(path);
-            var array = document.ToArray();
-            using var fromStream = PdfDocument.Open(stream.ToArray());
-            using var fromFile = PdfDocument.Open(path);
-            using var fromArray = PdfDocument.Open(array);
 
-            // Assert: every copy has the pages, geometry, and the added object
-            Assert.All(new[] { fromStream, fromFile, fromArray }, copy =>
-            {
-                Assert.Equal(3, copy.PageCount);
-                Assert.Equal(document.Pages.Select(page => page.MediaBox), copy.Pages.Select(page => page.MediaBox));
-                Assert.Equal(document.Pages.Select(page => page.Rotation), copy.Pages.Select(page => page.Rotation));
-                Assert.Equal("edited", copy.Resolve<PdfString>(copy.Catalog["PageLabelsNote"])!.ToText());
-            });
-        }
-        finally
+        // Act: save in the three ways
+        document.Save(stream);
+        document.Save(path);
+        var array = document.ToArray();
+        using var fromStream = PdfDocument.Open(stream.ToArray());
+        using var fromFile = PdfDocument.Open(path);
+        using var fromArray = PdfDocument.Open(array);
+
+        // Assert: every copy has the pages, geometry, and the added object
+        Assert.All(new[] { fromStream, fromFile, fromArray }, copy =>
         {
-            File.Delete(path);
-        }
+            Assert.Equal(3, copy.PageCount);
+            Assert.Equal(document.Pages.Select(page => page.MediaBox), copy.Pages.Select(page => page.MediaBox));
+            Assert.Equal(document.Pages.Select(page => page.Rotation), copy.Pages.Select(page => page.Rotation));
+            Assert.Equal("edited", copy.Resolve<PdfString>(copy.Catalog["PageLabelsNote"])!.ToText());
+        });
     }
 
     /// <summary>

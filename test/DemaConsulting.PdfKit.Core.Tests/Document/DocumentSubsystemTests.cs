@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 
@@ -26,26 +27,21 @@ public class DocumentSubsystemTests
         // Arrange: the same fixture as a stream, a file, an array, and memory
         var data = FixtureLoader.Load("multi-page-mixed-mediabox-rotate.pdf");
         using var stream = new MemoryStream(data);
-        var path = Path.Join(Path.GetTempPath(), $"pdfkit-subsystem-{Guid.NewGuid():N}.pdf");
-        File.WriteAllBytes(path, data);
-        try
-        {
-            // Act: open the four documents
-            using var fromStream = PdfDocument.Open(stream);
-            using var fromFile = PdfDocument.Open(path);
-            using var fromArray = PdfDocument.Open(data);
-            using var fromMemory = PdfDocument.Open(new ReadOnlyMemory<byte>(data));
+        using var workspace = ScratchDirectory.Create("pdfkit-test-");
+        workspace.Scope.WriteFile("subsystem.pdf", data);
+        var path = workspace.PathOf("subsystem.pdf");
 
-            // Assert: the same pages from every source, and the stream still open
-            PdfDocument[] documents = [fromStream, fromFile, fromArray, fromMemory];
-            Assert.All(documents, document => Assert.Equal(3, document.PageCount));
-            Assert.All(documents, document => Assert.Equal(new PdfRectangle(0, 0, 400, 100), document.Pages[1].MediaBox));
-            Assert.True(stream.CanRead);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        // Act: open the four documents
+        using var fromStream = PdfDocument.Open(stream);
+        using var fromFile = PdfDocument.Open(path);
+        using var fromArray = PdfDocument.Open(data);
+        using var fromMemory = PdfDocument.Open(new ReadOnlyMemory<byte>(data));
+
+        // Assert: the same pages from every source, and the stream still open
+        PdfDocument[] documents = [fromStream, fromFile, fromArray, fromMemory];
+        Assert.All(documents, document => Assert.Equal(3, document.PageCount));
+        Assert.All(documents, document => Assert.Equal(new PdfRectangle(0, 0, 400, 100), document.Pages[1].MediaBox));
+        Assert.True(stream.CanRead);
     }
 
     /// <summary>

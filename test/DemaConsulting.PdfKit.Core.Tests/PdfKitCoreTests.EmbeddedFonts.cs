@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 
@@ -19,37 +20,32 @@ public partial class PdfKitCoreTests
     public void PdfKitCore_EmbeddedFonts_TrueTypeCffAndCollection_LoadNamesAndMetrics()
     {
         // Arrange: Open Sans as bytes, Source Sans 3 as a stream, and the two-face collection as a file
-        var path = Path.GetTempFileName();
-        File.WriteAllBytes(path, FontFixtures.Collection());
+        using var workspace = ScratchDirectory.Create("pdfkit-test-");
+        workspace.Scope.WriteFile("collection.ttc", FontFixtures.Collection());
+        var path = workspace.PathOf("collection.ttc");
         using var stream = new MemoryStream(FontFixtures.SourceSans3());
-        try
-        {
-            // Act: load the three fonts and count the faces of the collection
-            var openSans = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
-            var sourceSans = PdfEmbeddedFont.Load(stream);
-            var faceCount = PdfEmbeddedFont.GetFaceCount(File.ReadAllBytes(path));
-            var collectionFace = PdfEmbeddedFont.Load(path, 1);
 
-            // Assert: the names, outline formats, and sizes of each font
-            Assert.Equal((FontFixtures.OpenSansName, PdfFontOutlineFormat.TrueType, 1140, 2048), (openSans.BaseFontName, openSans.OutlineFormat, openSans.GlyphCount, openSans.UnitsPerEm));
-            Assert.Equal((FontFixtures.SourceSans3Name, PdfFontOutlineFormat.Cff, 2478, 1000), (sourceSans.BaseFontName, sourceSans.OutlineFormat, sourceSans.GlyphCount, sourceSans.UnitsPerEm));
-            Assert.Equal(2, faceCount);
-            Assert.Equal((FontFixtures.SourceSans3Name, PdfFontOutlineFormat.Cff), (collectionFace.BaseFontName, collectionFace.OutlineFormat));
+        // Act: load the three fonts and count the faces of the collection
+        var openSans = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        var sourceSans = PdfEmbeddedFont.Load(stream);
+        var faceCount = PdfEmbeddedFont.GetFaceCount(workspace.Scope.ReadAllBytes("collection.ttc"));
+        var collectionFace = PdfEmbeddedFont.Load(path, 1);
 
-            // Assert: Open Sans's typographic metrics (it sets USE_TYPO_METRICS) in glyph space units
-            var metrics = openSans.Metrics;
-            Assert.Equal(2189 * 1000.0 / 2048, metrics.Ascent, 6);
-            Assert.Equal(-600 * 1000.0 / 2048, metrics.Descent, 6);
-            Assert.Equal(1462 * 1000.0 / 2048, metrics.CapHeight, 6);
-            Assert.Equal(1096 * 1000.0 / 2048, metrics.XHeight, 6);
-            Assert.Equal(400, openSans.Weight);
-            Assert.True(metrics.BoundingBox.Width > 0);
-            Assert.Equal(sourceSans.Metrics, collectionFace.Metrics);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        // Assert: the names, outline formats, and sizes of each font
+        Assert.Equal((FontFixtures.OpenSansName, PdfFontOutlineFormat.TrueType, 1140, 2048), (openSans.BaseFontName, openSans.OutlineFormat, openSans.GlyphCount, openSans.UnitsPerEm));
+        Assert.Equal((FontFixtures.SourceSans3Name, PdfFontOutlineFormat.Cff, 2478, 1000), (sourceSans.BaseFontName, sourceSans.OutlineFormat, sourceSans.GlyphCount, sourceSans.UnitsPerEm));
+        Assert.Equal(2, faceCount);
+        Assert.Equal((FontFixtures.SourceSans3Name, PdfFontOutlineFormat.Cff), (collectionFace.BaseFontName, collectionFace.OutlineFormat));
+
+        // Assert: Open Sans's typographic metrics (it sets USE_TYPO_METRICS) in glyph space units
+        var metrics = openSans.Metrics;
+        Assert.Equal(2189 * 1000.0 / 2048, metrics.Ascent, 6);
+        Assert.Equal(-600 * 1000.0 / 2048, metrics.Descent, 6);
+        Assert.Equal(1462 * 1000.0 / 2048, metrics.CapHeight, 6);
+        Assert.Equal(1096 * 1000.0 / 2048, metrics.XHeight, 6);
+        Assert.Equal(400, openSans.Weight);
+        Assert.True(metrics.BoundingBox.Width > 0);
+        Assert.Equal(sourceSans.Metrics, collectionFace.Metrics);
     }
 
     /// <summary>
