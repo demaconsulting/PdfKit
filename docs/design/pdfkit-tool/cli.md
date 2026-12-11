@@ -16,12 +16,12 @@ contains two units: `Context` and `HelpCommand`.
 
 - *Type*: In-process .NET static method.
 - *Role*: Provider.
-- *Contract*: Parses `string[] args` into flag properties and opens the log file if `--log` is
-  present, creating the folder of the log file when it does not exist; an existing log file is replaced (a link at its
-  path is replaced, not written through) and is kept when it cannot be deleted. Returns a fully
-  initialized `Context`. Accepts `--result` as a legacy alias for `--results`. The first argument
-  that is not an option is the PDF command (`Context.Command`); the arguments after it, other than
-  the global options, are `Context.CommandArguments`, which the `Commands` subsystem validates.
+- *Contract*: Parses `string[] args` into flag properties and opens the log file if `--log` is present, creating the
+  folder of the log file when it does not exist; an existing log file is overwritten (a link at its path is written
+  through) only once the new log is open, so the previous log is kept when opening fails. Returns a fully initialized
+  `Context`. Accepts `--result` as a legacy alias for `--results`. The first argument that is not an option is the PDF
+  command (`Context.Command`); the arguments after it, other than the global options, are `Context.CommandArguments`,
+  which the `Commands` subsystem validates.
 - *Constraints*: Throws `ArgumentException` for unknown options before the command and for
   malformed arguments; throws
   `InvalidOperationException` when the folder of the log file cannot be created or the log file

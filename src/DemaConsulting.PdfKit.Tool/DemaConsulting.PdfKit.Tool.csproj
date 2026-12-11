@@ -83,7 +83,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <!-- Banned-API analyzer: FileScope's shipped list (FileScopeBannedApis) bans direct System.IO file-system access so
-         that all file and path access goes through DemaConsulting.FileScope (see docs/design/shared/file-scope.md) -->
+         that all file and path access (except the log stream of Context) goes through DemaConsulting.FileScope (see docs/design/shared/file-scope.md) -->
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="4.14.0">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

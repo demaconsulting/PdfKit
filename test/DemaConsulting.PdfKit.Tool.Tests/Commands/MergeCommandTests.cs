@@ -170,7 +170,11 @@ public class MergeCommandTests
         // Windows the file has a plain name and the test only shows that an existing file is never split
         var name = OperatingSystem.IsWindows() ? "a.pdf" : "a.pdf:2";
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
-        var path = workspace.Write(name, CreateDocument(1));
+        workspace.Scope.WriteFile(name, CreateDocument(1));
+
+        // PathOf applies FileScope's portable naming rules, which refuse the colon that Unix allows, so the path of this
+        // deliberately non-portable name is joined with the native rules
+        var path = Path.Join(workspace.Path, name);
 
         // Act / Assert: the whole argument is the path while the file exists
         Assert.Equal((path, null), MergeCommand.SplitRanges(workspace.Scope, path));
@@ -190,7 +194,7 @@ public class MergeCommandTests
         }
 
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
-        var folder = workspace.PathOf("folder:1");
+        var folder = Path.Join(workspace.Path, "folder:1"); // a name PathOf refuses as non-portable, valid on Unix
         Directory.CreateDirectory(folder);
 
         // Act: split the argument that names the folder
