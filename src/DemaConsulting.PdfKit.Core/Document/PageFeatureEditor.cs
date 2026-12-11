@@ -396,7 +396,7 @@ internal sealed partial class PageFeatureEditor
     /// <returns>The items that are indirect dictionaries, in order; a cycle or a missing link ends the list.</returns>
     private static List<(PdfReference Reference, PdfDictionary Dictionary)> ReadSiblings(
         PdfObject? first,
-        IPdfObjectResolver resolver,
+        PdfDocument resolver,
         ref int budget)
     {
         var items = new List<(PdfReference, PdfDictionary)>();
@@ -426,7 +426,7 @@ internal sealed partial class PageFeatureEditor
     private static void LinkItems(
         PdfReference? parentReference,
         PdfDictionary parent,
-        IReadOnlyList<(PdfReference Reference, PdfDictionary Dictionary)> items,
+        List<(PdfReference Reference, PdfDictionary Dictionary)> items,
         bool closed)
     {
         long total = 0;

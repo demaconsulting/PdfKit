@@ -70,33 +70,13 @@ internal sealed partial class PageFeatureEditor
         var sourceRoots = sourceFields.OfType<PdfReference>().Select(reference => reference.Id).ToHashSet();
         var allNodes = new List<FieldNode>();
         var roots = new List<FieldNode>();
-        var sourcePages = _source.Pages;
 
         // Every copy of a page has widgets of its own, so a page imported twice brings its fields twice (the second
-        // set of top-level fields is renamed below); parent fields are shared by the widgets of one copy only
+        // set of top-level fields is renamed when they join the form); parent fields are shared by the widgets of
+        // one copy only
         foreach (var occurrence in _importer.ImportedOccurrences)
         {
-            var page = sourcePages.FirstOrDefault(candidate => candidate.ObjectId == occurrence.Source);
-            if (page is null || _source.Resolve(page.Dictionary.Get(PdfName.Annots)) is not PdfArray annotations)
-            {
-                continue;
-            }
-
-            var nodes = new Dictionary<PdfObjectId, FieldNode>();
-
-            foreach (var entry in annotations)
-            {
-                if (entry is PdfReference annotation &&
-                    occurrence.Annotations.TryGetValue(annotation.Id, out var copy) &&
-                    _source.Resolve(annotation) is PdfDictionary dictionary &&
-                    _source.Resolve(dictionary.Get(PdfName.Subtype)) is PdfName subtype && subtype == WidgetSubtype &&
-                    _target.Resolve(copy) is PdfDictionary copyDictionary)
-                {
-                    AttachWidget(annotation.Id, dictionary, new FieldNode(copy, copyDictionary), sourceRoots, nodes, roots);
-                }
-            }
-
-            allNodes.AddRange(nodes.Values);
+            allNodes.AddRange(AttachOccurrenceWidgets(occurrence, sourceRoots, roots));
         }
 
         if (roots.Count == 0)
@@ -110,7 +90,54 @@ internal sealed partial class PageFeatureEditor
             node.Dictionary[PdfName.Kids] = new PdfArray(node.Kids);
         }
 
-        // Join the target's form
+        JoinTargetForm(sourceForm, roots);
+    }
+
+    /// <summary>
+    ///     Links the widgets of one imported copy of a page to their field hierarchies.
+    /// </summary>
+    /// <param name="occurrence">The imported copy of a source page.</param>
+    /// <param name="sourceRoots">The identities of the fields in the source form's <c>/Fields</c>.</param>
+    /// <param name="roots">The top-level target fields made so far; the roots of this copy are added.</param>
+    /// <returns>The field nodes made for this copy, so the caller can finish the generated parents.</returns>
+    private IEnumerable<FieldNode> AttachOccurrenceWidgets(
+        ObjectImporter.ImportedPage occurrence,
+        HashSet<PdfObjectId> sourceRoots,
+        List<FieldNode> roots)
+    {
+        var nodes = new Dictionary<PdfObjectId, FieldNode>();
+        var page = _source.Pages.FirstOrDefault(candidate => candidate.ObjectId == occurrence.Source);
+        if (page is null || _source.Resolve(page.Dictionary.Get(PdfName.Annots)) is not PdfArray annotations)
+        {
+            return nodes.Values;
+        }
+
+        foreach (var entry in annotations)
+        {
+            if (entry is PdfReference annotation &&
+                occurrence.Annotations.TryGetValue(annotation.Id, out var copy) &&
+                _source.Resolve(annotation) is PdfDictionary dictionary &&
+                _source.Resolve(dictionary.Get(PdfName.Subtype)) is PdfName subtype && subtype == WidgetSubtype &&
+                _target.Resolve(copy) is PdfDictionary copyDictionary)
+            {
+                AttachWidget(annotation.Id, dictionary, new FieldNode(copy, copyDictionary), sourceRoots, nodes, roots);
+            }
+        }
+
+        return nodes.Values;
+    }
+
+    /// <summary>
+    ///     Adds the imported top-level fields to the target's form, creating the form when the target has none.
+    /// </summary>
+    /// <remarks>
+    ///     A form without fields takes the source form's default appearance and quadding itself, and the names of
+    ///     the new top-level fields are changed where they collide with the target's.
+    /// </remarks>
+    /// <param name="sourceForm">The source <c>/AcroForm</c> dictionary.</param>
+    /// <param name="roots">The imported top-level fields.</param>
+    private void JoinTargetForm(PdfDictionary sourceForm, List<FieldNode> roots)
+    {
         var catalog = _target.Catalog;
         var targetForm = _target.Resolve(catalog.Get(AcroFormKey)) as PdfDictionary;
         if (targetForm is null)

@@ -178,16 +178,19 @@ internal sealed class StandardSecurityHandler
         EncryptDictionaryId = encryptDictionaryId;
         _cryptFilters = settings.CryptFilters;
         Info = new PdfEncryptionInfo(
-            settings.Filter,
-            settings.SubFilter,
-            settings.Version,
-            settings.Revision,
-            settings.KeyLength * 8,
-            ToPublicMethod(settings.StringMethod),
-            ToPublicMethod(settings.StreamMethod),
-            ToPublicMethod(settings.EmbeddedFileMethod),
-            settings.EncryptMetadata,
-            settings.Permissions,
+            new PdfEncryptionInfo.Details
+            {
+                Filter = settings.Filter,
+                SubFilter = settings.SubFilter,
+                Version = settings.Version,
+                Revision = settings.Revision,
+                KeyLengthBits = settings.KeyLength * 8,
+                StringMethod = ToPublicMethod(settings.StringMethod),
+                StreamMethod = ToPublicMethod(settings.StreamMethod),
+                EmbeddedFileMethod = ToPublicMethod(settings.EmbeddedFileMethod),
+                EncryptMetadata = settings.EncryptMetadata,
+                RawPermissions = settings.Permissions,
+            },
             ToCredential(isOwnerAuthenticated, isPasswordEmpty));
         _fileKey = fileKey;
         _resolver = resolver;

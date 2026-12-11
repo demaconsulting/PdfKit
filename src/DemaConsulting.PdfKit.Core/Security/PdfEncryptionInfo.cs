@@ -29,46 +29,89 @@ public sealed class PdfEncryptionInfo
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfEncryptionInfo"/> class.
     /// </summary>
-    /// <param name="filter">The security handler name (<c>/Filter</c>), without the slash; must not be null.</param>
-    /// <param name="subFilter">The <c>/SubFilter</c> name, without the slash; null when absent.</param>
-    /// <param name="version">The algorithm version (<c>/V</c>).</param>
-    /// <param name="revision">The security handler revision (<c>/R</c>).</param>
-    /// <param name="keyLengthBits">The file encryption key length in bits.</param>
-    /// <param name="stringMethod">The cipher applied to strings.</param>
-    /// <param name="streamMethod">The cipher applied to streams by default.</param>
-    /// <param name="embeddedFileMethod">The cipher applied to embedded file streams.</param>
-    /// <param name="encryptMetadata">Whether metadata streams are encrypted.</param>
-    /// <param name="rawPermissions">The <c>/P</c> value as a signed 32-bit integer.</param>
+    /// <remarks>
+    ///     The values read from the encryption dictionary arrive as one <see cref="Details"/> object, because passing
+    ///     eleven positional values of similar types invites argument mix-ups.
+    /// </remarks>
+    /// <param name="details">The values read from the encryption dictionary; must not be null.</param>
     /// <param name="credential">The credential that opened the document.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="filter"/> is null.</exception>
-    internal PdfEncryptionInfo(
-        string filter,
-        string? subFilter,
-        int version,
-        int revision,
-        int keyLengthBits,
-        PdfCryptMethod stringMethod,
-        PdfCryptMethod streamMethod,
-        PdfCryptMethod embeddedFileMethod,
-        bool encryptMetadata,
-        int rawPermissions,
-        PdfEncryptionCredential credential)
+    /// <exception cref="ArgumentNullException">
+    ///     Thrown when <paramref name="details"/> or its <see cref="Details.Filter"/> is null.
+    /// </exception>
+    internal PdfEncryptionInfo(Details details, PdfEncryptionCredential credential)
     {
-        ArgumentNullException.ThrowIfNull(filter);
+        ArgumentNullException.ThrowIfNull(details);
+        ArgumentNullException.ThrowIfNull(details.Filter);
 
-        Filter = filter;
-        SubFilter = subFilter;
-        Version = version;
-        Revision = revision;
-        KeyLengthBits = keyLengthBits;
-        StringMethod = stringMethod;
-        StreamMethod = streamMethod;
-        EmbeddedFileMethod = embeddedFileMethod;
-        EncryptMetadata = encryptMetadata;
-        RawPermissions = rawPermissions;
-        Permissions = (PdfPermissions)(rawPermissions & KnownPermissionBits);
+        Filter = details.Filter;
+        SubFilter = details.SubFilter;
+        Version = details.Version;
+        Revision = details.Revision;
+        KeyLengthBits = details.KeyLengthBits;
+        StringMethod = details.StringMethod;
+        StreamMethod = details.StreamMethod;
+        EmbeddedFileMethod = details.EmbeddedFileMethod;
+        EncryptMetadata = details.EncryptMetadata;
+        RawPermissions = details.RawPermissions;
+        Permissions = (PdfPermissions)(details.RawPermissions & KnownPermissionBits);
         Credential = credential;
-        Algorithm = SummarizeAlgorithm(stringMethod, streamMethod, embeddedFileMethod);
+        Algorithm = SummarizeAlgorithm(details.StringMethod, details.StreamMethod, details.EmbeddedFileMethod);
+    }
+
+    /// <summary>
+    ///     The values read from an encryption dictionary, which <see cref="PdfEncryptionInfo"/> reports.
+    /// </summary>
+    internal sealed class Details
+    {
+        /// <summary>
+        ///     Gets the security handler name (<c>/Filter</c>), without the slash; must not be null.
+        /// </summary>
+        public required string Filter { get; init; }
+
+        /// <summary>
+        ///     Gets the <c>/SubFilter</c> name, without the slash; null when absent.
+        /// </summary>
+        public string? SubFilter { get; init; }
+
+        /// <summary>
+        ///     Gets the algorithm version (<c>/V</c>).
+        /// </summary>
+        public required int Version { get; init; }
+
+        /// <summary>
+        ///     Gets the security handler revision (<c>/R</c>).
+        /// </summary>
+        public required int Revision { get; init; }
+
+        /// <summary>
+        ///     Gets the file encryption key length in bits.
+        /// </summary>
+        public required int KeyLengthBits { get; init; }
+
+        /// <summary>
+        ///     Gets the cipher applied to strings.
+        /// </summary>
+        public required PdfCryptMethod StringMethod { get; init; }
+
+        /// <summary>
+        ///     Gets the cipher applied to streams by default.
+        /// </summary>
+        public required PdfCryptMethod StreamMethod { get; init; }
+
+        /// <summary>
+        ///     Gets the cipher applied to embedded file streams.
+        /// </summary>
+        public required PdfCryptMethod EmbeddedFileMethod { get; init; }
+
+        /// <summary>
+        ///     Gets a value indicating whether metadata streams are encrypted.
+        /// </summary>
+        public required bool EncryptMetadata { get; init; }
+
+        /// <summary>
+        ///     Gets the <c>/P</c> value as a signed 32-bit integer.
+        /// </summary>
+        public required int RawPermissions { get; init; }
     }
 
     /// <summary>

@@ -744,21 +744,27 @@ internal static class RevisionChangeAnalyzer
         /// <returns>The class, or null when the object has no role of its own.</returns>
         private PdfModificationLevel? ClassifyByDictionaryRole(PdfObject value, bool isAdded)
         {
-            if (value is PdfDictionary dictionary && dictionary.Get(PdfName.Type) is PdfName type)
+            // Only dictionaries have a role of their own
+            if (value is not PdfDictionary dictionary)
             {
-                if (type == SignatureNames.Sig)
-                {
-                    return isAdded && SignsThisRevision(dictionary) ? PdfModificationLevel.Signatures : PdfModificationLevel.Other;
-                }
-
-                if (type == SignatureNames.DocTimeStamp)
-                {
-                    return isAdded && SignsThisRevision(dictionary) ? PdfModificationLevel.DocumentSecurity : PdfModificationLevel.Other;
-                }
+                return null;
             }
 
-            if (value is PdfDictionary annotation && IsAnnotation(annotation) &&
-                annotation.Get(PdfName.Subtype) is PdfName subtype && subtype != SignatureNames.Widget)
+            // A signature value or document timestamp counts only when this revision's own update signs it
+            if (dictionary.Get(PdfName.Type) is PdfName type &&
+                (type == SignatureNames.Sig || type == SignatureNames.DocTimeStamp))
+            {
+                if (!isAdded || !SignsThisRevision(dictionary))
+                {
+                    return PdfModificationLevel.Other;
+                }
+
+                return type == SignatureNames.Sig ? PdfModificationLevel.Signatures : PdfModificationLevel.DocumentSecurity;
+            }
+
+            // An annotation other than a signature widget
+            if (IsAnnotation(dictionary) &&
+                dictionary.Get(PdfName.Subtype) is PdfName subtype && subtype != SignatureNames.Widget)
             {
                 return PdfModificationLevel.Annotations;
             }
