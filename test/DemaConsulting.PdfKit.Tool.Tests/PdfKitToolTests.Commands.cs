@@ -356,4 +356,60 @@ public partial class PdfKitToolTests
         Assert.True(string.IsNullOrWhiteSpace(output), output);
         Assert.Contains("Pages: 2", File.ReadAllText(folder.File("info.log")), StringComparison.Ordinal);
     }
+
+    /// <summary>
+    ///     Test that an output reached through a directory link to the input's own folder is the input file: the
+    ///     command is refused and the input is not changed.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput()
+    {
+        // Arrange: an input file and a link to its folder; platforms or users that cannot create links skip the test
+        using var workspace = TempWorkspace.Create();
+        var input = workspace.Write("in.pdf", CreateDocument(2));
+        var original = File.ReadAllBytes(input);
+        if (!TempWorkspace.TryCreateJunction(workspace.PathOf("alias"), workspace.Root))
+        {
+            Assert.Skip("This platform or user cannot create directory links.");
+            return;
+        }
+
+        // Act: decrypt the input into the same file, spelled through the link
+        var exitCode = Runner.RunInDirectory(
+            out var output,
+            workspace.Root,
+            "dotnet",
+            _dllPath,
+            "decrypt",
+            "in.pdf",
+            "-o",
+            Path.Join("alias", "in.pdf"));
+
+        // Assert: exit code 1 with the usual message, and the input is unchanged
+        Assert.Equal(1, exitCode);
+        Assert.Contains("is the input file", output, StringComparison.Ordinal);
+        Assert.Equal(original, File.ReadAllBytes(input));
+    }
+
+    /// <summary>
+    ///     Test that successful merge and pages runs leave only their output files, with no temporary file behind.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles()
+    {
+        // Arrange: two files
+        using var folder = new TempFolder();
+        folder.Write("a.pdf", CreateDocument(3));
+        folder.Write("b.pdf", CreateDocument(2));
+
+        // Act: merge, then select pages from the merge
+        var merge = RunTool(folder, out _, "merge", "-o", "merged.pdf", "a.pdf", "b.pdf");
+        var select = RunTool(folder, out _, "pages", "merged.pdf", "-o", "selected.pdf", "--select", "1,4");
+
+        // Assert: both succeeded and the folder holds exactly the inputs and the two outputs
+        Assert.Equal([0, 0], [merge, select]);
+        var names = Directory.GetFileSystemEntries(folder.Path).Select(Path.GetFileName).Order(StringComparer.Ordinal);
+        Assert.Equal(["a.pdf", "b.pdf", "merged.pdf", "selected.pdf"], names);
+        Assert.DoesNotContain(names, name => name!.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase));
+    }
 }

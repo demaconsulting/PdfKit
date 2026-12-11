@@ -38,7 +38,8 @@ public class CommandDispatcherTests
     /// <returns>The output and the exit code.</returns>
     private static (string Output, int ExitCode) Dispatch(TempFolder folder, params string[] args)
     {
-        var log = folder.File($"{Guid.NewGuid()}.log");
+        // A log file that exists already is replaced, so every dispatch starts with an empty log
+        var log = folder.File("dispatch.log");
         int exitCode;
         using (var context = Context.Create(["--silent", "--log", log, .. args]))
         {

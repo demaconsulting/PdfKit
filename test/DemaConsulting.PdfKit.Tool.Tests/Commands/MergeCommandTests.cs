@@ -149,8 +149,11 @@ public class MergeCommandTests
     [InlineData("a.pdf:x", "a.pdf:x", null)]
     public void MergeCommand_SplitRanges_Argument_SplitsOnlyRanges(string argument, string path, string? ranges)
     {
+        // Arrange: a scope over a folder; the path is rooted or does not exist, so only the shape of the argument counts
+        using var workspace = TempWorkspace.Create();
+
         // Act: split the argument
-        var result = MergeCommand.SplitRanges(argument);
+        var result = MergeCommand.SplitRanges(workspace.Files, argument);
 
         // Assert: only a trailing range list is split off
         Assert.Equal((path, ranges), result);
@@ -165,12 +168,35 @@ public class MergeCommandTests
         // Arrange: a file whose name ends in a colon and digits; a colon is not valid in a Windows file name, so on
         // Windows the file has a plain name and the test only shows that an existing file is never split
         var name = OperatingSystem.IsWindows() ? "a.pdf" : "a.pdf:2";
-        using var folder = new TempFolder();
-        var path = folder.File(name);
-        File.WriteAllBytes(path, CreateDocument(1));
+        using var workspace = TempWorkspace.Create();
+        var path = workspace.Write(name, CreateDocument(1));
 
         // Act / Assert: the whole argument is the path while the file exists
-        Assert.Equal((path, null), MergeCommand.SplitRanges(path));
+        Assert.Equal((path, null), MergeCommand.SplitRanges(workspace.Files, path));
+    }
+
+    /// <summary>
+    ///     Test that a folder is never taken for an input file, so a range is split off an argument that names a
+    ///     folder (a name with a colon is valid on Unix only).
+    /// </summary>
+    [Fact]
+    public void MergeCommand_SplitRanges_ExistingFolder_IsSplit()
+    {
+        // Arrange: a folder whose name ends in a colon and digits
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("A colon is not valid in a Windows folder name.");
+        }
+
+        using var workspace = TempWorkspace.Create();
+        var folder = workspace.PathOf("folder:1");
+        Directory.CreateDirectory(folder);
+
+        // Act: split the argument that names the folder
+        var result = MergeCommand.SplitRanges(workspace.Files, folder);
+
+        // Assert: the folder is not a file, so the range is split off
+        Assert.Equal((workspace.PathOf("folder"), "1"), result);
     }
 
     /// <summary>

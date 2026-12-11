@@ -7,8 +7,8 @@
 The PdfKit Tool is the `pdfkit` command-line application built on .NET, the companion of the
 PdfKitCore, PdfKitLayout, and PdfKitSigning libraries. It provides the PDF commands `info`, `text`, `structure`,
 `merge`, `pages`, `metadata`, `decrypt`, `verify`, and `check-ua`, the standard options, self-validation, and built-in
-help. It is structured as one system containing one top-level unit (`Program`) and four subsystems (`Cli`,
-`Commands`, `SelfTest`, `Utilities`):
+help. It is structured as one system containing one top-level unit (`Program`) and three subsystems (`Cli`,
+`Commands`, `SelfTest`), and it performs every file and path operation through the Shared Package FileScope:
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,15 @@ flowchart TD
     subgraph SelfTest
         Validation
     end
-    subgraph Utilities
-        PathHelpers
-    end
+    FileScope[["FileScope (Shared Package)"]]
     Program --> HelpCommand
     Program --> Context
     Program --> CommandDispatcher
     Program --> Validation
     Validation --> Program
-    Validation --> PathHelpers
-    Context --> PathHelpers
+    Validation --> FileScope
+    Context --> FileScope
+    PdfFile --> FileScope
     CommandDispatcher --> InfoCommand
     CommandDispatcher --> TextCommand
     CommandDispatcher --> StructureCommand
@@ -63,7 +62,6 @@ flowchart TD
     DecryptCommand --> PdfFile
     VerifyCommand --> PdfFile
     CheckUaCommand --> PdfFile
-    PdfFile --> PathHelpers
 ```
 
 `Program` is the entry point. It first offers the arguments to `HelpCommand`, which answers the
@@ -72,10 +70,14 @@ subsystem, dispatches to `Validation` when `--validate` is passed, to `CommandDi
 PDF command, and returns the exit code from `Context`. `CommandDispatcher` runs the command unit; each command reads
 its arguments with `ArgumentReader`, opens and saves files through `PdfFile`, parses page ranges with
 `PageRangeParser`, and calls the public API of the PdfKit libraries for the PDF work. `Validation` calls
-`Program.Run` recursively to exercise the tool during self-testing (including every command), and uses `PathHelpers`
-to construct safe temporary file paths. `Context`, `Validation`, and `PdfFile` use `PathHelpers` to create the
-folder of an output file before writing it. For readability the diagram omits the uses of `ArgumentReader`,
-`PageRangeParser`, and `Context` by the command units.
+`Program.Run` recursively to exercise the tool during self-testing (including every command), and runs its self-tests
+in a scratch folder whose files it reads and writes through a FileScope scope. `Context` owns the one FileScope scope
+of the run (`Context.Files`), a trusted scope over the working directory at the time the context was created, and
+disposes it with the context; every command receives it through the context. `PdfFile` reads the inputs and writes the
+outputs through that scope, `Context` creates the log file through it, and `Validation` writes the results file
+through it. For readability the diagram omits the uses of `ArgumentReader`,
+`PageRangeParser`, and `Context` by the command units, and the uses of FileScope by `MergeCommand`, `PagesCommand`,
+and `VerifyCommand`, which pass the scope on to `PdfFile` or read certificate files through it.
 
 ## External Interfaces
 
@@ -135,8 +137,10 @@ folder of an output file before writing it. For readability the diagram omits th
 - *Type*: File.
 - *Role*: Provider.
 - *Contract*: When `--log <file>` is supplied, all `Context.WriteLine` and `Context.WriteError`
-  output is written to the file regardless of `--silent`. The file is truncated at open, and its
-  folder is created when it does not exist.
+  output is written to the file regardless of `--silent`. An existing file is overwritten (truncated) when the log is
+  opened, and only then, so a log that cannot be opened keeps the previous one; as before FileScope was adopted, a link
+  at its place is written through. The folder of the
+  file is created when it does not exist.
 - *Constraints*: The path must be writable; failure to create the folder or open the file raises
   an `InvalidOperationException` and causes exit code 1.
 
@@ -146,7 +150,7 @@ folder of an output file before writing it. For readability the diagram omits th
 - *Role*: Provider.
 - *Contract*: When `--results <file>` is supplied alongside `--validate`, self-validation results
   are serialized to the file. Extension `.trx` selects MSTest TRX format; `.xml` selects JUnit
-  XML format. The folder of the file is created when it does not exist.
+  XML format. The folder of the file is created when it does not exist, and an existing file is replaced in one step.
 - *Constraints*: Any other extension causes an error message and exit code 1; no file is written.
   A folder that cannot be created, or a file that cannot be written, is reported through
   `Context.WriteError` and causes exit code 1.
@@ -157,14 +161,26 @@ folder of an output file before writing it. For readability the diagram omits th
 - *Role*: Consumer (input) and Provider (output).
 - *Contract*: Every command reads the PDF file that it is given (with `--password` for an encrypted file). A command
   that writes a PDF file (`merge`, `pages`, `metadata`, `decrypt`) takes `-o <file>`, creates its folder when it does
-  not exist, and replaces an existing file. `metadata` also reads an XMP file (`--xmp`) and writes one
-  (`--xmp-out`), and `verify` reads certificate files (`--trust`).
-- *Constraints*: A command never overwrites its input: an output that is the same file as an input (also through a
-  symbolic link) is an error (exit code 1), checked by full path (ignoring case on Windows and macOS). A missing file, a
+  not exist, and replaces an existing file in one step; a failed write leaves no partial file and no temporary file.
+  `metadata` also reads an XMP file (`--xmp`) and writes one
+  (`--xmp-out`), and `verify` reads certificate files (`--trust`). Relative paths are resolved against the working
+  directory at the start of the run.
+- *Constraints*: A command never overwrites its input: an output that is the same file as an input is an error (exit
+  code 1). Two paths are the same file when their real paths are equal, so a symbolic link, a junction on a folder, a
+  dot-segment spelling, or (on Windows and macOS) a different letter case does not hide an input. A missing file, a
   file that is not a readable PDF document, and a missing or wrong password are errors with exit code 1.
 
 ## Dependencies
 
+- **FileScope** (Shared Package): every file and path operation of the tool goes through the
+  `DemaConsulting.FileScope` package (see *FileScope*, the Shared Package integration design). The tool project
+  references it directly and `BannedSymbols.txt` bans the System.IO file-system types (see Design Constraints).
+  FileScope targets `net10.0` and `net11.0` only, like the tool; the shipped libraries PdfKitCore, PdfKitLayout, and
+  PdfKitSigning do not use it. **Prerelease note**: FileScope is a prerelease package, so a stable
+  `DemaConsulting.PdfKit.Tool` package version would fail packing with NU5104 ("A stable release of a package should
+  not have a prerelease dependency"). Releases of the tool must remain prerelease until FileScope ships a stable
+  version; the release guidance in `CONTRIBUTING.md` (*Release Process*) records this, and the README and the user guide
+  install commands use `--prerelease`.
 - **PdfKitCore**: the tool project references the `DemaConsulting.PdfKit.Core` project (the SysML2 model has the
   dependency). The Commands units use its public API: `PdfDocument` (open, save with `RemoveEncryption`,
   `ImportPages`, `RemovePage`, `Info`, XMP methods), `PdfPage`, `PdfLogicalStructure`, `PdfStructureTree`,
@@ -224,13 +240,23 @@ N/A - not a safety-classified software item.
   read-only thereafter.
 - Resource lifecycle: `Context` implements `IDisposable`; callers must dispose it to flush and
   close any open log file handle.
-- Path safety: fixed, known-relative path pieces are joined with `Path.Join` (never `Path.Combine`), and a
-  caller-supplied path component joined under a base directory is validated by `PathHelpers.SafePathCombine`.
-- Output folders: every output file path is passed to `PathHelpers.CreateParentDirectory`
-  before the file is written, so a missing folder is created the same way for every output. Each
-  caller reports the failures of that call and of the write (`IOException`,
-  `UnauthorizedAccessException`, `NotSupportedException`, and `ArgumentException` for a malformed
-  path, such as one with a NUL character) as an expected `Error:` with exit code 1.
+- File access: all file and path operations go through FileScope. `BannedSymbols.txt` (checked by the
+  Microsoft.CodeAnalysis.BannedApiAnalyzers rule RS0030, an error in the build) bans `File`, `Directory`, `FileInfo`,
+  `DirectoryInfo`, `FileStream`, `Path.Combine`, `Path.Join`, `Path.GetFullPath`, `Path.GetTempPath`,
+  `Path.GetTempFileName`, and the `StreamReader` and `StreamWriter` constructors that take a path. Fixed path pieces
+  are joined with `FsPath.Join`, which refuses a rooted later segment, and relative paths are resolved by the scope
+  against its base folder, never against hidden process state. The only suppression is in the `FileScopeGaps` unit of
+  the Cli subsystem, which provides what FileScope does not offer yet: a streaming atomic writer (the temporary file is
+  created and removed through the scope and the final replace uses `File.Move`; `PdfFile.Save` uses it, so no PDF is
+  buffered whole), an overwrite stream for the log file (truncated only when it opens), and a scratch folder with tree
+  deletion (used by `Validation`). Each method is removed when FileScope offers the matching feature, and
+  `BannedSymbols.txt` is to be revisited then.
+- Output folders: FileScope creates the missing folders of every output (`WriteAllText` and `CreateNew`, the latter for
+  the temporary file of a saved PDF file), and `FileScopeGaps` creates the folder of the log file,
+  so a missing folder is created the same way for every output. Each caller reports the failures of the write
+  (`PathException`, an `ArgumentException` for a malformed path such as one with a NUL character; `PathAccessException`,
+  an `UnauthorizedAccessException`; `IOException`; and `FileNotFoundException` when a folder on the way is a file)
+  as an expected `Error:` with exit code 1.
 - Thin command layer: the Commands subsystem contains no PDF logic; a command that needs a capability that a
   PdfKit library lacks is reported as a library gap instead of being implemented in the tool.
 - Input protection: no command overwrites an input file; every command that writes a PDF file requires an

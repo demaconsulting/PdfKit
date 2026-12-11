@@ -20,7 +20,7 @@ examples:
     description: Add the tool to the tool manifest of a repository.
     content: |
       dotnet new tool-manifest
-      dotnet tool install --local DemaConsulting.PdfKit.Tool
+      dotnet tool install --local DemaConsulting.PdfKit.Tool --prerelease
   - name: ci-steps
     kind: snippet
     language: yaml
@@ -70,8 +70,11 @@ It reads and writes only the files that options name (creating their folders), a
    as `{{tool}}`:
 
    ```bash
-   dotnet tool install -g DemaConsulting.PdfKit.Tool
+   dotnet tool install -g DemaConsulting.PdfKit.Tool --prerelease
    ```
+
+   The tool is a prerelease version for now, because it depends on a prerelease package, so the install commands
+   name `--prerelease`.
 
 2. **Check it.** The command that [[#version]] prints shows the version.
    The command from [[#validate]] runs the built-in self-tests and exits 0

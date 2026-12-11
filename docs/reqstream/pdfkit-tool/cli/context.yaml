@@ -72,6 +72,22 @@ sections:
                   - Context_WriteError_WritesToLogFile
                   - Context_Create_LogFlag_MissingFolder_CreatesLogFile
 
+              - id: PdfKitTool-Context-LogFolder
+                title: >-
+                  The Context class shall create the missing folder of the log file and overwrite an existing
+                  log file, keeping the previous log when the new one cannot be opened.
+                justification: |
+                  Users and CI pipelines direct the log into a folder that a later step collects, which often
+                  does not exist yet, and run the tool again with the same log path. The old log must be
+                  overwritten, not appended to, and a log that cannot be opened must not destroy the previous
+                  one, because that log may be the only record of the earlier run.
+                children:
+                  - PdfKitTool-FileScopeGaps-LogStream
+                tests:
+                  - Context_Create_LogFlag_MissingFolder_CreatesLogFile
+                  - Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent
+                  - Context_Create_LogFlag_OpenFails_KeepsPreviousLog
+
               - id: PdfKitTool-Context-Silent
                 title: The Context class shall suppress console output when the silent flag is set.
                 justification: |
@@ -104,6 +120,8 @@ sections:
                   Failure to open a log file must be surfaced immediately so that users know their
                   log output will not be captured, preventing silent data loss in audit or
                   compliance workflows.
+                children:
+                  - PdfKit-Shared-FileScope-ErrorContract
                 tests:
                   - Context_Create_LogFlag_InvalidPath_ThrowsInvalidOperationException
                   - Context_Create_LogFlag_FolderCannotBeCreated_ThrowsInvalidOperationException

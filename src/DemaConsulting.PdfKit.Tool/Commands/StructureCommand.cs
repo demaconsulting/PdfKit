@@ -62,7 +62,7 @@ internal static class StructureCommand
         var reader = ArgumentReader.Parse(Name, args, ValueOptions, []);
         var path = reader.RequireSingleInput(Name);
 
-        using var document = PdfFile.Open(path, reader.GetValue("--password"));
+        using var document = PdfFile.Open(context.Files, path, reader.GetValue("--password"));
         var structure = PdfLogicalStructure.Read(document);
         if (!structure.IsTagged)
         {

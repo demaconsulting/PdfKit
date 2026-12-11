@@ -48,7 +48,7 @@ against the input, the `--xmp` file, and the output with `PdfFile.RequireOutput`
   it, which may itself contain equals signs.
 
 **WriteXmp**: Writes the XMP metadata of the document to a file, with `PdfFile.WriteText` (UTF-8 without a byte order
-mark, through a temporary file).
+mark, replacing the file in one step).
 
 **Set** and **Remove**: Change or clear one `PdfDocumentInfo` entry. The standard keys map to the
 `Title`, `Author`, `Subject`, `Keywords`, `Creator`, `Producer`, `CreationDate`, and
@@ -74,10 +74,10 @@ not catch these exceptions; the caller turns them into an `Error:` message and e
 
 - **ArgumentReader** — parses the command line and provides the input, option values, and repeated
   values.
-- **PdfFile** — validates the output path, opens the input, saves the document, and describes the
-  document information.
-- **PathHelpers** — not used directly any more; `PdfFile` creates the folders of the output files.
-- **Context** — receives the printed information and result lines.
+- **PdfFile** — validates the output path, opens the input, reads the `--xmp` file, writes the `--xmp-out` file, saves
+  the document, and describes the document information, all through the file scope of the context (`Context.Files`,
+  FileScope), which also creates the folders of the output files.
+- **Context** — receives the printed information and result lines and provides the file scope.
 - **PdfKitCore library** — `PdfDocument.Info`, `PdfDocumentInfo`, `PdfDocument.GetXmpMetadata`, and
   `PdfDocument.SetXmpMetadata` read and change the metadata.
 

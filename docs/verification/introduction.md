@@ -191,11 +191,11 @@ not software items, and have no verification design here.
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
     - **Context (Unit)** — command-line argument parser and I/O owner
+    - **FileScopeGaps (Unit)** — the file operations FileScope does not offer yet (the only use of the banned System.IO
+      types)
     - **HelpCommand (Unit)** — built-in help command
   - **SelfTest (Subsystem)** — self-validation framework
     - **Validation (Unit)** — self-validation test runner
-  - **Utilities (Subsystem)** — shared utilities
-    - **PathHelpers (Unit)** — safe path combination and output-folder creation
 
 The following OTS items are also covered. HelpCards and TestResults are runtime OTS items that ship
 with the `pdfkit` tool, and CryptographyPkcs ships with the Signing library; all the others are OTS tools that build,
@@ -221,7 +221,12 @@ test, and document the libraries and the tool but never ship (PdfKitCore and Pdf
 - **xUnit** — unit-testing framework
 - **YamlLint** — YAML lint and auto-fix tool
 
-This verification documentation covers the same software items as the design documentation.
+The following Shared Package is also covered. It is produced by another repository of the same program and consumed
+by the `pdfkit` tool as a dependency, so it is verified through the tests of the tool that exercise its advertised
+features, not by tests of its own:
+
+- **FileScope** — safe, consistent file and path access (shared package, PdfKitTool) covers the same software items as
+  the design documentation.
 
 Version applicability: This verification design applies to all versions of PdfKit.
 
@@ -254,6 +259,14 @@ OTS tools have parallel artifacts in:
 - Requirements: `docs/reqstream/ots/tools/{tool-name}.yaml` (kebab-case)
 - Verification: `docs/verification/ots/tools/{tool-name}.md` (kebab-case)
 - SysML2 model: `docs/sysml2/model/tools.sysml` (one `part` of the `Toolchain` per tool)
+
+Shared Packages have parallel artifacts in:
+
+- Requirements: `docs/reqstream/shared/{package-name}.yaml` (kebab-case)
+- Verification: `docs/verification/shared/{package-name}.md` (kebab-case)
+- Tests: the tests of the consuming system (`test/DemaConsulting.PdfKit.Tool.Tests/`), which exercise the advertised
+  features end to end; there is no test project per Shared Package
+- SysML2 model: `docs/sysml2/model/shared.sysml`
 
 Review-sets: defined in `.reviewmark.yaml`
 

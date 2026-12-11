@@ -22,7 +22,6 @@ using System.Globalization;
 using System.Text;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Tool.Cli;
-using DemaConsulting.PdfKit.Tool.Utilities;
 
 namespace DemaConsulting.PdfKit.Tool.Commands;
 
@@ -103,16 +102,16 @@ internal static class MetadataCommand
         }
 
         // Check the arguments before any file is read; the XMP output is held to the same rules as the PDF output
-        var output = modifies ? PdfFile.RequireOutput(outputOption, [path]) : null;
+        var output = modifies ? PdfFile.RequireOutput(context.Files, outputOption, [path]) : null;
         var xmpOut = reader.GetValue("--xmp-out");
         if (xmpOut != null)
         {
-            PdfFile.RequireOutput(xmpOut, new[] { path, xmpFile, output }.OfType<string>());
+            PdfFile.RequireOutput(context.Files, xmpOut, new[] { path, xmpFile, output }.OfType<string>());
         }
 
         var assignments = sets.Select(ParseAssignment).ToList();
 
-        using var document = PdfFile.Open(path, reader.GetValue("--password"));
+        using var document = PdfFile.Open(context.Files, path, reader.GetValue("--password"));
         if (modifies)
         {
             foreach (var key in removes)
@@ -127,7 +126,7 @@ internal static class MetadataCommand
 
             if (xmpFile != null)
             {
-                document.SetXmpMetadata(File.ReadAllText(xmpFile));
+                document.SetXmpMetadata(PdfFile.ReadAllText(context.Files, xmpFile));
             }
         }
 
@@ -138,7 +137,7 @@ internal static class MetadataCommand
 
         if (output != null)
         {
-            PdfFile.Save(document, output);
+            PdfFile.Save(context.Files, document, output);
             context.WriteLine($"Wrote {output}");
             return;
         }
@@ -180,7 +179,7 @@ internal static class MetadataCommand
     {
         var xmp = document.GetXmpMetadata() ??
                   throw new InvalidOperationException("The document has no XMP metadata to write");
-        PdfFile.WriteText(file, xmp);
+        PdfFile.WriteText(context.Files, file, xmp);
         context.WriteLine($"Wrote XMP metadata to {file}");
     }
 

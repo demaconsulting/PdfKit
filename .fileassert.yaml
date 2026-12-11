@@ -234,16 +234,6 @@ tests:
           - query: "//*[local-name()='svg']"
             count: 1
 
-  - name: SysML2Tools_UtilitiesViewSvg
-    description: "Utilities View diagram was rendered by SysML2Tools"
-    tags: [design]
-    files:
-      - pattern: "docs/design/generated/UtilitiesView.svg"
-        count: 1
-        xml:
-          - query: "//*[local-name()='svg']"
-            count: 1
-
   - name: SysML2Tools_ToolchainViewSvg
     description: "Toolchain View diagram was rendered by SysML2Tools"
     tags: [design]

@@ -25,4 +25,6 @@ package PdfKitTool_PagesCommand {
     dependency PagesCommand to PageRangeParser;
     // Writes the result line
     dependency PagesCommand to Context;
+    // Passes the scope of the context to the units that read inputs and write outputs
+    dependency PagesCommand to SharedPackages::FileScope;
 }

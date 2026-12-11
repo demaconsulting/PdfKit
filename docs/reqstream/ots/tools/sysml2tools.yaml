@@ -33,5 +33,4 @@ sections:
               - SysML2Tools_CliViewSvg
               - SysML2Tools_SelfTestViewSvg
               - SysML2Tools_CommandsViewSvg
-              - SysML2Tools_UtilitiesViewSvg
               - SysML2Tools_ToolchainViewSvg

@@ -55,11 +55,11 @@ internal static class DecryptCommand
         ArgumentNullException.ThrowIfNull(context);
         var reader = ArgumentReader.Parse(Name, args, ValueOptions, []);
         var path = reader.RequireSingleInput(Name);
-        var output = PdfFile.RequireOutput(reader.GetValue("--output"), [path]);
+        var output = PdfFile.RequireOutput(context.Files, reader.GetValue("--output"), [path]);
 
-        using var document = PdfFile.Open(path, reader.GetValue("--password"));
+        using var document = PdfFile.Open(context.Files, path, reader.GetValue("--password"));
         var wasEncrypted = document.IsEncrypted;
-        PdfFile.Save(document, output, new PdfSaveOptions { RemoveEncryption = true });
+        PdfFile.Save(context.Files, document, output, new PdfSaveOptions { RemoveEncryption = true });
 
         context.WriteLine(wasEncrypted
             ? $"Wrote unencrypted copy {output}"

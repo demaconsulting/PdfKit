@@ -19,7 +19,7 @@ N/A - standard test environment.
 - The pages of the inputs appear in the output in the order the inputs are given, and a `:ranges`
   suffix limits an input to those pages.
 - Only a trailing range list is split off an input argument; drive letters, other trailing text, and
-  an existing file whose name ends in a colon and digits stay paths.
+  an existing file whose name ends in a colon and digits stay paths, while a folder with such a name is split.
 - An output equal to an input, a missing output, no input, and a range past the end of an input each
   cause `ArgumentException`, and an output equal to an input leaves that input unchanged.
 - The bookmarks, form fields (a repeated name renamed with a suffix), and tag structure of the copied pages come
@@ -47,6 +47,10 @@ in a colon and digits is passed to `SplitRanges`; the whole argument is returned
 ranges. On Windows, where a colon is not valid in a file name, the file has a plain name and the
 scenario only shows that an existing file is never split. This scenario is tested
 by `MergeCommand_SplitRanges_ExistingFile_IsNotSplit`.
+
+**MergeCommand_SplitRanges_ExistingFolder_IsSplit**: A folder named `folder:1` is passed to `SplitRanges`; because a
+folder is not a file, the range `1` is split off and the path is `folder`. The scenario is skipped on Windows, where a
+colon is not valid in a folder name. This scenario is tested by `MergeCommand_SplitRanges_ExistingFolder_IsSplit`.
 
 **MergeCommand_Run_BookmarksAndFields_FollowPagesUnlessSwitchedOff**: A two-page and a one-page file, each page with a
 bookmark and a form field, are merged by default and with `--no-outlines --no-forms`. The default output has the

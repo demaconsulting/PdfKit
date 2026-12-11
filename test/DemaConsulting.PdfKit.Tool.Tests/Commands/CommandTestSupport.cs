@@ -33,30 +33,26 @@ namespace DemaConsulting.PdfKit.Tool.Tests.Commands;
 internal static class CommandTestSupport
 {
     /// <summary>
-    ///     A temporary folder that is deleted when disposed.
+    ///     A temporary folder that is deleted when disposed; a thin wrapper over <see cref="TempWorkspace"/>.
     /// </summary>
     internal sealed class TempFolder : IDisposable
     {
         /// <summary>
-        ///     Initializes a new instance of the <see cref="TempFolder"/> class and creates the folder.
+        ///     The workspace that owns the folder.
         /// </summary>
-        public TempFolder()
-        {
-            Path = System.IO.Path.Join(System.IO.Path.GetTempPath(), $"pdfkit_command_test_{Guid.NewGuid()}");
-            Directory.CreateDirectory(Path);
-        }
+        private readonly TempWorkspace _workspace = TempWorkspace.Create();
 
         /// <summary>
         ///     Gets the path of the folder.
         /// </summary>
-        public string Path { get; }
+        public string Path => _workspace.Root;
 
         /// <summary>
         ///     Gets the path of a file name in the folder.
         /// </summary>
         /// <param name="name">The file name.</param>
         /// <returns>The path.</returns>
-        public string File(string name) => System.IO.Path.Join(Path, name);
+        public string File(string name) => _workspace.PathOf(name);
 
         /// <summary>
         ///     Writes bytes to a file in the folder.
@@ -64,17 +60,12 @@ internal static class CommandTestSupport
         /// <param name="name">The file name.</param>
         /// <param name="data">The bytes.</param>
         /// <returns>The path of the file.</returns>
-        public string Write(string name, byte[] data)
-        {
-            var path = File(name);
-            System.IO.File.WriteAllBytes(path, data);
-            return path;
-        }
+        public string Write(string name, byte[] data) => _workspace.Write(name, data);
 
         /// <summary>
         ///     Deletes the folder and everything in it.
         /// </summary>
-        public void Dispose() => Directory.Delete(Path, true);
+        public void Dispose() => _workspace.Dispose();
     }
 
     /// <summary>
@@ -304,11 +295,16 @@ internal static class CommandTestSupport
     ///     Creates a one-page document signed with a new self-signed certificate.
     /// </summary>
     /// <param name="certificate">Receives the bytes of the signer certificate (DER), for use as a trust root.</param>
+    /// <param name="subject">
+    ///     The subject of the signer certificate. Give each certificate of a test its own subject: two self-signed
+    ///     certificates with one subject and no key identifiers cannot be told apart by name, and the chain builder of
+    ///     some platforms (OpenSSL on Linux) then picks the wrong one as the issuer.
+    /// </param>
     /// <returns>The bytes of the signed document.</returns>
-    public static byte[] CreateSignedDocument(out byte[] certificate)
+    public static byte[] CreateSignedDocument(out byte[] certificate, string subject = "CN=PdfKit Test Signer")
     {
         using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest("CN=PdfKit Test Signer", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         using var signerCertificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
         certificate = signerCertificate.Export(X509ContentType.Cert);
 
@@ -368,7 +364,8 @@ internal static class CommandTestSupport
         Action<Context, IReadOnlyList<string>> run,
         params string[] args)
     {
-        var log = folder.File($"{Guid.NewGuid()}.log");
+        // A log file that exists already is replaced, so every run starts with an empty log
+        var log = folder.File("run.log");
         int exitCode;
         using (var context = Context.Create(["--silent", "--log", log]))
         {

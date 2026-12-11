@@ -138,6 +138,7 @@ input-files:
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md
   - docs/design/pdfkit-tool/cli/context.md
+  - docs/design/pdfkit-tool/cli/file-scope-gaps.md
   - docs/design/pdfkit-tool/cli/help-command.md
   - docs/design/pdfkit-tool/commands.md
   - docs/design/pdfkit-tool/commands/command-dispatcher.md
@@ -155,8 +156,6 @@ input-files:
   - docs/design/pdfkit-tool/commands/check-ua-command.md
   - docs/design/pdfkit-tool/self-test.md
   - docs/design/pdfkit-tool/self-test/validation.md
-  - docs/design/pdfkit-tool/utilities.md
-  - docs/design/pdfkit-tool/utilities/path-helpers.md
   - docs/design/ots.md
   - docs/design/ots/help-cards.md
   - docs/design/ots/test-results.md
@@ -177,6 +176,8 @@ input-files:
   - docs/design/ots/tools/weasyprint.md
   - docs/design/ots/tools/xunit.md
   - docs/design/ots/tools/yamllint.md
+  - docs/design/shared.md
+  - docs/design/shared/file-scope.md
 template: template.html
 table-of-contents: true
 number-sections: true

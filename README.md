@@ -43,7 +43,7 @@ manipulation.
 
 The diagram below shows how an application calls the library and how a user or CI pipeline runs the `pdfkit` tool.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, Commands, SelfTest, and Utilities, using the HelpCards and TestResults libraries), whose commands (info, text, structure, merge, pages, metadata, decrypt, verify, and check-ua) call the libraries to read and write PDF files and print text and reports, and which also outputs help, usage, and TRX or JUnit validation results][architecture]
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, Commands, and SelfTest, using the HelpCards, TestResults, and FileScope libraries), whose commands (info, text, structure, merge, pages, metadata, decrypt, verify, and check-ua) call the libraries to read and write PDF files and print text and reports, and which also outputs help, usage, and TRX or JUnit validation results][architecture]
 
 ## Features
 
@@ -209,8 +209,12 @@ dotnet add package DemaConsulting.PdfKit.Signing
 The tool requires the .NET 10 SDK or later. Install it globally using the .NET CLI:
 
 ```bash
-dotnet tool install -g DemaConsulting.PdfKit.Tool
+dotnet tool install -g DemaConsulting.PdfKit.Tool --prerelease
 ```
+
+The tool is a prerelease version for now, because it depends on the prerelease package DemaConsulting.FileScope; a
+stable tool version needs a stable FileScope version. Until then, `dotnet tool install` needs `--prerelease` (or an
+explicit `--version`), and a local tool manifest pins the exact version that was installed.
 
 ## Tool Usage
 

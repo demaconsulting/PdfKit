@@ -171,29 +171,21 @@ public class ContextTests
     public void Context_Create_LogFlag_OpensLogFile()
     {
         // Arrange: setup test conditions
-        var logFile = Path.GetTempFileName();
-        try
-        {
-            // Act: execute the operation being tested
-            using (var context = Context.Create(["--log", logFile]))
-            {
-                context.WriteLine("Test message");
-                Assert.Equal(0, context.ExitCode);
-            }
+        using var workspace = TempWorkspace.Create();
+        var logFile = workspace.PathOf("test.log");
 
-            // Assert: verify expected behavior
-            // Verify log file was written
-            Assert.True(File.Exists(logFile));
-            var logContent = File.ReadAllText(logFile);
-            Assert.Contains("Test message", logContent);
-        }
-        finally
+        // Act: execute the operation being tested
+        using (var context = Context.Create(["--log", logFile]))
         {
-            if (File.Exists(logFile))
-            {
-                File.Delete(logFile);
-            }
+            context.WriteLine("Test message");
+            Assert.Equal(0, context.ExitCode);
         }
+
+        // Assert: verify expected behavior
+        // Verify log file was written
+        Assert.True(File.Exists(logFile));
+        var logContent = File.ReadAllText(logFile);
+        Assert.Contains("Test message", logContent);
     }
 
     /// <summary>
@@ -520,28 +512,20 @@ public class ContextTests
     public void Context_WriteError_WritesToLogFile()
     {
         // Arrange: setup test conditions
-        var logFile = Path.GetTempFileName();
-        try
-        {
-            // Act - use silent to avoid console output; verify the error still goes to the log
-            using (var context = Context.Create(["--silent", "--log", logFile]))
-            {
-                context.WriteError("Test error in log");
-                Assert.Equal(1, context.ExitCode);
-            }
+        using var workspace = TempWorkspace.Create();
+        var logFile = workspace.PathOf("test.log");
 
-            // Assert - log file should contain the error message
-            Assert.True(File.Exists(logFile));
-            var logContent = File.ReadAllText(logFile);
-            Assert.Contains("Test error in log", logContent);
-        }
-        finally
+        // Act - use silent to avoid console output; verify the error still goes to the log
+        using (var context = Context.Create(["--silent", "--log", logFile]))
         {
-            if (File.Exists(logFile))
-            {
-                File.Delete(logFile);
-            }
+            context.WriteError("Test error in log");
+            Assert.Equal(1, context.ExitCode);
         }
+
+        // Assert - log file should contain the error message
+        Assert.True(File.Exists(logFile));
+        var logContent = File.ReadAllText(logFile);
+        Assert.Contains("Test error in log", logContent);
     }
 
     /// <summary>
@@ -552,7 +536,8 @@ public class ContextTests
     {
         // Arrange: a path that cannot be opened as a file (directory or invalid characters)
         // Use a directory path so it cannot be opened as a file
-        var invalidLogPath = Path.GetTempPath(); // temp directory itself, not a file
+        using var workspace = TempWorkspace.Create();
+        var invalidLogPath = workspace.Root; // the folder itself, not a file
 
         // Act & Assert
         Assert.Throws<InvalidOperationException>(() => Context.Create(["--log", invalidLogPath]));
@@ -565,26 +550,60 @@ public class ContextTests
     public void Context_Create_LogFlag_MissingFolder_CreatesLogFile()
     {
         // Arrange: a log file path below a folder that does not exist
-        var rootDir = Path.Join(Path.GetTempPath(), $"context_test_{Guid.NewGuid()}");
-        var logFile = Path.Join(rootDir, "missing", "output.log");
-        try
-        {
-            // Act: open the log and write to it
-            using (var context = Context.Create(["--log", logFile]))
-            {
-                context.WriteLine("Test message");
-            }
+        using var workspace = TempWorkspace.Create();
+        var logFile = workspace.PathOf(Path.Join("missing", "deeper", "output.log"));
 
-            // Assert: the folder and the log file were created
-            Assert.Contains("Test message", File.ReadAllText(logFile));
-        }
-        finally
+        // Act: open the log and write to it
+        using (var context = Context.Create(["--log", logFile]))
         {
-            if (Directory.Exists(rootDir))
-            {
-                Directory.Delete(rootDir, true);
-            }
+            context.WriteLine("Test message");
         }
+
+        // Assert: the folder and the log file were created
+        Assert.Contains("Test message", File.ReadAllText(logFile));
+    }
+
+    /// <summary>
+    ///     Test that --log replaces an existing log file instead of appending to it or writing through it.
+    /// </summary>
+    [Fact]
+    public void Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent()
+    {
+        // Arrange: a log file with old content
+        using var workspace = TempWorkspace.Create();
+        var logFile = workspace.Write("old.log", "OLD CONTENT THAT IS LONGER THAN THE NEW LOG");
+
+        // Act: open the log and write to it
+        using (var context = Context.Create(["--log", logFile]))
+        {
+            context.WriteLine("New message");
+        }
+
+        // Assert: only the new message is there, and the folder holds only the log
+        var content = File.ReadAllText(logFile);
+        Assert.Contains("New message", content);
+        Assert.DoesNotContain("OLD CONTENT", content);
+        Assert.Equal([logFile], Directory.GetFileSystemEntries(workspace.Root));
+    }
+
+    /// <summary>
+    ///     Test that a log file that cannot be opened keeps the previous log intact.
+    /// </summary>
+    [Fact]
+    public void Context_Create_LogFlag_OpenFails_KeepsPreviousLog()
+    {
+        // Arrange: a log file with old content that another handle holds exclusively, so it cannot be opened again
+        using var workspace = TempWorkspace.Create();
+        var logFile = workspace.Write("old.log", "PREVIOUS LOG");
+        using var holder = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        // Act: opening the log fails
+        var exception = Assert.Throws<InvalidOperationException>(() => Context.Create(["--log", logFile]));
+        holder.Dispose();
+
+        // Assert: the error names the log file and the previous content is untouched
+        Assert.Contains("Failed to open log file", exception.Message, StringComparison.Ordinal);
+        Assert.Equal("PREVIOUS LOG", File.ReadAllText(logFile));
     }
 
     /// <summary>
@@ -650,19 +669,13 @@ public class ContextTests
     public void Context_Create_LogFlag_FolderCannotBeCreated_ThrowsInvalidOperationException()
     {
         // Arrange: a file that stands where the folder of the log file must be
-        var blockingFile = Path.Join(Path.GetTempPath(), $"context_test_{Guid.NewGuid()}.txt");
-        File.WriteAllText(blockingFile, "not a folder");
-        try
-        {
-            // Act & Assert: the usual log-open error is reported
-            var exception = Assert.Throws<InvalidOperationException>(() =>
-                Context.Create(["--log", Path.Join(blockingFile, "output.log")]));
-            Assert.StartsWith("Failed to open log file", exception.Message);
-        }
-        finally
-        {
-            File.Delete(blockingFile);
-        }
+        using var workspace = TempWorkspace.Create();
+        var blockingFile = workspace.Write("blocker.txt", "not a folder");
+
+        // Act & Assert: the usual log-open error is reported
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            Context.Create(["--log", Path.Join(blockingFile, "output.log")]));
+        Assert.StartsWith("Failed to open log file", exception.Message);
     }
 }
 

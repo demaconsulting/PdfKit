@@ -22,9 +22,10 @@ afterward.
 - Without `--trust` the report says that trust was not evaluated; with the signer certificate as
   the trust root the signature is trusted; with another certificate it is not trusted and the exit
   code is 1.
+- A trust file may be one DER certificate or a PEM file; every certificate of a PEM bundle is a trust root.
 - A tampered document and a document without signatures give exit code 1.
-- A missing or invalid trust certificate causes an exception, and a file that is not a PDF causes
-  `InvalidDataException`.
+- A missing or invalid trust certificate, including a PEM file without a decodable certificate, causes an exception, and
+  a file that is not a PDF causes `InvalidDataException`.
 
 #### Test Scenarios
 
@@ -39,6 +40,19 @@ tested by `VerifyCommand_Run_IntactSignature_PassesWithoutTrustEvaluation`.
 self-signed certificate as the `--trust` root; the exit code is 0 and the output contains
 `Trusted: yes` and the passed verdict for intact and trusted signatures. This scenario is tested
 by `VerifyCommand_Run_TrustRootIsSigner_ReportsTrusted`.
+
+**VerifyCommand_Run_TrustRootIsPemFile_ReportsTrusted**: A signed document is verified with its certificate written
+as a PEM file as the `--trust` root; the exit code is 0 and the output contains `Trusted: yes`. This scenario is
+tested by `VerifyCommand_Run_TrustRootIsPemFile_ReportsTrusted`.
+
+**VerifyCommand_Run_TrustRootIsPemBundle_UsesEveryCertificate**: A signed document is verified with a PEM bundle that
+holds the certificate of another document first and the signer certificate second; the exit code is 0 and the output
+contains `Trusted: yes`, so every certificate of the bundle is a trust root. This scenario is tested by
+`VerifyCommand_Run_TrustRootIsPemBundle_UsesEveryCertificate`.
+
+**VerifyCommand_Run_PemFileWithoutCertificate_ThrowsInvalidDataException**: A document is verified with a `--trust`
+file that has a `BEGIN CERTIFICATE` line but no decodable certificate; an `InvalidDataException` is thrown. This
+scenario is tested by `VerifyCommand_Run_PemFileWithoutCertificate_ThrowsInvalidDataException`.
 
 **VerifyCommand_Run_TrustRootIsOtherCertificate_FailsNotTrusted**: A signed document is verified
 with the certificate of another signed document as the trust root; the exit code is 1 and the

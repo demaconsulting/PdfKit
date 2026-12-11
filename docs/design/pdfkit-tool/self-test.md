@@ -35,8 +35,8 @@ The `SelfTest` subsystem contains only the `Validation` unit. When `Program.Run`
 1. `PrintValidationHeader` writes a Markdown heading and a table containing tool version,
    machine name, OS description, .NET runtime description, and timestamp.
 2. A `DemaConsulting.TestResults.TestResults` object is constructed to accumulate results.
-3. Each test runner (`RunVersionTest`, `RunHelpTest`) creates a `TemporaryDirectory`, constructs
-   a log file path via `Path.Join`, invokes `Program.Run` with controlled
+3. Each test runner (`RunVersionTest`, `RunHelpTest`) creates a `TemporaryDirectory`, builds
+   a log file path with `TemporaryDirectory.PathOf` (`FsPath.Join`), invokes `Program.Run` with controlled
    arguments (capturing output to the log file via `--log`), reads the log, and asserts the
    expected content is present. Pass or fail is recorded; any exception is caught and recorded
    via `HandleTestException` so execution continues with the next test.
@@ -44,17 +44,19 @@ The `SelfTest` subsystem contains only the `Validation` unit. When `Program.Run`
 5. If `context.ResultsFile` is set, `WriteResultsFile` serializes the results. An unsupported
    file extension causes `WriteError` to be called and no file is written.
 
-Besides the version and help tests, `RunCommandTests` runs one self-test for each PDF command
-(`PdfKitTool_InfoCommand`, `_TextCommand`, `_StructureCommand`, `_MergeCommand`, `_PagesCommand`,
-`_MetadataCommand`, `_DecryptCommand`, `_VerifyCommand`, and `_CheckUaCommand`), so `--validate`
-proves every command in the deployment environment. The tests need no fixture files, network, or
-installed certificates: each generates small documents in memory with PdfKit (`PdfKitCore`) and
-writes them into its `TemporaryDirectory`; the `verify` test signs a document with a self-signed
-certificate that it creates, using `PdfDocumentSigner` and `PdfCertificateSigner` of
-`PdfKitSigning`. Each test runs its command through `Program.Run` with `--silent` and `--log`,
+Besides the version and help tests, `RunCommandTests` runs one self-test for each PDF command (`PdfKitTool_InfoCommand`,
+`_TextCommand`, `_StructureCommand`, `_MergeCommand`, `_PagesCommand`, `_MetadataCommand`, `_DecryptCommand`,
+`_VerifyCommand`, and `_CheckUaCommand`), so `--validate` proves every command in the deployment environment. The tests
+need no fixture files, network, or installed certificates: each generates small documents in memory with PdfKit
+(`PdfKitCore`) and writes them into its `TemporaryDirectory` through the file scope of that directory (FileScope); the
+`verify` test signs a document with a self-signed certificate that it creates, using `PdfDocumentSigner` and
+`PdfCertificateSigner` of `PdfKitSigning`. Each test runs its command through `Program.Run` with `--silent` and `--log`,
 reads the log, and checks the exit code and a fragment of the report.
 
-The `TemporaryDirectory` nested class manages temporary directory creation and deletion. Its
+The `TemporaryDirectory` nested class manages temporary directory creation and deletion, and owns the FileScope scope
+over the directory. It creates and deletes the folder through `FileScopeGaps`, the one unit where the tool suppresses
+the banned-API rule for the System.IO file-system types (FileScope has no scratch folder or folder-tree deletion yet;
+see *PdfKitTool*, Design Constraints). Its
 constructor wraps `IOException`, `UnauthorizedAccessException`, and `ArgumentException` in
 `InvalidOperationException`. Its `Dispose` method attempts best-effort deletion; `IOException`
 and `UnauthorizedAccessException` during cleanup are silently ignored.

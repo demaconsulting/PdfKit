@@ -22,7 +22,10 @@ runner compares the exit code and the output with the `exit` and `expect` values
 
 Integration tests run on .NET 10.0 and .NET 11.0 across Windows, Linux, and macOS.
 All scenarios are expected to produce identical results on all supported runtime and platform
-combinations. Temporary files and directories are created and cleaned up within each test.
+combinations. Temporary files and directories are created and cleaned up within each test. The tests create their
+folders with `TempWorkspace` or `TempFolder` (test helpers in `test/DemaConsulting.PdfKit.Tool.Tests/`); `TempWorkspace`
+also owns a trusted FileScope scope over its folder for the fixtures and creates the symbolic links, junctions, and hard
+links of the link scenarios, which skip where the platform or user cannot create them.
 
 ## Acceptance Criteria
 
@@ -173,6 +176,17 @@ no tag tree. This scenario is tested by `PdfKitTool_MergeAndPages_BookmarksField
 **PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput**: `pages`, `merge`, `metadata`, and `decrypt` are run
 with the input file as the output file. Each exits with code 1 and says `is the input file`, and the input file is
 unchanged. This scenario is tested by `PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput`.
+
+**PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput**: `decrypt` is run with an output
+path that reaches the folder of the input through a directory link (a junction on Windows). The exit code is 1, the
+output says `is the input file`, and the input file is unchanged. The scenario is skipped where directory links
+cannot be created. This scenario is tested by
+`PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput`.
+
+**PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles**: `merge` and then `pages` are run in a folder with relative
+file names, so the paths resolve against the working directory of the run; both exit with code 0 and the folder holds
+exactly the inputs and the two outputs, so no temporary file of the atomic write remains. This scenario is tested by
+`PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles`.
 
 **PdfKitTool_DecryptCommand_File_WritesCopy**: `decrypt a.pdf -o copy.pdf` is run on a file that is not encrypted;
 the exit code is 0, the output names the copy, and the copy exists. This scenario is tested by

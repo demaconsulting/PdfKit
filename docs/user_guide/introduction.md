@@ -3,7 +3,7 @@
 The following diagram shows how an application uses the `DemaConsulting.PdfKit.Core` library and how a user or CI
 pipeline runs the `pdfkit` tool.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, Commands, SelfTest, and Utilities, using the HelpCards and TestResults libraries), whose commands (info, text, structure, merge, pages, metadata, decrypt, verify, and check-ua) call the libraries to read and write PDF files and print text and reports, and which also outputs help, usage, and TRX or JUnit validation results](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, Commands, and SelfTest, using the HelpCards, TestResults, and FileScope libraries), whose commands (info, text, structure, merge, pages, metadata, decrypt, verify, and check-ua) call the libraries to read and write PDF files and print text and reports, and which also outputs help, usage, and TRX or JUnit validation results](architecture.svg)
 
 ## Purpose
 
@@ -129,14 +129,18 @@ dotnet add package DemaConsulting.PdfKit.Signing
 The tool needs the .NET 10 SDK or later. Install it globally using the .NET CLI:
 
 ```bash
-dotnet tool install -g DemaConsulting.PdfKit.Tool
+dotnet tool install -g DemaConsulting.PdfKit.Tool --prerelease
 ```
+
+The tool is a prerelease version for now, because it depends on the prerelease package DemaConsulting.FileScope; a
+stable tool version needs a stable FileScope version. Until then, `dotnet tool install` needs `--prerelease` (or an
+explicit `--version`).
 
 For a repository or CI pipeline, install it as a local tool instead:
 
 ```bash
 dotnet new tool-manifest
-dotnet tool install --local DemaConsulting.PdfKit.Tool
+dotnet tool install --local DemaConsulting.PdfKit.Tool --prerelease
 ```
 
 # Tool Usage
@@ -233,9 +237,9 @@ allowed to open and change.
 the signer, the time, the SubFilter, whether the signature is intact, whether it is trusted, the revision it covers, how
 later changes are classified and whether they are permitted, the timestamp, and any issues; it ends with whether the
 verification covered the whole document. With `--trust`, the certificate chain of each signer must lead to one of the
-given certificates (DER or PEM files; revocation is not checked); without it, trust is not evaluated. The exit code is 0
-only when the file has at least one signature, the verification was complete, every signature is intact, and, with
-`--trust`, trusted.
+given certificates (DER files, or PEM files with one or more certificates; revocation is not checked); without it, trust
+is not evaluated. The exit code is 0 only when the file has at least one signature, the verification was complete, every
+signature is intact, and, with `--trust`, trusted.
 
 `pdfkit check-ua <file>` runs the PDF/UA checks of the library and prints one line per issue, with the page where there
 is one. The exit code is 0 when there are no issues and 1 otherwise; a clean result shows that the tested rules hold and
@@ -4290,7 +4294,8 @@ pdfkit --log output.log
 ```
 
 The folder of the log file is created when it does not exist, for example with
-`--log artifacts/logs/tool.log`.
+`--log artifacts/logs/tool.log`. An existing log file is overwritten, not appended to, and only when the new log opens,
+so a log that cannot be opened keeps the previous one; a link at its place is written through.
 
 ## Error Handling
 

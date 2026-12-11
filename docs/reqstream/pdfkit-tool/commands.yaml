@@ -181,6 +181,7 @@ sections:
             children:
               - PdfKitTool-PdfFile-Open
               - PdfKitTool-PdfFile-Save
+              - PdfKitTool-PdfFile-InputFile
               - PdfKitTool-PdfFile-DescribeInfo
             tests:
               - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument

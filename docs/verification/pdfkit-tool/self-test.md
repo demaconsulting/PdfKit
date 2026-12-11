@@ -5,7 +5,7 @@
 The `SelfTest` subsystem is verified by integration tests defined in
 `SelfTestSubsystemTests.cs`. Each test exercises `Validation.Run` with a real `Context` to
 confirm that the subsystem produces correct output and result files across the supported
-result-format options. No mocking is applied; `Context`, `Program`, and `PathHelpers` all
+result-format options. No mocking is applied; `Context`, `Program`, and FileScope all
 execute their real implementations. Temporary directories are used for result file output to
 keep tests isolated and leave no permanent file-system side-effects.
 

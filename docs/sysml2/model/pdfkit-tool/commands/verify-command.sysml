@@ -22,4 +22,6 @@ package PdfKitTool_VerifyCommand {
     dependency VerifyCommand to PdfFile;
     // Writes the report and the verdict
     dependency VerifyCommand to Context;
+    // Reads the trust-root certificate files through the scope of the context
+    dependency VerifyCommand to SharedPackages::FileScope;
 }

@@ -20,8 +20,12 @@ sections:
                   Every command reports these failures the same way. A user must be able to tell which file
                   could not be opened and why, and a password failure must point to the option that supplies
                   the password.
+                children:
+                  - PdfKit-Shared-FileScope-ReadFile
+                  - PdfKit-Shared-FileScope-BaseFolder
                 tests:
                   - PdfFile_Open_MissingFile_ThrowsFileNotFoundException
+                  - PdfFile_ReadAllBytes_MissingFile_ThrowsFileNotFoundExceptionWithPath
                   - PdfFile_Open_NotAPdf_ThrowsInvalidDataException
                   - PdfFile_Open_ValidFile_ReturnsDocument
                   - PdfFile_ReadFailure_PasswordException_PointsToPasswordOption
@@ -33,8 +37,14 @@ sections:
                 justification: |
                   Overwriting an input file destroys the user's data. Different spellings of the same path
                   must be recognized, and a missing output must be reported before any work is done.
+                  Two paths name the same file when their real paths are equal, so a symbolic link, a
+                  junction, a dot-segment spelling, or a letter-case variant cannot hide an input.
+                children:
+                  - PdfKit-Shared-FileScope-RealPath
                 tests:
                   - PdfFile_RequireOutput_SameAsInput_ThrowsArgumentException
+                  - PdfFile_RequireOutput_RelativeDotSegmentSpelling_ThrowsArgumentException
+                  - PdfFile_RequireOutput_CaseVariantOfInput_ThrowsArgumentExceptionOnCaseInsensitivePlatforms
                   - PdfFile_RequireOutput_MissingOrDifferent_RefusesOrReturns
                   - PdfFile_OutputIsSymbolicLinkToInput_RefusedAndSaveKeepsTarget
                   - PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException
@@ -45,12 +55,33 @@ sections:
                   existing file.
                 justification: |
                   A command must be able to write its result into a folder that does not exist yet, and
-                  running a command again must replace the earlier result.
+                  running a command again must replace the earlier result. A failed save must leave the
+                  earlier result in place and no temporary file behind, and an output that is a link or hard
+                  link must be replaced, never written through.
+                children:
+                  - PdfKit-Shared-FileScope-AtomicWrite
+                  - PdfKitTool-FileScopeGaps-AtomicWrite
                 tests:
                   - PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile
+                  - PdfFile_Save_ExistingOutput_ReplacesAtomicallyAndLeavesNoTemporaryFile
+                  - PdfFile_Save_OutputIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile
                   - PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged
-                  - PdfFile_WriteFile_WriteFails_KeepsDestinationAndLeavesNoTemporaryFile
+                  - PdfFile_Save_FolderOfOutputIsFile_ThrowsAndKeepsFile
+                  - PdfFile_WriteText_OutputIsFolder_ThrowsAndLeavesNoTemporaryFile
                   - PdfFile_WriteText_MissingFolder_WritesUtf8WithoutPreamble
+
+              - id: PdfKitTool-PdfFile-InputFile
+                title: >-
+                  The PdfFile class shall tell whether a path names an existing regular file, and never take
+                  a folder, a missing path, or a path that the file scope refuses for one.
+                justification: |
+                  The merge command must decide whether an argument such as `report.pdf:1-3` is a file
+                  name or a file name with a page range. Only a file can be an input, so a folder with a
+                  name that ends in a colon and digits must not stop the range from being split, and a
+                  path that cannot be checked must be answered, never raised, because the argument may
+                  well be a file name with a range.
+                tests:
+                  - PdfFile_IsFile_FileFolderMissingAndInvalid_OnlyFileIsTrue
 
               - id: PdfKitTool-PdfFile-DescribeInfo
                 title: >-

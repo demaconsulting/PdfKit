@@ -46,6 +46,11 @@
     </PackageReference>
   </ItemGroup>
 
+  <!-- File access: the tool reads and writes through FileScope, so the tests use the same scope for fixture IO -->
+  <ItemGroup>
+    <PackageReference Include="DemaConsulting.FileScope" Version="0.1.0-beta.2" />
+  </ItemGroup>
+
   <!-- Code Analysis Dependencies -->
   <ItemGroup>
     <!-- Analyzer packages use child-element form to configure both PrivateAssets and IncludeAssets:

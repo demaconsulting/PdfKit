@@ -56,8 +56,9 @@ same width. The method is `internal` so that the tests can format a table with l
 - *Parameters*: `Context context`, `DemaConsulting.TestResults.TestResults testResults`.
 - *Returns*: `void`.
 
-Creates a `TemporaryDirectory`, constructs a log path with `Path.Join`,
-invokes `Program.Run` with `["--silent", "--log", logFile, "--version"]`, reads the log, and
+Creates a `TemporaryDirectory`, builds a log path with `TemporaryDirectory.PathOf` (`FsPath.Join`),
+invokes `Program.Run` with `["--silent", "--log", logFile, "--version"]`, reads the log through the scope of the
+directory, and
 asserts the content matches a semver-like regex (`\b\d+\.\d+\.\d+`). Records pass or fail.
 Any exception is caught by a broad `catch (Exception)` and recorded via `HandleTestException`.
 
@@ -66,8 +67,9 @@ Any exception is caught by a broad `catch (Exception)` and recorded via `HandleT
 - *Parameters*: `Context context`, `DemaConsulting.TestResults.TestResults testResults`.
 - *Returns*: `void`.
 
-Creates a `TemporaryDirectory`, constructs a log path with `Path.Join`,
-invokes `Program.Run` with `["--silent", "--log", logFile, "--help"]`, reads the log, and
+Creates a `TemporaryDirectory`, builds a log path with `TemporaryDirectory.PathOf` (`FsPath.Join`),
+invokes `Program.Run` with `["--silent", "--log", logFile, "--help"]`, reads the log through the scope of the
+directory, and
 asserts the content contains both `"Usage:"` and `"Options:"`. Records pass or fail. Any
 exception is caught by a broad `catch (Exception)` and recorded via `HandleTestException`.
 
@@ -113,9 +115,9 @@ file, network access, or installed certificate is needed.
 
 Determines the format from the file extension: `.trx` uses `TrxSerializer.Serialize`; `.xml`
 uses `JUnitSerializer.Serialize`. Any other extension calls `context.WriteError` with a
-descriptive message and returns without writing. Before writing, it calls
-`PathHelpers.CreateParentDirectory` so the folder of the results file is created when it does
-not exist. Folder-creation and file-write exceptions are caught by a broad
+descriptive message and returns without writing. Otherwise it writes the file with `context.Files.WriteAllText`, which
+creates the folder of the results file when it does not exist and replaces an existing file in one step. Failures of the
+write (including FileScope's `PathException` for a malformed path) are caught by a broad
 `catch (Exception)` and reported via `context.WriteError`.
 
 **CreateTestResult**: Creates a `TestResult` pre-populated with class and code-base metadata.
@@ -139,10 +141,15 @@ not exist. Folder-creation and file-write exceptions are caught by a broad
 Sets `test.Outcome` to `Failed`, records `ex.Message` as `test.ErrorMessage`, and calls
 `context.WriteError` with a failure message.
 
-**TemporaryDirectory** (nested class): Manages a temporary directory for test execution.
-Implements `IDisposable`. The constructor calls `Directory.CreateDirectory` and wraps
+**TemporaryDirectory** (nested class): Manages a scratch directory for test execution.
+Implements `IDisposable`. It holds no suppression of its own: the folder is created and deleted by `FileScopeGaps`, the
+one unit that uses the System.IO file-system types that `BannedSymbols.txt` bans, because FileScope has no scratch
+folder or folder-tree deletion yet. The constructor calls `FileScopeGaps.CreateScratchFolder` (a private,
+uniquely named folder in the system temporary folder), creates a trusted `Scope` over it (`Files`), and wraps
 `IOException`, `UnauthorizedAccessException`, and `ArgumentException` in
-`InvalidOperationException`. `Dispose` attempts best-effort deletion of the directory tree;
+`InvalidOperationException`. `PathOf` builds the path of an entry with `FsPath.Join`, which refuses a rooted name.
+Every file inside the folder is read and written through `Files`. `Dispose` disposes the scope and then attempts
+best-effort deletion of the directory tree with `FileScopeGaps.DeleteTree`, which never enters a link;
 `IOException` and `UnauthorizedAccessException` during cleanup are silently ignored.
 
 #### Error Handling
@@ -163,7 +170,9 @@ the method returns without writing a file, causing `context.ExitCode` to return 
 - **Context** — output channel for header lines, test result lines, and summary totals.
 - **Program** — `Program.Run` is called within each test runner to exercise the tool, including
   each PDF command.
-- **PathHelpers** — `CreateParentDirectory` creates the folder of the results file.
+- **FileScope** (Shared Package) — `Scope.WriteAllText` writes the results file and creates its folder; the scope of
+  the scratch directory reads and writes the test files; `FsPath.Join` builds their paths.
+- **FileScopeGaps** — `CreateScratchFolder` and `DeleteTree` create and delete the scratch directory.
 - **PdfKitCore** — `PdfDocument` and the content builder generate the documents that the command
   self-tests read.
 - **PdfKitSigning** — `PdfDocumentSigner` and `PdfCertificateSigner` sign the document of the
