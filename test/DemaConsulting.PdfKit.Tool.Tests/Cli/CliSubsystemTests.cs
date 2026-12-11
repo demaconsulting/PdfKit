@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Cli;
 
 namespace DemaConsulting.PdfKit.Tool.Tests.Cli;
@@ -256,7 +257,7 @@ public class CliSubsystemTests
     public void CliSubsystem_ResultsFlow_ContextAndProgram_WritesResultsFile()
     {
         // Arrange: temporary results file path and validation command with results output
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var resultsFile = workspace.PathOf("cli_test.trx");
         var args = new[] { "--validate", "--silent", "--results", resultsFile };
 
@@ -277,7 +278,7 @@ public class CliSubsystemTests
     public void CliSubsystem_LogFlow_ContextAndProgram_WritesLogFile()
     {
         // Arrange: temporary log file path and version command with log output
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var logFile = workspace.PathOf("cli_test.log");
         var args = new[] { "--version", "--log", logFile };
 
@@ -362,7 +363,7 @@ public class CliSubsystemTests
     public void CliSubsystem_ResultAliasFlow_ContextAndProgram_WritesResultsFile()
     {
         // Arrange: temporary results file path and validation command with legacy --result alias
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var resultsFile = workspace.PathOf("cli_test.trx");
         var args = new[] { "--validate", "--silent", "--result", resultsFile };
 
@@ -383,7 +384,7 @@ public class CliSubsystemTests
     public void CliSubsystem_DepthFlow_ContextAndProgram_AdjustsHeadingDepth()
     {
         // Arrange: command line with --validate, --depth 2, and a log file to capture output
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var logFile = workspace.PathOf("cli_test.log");
         var args = new[] { "--validate", "--silent", "--depth", "2", "--log", logFile };
 
@@ -429,9 +430,9 @@ public class CliSubsystemTests
     public void CliSubsystem_CommandFlow_ContextAndProgram_RunsCommandWithoutBanner()
     {
         // Arrange: a PDF file, and a log file that captures the silent output
-        using var folder = new Commands.CommandTestSupport.TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", Commands.CommandTestSupport.CreateDocument(2));
-        var logFile = folder.File("command.log");
+        var logFile = folder.PathOf("command.log");
 
         // Act: run the info command with the global options after the command
         using (var context = Context.Create(["info", path, "--silent", "--log", logFile]))

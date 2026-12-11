@@ -204,8 +204,6 @@ here.
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
     - **Context (Unit)** — command-line argument parser and I/O owner
-    - **FileScopeGaps (Unit)** — the file operations FileScope does not offer yet (the only use of the banned System.IO
-      types)
     - **HelpCommand (Unit)** — built-in help command
   - **Commands (Subsystem)** — PDF commands
     - **CommandDispatcher (Unit)** — dispatches the command named on the command line
@@ -294,8 +292,10 @@ plus the Cli, Commands, and SelfTest subsystems. The tool project references the
 and PdfKitSigning projects so that the libraries ship inside the tool package, and the model shows the dependency of
 PdfKitTool on the three systems; the runtime OTS item CryptographyPkcs reaches the tool through PdfKitSigning and is
 modeled as a part of PdfKitTool too. Every file and path operation of the tool goes through the Shared Package
-FileScope, also a part of PdfKitTool; a banned-API rule (`BannedSymbols.txt`) keeps the System.IO file-system types
-out of the tool apart from one documented exception (see *Shared Package Integration Design*). The Core, Layout, and
+FileScope, also a part of PdfKitTool; the banned-API list that FileScope ships keeps the System.IO file-system types
+out of the tool, with the single documented exception of the `--log` stream (`Context.OpenLogStream`, a targeted
+RS0030 suppression, because FileScope has no truncate-on-successful-open stream; see *Shared Package Integration
+Design*). The Core, Layout, and
 Signing libraries do not use FileScope, so they stay free of it.
 
 The diagram below complements the structure view by showing the systems in their run-time context:
@@ -426,11 +426,10 @@ src/
 │                                   PdfDocumentTimestampOptions.cs, PdfSubFilter.cs, PdfSigningResult.cs)
 └── DemaConsulting.PdfKit.Tool/   — PdfKitTool dotnet tool (command pdfkit)
     ├── Program.cs                — entry point and execution orchestrator
-    ├── Cli/                      — command-line interface subsystem (Context.cs, FileScopeGaps.cs, HelpCommand.cs)
+    ├── Cli/                      — command-line interface subsystem (Context.cs, HelpCommand.cs)
     ├── Commands/                 — PDF commands subsystem (CommandDispatcher.cs, ArgumentReader.cs,
     │                               PageRangeParser.cs, PdfFile.cs, and one {Command}Command.cs per command)
     ├── Help/                     — built-in help cards (Markdown with front matter), embedded in the assembly
-    ├── BannedSymbols.txt         — banned-API rule that routes file and path access through FileScope
     └── SelfTest/                 — self-validation subsystem (Validation.cs)
 ```
 

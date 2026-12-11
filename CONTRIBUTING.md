@@ -342,7 +342,8 @@ Releases are managed by project maintainers. The process includes:
 5. Create GitHub release with artifacts and release notes
 
 **Prerelease note**: the `DemaConsulting.PdfKit.Tool` package depends on `DemaConsulting.FileScope`, which is a
-prerelease package (`0.1.0-beta.x`). NuGet refuses to pack a stable package that has a prerelease dependency (warning
+prerelease package (currently `0.1.0-beta.3`). NuGet refuses to pack a stable package that has a prerelease dependency
+(warning
 NU5104, "A stable release of a package should not have a prerelease dependency"), so releases of the tool must use a
 prerelease version (for example `1.0.0-beta.1`, which the release workflow marks as a GitHub prerelease because it
 contains a `-`) until FileScope ships a stable version. The Core, Layout, and Signing libraries do not depend on

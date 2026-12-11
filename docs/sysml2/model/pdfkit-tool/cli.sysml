@@ -1,6 +1,5 @@
 package PdfKitTool_CliSubsystem {
     public import PdfKitTool_Context::*;
-    public import PdfKitTool_FileScopeGaps::*;
     public import PdfKitTool_HelpCommand::*;
     private import SoftwareItemMetadata::*;
 
@@ -15,7 +14,6 @@ package PdfKitTool_CliSubsystem {
         }
 
         part context : Context;
-        part fileScopeGaps : FileScopeGaps;
         part helpCommand : HelpCommand;
     }
 }

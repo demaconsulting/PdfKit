@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Tool.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
@@ -36,16 +37,16 @@ public class PdfFileTests
     public void PdfFile_IsFile_FileFolderMissingAndInvalid_OnlyFileIsTrue()
     {
         // Arrange: a file, a folder, and a scope over their folder
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var file = workspace.Write("a.pdf", CreateDocument(1));
         var folder = workspace.PathOf("folder");
         Directory.CreateDirectory(folder);
 
         // Act / Assert: only the file counts
-        Assert.True(PdfFile.IsFile(workspace.Files, file));
-        Assert.False(PdfFile.IsFile(workspace.Files, folder));
-        Assert.False(PdfFile.IsFile(workspace.Files, workspace.PathOf("missing.pdf")));
-        Assert.False(PdfFile.IsFile(workspace.Files, "bad\0name.pdf"));
+        Assert.True(PdfFile.IsFile(workspace.Scope, file));
+        Assert.False(PdfFile.IsFile(workspace.Scope, folder));
+        Assert.False(PdfFile.IsFile(workspace.Scope, workspace.PathOf("missing.pdf")));
+        Assert.False(PdfFile.IsFile(workspace.Scope, "bad\0name.pdf"));
     }
     /// <summary>
     ///     Test that opening a file that does not exist reports the file name.
@@ -54,11 +55,11 @@ public class PdfFileTests
     public void PdfFile_Open_MissingFile_ThrowsFileNotFoundException()
     {
         // Arrange: a path that does not exist
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var path = workspace.PathOf("missing.pdf");
 
         // Act: open it
-        var exception = Assert.Throws<FileNotFoundException>(() => PdfFile.Open(workspace.Files, path, null));
+        var exception = Assert.Throws<FileNotFoundException>(() => PdfFile.Open(workspace.Scope, path, null));
 
         // Assert: the message names the file
         Assert.Contains("File not found", exception.Message, StringComparison.Ordinal);
@@ -72,11 +73,11 @@ public class PdfFileTests
     public void PdfFile_Open_NotAPdf_ThrowsInvalidDataException()
     {
         // Arrange: a text file
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var path = workspace.Write("text.pdf", "this is not a PDF file"u8.ToArray());
 
         // Act: open it
-        var exception = Assert.Throws<InvalidDataException>(() => PdfFile.Open(workspace.Files, path, null));
+        var exception = Assert.Throws<InvalidDataException>(() => PdfFile.Open(workspace.Scope, path, null));
 
         // Assert: the message starts with the file that could not be read
         Assert.StartsWith($"Cannot read '{path}':", exception.Message, StringComparison.Ordinal);
@@ -89,11 +90,11 @@ public class PdfFileTests
     public void PdfFile_Open_ValidFile_ReturnsDocument()
     {
         // Arrange: a two-page file
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var path = workspace.Write("two.pdf", CreateDocument(2));
 
         // Act: open it
-        using var document = PdfFile.Open(workspace.Files, path, null);
+        using var document = PdfFile.Open(workspace.Scope, path, null);
 
         // Assert: both pages are there
         Assert.Equal(2, document.PageCount);
@@ -121,12 +122,12 @@ public class PdfFileTests
     public void PdfFile_RequireOutput_SameAsInput_ThrowsArgumentException()
     {
         // Arrange: an input and an output that names the same file through a parent segment
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var input = workspace.PathOf("a.pdf");
-        var output = Path.Join(workspace.Root, "sub", "..", "a.pdf");
+        var output = Path.Join(workspace.Path, "sub", "..", "a.pdf");
 
         // Act: require the output
-        var exception = Assert.Throws<ArgumentException>(() => PdfFile.RequireOutput(workspace.Files, output, [input]));
+        var exception = Assert.Throws<ArgumentException>(() => PdfFile.RequireOutput(workspace.Scope, output, [input]));
 
         // Assert: the message says the output is the input
         Assert.Contains("is the input file", exception.Message, StringComparison.Ordinal);
@@ -140,12 +141,12 @@ public class PdfFileTests
     public void PdfFile_RequireOutput_RelativeDotSegmentSpelling_ThrowsArgumentException()
     {
         // Arrange: an existing input and a relative output that goes down into a folder and back up
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         workspace.Write("a.pdf", CreateDocument(1));
         var output = Path.Join(".", "sub", "..", "a.pdf");
 
         // Act: require the output against the scope whose base folder holds the input
-        var exception = Assert.Throws<ArgumentException>(() => PdfFile.RequireOutput(workspace.Files, output, ["a.pdf"]));
+        var exception = Assert.Throws<ArgumentException>(() => PdfFile.RequireOutput(workspace.Scope, output, ["a.pdf"]));
 
         // Assert: refused as the input file
         Assert.Contains("is the input file", exception.Message, StringComparison.Ordinal);
@@ -165,12 +166,12 @@ public class PdfFileTests
             return;
         }
 
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var input = workspace.Write("a.pdf", CreateDocument(1));
         var output = workspace.PathOf("A.PDF");
 
         // Act: require the output
-        var exception = Assert.Throws<ArgumentException>(() => PdfFile.RequireOutput(workspace.Files, output, [input]));
+        var exception = Assert.Throws<ArgumentException>(() => PdfFile.RequireOutput(workspace.Scope, output, [input]));
 
         // Assert: the message says the output is the input
         Assert.Contains("is the input file", exception.Message, StringComparison.Ordinal);
@@ -183,11 +184,11 @@ public class PdfFileTests
     public void PdfFile_RequireOutput_MissingOrDifferent_RefusesOrReturns()
     {
         // Arrange: a scope over a folder
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
 
         // Act / Assert: no output is an error; another file is accepted
-        Assert.Contains("output file is required", Assert.Throws<ArgumentException>(() => PdfFile.RequireOutput(workspace.Files, null, ["a.pdf"])).Message, StringComparison.Ordinal);
-        Assert.Equal("b.pdf", PdfFile.RequireOutput(workspace.Files, "b.pdf", ["a.pdf"]));
+        Assert.Contains("output file is required", Assert.Throws<ArgumentException>(() => PdfFile.RequireOutput(workspace.Scope, null, ["a.pdf"])).Message, StringComparison.Ordinal);
+        Assert.Equal("b.pdf", PdfFile.RequireOutput(workspace.Scope, "b.pdf", ["a.pdf"]));
     }
 
     /// <summary>
@@ -197,17 +198,17 @@ public class PdfFileTests
     public void PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile()
     {
         // Arrange: a document, an output in a folder that does not exist, and a stale file at the output
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         using var document = PdfDocument.Open(CreateDocument(1));
         var output = workspace.PathOf(Path.Join("new", "out.pdf"));
 
         // Act: save twice
-        PdfFile.Save(workspace.Files, document, output);
+        PdfFile.Save(workspace.Scope, document, output);
         workspace.Write(Path.Join("new", "out.pdf"), "stale");
-        PdfFile.Save(workspace.Files, document, output);
+        PdfFile.Save(workspace.Scope, document, output);
 
         // Assert: the file is a PDF again
-        using var saved = PdfFile.Open(workspace.Files, output, null);
+        using var saved = PdfFile.Open(workspace.Scope, output, null);
         Assert.Equal(1, saved.PageCount);
     }
 
@@ -218,16 +219,16 @@ public class PdfFileTests
     public void PdfFile_Save_ExistingOutput_ReplacesAtomicallyAndLeavesNoTemporaryFile()
     {
         // Arrange: an existing output with other content
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var output = workspace.Write("out.pdf", CreateDocument(3));
         using var document = PdfDocument.Open(CreateDocument(1));
 
         // Act: save over it
-        PdfFile.Save(workspace.Files, document, output);
+        PdfFile.Save(workspace.Scope, document, output);
 
         // Assert: the folder holds only the output, which is the new document
-        Assert.Equal([output], Directory.GetFileSystemEntries(workspace.Root));
-        using var saved = PdfFile.Open(workspace.Files, output, null);
+        Assert.Equal([output], Directory.GetFileSystemEntries(workspace.Path));
+        using var saved = PdfFile.Open(workspace.Scope, output, null);
         Assert.Equal(1, saved.PageCount);
     }
 
@@ -239,11 +240,11 @@ public class PdfFileTests
     public void PdfFile_Save_OutputIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile()
     {
         // Arrange: a file and a hard link to its data; platforms that cannot create one skip the test
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var other = workspace.Write("other.pdf", CreateDocument(2));
         var original = File.ReadAllBytes(other);
         var link = workspace.PathOf("hard.pdf");
-        if (!TempWorkspace.TryCreateHardLink(link, other))
+        if (!LinkHelper.TryCreateHardLink(link, other))
         {
             Assert.Skip("This platform cannot create hard links.");
             return;
@@ -251,11 +252,11 @@ public class PdfFileTests
 
         // Act: save another document over the hard link
         using var document = PdfDocument.Open(CreateDocument(1));
-        PdfFile.Save(workspace.Files, document, link);
+        PdfFile.Save(workspace.Scope, document, link);
 
         // Assert: the other file still has its data and the link name holds the new document
         Assert.Equal(original, File.ReadAllBytes(other));
-        using var saved = PdfFile.Open(workspace.Files, link, null);
+        using var saved = PdfFile.Open(workspace.Scope, link, null);
         Assert.Equal(1, saved.PageCount);
     }
 
@@ -287,26 +288,26 @@ public class PdfFileTests
     public void PdfFile_OutputIsSymbolicLinkToInput_RefusedAndSaveKeepsTarget()
     {
         // Arrange: an input and a symbolic link to it; platforms or users that cannot create links skip the test
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var input = workspace.Write("input.pdf", CreateDocument(2));
         var original = File.ReadAllBytes(input);
         var link = workspace.PathOf("link.pdf");
-        if (!TempWorkspace.TryCreateSymbolicLink(link, input))
+        if (!LinkHelper.TryCreateSymbolicLink(link, input))
         {
             Assert.Skip("This platform or user cannot create symbolic links.");
             return;
         }
 
         // Act: the string-path check differs, but the link check refuses; saving over the link is still safe
-        var exception = Assert.Throws<ArgumentException>(() => PdfFile.RequireOutput(workspace.Files, link, [input]));
+        var exception = Assert.Throws<ArgumentException>(() => PdfFile.RequireOutput(workspace.Scope, link, [input]));
         using var document = PdfDocument.Open(CreateDocument(1));
-        PdfFile.Save(workspace.Files, document, link);
+        PdfFile.Save(workspace.Scope, document, link);
 
         // Assert: refused with the usual message, the input is unchanged, and the link became the new file
         Assert.Contains("is the input file", exception.Message, StringComparison.Ordinal);
         Assert.Equal(original, File.ReadAllBytes(input));
         Assert.Null(new FileInfo(link).LinkTarget);
-        using var saved = PdfFile.Open(workspace.Files, link, null);
+        using var saved = PdfFile.Open(workspace.Scope, link, null);
         Assert.Equal(1, saved.PageCount);
     }
 
@@ -318,11 +319,11 @@ public class PdfFileTests
     public void PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged()
     {
         // Arrange: an input and a hard link to the same data; platforms that cannot create one skip the test
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var input = workspace.Write("input.pdf", CreateDocument(2));
         var original = File.ReadAllBytes(input);
         var link = workspace.PathOf("hard.pdf");
-        if (!TempWorkspace.TryCreateHardLink(link, input))
+        if (!LinkHelper.TryCreateHardLink(link, input))
         {
             Assert.Skip("This platform cannot create hard links.");
             return;
@@ -330,12 +331,31 @@ public class PdfFileTests
 
         // Act: save another document over the hard link
         using var document = PdfDocument.Open(CreateDocument(1));
-        PdfFile.Save(workspace.Files, document, link);
+        PdfFile.Save(workspace.Scope, document, link);
 
         // Assert: the input still has its data, and the link name holds the new document
         Assert.Equal(original, File.ReadAllBytes(input));
-        using var saved = PdfFile.Open(workspace.Files, link, null);
+        using var saved = PdfFile.Open(workspace.Scope, link, null);
         Assert.Equal(1, saved.PageCount);
+    }
+
+    /// <summary>
+    ///     Test that an output that is a hard link to an input is refused, because the two names are one file.
+    /// </summary>
+    [Fact]
+    public void PdfFile_RequireOutput_OutputIsHardLinkToInput_ThrowsArgumentException()
+    {
+        // Arrange: an input and a hard link to the same data (no privilege is needed on any platform)
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
+        var input = workspace.Write("input.pdf", CreateDocument(2));
+        var link = workspace.PathOf("hard.pdf");
+        Assert.True(LinkHelper.TryCreateHardLink(link, input), "A hard link should be creatable on every platform.");
+
+        // Act: require the hard link as the output for that input; the real paths differ, the file identities do not
+        var exception = Assert.Throws<ArgumentException>(() => PdfFile.RequireOutput(workspace.Scope, link, [input]));
+
+        // Assert: refused with the usual message
+        Assert.Contains("is the input file", exception.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -345,10 +365,10 @@ public class PdfFileTests
     public void PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException()
     {
         // Arrange: an input folder and a link to it (a junction on Windows, which needs no privilege)
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var input = workspace.Write(Path.Join("real", "a.pdf"), CreateDocument(1));
         var linkFolder = workspace.PathOf("linked");
-        if (!TempWorkspace.TryCreateJunction(linkFolder, workspace.PathOf("real")))
+        if (!LinkHelper.TryCreateJunction(linkFolder, workspace.PathOf("real")))
         {
             Assert.Skip("This platform or user cannot create directory links.");
             return;
@@ -356,7 +376,7 @@ public class PdfFileTests
 
         // Act: require an output in the linked folder, which is the input file seen through the link
         var exception = Assert.Throws<ArgumentException>(() =>
-            PdfFile.RequireOutput(workspace.Files, Path.Join(linkFolder, "a.pdf"), [input]));
+            PdfFile.RequireOutput(workspace.Scope, Path.Join(linkFolder, "a.pdf"), [input]));
 
         // Assert: the message says the output is the input
         Assert.Contains("is the input file", exception.Message, StringComparison.Ordinal);
@@ -369,11 +389,11 @@ public class PdfFileTests
     public void PdfFile_ReadAllBytes_MissingFile_ThrowsFileNotFoundExceptionWithPath()
     {
         // Arrange: a path that does not exist
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var path = workspace.PathOf("missing.pdf");
 
         // Act: read it
-        var exception = Assert.Throws<FileNotFoundException>(() => PdfFile.ReadAllBytes(workspace.Files, path));
+        var exception = Assert.Throws<FileNotFoundException>(() => PdfFile.ReadAllBytes(workspace.Scope, path));
 
         // Assert: the message is the one the commands print for a missing input
         Assert.Equal($"File not found: '{path}'", exception.Message);
@@ -386,15 +406,15 @@ public class PdfFileTests
     public void PdfFile_WriteText_OutputIsFolder_ThrowsAndLeavesNoTemporaryFile()
     {
         // Arrange: a folder where the output file should go
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var folder = workspace.PathOf("out.txt");
         Directory.CreateDirectory(folder);
 
         // Act: write text to it
-        Assert.ThrowsAny<Exception>(() => PdfFile.WriteText(workspace.Files, folder, "text"));
+        Assert.ThrowsAny<Exception>(() => PdfFile.WriteText(workspace.Scope, folder, "text"));
 
         // Assert: the folder holds only the original entry
-        Assert.Equal([folder], Directory.GetFileSystemEntries(workspace.Root));
+        Assert.Equal([folder], Directory.GetFileSystemEntries(workspace.Path));
     }
 
     /// <summary>
@@ -404,16 +424,16 @@ public class PdfFileTests
     public void PdfFile_Save_FolderOfOutputIsFile_ThrowsAndKeepsFile()
     {
         // Arrange: a file where the folder of the output should be
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var blocker = workspace.Write("blocker", "keep");
         using var document = PdfDocument.Open(CreateDocument(1));
 
         // Act: save below the file
-        Assert.ThrowsAny<Exception>(() => PdfFile.Save(workspace.Files, document, Path.Join(blocker, "out.pdf")));
+        Assert.ThrowsAny<Exception>(() => PdfFile.Save(workspace.Scope, document, Path.Join(blocker, "out.pdf")));
 
         // Assert: the file is unchanged and nothing else was created
         Assert.Equal("keep", File.ReadAllText(blocker));
-        Assert.Equal([blocker], Directory.GetFileSystemEntries(workspace.Root));
+        Assert.Equal([blocker], Directory.GetFileSystemEntries(workspace.Path));
     }
 
     /// <summary>
@@ -423,11 +443,11 @@ public class PdfFileTests
     public void PdfFile_WriteText_MissingFolder_WritesUtf8WithoutPreamble()
     {
         // Arrange: a destination in a folder that does not exist
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var destination = workspace.PathOf(Path.Join("new", "deeper", "x.xml"));
 
         // Act: write non-ASCII text
-        PdfFile.WriteText(workspace.Files, destination, "caf\u00e9");
+        PdfFile.WriteText(workspace.Scope, destination, "caf\u00e9");
 
         // Assert: the bytes are UTF-8 with no byte order mark
         Assert.Equal([99, 97, 102, 0xC3, 0xA9], File.ReadAllBytes(destination));

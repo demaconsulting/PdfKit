@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
 
@@ -35,7 +36,7 @@ public class StructureCommandTests
     public void StructureCommand_Run_TaggedDocument_PrintsIndentedTree()
     {
         // Arrange: a tagged document with a heading and a paragraph under a Document element
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("tagged.pdf", CreateTaggedDocument());
 
         // Act: run the command
@@ -59,7 +60,7 @@ public class StructureCommandTests
     public void StructureCommand_Run_UntaggedDocument_ReportsNotTagged()
     {
         // Arrange: a plain document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("plain.pdf", CreateDocument(1));
 
         // Act: run the command
@@ -77,7 +78,7 @@ public class StructureCommandTests
     public void StructureCommand_Run_NoFile_ThrowsArgumentException()
     {
         // Arrange: a context that writes to a log
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
 
         // Act / Assert: the file is required
         Assert.Throws<ArgumentException>(() => Run(folder, StructureCommand.Run));

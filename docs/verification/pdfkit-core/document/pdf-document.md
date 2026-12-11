@@ -23,8 +23,8 @@ result back, the page feature editor and the import options being documented dep
 
 #### Test Environment
 
-The file tests write a temporary file under the system temporary folder and delete it; otherwise N/A - standard test
-environment.
+The file tests write a temporary file in a FileScope `ScratchDirectory` under the system temporary folder, which deletes
+it; otherwise N/A - standard test environment.
 
 #### Acceptance Criteria
 

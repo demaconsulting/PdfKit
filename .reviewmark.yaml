@@ -15,7 +15,6 @@ needs-review:
   - "docs/user_guide/**/*.md"    # User guide documentation
   - "docs/sysml2/**/*.sysml"     # SysML2 architecture model
   - "src/**/Help/**"              # Built-in help cards
-  - "src/**/BannedSymbols.txt"    # Banned-API rule that routes file access through FileScope
   - "test/OtsSoftwareTests/Help/**"  # Sample help cards of the HelpCards OTS tests
   - "test/OtsSoftwareTests/*.csproj"  # Pins the runtime OTS versions under test
   - "src/DemaConsulting.PdfKit.Core/DemaConsulting.PdfKit.Core.csproj"  # Compresses and embeds the font data
@@ -2234,7 +2233,8 @@ reviews:
       - "test/DemaConsulting.PdfKit.Tool.Tests/PdfKitToolTests.cs"          # system integration tests
       - "test/DemaConsulting.PdfKit.Tool.Tests/PdfKitToolTests.Commands.cs"  # PDF command system tests
       - "test/DemaConsulting.PdfKit.Tool.Tests/Runner.cs"                   # system test process runner
-      - "test/DemaConsulting.PdfKit.Tool.Tests/TempWorkspace.cs"            # test workspace and link helpers
+      - "test/DemaConsulting.PdfKit.Tool.Tests/LinkHelper.cs"               # test helper that creates links
+      - "test/DemaConsulting.PdfKit.Tool.Tests/ScratchDirectoryExtensions.cs"  # test helper that writes fixtures
       - "test/DemaConsulting.PdfKit.Tool.Tests/AssemblyInfo.cs"             # test assembly configuration
 
   # PdfKitTool-Design Review (one per system)
@@ -2310,21 +2310,6 @@ reviews:
       - "docs/verification/pdfkit-tool/cli/context.md"                      # unit verification
       - "src/DemaConsulting.PdfKit.Tool/Cli/Context.cs"                     # unit source
       - "test/DemaConsulting.PdfKit.Tool.Tests/Cli/ContextTests.cs"         # unit tests
-
-  # PdfKitTool-Cli-FileScopeGaps Review (one per unit)
-  - id: PdfKitTool-Cli-FileScopeGaps
-    title: Review that PdfKitTool Cli FileScopeGaps Implementation is Correct
-    context:
-      - "docs/design/pdfkit-tool.md"
-      - "docs/reqstream/pdfkit-tool.yaml"
-      - "docs/design/pdfkit-tool/cli.md"
-      - "docs/reqstream/pdfkit-tool/cli.yaml"
-    paths:
-      - "docs/reqstream/pdfkit-tool/cli/file-scope-gaps.yaml"               # unit requirements
-      - "docs/design/pdfkit-tool/cli/file-scope-gaps.md"                    # unit design
-      - "docs/verification/pdfkit-tool/cli/file-scope-gaps.md"              # unit verification
-      - "src/DemaConsulting.PdfKit.Tool/Cli/FileScopeGaps.cs"               # unit source
-      - "test/DemaConsulting.PdfKit.Tool.Tests/Cli/FileScopeGapsTests.cs"   # unit tests
 
   # PdfKitTool-Cli-HelpCommand Review (one per unit)
   - id: PdfKitTool-Cli-HelpCommand
@@ -2742,4 +2727,3 @@ reviews:
       - "docs/reqstream/shared/file-scope.yaml"                     # Shared Package requirements
       - "docs/design/shared/file-scope.md"                          # Shared Package integration design
       - "docs/verification/shared/file-scope.md"                    # Shared Package verification
-      - "src/DemaConsulting.PdfKit.Tool/BannedSymbols.txt"          # banned-API rule: file access through FileScope

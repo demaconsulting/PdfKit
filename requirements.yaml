@@ -143,7 +143,6 @@ includes:
   - docs/reqstream/pdfkit-tool/program.yaml
   - docs/reqstream/pdfkit-tool/cli.yaml
   - docs/reqstream/pdfkit-tool/cli/context.yaml
-  - docs/reqstream/pdfkit-tool/cli/file-scope-gaps.yaml
   - docs/reqstream/pdfkit-tool/cli/help-command.yaml
   - docs/reqstream/pdfkit-tool/commands.yaml
   - docs/reqstream/pdfkit-tool/commands/command-dispatcher.yaml

@@ -138,7 +138,6 @@ input-files:
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md
   - docs/design/pdfkit-tool/cli/context.md
-  - docs/design/pdfkit-tool/cli/file-scope-gaps.md
   - docs/design/pdfkit-tool/cli/help-command.md
   - docs/design/pdfkit-tool/commands.md
   - docs/design/pdfkit-tool/commands/command-dispatcher.md

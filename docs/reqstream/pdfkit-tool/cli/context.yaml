@@ -78,15 +78,32 @@ sections:
                   log file, keeping the previous log when the new one cannot be opened.
                 justification: |
                   Users and CI pipelines direct the log into a folder that a later step collects, which often
-                  does not exist yet, and run the tool again with the same log path. The old log must be
-                  overwritten, not appended to, and a log that cannot be opened must not destroy the previous
-                  one, because that log may be the only record of the earlier run.
-                children:
-                  - PdfKitTool-FileScopeGaps-LogStream
+                  does not exist yet, and run the tool again with the same log path. The log is written entry
+                  by entry so that it survives a crash, so it cannot be written in one step. The old log must
+                  be overwritten, not appended to, and a log that cannot be opened must not destroy the
+                  previous one, because that log may be the only record of the earlier run. FileScope
+                  0.1.0-beta.3 has no stream that truncates only once the open succeeds, so the tool opens the
+                  log itself in one small helper (the only suppression of the banned-API rule).
                 tests:
                   - Context_Create_LogFlag_MissingFolder_CreatesLogFile
                   - Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent
                   - Context_Create_LogFlag_OpenFails_KeepsPreviousLog
+              - id: PdfKitTool-Context-Files
+                title: >-
+                  The Context class shall own one trusted file scope, based on the working directory at the
+                  time it is created, through which the tool resolves and accesses every path of the command
+                  line.
+                justification: |
+                  The tool acts for the person who runs it, so it follows links and enforces no root, and a
+                  relative path means a path below the folder the person ran the tool in. Taking that folder
+                  once, when the run starts, keeps every path of the run pointing at the same file without
+                  hidden process state.
+                children:
+                  - PdfKit-Shared-FileScope-TrustedScope
+                tests:
+                  - Context_Create_LogFlag_MissingFolder_CreatesLogFile
+                  - PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput
+                  - PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput
 
               - id: PdfKitTool-Context-Silent
                 title: The Context class shall suppress console output when the silent flag is set.

@@ -85,7 +85,8 @@ and by timeouts on the tests whose input could make a careless reader loop.
   `net11.0`) and on Windows, Linux, and macOS
 - **Dependencies**: No external services, databases, or network access required
 - **Files**: The fixtures are embedded resources of the test assembly; the file path tests write a temporary file
-  under the system temporary folder and delete it
+  in a scratch folder that FileScope's `ScratchDirectory` creates under the system temporary folder and deletes (the
+  test project references FileScope for this only; the library does not)
 - **Isolation**: Each test opens its own documents; no shared state between tests
 
 ## Acceptance Criteria

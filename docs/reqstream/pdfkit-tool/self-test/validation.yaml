@@ -85,6 +85,6 @@ sections:
                   inside it.
                 children:
                   - PdfKit-Shared-FileScope-JoinPaths
-                  - PdfKitTool-FileScopeGaps-ScratchFolder
+                  - PdfKit-Shared-FileScope-ScratchWorkspace
                 tests:
                   - Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest

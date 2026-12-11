@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Fonts;
 using DemaConsulting.PdfKit.Objects;
@@ -28,35 +29,30 @@ public partial class PdfEmbeddedFontTests
     {
         // Arrange: a synthetic font written to a temporary file and held in a stream
         var data = Font().Build();
-        var path = Path.GetTempFileName();
-        File.WriteAllBytes(path, data);
+        using var workspace = ScratchDirectory.Create("pdfkit-test-");
+        workspace.Scope.WriteFile("font.ttf", data);
+        var path = workspace.PathOf("font.ttf");
         using var stream = new MemoryStream(data);
-        try
-        {
-            // Act: load through each overload, then overwrite the array the first font was loaded from
-            var fromBytes = PdfEmbeddedFont.Load(data);
-            var fromSpan = PdfEmbeddedFont.Load(data.AsSpan());
-            var fromStream = PdfEmbeddedFont.Load(stream);
-            var fromPath = PdfEmbeddedFont.Load(path);
-            Array.Clear(data);
 
-            // Assert: every font is the same face, the stream is open, and the first font still writes a subset
-            foreach (var font in new[] { fromBytes, fromSpan, fromStream, fromPath })
-            {
-                Assert.Equal("Synthetic-Regular", font.BaseFontName);
-                Assert.Equal(9, font.GlyphCount);
-                Assert.Equal([0, 1], font.Encode("A"));
-            }
+        // Act: load through each overload, then overwrite the array the first font was loaded from
+        var fromBytes = PdfEmbeddedFont.Load(data);
+        var fromSpan = PdfEmbeddedFont.Load(data.AsSpan());
+        var fromStream = PdfEmbeddedFont.Load(stream);
+        var fromPath = PdfEmbeddedFont.Load(path);
+        Array.Clear(data);
 
-            Assert.True(stream.CanRead);
-            var (_, objects) = Complete(fromBytes, "A");
-            var program = SfntTestReader.Parse(TestImageCollector.Inflate(Assert.IsType<PdfStream>(objects[3])));
-            Assert.True(program.FileChecksumValid());
-        }
-        finally
+        // Assert: every font is the same face, the stream is open, and the first font still writes a subset
+        foreach (var font in new[] { fromBytes, fromSpan, fromStream, fromPath })
         {
-            File.Delete(path);
+            Assert.Equal("Synthetic-Regular", font.BaseFontName);
+            Assert.Equal(9, font.GlyphCount);
+            Assert.Equal([0, 1], font.Encode("A"));
         }
+
+        Assert.True(stream.CanRead);
+        var (_, objects) = Complete(fromBytes, "A");
+        var program = SfntTestReader.Parse(TestImageCollector.Inflate(Assert.IsType<PdfStream>(objects[3])));
+        Assert.True(program.FileChecksumValid());
     }
 
     /// <summary>
@@ -69,6 +65,7 @@ public partial class PdfEmbeddedFontTests
         var data = Font().Build();
         var closed = new MemoryStream(data);
         closed.Dispose();
+        using var workspace = ScratchDirectory.Create("pdfkit-test-");
 
         // Act / Assert: null input, an unreadable stream, an empty path, and face indexes out of range
         Assert.Throws<ArgumentNullException>(() => PdfEmbeddedFont.Load((byte[])null!));
@@ -78,7 +75,7 @@ public partial class PdfEmbeddedFontTests
         Assert.Throws<ArgumentException>(() => PdfEmbeddedFont.Load(closed));
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfEmbeddedFont.Load(data, -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfEmbeddedFont.Load(data, 1));
-        Assert.Throws<FileNotFoundException>(() => PdfEmbeddedFont.Load(Path.Join(Path.GetTempPath(), Guid.NewGuid() + ".ttf")));
+        Assert.Throws<FileNotFoundException>(() => PdfEmbeddedFont.Load(workspace.PathOf("missing.ttf")));
     }
 
     /// <summary>

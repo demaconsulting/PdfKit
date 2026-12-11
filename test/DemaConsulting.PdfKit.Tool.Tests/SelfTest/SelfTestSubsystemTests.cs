@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Cli;
 using DemaConsulting.PdfKit.Tool.SelfTest;
 
@@ -36,7 +37,7 @@ public class SelfTestSubsystemTests
     public void SelfTestSubsystem_ValidationWorkflow_CommandTests_ReportEveryCommand()
     {
         // Arrange: a log file that captures the silent validation output
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var logFile = workspace.PathOf("self_test_commands.log");
 
         // Act: run validation
@@ -81,7 +82,7 @@ public class SelfTestSubsystemTests
     public void SelfTestSubsystem_ValidationWorkflow_WithTrxFile_GeneratesResults()
     {
         // Arrange: temporary TRX file path and validation command with results output
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var trxFile = workspace.PathOf("test.trx");
         var args = new[] { "--validate", "--silent", "--results", trxFile };
 
@@ -104,7 +105,7 @@ public class SelfTestSubsystemTests
     public void SelfTestSubsystem_ValidationWorkflow_WithJUnitFile_GeneratesResults()
     {
         // Arrange: temporary JUnit XML file path and validation command with results output
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var junitFile = workspace.PathOf("test.xml");
         var args = new[] { "--validate", "--silent", "--results", junitFile };
 
@@ -127,7 +128,7 @@ public class SelfTestSubsystemTests
     public void SelfTestSubsystem_ValidationWorkflow_WithBothResultFiles_GeneratesBothResults()
     {
         // Arrange: setup validation arguments for both TRX and JUnit result file outputs
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var trxFile = workspace.PathOf("test.trx");
         var junitFile = workspace.PathOf("test.xml");
         var trxArgs = new[] { "--validate", "--silent", "--results", trxFile };
@@ -167,7 +168,7 @@ public class SelfTestSubsystemTests
     public void SelfTestSubsystem_ValidationWorkflow_WithUnsupportedExtension_EmitsErrorAndNoFile()
     {
         // Arrange: unsupported results file extension; capture stderr for error message assertion
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var badFile = workspace.PathOf("test.bad");
         var args = new[] { "--validate", "--results", badFile };
         var originalError = Console.Error;

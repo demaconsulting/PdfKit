@@ -26,8 +26,8 @@ of `TreeWriter`, `PdfPage`, and `PdfDocument` (through the structure builder tes
 
 ### Test Environment
 
-The test that opens a file by path writes a temporary file under the system temporary folder and deletes it
-afterwards; otherwise N/A - standard test environment.
+The test that opens a file by path writes a temporary file in a FileScope `ScratchDirectory` under the system temporary
+folder, which deletes it afterwards; otherwise N/A - standard test environment.
 
 ### Acceptance Criteria
 

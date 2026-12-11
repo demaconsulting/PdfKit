@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
 
@@ -35,9 +36,9 @@ public class DecryptCommandTests
     public void DecryptCommand_Run_UnencryptedDocument_WritesCopyAndSaysSo()
     {
         // Arrange: a plain two-page document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("plain.pdf", CreateDocument(2));
-        var output = folder.File("copy.pdf");
+        var output = folder.PathOf("copy.pdf");
 
         // Act: decrypt it
         var (text, exitCode) = Run(folder, DecryptCommand.Run, path, "-o", output);
@@ -57,7 +58,7 @@ public class DecryptCommandTests
     public void DecryptCommand_Run_MissingOrSameOutput_ThrowsArgumentException()
     {
         // Arrange: an input file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("plain.pdf", CreateDocument(1));
 
         // Act / Assert: no output, then the input as the output
@@ -72,11 +73,11 @@ public class DecryptCommandTests
     public void DecryptCommand_Run_NotAPdf_ThrowsInvalidDataException()
     {
         // Arrange: a text file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("text.pdf", "not a pdf"u8.ToArray());
 
         // Act / Assert: the file cannot be read
-        var exception = Assert.Throws<InvalidDataException>(() => Run(folder, DecryptCommand.Run, path, "-o", folder.File("o.pdf")));
+        var exception = Assert.Throws<InvalidDataException>(() => Run(folder, DecryptCommand.Run, path, "-o", folder.PathOf("o.pdf")));
         Assert.Contains("text.pdf", exception.Message, StringComparison.Ordinal);
     }
 }

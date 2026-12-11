@@ -16,7 +16,8 @@ ToUnicode streams with the independent `ToUnicodeTestParser`; neither shares cod
 
 #### Test Environment
 
-N/A - standard test environment; the path overload writes a temporary file, which the test deletes.
+N/A - standard test environment; the path overload writes a temporary file in a FileScope `ScratchDirectory`, which
+deletes it.
 
 #### Acceptance Criteria
 

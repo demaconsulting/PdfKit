@@ -23,9 +23,10 @@ runner compares the exit code and the output with the `exit` and `expect` values
 Integration tests run on .NET 10.0 and .NET 11.0 across Windows, Linux, and macOS.
 All scenarios are expected to produce identical results on all supported runtime and platform
 combinations. Temporary files and directories are created and cleaned up within each test. The tests create their
-folders with `TempWorkspace` or `TempFolder` (test helpers in `test/DemaConsulting.PdfKit.Tool.Tests/`); `TempWorkspace`
-also owns a trusted FileScope scope over its folder for the fixtures and creates the symbolic links, junctions, and hard
-links of the link scenarios, which skip where the platform or user cannot create them.
+folders with FileScope's `ScratchDirectory` (`ScratchDirectory.Create("pdfkit_test_")`, which owns a trusted FileScope
+scope over its folder for the fixtures); `ScratchDirectoryExtensions` writes the fixtures and `LinkHelper` creates the
+symbolic links, junctions, and hard links of the link scenarios (test helpers in
+`test/DemaConsulting.PdfKit.Tool.Tests/`), which skip where the platform or user cannot create them.
 
 ## Acceptance Criteria
 

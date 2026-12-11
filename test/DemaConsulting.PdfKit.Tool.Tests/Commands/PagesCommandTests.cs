@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
 
@@ -35,9 +36,9 @@ public class PagesCommandTests
     public void PagesCommand_Run_Select_KeepsListedPagesInOrder()
     {
         // Arrange: a four-page document with a title
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("four.pdf", CreateDocument(4, "Four pages"));
-        var output = folder.File("selected.pdf");
+        var output = folder.PathOf("selected.pdf");
 
         // Act: select page 3, then 1-2, then 3 again
         var (text, exitCode) = Run(folder, PagesCommand.Run, path, "-o", output, "--select", "3,1-2,3");
@@ -59,11 +60,11 @@ public class PagesCommandTests
     public void PagesCommand_Run_BookmarksAndFields_FollowThePages()
     {
         // Arrange: a three-page file with a bookmark and a field per page
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("three.pdf", CreateFeatureDocument(3));
-        var selected = folder.File("selected.pdf");
-        var deleted = folder.File("deleted.pdf");
-        var plain = folder.File("plain.pdf");
+        var selected = folder.PathOf("selected.pdf");
+        var deleted = folder.PathOf("deleted.pdf");
+        var plain = folder.PathOf("plain.pdf");
 
         // Act
         Run(folder, PagesCommand.Run, path, "-o", selected, "--select", "3,1");
@@ -84,9 +85,9 @@ public class PagesCommandTests
     public void PagesCommand_Run_NoInfoFlag_ThrowsArgumentException()
     {
         // Arrange: a file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("two.pdf", CreateDocument(2));
-        var output = folder.File("out.pdf");
+        var output = folder.PathOf("out.pdf");
 
         // Act: select a page with the merge-only flag
         var exception = Assert.Throws<ArgumentException>(
@@ -104,10 +105,10 @@ public class PagesCommandTests
     public void PagesCommand_Run_Structure_FollowsSelectionUnlessSwitchedOff()
     {
         // Arrange: a tagged one-page file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("tagged.pdf", CreateTaggedDocument());
-        var kept = folder.File("kept.pdf");
-        var plain = folder.File("plain.pdf");
+        var kept = folder.PathOf("kept.pdf");
+        var plain = folder.PathOf("plain.pdf");
 
         // Act
         Run(folder, PagesCommand.Run, path, "-o", kept, "--select", "1");
@@ -125,9 +126,9 @@ public class PagesCommandTests
     public void PagesCommand_Run_Delete_RemovesListedPages()
     {
         // Arrange: a five-page document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("five.pdf", CreateDocument(5));
-        var output = folder.File("deleted.pdf");
+        var output = folder.PathOf("deleted.pdf");
 
         // Act: delete pages 2 and 4-5
         Run(folder, PagesCommand.Run, path, "--output", output, "--delete", "2,4-5");
@@ -143,12 +144,12 @@ public class PagesCommandTests
     public void PagesCommand_Run_DeleteEveryPage_ThrowsArgumentException()
     {
         // Arrange: a two-page document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("two.pdf", CreateDocument(2));
 
         // Act / Assert: no page would remain
         var exception = Assert.Throws<ArgumentException>(() =>
-            Run(folder, PagesCommand.Run, path, "-o", folder.File("o.pdf"), "--delete", "1-"));
+            Run(folder, PagesCommand.Run, path, "-o", folder.PathOf("o.pdf"), "--delete", "1-"));
         Assert.Contains("at least one page must remain", exception.Message, StringComparison.Ordinal);
     }
 
@@ -159,17 +160,17 @@ public class PagesCommandTests
     public void PagesCommand_Run_Rotate_AddsAngleToPages()
     {
         // Arrange: a three-page document whose page 3 is already rotated by 90 degrees
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         using (var document = PdfDocument.Open(CreateDocument(3)))
         {
             document.Pages[2].Rotation = 90;
-            File.WriteAllBytes(folder.File("in.pdf"), document.ToArray());
+            File.WriteAllBytes(folder.PathOf("in.pdf"), document.ToArray());
         }
 
-        var output = folder.File("rotated.pdf");
+        var output = folder.PathOf("rotated.pdf");
 
         // Act: rotate pages 1-2 by 90 and page 3 by 180
-        Run(folder, PagesCommand.Run, folder.File("in.pdf"), "-o", output, "--rotate", "90:1-2,180:3");
+        Run(folder, PagesCommand.Run, folder.PathOf("in.pdf"), "-o", output, "--rotate", "90:1-2,180:3");
 
         // Assert: 90, 90, and 90 + 180 = 270
         using var rotated = PdfDocument.Open(output);
@@ -183,9 +184,9 @@ public class PagesCommandTests
     public void PagesCommand_Run_NoOperationOrTwo_ThrowsArgumentException()
     {
         // Arrange: an input file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(2));
-        var output = folder.File("o.pdf");
+        var output = folder.PathOf("o.pdf");
 
         // Act / Assert: none, then two operations
         Assert.Contains("exactly one", Assert.Throws<ArgumentException>(() => Run(folder, PagesCommand.Run, path, "-o", output)).Message, StringComparison.Ordinal);
@@ -200,7 +201,7 @@ public class PagesCommandTests
     public void PagesCommand_Run_OutputIsInput_ThrowsArgumentException()
     {
         // Arrange: an input file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(2));
         var original = File.ReadAllBytes(path);
 
@@ -216,9 +217,9 @@ public class PagesCommandTests
     public void PagesCommand_Run_InvalidRange_ThrowsArgumentExceptionAndWritesNothing()
     {
         // Arrange: a two-page document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(2));
-        var output = folder.File("o.pdf");
+        var output = folder.PathOf("o.pdf");
 
         // Act / Assert: page 9 does not exist, and no output file appears
         Assert.Throws<ArgumentException>(() => Run(folder, PagesCommand.Run, path, "-o", output, "--select", "9"));

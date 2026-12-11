@@ -8,7 +8,7 @@ The `Cli` subsystem is the boundary between the host environment's command-line 
 the tool's internal logic. It owns argument parsing, output channel management, and exit-code
 tracking. All other subsystems receive a `Context` object from this subsystem to read parsed
 flags and write output. It also answers the built-in `help` command. The `Cli` subsystem
-contains three units: `Context`, `FileScopeGaps`, and `HelpCommand`.
+contains two units: `Context` and `HelpCommand`.
 
 ### Interfaces
 
@@ -16,12 +16,12 @@ contains three units: `Context`, `FileScopeGaps`, and `HelpCommand`.
 
 - *Type*: In-process .NET static method.
 - *Role*: Provider.
-- *Contract*: Parses `string[] args` into flag properties and opens the log file if `--log` is
-  present, creating the folder of the log file when it does not exist; an existing log file is overwritten and is kept
-  when the new one cannot be opened. Returns a fully
-  initialized `Context`. Accepts `--result` as a legacy alias for `--results`. The first argument
-  that is not an option is the PDF command (`Context.Command`); the arguments after it, other than
-  the global options, are `Context.CommandArguments`, which the `Commands` subsystem validates.
+- *Contract*: Parses `string[] args` into flag properties and opens the log file if `--log` is present, creating the
+  folder of the log file when it does not exist; an existing log file is overwritten (a link at its path is written
+  through) only once the new log is open, so the previous log is kept when opening fails. Returns a fully initialized
+  `Context`. Accepts `--result` as a legacy alias for `--results`. The first argument that is not an option is the PDF
+  command (`Context.Command`); the arguments after it, other than the global options, are `Context.CommandArguments`,
+  which the `Commands` subsystem validates.
 - *Constraints*: Throws `ArgumentException` for unknown options before the command and for
   malformed arguments; throws
   `InvalidOperationException` when the folder of the log file cannot be created or the log file
@@ -87,13 +87,11 @@ passes it to all other units that produce output.
 owning all output, because the `help` command is answered before a `Context` exists.
 
 The subsystem depends on the Shared Package FileScope (see *FileScope*, the Shared Package integration design):
-`Context` owns the file scope of the run and opens the log file through `FileScopeGaps`, which resolves the path with
-the scope and creates the folder of the log file. `FileScopeGaps` is the one unit that uses the System.IO types banned
-by `BannedSymbols.txt` (a streaming atomic writer, an overwrite stream for the log, and a scratch folder with tree
-deletion, none of which FileScope offers yet); `Context`, `PdfFile`, and `Validation` call it, and it calls nothing of
-the tool.
-Otherwise `Context` uses only .NET BCL types (`Console`, `StreamWriter`); `HelpCommand` uses
-the HelpCards OTS library and reads the tool version from `Program.Version`.
+`Context` owns the file scope of the run and resolves the log path with it. `Context.OpenLogStream` is the one place
+with a targeted suppression of the banned-API rule: it opens the log with `FileMode.Create` and creates the log folder,
+which FileScope 0.1.0-beta.3 cannot do (no stream that truncates only once the open succeeds). `PdfFile` and
+`Validation` reach the file system only through FileScope. Otherwise `Context` uses only .NET BCL types (`Console`,
+`StreamWriter`); `HelpCommand` uses the HelpCards OTS library and reads the tool version from `Program.Version`.
 
 `Context` only parses the command name and its arguments; it does not know the commands. The
 global options (`--silent`, `--log`, and the others) are accepted before and after the command and

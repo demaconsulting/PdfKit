@@ -16,7 +16,7 @@ package PdfKitTool {
      * PdfKitSigning libraries. It provides the PDF commands info, text, structure, merge, pages, metadata,
      * decrypt, verify, and check-ua, the standard options, self-validation, and built-in help. The tool package
      * ships the three libraries and, through PdfKitSigning, the System.Security.Cryptography.Pkcs runtime OTS item.
-     * It performs every file and path operation through the DemaConsulting.FileScope Shared Package.
+     * It performs every file and path operation through the DemaConsulting.FileScope Shared Package, except the --log stream.
      */
 
     part def PdfKitToolSystem {
