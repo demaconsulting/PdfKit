@@ -3,12 +3,12 @@ package PdfKitTool {
     public import PdfKitTool_CliSubsystem::*;
     public import PdfKitTool_CommandsSubsystem::*;
     public import PdfKitTool_SelfTestSubsystem::*;
-    public import PdfKitTool_UtilitiesSubsystem::*;
     private import PdfKitCore::*;
     private import PdfKitLayout::*;
     private import PdfKitSigning::*;
     private import SoftwareItemMetadata::*;
     private import OtsDependencies::*;
+    private import SharedPackages::*;
 
     doc
     /*
@@ -16,6 +16,7 @@ package PdfKitTool {
      * PdfKitSigning libraries. It provides the PDF commands info, text, structure, merge, pages, metadata,
      * decrypt, verify, and check-ua, the standard options, self-validation, and built-in help. The tool package
      * ships the three libraries and, through PdfKitSigning, the System.Security.Cryptography.Pkcs runtime OTS item.
+     * It performs every file and path operation through the DemaConsulting.FileScope Shared Package.
      */
 
     part def PdfKitToolSystem {
@@ -35,10 +36,10 @@ package PdfKitTool {
         part cli : CliSubsystem;
         part commands : CommandsSubsystem;
         part selfTest : SelfTestSubsystem;
-        part utilities : UtilitiesSubsystem;
         part helpCards : HelpCards;
         part testResults : TestResults;
         part cryptographyPkcs : CryptographyPkcs;
+        part fileScope : FileScope;
     }
 
     // The commands read, change, and check PDF files through the public APIs of the three libraries

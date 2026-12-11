@@ -73,8 +73,11 @@ sections:
               still reported as an unexpected error and re-thrown so the runtime records it.
               The `Program_Main_*` tests verify the report and exit code end to end with an argument
               failure, a file failure, and malformed (NUL character) log and results paths; the
-              `Program_IsExpectedError_*` tests verify which failure types take that same path, since
-              the tool has no real input yet that raises the others.
+              `Program_IsExpectedError_*` tests verify which failure types take that same path. FileScope
+              raises its path failures as ArgumentException and UnauthorizedAccessException subclasses,
+              so they take that path too.
+            children:
+              - PdfKit-Shared-FileScope-ErrorContract
             tests:
               - Program_Main_WithInvalidArgs_ReportsErrorWithoutParameterName
               - Program_Main_WithBlockedLogFolder_ReportsErrorAndReturnsOne

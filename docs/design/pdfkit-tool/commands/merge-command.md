@@ -44,13 +44,15 @@ are not adjusted, and tag structure inside form XObjects is not carried.
 
 **SplitRanges**: Splits an input argument into its file path and its optional page-range list.
 
-- *Parameters*: `string argument` — the argument, such as `report.pdf:1-3`.
+- *Parameters*: `Scope files` — the file scope that decides whether the whole argument names an existing file;
+  `string argument` — the argument, such as `report.pdf:1-3`.
 - *Returns*: `(string Path, string? Ranges)` — the path and the range list, with `null` ranges when
   none were given.
-- *Preconditions*: `argument` is non-null.
+- *Preconditions*: `files` and `argument` are non-null.
 - *Postconditions*: The text after the last colon is split off only when the colon is not the first
   character, `PageRangeParser.LooksLikeRange` accepts that text, and the whole argument is not an
-  existing file; otherwise the argument is returned unchanged as the path.
+  existing file (`PdfFile.Exists`, which is `false` for a path the scope refuses); otherwise the argument is returned
+  unchanged as the path.
 
 This keeps a drive letter (`C:\files\a.pdf`), a name such as `a.pdf:x`, and an existing file whose
 name ends in a colon and digits as plain paths.

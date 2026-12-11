@@ -68,13 +68,15 @@ other. They share three helpers:
   `angle:range`) and validates it against the page count of the document.
 - `PdfFile` is the one place where commands open, save, and describe PDF files. It turns library exceptions into
   messages that name the file, requires an output path that differs from every input path (the tool never
-  overwrites an input), creates the folder of an output file with `PathHelpers.CreateParentDirectory`, and formats
-  the document information.
+  overwrites an input), and formats the document information. It reads and writes every file through the FileScope scope
+  of the run (`Context.Files`), which also creates the folders of an output file.
 
 **Same-path policy.** A command that writes a PDF file requires `-o` and refuses an output that is the same file as an
-input, comparing full paths (case-insensitively on Windows and macOS) and following symbolic links and junctions. The
+input, comparing real paths (case-insensitively on Windows and macOS) so that symbolic links and junctions are
+followed. The
 `--xmp-out` file of `metadata` follows the same rule. Every output is written to a temporary file in its folder and then
-moved over the destination, so a hard link to an input is replaced rather than written through, and a failed write
+moved over the destination (by FileScope), so a hard link to an input is replaced rather than written through, and a
+failed write
 leaves no partial file. Users replace the input themselves after checking the output. An existing output file that is
 not an input is replaced.
 

@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Cli;
 
 namespace DemaConsulting.PdfKit.Tool.Commands;
@@ -61,8 +62,8 @@ internal static class MergeCommand
             throw new ArgumentException("Command 'merge' requires at least one input file");
         }
 
-        var inputs = reader.Positionals.Select(SplitRanges).ToList();
-        var output = PdfFile.RequireOutput(reader.GetValue("--output"), inputs.Select(input => input.Path));
+        var inputs = reader.Positionals.Select(argument => SplitRanges(context.Files, argument)).ToList();
+        var output = PdfFile.RequireOutput(context.Files, reader.GetValue("--output"), inputs.Select(input => input.Path));
         var password = reader.GetValue("--password");
 
         // Copy the pages of each input, in order, into a new document
@@ -70,30 +71,31 @@ internal static class MergeCommand
         using var merged = PdfDocument.Create();
         foreach (var (path, ranges) in inputs)
         {
-            using var source = PdfFile.Open(path, password);
+            using var source = PdfFile.Open(context.Files, path, password);
             var indexes = ranges == null
                 ? Enumerable.Range(0, source.PageCount).ToList()
                 : PageRangeParser.Parse(ranges, source.PageCount);
             merged.ImportPages(source, indexes, options);
         }
 
-        PdfFile.Save(merged, output);
+        PdfFile.Save(context.Files, merged, output);
         context.WriteLine($"Wrote {output}: {merged.PageCount} pages from {inputs.Count} files");
     }
 
     /// <summary>
     ///     Splits an input argument into its file path and its optional page-range list.
     /// </summary>
+    /// <param name="files">The file scope that decides whether the whole argument names an existing file.</param>
     /// <param name="argument">The argument, such as <c>report.pdf:1-3</c>.</param>
     /// <returns>The path and the range list, or <see langword="null"/> for the ranges when none were given.</returns>
     /// <remarks>
     ///     The text after the last colon is a range list only when it consists of digits, commas, and hyphens and
     ///     the whole argument is not an existing file, so a drive letter or a file name with a colon stays a path.
     /// </remarks>
-    internal static (string Path, string? Ranges) SplitRanges(string argument)
+    internal static (string Path, string? Ranges) SplitRanges(Scope files, string argument)
     {
         var colon = argument.LastIndexOf(':');
-        if (colon > 0 && PageRangeParser.LooksLikeRange(argument[(colon + 1)..]) && !File.Exists(argument))
+        if (colon > 0 && PageRangeParser.LooksLikeRange(argument[(colon + 1)..]) && !PdfFile.Exists(files, argument))
         {
             return (argument[..colon], argument[(colon + 1)..]);
         }

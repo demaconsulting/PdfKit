@@ -15,6 +15,7 @@ needs-review:
   - "docs/user_guide/**/*.md"    # User guide documentation
   - "docs/sysml2/**/*.sysml"     # SysML2 architecture model
   - "src/**/Help/**"              # Built-in help cards
+  - "src/**/BannedSymbols.txt"    # Banned-API rule that routes file access through FileScope
   - "test/OtsSoftwareTests/Help/**"  # Sample help cards of the HelpCards OTS tests
   - "test/OtsSoftwareTests/*.csproj"  # Pins the runtime OTS versions under test
   - "src/DemaConsulting.PdfKit.Core/DemaConsulting.PdfKit.Core.csproj"  # Compresses and embeds the font data
@@ -2233,6 +2234,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Tool.Tests/PdfKitToolTests.cs"          # system integration tests
       - "test/DemaConsulting.PdfKit.Tool.Tests/PdfKitToolTests.Commands.cs"  # PDF command system tests
       - "test/DemaConsulting.PdfKit.Tool.Tests/Runner.cs"                   # system test process runner
+      - "test/DemaConsulting.PdfKit.Tool.Tests/TempWorkspace.cs"            # test workspace and link helpers
       - "test/DemaConsulting.PdfKit.Tool.Tests/AssemblyInfo.cs"             # test assembly configuration
 
   # PdfKitTool-Design Review (one per system)
@@ -2246,6 +2248,7 @@ reviews:
       - "docs/design/pdfkit-tool.md"                                        # system design
       - "docs/design/pdfkit-tool/**/*.md"                                   # all system design documents
       - "docs/design/ots.md"                                                # OTS overview
+      - "docs/design/shared.md"                                             # Shared Package overview
 
   # PdfKitTool-Verification Review (one per system)
   - id: PdfKitTool-Verification
@@ -2257,6 +2260,7 @@ reviews:
       - "docs/verification/pdfkit-tool.md"                                  # system verification
       - "docs/verification/pdfkit-tool/**/*.md"                             # all verification documents
       - "docs/verification/ots.md"                                          # OTS overview
+      - "docs/verification/shared.md"                                       # Shared Package overview
 
   # PdfKitTool-AllRequirements Review (one per system)
   - id: PdfKitTool-AllRequirements
@@ -2558,33 +2562,6 @@ reviews:
       - "src/DemaConsulting.PdfKit.Tool/SelfTest/Validation.cs"             # unit source
       - "test/DemaConsulting.PdfKit.Tool.Tests/SelfTest/ValidationTests.cs"  # unit tests
 
-  # PdfKitTool-Utilities Review (one per subsystem)
-  - id: PdfKitTool-Utilities
-    title: Review that PdfKitTool Utilities Satisfies Subsystem Requirements
-    context:
-      - "docs/design/pdfkit-tool.md"
-      - "docs/reqstream/pdfkit-tool.yaml"
-    paths:
-      - "docs/reqstream/pdfkit-tool/utilities.yaml"                         # subsystem requirements
-      - "docs/design/pdfkit-tool/utilities.md"                              # subsystem design
-      - "docs/verification/pdfkit-tool/utilities.md"                        # subsystem verification
-      - "test/DemaConsulting.PdfKit.Tool.Tests/Utilities/UtilitiesSubsystemTests.cs"  # subsystem tests
-
-  # PdfKitTool-Utilities-PathHelpers Review (one per unit)
-  - id: PdfKitTool-Utilities-PathHelpers
-    title: Review that PdfKitTool Utilities PathHelpers Implementation is Correct
-    context:
-      - "docs/design/pdfkit-tool.md"
-      - "docs/reqstream/pdfkit-tool.yaml"
-      - "docs/design/pdfkit-tool/utilities.md"
-      - "docs/reqstream/pdfkit-tool/utilities.yaml"
-    paths:
-      - "docs/reqstream/pdfkit-tool/utilities/path-helpers.yaml"            # unit requirements
-      - "docs/design/pdfkit-tool/utilities/path-helpers.md"                 # unit design
-      - "docs/verification/pdfkit-tool/utilities/path-helpers.md"           # unit verification
-      - "src/DemaConsulting.PdfKit.Tool/Utilities/PathHelpers.cs"           # unit source
-      - "test/DemaConsulting.PdfKit.Tool.Tests/Utilities/PathHelpersTests.cs"  # unit tests
-
   # OTS-BuildMark Review (one per OTS item)
   - id: OTS-BuildMark
     title: Review that BuildMark Provides Required Functionality
@@ -2742,3 +2719,12 @@ reviews:
       - "docs/reqstream/ots/tools/yamllint.yaml"                    # OTS requirements
       - "docs/design/ots/tools/yamllint.md"                         # OTS integration design
       - "docs/verification/ots/tools/yamllint.md"                   # OTS verification
+
+  # Shared-FileScope Review (one per Shared Package)
+  - id: Shared-FileScope
+    title: Review that FileScope Provides Required Features
+    paths:
+      - "docs/reqstream/shared/file-scope.yaml"                     # Shared Package requirements
+      - "docs/design/shared/file-scope.md"                          # Shared Package integration design
+      - "docs/verification/shared/file-scope.md"                    # Shared Package verification
+      - "src/DemaConsulting.PdfKit.Tool/BannedSymbols.txt"          # banned-API rule: file access through FileScope

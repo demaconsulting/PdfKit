@@ -1,0 +1,132 @@
+---
+# FileScope Shared Package Requirements
+#
+# Requirements for the DemaConsulting.FileScope package, which the pdfkit tool uses for every file and path
+# operation. FileScope is produced by another repository of the same program, so these requirements name only
+# the advertised features that the tool relies on, never the internal design of the package. Each one is a
+# child of the PdfKitTool requirement that uses the feature, and is verified by the tests of the tool that
+# exercise the feature end to end.
+
+sections:
+  - title: Shared Package Requirements
+    sections:
+      - title: FileScope Requirements
+        requirements:
+          - id: PdfKit-Shared-FileScope-BaseFolder
+            title: >-
+              FileScope shall resolve a path against an explicit base folder and never against the working
+              directory of the process.
+            justification: |
+              The tool resolves every relative path of the command line against one folder that it chose when
+              the run started. A resolution that depended on hidden process state could point the same path
+              at different files within one run, and could not be tested without changing the working
+              directory of the test process.
+            tags: [shared]
+            tests:
+              - PdfFile_RequireOutput_RelativeDotSegmentSpelling_ThrowsArgumentException
+              - PdfFile_RequireOutput_MissingOrDifferent_RefusesOrReturns
+              - PdfFile_Open_ValidFile_ReturnsDocument
+              - PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles
+
+          - id: PdfKit-Shared-FileScope-ReadFile
+            title: >-
+              FileScope shall read the whole content of a regular file as bytes or text, and fail with a
+              distinct, descriptive error when the file does not exist or the path is not a file.
+            justification: |
+              Every command reads its input files, `--xmp` text, and `--trust` certificates whole. A missing
+              file must be told apart from a malformed one so that the tool can name the file and the problem
+              in a one-line message.
+            tags: [shared]
+            tests:
+              - PdfFile_Open_ValidFile_ReturnsDocument
+              - PdfFile_Open_MissingFile_ThrowsFileNotFoundException
+              - PdfFile_ReadAllBytes_MissingFile_ThrowsFileNotFoundExceptionWithPath
+              - VerifyCommand_Run_TrustRootIsSigner_ReportsTrusted
+              - PdfKitTool_CommandErrors_MissingFileBadRangeUnknownCommand_ReportErrorWithExitCodeOne
+
+          - id: PdfKit-Shared-FileScope-AtomicWrite
+            title: >-
+              FileScope shall write a file by replacing the destination in one step, creating its missing
+              folders, replacing a link or hard link at the destination instead of writing through it, and
+              leaving neither a partial file nor a temporary file when the write fails.
+            justification: |
+              A failed or interrupted write must not destroy an existing output or leave a half-written PDF
+              file for a later step to pick up. An output that is a link to an input must not truncate the
+              input. The folders of an output, such as `artifacts/logs/`, commonly do not exist yet.
+            tags: [shared]
+            tests:
+              - PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile
+              - PdfFile_Save_ExistingOutput_ReplacesAtomicallyAndLeavesNoTemporaryFile
+              - PdfFile_Save_OutputIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile
+              - PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged
+              - PdfFile_Save_FolderOfOutputIsFile_ThrowsAndKeepsFile
+              - PdfFile_WriteText_MissingFolder_WritesUtf8WithoutPreamble
+              - PdfFile_WriteText_OutputIsFolder_ThrowsAndLeavesNoTemporaryFile
+              - PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles
+              - PdfKitTool_OutputFiles_MissingFolder_CreatesFolders
+
+          - id: PdfKit-Shared-FileScope-ExclusiveCreate
+            title: >-
+              FileScope shall create a file exclusively, creating its missing folders and failing when the
+              name already exists, and shall delete a file.
+            justification: |
+              A stream that stays open for the whole run, such as the log file, cannot be written through the
+              replace-in-one-step write of FileScope. Deleting an existing file and then creating the new one
+              exclusively makes sure the tool never writes through a link that stands where the log file
+              belongs, and that no other process slips in a file between the check and the creation.
+            tags: [shared]
+            tests:
+              - Context_Create_LogFlag_OpensLogFile
+              - Context_Create_LogFlag_MissingFolder_CreatesLogFile
+              - Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent
+              - PdfKitTool_LogFlag_Provided_WritesOutputToFile
+
+          - id: PdfKit-Shared-FileScope-RealPath
+            title: >-
+              FileScope shall report the real path of an existing file or folder, with links and junctions
+              resolved and the spelling the file system stores, and shall provide one comparison of such
+              paths that follows the rules of the platform.
+            justification: |
+              The tool refuses an output that is the same file as an input. The same file can be named
+              through a relative or dot-segment spelling, a symbolic link, a junction on the folder, or a
+              different letter case, so only the real path of both can be compared reliably.
+            tags: [shared]
+            tests:
+              - PdfFile_RequireOutput_SameAsInput_ThrowsArgumentException
+              - PdfFile_RequireOutput_RelativeDotSegmentSpelling_ThrowsArgumentException
+              - PdfFile_RequireOutput_CaseVariantOfInput_ThrowsArgumentExceptionOnCaseInsensitivePlatforms
+              - PdfFile_OutputIsSymbolicLinkToInput_RefusedAndSaveKeepsTarget
+              - PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException
+              - PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput
+              - PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput
+
+          - id: PdfKit-Shared-FileScope-JoinPaths
+            title: >-
+              FileScope shall join path segments into one path and refuse a rooted later segment instead of
+              silently dropping the segments before it.
+            justification: |
+              A path built from a base folder and a name must stay under the base folder. The `Path.Combine`
+              of the .NET Base Class Library returns the later path when it is rooted, which turns a
+              caller-supplied absolute name into a write outside the base folder.
+            tags: [shared]
+            tests:
+              - Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest
+              - PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile
+
+          - id: PdfKit-Shared-FileScope-ErrorContract
+            title: >-
+              FileScope shall report an invalid path as an exception derived from `ArgumentException`, a path
+              that the scope refuses as one derived from `UnauthorizedAccessException`, and a missing file as
+              a `FileNotFoundException`.
+            justification: |
+              The tool already reports these base exception types as an expected failure: a one-line `Error:`
+              message and exit code 1. Deriving the package exceptions from them lets the tool report a
+              refused or malformed path in the same way as every other file problem, without catching the
+              package types by name.
+            tags: [shared]
+            tests:
+              - Program_Main_LogPathWithNulCharacter_ReportsErrorAndReturnsOne
+              - Program_Main_ResultsPathWithNulCharacter_ReportsErrorAndReturnsOne
+              - Program_Main_WithBlockedLogFolder_ReportsErrorAndReturnsOne
+              - Program_Main_CommandFails_ReturnsOneAndWritesError
+              - Validation_Run_WithResultsFolderBlockedByFile_ReportsError

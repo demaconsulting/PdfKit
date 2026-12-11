@@ -25,4 +25,6 @@ package PdfKitTool_MergeCommand {
     dependency MergeCommand to PageRangeParser;
     // Writes the result line
     dependency MergeCommand to Context;
+    // Decides through the scope of the context whether an argument names an existing file
+    dependency MergeCommand to SharedPackages::FileScope;
 }

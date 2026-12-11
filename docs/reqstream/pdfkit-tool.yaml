@@ -163,7 +163,8 @@ sections:
           such as `artifacts/logs/`. Creating the folder is the conventional behavior of
           command-line tools; failing with an unhandled exception would lose the run's evidence.
         children:
-          - PdfKitTool-Utilities-OutputFolder
+          - PdfKitTool-Context-LogFolder
+          - PdfKitTool-Validation-ResultsFolder
         tests:
           - PdfKitTool_OutputFiles_MissingFolder_CreatesFolders
           - PdfKitTool_LogFlag_FolderCannotBeCreated_ReportsError
@@ -232,19 +233,6 @@ sections:
           - PdfKitTool-Cli-ResultAlias
         tests:
           - PdfKitTool_ResultAlias_LegacyFlag_WritesResultsFile
-
-      - id: PdfKitTool-SafePaths
-        title: >-
-          The tool shall confine a file path it builds from a caller-supplied relative path to the
-          intended base folder.
-        tags: [system]
-        justification: |
-          A relative path that contains traversal sequences or is absolute can reach files outside the
-          folder the tool is meant to use. Rejecting such paths keeps every file the tool builds from
-          caller input inside the intended folder. The guarantee is delivered by the Utilities
-          subsystem, whose tests are the evidence.
-        children:
-          - PdfKitTool-Utilities-SafePaths
 
       - id: PdfKitTool-Info
         title: The tool shall summarize a PDF file when run with the `info` command.
@@ -395,11 +383,14 @@ sections:
         tags: [system]
         justification: |
           A failed or mistaken in-place edit would destroy the user's only copy. Requiring an output file
-          that differs from every input removes that risk; users replace the input themselves.
+          that differs from every input removes that risk; users replace the input themselves. An output
+          is the input when it names the same real file, also through a symbolic link, a junction, or
+          another spelling of the path.
         children:
           - PdfKitTool-Commands-OutputProtection
         tests:
           - PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput
+          - PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput
 
       - id: PdfKitTool-CommandErrors
         title: >-

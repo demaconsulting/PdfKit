@@ -3,8 +3,11 @@
 #### Verification Approach
 
 `Context` is verified with unit tests defined in `ContextTests.cs`. `Context` depends on .NET
-BCL types (`Console`, `StreamWriter`) and on `PathHelpers` for creating the log folder; these
-are used as they are, so no mocking or test doubles are required.
+BCL types (`Console`, `StreamWriter`) and on the Shared Package FileScope for the file scope and the log file
+(`PdfKit-Shared-FileScope-ExclusiveCreate`); these
+are used as they are, so no mocking or test doubles are required. The tests that need files use `TempWorkspace`
+(`test/DemaConsulting.PdfKit.Tool.Tests/TempWorkspace.cs`), a test helper that creates a uniquely named temporary folder
+per test with a trusted FileScope scope over it, so tests run in parallel and never change the working directory.
 Tests call `Context.Create` with controlled argument arrays, inspect the resulting properties
 and exit codes, and verify output written to captured streams.
 
@@ -190,3 +193,9 @@ created and the log file contains the message. This scenario is tested by
 an `InvalidOperationException` whose message starts with `Failed to open log file` is thrown.
 This scenario is tested by
 `Context_Create_LogFlag_FolderCannotBeCreated_ThrowsInvalidOperationException`.
+
+**Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent**: `Context.Create` is called with a `--log`
+path of an existing file that holds longer old content, and `WriteLine` is called; the log file holds only
+the new message and the folder holds nothing else, because the old file is deleted and the new one is
+created exclusively, never appended to or written through. This scenario is tested by
+`Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent`.

@@ -220,8 +220,8 @@ public class ProgramTests
     public void Program_Main_WithBlockedLogFolder_ReportsErrorAndReturnsOne()
     {
         // Arrange: a file that stands where the folder of the log file must be; capture stderr
-        var blockingFile = Path.Join(Path.GetTempPath(), $"program_test_{Guid.NewGuid()}.txt");
-        File.WriteAllText(blockingFile, "not a folder");
+        using var workspace = TempWorkspace.Create();
+        var blockingFile = workspace.Write("blocker.txt", "not a folder");
         var originalError = Console.Error;
         try
         {
@@ -240,7 +240,6 @@ public class ProgramTests
         finally
         {
             Console.SetError(originalError);
-            File.Delete(blockingFile);
         }
     }
 
@@ -251,7 +250,8 @@ public class ProgramTests
     public void Program_Main_LogPathWithNulCharacter_ReportsErrorAndReturnsOne()
     {
         // Arrange: a log path that is not a valid path on any platform; capture stderr
-        var logFile = Path.Join(Path.GetTempPath(), "bad\0name.log");
+        using var workspace = TempWorkspace.Create();
+        var logFile = Path.Join(workspace.Root, "bad\0name.log");
         var originalError = Console.Error;
         try
         {
@@ -280,7 +280,8 @@ public class ProgramTests
     public void Program_Main_ResultsPathWithNulCharacter_ReportsErrorAndReturnsOne()
     {
         // Arrange: a results path that is not a valid path on any platform; capture stdout and stderr
-        var resultsFile = Path.Join(Path.GetTempPath(), "bad\0name.trx");
+        using var workspace = TempWorkspace.Create();
+        var resultsFile = Path.Join(workspace.Root, "bad\0name.trx");
         var originalOut = Console.Out;
         var originalError = Console.Error;
         try
@@ -432,6 +433,7 @@ public class ProgramTests
     public void Program_Main_CommandFails_ReturnsOneAndWritesError()
     {
         // Arrange: a path that does not exist and an error capture
+        using var workspace = TempWorkspace.Create();
         var originalErr = Console.Error;
         try
         {
@@ -439,7 +441,7 @@ public class ProgramTests
             Console.SetError(errWriter);
 
             // Act: run the info command on it
-            var exitCode = Program.Main(["info", Path.Join(Path.GetTempPath(), $"missing_{Guid.NewGuid()}.pdf")]);
+            var exitCode = Program.Main(["info", workspace.PathOf("missing.pdf")]);
 
             // Assert: exit code 1 and an Error line
             Assert.Equal(1, exitCode);

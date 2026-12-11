@@ -36,31 +36,23 @@ public class SelfTestSubsystemTests
     public void SelfTestSubsystem_ValidationWorkflow_CommandTests_ReportEveryCommand()
     {
         // Arrange: a log file that captures the silent validation output
-        var logFile = Path.Join(Path.GetTempPath(), $"self_test_commands_{Guid.NewGuid()}.log");
-        try
+        using var workspace = TempWorkspace.Create();
+        var logFile = workspace.PathOf("self_test_commands.log");
+
+        // Act: run validation
+        using (var context = Context.Create(["--validate", "--silent", "--log", logFile]))
         {
-            // Act: run validation
-            using (var context = Context.Create(["--validate", "--silent", "--log", logFile]))
-            {
-                Validation.Run(context);
+            Validation.Run(context);
 
-                // Assert: validation succeeded
-                Assert.Equal(0, context.ExitCode);
-            }
-
-            // Assert: every command has a passing self-test line
-            var logContent = File.ReadAllText(logFile);
-            foreach (var name in new[] { "Info", "Text", "Structure", "Merge", "Pages", "Metadata", "Decrypt", "Verify", "CheckUa" })
-            {
-                Assert.Contains($"PdfKitTool_{name}Command - Passed", logContent);
-            }
+            // Assert: validation succeeded
+            Assert.Equal(0, context.ExitCode);
         }
-        finally
+
+        // Assert: every command has a passing self-test line
+        var logContent = File.ReadAllText(logFile);
+        foreach (var name in new[] { "Info", "Text", "Structure", "Merge", "Pages", "Metadata", "Decrypt", "Verify", "CheckUa" })
         {
-            if (File.Exists(logFile))
-            {
-                File.Delete(logFile);
-            }
+            Assert.Contains($"PdfKitTool_{name}Command - Passed", logContent);
         }
     }
 
@@ -89,31 +81,20 @@ public class SelfTestSubsystemTests
     public void SelfTestSubsystem_ValidationWorkflow_WithTrxFile_GeneratesResults()
     {
         // Arrange: temporary TRX file path and validation command with results output
-        var tempDir = Path.GetTempPath();
-        var trxFile = Path.Join(tempDir, $"test_{Guid.NewGuid()}.trx");
+        using var workspace = TempWorkspace.Create();
+        var trxFile = workspace.PathOf("test.trx");
         var args = new[] { "--validate", "--silent", "--results", trxFile };
 
-        try
-        {
-            // Act: create context and run validation with TRX output
-            using var context = Context.Create(args);
-            Validation.Run(context);
+        // Act: create context and run validation with TRX output
+        using var context = Context.Create(args);
+        Validation.Run(context);
 
-            // Assert: validation completes and generates TRX file with standard format
-            Assert.True(context.Validate, "Context should have validate flag set");
-            Assert.Equal(0, context.ExitCode);
-            Assert.True(File.Exists(trxFile), "TRX file should be generated");
-            var trxContent = File.ReadAllText(trxFile);
-            Assert.Contains("<TestRun", trxContent);
-        }
-        finally
-        {
-            // Cleanup
-            if (File.Exists(trxFile))
-            {
-                File.Delete(trxFile);
-            }
-        }
+        // Assert: validation completes and generates TRX file with standard format
+        Assert.True(context.Validate, "Context should have validate flag set");
+        Assert.Equal(0, context.ExitCode);
+        Assert.True(File.Exists(trxFile), "TRX file should be generated");
+        var trxContent = File.ReadAllText(trxFile);
+        Assert.Contains("<TestRun", trxContent);
     }
 
     /// <summary>
@@ -123,31 +104,20 @@ public class SelfTestSubsystemTests
     public void SelfTestSubsystem_ValidationWorkflow_WithJUnitFile_GeneratesResults()
     {
         // Arrange: temporary JUnit XML file path and validation command with results output
-        var tempDir = Path.GetTempPath();
-        var junitFile = Path.Join(tempDir, $"test_{Guid.NewGuid()}.xml");
+        using var workspace = TempWorkspace.Create();
+        var junitFile = workspace.PathOf("test.xml");
         var args = new[] { "--validate", "--silent", "--results", junitFile };
 
-        try
-        {
-            // Act: create context and run validation with JUnit XML output
-            using var context = Context.Create(args);
-            Validation.Run(context);
+        // Act: create context and run validation with JUnit XML output
+        using var context = Context.Create(args);
+        Validation.Run(context);
 
-            // Assert: validation completes and generates JUnit XML file with standard format
-            Assert.True(context.Validate, "Context should have validate flag set");
-            Assert.Equal(0, context.ExitCode);
-            Assert.True(File.Exists(junitFile), "JUnit file should be generated");
-            var junitContent = File.ReadAllText(junitFile);
-            Assert.Contains("<testsuites", junitContent);
-        }
-        finally
-        {
-            // Cleanup
-            if (File.Exists(junitFile))
-            {
-                File.Delete(junitFile);
-            }
-        }
+        // Assert: validation completes and generates JUnit XML file with standard format
+        Assert.True(context.Validate, "Context should have validate flag set");
+        Assert.Equal(0, context.ExitCode);
+        Assert.True(File.Exists(junitFile), "JUnit file should be generated");
+        var junitContent = File.ReadAllText(junitFile);
+        Assert.Contains("<testsuites", junitContent);
     }
 
     /// <summary>
@@ -157,52 +127,36 @@ public class SelfTestSubsystemTests
     public void SelfTestSubsystem_ValidationWorkflow_WithBothResultFiles_GeneratesBothResults()
     {
         // Arrange: setup validation arguments for both TRX and JUnit result file outputs
-        var tempDir = Path.GetTempPath();
-        var trxFile = Path.Join(tempDir, $"test_{Guid.NewGuid()}.trx");
-        var junitFile = Path.Join(tempDir, $"test_{Guid.NewGuid()}.xml");
+        using var workspace = TempWorkspace.Create();
+        var trxFile = workspace.PathOf("test.trx");
+        var junitFile = workspace.PathOf("test.xml");
         var trxArgs = new[] { "--validate", "--silent", "--results", trxFile };
         var junitArgs = new[] { "--validate", "--silent", "--results", junitFile };
 
-        try
+        // Act: run validation with TRX output
+        using (var trxContext = Context.Create(trxArgs))
         {
-            // Act: run validation with TRX output
-            using (var trxContext = Context.Create(trxArgs))
-            {
-                Validation.Run(trxContext);
+            Validation.Run(trxContext);
 
-                // Assert: verify validation completed and TRX result file was generated with standard format
-                Assert.True(trxContext.Validate, "Context should have validate flag set for TRX run");
-                Assert.Equal(0, trxContext.ExitCode);
-                Assert.True(File.Exists(trxFile), "TRX file should be generated");
-                var trxContent = File.ReadAllText(trxFile);
-                Assert.Contains("<TestRun", trxContent);
-            }
-
-            // Act: run validation with JUnit XML output
-            using (var junitContext = Context.Create(junitArgs))
-            {
-                Validation.Run(junitContext);
-
-                // Assert: verify validation completed and JUnit XML result file was generated with standard format
-                Assert.True(junitContext.Validate, "Context should have validate flag set for JUnit run");
-                Assert.Equal(0, junitContext.ExitCode);
-                Assert.True(File.Exists(junitFile), "JUnit file should be generated");
-                var junitContent = File.ReadAllText(junitFile);
-                Assert.Contains("<testsuites", junitContent);
-            }
+            // Assert: verify validation completed and TRX result file was generated with standard format
+            Assert.True(trxContext.Validate, "Context should have validate flag set for TRX run");
+            Assert.Equal(0, trxContext.ExitCode);
+            Assert.True(File.Exists(trxFile), "TRX file should be generated");
+            var trxContent = File.ReadAllText(trxFile);
+            Assert.Contains("<TestRun", trxContent);
         }
-        finally
-        {
-            // Cleanup
-            if (File.Exists(trxFile))
-            {
-                File.Delete(trxFile);
-            }
 
-            if (File.Exists(junitFile))
-            {
-                File.Delete(junitFile);
-            }
+        // Act: run validation with JUnit XML output
+        using (var junitContext = Context.Create(junitArgs))
+        {
+            Validation.Run(junitContext);
+
+            // Assert: verify validation completed and JUnit XML result file was generated with standard format
+            Assert.True(junitContext.Validate, "Context should have validate flag set for JUnit run");
+            Assert.Equal(0, junitContext.ExitCode);
+            Assert.True(File.Exists(junitFile), "JUnit file should be generated");
+            var junitContent = File.ReadAllText(junitFile);
+            Assert.Contains("<testsuites", junitContent);
         }
     }
 
@@ -213,8 +167,8 @@ public class SelfTestSubsystemTests
     public void SelfTestSubsystem_ValidationWorkflow_WithUnsupportedExtension_EmitsErrorAndNoFile()
     {
         // Arrange: unsupported results file extension; capture stderr for error message assertion
-        var tempDir = Path.GetTempPath();
-        var badFile = Path.Join(tempDir, $"test_{Guid.NewGuid()}.bad");
+        using var workspace = TempWorkspace.Create();
+        var badFile = workspace.PathOf("test.bad");
         var args = new[] { "--validate", "--results", badFile };
         var originalError = Console.Error;
 
@@ -235,12 +189,6 @@ public class SelfTestSubsystemTests
         finally
         {
             Console.SetError(originalError);
-
-            // Cleanup
-            if (File.Exists(badFile))
-            {
-                File.Delete(badFile);
-            }
         }
     }
 }

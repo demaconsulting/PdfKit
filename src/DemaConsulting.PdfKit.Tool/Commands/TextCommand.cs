@@ -65,7 +65,7 @@ internal static class TextCommand
         var reader = ArgumentReader.Parse(Name, args, ValueOptions, FlagOptions);
         var path = reader.RequireSingleInput(Name);
 
-        using var document = PdfFile.Open(path, reader.GetValue("--password"));
+        using var document = PdfFile.Open(context.Files, path, reader.GetValue("--password"));
 
         // A page may be named twice by the range, but its text is printed once
         var pagesSpec = reader.GetValue("--pages");

@@ -27,7 +27,8 @@
   `{OtsName}Tests.cs` per item)
 - **naming**: requirement IDs `{System}-{Item}-{Feature}` with systems `PdfKitCore`, `PdfKitLayout`, `PdfKitSigning`,
   and `PdfKitTool` (e.g., `PdfKitCore-PdfDate-Format`, `PdfKitLayout-WordGrouper-ExplicitSpaces`,
-  `PdfKitTool-Cli-Help`), OTS requirement IDs `PdfKit-OTS-{Tool}-{Feature}` (e.g., `PdfKit-OTS-xUnit-Execute`); test
+  `PdfKitTool-Cli-Help`), OTS requirement IDs `PdfKit-OTS-{Tool}-{Feature}` (e.g., `PdfKit-OTS-xUnit-Execute`), Shared
+  Package requirement IDs `PdfKit-Shared-{Package}-{Feature}` (e.g., `PdfKit-Shared-FileScope-AtomicWrite`); test
   names `{Prefix}_{Functionality}_{Scenario}_{ExpectedBehavior}` with prefix `PdfKitCore`, `PdfKitLayout`,
   `PdfKitSigning`, or `PdfKitTool` (system), `{Subsystem}Subsystem` (subsystem), the class name (unit, e.g., `PdfDate`),
   or the OTS item name (runtime OTS integration tests, e.g., `HelpCards`)

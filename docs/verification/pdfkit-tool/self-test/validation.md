@@ -4,10 +4,11 @@
 
 `Validation` is verified with unit tests defined in `ValidationTests.cs`. Tests supply a real
 `Context` object (not mocked) with controlled arguments and assert on exit codes, output
-content, and result files. `Program` and `PathHelpers` also execute their real implementations;
+content, and result files. `Program` and FileScope also execute their real implementations;
 no test doubles are introduced. The command self-tests generate their documents in memory with
-the real PdfKit libraries, so no fixture files are needed. Temporary directories are used for result file paths to keep
-tests isolated.
+the real PdfKit libraries, so no fixture files are needed. The tests use `TempWorkspace`
+(`test/DemaConsulting.PdfKit.Tool.Tests/TempWorkspace.cs`), a test helper that creates a uniquely named temporary folder
+with a trusted FileScope scope over it, for result file paths, to keep tests isolated.
 
 #### Test Environment
 

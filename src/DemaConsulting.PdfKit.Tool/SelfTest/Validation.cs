@@ -21,9 +21,9 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Signing;
 using DemaConsulting.PdfKit.Tool.Cli;
-using DemaConsulting.PdfKit.Tool.Utilities;
 using DemaConsulting.TestResults.IO;
 
 namespace DemaConsulting.PdfKit.Tool.SelfTest;
@@ -179,7 +179,7 @@ internal static class Validation
         try
         {
             using var tempDir = new TemporaryDirectory();
-            var logFile = Path.Join(tempDir.DirectoryPath, "version-test.log");
+            var logFile = tempDir.PathOf("version-test.log");
 
             // Build command line arguments
             var args = new List<string>
@@ -201,7 +201,7 @@ internal static class Validation
             if (exitCode == 0)
             {
                 // Read log content
-                var logContent = File.ReadAllText(logFile);
+                var logContent = tempDir.Files.ReadAllText(logFile);
 
                 // Verify version string is in log (version contains dots like 0.0.0)
                 var versionPattern = new System.Text.RegularExpressions.Regex(
@@ -251,7 +251,7 @@ internal static class Validation
         try
         {
             using var tempDir = new TemporaryDirectory();
-            var logFile = Path.Join(tempDir.DirectoryPath, "help-test.log");
+            var logFile = tempDir.PathOf("help-test.log");
 
             // Build command line arguments
             var args = new List<string>
@@ -273,7 +273,7 @@ internal static class Validation
             if (exitCode == 0)
             {
                 // Read log content
-                var logContent = File.ReadAllText(logFile);
+                var logContent = tempDir.Files.ReadAllText(logFile);
 
                 // Verify help text is in log
                 if (logContent.Contains("Usage:") && logContent.Contains("Options:"))
@@ -382,8 +382,8 @@ internal static class Validation
     /// <param name="dir">The temporary folder of the test.</param>
     private static void CheckStructureCommand(TemporaryDirectory dir)
     {
-        var path = Path.Join(dir.DirectoryPath, "tagged.pdf");
-        File.WriteAllBytes(path, CreateTaggedDocument());
+        var path = dir.PathOf("tagged.pdf");
+        dir.Files.WriteFile(path, CreateTaggedDocument());
         var (exitCode, output) = RunCommand(dir, "structure", path);
         Expect(exitCode == 0 && output.Contains("H1") && output.Contains("Self-test heading"), $"structure gave exit code {exitCode}: {output}");
     }
@@ -396,7 +396,7 @@ internal static class Validation
     {
         var first = WriteDocument(dir, "first.pdf", 2);
         var second = WriteDocument(dir, "second.pdf", 2);
-        var merged = Path.Join(dir.DirectoryPath, "merged.pdf");
+        var merged = dir.PathOf("merged.pdf");
         var (exitCode, output) = RunCommand(dir, "merge", "-o", merged, first, $"{second}:2");
         var (infoExitCode, info) = RunCommand(dir, "info", merged);
         Expect(exitCode == 0, $"merge gave exit code {exitCode}: {output}");
@@ -410,8 +410,8 @@ internal static class Validation
     private static void CheckPagesCommand(TemporaryDirectory dir)
     {
         var path = WriteDocument(dir, "pages.pdf", 3);
-        var shorter = Path.Join(dir.DirectoryPath, "shorter.pdf");
-        var rotated = Path.Join(dir.DirectoryPath, "rotated.pdf");
+        var shorter = dir.PathOf("shorter.pdf");
+        var rotated = dir.PathOf("rotated.pdf");
         var (deleteExitCode, deleteOutput) = RunCommand(dir, "pages", path, "-o", shorter, "--delete", "2");
         var (rotateExitCode, rotateOutput) = RunCommand(dir, "pages", shorter, "-o", rotated, "--rotate", "90:1");
         var (_, info) = RunCommand(dir, "info", rotated);
@@ -426,7 +426,7 @@ internal static class Validation
     private static void CheckMetadataCommand(TemporaryDirectory dir)
     {
         var path = WriteDocument(dir, "metadata.pdf", 1);
-        var titled = Path.Join(dir.DirectoryPath, "titled.pdf");
+        var titled = dir.PathOf("titled.pdf");
         var (setExitCode, setOutput) = RunCommand(dir, "metadata", path, "-o", titled, "--set", "Title=Retitled");
         var (showExitCode, show) = RunCommand(dir, "metadata", titled);
         Expect(setExitCode == 0, $"metadata --set gave exit code {setExitCode}: {setOutput}");
@@ -440,7 +440,7 @@ internal static class Validation
     private static void CheckDecryptCommand(TemporaryDirectory dir)
     {
         var path = WriteDocument(dir, "decrypt.pdf", 2);
-        var copy = Path.Join(dir.DirectoryPath, "copy.pdf");
+        var copy = dir.PathOf("copy.pdf");
         var (exitCode, output) = RunCommand(dir, "decrypt", path, "-o", copy);
         var (infoExitCode, info) = RunCommand(dir, "info", copy);
         Expect(exitCode == 0, $"decrypt gave exit code {exitCode}: {output}");
@@ -456,17 +456,17 @@ internal static class Validation
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest("CN=PdfKit Self-Test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
-        var root = Path.Join(dir.DirectoryPath, "root.cer");
-        File.WriteAllBytes(root, certificate.Export(X509ContentType.Cert));
+        var root = dir.PathOf("root.cer");
+        dir.Files.WriteFile(root, certificate.Export(X509ContentType.Cert));
 
         // Sign a generated document, then change a byte of the header version of a copy to break its digest
-        var unsigned = File.ReadAllBytes(WriteDocument(dir, "unsigned.pdf", 1));
+        var unsigned = dir.Files.ReadAllBytes(WriteDocument(dir, "unsigned.pdf", 1));
         var signed = PdfDocumentSigner.SignAsync(unsigned, new PdfCertificateSigner(certificate)).GetAwaiter().GetResult();
-        var signedPath = Path.Join(dir.DirectoryPath, "signed.pdf");
-        File.WriteAllBytes(signedPath, signed);
-        var tamperedPath = Path.Join(dir.DirectoryPath, "tampered.pdf");
+        var signedPath = dir.PathOf("signed.pdf");
+        dir.Files.WriteFile(signedPath, signed);
+        var tamperedPath = dir.PathOf("tampered.pdf");
         signed[7] = signed[7] == (byte)'3' ? (byte)'4' : (byte)'3';
-        File.WriteAllBytes(tamperedPath, signed);
+        dir.Files.WriteFile(tamperedPath, signed);
 
         var (exitCode, output) = RunCommand(dir, "verify", signedPath, "--trust", root);
         var (tamperedExitCode, tamperedOutput) = RunCommand(dir, "verify", tamperedPath);
@@ -493,7 +493,7 @@ internal static class Validation
     /// <returns>The exit code and the log text.</returns>
     private static (int ExitCode, string Output) RunCommand(TemporaryDirectory dir, params string[] args)
     {
-        var log = Path.Join(dir.DirectoryPath, $"{Guid.NewGuid()}.log");
+        var log = dir.PathOf($"{Guid.NewGuid()}.log");
         int exitCode;
         using (var testContext = Context.Create(["--silent", "--log", log, .. args]))
         {
@@ -501,7 +501,7 @@ internal static class Validation
             exitCode = testContext.ExitCode;
         }
 
-        return (exitCode, File.ReadAllText(log));
+        return (exitCode, dir.Files.ReadAllText(log));
     }
 
     /// <summary>
@@ -538,8 +538,8 @@ internal static class Validation
         }
 
         document.Info.Title = title;
-        var path = Path.Join(dir.DirectoryPath, name);
-        File.WriteAllBytes(path, document.ToArray());
+        var path = dir.PathOf(name);
+        dir.Files.WriteFile(path, document.ToArray());
         return path;
     }
 
@@ -614,13 +614,13 @@ internal static class Validation
                 return;
             }
 
-            // Create the folder of the results file when it does not exist, then write the file
-            PathHelpers.CreateParentDirectory(context.ResultsFile);
-            File.WriteAllText(context.ResultsFile, content);
+            // Write the file; the scope creates the folder of the results file when it does not exist and replaces an
+            // existing file atomically
+            context.Files.WriteAllText(context.ResultsFile, content);
             context.WriteLine($"Results written to {context.ResultsFile}");
         }
-        // Only the exceptions that PathHelpers.CreateParentDirectory and the write document are reported as an
-        // 'Error:' line with exit code 1; a malformed path, such as one with a NUL character, raises ArgumentException.
+        // Only the exceptions that FileScope and the write document are reported as an 'Error:' line with exit
+        // code 1; a malformed path, such as one with a NUL character, raises PathException (an ArgumentException).
         // Anything else is a defect and must not be disguised.
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
@@ -679,6 +679,13 @@ internal static class Validation
     /// <summary>
     ///     Represents a temporary directory that is automatically deleted when disposed.
     /// </summary>
+    /// <remarks>
+    ///     FileScope has no scratch folder or folder-tree deletion yet (both are planned), so this is the one place
+    ///     where the tool uses the System.IO file-system types that <c>BannedSymbols.txt</c> bans: it creates the
+    ///     folder with the operating system's private temporary-folder rules and deletes the tree. Every file inside
+    ///     the folder is read and written through <see cref="Files"/>.
+    /// </remarks>
+#pragma warning disable RS0030 // Banned API: no FileScope equivalent for a scratch folder (see remarks)
     private sealed class TemporaryDirectory : IDisposable
     {
         /// <summary>
@@ -687,15 +694,20 @@ internal static class Validation
         public string DirectoryPath { get; }
 
         /// <summary>
+        ///     Gets the file scope whose base folder is the temporary directory.
+        /// </summary>
+        public Scope Files { get; }
+
+        /// <summary>
         ///     Initializes a new instance of the <see cref="TemporaryDirectory"/> class.
         /// </summary>
+        /// <exception cref="InvalidOperationException">Thrown when the folder cannot be created.</exception>
         public TemporaryDirectory()
         {
-            DirectoryPath = Path.Join(Path.GetTempPath(), $"pdfkit_validation_{Guid.NewGuid()}");
-
             try
             {
-                Directory.CreateDirectory(DirectoryPath);
+                DirectoryPath = Directory.CreateTempSubdirectory("pdfkit_validation_").FullName;
+                Files = Scope.Trusted(DirectoryPath);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
@@ -704,10 +716,18 @@ internal static class Validation
         }
 
         /// <summary>
+        ///     Gets the path of an entry of the temporary directory.
+        /// </summary>
+        /// <param name="name">The relative path of the entry.</param>
+        /// <returns>The path of the entry.</returns>
+        public string PathOf(string name) => FsPath.Join(DirectoryPath, name);
+
+        /// <summary>
         ///     Deletes the temporary directory and all its contents.
         /// </summary>
         public void Dispose()
         {
+            Files.Dispose();
             try
             {
                 if (Directory.Exists(DirectoryPath))
@@ -721,4 +741,5 @@ internal static class Validation
             }
         }
     }
+#pragma warning restore RS0030
 }

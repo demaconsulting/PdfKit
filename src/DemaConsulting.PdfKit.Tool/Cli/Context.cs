@@ -18,7 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-using DemaConsulting.PdfKit.Tool.Utilities;
+using System.Text;
+using DemaConsulting.FileScope;
 
 namespace DemaConsulting.PdfKit.Tool.Cli;
 
@@ -89,6 +90,17 @@ internal sealed class Context : IDisposable
     public int ExitCode => _hasErrors ? 1 : 0;
 
     /// <summary>
+    ///     Gets the file scope through which the run reads its inputs and writes its outputs.
+    /// </summary>
+    /// <remarks>
+    ///     A trusted FileScope scope (links are followed, no roots are enforced, which is how the tool behaves for the
+    ///     person who runs it) whose base folder is the working directory at the time the context was created. Every
+    ///     relative path of the command line is resolved against that folder, never against hidden process state.
+    ///     The context owns the scope and disposes it.
+    /// </remarks>
+    public Scope Files { get; } = Scope.Trusted(Environment.CurrentDirectory);
+
+    /// <summary>
     ///     Private constructor - use Create factory method instead.
     /// </summary>
     private Context()
@@ -125,7 +137,16 @@ internal sealed class Context : IDisposable
         // Open log file if specified
         if (parser.LogFile != null)
         {
-            result.OpenLogFile(parser.LogFile);
+            try
+            {
+                result.OpenLogFile(parser.LogFile);
+            }
+            catch
+            {
+                // Do not leak the scope of a context that is never returned
+                result.Dispose();
+                throw;
+            }
         }
 
         return result;
@@ -136,7 +157,9 @@ internal sealed class Context : IDisposable
     /// </summary>
     /// <param name="logFile">Log file path</param>
     /// <remarks>
-    ///     The folder of the log file is created when it does not exist.
+    ///     The folder of the log file is created when it does not exist, and an existing log file (or a link in its
+    ///     place) is replaced rather than written through. FileScope offers no stream that replaces a file, so the
+    ///     old file is deleted and the new one is created exclusively through <see cref="Files"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     Thrown when the folder cannot be created or the file cannot be opened.
@@ -145,16 +168,19 @@ internal sealed class Context : IDisposable
     {
         try
         {
-            // Create the folder of the log file when it does not exist
-            PathHelpers.CreateParentDirectory(logFile);
+            // Replace an existing log file; the scope creates the missing folders of the new one
+            if (Files.Exists(logFile))
+            {
+                Files.Delete(logFile);
+            }
 
             // Open with AutoFlush enabled so log entries are immediately written to disk
             // even if the application terminates unexpectedly before Dispose is called
-            _logWriter = new StreamWriter(logFile, append: false) { AutoFlush = true };
+            _logWriter = new StreamWriter(Files.CreateNew(logFile), new UTF8Encoding(false)) { AutoFlush = true };
         }
-        // Only the exceptions that PathHelpers.CreateParentDirectory and the open document are wrapped with context,
-        // which Main then reports as an expected 'Error:' line with exit code 1; a malformed path, such as one with a
-        // NUL character, raises ArgumentException. Anything else is a defect and must not be disguised.
+        // Only the exceptions that FileScope and the open stream document are wrapped with context, which Main then
+        // reports as an expected 'Error:' line with exit code 1; a malformed path, such as one with a NUL character,
+        // raises PathException (an ArgumentException). Anything else is a defect and must not be disguised.
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
             throw new InvalidOperationException($"Failed to open log file '{logFile}': {ex.Message}", ex);
@@ -421,5 +447,8 @@ internal sealed class Context : IDisposable
         // Close and dispose the log file writer if it exists
         _logWriter?.Dispose();
         _logWriter = null;
+
+        // Release the file scope
+        Files.Dispose();
     }
 }

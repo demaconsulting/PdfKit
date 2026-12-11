@@ -3,10 +3,13 @@
 #### Verification Approach
 
 `PdfFile` is verified with unit tests defined in `PdfFileTests.cs`. The tests use real files in a
-temporary folder that each test creates with a unique name and deletes afterward, and documents that the
-tests generate with the PdfKit library, so no mocking or test doubles are required. Tests call the
-methods directly and assert on the returned values, the files written, or the thrown exception type and
-message.
+temporary folder that each test creates with a unique name and deletes afterward (`TempWorkspace`,
+`test/DemaConsulting.PdfKit.Tool.Tests/TempWorkspace.cs`, a test helper that owns a trusted FileScope scope over the
+folder and creates symbolic links, junctions, and hard links where the platform allows), and documents that the
+tests generate with the PdfKit library, so no mocking or test doubles are required. FileScope is used as it is. Tests
+call the methods directly with the scope of the workspace and assert on the returned values, the files written, or the
+thrown exception type and message. The link scenarios skip on platforms or users that cannot create the link; the
+others run everywhere.
 
 #### Test Environment
 
@@ -21,7 +24,8 @@ N/A - standard test environment.
   failures keep the library message and name the file.
 - An output that is missing, or that names an input in any spelling, is refused; a different output is
   returned.
-- `Save` creates a missing output folder and replaces an existing file.
+- `Save` creates a missing output folder and replaces an existing file in one step, leaves no temporary file, and
+  replaces a link at the output instead of writing through it.
 - `DescribeInfo` lists the standard entries in a fixed order with ISO 8601 dates, then the custom text
   entries, or a single line when there are none.
 - `ImportFlags` holds the three feature flags, and `ReadImportOptions` imports every feature unless its flag is given
@@ -50,6 +54,20 @@ a parent segment (`sub/../a.pdf`) is required; an `ArgumentException` whose mess
 input file" is thrown. This scenario is tested by
 `PdfFile_RequireOutput_SameAsInput_ThrowsArgumentException`.
 
+**PdfFile_ReadAllBytes_MissingFile_ThrowsFileNotFoundExceptionWithPath**: A missing file is read through the scope; a
+`FileNotFoundException` is thrown whose message names the path. This scenario is tested by
+`PdfFile_ReadAllBytes_MissingFile_ThrowsFileNotFoundExceptionWithPath`.
+
+**PdfFile_RequireOutput_RelativeDotSegmentSpelling_ThrowsArgumentException**: A relative output `./sub/../a.pdf` and the
+relative input `a.pdf` are required against a scope whose base folder holds the input, so the paths are resolved against
+the base folder and not the working directory; the output is refused as the input file. This scenario is tested by
+`PdfFile_RequireOutput_RelativeDotSegmentSpelling_ThrowsArgumentException`.
+
+**PdfFile_RequireOutput_CaseVariantOfInput_ThrowsArgumentExceptionOnCaseInsensitivePlatforms**: An output that differs
+from the input only in letter case is refused on Windows and macOS, whose file systems ignore case; the scenario is
+skipped elsewhere. This scenario is tested by
+`PdfFile_RequireOutput_CaseVariantOfInput_ThrowsArgumentExceptionOnCaseInsensitivePlatforms`.
+
 **PdfFile_RequireOutput_MissingOrDifferent_RefusesOrReturns**: A `null` output is required; an
 `ArgumentException` whose message contains "output file is required" is thrown. A different output is
 required; it is returned. This scenario is tested by
@@ -66,13 +84,25 @@ directory link (a junction on Windows) to the folder of the input is refused. Th
 links cannot be created. This scenario is tested by
 `PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException`.
 
+**PdfFile_Save_ExistingOutput_ReplacesAtomicallyAndLeavesNoTemporaryFile**: A document is saved over an existing output;
+the folder then holds only the output, which is the new document. This scenario is tested by
+`PdfFile_Save_ExistingOutput_ReplacesAtomicallyAndLeavesNoTemporaryFile`.
+
+**PdfFile_Save_OutputIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile**: A document is saved over a hard link to
+another file that is not an input; the other file keeps its data and the link name holds the new document. The scenario
+is skipped where hard links cannot be created. This scenario is tested by
+`PdfFile_Save_OutputIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile`.
+
 **PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged**: A document is saved over a hard link to the input; the
 input keeps its data and the link name holds the new document, because the destination is replaced by a move and never
 written through. This scenario is tested by `PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged`.
 
-**PdfFile_WriteFile_WriteFails_KeepsDestinationAndLeavesNoTemporaryFile**: A write that creates the temporary file and
-then throws leaves the destination as it was and no temporary file in the folder. This scenario is tested by
-`PdfFile_WriteFile_WriteFails_KeepsDestinationAndLeavesNoTemporaryFile`.
+**PdfFile_Save_FolderOfOutputIsFile_ThrowsAndKeepsFile**: The folder of the output is an existing file; the save throws
+and the file is unchanged. This scenario is tested by `PdfFile_Save_FolderOfOutputIsFile_ThrowsAndKeepsFile`.
+
+**PdfFile_WriteText_OutputIsFolder_ThrowsAndLeavesNoTemporaryFile**: Text is written to a path that is an existing
+folder; the write throws, the folder is unchanged, and no temporary file remains. This scenario is tested by
+`PdfFile_WriteText_OutputIsFolder_ThrowsAndLeavesNoTemporaryFile`.
 
 **PdfFile_WriteText_MissingFolder_WritesUtf8WithoutPreamble**: Text with a non-ASCII character is written into a folder
 that does not exist; the file holds UTF-8 bytes without a byte order mark. This scenario is tested by

@@ -33,30 +33,26 @@ namespace DemaConsulting.PdfKit.Tool.Tests.Commands;
 internal static class CommandTestSupport
 {
     /// <summary>
-    ///     A temporary folder that is deleted when disposed.
+    ///     A temporary folder that is deleted when disposed; a thin wrapper over <see cref="TempWorkspace"/>.
     /// </summary>
     internal sealed class TempFolder : IDisposable
     {
         /// <summary>
-        ///     Initializes a new instance of the <see cref="TempFolder"/> class and creates the folder.
+        ///     The workspace that owns the folder.
         /// </summary>
-        public TempFolder()
-        {
-            Path = System.IO.Path.Join(System.IO.Path.GetTempPath(), $"pdfkit_command_test_{Guid.NewGuid()}");
-            Directory.CreateDirectory(Path);
-        }
+        private readonly TempWorkspace _workspace = TempWorkspace.Create();
 
         /// <summary>
         ///     Gets the path of the folder.
         /// </summary>
-        public string Path { get; }
+        public string Path => _workspace.Root;
 
         /// <summary>
         ///     Gets the path of a file name in the folder.
         /// </summary>
         /// <param name="name">The file name.</param>
         /// <returns>The path.</returns>
-        public string File(string name) => System.IO.Path.Join(Path, name);
+        public string File(string name) => _workspace.PathOf(name);
 
         /// <summary>
         ///     Writes bytes to a file in the folder.
@@ -64,17 +60,12 @@ internal static class CommandTestSupport
         /// <param name="name">The file name.</param>
         /// <param name="data">The bytes.</param>
         /// <returns>The path of the file.</returns>
-        public string Write(string name, byte[] data)
-        {
-            var path = File(name);
-            System.IO.File.WriteAllBytes(path, data);
-            return path;
-        }
+        public string Write(string name, byte[] data) => _workspace.Write(name, data);
 
         /// <summary>
         ///     Deletes the folder and everything in it.
         /// </summary>
-        public void Dispose() => Directory.Delete(Path, true);
+        public void Dispose() => _workspace.Dispose();
     }
 
     /// <summary>
@@ -368,7 +359,8 @@ internal static class CommandTestSupport
         Action<Context, IReadOnlyList<string>> run,
         params string[] args)
     {
-        var log = folder.File($"{Guid.NewGuid()}.log");
+        // A log file that exists already is replaced, so every run starts with an empty log
+        var log = folder.File("run.log");
         int exitCode;
         using (var context = Context.Create(["--silent", "--log", log]))
         {

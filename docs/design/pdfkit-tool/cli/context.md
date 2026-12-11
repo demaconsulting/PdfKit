@@ -13,6 +13,11 @@ whether any errors were reported.
 
 **_logWriter**: `StreamWriter?` — Log file writer; `null` when logging is not active.
 
+**Files**: `Scope` — The FileScope scope through which the run reads its inputs and writes its outputs: a trusted
+scope (links are followed, no roots are enforced, which is how the tool behaves for the person who runs it) whose base
+folder is the working directory at the time the context was created. Every relative path of the command line is
+resolved against that folder. The context owns the scope and disposes it.
+
 **_hasErrors**: `bool` — Set to `true` on the first `WriteError` call; once set, cannot return
 to `false` within the same invocation.
 
@@ -49,11 +54,13 @@ other than the global options; empty when there is no command.
   if `--log` was supplied.
 
 Delegates to the private `ArgumentParser` helper to parse flags, then opens the log file by
-calling `OpenLogFile` if `--log` was present. `OpenLogFile` first calls
-`PathHelpers.CreateParentDirectory` so that a log file in a folder that does not exist yet can
-be written. Throws `ArgumentException` for unknown options before the command and for
-malformed arguments; throws `InvalidOperationException` if the folder cannot be created or the
-log file cannot be opened.
+calling `OpenLogFile` if `--log` was present. `OpenLogFile` deletes an existing log file (or a link at its place) and
+then creates the new one exclusively through `Files.CreateNew`, which creates the missing folders, so a log file in a
+folder that does not exist yet can be written and a link never redirects the log; FileScope offers no stream that
+replaces a file, so the delete and the exclusive creation do that. Throws `ArgumentException` for unknown options
+before the command and for malformed arguments; throws `InvalidOperationException` if the folder cannot be created or
+the log file cannot be opened. When opening the log file fails, `Create` disposes the context, so the scope is not
+leaked.
 
 **WriteLine**: Writes a message to standard output and to the log file.
 
@@ -70,13 +77,13 @@ log file cannot be opened.
 - *Postconditions*: `_hasErrors` is true; message is on stderr in red (unless `Silent`) and in
   the log file (if open).
 
-**Dispose**: Disposes the log file writer.
+**Dispose**: Disposes the log file writer and the file scope.
 
 - *Parameters*: None.
 - *Returns*: `void`.
 - *Preconditions*: None.
 - *Postconditions*: `_logWriter` is disposed and set to null; any buffered log content is
-  flushed.
+  flushed; the scope is released.
 
 **Command parsing**: The parser tries each argument against the known global options first.
 Anything else goes to `ParseOther`: when no command has been seen and the argument does not start
@@ -96,7 +103,8 @@ any other value, including one that starts with `-`, is accepted. The exception 
 without a parameter name, so its message is exactly the text above with no
 `(Parameter 'args')` suffix. It throws `InvalidOperationException`
 ("Failed to open log file '{path}': {detail}") when the folder of the `--log` file cannot be
-created or the file cannot be opened. Both
+created or the file cannot be opened; a malformed path (for example with a NUL character) raises FileScope's
+`PathException`, an `ArgumentException`, which is wrapped in the same way, as are access and file-system failures. Both
 exceptions propagate to `Program.Main`.
 
 `WriteLine` and `WriteError` do not throw; they write to whichever output channels are
@@ -106,13 +114,16 @@ available.
 
 #### Dependencies
 
-- **PathHelpers** — `CreateParentDirectory` creates the folder of the log file.
-- **.NET BCL** — `Console`, `StreamWriter`, and `Path`.
+- **FileScope** (Shared Package) — `Scope.Trusted` creates the scope; `Exists`, `Delete`, and `CreateNew` replace the
+  log file and create its folder.
+- **.NET BCL** — `Console`, `StreamWriter`, `UTF8Encoding`, and `Environment.CurrentDirectory` (read once, when the
+  scope is created).
 
 #### Callers
 
 - **Program** — creates `Context` via `Context.Create`, reads `Command`, and calls `WriteLine`
   and `WriteError`.
-- **CommandDispatcher** and the command units — read `Command` and `CommandArguments` and call
-  `WriteLine` and `WriteError`.
-- **Validation** — receives `Context` from `Program` and calls `WriteLine` and `WriteError`.
+- **CommandDispatcher** and the command units — read `Command` and `CommandArguments`, pass `Files` to `PdfFile`, and
+  call `WriteLine` and `WriteError`.
+- **Validation** — receives `Context` from `Program`, calls `WriteLine` and `WriteError`, and writes the results file
+  through `Files`.

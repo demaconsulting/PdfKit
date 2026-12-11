@@ -27,17 +27,23 @@ import pages.
   unless `--no-outlines`, `--no-forms`, or `--no-structure` was given, and `CopyDocumentInfo` as passed.
 - *Preconditions*: `reader` was parsed with `ImportFlags` as flag options.
 
-**ReadAllBytes**: Reads the bytes of an input file.
+**ReadAllBytes**: Reads the bytes of an input file through a scope.
 
-- *Parameters*: `string path`.
+- *Parameters*: `Scope files` — the file scope of the run; `string path` — the path as the user wrote it.
 - *Returns*: `byte[]` — the file content.
-- *Preconditions*: `path` is not null, empty, or blank.
+- *Preconditions*: `files` is not null; `path` is not null, empty, or blank.
 - *Postconditions*: The file existed and was read completely.
+
+**ReadAllText**: Reads the text of an input file as UTF-8 through a scope (the `--xmp` file); the parameters,
+preconditions, and failures are those of `ReadAllBytes`.
+
+**Exists**: Decides whether a path names an existing entry through `Scope.TryGetInfo`, without ever throwing for a path
+the scope refuses (returns `false` then); `merge` uses it to decide whether `file.pdf:1-3` names a file.
 
 **Open** (path): Opens a PDF file by reading its bytes with `ReadAllBytes` and calling the byte
 overload.
 
-- *Parameters*: `string path`; `string? password` — the password of an encrypted file, or `null`.
+- *Parameters*: `Scope files`; `string path`; `string? password` — the password of an encrypted file, or `null`.
 - *Returns*: `PdfDocument` — the opened document; the caller disposes it.
 
 **Open** (bytes): Opens a PDF document from bytes already read from a file.
@@ -57,40 +63,38 @@ overload.
 
 **RequireOutput**: Requires an output path that is present and differs from every input path.
 
-- *Parameters*: `string? output` — the output path, or `null` when the option was not given;
+- *Parameters*: `Scope files`; `string? output` — the output path, or `null` when the option was not given;
   `IEnumerable<string> inputs`.
 - *Returns*: `string` — the output path.
-- *Preconditions*: `inputs` is not null.
+- *Preconditions*: `files` and `inputs` are not null.
 - *Postconditions*: The output names none of the inputs.
 
-Both sides are resolved with `Path.GetFullPath`, so a different spelling of the same path is
-recognized. The comparison ignores case on Windows and macOS and is ordinal elsewhere. The file name and the folder
-of each path are also resolved through symbolic links and junctions (`FileSystemInfo.ResolveLinkTarget`), so an output
-that reaches an input through a link is refused with the same message. A path that cannot be resolved is compared as
-written. A hard link cannot be recognized by name; `Save` and `WriteFile` make it harmless (see below).
+Each path is reduced to its real path (the private `RealPath`): `Scope.Resolve` resolves the path against the base
+folder of the scope, and `Scope.TryGetInfo(...).FinalPath` reports the real path of an existing entry, with symbolic
+links, junctions, and the on-disk letter case resolved. For an output that does not exist yet, the real path of its
+folder joined (`FsPath.Join`) with its file name is used, and when the folder does not exist either, the lexically
+resolved path. Real paths are compared with `PathIdentity.Comparer`, which follows the case rules of the platform, so
+a different spelling of the same path (dot segments, a link to the file, a junction on the folder, or another letter
+case on Windows and macOS) is recognized. A hard link cannot be recognized by name; `Save` and `WriteText` make it
+harmless (see below).
 
 **Save**: Saves a document to a file.
 
-- *Parameters*: `PdfDocument document`; `string output`; `PdfSaveOptions? options` — `null` for the
+- *Parameters*: `Scope files`; `PdfDocument document`; `string output`; `PdfSaveOptions? options` — `null` for the
   defaults.
 - *Returns*: `void`.
-- *Preconditions*: `document` is not null.
+- *Preconditions*: `files` and `document` are not null.
 - *Postconditions*: The folder of `output` exists and the file holds the document; an existing file is
   replaced.
 
-Writes through `WriteFile`: the document is saved to a temporary file in the folder of `output` and the temporary
-file is then moved over `output` (`File.Move` with overwrite). The destination is never opened for writing, so an output
-that is a symbolic or hard link to another file (such as an input) replaces the link and never truncates the file it
-points to, and a failed save leaves no partial output.
+Serializes the document with `PdfDocument.ToArray` and writes the bytes with `Scope.WriteFile`, which writes a temporary
+file in the folder of `output` and then moves it over `output` in one step, creating the missing folders. The
+destination is never opened for writing, so an output that is a symbolic or hard link to another file (such as an input)
+replaces the link and never truncates the file it points to, and a failed save leaves no partial output and no temporary
+file.
 
-**WriteFile**: Writes an output file through a temporary file.
-
-- *Parameters*: `string output`; `Action<string> write` — writes the content to the temporary path it is given.
-- *Returns*: `void`.
-- *Postconditions*: The folder of `output` exists; `output` holds the written content, or is unchanged when anything
-  failed; no temporary file (`.{name}.{guid}.tmp`) remains.
-
-**WriteText**: Writes text as UTF-8 without a byte order mark through `WriteFile`; used for the `--xmp-out` file.
+**WriteText**: Writes text as UTF-8 without a byte order mark with `Scope.WriteAllText`, with the same safeguards as
+`Save`; used for the `--xmp-out` file.
 
 **DescribeInfo**: Describes a document information dictionary as `Key: value` lines.
 
@@ -105,24 +109,27 @@ points to, and a failed save leaves no partial output.
 
 #### Error Handling
 
-`ReadAllBytes` throws `ArgumentException` for a null, empty, or blank path and `FileNotFoundException`
-(`"File not found: '{path}'"`) for a missing file. `Open` throws `InvalidDataException` (see
-`ReadFailure`) for a file that is not a readable PDF document or a missing or wrong password.
-`RequireOutput` throws `ArgumentNullException` for null inputs and `ArgumentException` when the output
-is missing (`"An output file is required (-o|--output)"`) or names an input (`"The output file
-'{output}' is the input file; choose a different output file"`). `Save` throws
-`ArgumentNullException` for a null document and `InvalidDataException` (`"Cannot write '{output}':
-{message}"`) when the library cannot write the document; exceptions of `CreateParentDirectory` and
-file writing propagate. `DescribeInfo` and `ReadFailure` throw `ArgumentNullException` for a null
-parameter. `PdfFile` does not report errors itself; the `CommandDispatcher` turns these exceptions
-into an `Error:` message and exit code 1.
+`ReadAllBytes` and `ReadAllText` throw `ArgumentNullException` for a null scope, `ArgumentException` for a null, empty,
+or blank path, and `FileNotFoundException` (`"File not found: '{path}'"`) for a missing file; FileScope's own refusals
+(`PathException`, an `ArgumentException`, for a malformed path; `PathAccessException`, an `UnauthorizedAccessException`;
+and a refusal to read a folder) propagate. `Open` throws `InvalidDataException` (see `ReadFailure`) for a file that is
+not a readable PDF document or a missing or wrong password. `RequireOutput` throws `ArgumentNullException` for a null
+scope or null inputs and `ArgumentException` when the output is missing (`"An output file is required (-o|--output)"`)
+or names an input (`"The output file '{output}' is the input file; choose a different output file"`). `Save` throws
+`ArgumentNullException` for a null scope or document and `InvalidDataException` (`"Cannot write '{output}': {message}"`)
+when the library cannot write the document; exceptions of FileScope writing (a folder on the way that is a file, access
+refusals, and `IOException`) propagate. `DescribeInfo` and `ReadFailure` throw `ArgumentNullException` for a null
+parameter. `PdfFile` does not report errors itself; the `CommandDispatcher` turns these exceptions into an `Error:`
+message and exit code 1.
 
 #### Dependencies
 
-- **PathHelpers** (Utilities) — `Save` calls `PathHelpers.CreateParentDirectory`.
+- **FileScope** (Shared Package) — `Scope.ReadAllBytes`, `ReadAllText`, `Resolve`, `TryGetInfo`, `WriteFile`, and
+  `WriteAllText`, `PathIdentity.Comparer`, and `FsPath.Join`.
 - **DemaConsulting.PdfKit** library — `PdfDocument`, `PdfDocumentInfo`, `PdfSaveOptions`, `PdfImportOptions`,
   `PdfException`, `PdfPasswordException`, and `PdfString`.
-- **.NET BCL** — `File`, `Path`, `DateTimeOffset`, and `CultureInfo`.
+- **.NET BCL** — `Path.GetDirectoryName` and `Path.GetFileName` (not banned, they do not touch the file system),
+  `DateTimeOffset`, and `CultureInfo`.
 
 #### Callers
 
@@ -130,7 +137,10 @@ into an `Error:` message and exit code 1.
   **MetadataCommand**, **DecryptCommand**, **VerifyCommand**, and **CheckUaCommand** — open input
   files with `Open` or `ReadAllBytes` and `ReadFailure`.
 - **MergeCommand**, **PagesCommand**, **MetadataCommand**, and **DecryptCommand** — call
-  `RequireOutput` and `Save` for the output file.
-- **MergeCommand** and **PagesCommand** — call `ReadImportOptions` with `ImportFlags`.
+  `RequireOutput` and `Save` for the output file, passing `Context.Files`.
+- **MergeCommand** and **PagesCommand** — call `ReadImportOptions` with `ImportFlags`; **MergeCommand** also calls
+  `Exists` to split `file.pdf:1-3`.
+- **MetadataCommand** — also calls `ReadAllText` and `WriteText`; **VerifyCommand** — also calls `ReadAllBytes` for the
+  `--trust` certificate files.
 - **InfoCommand** and **MetadataCommand** — call `DescribeInfo`.
 - **VerifyCommand** — calls `FormatDate`.

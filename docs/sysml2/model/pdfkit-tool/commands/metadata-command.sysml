@@ -2,7 +2,6 @@ package PdfKitTool_MetadataCommand {
     private import SoftwareItemMetadata::*;
     private import PdfKitTool_ArgumentReader::*;
     private import PdfKitTool_PdfFile::*;
-    private import PdfKitTool_PathHelpers::*;
     private import PdfKitTool_Context::*;
 
     part def MetadataCommand {
@@ -19,10 +18,8 @@ package PdfKitTool_MetadataCommand {
 
     // Parses the command line
     dependency MetadataCommand to ArgumentReader;
-    // Opens the input, describes the information, and saves the changed output
+    // Opens the input, describes the information, and saves the changed output; the XMP files are written through it
     dependency MetadataCommand to PdfFile;
-    // Creates the folder of the XMP output file
-    dependency MetadataCommand to PathHelpers;
     // Writes the information and result lines
     dependency MetadataCommand to Context;
 }

@@ -216,8 +216,6 @@ here.
     - **VerifyCommand, CheckUaCommand (Units)** — the `verify` and `check-ua` commands
   - **SelfTest (Subsystem)** — self-validation framework
     - **Validation (Unit)** — self-validation test runner
-  - **Utilities (Subsystem)** — shared utilities
-    - **PathHelpers (Unit)** — safe path combination and output-folder creation
 
 The following OTS items are also covered. HelpCards and TestResults are runtime OTS items that ship
 with the `pdfkit` tool, and CryptographyPkcs ships with the Signing library and, through it, with the `pdfkit` tool; all
@@ -244,6 +242,11 @@ test, and document the libraries and the tool but never ship (PdfKitCore and Pdf
 - **xUnit** — unit-testing framework
 - **YamlLint** — YAML lint and auto-fix tool
 
+The following Shared Package is also covered. It is produced by another repository of the same program, is consumed by
+the `pdfkit` tool as a dependency, and is described by its advertised features rather than its internal design:
+
+- **FileScope** — safe, consistent file and path access (shared package, PdfKitTool)
+
 Version applicability: This design applies to all versions of PdfKit.
 
 The following topics are explicitly excluded from this design documentation:
@@ -257,13 +260,13 @@ The following topics are explicitly excluded from this design documentation:
 
 ## Software Structure
 
-The software structure is modeled in SysML2 under `docs/sysml2/` and rendered to the
-diagram below by SysML2Tools as part of the build pipeline. AI agents should query the
-SysML2 model directly (see the `sysml2tools-query` skill) rather than parsing this
-diagram or the prose below. The systems capture the shipped runtime composition only: their
-subsystems, units, and the runtime OTS libraries HelpCards, TestResults, and CryptographyPkcs
-(`docs/sysml2/model/ots.sysml`). The other OTS items listed in Scope never ship, so they are the
-parts of the `Toolchain` in `docs/sysml2/model/tools.sysml`, drawn in *OTS Integration Design*.
+The software structure is modeled in SysML2 under `docs/sysml2/` and rendered to the diagram below by SysML2Tools as
+part of the build pipeline. AI agents should query the SysML2 model directly (see the `sysml2tools-query` skill) rather
+than parsing this diagram or the prose below. The systems capture the shipped runtime composition only: their
+subsystems, units, the runtime OTS libraries HelpCards, TestResults, and CryptographyPkcs
+(`docs/sysml2/model/ots.sysml`), and the Shared Package FileScope (`docs/sysml2/model/shared.sysml`). The other OTS
+items listed in Scope never ship, so they are the parts of the `Toolchain` in `docs/sysml2/model/tools.sysml`, drawn in
+*OTS Integration Design*.
 
 ![Software Structure](SoftwareStructureView.svg)
 
@@ -285,16 +288,19 @@ the shared public types (`PdfSigningTypes`), the signer and timestamp contracts 
 structure units (`SignatureByteRange`, `SignatureFieldReader`, `SignatureFieldBuilder`, `SignatureAppearanceBuilder`),
 and `RevisionChangeAnalyzer`. It depends on the public API of PdfKitCore and on the runtime OTS item CryptographyPkcs, a
 part of the system that its CMS and timestamp units depend on. PdfKitTool is structured as the `Program` entry point
-plus the Cli, Commands, SelfTest, and Utilities subsystems. The tool project references the PdfKitCore, PdfKitLayout,
+plus the Cli, Commands, and SelfTest subsystems. The tool project references the PdfKitCore, PdfKitLayout,
 and PdfKitSigning projects so that the libraries ship inside the tool package, and the model shows the dependency of
 PdfKitTool on the three systems; the runtime OTS item CryptographyPkcs reaches the tool through PdfKitSigning and is
-modeled as a part of PdfKitTool too.
+modeled as a part of PdfKitTool too. Every file and path operation of the tool goes through the Shared Package
+FileScope, also a part of PdfKitTool; a banned-API rule (`BannedSymbols.txt`) keeps the System.IO file-system types
+out of the tool apart from one documented exception (see *Shared Package Integration Design*). The Core, Layout, and
+Signing libraries do not use FileScope, so they stay free of it.
 
 The diagram below complements the structure view by showing the systems in their run-time context:
 how an application calls the library, how a user or CI pipeline runs the `pdfkit` tool, and which
 inputs, outputs, and dependencies they involve. The diagram shows only available capabilities.
 
-![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, Commands, SelfTest, and Utilities, using the HelpCards and TestResults libraries), whose commands (info, text, structure, merge, pages, metadata, decrypt, verify, and check-ua) call the libraries to read and write PDF files and print text and reports, and which also outputs help, usage, and TRX or JUnit validation results](architecture.svg)
+![PdfKit architecture: an application calls the DemaConsulting.PdfKit.Layout library (words, lines, blocks, columns, figures, headers and footers, and reading order, using the tagged structure first), which is built on the DemaConsulting.PdfKit.Core library, or calls the Core library directly; the Core library reads PDF files (pages, document information, XMP metadata, annotations, objects, and streams, with repair and decryption), writes PDF files (creating documents, editing pages, merging, XMP metadata, saving, and incremental updates), builds page content (shapes, text, fonts, and images) and parses existing content into editable operations, interprets content (running it with decoded fonts and reporting what it draws to the application's own devices), extracts content (positioned letters, plain text, and images with their placement), reads tagged structure (the structure tree linked to the content, in logical reading order), writes tagged PDF (the structure tree, tagged content, artifacts, links, and PDF/UA identification), and is built on the .NET Base Class Library; an application also calls the DemaConsulting.PdfKit.Signing library (sign, certify, and timestamp documents; verify signatures and later changes; using System.Security.Cryptography.Pkcs), which is built on the Core library. A user or CI pipeline runs the pdfkit tool (Program, Cli, Commands, and SelfTest, using the HelpCards, TestResults, and FileScope libraries), whose commands (info, text, structure, merge, pages, metadata, decrypt, verify, and check-ua) call the libraries to read and write PDF files and print text and reports, and which also outputs help, usage, and TRX or JUnit validation results](architecture.svg)
 
 ## Folder Layout
 
@@ -422,8 +428,8 @@ src/
     ├── Commands/                 — PDF commands subsystem (CommandDispatcher.cs, ArgumentReader.cs,
     │                               PageRangeParser.cs, PdfFile.cs, and one {Command}Command.cs per command)
     ├── Help/                     — built-in help cards (Markdown with front matter), embedded in the assembly
-    ├── SelfTest/                 — self-validation subsystem (Validation.cs)
-    └── Utilities/                — shared utilities subsystem (PathHelpers.cs)
+    ├── BannedSymbols.txt         — banned-API rule that routes file and path access through FileScope
+    └── SelfTest/                 — self-validation subsystem (Validation.cs)
 ```
 
 Namespaces do not follow every folder. The consumer-facing types of the `Document/` folder, the save options and result
@@ -483,6 +489,15 @@ OTS items have integration and usage documentation parallel to the system folder
 - Verification: `docs/verification/ots/{ots-name}.md`
 - Integration tests (runtime OTS items only): `test/OtsSoftwareTests/{OtsName}Tests.cs`
 - OTS tools use the same paths under an `ots/tools/` subfolder
+
+Shared Packages (packages of other repositories of the same program, referenced by their advertised features) have
+integration and usage documentation in a `shared` folder parallel to the system and OTS folders:
+
+- Requirements: `docs/reqstream/shared/{package-name}.yaml`
+- Design: `docs/design/shared/{package-name}.md`
+- Verification: `docs/verification/shared/{package-name}.md`
+- SysML2 model: `docs/sysml2/model/shared.sysml`
+- Verification is by the tests of the consuming system, which exercise the advertised features end to end
 
 Review-sets: defined in `.reviewmark.yaml`
 

@@ -12,4 +12,7 @@ package PdfKitTool_Context {
             requirementFiles = ("docs/reqstream/pdfkit-tool/cli/context.yaml");
         }
     }
+
+    // Owns the file scope of the run, and creates the log file and its folder through it
+    dependency Context to SharedPackages::FileScope;
 }

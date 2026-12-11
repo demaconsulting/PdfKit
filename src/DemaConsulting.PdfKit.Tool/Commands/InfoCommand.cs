@@ -58,7 +58,7 @@ internal static class InfoCommand
         var path = reader.RequireSingleInput(Name);
         var password = reader.GetValue("--password");
 
-        var bytes = PdfFile.ReadAllBytes(path);
+        var bytes = PdfFile.ReadAllBytes(context.Files, path);
         using var document = PdfFile.Open(bytes, path, password);
 
         context.WriteLine($"File: {path}");

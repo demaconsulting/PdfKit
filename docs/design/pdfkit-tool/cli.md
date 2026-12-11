@@ -50,7 +50,7 @@ contains two units: `Context` and `HelpCommand`.
 - *Contract*: Returns 1 if `WriteError` has been called at least once; returns 0 otherwise.
 - *Constraints*: Read-only.
 
-**Context.Dispose**: Releases the log file `StreamWriter`.
+**Context.Dispose**: Releases the log file `StreamWriter` and the file scope.
 
 - *Type*: In-process .NET method (`IDisposable`).
 - *Role*: Provider.
@@ -85,8 +85,8 @@ passes it to all other units that produce output.
 `HelpCommand` writes its answers to the console itself. It is the one exception to `Context`
 owning all output, because the `help` command is answered before a `Context` exists.
 
-The subsystem depends on one other tool subsystem: `Context` calls
-`PathHelpers.CreateParentDirectory` (see *Utilities*) to create the folder of the log file.
+The subsystem depends on the Shared Package FileScope (see *FileScope*, the Shared Package integration design):
+`Context` owns the file scope of the run and creates the log file through it, which creates the folder of the log file.
 Otherwise `Context` uses only .NET BCL types (`Console`, `StreamWriter`); `HelpCommand` uses
 the HelpCards OTS library and reads the tool version from `Program.Version`.
 

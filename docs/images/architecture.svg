@@ -101,12 +101,9 @@
       <text x="590" y="344" font-size="12" fill="#1e40af">info, text, structure</text>
       <text x="590" y="362" font-size="12" fill="#1e40af">merge, pages, metadata</text>
       <text x="590" y="380" font-size="12" fill="#1e40af">decrypt, verify, check-ua</text>
-      <rect x="476" y="462" width="108" height="132" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
-      <text x="530" y="522" font-size="14" font-weight="600" fill="#1e3a8a">SelfTest</text>
-      <text x="530" y="542" font-size="12" fill="#1e40af">Validation</text>
-      <rect x="596" y="462" width="108" height="132" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
-      <text x="650" y="522" font-size="14" font-weight="600" fill="#1e3a8a">Utilities</text>
-      <text x="650" y="542" font-size="12" fill="#1e40af">Path helpers</text>
+      <rect x="476" y="462" width="228" height="132" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+      <text x="590" y="522" font-size="14" font-weight="600" fill="#1e3a8a">SelfTest</text>
+      <text x="590" y="542" font-size="12" fill="#1e40af">Validation</text>
     </g>
 
     </g>
@@ -124,12 +121,15 @@
       <rect x="150" y="638" width="250" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
       <text x="275" y="664" font-size="15" font-weight="600" fill="#334155">.NET Base Class Library</text>
       <text x="275" y="684" font-size="12" fill="#475569">No runtime packages</text>
-      <rect x="500" y="638" width="124" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
-      <text x="562" y="664" font-size="15" font-weight="600" fill="#334155">HelpCards</text>
-      <text x="562" y="684" font-size="12" fill="#475569">Built-in help</text>
-      <rect x="636" y="638" width="124" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
-      <text x="698" y="664" font-size="15" font-weight="600" fill="#334155">TestResults</text>
-      <text x="698" y="684" font-size="12" fill="#475569">TRX and JUnit</text>
+      <rect x="500" y="638" width="82" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+      <text x="541" y="664" font-size="13" font-weight="600" fill="#334155">HelpCards</text>
+      <text x="541" y="684" font-size="11" fill="#475569">Built-in help</text>
+      <rect x="589" y="638" width="82" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+      <text x="630" y="664" font-size="13" font-weight="600" fill="#334155">TestResults</text>
+      <text x="630" y="684" font-size="11" fill="#475569">TRX, JUnit</text>
+      <rect x="678" y="638" width="82" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+      <text x="719" y="664" font-size="13" font-weight="600" fill="#334155">FileScope</text>
+      <text x="719" y="684" font-size="11" fill="#475569">Files, paths</text>
     </g>
 
     <!-- PDF files: the library reads them and writes new and updated files -->

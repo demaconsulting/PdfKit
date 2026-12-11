@@ -34,7 +34,6 @@ sections:
                   - PdfKit-OTS-TestResults-Trx
                 tests:
                   - Validation_Run_WithTrxResultsFile_WritesTrxFile
-                  - Validation_Run_WithResultsFileInMissingFolder_WritesFile
 
               - id: PdfKitTool-Validation-XmlResults
                 title: >-
@@ -47,6 +46,20 @@ sections:
                   - PdfKit-OTS-TestResults-JUnit
                 tests:
                   - Validation_Run_WithXmlResultsFile_WritesXmlFile
+
+              - id: PdfKitTool-Validation-ResultsFolder
+                title: >-
+                  The Validation class shall create the missing folder of the results file, replace an existing
+                  results file, and report an error when the file cannot be written.
+                justification: |
+                  CI pipelines direct the results into a folder that a later step collects, which often does
+                  not exist yet, and re-run the validation with the same path. A results file that cannot be
+                  written must be reported, so that the evidence is never silently lost.
+                children:
+                  - PdfKit-Shared-FileScope-AtomicWrite
+                tests:
+                  - Validation_Run_WithResultsFileInMissingFolder_WritesFile
+                  - Validation_Run_WithResultsFolderBlockedByFile_ReportsError
 
               - id: PdfKitTool-Validation-InvalidExtension
                 title: >-
@@ -67,6 +80,10 @@ sections:
                   Qualifying the tool in its deployment environment must cover what the tool is for. A
                   self-test per command, on small documents generated in memory (including a signed
                   document with a self-signed certificate), proves that every command works on the
-                  installed machine without fixture files, network access, or installed certificates.
+                  installed machine without fixture files, network access, or installed certificates. The
+                  documents are written in a private scratch folder, whose paths are built so that they stay
+                  inside it.
+                children:
+                  - PdfKit-Shared-FileScope-JoinPaths
                 tests:
                   - Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest

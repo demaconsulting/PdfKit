@@ -19,9 +19,8 @@
 // SOFTWARE.
 
 using System.Globalization;
-using System.Text;
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Objects;
-using DemaConsulting.PdfKit.Tool.Utilities;
 
 namespace DemaConsulting.PdfKit.Tool.Commands;
 
@@ -64,24 +63,68 @@ internal static class PdfFile
     /// <summary>
     ///     Reads the bytes of an input file.
     /// </summary>
-    /// <param name="path">The path of the file.</param>
+    /// <param name="files">The file scope that resolves <paramref name="path"/> and reads the file.</param>
+    /// <param name="path">The path of the file, as the user wrote it.</param>
     /// <returns>The bytes of the file.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="files"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="path"/> is null, empty, or blank.</exception>
     /// <exception cref="FileNotFoundException">Thrown when the file does not exist.</exception>
-    public static byte[] ReadAllBytes(string path)
+    public static byte[] ReadAllBytes(Scope files, string path)
     {
+        ArgumentNullException.ThrowIfNull(files);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        if (!File.Exists(path))
+        try
         {
-            throw new FileNotFoundException($"File not found: '{path}'", path);
+            return files.ReadAllBytes(path);
         }
+        catch (FileNotFoundException ex)
+        {
+            // Keep the message the commands have always printed for a missing input
+            throw new FileNotFoundException($"File not found: '{path}'", path, ex);
+        }
+    }
 
-        return File.ReadAllBytes(path);
+    /// <summary>
+    ///     Reads the text of an input file as UTF-8.
+    /// </summary>
+    /// <param name="files">The file scope that resolves <paramref name="path"/> and reads the file.</param>
+    /// <param name="path">The path of the file, as the user wrote it.</param>
+    /// <returns>The text of the file.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="files"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="path"/> is null, empty, or blank.</exception>
+    /// <exception cref="FileNotFoundException">Thrown when the file does not exist.</exception>
+    public static string ReadAllText(Scope files, string path)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        try
+        {
+            return files.ReadAllText(path);
+        }
+        catch (FileNotFoundException ex)
+        {
+            throw new FileNotFoundException($"File not found: '{path}'", path, ex);
+        }
+    }
+
+    /// <summary>
+    ///     Decides whether a path names an existing entry, without ever throwing for a path the scope refuses.
+    /// </summary>
+    /// <param name="files">The file scope that resolves <paramref name="path"/>.</param>
+    /// <param name="path">The path, as the user wrote it.</param>
+    /// <returns><see langword="true"/> when the entry exists; <see langword="false"/> when it does not or the path is refused.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="files"/> or <paramref name="path"/> is null.</exception>
+    public static bool Exists(Scope files, string path)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(path);
+        return files.TryGetInfo(path, out _, out _);
     }
 
     /// <summary>
     ///     Opens a PDF file.
     /// </summary>
+    /// <param name="files">The file scope that resolves <paramref name="path"/> and reads the file.</param>
     /// <param name="path">The path of the file.</param>
     /// <param name="password">The password of an encrypted file, or <see langword="null"/>.</param>
     /// <returns>The opened document; the caller disposes it.</returns>
@@ -89,8 +132,8 @@ internal static class PdfFile
     /// <exception cref="InvalidDataException">
     ///     Thrown when the file is not a readable PDF document or the password is missing or wrong.
     /// </exception>
-    public static PdfDocument Open(string path, string? password) =>
-        Open(ReadAllBytes(path), path, password);
+    public static PdfDocument Open(Scope files, string path, string? password) =>
+        Open(ReadAllBytes(files, path), path, password);
 
     /// <summary>
     ///     Opens a PDF document from bytes that were read from a file.
@@ -134,32 +177,32 @@ internal static class PdfFile
     /// <summary>
     ///     Requires an output path that is present and differs from every input path.
     /// </summary>
+    /// <param name="files">The file scope that resolves the paths.</param>
     /// <param name="output">The output path, or <see langword="null"/> when the option was not given.</param>
     /// <param name="inputs">The input paths.</param>
     /// <returns>The output path.</returns>
+    /// <remarks>
+    ///     Two paths name the same file when their real paths are equal under the comparison of
+    ///     <see cref="PathIdentity"/>: FileScope reports the real path of an existing entry (links, junctions, and
+    ///     the on-disk spelling resolved), and for an output that does not exist yet, the real path of its folder
+    ///     plus its name.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="files"/> or <paramref name="inputs"/> is null.</exception>
     /// <exception cref="ArgumentException">
     ///     Thrown when the output path is missing, or names the same file as an input; the tool never overwrites an
     ///     input file.
     /// </exception>
-    public static string RequireOutput(string? output, IEnumerable<string> inputs)
+    public static string RequireOutput(Scope files, string? output, IEnumerable<string> inputs)
     {
+        ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(inputs);
         if (string.IsNullOrWhiteSpace(output))
         {
             throw new ArgumentException("An output file is required (-o|--output)");
         }
 
-        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        var fullOutput = Path.GetFullPath(output);
-        var resolvedOutput = ResolveLinks(fullOutput);
-        if (inputs.Any(input =>
-            {
-                var fullInput = Path.GetFullPath(input);
-                return string.Equals(fullInput, fullOutput, comparison) ||
-                       string.Equals(ResolveLinks(fullInput), resolvedOutput, comparison);
-            }))
+        var realOutput = RealPath(files, output);
+        if (inputs.Any(input => PathIdentity.Comparer.Equals(RealPath(files, input), realOutput)))
         {
             throw new ArgumentException($"The output file '{output}' is the input file; choose a different output file");
         }
@@ -168,50 +211,49 @@ internal static class PdfFile
     }
 
     /// <summary>
-    ///     Resolves a symbolic link in the file name or in the folder of a path, so that two spellings of one file
-    ///     compare equal.
+    ///     Finds the real path of a path, so that two spellings of one file compare equal.
     /// </summary>
-    /// <param name="fullPath">A full path.</param>
-    /// <returns>The full path with the file link and the folder link followed; the path itself when there is none.</returns>
-    private static string ResolveLinks(string fullPath)
+    /// <param name="files">The file scope that resolves the path.</param>
+    /// <param name="path">The path as the user wrote it.</param>
+    /// <returns>
+    ///     The real path of the entry when it exists; otherwise the real path of its folder joined with its name when
+    ///     the folder exists; otherwise the lexically resolved path.
+    /// </returns>
+    private static string RealPath(Scope files, string path)
     {
-        try
+        var resolved = files.Resolve(path);
+        if (files.TryGetInfo(resolved, out var info, out _))
         {
-            var folder = Path.GetDirectoryName(fullPath);
-            var name = Path.GetFileName(fullPath);
-            if (folder != null && Directory.Exists(folder))
-            {
-                folder = new DirectoryInfo(folder).ResolveLinkTarget(true)?.FullName ?? folder;
-            }
+            return info.FinalPath;
+        }
 
-            var resolved = folder == null ? fullPath : Path.Join(folder, name);
-            return new FileInfo(resolved).ResolveLinkTarget(true)?.FullName ?? resolved;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            // A path that cannot be resolved is compared as written
-            return fullPath;
-        }
+        var folder = Path.GetDirectoryName(resolved);
+        return folder != null && files.TryGetInfo(folder, out var folderInfo, out _)
+            ? FsPath.Join(folderInfo.FinalPath, Path.GetFileName(resolved))
+            : resolved;
     }
 
     /// <summary>
     ///     Saves a document to a file, creating the folder of the file when it does not exist.
     /// </summary>
+    /// <param name="files">The file scope that resolves <paramref name="output"/> and writes the file.</param>
     /// <param name="document">The document to save.</param>
     /// <param name="output">The output path; an existing file is replaced.</param>
     /// <param name="options">The save options, or <see langword="null"/> for the defaults.</param>
     /// <remarks>
-    ///     The file is written to a temporary file in the folder of the output and then moved over it (see
-    ///     <see cref="WriteFile"/>), so a failure leaves no partial output.
+    ///     FileScope writes the saved bytes to a temporary file in the folder of the output and then moves it over the
+    ///     output in one step, so a failure leaves no partial output and an output that is a symbolic or hard link to
+    ///     another file (such as an input) never truncates that file.
     /// </remarks>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="files"/> or <paramref name="document"/> is null.</exception>
     /// <exception cref="InvalidDataException">Thrown when the document cannot be written as a PDF file.</exception>
-    public static void Save(PdfDocument document, string output, PdfSaveOptions? options = null)
+    public static void Save(Scope files, PdfDocument document, string output, PdfSaveOptions? options = null)
     {
+        ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(document);
         try
         {
-            WriteFile(output, temporary => document.Save(temporary, options));
+            files.WriteFile(output, document.ToArray(options));
         }
         catch (PdfException ex)
         {
@@ -220,43 +262,16 @@ internal static class PdfFile
     }
 
     /// <summary>
-    ///     Writes text to a file as UTF-8 without a byte order mark, with the safeguards of <see cref="WriteFile"/>.
+    ///     Writes text to a file as UTF-8 without a byte order mark, with the safeguards of <see cref="Save"/>.
     /// </summary>
+    /// <param name="files">The file scope that resolves <paramref name="output"/> and writes the file.</param>
     /// <param name="output">The output path; an existing file is replaced.</param>
     /// <param name="text">The text.</param>
-    public static void WriteText(string output, string text) =>
-        WriteFile(output, temporary => File.WriteAllText(temporary, text, new UTF8Encoding(false)));
-
-    /// <summary>
-    ///     Writes an output file through a temporary file in its folder and then replaces the destination.
-    /// </summary>
-    /// <param name="output">The output path; the folder is created when it does not exist.</param>
-    /// <param name="write">Writes the content to the temporary path it is given.</param>
-    /// <remarks>
-    ///     The destination is replaced by a move, never opened for writing, so an output that is a symbolic or hard
-    ///     link to another file (such as an input) never truncates that file, and a failure leaves no partial output.
-    ///     The temporary file is deleted when anything fails.
-    /// </remarks>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="write"/> is null.</exception>
-    public static void WriteFile(string output, Action<string> write)
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="files"/> is null.</exception>
+    public static void WriteText(Scope files, string output, string text)
     {
-        ArgumentNullException.ThrowIfNull(write);
-        PathHelpers.CreateParentDirectory(output);
-        var fullOutput = Path.GetFullPath(output);
-        var temporary = Path.Join(
-            Path.GetDirectoryName(fullOutput),
-            $".{Path.GetFileName(fullOutput)}.{Guid.NewGuid():N}.tmp");
-        try
-        {
-            write(temporary);
-            File.Move(temporary, fullOutput, overwrite: true);
-        }
-        catch
-        {
-            // Never leave the temporary file behind; the failure itself is reported by the caller
-            File.Delete(temporary);
-            throw;
-        }
+        ArgumentNullException.ThrowIfNull(files);
+        files.WriteAllText(output, text);
     }
 
     /// <summary>

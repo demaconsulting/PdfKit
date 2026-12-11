@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using System.Security.Cryptography.X509Certificates;
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Signing;
 using DemaConsulting.PdfKit.Tool.Cli;
 
@@ -69,8 +70,8 @@ internal static class VerifyCommand
         var path = reader.RequireSingleInput(Name);
         var trustFiles = reader.GetValues("--trust");
 
-        var bytes = PdfFile.ReadAllBytes(path);
-        var policy = trustFiles.Count > 0 ? CreatePolicy(trustFiles) : null;
+        var bytes = PdfFile.ReadAllBytes(context.Files, path);
+        var policy = trustFiles.Count > 0 ? CreatePolicy(context.Files, trustFiles) : null;
         PdfSignatureVerification verification;
         try
         {
@@ -141,10 +142,11 @@ internal static class VerifyCommand
     /// <summary>
     ///     Creates the chain policy that trusts exactly the given certificates.
     /// </summary>
+    /// <param name="files">The file scope that reads the certificate files.</param>
     /// <param name="trustFiles">The paths of the certificate files.</param>
     /// <returns>The policy, without revocation checking.</returns>
     /// <exception cref="InvalidDataException">Thrown when a file is missing or is not a certificate.</exception>
-    private static X509ChainPolicy CreatePolicy(IReadOnlyList<string> trustFiles)
+    private static X509ChainPolicy CreatePolicy(Scope files, IReadOnlyList<string> trustFiles)
     {
         var policy = new X509ChainPolicy
         {
@@ -153,7 +155,7 @@ internal static class VerifyCommand
         };
         foreach (var file in trustFiles)
         {
-            policy.CustomTrustStore.Add(LoadCertificate(file));
+            policy.CustomTrustStore.Add(LoadCertificate(files, file));
         }
 
         return policy;
@@ -162,19 +164,16 @@ internal static class VerifyCommand
     /// <summary>
     ///     Loads a certificate file (DER or PEM).
     /// </summary>
+    /// <param name="files">The file scope that reads the file.</param>
     /// <param name="file">The path of the file.</param>
     /// <returns>The certificate.</returns>
     /// <exception cref="InvalidDataException">Thrown when the file is missing or is not a certificate.</exception>
-    private static X509Certificate2 LoadCertificate(string file)
+    private static X509Certificate2 LoadCertificate(Scope files, string file)
     {
-        if (!File.Exists(file))
-        {
-            throw new FileNotFoundException($"File not found: '{file}'", file);
-        }
-
+        var bytes = PdfFile.ReadAllBytes(files, file);
         try
         {
-            return X509CertificateLoader.LoadCertificateFromFile(file);
+            return X509CertificateLoader.LoadCertificate(bytes);
         }
         catch (System.Security.Cryptography.CryptographicException ex)
         {

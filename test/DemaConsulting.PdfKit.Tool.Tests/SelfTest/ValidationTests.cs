@@ -49,28 +49,19 @@ public class ValidationTests
     public void Validation_Run_WithSilentContext_PrintsSummary()
     {
         // Arrange: setup unique log file path to capture silent context output
-        var logFile = Path.Join(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.log");
-        try
+        using var workspace = TempWorkspace.Create();
+        var logFile = workspace.PathOf("validation_test.log");
+        using (var context = Context.Create(["--silent", "--log", logFile]))
         {
-            using (var context = Context.Create(["--silent", "--log", logFile]))
-            {
-                // Act: run validation with silent context and log file
-                Validation.Run(context);
-            }
+            // Act: run validation with silent context and log file
+            Validation.Run(context);
+        }
 
-            // Assert: verify summary lines are written to log file
-            var logContent = File.ReadAllText(logFile);
-            Assert.Contains("Total Tests:", logContent);
-            Assert.Contains("Passed:", logContent);
-            Assert.Contains("Failed:", logContent);
-        }
-        finally
-        {
-            if (File.Exists(logFile))
-            {
-                File.Delete(logFile);
-            }
-        }
+        // Assert: verify summary lines are written to log file
+        var logContent = File.ReadAllText(logFile);
+        Assert.Contains("Total Tests:", logContent);
+        Assert.Contains("Passed:", logContent);
+        Assert.Contains("Failed:", logContent);
     }
 
     /// <summary>
@@ -80,28 +71,19 @@ public class ValidationTests
     public void Validation_Run_InformationTable_AllRowsHaveSameWidth()
     {
         // Arrange: setup unique log file path to capture silent context output
-        var logFile = Path.Join(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.log");
-        try
+        using var workspace = TempWorkspace.Create();
+        var logFile = workspace.PathOf("validation_test.log");
+        using (var context = Context.Create(["--silent", "--log", logFile]))
         {
-            using (var context = Context.Create(["--silent", "--log", logFile]))
-            {
-                // Act: run validation, which writes the information table
-                Validation.Run(context);
-            }
+            // Act: run validation, which writes the information table
+            Validation.Run(context);
+        }
 
-            // Assert: the header, separator, and all five value rows have one width
-            var rows = File.ReadAllLines(logFile).Where(line => line.StartsWith('|')).ToList();
-            Assert.Equal(7, rows.Count);
-            Assert.All(rows, row => Assert.Equal(rows[0].Length, row.Length));
-            Assert.Contains(rows, row => row.StartsWith("| Time Stamp", StringComparison.Ordinal));
-        }
-        finally
-        {
-            if (File.Exists(logFile))
-            {
-                File.Delete(logFile);
-            }
-        }
+        // Assert: the header, separator, and all five value rows have one width
+        var rows = File.ReadAllLines(logFile).Where(line => line.StartsWith('|')).ToList();
+        Assert.Equal(7, rows.Count);
+        Assert.All(rows, row => Assert.Equal(rows[0].Length, row.Length));
+        Assert.Contains(rows, row => row.StartsWith("| Time Stamp", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -137,31 +119,22 @@ public class ValidationTests
     public void Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest()
     {
         // Arrange: a log file that captures the silent output
-        var logFile = Path.Join(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.log");
-        try
+        using var workspace = TempWorkspace.Create();
+        var logFile = workspace.PathOf("validation_test.log");
+        int exitCode;
+        using (var context = Context.Create(["--silent", "--log", logFile]))
         {
-            int exitCode;
-            using (var context = Context.Create(["--silent", "--log", logFile]))
-            {
-                // Act: run validation
-                Validation.Run(context);
-                exitCode = context.ExitCode;
-            }
-
-            // Assert: one passing line per command, and no failure
-            var logContent = File.ReadAllText(logFile);
-            Assert.Equal(0, exitCode);
-            foreach (var name in new[] { "Info", "Text", "Structure", "Merge", "Pages", "Metadata", "Decrypt", "Verify", "CheckUa" })
-            {
-                Assert.Contains($"PdfKitTool_{name}Command - Passed", logContent, StringComparison.Ordinal);
-            }
+            // Act: run validation
+            Validation.Run(context);
+            exitCode = context.ExitCode;
         }
-        finally
+
+        // Assert: one passing line per command, and no failure
+        var logContent = File.ReadAllText(logFile);
+        Assert.Equal(0, exitCode);
+        foreach (var name in new[] { "Info", "Text", "Structure", "Merge", "Pages", "Metadata", "Decrypt", "Verify", "CheckUa" })
         {
-            if (File.Exists(logFile))
-            {
-                File.Delete(logFile);
-            }
+            Assert.Contains($"PdfKitTool_{name}Command - Passed", logContent, StringComparison.Ordinal);
         }
     }
 
@@ -188,26 +161,17 @@ public class ValidationTests
     public void Validation_Run_WithTrxResultsFile_WritesTrxFile()
     {
         // Arrange: setup TRX file path for test results output
-        var trxFile = Path.Join(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.trx");
-        try
-        {
-            using var context = Context.Create(["--silent", "--results", trxFile]);
+        using var workspace = TempWorkspace.Create();
+        var trxFile = workspace.PathOf("validation_test.trx");
+        using var context = Context.Create(["--silent", "--results", trxFile]);
 
-            // Act: run validation with TRX results output
-            Validation.Run(context);
+        // Act: run validation with TRX results output
+        Validation.Run(context);
 
-            // Assert: verify TRX file is created with expected content
-            Assert.True(File.Exists(trxFile));
-            var content = File.ReadAllText(trxFile);
-            Assert.Contains("<TestRun", content);
-        }
-        finally
-        {
-            if (File.Exists(trxFile))
-            {
-                File.Delete(trxFile);
-            }
-        }
+        // Assert: verify TRX file is created with expected content
+        Assert.True(File.Exists(trxFile));
+        var content = File.ReadAllText(trxFile);
+        Assert.Contains("<TestRun", content);
     }
 
     /// <summary>
@@ -217,26 +181,16 @@ public class ValidationTests
     public void Validation_Run_WithResultsFileInMissingFolder_WritesFile()
     {
         // Arrange: a TRX path below a folder that does not exist
-        var rootDir = Path.Join(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}");
-        var trxFile = Path.Join(rootDir, "results", "validation.trx");
-        try
-        {
-            using var context = Context.Create(["--silent", "--results", trxFile]);
+        using var workspace = TempWorkspace.Create();
+        var trxFile = workspace.PathOf(Path.Join("missing", "results", "validation.trx"));
+        using var context = Context.Create(["--silent", "--results", trxFile]);
 
-            // Act: run validation with the results file in the missing folder
-            Validation.Run(context);
+        // Act: run validation with the results file in the missing folder
+        Validation.Run(context);
 
-            // Assert: the folder and the TRX file were created, and no error was reported
-            Assert.Contains("<TestRun", File.ReadAllText(trxFile));
-            Assert.Equal(0, context.ExitCode);
-        }
-        finally
-        {
-            if (Directory.Exists(rootDir))
-            {
-                Directory.Delete(rootDir, true);
-            }
-        }
+        // Assert: the folder and the TRX file were created, and no error was reported
+        Assert.Contains("<TestRun", File.ReadAllText(trxFile));
+        Assert.Equal(0, context.ExitCode);
     }
 
     /// <summary>
@@ -246,32 +200,21 @@ public class ValidationTests
     public void Validation_Run_WithResultsFolderBlockedByFile_ReportsError()
     {
         // Arrange: a file that stands where the folder of the results file must be, and a log to capture errors
-        var blockingFile = Path.Join(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.txt");
-        var logFile = Path.Join(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.log");
-        File.WriteAllText(blockingFile, "not a folder");
-        try
+        using var workspace = TempWorkspace.Create();
+        var blockingFile = workspace.Write("blocker.txt", "not a folder");
+        var logFile = workspace.PathOf("validation_test.log");
+        var trxFile = Path.Join(blockingFile, "validation.trx");
+        using (var context = Context.Create(["--silent", "--log", logFile, "--results", trxFile]))
         {
-            var trxFile = Path.Join(blockingFile, "validation.trx");
-            using (var context = Context.Create(["--silent", "--log", logFile, "--results", trxFile]))
-            {
-                // Act: run validation with the results file below the blocking file
-                Validation.Run(context);
+            // Act: run validation with the results file below the blocking file
+            Validation.Run(context);
 
-                // Assert: the error sets exit code 1
-                Assert.Equal(1, context.ExitCode);
-            }
+            // Assert: the error sets exit code 1
+            Assert.Equal(1, context.ExitCode);
+        }
 
-            // Assert: the error is reported in the usual form
-            Assert.Contains("Error: Failed to write results file:", File.ReadAllText(logFile));
-        }
-        finally
-        {
-            File.Delete(blockingFile);
-            if (File.Exists(logFile))
-            {
-                File.Delete(logFile);
-            }
-        }
+        // Assert: the error is reported in the usual form
+        Assert.Contains("Error: Failed to write results file:", File.ReadAllText(logFile));
     }
 
     /// <summary>
@@ -281,26 +224,17 @@ public class ValidationTests
     public void Validation_Run_WithXmlResultsFile_WritesXmlFile()
     {
         // Arrange: setup XML file path for JUnit results output
-        var xmlFile = Path.Join(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.xml");
-        try
-        {
-            using var context = Context.Create(["--silent", "--results", xmlFile]);
+        using var workspace = TempWorkspace.Create();
+        var xmlFile = workspace.PathOf("validation_test.xml");
+        using var context = Context.Create(["--silent", "--results", xmlFile]);
 
-            // Act: run validation with XML results output  
-            Validation.Run(context);
+        // Act: run validation with XML results output
+        Validation.Run(context);
 
-            // Assert: verify XML file is created with JUnit format content
-            Assert.True(File.Exists(xmlFile));
-            var content = File.ReadAllText(xmlFile);
-            Assert.Contains("<testsuites", content);
-        }
-        finally
-        {
-            if (File.Exists(xmlFile))
-            {
-                File.Delete(xmlFile);
-            }
-        }
+        // Assert: verify XML file is created with JUnit format content
+        Assert.True(File.Exists(xmlFile));
+        var content = File.ReadAllText(xmlFile);
+        Assert.Contains("<testsuites", content);
     }
 
     /// <summary>
@@ -310,37 +244,23 @@ public class ValidationTests
     public void Validation_Run_WithUnsupportedResultsFormat_DoesNotWriteFile()
     {
         // Arrange: setup unsupported file extension and log file to capture error output
-        var jsonFile = Path.Join(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.json");
-        var logFile = Path.Join(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.log");
-        try
+        using var workspace = TempWorkspace.Create();
+        var jsonFile = workspace.PathOf("validation_test.json");
+        var logFile = workspace.PathOf("validation_test.log");
+        using (var context = Context.Create(["--silent", "--results", jsonFile, "--log", logFile]))
         {
-            using (var context = Context.Create(["--silent", "--results", jsonFile, "--log", logFile]))
-            {
-                // Act: run validation with unsupported results file extension
-                Validation.Run(context);
+            // Act: run validation with unsupported results file extension
+            Validation.Run(context);
 
-                // Assert context state while still valid: no results file and non-zero exit code
-                Assert.False(File.Exists(jsonFile));
-                Assert.Equal(1, context.ExitCode);
-            }
-
-            // Assert log content after disposal to ensure the log writer has been closed and flushed
-            Assert.True(File.Exists(logFile));
-            var logContent = File.ReadAllText(logFile);
-            Assert.Contains("Unsupported results file format", logContent);
+            // Assert context state while still valid: no results file and non-zero exit code
+            Assert.False(File.Exists(jsonFile));
+            Assert.Equal(1, context.ExitCode);
         }
-        finally
-        {
-            if (File.Exists(jsonFile))
-            {
-                File.Delete(jsonFile);
-            }
 
-            if (File.Exists(logFile))
-            {
-                File.Delete(logFile);
-            }
-        }
+        // Assert log content after disposal to ensure the log writer has been closed and flushed
+        Assert.True(File.Exists(logFile));
+        var logContent = File.ReadAllText(logFile);
+        Assert.Contains("Unsupported results file format", logContent);
     }
 }
 

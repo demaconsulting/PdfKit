@@ -53,9 +53,9 @@ not intact; or, only when `trustEvaluated`, a signature is not trusted. A failur
 - *Returns*: `X509ChainPolicy` with `TrustMode = CustomRootTrust` and
   `RevocationMode = NoCheck`; each certificate is added to `CustomTrustStore`.
 
-**LoadCertificate**: Loads a certificate file (DER or PEM) with
-`X509CertificateLoader.LoadCertificateFromFile`. It throws `FileNotFoundException` when the file is
-missing and `InvalidDataException` when it is not a certificate.
+**LoadCertificate**: Loads a certificate file (DER or PEM): reads the bytes with `PdfFile.ReadAllBytes` through the
+file scope of the context and loads them with `X509CertificateLoader.LoadCertificate`. It throws
+`FileNotFoundException` when the file is missing and `InvalidDataException` when it is not a certificate.
 
 **WriteSignature**: Writes the block of one signature or timestamp: the one-based number, the
 field name, and the kind; the signer (the certificate subject, else the signature name, else
