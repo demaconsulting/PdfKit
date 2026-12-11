@@ -46,14 +46,23 @@ The `SelfTest` subsystem contains only the `Validation` unit. When `Program.Run`
 
 Besides the version and help tests, `RunCommandTests` runs one self-test for each PDF command (`PdfKitTool_InfoCommand`,
 `_TextCommand`, `_StructureCommand`, `_MergeCommand`, `_PagesCommand`, `_MetadataCommand`, `_DecryptCommand`,
-`_VerifyCommand`, and `_CheckUaCommand`), so `--validate` proves every command in the deployment environment. The tests
+`_VerifyCommand`, and `_CheckUaCommand`), so `--validate` proves every command in the deployment environment, and one
+self-test of the protection of an input, `PdfKitTool_OutputIsInputRefusal` (twelve self-tests in all). The tests
 need no fixture files, network, or installed certificates: each generates small documents in memory with PdfKit
 (`PdfKitCore`) and writes them into its own `ScratchDirectory` through the file scope of that directory (FileScope); the
 `verify` test signs a document with a self-signed certificate that it creates, using `PdfDocumentSigner` and
 `PdfCertificateSigner` of `PdfKitSigning`. Each test runs its command through `Program.Run` with `--silent` and `--log`,
 reads the log, and checks the exit code and a fragment of the report.
 
-Each command self-test creates a `ScratchDirectory`, the scratch workspace of FileScope: a uniquely named folder with a
-trusted scope over it, deleted with everything in it (never entering a link) when the test ends. The self-test needs no
+`PdfKitTool_OutputIsInputRefusal` shows that the protection of an input holds on the installed machine: it writes a
+document, creates a hard link to it in the scratch folder with `ScratchDirectory.TryCreateLink` (FileScope feature
+FS-FEAT-031; a hard link needs no privilege), runs `decrypt` with the hard link as the output, and expects exit code 1,
+the message `is the input file`, and an unchanged input. A machine whose file system cannot create a hard link cannot
+run the test, so it is the one self-test that can be skipped: it is reported as a `- ... - Skipped: {reason}` line
+with the outcome `Inconclusive`, counted in `Total Tests:` and neither in `Passed:` nor in
+`Failed:`, so a skipped test never fails the validation and is never claimed as passed.
+
+Each self-test creates a `ScratchDirectory`, the scratch workspace of FileScope: a uniquely named folder with a
+trusted scope over it, deleted with everything in it (never entering a link) when the test ends. The self-tests need no
 suppression of the banned-API rule (see *PdfKitTool*, Design Constraints). A failure
 to create the folder is recorded as a test failure by the broad `catch (Exception)` of the test runner.

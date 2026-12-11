@@ -23,6 +23,8 @@ N/A - standard test environment.
   width, including when a name or value is longer than its column minimum.
 - `context.ExitCode` is 0 when all sub-tests pass.
 - Every PDF command has a self-test (`PdfKitTool_{Name}Command`) that passes and is reported.
+- `PdfKitTool_OutputIsInputRefusal` passes, or is reported as skipped with a reason when the machine cannot create a
+  hard link; a skipped test is counted in the total and neither as passed nor as failed.
 - TRX and JUnit XML result files are created with the correct XML root elements.
 - An unsupported result file extension produces no file and an error message on the context.
 
@@ -58,7 +60,10 @@ environment. This scenario is tested by `Validation_Run_WithSilentContext_ExitCo
 silent context and a log file; `context.ExitCode` is 0 and the log contains a
 `PdfKitTool_{Name}Command - Passed` line for each of `Info`, `Text`, `Structure`, `Merge`,
 `Pages`, `Metadata`, `Decrypt`, `Verify`, and `CheckUa`, confirming that every command is
-exercised on generated documents and passes. This scenario is tested by
+exercised on generated documents and passes. The log also contains either
+`PdfKitTool_OutputIsInputRefusal - Passed` or `PdfKitTool_OutputIsInputRefusal - Skipped:` followed by a reason, which
+is the hard-link self-test: it passes where the machine can create a hard link and is reported as skipped, neither
+passed nor failed, where it cannot, and the exit code stays 0. This scenario is tested by
 `Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest`.
 
 **Validation_Run_WithTrxResultsFile_WritesTrxFile**: `Validation.Run` is called with a context

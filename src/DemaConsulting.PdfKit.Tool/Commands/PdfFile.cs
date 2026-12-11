@@ -122,16 +122,7 @@ internal static class PdfFile
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(path);
-        try
-        {
-            return files.FileExists(path);
-        }
-        catch (Exception ex) when (ex is PathException or PathAccessException)
-        {
-            // A path the scope refuses (such as 'a.pdf:1-3', where ':' names an alternate stream on Windows) does not
-            // name a file; FileScope has no Try form of FileExists
-            return false;
-        }
+        return files.TryFileExists(path, out var exists, out _) && exists;
     }
 
     /// <summary>

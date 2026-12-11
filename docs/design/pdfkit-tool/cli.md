@@ -17,8 +17,9 @@ contains two units: `Context` and `HelpCommand`.
 - *Type*: In-process .NET static method.
 - *Role*: Provider.
 - *Contract*: Parses `string[] args` into flag properties and opens the log file if `--log` is present, creating the
-  folder of the log file when it does not exist; an existing log file is overwritten (a link at its path is written
-  through) only once the new log is open, so the previous log is kept when opening fails. Returns a fully initialized
+  folder of the log file when it does not exist; an existing log file is replaced (a link or hard link at its path is
+  replaced as a name, never written through) only once the new log is open, so the previous log is kept when opening
+  fails. Returns a fully initialized
   `Context`. Accepts `--result` as a legacy alias for `--results`. The first argument that is not an option is the PDF
   command (`Context.Command`); the arguments after it, other than the global options, are `Context.CommandArguments`,
   which the `Commands` subsystem validates.
@@ -87,11 +88,10 @@ passes it to all other units that produce output.
 owning all output, because the `help` command is answered before a `Context` exists.
 
 The subsystem depends on the Shared Package FileScope (see *FileScope*, the Shared Package integration design):
-`Context` owns the file scope of the run and resolves the log path with it. `Context.OpenLogStream` is the one place
-with a targeted suppression of the banned-API rule: it opens the log with `FileMode.Create` and creates the log folder,
-which FileScope 0.1.0-beta.3 cannot do (no stream that truncates only once the open succeeds). `PdfFile` and
-`Validation` reach the file system only through FileScope. Otherwise `Context` uses only .NET BCL types (`Console`,
-`StreamWriter`); `HelpCommand` uses the HelpCards OTS library and reads the tool version from `Program.Version`.
+`Context` owns the file scope of the run and opens the log through it (`Scope.CreateOrReplace`). `PdfFile` and
+`Validation` reach the file system only through FileScope too, so the tool has no suppression of the banned-API rule.
+Otherwise `Context` uses only .NET BCL types (`Console`, `StreamWriter`); `HelpCommand` uses the HelpCards OTS library
+and reads the tool version from `Program.Version`.
 
 `Context` only parses the command name and its arguments; it does not know the commands. The
 global options (`--silent`, `--log`, and the others) are accepted before and after the command and

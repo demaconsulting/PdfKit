@@ -248,8 +248,10 @@ is not a complete conformance certificate.
 
 ## Qualifying the Tool
 
-`pdfkit --validate` runs a self-test for each command on small documents that it generates itself, and exits 0 when all
-pass; add `--results <file>` to save the results as a TRX or JUnit file. No fixture files, network access, or installed
+`pdfkit --validate` runs a self-test for each command on small documents that it generates itself, and a self-test that
+an output that is a hard link to its input is refused, and exits 0 when all pass; the hard-link self-test is reported as
+skipped, with the reason, on a machine that cannot create a hard link. Add `--results <file>` to save the results as a
+TRX or JUnit file. No fixture files, network access, or installed
 certificates are needed.
 
 # Library Usage
@@ -4304,8 +4306,8 @@ pdfkit --log output.log
 ```
 
 The folder of the log file is created when it does not exist, for example with `--log artifacts/logs/tool.log`. An
-existing log file is overwritten, not appended to, and only once the new log is open, so a log that cannot be opened
-keeps the previous one.
+existing log file is replaced, not appended to, and only once the new log is open, so a log that cannot be opened
+keeps the previous one. A link or hard link at the log path is replaced as a name; the file it points to is not changed.
 
 ## Error Handling
 

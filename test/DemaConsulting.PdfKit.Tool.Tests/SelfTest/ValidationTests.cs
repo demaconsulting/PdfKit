@@ -137,6 +137,9 @@ public class ValidationTests
         {
             Assert.Contains($"PdfKitTool_{name}Command - Passed", logContent, StringComparison.Ordinal);
         }
+
+        // Assert: the hard-link refusal passed, or was skipped with a reason on a machine without hard links
+        Assert.Matches("PdfKitTool_OutputIsInputRefusal - (Passed|Skipped: .+)", logContent);
     }
 
     /// <summary>
@@ -202,7 +205,7 @@ public class ValidationTests
     {
         // Arrange: a file that stands where the folder of the results file must be, and a log to capture errors
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
-        var blockingFile = workspace.Write("blocker.txt", "not a folder");
+        var blockingFile = workspace.WriteText("blocker.txt", "not a folder");
         var logFile = workspace.PathOf("validation_test.log");
         var trxFile = Path.Join(blockingFile, "validation.trx");
         using (var context = Context.Create(["--silent", "--log", logFile, "--results", trxFile]))

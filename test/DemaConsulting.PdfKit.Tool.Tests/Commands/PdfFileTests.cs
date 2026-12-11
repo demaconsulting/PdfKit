@@ -204,7 +204,7 @@ public class PdfFileTests
 
         // Act: save twice
         PdfFile.Save(workspace.Scope, document, output);
-        workspace.Write(Path.Join("new", "out.pdf"), "stale");
+        workspace.WriteText(Path.Join("new", "out.pdf"), "stale");
         PdfFile.Save(workspace.Scope, document, output);
 
         // Assert: the file is a PDF again
@@ -243,12 +243,8 @@ public class PdfFileTests
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var other = workspace.Write("other.pdf", CreateDocument(2));
         var original = File.ReadAllBytes(other);
-        var link = workspace.PathOf("hard.pdf");
-        if (!LinkHelper.TryCreateHardLink(link, other))
-        {
-            Assert.Skip("This platform cannot create hard links.");
-            return;
-        }
+        var link = LinkGate.Create(workspace, LinkKind.HardLink, "hard.pdf", "other.pdf");
+
 
         // Act: save another document over the hard link
         using var document = PdfDocument.Open(CreateDocument(1));
@@ -291,12 +287,8 @@ public class PdfFileTests
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var input = workspace.Write("input.pdf", CreateDocument(2));
         var original = File.ReadAllBytes(input);
-        var link = workspace.PathOf("link.pdf");
-        if (!LinkHelper.TryCreateSymbolicLink(link, input))
-        {
-            Assert.Skip("This platform or user cannot create symbolic links.");
-            return;
-        }
+        var link = LinkGate.Create(workspace, LinkKind.SymbolicLinkFile, "link.pdf", "input.pdf");
+
 
         // Act: the string-path check differs, but the link check refuses; saving over the link is still safe
         var exception = Assert.Throws<ArgumentException>(() => PdfFile.RequireOutput(workspace.Scope, link, [input]));
@@ -322,12 +314,8 @@ public class PdfFileTests
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var input = workspace.Write("input.pdf", CreateDocument(2));
         var original = File.ReadAllBytes(input);
-        var link = workspace.PathOf("hard.pdf");
-        if (!LinkHelper.TryCreateHardLink(link, input))
-        {
-            Assert.Skip("This platform cannot create hard links.");
-            return;
-        }
+        var link = LinkGate.Create(workspace, LinkKind.HardLink, "hard.pdf", "input.pdf");
+
 
         // Act: save another document over the hard link
         using var document = PdfDocument.Open(CreateDocument(1));
@@ -345,11 +333,11 @@ public class PdfFileTests
     [Fact]
     public void PdfFile_RequireOutput_OutputIsHardLinkToInput_ThrowsArgumentException()
     {
-        // Arrange: an input and a hard link to the same data (no privilege is needed on any platform)
+        // Arrange: an input and a hard link to the same data (a hard link needs no privilege, so the test runs everywhere)
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var input = workspace.Write("input.pdf", CreateDocument(2));
-        var link = workspace.PathOf("hard.pdf");
-        Assert.True(LinkHelper.TryCreateHardLink(link, input), "A hard link should be creatable on every platform.");
+        var link = LinkGate.Create(workspace, LinkKind.HardLink, "hard.pdf", "input.pdf");
+
 
         // Act: require the hard link as the output for that input; the real paths differ, the file identities do not
         var exception = Assert.Throws<ArgumentException>(() => PdfFile.RequireOutput(workspace.Scope, link, [input]));
@@ -367,12 +355,8 @@ public class PdfFileTests
         // Arrange: an input folder and a link to it (a junction on Windows, which needs no privilege)
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var input = workspace.Write(Path.Join("real", "a.pdf"), CreateDocument(1));
-        var linkFolder = workspace.PathOf("linked");
-        if (!LinkHelper.TryCreateJunction(linkFolder, workspace.PathOf("real")))
-        {
-            Assert.Skip("This platform or user cannot create directory links.");
-            return;
-        }
+        var linkFolder = LinkGate.Create(workspace, LinkGate.FolderKind, "linked", "real");
+
 
         // Act: require an output in the linked folder, which is the input file seen through the link
         var exception = Assert.Throws<ArgumentException>(() =>
@@ -425,7 +409,7 @@ public class PdfFileTests
     {
         // Arrange: a file where the folder of the output should be
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
-        var blocker = workspace.Write("blocker", "keep");
+        var blocker = workspace.WriteText("blocker", "keep");
         using var document = PdfDocument.Open(CreateDocument(1));
 
         // Act: save below the file

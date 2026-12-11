@@ -4,8 +4,8 @@
 # Requirements for the DemaConsulting.FileScope package, which the pdfkit tool uses for every file and path
 # operation. FileScope is produced by another repository of the same program, so these requirements name only
 # the advertised features that the tool relies on, never the internal design of the package. Each one is a
-# child of the PdfKitTool requirement that uses the feature, and is verified by the tests of the tool that
-# exercise the feature end to end.
+# child of the PdfKitTool requirement that uses the feature (in the tool, the self-validation, or the tests
+# that verify the requirement), and is verified by the tests of the tool that exercise the feature end to end.
 
 sections:
   - title: Shared Package Requirements
@@ -71,6 +71,27 @@ sections:
               - PdfKitTool_OutputFiles_MissingFolder_CreatesFolders
               - PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles
 
+          - id: PdfKit-Shared-FileScope-CrashSafeLog
+            title: >-
+              FileScope shall open a file for incremental writing by replacing the destination when it is opened
+              (feature FS-FEAT-027), creating its missing folders, keeping the previous file when the open
+              fails, and replacing a link or hard link at the destination instead of writing through it, and
+              shall return an ordinary write stream, so that every entry written one by one survives a crash.
+            justification: |
+              The log of the tool is written entry by entry, so that a crash leaves everything that was
+              logged before it, and it cannot be written in one step. The previous log must survive a log
+              that cannot be opened, and a log path that is a link to another file must not change that
+              file. The folder of a log, such as `artifacts/logs/`, commonly does not exist yet. A single
+              stream that does all of this lets the tool open its log through FileScope, like every other
+              file, without a System.IO file stream of its own.
+            tags: [shared]
+            tests:
+              - Context_Create_LogFlag_MissingFolder_CreatesLogFile
+              - Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent
+              - Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile
+              - Context_Create_LogFlag_OpenFails_KeepsPreviousLog
+              - Context_Create_LogFlag_FolderCannotBeCreated_ThrowsInvalidOperationException
+
           - id: PdfKit-Shared-FileScope-RealPath
             title: >-
               FileScope shall report the real path of an existing file or folder, or of a path that does not
@@ -109,14 +130,16 @@ sections:
           - id: PdfKit-Shared-FileScope-ExistenceCheck
             title: >-
               FileScope shall tell whether a path names an existing file, or an existing entry of any kind
-              (feature FS-FEAT-020), and report a path that the scope refuses as an invalid path instead of
-              an answer.
+              (feature FS-FEAT-020), and shall answer `false` together with the fault, instead of throwing,
+              for a path that the scope refuses or that is invalid (feature FS-FEAT-028).
             justification: |
               The merge command must tell a file name from a file name with a page range, so it asks whether
-              a path is a file and treats a refused path as not a file.
+              a path is a file and treats a refused path as not a file. The non-throwing form gives that
+              answer directly, so the tool needs no exception handling for an ordinary question.
             tags: [shared]
             tests:
               - PdfFile_IsFile_FileFolderMissingAndInvalid_OnlyFileIsTrue
+              - MergeCommand_SplitRanges_ExistingFile_IsNotSplit
 
           - id: PdfKit-Shared-FileScope-ScratchWorkspace
             title: >-
@@ -133,6 +156,78 @@ sections:
               - Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest
               - Validation_Run_WithSilentContext_ExitCodeIsZero
               - PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles
+
+          - id: PdfKit-Shared-FileScope-ScratchFixtures
+            title: >-
+              FileScope shall write a byte or text fixture file, creating its missing folders, and create a
+              folder in a scratch workspace, and return the full path of what it created (feature FS-FEAT-029).
+            justification: |
+              Every test of the tool arranges its input files in a scratch folder. One call that creates the
+              fixture and returns the path that the test then hands to the tool keeps the arrangement short
+              and the fixtures inside the scratch folder, where they are deleted with it.
+            tags: [shared]
+            tests:
+              - PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile
+              - Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent
+              - Program_Main_WithBlockedLogFolder_ReportsErrorAndReturnsOne
+              - MergeCommand_SplitRanges_ExistingFile_IsNotSplit
+
+          - id: PdfKit-Shared-FileScope-NativePath
+            title: >-
+              FileScope shall resolve a path of a scratch workspace under the naming rules of the platform, so
+              that a name that only some platforms allow, such as a name with a colon on Linux and macOS, can be
+              created for a test (feature FS-FEAT-030).
+            justification: |
+              The merge command takes `report.pdf:1-3` for a file name with a page range unless a file or
+              folder of that name exists, so the tool must be shown to leave an existing file or folder with a
+              colon in its name unsplit. Such names are legal on Linux and macOS and refused by the portable
+              rules of the scratch workspace, so the test fixtures follow the rules of the platform.
+            tags: [shared]
+            tests:
+              - MergeCommand_SplitRanges_ExistingFile_IsNotSplit
+              - MergeCommand_SplitRanges_ExistingFolder_IsSplit
+
+          - id: PdfKit-Shared-FileScope-LinkCreation
+            title: >-
+              FileScope shall create a hard link, a junction, or a symbolic link to a file or a folder inside a
+              scratch workspace, and report whether the machine can create the kind and why not when it cannot
+              (feature FS-FEAT-031).
+            justification: |
+              The protection of an input against an output that reaches it through a link must be shown for
+              every kind of link, and the self-validation shows it on the installed machine. Creating a link
+              needs a platform call or privilege that differs by kind and operating system, and a refusal
+              must be answered with a reason, so that a test or the self-validation can skip with that
+              reason instead of failing for a machine that cannot create the link. A hard link needs no
+              privilege, so the tests that rely on it run on every platform.
+            tags: [shared]
+            tests:
+              - PdfFile_RequireOutput_OutputIsHardLinkToInput_ThrowsArgumentException
+              - PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged
+              - PdfFile_Save_OutputIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile
+              - Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile
+              - Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest
+              - PdfFile_OutputIsSymbolicLinkToInput_RefusedAndSaveKeepsTarget
+              - PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException
+              - PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput
+
+          - id: PdfKit-Shared-FileScope-RequiredLinks
+            title: >-
+              FileScope shall report, for each kind of link that the operating system can create, whether the
+              run requires it, set by the environment variable `FILESCOPE_REQUIRE_LINKS=1`, so that a test can
+              skip on a machine without the capability and fail in a run that promises it (feature
+              FS-FEAT-032).
+            justification: |
+              A test that skips when it cannot create a symbolic link or a junction protects nothing if the
+              pipeline can no longer create one. The pipeline sets the variable on every operating system, so
+              a missing capability there fails the link tests instead of silently skipping them, while a
+              developer machine without the privilege still runs the rest of the tests. This evidence
+              exists only in a pipeline run with the variable set.
+            tags: [shared]
+            tests:
+              - PdfFile_OutputIsSymbolicLinkToInput_RefusedAndSaveKeepsTarget
+              - PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException
+              - PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput
+              - PdfFile_RequireOutput_OutputIsHardLinkToInput_ThrowsArgumentException
 
           - id: PdfKit-Shared-FileScope-TrustedScope
             title: >-

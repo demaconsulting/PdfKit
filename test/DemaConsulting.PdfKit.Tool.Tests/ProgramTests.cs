@@ -222,7 +222,7 @@ public class ProgramTests
     {
         // Arrange: a file that stands where the folder of the log file must be; capture stderr
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
-        var blockingFile = workspace.Write("blocker.txt", "not a folder");
+        var blockingFile = workspace.WriteText("blocker.txt", "not a folder");
         var originalError = Console.Error;
         try
         {

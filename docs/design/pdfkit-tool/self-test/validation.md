@@ -73,21 +73,30 @@ directory, and
 asserts the content contains both `"Usage:"` and `"Options:"`. Records pass or fail. Any
 exception is caught by a broad `catch (Exception)` and recorded via `HandleTestException`.
 
-**RunCommandTests**: Runs one self-test for each PDF command.
+**RunCommandTests**: Runs one self-test for each PDF command and the self-test of the protection of an input.
 
 - *Parameters*: `Context context`, `DemaConsulting.TestResults.TestResults testResults`.
 - *Returns*: `void`.
 
-Holds a table of nine (name, check) pairs: `PdfKitTool_InfoCommand`, `PdfKitTool_TextCommand`,
+Holds a table of ten (name, check) pairs: `PdfKitTool_InfoCommand`, `PdfKitTool_TextCommand`,
 `PdfKitTool_StructureCommand`, `PdfKitTool_MergeCommand`, `PdfKitTool_PagesCommand`,
-`PdfKitTool_MetadataCommand`, `PdfKitTool_DecryptCommand`, `PdfKitTool_VerifyCommand`, and
-`PdfKitTool_CheckUaCommand`. For each pair it creates a `ScratchDirectory`, calls the check
+`PdfKitTool_MetadataCommand`, `PdfKitTool_DecryptCommand`, `PdfKitTool_VerifyCommand`,
+`PdfKitTool_CheckUaCommand`, and `PdfKitTool_OutputIsInputRefusal`. For each pair it creates a `ScratchDirectory`, calls
+the check
 (`CheckInfoCommand`, `CheckTextCommand`, and so on) with it, records a pass, writes
 `✓ {name} - Passed`, and records any exception via `HandleTestException`, so that one failing
 command does not stop the others. Each check follows the same pattern: it generates its input
 documents, runs the command with `RunCommand`, and calls `Expect` on the exit code and a fragment
 of the report; the checks of `merge`, `pages`, `metadata`, and `decrypt` also run `info` (or
 `metadata`) on the output file to prove what was written.
+
+`CheckHardLinkOutputRefusal` (`PdfKitTool_OutputIsInputRefusal`) writes a document, creates a hard link to it with
+`ScratchDirectory.TryCreateLink(LinkKind.HardLink, ...)`, runs `decrypt` with the link as the output (through
+`RunCommand`), and expects exit code 1, the message `is the input file`, and an input that is byte for byte unchanged.
+When the hard link cannot be created, the check throws `NotSupportedException` with the reason of FileScope; for that
+test only, the runner catches it before the generic handler, records the outcome `Inconclusive` with the reason as the
+error message, and writes `- {name} - Skipped: {reason}`. `Run` counts an `Inconclusive` test in `Total Tests:` and
+neither in `Passed:` nor in `Failed:`, so a skipped test does not fail the validation.
 
 **RunCommand**: Runs the tool with a command line and returns the exit code and the report.
 

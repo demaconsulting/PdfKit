@@ -15,6 +15,6 @@ package PdfKitTool_Validation {
 
     // Writes the self-validation results as TRX or JUnit XML files
     dependency Validation to OtsDependencies::TestResults;
-    // Writes the results file, and creates, uses, and deletes the scratch folder, through FileScope
+    // Writes the results file, and creates, uses, and deletes the scratch folder and its hard link, through FileScope
     dependency Validation to SharedPackages::FileScope;
 }

@@ -109,6 +109,7 @@ words:
   - FDICT
   - FEFF
   - FFFD
+  - FILESCOPE
   - Filespec
   - findresource
   - Flate

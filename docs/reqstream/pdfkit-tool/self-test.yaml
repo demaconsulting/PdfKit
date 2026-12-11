@@ -65,5 +65,6 @@ sections:
               documents and reports a named result for each.
             children:
               - PdfKitTool-Validation-Commands
+              - PdfKitTool-Validation-OutputIsInputRefusal
             tests:
               - SelfTestSubsystem_ValidationWorkflow_CommandTests_ReportEveryCommand

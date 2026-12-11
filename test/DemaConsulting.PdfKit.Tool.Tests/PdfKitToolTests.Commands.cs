@@ -367,13 +367,10 @@ public partial class PdfKitToolTests
     {
         // Arrange: an input file and a link to its folder; platforms or users that cannot create links skip the test
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
-        var input = workspace.Write("in.pdf", CreateDocument(2));
+        var input = workspace.Write("real/in.pdf", CreateDocument(2));
         var original = File.ReadAllBytes(input);
-        if (!LinkHelper.TryCreateJunction(workspace.PathOf("alias"), workspace.Path))
-        {
-            Assert.Skip("This platform or user cannot create directory links.");
-            return;
-        }
+        LinkGate.Create(workspace, LinkGate.FolderKind, "alias", "real");
+
 
         // Act: decrypt the input into the same file, spelled through the link
         var exitCode = Runner.RunInDirectory(
@@ -382,9 +379,10 @@ public partial class PdfKitToolTests
             "dotnet",
             _dllPath,
             "decrypt",
-            "in.pdf",
+            Path.Join("real", "in.pdf"),
             "-o",
             Path.Join("alias", "in.pdf"));
+
 
         // Assert: exit code 1 with the usual message, and the input is unchanged
         Assert.Equal(1, exitCode);

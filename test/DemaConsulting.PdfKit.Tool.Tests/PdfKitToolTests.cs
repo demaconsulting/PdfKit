@@ -342,7 +342,7 @@ public partial class PdfKitToolTests
     {
         // Arrange: a file that stands where the folder of the log file must be
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
-        var blockingFile = workspace.Write("blocker.txt", "not a folder");
+        var blockingFile = workspace.WriteText("blocker.txt", "not a folder");
 
         // Act: run the tool with a log file inside the blocking file
         var exitCode = Runner.Run(
@@ -366,7 +366,7 @@ public partial class PdfKitToolTests
     {
         // Arrange: a file that stands where the folder of the results file must be
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
-        var blockingFile = workspace.Write("blocker.txt", "not a folder");
+        var blockingFile = workspace.WriteText("blocker.txt", "not a folder");
 
         // Act: run validation with the results file inside the blocking file
         var exitCode = Runner.Run(

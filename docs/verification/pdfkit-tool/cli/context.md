@@ -7,8 +7,10 @@ BCL types (`Console`, `StreamWriter`) and on the Shared Package FileScope for th
 (`PdfKitTool-Context-Files` and `PdfKitTool-Context-LogFolder`); these
 are used as they are, so no mocking or test doubles are required. The tests that need files use FileScope's
 `ScratchDirectory` (`ScratchDirectory.Create("pdfkit_test_")`, a uniquely named folder per test with a trusted FileScope
-scope over it) with the helpers `ScratchDirectoryExtensions` (writes a fixture file) and `LinkHelper` (creates links)
-in `test/DemaConsulting.PdfKit.Tool.Tests/`, so tests run in parallel and never change the working directory.
+scope over it) with its `Write`, `WriteText`, and `CreateFolder` helpers (fixtures) and the test helper `LinkGate`
+(creates links through FileScope; skips with the reason of FileScope when the machine cannot create the kind, and fails
+when CI requires it) in `test/DemaConsulting.PdfKit.Tool.Tests/`, so tests run in parallel and never change the working
+directory.
 Tests call `Context.Create` with controlled argument arrays, inspect the resulting properties
 and exit codes, and verify output written to captured streams.
 
@@ -27,8 +29,8 @@ N/A - standard test environment.
   the tool given in place of a required value, and its message has no parameter-name suffix.
 - `ExitCode` is 1 after `WriteError` is called and 0 otherwise.
 - Silent mode suppresses console output but does not affect the log file.
-- An existing log file is overwritten (never appended to) only once the new log is open, so it is kept when the new log
-  cannot be opened.
+- An existing log file is replaced (never appended to) only once the new log is open, so it is kept when the new log
+  cannot be opened; a link or hard link at the log path is replaced as a name and the file it points to is not changed.
 
 #### Test Scenarios
 
@@ -199,14 +201,32 @@ This scenario is tested by
 
 **Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent**: `Context.Create` is called with a `--log` path of an
 existing file that holds longer old content, and `WriteLine` is called; the log file holds only the new message and the
-folder holds nothing else, because the old content is truncated, never appended to. This scenario is tested by
+folder holds nothing else, because the old content is replaced, never appended to. This scenario is tested by
 `Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent`.
 
-**Context_Create_LogFlag_OpenFails_KeepsPreviousLog**: A log file with old content is held open exclusively by another
-handle, so it cannot be opened for writing; `Context.Create` is called with `--log` for it and throws an
+**Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile**: A file and a hard link to it are
+created (a hard link needs no privilege, so the scenario runs on every platform); `Context.Create` is called with
+`--log` for the hard link and `WriteLine` is called; the other file keeps its content and the log name holds the new
+message, because the link is replaced as a name and never written through. This scenario is tested by
+`Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile`.
+
+**Context_Create_LogFlag_OpenFails_KeepsPreviousLog**: A log file with old content cannot be replaced: on Windows
+another handle holds it exclusively, elsewhere its folder is read-only (the scenario skips when the process ignores
+folder permissions, for example as root); `Context.Create` is called with `--log` for it and throws an
 `InvalidOperationException` whose message contains `Failed to open log file`, and the previous content is still in the
-file, because the log is truncated only when the new one opens. This scenario is tested by
+file, because the log is replaced only when the new one opens. This scenario is tested by
 `Context_Create_LogFlag_OpenFails_KeepsPreviousLog`.
+
+**Crash-safe log** (`PdfKit-Shared-FileScope-CrashSafeLog`, FileScope feature FS-FEAT-027): the log is opened with
+`Scope.CreateOrReplace`, which creates the missing folder, replaces the log when it opens, keeps the previous log when
+the open fails, never writes through a link, and returns a stream that is flushed after every entry. This requirement is
+tested by `Context_Create_LogFlag_MissingFolder_CreatesLogFile`,
+`Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent`,
+`Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile`,
+`Context_Create_LogFlag_OpenFails_KeepsPreviousLog`, and
+`Context_Create_LogFlag_FolderCannotBeCreated_ThrowsInvalidOperationException`. Platform note: on Windows an open log
+cannot be read by another process that does not share delete access (the handle of `CreateOrReplace` holds delete
+access), so the tests read the log only after the context was disposed.
 
 **Trusted file scope** (`PdfKitTool-Context-Files`): The scope of the run is a trusted scope over the working
 directory: the log folder that

@@ -10,11 +10,16 @@ through tests of PdfKitTool that use the real package, never a mock or test doub
 `Validation`, and `Program` (`PdfFileTests.cs`, `ContextTests.cs`, `ValidationTests.cs`, and `ProgramTests.cs`), and
 system tests that run the built tool as a process (`PdfKitToolTests.cs` and `PdfKitToolTests.Commands.cs`). The tests
 create their temporary folders with `ScratchDirectory.Create("pdfkit_test_")` of FileScope (a uniquely named folder per
-test with a trusted scope over it); `LinkHelper` (`test/DemaConsulting.PdfKit.Tool.Tests/LinkHelper.cs`) creates
-symbolic links, junctions, and hard links where the platform allows, and `ScratchDirectoryExtensions` writes fixture
-files into the folder. The tests of the Core library that need temporary files use `ScratchDirectory` in the same way.
-Link scenarios skip where the link cannot be created, except the refusal of a hard link to an input, which needs no
-privilege and always runs; every requirement also has tests that run everywhere.
+test with a trusted scope over it). The fixtures are written with its `Write`, `WriteText`, and `CreateFolder` helpers,
+and
+links are created through FileScope as well: the tool tests have one small helper, `LinkGate`
+(`test/DemaConsulting.PdfKit.Tool.Tests/LinkGate.cs`), which creates a hard link, junction, or symbolic link with
+`ScratchDirectory.TryCreateLink`. When `ScratchDirectory.CanCreateLink` says that the machine cannot create the kind,
+the test is skipped with the reason of FileScope, unless `ScratchDirectory.IsLinkRequired` says that the run requires
+the kind (the environment variable `FILESCOPE_REQUIRE_LINKS=1`, which the CI test step sets on every operating system),
+in which case the test fails. The tests of the Core library that need temporary files use `ScratchDirectory` in the same
+way. A hard link needs no privilege, so the tests that back a requirement through a hard link always run; the symbolic
+link and junction tests are additional evidence, and every requirement has tests that run everywhere.
 
 The tests prove that the tool gets what it needs from the package; they do not re-verify the internals of the package
 (race safety, link policies, glob matching, and the other features that the tool does not use). The banned-API list
@@ -64,9 +69,23 @@ and a results folder that is a file is reported as an error. Tested by
 `Validation_Run_WithResultsFolderBlockedByFile_ReportsError`, `PdfKitTool_OutputFiles_MissingFolder_CreatesFolders`, and
 `PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles`.
 
-**Existence Check** (`PdfKit-Shared-FileScope-ExistenceCheck`): `PdfFile.IsFile` is true for a file only, and false for
-a folder, a missing path, and a path that the scope refuses (a NUL character). Tested by
-`PdfFile_IsFile_FileFolderMissingAndInvalid_OnlyFileIsTrue`.
+**Existence Check** (`PdfKit-Shared-FileScope-ExistenceCheck`): `PdfFile.IsFile` uses the non-throwing
+`Scope.TryFileExists` (FS-FEAT-028) and is true for a file only, and false for a folder, a missing path, and a path that
+the scope refuses (a NUL character), without an exception; `MergeCommand.SplitRanges` does not split the name of an
+existing file. Tested by `PdfFile_IsFile_FileFolderMissingAndInvalid_OnlyFileIsTrue` and
+`MergeCommand_SplitRanges_ExistingFile_IsNotSplit`.
+
+**Crash-Safe Log** (`PdfKit-Shared-FileScope-CrashSafeLog`): The log of the run is opened with `Scope.CreateOrReplace`
+(FS-FEAT-027). A log in a folder that does not exist yet is created with its folder; an existing log is replaced by the
+new one (the old content is not appended to); a log path that is a hard link to another file is replaced as a name and
+the other file keeps its content (a hard link needs no privilege, so the scenario always runs); a log that cannot be
+opened keeps the previous content; and a folder that is a file is reported as `Failed to open log file`. Platform note:
+on Windows an open log cannot be read by another process that does not share delete access, so the tests read the log
+after the context was disposed. Tested by `Context_Create_LogFlag_MissingFolder_CreatesLogFile`,
+`Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent`,
+`Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile`,
+`Context_Create_LogFlag_OpenFails_KeepsPreviousLog`, and
+`Context_Create_LogFlag_FolderCannotBeCreated_ThrowsInvalidOperationException`.
 
 **Real Path** (`PdfKit-Shared-FileScope-RealPath`): An output that is the input through a parent-segment spelling, a
 relative dot-segment spelling, a letter-case variant (Windows and macOS), a symbolic link to the input, a link to the
@@ -92,6 +111,47 @@ link-safe tree deletion (never entering a link or touching its target) is a beha
 own repository verifies. Tested by `Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest`,
 `Validation_Run_WithSilentContext_ExitCodeIsZero`, and `PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles`.
 
+**Scratch Fixtures** (`PdfKit-Shared-FileScope-ScratchFixtures`): The tests write their fixtures (bytes, text, and
+folders, below a missing folder when needed) with `ScratchDirectory.Write`, `WriteText`, and `CreateFolder`
+(FS-FEAT-029)
+and hand the returned full path to the code under test; the scenarios that rely on them are those below, which would
+fail if the fixture were not where the path says. Tested by
+`PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile`,
+`Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent`,
+`Program_Main_WithBlockedLogFolder_ReportsErrorAndReturnsOne`, and `MergeCommand_SplitRanges_ExistingFile_IsNotSplit`.
+
+**Native Path** (`PdfKit-Shared-FileScope-NativePath`): Two merge tests create a file or folder whose name has a colon
+(`a.pdf:2`, `folder:1`), which Linux and macOS allow and the portable rules of `PathOf` refuse, through `Write` and
+`CreateFolder`, which follow the naming rules of the platform (FS-FEAT-030; `NativePathOf`); the existing file is not
+split and the existing folder is. On Windows the file has a plain name, and the folder scenario runs on Linux and macOS
+only. Tested by `MergeCommand_SplitRanges_ExistingFile_IsNotSplit` and
+`MergeCommand_SplitRanges_ExistingFolder_IsSplit`.
+
+**Link Creation** (`PdfKit-Shared-FileScope-LinkCreation`): Links are created through FileScope (FS-FEAT-031). The
+scenarios that need no privilege always run: an output that is a hard link to the input is refused and the input stays
+unchanged, a save over a hard link to another file replaces the link and keeps the other file, a log that is a hard link
+is replaced as a name, and the self-validation test `PdfKitTool_OutputIsInputRefusal` creates a hard link with
+`TryCreateLink` and expects the refusal (it is reported as skipped with the reason where the machine cannot create the
+link). The symbolic link and junction scenarios are additional evidence. Tested by
+`PdfFile_RequireOutput_OutputIsHardLinkToInput_ThrowsArgumentException`,
+`PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged`,
+`PdfFile_Save_OutputIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile`,
+`Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile`,
+`Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest`,
+`PdfFile_OutputIsSymbolicLinkToInput_RefusedAndSaveKeepsTarget`,
+`PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException`, and
+`PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput`.
+
+**Required Links** (`PdfKit-Shared-FileScope-RequiredLinks`): The CI test step sets `FILESCOPE_REQUIRE_LINKS=1` on every
+operating system (FS-FEAT-032), so `LinkGate` fails, instead of skipping, a test whose link kind the runner can create
+but did not; on a developer machine without the privilege the same test is skipped with the reason. The symbolic link
+and junction scenarios therefore cannot disappear silently from a pipeline run, and the hard link scenarios, which
+always run, back the requirements. This evidence exists only in a run with the variable set. Tested by
+`PdfFile_OutputIsSymbolicLinkToInput_RefusedAndSaveKeepsTarget`,
+`PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException`,
+`PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput`, and
+`PdfFile_RequireOutput_OutputIsHardLinkToInput_ThrowsArgumentException`.
+
 **Join Paths** (`PdfKit-Shared-FileScope-JoinPaths`): The paths of the scratch folder of the self-test and of the test
 workspace are built with `FsPath.Join`, and every command self-test and save into a nested folder works on them. The
 refusal of a rooted later segment is a behavior of the package itself, which its own repository verifies. Tested by
@@ -113,8 +173,13 @@ exit code 1, with no `Unexpected error`. Tested by `Program_Main_LogPathWithNulC
 - **`PdfKit-Shared-FileScope-ReadFile`**: Read File scenario
 - **`PdfKit-Shared-FileScope-AtomicWrite`**: Atomic Write scenario
 - **`PdfKit-Shared-FileScope-ExistenceCheck`**: Existence Check scenario
+- **`PdfKit-Shared-FileScope-CrashSafeLog`**: Crash-Safe Log scenario
 - **`PdfKit-Shared-FileScope-RealPath`**: Real Path scenario
 - **`PdfKit-Shared-FileScope-FileIdentity`**: File Identity scenario
 - **`PdfKit-Shared-FileScope-ScratchWorkspace`**: Scratch Workspace scenario
+- **`PdfKit-Shared-FileScope-ScratchFixtures`**: Scratch Fixtures scenario
+- **`PdfKit-Shared-FileScope-NativePath`**: Native Path scenario
+- **`PdfKit-Shared-FileScope-LinkCreation`**: Link Creation scenario
+- **`PdfKit-Shared-FileScope-RequiredLinks`**: Required Links scenario
 - **`PdfKit-Shared-FileScope-JoinPaths`**: Join Paths scenario
 - **`PdfKit-Shared-FileScope-ErrorContract`**: Error Contract scenario

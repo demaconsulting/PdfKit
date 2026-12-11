@@ -23,9 +23,18 @@ Each feature, except the banned-API list, has one requirement in `docs/reqstream
   form hands the callback the stream of the temporary file, so no content is buffered: the tool saves a PDF file with it
   and writes its text outputs (the `--results` and `--xmp-out` files) with the text form.
 
-- **Existence checks** (`PdfKit-Shared-FileScope-ExistenceCheck`, FS-FEAT-020) — `Scope.FileExists` and
+- **Existence checks** (`PdfKit-Shared-FileScope-ExistenceCheck`, FS-FEAT-020 and FS-FEAT-028) — `Scope.FileExists` and
   `Scope.Exists` tell whether a path names an existing file or entry; a path that the scope refuses raises a
-  `PathException` or `PathAccessException`, because FileScope has no `Try` form of them.
+  `PathException` or `PathAccessException`. `Scope.TryFileExists` (FS-FEAT-028) answers `false` with the fault instead
+  of
+  throwing, and is the form the tool uses.
+- **Crash-safe log stream** (`PdfKit-Shared-FileScope-CrashSafeLog`, FS-FEAT-027) — `Scope.CreateOrReplace` replaces the
+  destination with a new, empty file when it is opened, creates the missing folders, keeps the previous file when the
+  open fails, replaces a symbolic link or hard link at the destination as a name and never writes through it, and
+  returns an ordinary write stream, so that entries flushed one by one survive a crash. On Windows the handle holds
+  delete access, so another process can read the file while it is open only when its share mode includes
+  `FileShare.Delete` as well as read and write; that is a platform note, and the tool reads the log only after it was
+  closed.
 - **Real-path reporting** (`PdfKit-Shared-FileScope-RealPath`, FS-FEAT-017) — `Scope.TryGetRealPath` reports the real
   path of an existing entry, or of a missing entry below an existing folder, with symbolic links, junctions, and the
   on-disk letter case resolved, and `PathIdentity.Comparer` compares paths with the rules of the platform.
@@ -37,6 +46,22 @@ Each feature, except the banned-API list, has one requirement in `docs/reqstream
   `ScratchDirectory.Create(prefix)` creates a uniquely named folder with a trusted scope over it (`Path`, `Scope`, and
   `PathOf`) and deletes it with everything in it when it is disposed, through a link-safe tree deletion that never
   enters a link or touches its target.
+- **Scratch fixture helpers** (`PdfKit-Shared-FileScope-ScratchFixtures`, FS-FEAT-029, tests only) —
+  `ScratchDirectory.Write` (bytes), `WriteText`, and `CreateFolder` create a fixture or folder below the scratch
+  workspace, creating the missing folders, and return the full path.
+- **Native scratch paths** (`PdfKit-Shared-FileScope-NativePath`, FS-FEAT-030, tests only) —
+  `ScratchDirectory.NativePathOf` resolves a path under the naming rules of the platform, where `PathOf` applies the
+  portable rules; `Write` and `CreateFolder` use the native rules, so the merge tests can create a file or folder with a
+  colon in its name on Linux and macOS.
+- **Link creation** (`PdfKit-Shared-FileScope-LinkCreation`, FS-FEAT-031) — `LinkKind` (`HardLink`, `Junction`,
+  `SymbolicLinkFile`, `SymbolicLinkFolder`), `ScratchDirectory.TryCreateLink`, and `ScratchDirectory.CanCreateLink`
+  create a link inside the scratch workspace with operating-system calls and answer a refusal with a reason instead of
+  throwing. The tests use them through `LinkGate`, and the self-validation uses `TryCreateLink` for a hard link, which
+  needs no privilege.
+- **Required links** (`PdfKit-Shared-FileScope-RequiredLinks`, FS-FEAT-032, tests only) — with the environment
+  variable `FILESCOPE_REQUIRE_LINKS=1`, `ScratchDirectory.IsLinkRequired(kind)` is true for each kind the operating
+  system can create, so a test fails instead of skipping on a machine that lacks it. The CI test step sets the
+  variable on every operating system.
 - **Exception contract** (`PdfKit-Shared-FileScope-ErrorContract`) — `PathException` derives from `ArgumentException`,
   `PathAccessException` derives from `UnauthorizedAccessException`, and a missing file is a `FileNotFoundException`.
 - **Banned-API list** (FS-FEAT-023) — the package ships `BannedSymbols.FileScope.txt` in its build-transitive assets;
@@ -54,27 +79,31 @@ Each feature, except the banned-API list, has one requirement in `docs/reqstream
   stream callback), tells files from folders and missing paths (`FileExists`), and refuses an output that is an input by
   comparing real paths (`TryGetRealPath`, `Resolve`, `PathIdentity.Comparer`) and file identity (`TryIsSameFile`).
   `Validation` writes the results file (`WriteAllText`) and creates a `ScratchDirectory` for each self-test, building
-  paths with `PathOf` and `FsPath.Join`. `MergeCommand`, `PagesCommand`, and `VerifyCommand` pass the scope on and use
-  `PdfFile.IsFile` or `PdfFile.ReadAllBytes` for the range split and the `--trust` certificate files.
-- **The log file.** FileScope 0.1.0-beta.3 has no stream that truncates a destination only once the open succeeds, and
-  an atomic write appears only when it is committed, so a crash would lose a log written that way; deleting the old log
-  before `CreateNew` would lose it when the new file cannot be created. `Context.OpenLogStream`, a small private helper,
-  therefore resolves the path with the scope and opens it with `FileMode.Create`: the previous log is kept when the open
-  fails, and a link at the path is written through, as before. It is the only suppression of the banned-API rule in the
-  tool (a targeted `SuppressMessage` for RS0030 whose justification names the missing FileScope feature); remove it when
-  FileScope offers such a stream.
+  paths with `PathOf` and `FsPath.Join`; the hard-link self-test creates its link with `TryCreateLink`. `MergeCommand`,
+  `PagesCommand`, and `VerifyCommand` pass the scope on and use `PdfFile.IsFile` or `PdfFile.ReadAllBytes` for the range
+  split and the `--trust` certificate files.
+- **The log file.** `Context.OpenLogFile` opens the log with `Scope.CreateOrReplace` (FS-FEAT-027) and wraps the stream
+  in a `StreamWriter` with `AutoFlush`. The destination is replaced when the stream is opened, so the previous log is
+  kept when the open fails, the missing folder is created, and a link or hard link at the log path is replaced as a name
+  and never written through (the file it points to is not changed). Every flushed entry survives a crash. The tool needs
+  no stream of its own and no suppression of the banned-API rule for the log. On Windows the open log cannot be read by
+  another process that does not share delete access, because the handle holds delete access; the tool reads the log only
+  after it was closed.
 - **The banned-API rule.** The tool project sets `<FileScopeBannedApis>true</FileScopeBannedApis>`, which adds the list
   that FileScope ships (`BannedSymbols.FileScope.txt`) to the Microsoft.CodeAnalysis.BannedApiAnalyzers package (rule
   RS0030, an error in the build). The list bans the System.IO file-system access that bypasses a scope, so the tool
-  keeps no list of its own and has no extra entries: every file and path operation goes through a scope, except the
-  open of the log file in `Context.OpenLogStream`.
+  keeps no list of its own and has no extra entries and no suppression: every file and path operation goes through a
+  scope.
 - **Test helpers.** The tests of the tool and of the Core library use `ScratchDirectory.Create("pdfkit_test_")` for
-  their temporary folders. The tool tests add `LinkHelper` (`test/DemaConsulting.PdfKit.Tool.Tests/LinkHelper.cs`,
-  which creates junctions, symbolic links, and hard links, and reports when the platform does not allow one) and
-  `ScratchDirectoryExtensions` (`Write(relative, bytes or text)`, which writes a fixture and returns its full path).
-  The Core test project references FileScope for this reason only; the shipped libraries do not.
+  their temporary folders and its `Write`, `WriteText`, and `CreateFolder` helpers for fixtures. The tool tests add one
+  small helper, `LinkGate` (`test/DemaConsulting.PdfKit.Tool.Tests/LinkGate.cs`), which creates a link with
+  `ScratchDirectory.TryCreateLink` and, when `CanCreateLink` says that the machine cannot create the kind, skips the
+  test with the reason of FileScope or, when `ScratchDirectory.IsLinkRequired` says that the run requires the kind (CI
+  sets `FILESCOPE_REQUIRE_LINKS=1`), fails it. The tests that back a requirement through a hard link need no privilege
+  and run everywhere; the symbolic link and junction tests are additional evidence. The Core test project references
+  FileScope for the scratch workspace only; the shipped libraries do not.
 - **Framework and prerelease.** FileScope targets `net10.0` and `net11.0` only, the same as the tool, and has no runtime
-  dependencies. The version in use is 0.1.0-beta.3, a prerelease package, so the tool is a prerelease version (see
+  dependencies. The version in use is 0.1.0-beta.4, a prerelease package, so the tool is a prerelease version (see
   *PdfKitTool*, Dependencies).
 - **Package references.** The tool project, the tool test project, and the Core test project reference the package
   directly. The shipped libraries do not.
@@ -90,10 +119,10 @@ Each feature, except the banned-API list, has one requirement in `docs/reqstream
   output that is a hard link to an input is refused before any work is done.
 - `Write`, `WriteFile`, and `WriteAllText` replace the destination with one rename, so a link or hard link at the
   destination is replaced and the file it pointed to is never changed, and a failed write leaves the destination and
-  no temporary file.
+  no temporary file. `CreateOrReplace` does the same when the stream is opened.
 
 - Path failures derive from the base exception types that the tool reports as expected failures (see
-  `Program.IsExpectedError`), so no code of the tool catches the package types by name, except `PdfFile.IsFile`, which
-  turns a refused path into the answer "not a file".
+  `Program.IsExpectedError`), so no code of the tool catches the package types by name. `PdfFile.IsFile` needs no
+  handler either, because `TryFileExists` answers "not a file" for a path that the scope refuses.
 - The package does not use the working directory of the process after the scope was created, and a disposed scope is
   not used again.

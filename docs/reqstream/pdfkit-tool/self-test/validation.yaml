@@ -88,3 +88,21 @@ sections:
                   - PdfKit-Shared-FileScope-ScratchWorkspace
                 tests:
                   - Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest
+
+              - id: PdfKitTool-Validation-OutputIsInputRefusal
+                title: >-
+                  The Validation class shall run a self-test that shows that the tool refuses an output that
+                  is a hard link to its input and leaves the input unchanged, and report it as skipped, with
+                  the reason, on a machine that cannot create a hard link.
+                justification: |
+                  Protecting an input from being overwritten through another name is the safeguard that the
+                  commands of the tool rely on most, and only the installed machine can show that it works
+                  with the file system of the deployment, where hard links may be refused. The self-test
+                  creates the hard link in its scratch folder and runs a command with the link as output.
+                  Where the machine cannot create the link, the test is reported as skipped with the reason,
+                  counted neither as passed nor as failed, so that the evidence is never claimed falsely.
+                children:
+                  - PdfKit-Shared-FileScope-FileIdentity
+                  - PdfKit-Shared-FileScope-LinkCreation
+                tests:
+                  - Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest

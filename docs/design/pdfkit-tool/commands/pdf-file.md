@@ -37,10 +37,10 @@ import pages.
 **ReadAllText**: Reads the text of an input file as UTF-8 through a scope (the `--xmp` file); the parameters,
 preconditions, and failures are those of `ReadAllBytes`.
 
-**IsFile**: Decides whether a path names an existing regular file through `Scope.FileExists` (a link to a file
-counts), without ever throwing for a path the scope refuses: FileScope has no `Try` form of `FileExists`, so `IsFile`
-catches `PathException` and `PathAccessException` and answers `false`. It is also `false` for a missing path, a folder,
-and another kind of entry. `merge` uses it to decide whether `file.pdf:1-3` names a file, so a folder never holds back
+**IsFile**: Decides whether a path names an existing regular file through `Scope.TryFileExists` (FileScope feature
+FS-FEAT-028; a link to a file counts), which answers `false` together with the fault, instead of throwing, for a path
+that the scope refuses, so `IsFile` needs no exception handling. It is also `false` for a missing path, a folder, and
+another kind of entry. `merge` uses it to decide whether `file.pdf:1-3` names a file, so a folder never holds back
 the split of a range.
 
 **Open** (path): Opens a PDF file by reading its bytes with `ReadAllBytes` and calling the byte
@@ -130,7 +130,7 @@ these exceptions into an `Error:` message and exit code 1.
 
 #### Dependencies
 
-- **FileScope** (Shared Package) — `Scope.ReadAllBytes`, `ReadAllText`, `Resolve`, `FileExists`, `TryGetRealPath`,
+- **FileScope** (Shared Package) — `Scope.ReadAllBytes`, `ReadAllText`, `Resolve`, `TryFileExists`, `TryGetRealPath`,
   `TryIsSameFile`, `Write` (streaming), and `WriteAllText`, and `PathIdentity.Comparer`.
 - **DemaConsulting.PdfKit** library — `PdfDocument`, `PdfDocumentInfo`, `PdfSaveOptions`, `PdfImportOptions`,
   `PdfException`, `PdfPasswordException`, and `PdfString`.

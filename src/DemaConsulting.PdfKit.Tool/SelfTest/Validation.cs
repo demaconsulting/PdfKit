@@ -327,7 +327,8 @@ internal static class Validation
             ("PdfKitTool_MetadataCommand", CheckMetadataCommand),
             ("PdfKitTool_DecryptCommand", CheckDecryptCommand),
             ("PdfKitTool_VerifyCommand", CheckVerifyCommand),
-            ("PdfKitTool_CheckUaCommand", CheckCheckUaCommand)
+            ("PdfKitTool_CheckUaCommand", CheckCheckUaCommand),
+            ("PdfKitTool_OutputIsInputRefusal", CheckHardLinkOutputRefusal)
         ];
 
         foreach (var (name, check) in tests)
@@ -340,6 +341,14 @@ internal static class Validation
                 check(tempDir);
                 test.Outcome = DemaConsulting.TestResults.TestOutcome.Passed;
                 context.WriteLine($"✓ {name} - Passed");
+            }
+            catch (NotSupportedException skipped) when (name == "PdfKitTool_OutputIsInputRefusal")
+            {
+                // The machine cannot create a hard link (the only skip of the self-tests): report why, and count the test as
+                // neither passed nor failed
+                test.Outcome = DemaConsulting.TestResults.TestOutcome.Inconclusive;
+                test.ErrorMessage = skipped.Message;
+                context.WriteLine($"- {name} - Skipped: {skipped.Message}");
             }
             // Generic catch is justified here as this is a test framework - any exception should be
             // recorded as a test failure to ensure robust test execution and reporting.
@@ -483,6 +492,25 @@ internal static class Validation
         var path = WriteDocument(dir, "untagged.pdf", 1);
         var (exitCode, output) = RunCommand(dir, "check-ua", path);
         Expect(exitCode == 1 && output.Contains("NotTagged"), $"check-ua gave exit code {exitCode}: {output}");
+    }
+
+    /// <summary>
+    ///     Checks that an output that is a hard link to the input is refused and the input is not changed.
+    /// </summary>
+    /// <param name="dir">The temporary folder of the test.</param>
+    /// <exception cref="NotSupportedException">Thrown when the machine cannot create a hard link; the runner reports the test as skipped.</exception>
+    private static void CheckHardLinkOutputRefusal(ScratchDirectory dir)
+    {
+        var input = WriteDocument(dir, "input.pdf", 1);
+        if (!dir.TryCreateLink(LinkKind.HardLink, "alias.pdf", "input.pdf", out var alias, out var reason))
+        {
+            throw new NotSupportedException($"a hard link cannot be created here: {reason}");
+        }
+
+        var before = dir.Scope.ReadAllBytes(input);
+        var (exitCode, output) = RunCommand(dir, "decrypt", input, "-o", alias);
+        Expect(exitCode == 1 && output.Contains("is the input file"), $"decrypt to a hard link of the input gave exit code {exitCode}: {output}");
+        Expect(before.AsSpan().SequenceEqual(dir.Scope.ReadAllBytes(input)), "the input file was changed");
     }
 
     /// <summary>
