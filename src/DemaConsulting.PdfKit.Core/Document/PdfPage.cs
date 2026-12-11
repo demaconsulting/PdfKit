@@ -413,14 +413,7 @@ public sealed partial class PdfPage
                 break;
 
             case PdfArray array:
-                foreach (var item in array)
-                {
-                    if (_resolver.Resolve(item) is PdfStream part)
-                    {
-                        streams.Add(part);
-                    }
-                }
-
+                streams.AddRange(array.Select(_resolver.Resolve).OfType<PdfStream>());
                 break;
         }
 

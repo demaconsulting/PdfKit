@@ -261,9 +261,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
         {
             ArgumentNullException.ThrowIfNull(value);
             ThrowIfDisposed();
-            var valid = value.Build < 0 && value.Revision < 0 &&
-                        ((value.Major == 1 && value.Minor is >= 0 and <= 7) || (value.Major == 2 && value.Minor == 0));
-            if (!valid)
+            if (!IsPdfVersion(value))
             {
                 throw new ArgumentOutOfRangeException(nameof(value), value, "The PDF version must be 1.0 to 1.7 or 2.0.");
             }
@@ -713,6 +711,29 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
         }
 
         return value is PdfName name && TryParseVersion(name.Value, out var version) ? version : null;
+    }
+
+    /// <summary>
+    ///     Determines whether a version is one a PDF document may carry.
+    /// </summary>
+    /// <param name="value">The version to check.</param>
+    /// <returns>
+    ///     <see langword="true"/> for 1.0 to 1.7 or 2.0 with major and minor parts only (no build or revision).
+    /// </returns>
+    private static bool IsPdfVersion(Version value)
+    {
+        // Only major and minor parts are meaningful in a PDF version
+        if (value.Build >= 0 || value.Revision >= 0)
+        {
+            return false;
+        }
+
+        return value.Major switch
+        {
+            1 => value.Minor is >= 0 and <= 7,
+            2 => value.Minor == 0,
+            _ => false,
+        };
     }
 
     /// <summary>

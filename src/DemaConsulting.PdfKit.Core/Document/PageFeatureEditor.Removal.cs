@@ -138,34 +138,61 @@ internal sealed partial class PageFeatureEditor
                 continue;
             }
 
-            // Leave the field, then each parent field that has no kid left
-            var id = annotation.Id;
-            var current = widget;
-            for (var depth = 0; depth < MaxDepth; depth++)
+            DetachWidget(document, fields, annotation.Id, widget);
+        }
+    }
+
+    /// <summary>
+    ///     Takes one widget out of its field, then each parent field that has no kid left out of its own parent.
+    /// </summary>
+    /// <remarks>
+    ///     Walking upward from the widget lets a field that held only the removed page's widgets disappear from the
+    ///     form, while a field that still has kids on other pages is kept. The walk is bounded by
+    ///     <c>MaxDepth</c> so a malformed, cyclic field hierarchy cannot loop forever.
+    /// </remarks>
+    /// <param name="document">The document.</param>
+    /// <param name="fields">The root <c>Fields</c> array of the form.</param>
+    /// <param name="widgetId">The identity of the widget annotation.</param>
+    /// <param name="widget">The widget annotation dictionary.</param>
+    private static void DetachWidget(PdfDocument document, PdfArray fields, PdfObjectId widgetId, PdfDictionary widget)
+    {
+        var id = widgetId;
+        var current = widget;
+        for (var depth = 0; depth < MaxDepth; depth++)
+        {
+            var parentReference = current.Get(PdfName.Parent) as PdfReference;
+            var parent = parentReference is null ? null : document.Resolve(parentReference) as PdfDictionary;
+            var list = parent is null ? fields : document.Resolve(parent.Get(PdfName.Kids)) as PdfArray;
+            if (list is null)
             {
-                var parentReference = current.Get(PdfName.Parent) as PdfReference;
-                var parent = parentReference is null ? null : document.Resolve(parentReference) as PdfDictionary;
-                var list = parent is null ? fields : document.Resolve(parent.Get(PdfName.Kids)) as PdfArray;
-                if (list is null)
-                {
-                    break;
-                }
+                return;
+            }
 
-                for (var index = list.Count - 1; index >= 0; index--)
-                {
-                    if (list[index] is PdfReference listed && listed.Id == id)
-                    {
-                        list.RemoveAt(index);
-                    }
-                }
+            RemoveReferencesTo(list, id);
 
-                if (parent is null || list.Count > 0)
-                {
-                    break;
-                }
+            // Stop at the form root, or at a parent field that still has kids
+            if (parent is null || list.Count > 0)
+            {
+                return;
+            }
 
-                id = parentReference!.Id;
-                current = parent;
+            id = parentReference!.Id;
+            current = parent;
+        }
+    }
+
+    /// <summary>
+    ///     Removes every reference to an object from an array.
+    /// </summary>
+    /// <param name="list">The array to edit in place.</param>
+    /// <param name="id">The identity of the referenced object to remove.</param>
+    private static void RemoveReferencesTo(PdfArray list, PdfObjectId id)
+    {
+        for (var index = list.Count - 1; index >= 0; index--)
+        {
+            if (list[index] is PdfReference listed && listed.Id == id)
+            {
+                list.RemoveAt(index);
             }
         }
     }
@@ -247,46 +274,85 @@ internal sealed partial class PageFeatureEditor
         var changed = false;
         foreach (var kid in KidsOf(document, element))
         {
-            var resolved = document.Resolve(kid);
-            if (resolved is PdfInteger && page == removed)
+            if (DropsKid(document, kid, page, removed, depth, visited))
             {
                 changed = true;
-                continue;
             }
-
-            if (resolved is PdfDictionary dictionary)
+            else
             {
-                var type = (document.Resolve(dictionary.Get(PdfName.Type)) as PdfName)?.Value;
-                var drop = type is "MCR" or "OBJR"
-                    ? (IdOf(dictionary.Get(PageKey)) ?? page) == removed
-                    : PruneElement(document, dictionary, page, removed, depth + 1, visited, isRoot: false);
-                if (drop)
-                {
-                    changed = true;
-                    continue;
-                }
+                kept.Add(kid);
             }
-
-            kept.Add(kid);
         }
 
         if (changed)
         {
-            // An array is edited in place, so that the structure builder's view of the root's kids stays current
-            if (document.Resolve(element.Get(KidsKey)) is PdfArray array)
-            {
-                array.Clear();
-                foreach (var kid in kept)
-                {
-                    array.Add(kid);
-                }
-            }
-            else if (kept.Count == 0)
-            {
-                element.Remove(KidsKey);
-            }
+            StoreKids(document, element, kept);
         }
 
         return changed && kept.Count == 0 && !isRoot;
+    }
+
+    /// <summary>
+    ///     Decides whether a kid of a structure element is dropped because it only referred to the removed page.
+    /// </summary>
+    /// <remarks>
+    ///     A marked-content identifier belongs to the element's page, a content or object reference names its own
+    ///     page, and a child element is pruned recursively and dropped once it has no content left.
+    /// </remarks>
+    /// <param name="document">The document.</param>
+    /// <param name="kid">The kid of the element.</param>
+    /// <param name="page">The page of the element.</param>
+    /// <param name="removed">The identity of the removed page.</param>
+    /// <param name="depth">The depth of the element that owns the kid.</param>
+    /// <param name="visited">The elements visited, so an element reached twice is read once.</param>
+    /// <returns><see langword="true"/> when the kid is dropped from its element.</returns>
+    private static bool DropsKid(
+        PdfDocument document,
+        PdfObject kid,
+        PdfObjectId? page,
+        PdfObjectId removed,
+        int depth,
+        HashSet<PdfDictionary> visited)
+    {
+        var resolved = document.Resolve(kid);
+        if (resolved is PdfInteger)
+        {
+            return page == removed;
+        }
+
+        if (resolved is not PdfDictionary dictionary)
+        {
+            return false;
+        }
+
+        var type = (document.Resolve(dictionary.Get(PdfName.Type)) as PdfName)?.Value;
+        return type is "MCR" or "OBJR"
+            ? (IdOf(dictionary.Get(PageKey)) ?? page) == removed
+            : PruneElement(document, dictionary, page, removed, depth + 1, visited, isRoot: false);
+    }
+
+    /// <summary>
+    ///     Writes the kids an element keeps back to the element.
+    /// </summary>
+    /// <remarks>
+    ///     An array is edited in place, so that the structure builder's view of the root's kids stays current.
+    /// </remarks>
+    /// <param name="document">The document.</param>
+    /// <param name="element">The structure root or element.</param>
+    /// <param name="kept">The kids the element keeps.</param>
+    private static void StoreKids(PdfDocument document, PdfDictionary element, List<PdfObject> kept)
+    {
+        if (document.Resolve(element.Get(KidsKey)) is PdfArray array)
+        {
+            array.Clear();
+            foreach (var kid in kept)
+            {
+                array.Add(kid);
+            }
+        }
+        else if (kept.Count == 0)
+        {
+            element.Remove(KidsKey);
+        }
     }
 }

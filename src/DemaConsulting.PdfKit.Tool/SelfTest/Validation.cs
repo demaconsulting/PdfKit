@@ -232,6 +232,7 @@ internal static class Validation
         // recorded as a test failure to ensure robust test execution and reporting.
         catch (Exception ex)
         {
+            // Intentional catch-all: whatever the program under test throws is reported as this self-test's failure
             HandleTestException(test, context, "PdfKitTool_VersionDisplay", ex);
         }
 
@@ -299,6 +300,7 @@ internal static class Validation
         // recorded as a test failure to ensure robust test execution and reporting.
         catch (Exception ex)
         {
+            // Intentional catch-all: whatever the program under test throws is reported as this self-test's failure
             HandleTestException(test, context, "PdfKitTool_HelpDisplay", ex);
         }
 
@@ -387,6 +389,7 @@ internal static class Validation
         // recorded as a test failure to ensure robust test execution and reporting.
         catch (Exception ex)
         {
+            // Intentional catch-all: whatever the program under test throws is reported as this self-test's failure
             HandleTestException(test, context, name, ex);
         }
 

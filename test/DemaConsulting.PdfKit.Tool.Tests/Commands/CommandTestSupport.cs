@@ -46,7 +46,7 @@ internal static class CommandTestSupport
         {
             // The line sits lower on each page, so no page has a header or footer that repeats on the others
             var content = document.AddPage(PdfPageSize.Letter).BeginContent();
-            DrawLine(content, 72, 700 - (60 * (number - 1)), $"Sample page {number}");
+            DrawLine(content, 72, 700 - (60.0 * (number - 1)), $"Sample page {number}");
             content.Finish();
         }
 
@@ -76,7 +76,7 @@ internal static class CommandTestSupport
         {
             var page = document.AddPage(PdfPageSize.Letter);
             var content = page.BeginContent();
-            DrawLine(content, 72, 700 - (60 * (number - 1)), $"Sample page {number}");
+            DrawLine(content, 72, 700 - (60.0 * (number - 1)), $"Sample page {number}");
             content.Finish();
 
             var pageReference = new PdfReference(page.ObjectId!.Value);

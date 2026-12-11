@@ -446,7 +446,7 @@ public class PdfDocumentTests
     {
         // Arrange: an AES-256 fixture opened with its owner password, a plain file, and a created document
         var data = FixtureLoader.Load("encrypted-aes256-r6-user-password.pdf");
-        var encrypted = PdfDocument.Open(data, "owner-secret");
+        using var encrypted = PdfDocument.Open(data, "owner-secret");
         using var plain = PdfDocument.Open(SimpleFile());
         using var created = PdfDocument.Create();
 
@@ -454,7 +454,7 @@ public class PdfDocumentTests
         var details = encrypted.Encryption;
         var plainDetails = plain.Encryption;
         var createdDetails = created.Encryption;
-        encrypted.Dispose();
+        encrypted.Dispose(); // disposing twice is harmless; the declaration's disposal covers a failure before this line
 
         // Assert: details for the encrypted document only, refused once disposed
         Assert.NotNull(details);
@@ -855,7 +855,7 @@ public class PdfDocumentTests
         // Arrange: a created document, whose information was read
         using var document = PdfDocument.Create();
         var info = document.Info;
-        var trailerHadInfo = document.Trailer.ContainsKey(PdfName.Info);
+        var trailerHadInfo = document.Trailer.Get(PdfName.Info) is not null;
 
         // Act: set the title and save
         info.Title = "Created";
@@ -915,7 +915,7 @@ public class PdfDocumentTests
         // Arrange: a created document, whose information was read
         using var document = PdfDocument.Create();
         var info = document.Info;
-        var trailerHadInfo = document.Trailer.ContainsKey(PdfName.Info);
+        var trailerHadInfo = document.Trailer.Get(PdfName.Info) is not null;
 
         // Act: set a custom entry directly in the dictionary, then save
         info.Dictionary["Custom"] = PdfString.FromText("Value");
@@ -1136,11 +1136,11 @@ public class PdfDocumentTests
     public void PdfDocument_ResourceReuse_DisposedDocument_ThrowsObjectDisposedException()
     {
         // Arrange: builders of a page, then the document disposed
-        var document = PdfDocument.Create();
+        using var document = PdfDocument.Create();
         var page = document.AddPage(PdfPageSize.A5);
         var registering = page.BeginContent();
         var finishing = page.BeginContent().Rectangle(0, 0, 1, 1).Fill();
-        document.Dispose();
+        document.Dispose(); // disposing twice is harmless; the declaration's disposal covers a failure before this line
 
         // Act / Assert: a new font cannot be added and the content cannot be stored
         Assert.Throws<ObjectDisposedException>(() => registering.SetFont(PdfStandardFont.Courier, 10));
@@ -1285,13 +1285,13 @@ public class PdfDocumentTests
     public void PdfDocument_GetXmpMetadata_ByteOrderMarks_Decoded(string encodingName)
     {
         // Arrange: metadata stored with the encoding's byte order mark
-        var encoding = encodingName switch
+        Encoding encoding = encodingName switch
         {
             "utf-16BE" => new UnicodeEncoding(bigEndian: true, byteOrderMark: true),
             "utf-16" => new UnicodeEncoding(bigEndian: false, byteOrderMark: true),
             "utf-32BE" => new UTF32Encoding(bigEndian: true, byteOrderMark: true),
             "utf-32" => new UTF32Encoding(bigEndian: false, byteOrderMark: true),
-            _ => (Encoding)new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
+            _ => new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
         };
         var xml = XmpPacket("€uro");
         using var document = PdfDocument.Create();

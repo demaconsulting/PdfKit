@@ -25,16 +25,18 @@ public class PdfEncryptionInfoTests
         PdfCryptMethod streamMethod = PdfCryptMethod.Rc4,
         PdfCryptMethod embeddedFileMethod = PdfCryptMethod.Rc4) =>
         new(
-            "Standard",
-            null,
-            2,
-            3,
-            128,
-            stringMethod,
-            streamMethod,
-            embeddedFileMethod,
-            true,
-            rawPermissions,
+            new PdfEncryptionInfo.Details
+            {
+                Filter = "Standard",
+                Version = 2,
+                Revision = 3,
+                KeyLengthBits = 128,
+                StringMethod = stringMethod,
+                StreamMethod = streamMethod,
+                EmbeddedFileMethod = embeddedFileMethod,
+                EncryptMetadata = true,
+                RawPermissions = rawPermissions,
+            },
             PdfEncryptionCredential.UserPassword);
 
     /// <summary>
@@ -45,16 +47,19 @@ public class PdfEncryptionInfoTests
     {
         // Arrange / Act: an information object with distinct values
         var info = new PdfEncryptionInfo(
-            "Standard",
-            "Sub",
-            4,
-            4,
-            128,
-            PdfCryptMethod.AesV2,
-            PdfCryptMethod.None,
-            PdfCryptMethod.Rc4,
-            false,
-            -3392,
+            new PdfEncryptionInfo.Details
+            {
+                Filter = "Standard",
+                SubFilter = "Sub",
+                Version = 4,
+                Revision = 4,
+                KeyLengthBits = 128,
+                StringMethod = PdfCryptMethod.AesV2,
+                StreamMethod = PdfCryptMethod.None,
+                EmbeddedFileMethod = PdfCryptMethod.Rc4,
+                EncryptMetadata = false,
+                RawPermissions = -3392,
+            },
             PdfEncryptionCredential.OwnerPassword);
 
         // Assert: every property reads back
@@ -149,16 +154,18 @@ public class PdfEncryptionInfoTests
     {
         // Act / Assert: the name is required
         Assert.Throws<ArgumentNullException>(() => new PdfEncryptionInfo(
-            null!,
-            null,
-            2,
-            3,
-            128,
-            PdfCryptMethod.Rc4,
-            PdfCryptMethod.Rc4,
-            PdfCryptMethod.Rc4,
-            true,
-            0,
+            new PdfEncryptionInfo.Details
+            {
+                Filter = null!,
+                Version = 2,
+                Revision = 3,
+                KeyLengthBits = 128,
+                StringMethod = PdfCryptMethod.Rc4,
+                StreamMethod = PdfCryptMethod.Rc4,
+                EmbeddedFileMethod = PdfCryptMethod.Rc4,
+                EncryptMetadata = true,
+                RawPermissions = 0,
+            },
             PdfEncryptionCredential.UserPassword));
     }
 }

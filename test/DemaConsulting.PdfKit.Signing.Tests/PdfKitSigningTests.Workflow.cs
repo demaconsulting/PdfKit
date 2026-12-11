@@ -31,7 +31,7 @@ public partial class PdfKitSigningTests
             var options = new PdfSignatureOptions
             {
                 Reason = steps[step].Meaning,
-                Appearance = new PdfSignatureAppearance { Rectangle = new PdfRectangle(72 + (step * 170), 72, 232 + (step * 170), 132) },
+                Appearance = new PdfSignatureAppearance { Rectangle = new PdfRectangle(72 + (step * 170.0), 72, 232 + (step * 170.0), 132) },
             };
             pdf = await PdfDocumentSigner.SignAsync(pdf, TestCertificates.Signer(steps[step].Key), options, token);
         }
