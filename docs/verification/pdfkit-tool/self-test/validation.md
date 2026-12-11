@@ -66,6 +66,16 @@ is the hard-link self-test: it passes where the machine can create a hard link a
 passed nor failed, where it cannot, and the exit code stays 0. This scenario is tested by
 `Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest`.
 
+**Validation_RunSelfTest_HardLinkUnavailable_IsSkippedWithReason**: The hard-link self-test runs with a link creator
+that always refuses with the reason `no privilege`; the outcome is `Inconclusive` with that reason, the log has the line
+`PdfKitTool_OutputIsInputRefusal - Skipped: a hard link cannot be created here: no privilege`, and the exit code is 0.
+This scenario is tested by `Validation_RunSelfTest_HardLinkUnavailable_IsSkippedWithReason`.
+
+**Validation_RunSelfTest_UnrelatedNotSupportedException_FailsTheSelfTest**: A check throws a `NotSupportedException`
+that has nothing to do with links; the self-test is recorded as `Failed`, the exit code is 1, and nothing is reported as
+skipped, so only the failed creation of a link is ever a skip. This scenario is tested by
+`Validation_RunSelfTest_UnrelatedNotSupportedException_FailsTheSelfTest`.
+
 **Validation_Run_WithTrxResultsFile_WritesTrxFile**: `Validation.Run` is called with a context
 whose `ResultsFile` points to a temporary `.trx` path; a file is created at the specified path
 and it contains a `<TestRun` XML element. This scenario is tested by

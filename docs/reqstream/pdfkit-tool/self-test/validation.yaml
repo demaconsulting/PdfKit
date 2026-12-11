@@ -88,6 +88,8 @@ sections:
                   - PdfKit-Shared-FileScope-ScratchWorkspace
                 tests:
                   - Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest
+                  - Validation_RunSelfTest_HardLinkUnavailable_IsSkippedWithReason
+                  - Validation_RunSelfTest_UnrelatedNotSupportedException_FailsTheSelfTest
 
               - id: PdfKitTool-Validation-OutputIsInputRefusal
                 title: >-
@@ -100,9 +102,12 @@ sections:
                   with the file system of the deployment, where hard links may be refused. The self-test
                   creates the hard link in its scratch folder and runs a command with the link as output.
                   Where the machine cannot create the link, the test is reported as skipped with the reason,
-                  counted neither as passed nor as failed, so that the evidence is never claimed falsely.
+                  counted neither as passed nor as failed, so that the evidence is never claimed falsely. Any
+                  other failure of the self-test, whatever its exception type, fails it.
                 children:
                   - PdfKit-Shared-FileScope-FileIdentity
                   - PdfKit-Shared-FileScope-LinkCreation
                 tests:
                   - Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest
+                  - Validation_RunSelfTest_HardLinkUnavailable_IsSkippedWithReason
+                  - Validation_RunSelfTest_UnrelatedNotSupportedException_FailsTheSelfTest

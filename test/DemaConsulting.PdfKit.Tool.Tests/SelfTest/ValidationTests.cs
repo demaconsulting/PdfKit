@@ -266,5 +266,55 @@ public class ValidationTests
         var logContent = File.ReadAllText(logFile);
         Assert.Contains("Unsupported results file format", logContent);
     }
-}
 
+    /// <summary>
+    ///     Test that an exception of a check that is not the failed creation of a link fails the self-test, even when
+    ///     it is a <see cref="NotSupportedException"/>.
+    /// </summary>
+    [Fact]
+    public void Validation_RunSelfTest_UnrelatedNotSupportedException_FailsTheSelfTest()
+    {
+        // Arrange: a check that throws a NotSupportedException that has nothing to do with links
+        using var context = Context.Create(["--silent"]);
+        var results = new DemaConsulting.TestResults.TestResults { Name = "test" };
+
+        // Act: run it as a self-test
+        Validation.RunSelfTest(context, results, "Unrelated", _ => throw new NotSupportedException("a defect"));
+
+        // Assert: the self-test failed, the run reports an error, and nothing was reported as skipped
+        var result = Assert.Single(results.Results);
+        Assert.Equal(DemaConsulting.TestResults.TestOutcome.Failed, result.Outcome);
+        Assert.Equal(1, context.ExitCode);
+    }
+
+    /// <summary>
+    ///     Test that a hard link that cannot be created makes the self-test skipped with the reason, without running
+    ///     the command.
+    /// </summary>
+    [Fact]
+    public void Validation_RunSelfTest_HardLinkUnavailable_IsSkippedWithReason()
+    {
+        // Arrange: a log that captures the output, and a way to create the link that always refuses
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
+        var logFile = workspace.PathOf("skip.log");
+        var results = new DemaConsulting.TestResults.TestResults { Name = "test" };
+        int exitCode;
+        using (var context = Context.Create(["--silent", "--log", logFile]))
+        {
+            // Act: run the hard-link self-test with a link creator that reports a reason
+            Validation.RunSelfTest(
+                context,
+                results,
+                "PdfKitTool_OutputIsInputRefusal",
+                dir => Validation.CheckHardLinkOutputRefusal(dir, _ => (false, "no privilege")));
+            exitCode = context.ExitCode;
+        }
+
+        // Assert: neither passed nor failed, the reason is reported, and the run is not an error
+        var result = Assert.Single(results.Results);
+        Assert.Equal(DemaConsulting.TestResults.TestOutcome.Inconclusive, result.Outcome);
+        Assert.Contains("no privilege", result.ErrorMessage, StringComparison.Ordinal);
+        Assert.Equal(0, exitCode);
+        Assert.Contains("PdfKitTool_OutputIsInputRefusal - Skipped: a hard link cannot be created here: no privilege", File.ReadAllText(logFile), StringComparison.Ordinal);
+    }
+}
