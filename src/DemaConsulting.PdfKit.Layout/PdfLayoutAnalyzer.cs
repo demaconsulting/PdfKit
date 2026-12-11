@@ -32,10 +32,62 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         the same result.
 ///     </para>
 ///     <para>
+///         <b>Body and decorations.</b> Each result page splits its content in two that never overlap:
+///         <see cref="PdfLayoutPage.Items"/> is the body in reading order (blocks and figures), and
+///         <see cref="PdfLayoutPage.Decorations"/> holds the running headers, footers, page numbers, margin texts, and
+///         artifacts taken out of it. Content the page marks as an artifact is a decoration unless
+///         <see cref="PdfLayoutOptions.HonorArtifacts"/> is off; headers and footers that are not marked are found by
+///         comparing each geometric page with its neighbors, which only <see cref="Analyze"/> does (see
+///         <see cref="PdfLayoutOptions.HeadersFooters"/>). Use the items for the body only; merge items and
+///         decorations by <see cref="PdfLayoutItem.DisplayBounds"/> for everything in page order.
+///     </para>
+///     <para>
 ///         <b>Thread safety.</b> The methods are stateless, but analysis loads the document's objects, so a document
 ///         must not be analyzed or used from several threads at once. The results are immutable and safe to share.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Analyze a report, print each page's body in reading order, report its running headers, footers, and page
+///     numbers apart, and analyze letters extracted separately (which cannot find repeated headers):
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///     using DemaConsulting.PdfKit.Layout;
+///
+///     using var document = PdfDocument.Open("report.pdf");
+///
+///     // Several pages at once, so that repeated headers and footers can be found by comparing the pages
+///     var layout = PdfLayoutAnalyzer.Analyze(document);
+///     foreach (var page in layout.Pages)
+///     {
+///         // Source says how the page was laid out: tagged pages carry structure types, geometric ones do not
+///         Console.WriteLine($"Page {page.PageIndex + 1} ({page.Source}), {page.Width} x {page.Height} points");
+///
+///         // The body only: blocks and figures in reading order, with no header, footer, or page number
+///         foreach (var item in page.Items)
+///         {
+///             var text = item is PdfLayoutBlock block ? block.Text.Replace('\n', ' ') : "(image)";
+///             var type = page.Source == PdfLayoutSource.Structure ? item.StructureType?.ToString() : item.Kind.ToString();
+///             var bounds = item.DisplayBounds; // points, origin at the top-left corner of the page, y down
+///             Console.WriteLine($"  #{item.ReadingIndex} {type} at ({bounds.X:0}, {bounds.Y:0}): {text}");
+///         }
+///
+///         // The decorations, apart from the body: artifacts first, then repeated blocks from top to bottom
+///         foreach (var decoration in page.Decorations)
+///         {
+///             Console.WriteLine($"  {decoration.Kind}: {decoration.Text} (marked as artifact: {decoration.IsArtifact})");
+///         }
+///
+///         // The text of the body alone
+///         Console.WriteLine(page.GetText());
+///     }
+///
+///     // Letters you extracted yourself are analyzed as one page: only marked artifacts become decorations
+///     var first = document.Pages[0];
+///     var letters = PdfTextExtractor.Extract(first).Letters;
+///     var single = PdfLayoutAnalyzer.AnalyzeLetters(first, letters);
+///     Console.WriteLine($"{single.Items.Count} items, {single.Decorations.Count} decorations");
+///     </code>
+/// </example>
 public static class PdfLayoutAnalyzer
 {
     /// <summary>

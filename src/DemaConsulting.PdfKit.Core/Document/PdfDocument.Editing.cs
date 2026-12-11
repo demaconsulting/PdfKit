@@ -224,7 +224,9 @@ public sealed partial class PdfDocument
     ///     Imports pages from another document at the end of this document.
     /// </summary>
     /// <remarks>
-    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int)"/>.
+    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int)"/>. The outline items, form fields, and structure of
+    ///     the pages are imported with them; use <see cref="ImportPages(PdfDocument, IEnumerable{int}, PdfImportOptions)"/>
+    ///     to choose which features come along.
     /// </remarks>
     /// <param name="source">The document to copy from; must not be this document.</param>
     /// <param name="sourcePageIndexes">The positions of the pages to copy, in the order they are added; may repeat.</param>
@@ -352,7 +354,9 @@ public sealed partial class PdfDocument
     ///     import options.
     /// </summary>
     /// <remarks>
-    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int, PdfImportOptions?)"/>.
+    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int, PdfImportOptions?)"/>, which also describes the
+    ///     document-level features (outline items, form fields, and structure) imported with the pages by default; pass
+    ///     <see langword="null"/> or <see cref="PdfImportOptions"/> there to choose them.
     /// </remarks>
     /// <param name="source">The document to copy from; must not be this document.</param>
     /// <param name="sourcePageIndexes">The positions of the pages to copy, in the order they are inserted; may repeat.</param>
@@ -372,7 +376,9 @@ public sealed partial class PdfDocument
     ///     Appends every page of another document to the end of this document, in order.
     /// </summary>
     /// <remarks>
-    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int)"/> for what is copied.
+    ///     See <see cref="ImportPages(PdfDocument, IEnumerable{int}, int)"/> for what is copied. The outline items, form
+    ///     fields, and structure of the pages are imported with them; use
+    ///     <see cref="AppendDocument(PdfDocument, PdfImportOptions)"/> to choose which features come along.
     /// </remarks>
     /// <param name="source">The document to copy from; must not be this document.</param>
     /// <returns>The new pages, in order.</returns>

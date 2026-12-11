@@ -15,7 +15,9 @@ public enum PdfSaveMode
 
     /// <summary>
     ///     Write the original file bytes unchanged, followed by the new and changed objects and a new
-    ///     cross-reference section (ISO 32000-2 §7.5.6). Required to keep existing digital signatures valid.
+    ///     cross-reference section (ISO 32000-2 §7.5.6). Required to keep existing digital signatures valid. Refused
+    ///     for an encrypted document (writing encryption is not supported), a repaired document, and a created
+    ///     document, which has no original file; save those in full.
     /// </summary>
     Incremental,
 }

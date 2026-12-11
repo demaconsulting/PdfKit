@@ -338,11 +338,11 @@ The system exposes the following public API to external consumers:
 
 PdfKitCore has no runtime OTS items and no Shared Packages: it is implemented exclusively against the .NET Base Class
 Library (including `System.Security.Cryptography` for MD5, SHA-2, and AES), and its package references (analyzers,
-SourceLink, and SBOM generation) are private build-time assets that do not flow to consumers. RC4 and the Flate
-decoder are implemented in the library because the BCL either lacks them or does not report partial output of damaged
-data. Writing uses the BCL's `ZLibStream` to compress and `SHA256` to derive file identifiers. The OTS tools that
-build, test, and document the library never ship; they are the parts of the `Toolchain`
-described in *OTS Integration Design* (`docs/design/ots.md`).
+SourceLink, SBOM generation, and API documentation) are private build-time assets that do not flow to consumers. RC4 and
+the Flate decoder are implemented in the library because the BCL either lacks them or does not report partial output of
+damaged data. Writing uses the BCL's `ZLibStream` to compress and `SHA256` to derive file identifiers. The OTS tools
+that build, test, and document the library never ship; they are the parts of the `Toolchain` described in *OTS
+Integration Design* (`docs/design/ots.md`).
 
 The library embeds third-party data, not code: Adobe's Core14 AFM files with Adobe's notice, and the Adobe Glyph List
 and ITC Zapf Dingbats Glyph List (BSD-3-Clause), imported unmodified under `Fonts/thirdparty/` with a provenance

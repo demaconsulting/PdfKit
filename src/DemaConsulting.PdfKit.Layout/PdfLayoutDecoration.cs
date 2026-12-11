@@ -7,7 +7,11 @@ namespace DemaConsulting.PdfKit.Layout;
 /// <remarks>
 ///     Decorations are found by comparing the blocks near the page edges with those of the neighboring pages, or
 ///     taken from <c>/Artifact</c> marked content (<see cref="IsArtifact"/>). Their letters never appear in the page's
-///     body blocks. Instances are immutable and safe to share between threads.
+///     body blocks: a decoration is in <see cref="PdfLayoutPage.Decorations"/> instead of
+///     <see cref="PdfLayoutPage.Items"/>, never in both, and its <see cref="Block"/> has no reading index
+///     (<see cref="PdfLayoutItem.ReadingIndex"/> is -1). <see cref="Kind"/> tells a header, footer, page number, margin
+///     text, or other artifact apart, and <see cref="Block"/> has the same bounds and text members as a body block, in
+///     the same display space. Instances are immutable and safe to share between threads.
 /// </remarks>
 public sealed class PdfLayoutDecoration
 {

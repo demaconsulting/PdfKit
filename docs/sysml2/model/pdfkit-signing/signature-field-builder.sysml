@@ -9,7 +9,7 @@ package PdfKitSigning_SignatureFieldBuilder {
     private import PdfKitCore_PdfString::*;
 
     part def SignatureFieldBuilder {
-        doc /* Adds the form structure of a signature: chooses an existing empty signature field (with its widget rectangle, page, and lock) or a new uniquely named field on the chosen page, adds the merged field and widget or fills the field, appends it to the interactive form (created when missing) and the page's annotations wherever they are stored, sets the signature flags, and records certification (DocMDP reference and catalog permissions) and field lock (FieldMDP reference and field lock dictionary) transforms. */
+        doc /* Adds the form structure of a signature: chooses an existing empty signature field (with its widget rectangle, page, and lock) or a new uniquely named field on the chosen page, adds the merged field and widget or fills the field, appends it to the interactive form (created when missing) and the page's annotations wherever they are stored, sets the signature flags, and records certification (DocMDP reference and catalog permissions) and field lock (FieldMDP reference and field lock dictionary) transforms; adds empty signature fields (merged field and widget without value or appearance) for later signers. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Signing/SignatureFieldBuilder.cs");

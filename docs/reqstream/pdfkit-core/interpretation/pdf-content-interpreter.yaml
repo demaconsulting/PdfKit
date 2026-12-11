@@ -167,8 +167,8 @@ sections:
                 title: >-
                   The PdfContentInterpreter unit shall report an image XObject drawn by Do and an inline image with
                   their dictionary (expanded for inline images), resource name, object identifier, still-encoded data,
-                  placement, and outline, ignore PostScript XObjects, and report XObjects that are not streams or are
-                  neither images nor forms.
+                  placement, outline, and bounds, ignore PostScript XObjects, and report XObjects that are not streams
+                  or are neither images nor forms.
                 justification: |
                   An image fills the unit square of user space (ISO 32000-2 §8.9.4); its data is left to the consumer.
                 tests:

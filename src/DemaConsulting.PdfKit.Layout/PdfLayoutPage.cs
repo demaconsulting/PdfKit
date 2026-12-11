@@ -1,15 +1,40 @@
 namespace DemaConsulting.PdfKit.Layout;
 
 /// <summary>
-///     The layout of one page: its blocks and figures in reading order, its decorations, its columns, and how it was
+///     The layout of one page: its body blocks and figures in reading order, its decorations (running headers,
+///     footers, page numbers, and other repeated page furniture) kept apart from the body, its columns, and how it was
 ///     analyzed.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <see cref="Items"/> is the page's content as one sequence in reading order, text blocks and figures
-///         together (tell them apart by <see cref="PdfLayoutItem.Kind"/>); <see cref="Blocks"/> and
-///         <see cref="Figures"/> are the same items filtered by kind. Running headers, footers, page numbers, margin
-///         texts, and artifacts are kept out of the items and reported in <see cref="Decorations"/>.
+///         <b>Body and decorations.</b> The page's content is split in two collections that never overlap.
+///         <see cref="Items"/> is the body: text blocks and figures as one sequence in reading order (tell them apart
+///         by <see cref="PdfLayoutItem.Kind"/>); <see cref="Blocks"/> and <see cref="Figures"/> are the same items
+///         filtered by kind. <see cref="Decorations"/> holds what was taken out of the body: running headers, footers,
+///         page numbers, margin texts, and content the page marks as an artifact. A block is in exactly one of the
+///         two, so <see cref="Items"/>, <see cref="Blocks"/>, <see cref="Figures"/>, and <see cref="GetText"/> are the
+///         "body only" view with no header, footer, or page number in it, and each decoration's
+///         <see cref="PdfLayoutDecoration.Block"/> is not among the items (its
+///         <see cref="PdfLayoutItem.ReadingIndex"/> is -1). The split exists because a header or page number read in
+///         the middle of a paragraph flow is noise for text extraction, search, and summarization, yet the text is
+///         still wanted by those who check a document's furniture, so it is reported instead of dropped.
+///     </para>
+///     <para>
+///         <b>Everything in page order.</b> Decorations are not part of the reading order, so there is no single
+///         sequence holding both. To get one, merge the two collections yourself by
+///         <see cref="PdfLayoutItem.DisplayBounds"/> (for example by <c>Y</c>, top to bottom): items and decorations
+///         share the same display space, whose origin is the top-left corner of the page as shown, y down, in points.
+///         <see cref="Decorations"/> itself is ordered, but not by reading order: artifacts come first in the order the
+///         page marks them, then the blocks found by repetition from top to bottom.
+///     </para>
+///     <para>
+///         <b>When decorations are found.</b> Content the page marks as an <c>/Artifact</c> is reported as a
+///         decoration whenever <see cref="PdfLayoutOptions.HonorArtifacts"/> is set (the default), by every analysis.
+///         Headers and footers that are not marked are found by repetition, which compares the page with its
+///         neighbors and so only happens in <see cref="PdfLayoutAnalyzer.Analyze"/> over several pages (at least
+///         three, or two for page numbers; see <see cref="PdfLayoutOptions.HeadersFooters"/>);
+///         <see cref="PdfLayoutAnalyzer.AnalyzePage"/> and <see cref="PdfLayoutAnalyzer.AnalyzeLetters"/> see one page
+///         only and leave such blocks in the body.
 ///     </para>
 ///     <para>
 ///         <see cref="Source"/> states whether the page was laid out from the tagged structure (items in logical order
@@ -38,6 +63,15 @@ public sealed class PdfLayoutPage
     /// <summary>
     ///     Gets where the layout comes from: the tagged structure or the page geometry.
     /// </summary>
+    /// <remarks>
+    ///     <see cref="PdfLayoutSource.Structure"/> means the items follow the logical order the producer declared and
+    ///     carry <see cref="PdfLayoutItem.StructureType"/>, <see cref="PdfLayoutItem.HeadingLevel"/>, and
+    ///     <see cref="PdfLayoutItem.StructureElement"/>; <see cref="PdfLayoutSource.Geometry"/> means words, lines,
+    ///     blocks, and reading order were inferred from the positions of the letters and images, and those three
+    ///     properties are null. It does not change what <see cref="Items"/> and <see cref="Decorations"/> hold, with
+    ///     one difference: only geometry pages take part in the repetition that finds unmarked headers and footers, so
+    ///     the decorations of a structure page are its artifacts only.
+    /// </remarks>
     public PdfLayoutSource Source { get; internal init; }
 
     /// <summary>
@@ -51,25 +85,49 @@ public sealed class PdfLayoutPage
     public double Height { get; internal init; }
 
     /// <summary>
-    ///     Gets the blocks and figures of the page in reading order (<see cref="PdfLayoutItem.ReadingIndex"/> is the
-    ///     position in this list).
+    ///     Gets the body of the page: its text blocks and figures in reading order, without the decorations
+    ///     (<see cref="PdfLayoutItem.ReadingIndex"/> is the position in this list).
     /// </summary>
+    /// <remarks>
+    ///     This is the "body only" collection: running headers, footers, page numbers, margin texts, and artifacts are
+    ///     not in it but in <see cref="Decorations"/>, and an item is never in both. Each item is a
+    ///     <see cref="PdfLayoutBlock"/> or a <see cref="PdfLayoutFigure"/>; test <see cref="PdfLayoutItem.Kind"/> or use
+    ///     <see cref="Blocks"/> and <see cref="Figures"/> to get one kind. The list is empty for a page without body
+    ///     content.
+    /// </remarks>
     public IReadOnlyList<PdfLayoutItem> Items { get; }
 
     /// <summary>
-    ///     Gets the text blocks of the page in reading order.
+    ///     Gets the body text blocks of the page in reading order: the blocks of <see cref="Items"/>, without the
+    ///     figures and without the decorations.
     /// </summary>
     public IReadOnlyList<PdfLayoutBlock> Blocks { get; }
 
     /// <summary>
-    ///     Gets the figures of the page in reading order.
+    ///     Gets the figures of the page in reading order: the figures of <see cref="Items"/>.
     /// </summary>
     public IReadOnlyList<PdfLayoutFigure> Figures { get; }
 
     /// <summary>
-    ///     Gets the decorations of the page (running headers, footers, page numbers, margin texts, and artifacts), kept
-    ///     out of the reading order: artifacts first in content order, then repeating blocks top to bottom.
+    ///     Gets the decorations of the page: the running headers, footers, page numbers, margin texts, and artifacts
+    ///     that were taken out of the body, so they are not in <see cref="Items"/>.
     /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Every text block of the page is either an item or a decoration, never both: the letters of a decoration
+    ///         are in no item, and <see cref="PdfLayoutDecoration.Block"/> carries them with their lines, text, and
+    ///         <see cref="PdfLayoutItem.DisplayBounds"/> in the same display space as the items. The list is empty when
+    ///         the page marks no artifacts (or <see cref="PdfLayoutOptions.HonorArtifacts"/> is off) and no repeated
+    ///         block was found, which is always so for <see cref="PdfLayoutAnalyzer.AnalyzePage"/> and
+    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters"/> on a page without artifacts.
+    ///     </para>
+    ///     <para>
+    ///         The decorations are not in reading order. Artifacts come first, in the order the page marks them;
+    ///         the blocks found by repetition follow, top to bottom (then left to right). To read everything in page
+    ///         order, merge them with <see cref="Items"/> by <see cref="PdfLayoutItem.DisplayBounds"/>; to read the body
+    ///         only, ignore this list.
+    ///     </para>
+    /// </remarks>
     public IReadOnlyList<PdfLayoutDecoration> Decorations { get; internal init; } = [];
 
     /// <summary>

@@ -70,6 +70,18 @@ the author's lock) or being merged with it. A merge was rejected because the uni
 references in one signature are not applied consistently by validators; refusing keeps the recorded lock exactly the
 author's and the failure visible to the caller. A requested lock equal to the field's own is accepted.
 
+**AddEmptySignatureField(document, fieldName, pageIndex, rectangle, fieldLock)**: the preparation step of a multi-step
+workflow. Under a form-filling certification (`/P 2`) a signature field created after the certification is a disallowed
+change, so every field the later signers need must exist before the certifying signature. The method validates its
+arguments before any edit (a null document or name, an encrypted document, a rectangle under one point wide or high, an
+invalid lock), refuses a document whose catalog already names a certification at a level other than form filling and
+annotations (a best-effort guard; the verifier remains the authority), reads the fields, and has SignatureFieldBuilder
+add the empty field. The document is edited in memory only: nothing is signed or saved. A later `SignAsync` of the
+document saves the new field as its own revision before the certifying signature's (pending edits of an opened
+document, or the full save of a created one), and a later signer names the field in `FieldName`. The method lives on
+the signing facade, next to the operations of the workflow it prepares, rather than in a unit of its own, because it
+adds no state or cryptography and reuses the facade's refusals.
+
 **AddDocumentTimestampAsync**: the same flow with `/Type /DocTimeStamp /Filter /Adobe.PPKLite /SubFilter
 /ETSI.RFC3161`, an invisible field named `TimestampN` without an appearance (ISO 32000-2 recommends none, and
 validators then classify the update as long-term validation data), the token of the time-stamping authority as the
@@ -80,7 +92,8 @@ client's estimate as the reservation.
 
 `ArgumentNullException`, `ArgumentException`, and `ArgumentOutOfRangeException` for invalid arguments and options
 (before any key operation); `PdfUnsupportedFeatureException` for encrypted documents; `InvalidOperationException` for
-repaired documents; `PdfSigningException` for permissions, unusable fields, appearance text, insufficient space, and
+repaired documents; `PdfSigningException` for permissions, unusable fields (including a field name in use and a
+certification that forbids a new field when adding an empty field), appearance text, insufficient space, and
 failures of the signer or authority (with the inner exception); `OperationCanceledException` on cancellation. Nothing
 is written to the output unless signing succeeds; an I/O failure while writing is reported as `IOException` and may
 leave a partial file on the stream.

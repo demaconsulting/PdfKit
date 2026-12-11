@@ -65,6 +65,19 @@ sections:
               - PdfDocumentSigner_SignAsync_CertificationPermsTamperedLater_StillRefused
               - PdfDocumentSigner_SignAsync_CertifyingFieldRenamedLater_StillRefused
 
+          - id: PdfKitSigning-PdfDocumentSigner-EmptyFields
+            title: >-
+              The PdfDocumentSigner unit shall add an empty signature field to a document in memory, leaving signing and
+              saving to the caller, refusing a null document or name, an encrypted document, a rectangle smaller than
+              one point, an invalid field lock, and a document whose certification permits less than form filling and
+              annotations, before changing the document.
+            justification: |
+              The field must be in the document before the certifying signature (a field created after a form-filling
+              certification breaks it), and a refused request must leave the document as it was.
+            tests:
+              - PdfDocumentSigner_AddEmptySignatureField_NewField_SavedAndFilledLater
+              - PdfDocumentSigner_AddEmptySignatureField_InvalidRequests_RefusedWithoutEdit
+
           - id: PdfKitSigning-PdfDocumentSigner-DocumentTimestamp
             title: >-
               The PdfDocumentSigner unit shall add a document timestamp only with a token that covers the document's

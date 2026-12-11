@@ -42,6 +42,15 @@ namespace DemaConsulting.PdfKit;
 ///         open the saved file.
 ///     </para>
 ///     <para>
+///         <strong>Merging and splitting.</strong> The methods <see cref="ImportPages(PdfDocument, IEnumerable{int}, PdfImportOptions)"/>
+///         and <see cref="AppendDocument(PdfDocument, PdfImportOptions)"/> copy pages from another document with
+///         everything they use. The document-level features of the pages (outline items, form fields, and the logical
+///         structure of tagged content) are imported too by default; pass a <see cref="PdfImportOptions"/> to turn
+///         features off, to group the imported items under one new item, or to take the document information.
+///         <see cref="RemovePage"/> takes a page's outline items, form-field widgets, and structure content with it.
+///         See <see cref="PdfImportOptions"/> for an example.
+///     </para>
+///     <para>
 ///         <strong>Ownership and disposal.</strong> The document keeps the file data in memory and holds no file
 ///         handle or stream. <see cref="Dispose"/> releases the data and the cached objects; afterwards every
 ///         member, and the content methods of the document's pages, throw <see cref="ObjectDisposedException"/>.
@@ -53,6 +62,39 @@ namespace DemaConsulting.PdfKit;
 ///         are not synchronized either.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Open a file (with the password when it is encrypted), inspect its pages, information, and encryption, edit it, and
+///     save an incremental update that keeps the original bytes (and so any digital signature) unchanged:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     // The password is used only when the file is encrypted; without one, the empty password is tried
+///     using var document = PdfDocument.Open("contract.pdf", password: "user-secret");
+///
+///     // Inspect the pages, the document information, and how an encrypted file was opened
+///     Console.WriteLine($"{document.PageCount} pages, PDF {document.HeaderVersion}, repaired: {document.IsRepaired}");
+///     Console.WriteLine($"Title: {document.Info.Title}; author: {document.Info.Author}");
+///     var first = document.Pages[0];
+///     Console.WriteLine($"Page 1: {first.MediaBox}, rotated {first.Rotation}, shown {first.DisplayWidth} x {first.DisplayHeight}");
+///
+///     if (document.Encryption is { } encryption)
+///     {
+///         Console.WriteLine($"{encryption.Algorithm}, {encryption.KeyLengthBits}-bit key, opened with {encryption.Credential}");
+///         Console.WriteLine($"Printing allowed: {encryption.Permissions.HasFlag(PdfPermissions.Print)}");
+///
+///         // Writing encryption is not supported, so an encrypted document cannot be updated in place; a full save
+///         // writes a decrypted copy, but only when you ask for it
+///         document.Save("contract-decrypted.pdf", new PdfSaveOptions { RemoveEncryption = true });
+///     }
+///     else
+///     {
+///         // Edit, then append an update: the original bytes stay exactly as they were and only the changed objects
+///         // are added, so earlier digital signatures remain valid
+///         document.Info.Title = "Contract (reviewed)";
+///         document.Save("contract-updated.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+///     }
+///     </code>
+/// </example>
 public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
 {
     /// <summary>
@@ -171,7 +213,9 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// </summary>
     /// <remarks>
     ///     A created document has no file yet; its header version is the version a full save writes, which is
-    ///     always equal to <see cref="Version"/>.
+    ///     always equal to <see cref="Version"/>. For "the PDF version of this file" read this property;
+    ///     <see cref="Version"/> is the version the document conforms to, which can be later than the header when the
+    ///     catalog's <c>/Version</c> raises it, and which a caller may set.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public Version HeaderVersion
@@ -449,7 +493,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     this method returns. The document never closes or disposes the stream; the caller keeps ownership.
     /// </remarks>
     /// <param name="stream">The stream holding the PDF file; must be readable.</param>
-    /// <param name="password">The user or owner password of an encrypted document; null for none.</param>
+    /// <param name="password">The user or owner password of an encrypted document; null for none. A password given for a document that is not encrypted is ignored (see <see cref="Encryption"/> to learn whether it was encrypted and which password opened it).</param>
     /// <returns>The opened document.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="stream"/> is not readable.</exception>
@@ -479,7 +523,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     while the document is in use.
     /// </remarks>
     /// <param name="path">The path of the PDF file.</param>
-    /// <param name="password">The user or owner password of an encrypted document; null for none.</param>
+    /// <param name="password">The user or owner password of an encrypted document; null for none. A password given for a document that is not encrypted is ignored (see <see cref="Encryption"/> to learn whether it was encrypted and which password opened it).</param>
     /// <returns>The opened document.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="path"/> is empty.</exception>
@@ -501,7 +545,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     The array is used without copying, so it must not be modified while the document is in use.
     /// </remarks>
     /// <param name="data">The PDF file data.</param>
-    /// <param name="password">The user or owner password of an encrypted document; null for none.</param>
+    /// <param name="password">The user or owner password of an encrypted document; null for none. A password given for a document that is not encrypted is ignored (see <see cref="Encryption"/> to learn whether it was encrypted and which password opened it).</param>
     /// <returns>The opened document.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="data"/> is null.</exception>
     /// <exception cref="PdfFormatException">Thrown when the data cannot be read as a PDF document.</exception>
@@ -521,7 +565,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     documents may share the same memory.
     /// </remarks>
     /// <param name="data">The PDF file data.</param>
-    /// <param name="password">The user or owner password of an encrypted document; null for none.</param>
+    /// <param name="password">The user or owner password of an encrypted document; null for none. A password given for a document that is not encrypted is ignored (see <see cref="Encryption"/> to learn whether it was encrypted and which password opened it).</param>
     /// <returns>The opened document.</returns>
     /// <exception cref="PdfFormatException">
     ///     Thrown when the data has no <c>%PDF-</c> header with a version in its first 1024 bytes, or neither its

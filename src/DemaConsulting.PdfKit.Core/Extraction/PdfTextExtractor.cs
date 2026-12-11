@@ -54,6 +54,38 @@ namespace DemaConsulting.PdfKit;
 ///         An extractor belongs to one page and one run; it is not thread-safe.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Extract the text of a page and the position of each letter in display space (origin at the top left, y downward,
+///     after the crop box and the page rotation), skipping invisible text:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     using var document = PdfDocument.Open("report.pdf");
+///     var page = document.Pages[0];
+///
+///     // Plain text in content order, as the page draws it: strings drawn separately are joined without added spaces or line
+///     // breaks, and letters carry what you need to group or place them yourself
+///     var options = new PdfTextExtractionOptions { IncludeInvisibleText = false };
+///     var text = PdfTextExtractor.Extract(page, options);
+///     Console.WriteLine(text.Text);
+///     if (text.IsTruncated)
+///     {
+///         Console.WriteLine("The text is incomplete: an extraction or interpreter limit was reached");
+///     }
+///
+///     foreach (var letter in text.Letters.Take(5))
+///     {
+///         // DisplayBounds is where a viewer shows the glyph; Bounds is the same box in page space
+///         var box = letter.DisplayBounds;
+///         Console.WriteLine(
+///             $"'{letter.Text}' at ({box.X:F1}, {box.Y:F1}), {box.Width:F1} x {box.Height:F1}, " +
+///             $"{letter.FontName} {letter.PointSize:F1} pt, baseline direction {letter.Rotation:F0} degrees, MCID {letter.Mcid}");
+///     }
+///
+///     // Letters are in content order, not reading order and not grouped. To get words, lines, blocks, and reading order
+///     // use PdfLayoutAnalyzer in the DemaConsulting.PdfKit.Layout package
+///     </code>
+/// </example>
 public sealed class PdfTextExtractor : PdfContentDevice
 {
     /// <summary>

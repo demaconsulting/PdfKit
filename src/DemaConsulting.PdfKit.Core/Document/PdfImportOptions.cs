@@ -16,6 +16,36 @@ namespace DemaConsulting.PdfKit;
 ///         Instances are immutable once initialized and safe to share between threads.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Merge documents so that the outline, form fields, and tagged structure of the imported pages come along (the
+///     default), group a source's bookmarks and structure under one new item, and remove a page again:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     using var target = PdfDocument.Open("cover.pdf");
+///     using var chapter = PdfDocument.Open("chapter1.pdf");
+///
+///     // Append every page. Without options the outline items, form fields, and structure of those pages are imported
+///     // (not the document information); here the bookmarks and the structure are grouped under one new item each
+///     target.AppendDocument(chapter, new PdfImportOptions
+///     {
+///         OutlineTitle = "Chapter 1",
+///         StructureWrapper = PdfStandardStructureType.Part,
+///     });
+///
+///     // Import chosen pages (zero-based, in the order given) before the last page, with the defaults
+///     var inserted = target.ImportPages(chapter, [2, 0], target.PageCount - 1);
+///     Console.WriteLine($"Inserted {inserted.Count} pages; the target now has {target.PageCount}");
+///
+///     // Import only the page content: no bookmarks, form fields, or structure
+///     target.AppendDocument(chapter, new PdfImportOptions { ImportOutlines = false, ImportFormFields = false, ImportStructure = false });
+///
+///     // Remove a page: its bookmarks, form-field widgets, and structure content leave with it
+///     target.RemovePage(1);
+///
+///     target.Save("merged.pdf");
+///     </code>
+/// </example>
 public sealed class PdfImportOptions
 {
     /// <summary>

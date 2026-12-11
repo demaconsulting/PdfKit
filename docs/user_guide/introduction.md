@@ -896,8 +896,8 @@ with the transformation, colors, line style, text state, font, and transparency 
   text rendering matrix, origin, advance, box, and rendering mode.
 - `PaintPath` (`PdfPathEvent`): a path is filled or stroked, with its segments in page space (`PdfPath`) and the fill
   rule. `Clip` (`PdfClipEvent`): a clipping path, a form's bounding box, or the text clip at the end of a text object.
-- `PaintImage` (`PdfImageEvent`): an image XObject or inline image with its placement; the data is not decoded.
-  `PaintShading` (`PdfShadingEvent`): the `sh` operator.
+- `PaintImage` (`PdfImageEvent`): an image XObject or inline image with its placement, outline, and bounds in page
+  space; the data is not decoded. `PaintShading` (`PdfShadingEvent`): the `sh` operator.
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint` (`PdfMarkedContentEvent`): marked content, with the tag,
   the properties (named properties resolved), and the MCID.
 - `Operation` (`PdfOperationEvent`): every operation before it is executed, including operators PdfKit does not know
@@ -2969,6 +2969,54 @@ used as they are, so leave `Appearance.Rectangle` unset; an appearance without a
 content in the field's own rectangle. A field that is already signed, or that is not a signature field, throws
 `PdfSigningException`.
 
+#### Preparing Fields for Later Signers
+
+`PdfDocumentSigner.AddEmptySignatureField(document, fieldName, pageIndex, rectangle, fieldLock)` adds an empty
+signature field to a document, so that a later signer can sign it by naming it in `FieldName`. It edits the document in
+memory and signs nothing: save the document as usual, or pass it to `SignAsync`, which saves the new fields as their own
+revision before the signature. `fieldName` must be new and must not contain a period; `pageIndex` is 0 by default;
+`rectangle` is the area of the field's widget in page space (at least one point wide and high), or `null` (the default)
+for an invisible field; `fieldLock` optionally records a field lock that whoever signs the field applies. The field has
+no value and no appearance, so viewers show it as a place to sign; the appearance is drawn when it is signed, in the
+field's own rectangle. The method throws `PdfSigningException` when the name is in use or the document is already
+certified at a level that does not permit new fields, `PdfUnsupportedFeatureException` for an encrypted document, and
+`ArgumentException` for an invalid name, rectangle, or lock.
+
+Create every field the later signers need before the certifying signature, because creating a field after a
+`FormFilling` certification is a disallowed change (see *Certification and Field Locks*):
+
+```csharp
+using var document = PdfDocument.Open("attestation.pdf");
+
+// Prepare a visible field for the reviewer and an invisible one for the approver, before certifying
+PdfDocumentSigner.AddEmptySignatureField(document, "Reviewer", pageIndex: 0, rectangle: new PdfRectangle(72, 72, 272, 132));
+PdfDocumentSigner.AddEmptySignatureField(document, "Approver");
+
+// The author certifies, permitting form filling and signing the prepared fields; the new fields are saved first,
+// as their own revision, and are part of what the certification covers
+using (var output = File.Create("certified.pdf"))
+{
+    await PdfDocumentSigner.SignAsync(document, output, authorSigner, new PdfSignatureOptions
+    {
+        FieldName = "Author",
+        Certification = PdfCertificationLevel.FormFilling,
+        Reason = "Authored",
+    });
+}
+
+// Later, the reviewer signs the prepared field in the certified file
+var certified = await File.ReadAllBytesAsync("certified.pdf");
+var reviewed = await PdfDocumentSigner.SignAsync(certified, reviewerSigner, new PdfSignatureOptions
+{
+    FieldName = "Reviewer",
+    Reason = "Reviewed",
+    Appearance = new PdfSignatureAppearance(),
+});
+```
+
+Both signatures verify intact with the strict default of `PdfSignatureVerifier`: the certification reports the
+reviewer's signature as a permitted later change, and no signature field was created after it.
+
 ### Certification and Field Locks
 
 The first signature of a document can certify it with `Certification` (a DocMDP signature), which states what later
@@ -2978,13 +3026,13 @@ changes keep the certification valid:
   throws `PdfSigningException`.
 - `FormFilling` (`/P 2`): filling in form fields, signing existing signature fields, and document timestamps. Use this
   level for a multi-step approval workflow in which later signers add their approvals, and create (pre-create) every
-  signature field those signers will use before certifying: like Acrobat and pyHanko, the verifier treats creating a new
-  signature field (a new widget annotation) after a `/P 2` certification as a disallowed change, so the certification
-  is then not intact. For the same reason `PdfDocumentSigner` refuses to create a new signature field in such a
-  document (`PdfSigningException`, before your signer is called); signing an existing empty field is allowed. Set
-  `PdfSignatureOptions.AllowNewSignatureFieldsUnderFormFillCertification` to create the field anyway, and
-  `PdfVerificationOptions.AllowNewSignatureFieldsUnderFormFillCertification` to accept such documents when verifying.
-  Level 3 permits new fields because it permits annotations.
+  signature field those signers will use before certifying (see *Preparing Fields for Later Signers*): like Acrobat and
+  pyHanko, the verifier treats creating a new signature field (a new widget annotation) after a `/P 2` certification as
+  a disallowed change, so the certification is then not intact. For the same reason `PdfDocumentSigner` refuses to
+  create a new signature field in such a document (`PdfSigningException`, before your signer is called); signing an
+  existing empty field is allowed. Set `PdfSignatureOptions.AllowNewSignatureFieldsUnderFormFillCertification` to create
+  the field anyway, and `PdfVerificationOptions.AllowNewSignatureFieldsUnderFormFillCertification` to accept such
+  documents when verifying. Level 3 permits new fields because it permits annotations.
 - `FormFillingAndAnnotations` (`/P 3`): as `FormFilling`, plus adding, changing, and deleting annotations.
 
 Certification is refused with `PdfSigningException` when the document already has a signature. `FieldLock`
@@ -3191,11 +3239,11 @@ you rely on `IsIntact` for a document with later revisions.
 Signatures, timestamps, and certifications made by PdfKit validate with pyHanko. Like pyHanko and Acrobat, the verifier
 is strict about a `/P 2` (`FormFilling`) certification: creating a new signature field (a new widget) after it, visible
 or not, is a disallowed change, so a multi-step workflow certified at that level must have its signature fields in the
-document before certifying (build them with the PdfKit.Core form API or another tool; this library does not create empty
-signature fields). Set `AllowNewSignatureFieldsUnderFormFillCertification` in `PdfVerificationOptions` to accept new
-fields under `/P 2`, or certify with `FormFillingAndAnnotations`. Long-term validation (embedding revocation data in a
-document security store, PAdES B-LT and B-LTA) is not supported yet, nor are revocation checks beyond what the chain
-policy asks for, signing encrypted documents, or creating empty signature fields for later signers.
+document before certifying (create them with PdfDocumentSigner.AddEmptySignatureField). Set
+`AllowNewSignatureFieldsUnderFormFillCertification` in `PdfVerificationOptions` to accept new fields under `/P 2`, or
+certify with `FormFillingAndAnnotations`. Long-term validation (embedding revocation data in a document security store,
+PAdES B-LT and B-LTA) is not supported yet, nor are revocation checks beyond what the chain policy asks for, or signing
+encrypted documents.
 
 ## Handling Errors
 
@@ -3637,7 +3685,8 @@ glyph; every open content run still ends, no issue is reported, and the next run
 - `PaintPath(in PdfPathEvent e)`: `Path`, `Fill`, `FillRule`, `Stroke`, and `Close`.
 - `Clip(in PdfClipEvent e)`: `Path`, `FillRule`, and `Kind` (`PdfClipKind`: `Path`, `FormBoundingBox`, or `Text`).
 - `PaintImage(in PdfImageEvent e)`: `Stream` (XObject) or `Operation` (inline), `Dictionary`, `ResourceName`,
-  `ObjectId`, `EncodedData`, `Placement`, `Quad`, and `IsImageMask`.
+  `ObjectId`, `EncodedData`, `Placement`, `Quad`, `Bounds` (the axis-aligned rectangle of `Quad` in page space), and
+  `IsImageMask`.
 - `PaintShading(in PdfShadingEvent e)`: `Shading` and `ResourceName`.
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint(in PdfMarkedContentEvent e)`: `Tag`, `Properties`,
   `PropertiesName`, and `Mcid`.
@@ -3979,6 +4028,8 @@ Namespace `DemaConsulting.PdfKit.Signing`, package `DemaConsulting.PdfKit.Signin
   PdfSignatureOptions? options = null, CancellationToken cancellationToken = default)`.
 - `static Task<byte[]> SignAsync(ReadOnlyMemory<byte> pdf, IPdfSigner signer, PdfSignatureOptions? options = null,
   CancellationToken cancellationToken = default)`.
+- `static void AddEmptySignatureField(PdfDocument document, string fieldName, int pageIndex = 0, PdfRectangle? rectangle = null, PdfFieldLock? fieldLock = null)`:
+  adds an empty signature field for a later signer (see *Preparing Fields for Later Signers*).
 - `static Task<PdfSigningResult> AddDocumentTimestampAsync(PdfDocument document, Stream output,
   IPdfTimestampClient client, PdfDocumentTimestampOptions? options = null, CancellationToken cancellationToken = default)`
   and the overload that takes and returns bytes.

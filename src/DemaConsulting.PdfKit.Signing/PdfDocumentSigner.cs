@@ -14,7 +14,9 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         with a zero-filled <c>/Contents</c> placeholder and a placeholder <c>/ByteRange</c>, the byte range is
 ///         written around the placeholder, the covered bytes are digested, the CMS signature (or RFC 3161 token) is
 ///         produced, and it is written into the placeholder. Several signers sign the same document one after another
-///         by signing the output of the previous signer; each signature covers the revision it was added in.
+///         by signing the output of the previous signer; each signature covers the revision it was added in. To chain
+///         signers in memory, sign a <see cref="PdfDocument"/> into a <see cref="MemoryStream"/> and pass its
+///         <c>ToArray()</c> bytes to the next call (the byte-array overload), as the second example does with a file.
 ///     </para>
 ///     <para>
 ///         The document is never changed: a document opened from a file is first saved as is (its pending edits, if
@@ -34,6 +36,114 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         <see cref="PdfDocument"/> itself is not thread-safe and must not be used by another thread during a call.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Sign a file with a visible PAdES signature (the default CAdES encoding) that carries an RFC 3161 signature
+///     timestamp, and read what was written from the result:
+///     <code language="csharp">
+///     using System.Security.Cryptography.X509Certificates;
+///     using DemaConsulting.PdfKit;
+///     using DemaConsulting.PdfKit.Signing;
+///
+///     // signer.pfx holds the signer certificate and its private key
+///     // X509CertificateLoader needs .NET 9 or later; on .NET 8 use new X509Certificate2(path, password)
+///     using var certificate = X509CertificateLoader.LoadPkcs12FromFile("signer.pfx", "pfx-password");
+///     var signer = new PdfCertificateSigner(certificate);
+///
+///     // The RFC 3161 authority is reached over HTTP with a client you own (headers, proxy, timeout)
+///     using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+///     var timestampClient = new PdfHttpTimestampClient(new Uri("https://tsa.example.com/rfc3161"), http);
+///
+///     var options = new PdfSignatureOptions
+///     {
+///         Reason = "Approved",
+///         Location = "Ottawa",
+///         TimestampClient = timestampClient, // PAdES B-T: the default CAdES signature plus a signature timestamp
+///         Appearance = new PdfSignatureAppearance
+///         {
+///             // Points on the first page, origin at the lower left: 228 wide and 60 high at the bottom left
+///             Rectangle = new PdfRectangle(72, 72, 300, 132),
+///         },
+///     };
+///
+///     using var document = PdfDocument.Open("contract.pdf");
+///     await using var output = File.Create("contract-signed.pdf");
+///     PdfSigningResult result = await PdfDocumentSigner.SignAsync(document, output, signer, options);
+///
+///     Console.WriteLine($"{result.FieldName}: {result.Length} bytes, signed {result.SigningTime:u}");
+///     Console.WriteLine($"Authority time: {result.TimestampTime:u}");
+///     Console.WriteLine($"Signature uses {result.SignatureSize} of {result.ContentsSize} reserved bytes");
+///     </code>
+/// </example>
+/// <example>
+///     Certify a document for a two-step approval: the author adds an empty signature field and certifies with
+///     <c>FormFilling</c>, a second signer fills the prepared field by name, and both signatures are verified:
+///     <code language="csharp">
+///     using System.Security.Cryptography.X509Certificates;
+///     using DemaConsulting.PdfKit;
+///     using DemaConsulting.PdfKit.Signing;
+///
+///     // X509CertificateLoader needs .NET 9 or later; on .NET 8 use new X509Certificate2(path, password)
+///     using var authorCertificate = X509CertificateLoader.LoadPkcs12FromFile("author.pfx", "pfx-password");
+///     using var approverCertificate = X509CertificateLoader.LoadPkcs12FromFile("approver.pfx", "pfx-password");
+///
+///     // Step 1: the author adds the empty field the approver will sign, then certifies the document. The field has to
+///     // exist before the certification: creating a signature field afterwards is a disallowed change under FormFilling
+///     using (var document = PdfDocument.Open("contract.pdf"))
+///     {
+///         PdfDocumentSigner.AddEmptySignatureField(
+///             document, "ApproverSignature", pageIndex: 0, rectangle: new PdfRectangle(320, 72, 548, 132));
+///
+///         await using var output = File.Create("contract-certified.pdf");
+///         await PdfDocumentSigner.SignAsync(
+///             document,
+///             output,
+///             new PdfCertificateSigner(authorCertificate),
+///             new PdfSignatureOptions
+///             {
+///                 FieldName = "AuthorSignature",
+///                 Certification = PdfCertificationLevel.FormFilling, // later signing and form filling stay permitted
+///                 Reason = "Author",
+///             });
+///     }
+///
+///     // Step 2: the approver signs the prepared field by its name; a visible signature is drawn into the rectangle
+///     // of the field itself, so the appearance has no rectangle of its own
+///     var approved = await PdfDocumentSigner.SignAsync(
+///         await File.ReadAllBytesAsync("contract-certified.pdf"),
+///         new PdfCertificateSigner(approverCertificate),
+///         new PdfSignatureOptions
+///         {
+///             FieldName = "ApproverSignature",
+///             Reason = "Approved",
+///             Appearance = new PdfSignatureAppearance(),
+///         });
+///     await File.WriteAllBytesAsync("contract-approved.pdf", approved);
+///
+///     // Step 3: with the default (strict) options both signatures are intact: the approval is a permitted later change
+///     // of the certification, which still covers an earlier revision
+///     var verification = PdfSignatureVerifier.Verify(approved);
+///     foreach (var signature in verification.Signatures)
+///     {
+///         Console.WriteLine(
+///             $"{signature.FieldName} ({signature.Kind}): intact {signature.IsIntact}, whole file {signature.CoversWholeFile}");
+///     }
+///     </code>
+/// </example>
+/// <example>
+///     Add a document timestamp, which proves the whole file (signatures included) existed at the authority's time:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit.Signing;
+///
+///     // A document timestamp proves the whole file, signatures included, existed at the authority's time;
+///     // earlier signatures stay intact because it is a permitted later change at every certification level
+///     using var http = new HttpClient();
+///     var authority = new PdfHttpTimestampClient(new Uri("https://tsa.example.com/rfc3161"), http);
+///
+///     var timestamped = await PdfDocumentSigner.AddDocumentTimestampAsync(
+///         await File.ReadAllBytesAsync("contract-signed.pdf"), authority);
+///     await File.WriteAllBytesAsync("contract-timestamped.pdf", timestamped);
+///     </code>
+/// </example>
 public static class PdfDocumentSigner
 {
     /// <summary>
@@ -171,6 +281,100 @@ public static class PdfDocumentSigner
     {
         var (file, _) = await TimestampCoreAsync(pdf.ToArray(), client, options, cancellationToken).ConfigureAwait(false);
         return file;
+    }
+
+    /// <summary>
+    ///     Adds an empty signature field to a document, so that a later signer can sign it by naming it in
+    ///     <see cref="PdfSignatureOptions.FieldName"/>.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         A multi-step approval workflow certifies the document with <see cref="PdfCertificationLevel.FormFilling"/>
+    ///         (DocMDP <c>/P 2</c>) and lets later signers sign existing signature fields. Creating a signature field
+    ///         after such a certification is a disallowed change (the verifier is strict about it, like Acrobat), so
+    ///         every field the later signers need must be in the document before it is certified. Call this method
+    ///         for each of them, then sign (or save): a document opened from a file keeps the new fields as pending
+    ///         edits, which <see cref="SignAsync(PdfDocument, Stream, IPdfSigner, PdfSignatureOptions?, CancellationToken)"/>
+    ///         saves as their own revision before the certifying signature's, and a created document is saved in
+    ///         full. To keep the fields without signing, save the document with <see cref="PdfDocument.Save(Stream, PdfSaveOptions?)"/>
+    ///         (full, or <see cref="PdfSaveMode.Incremental"/> for a document opened from a file) as usual.
+    ///     </para>
+    ///     <para>
+    ///         The field is one merged field and widget annotation (<c>/FT /Sig</c>) without a value and without an
+    ///         appearance, so viewers show it as a place to sign; signing it later draws the appearance of
+    ///         <see cref="PdfSignatureOptions.Appearance"/> into the field's own rectangle. A field lock
+    ///         (<paramref name="fieldLock"/>) is recorded in the field's <c>/Lock</c> dictionary and is applied by
+    ///         whoever signs the field. The document is edited in memory only: nothing is signed or saved, and the
+    ///         edit is lost if the document is not saved.
+    ///     </para>
+    ///     <para>
+    ///         As a guard, the method refuses a document that already names a certification signature with a level
+    ///         below <see cref="PdfCertificationLevel.FormFillingAndAnnotations"/> in its catalog, because the new
+    ///         widget would break that certification; the verifier remains the authority on what a signed file permits.
+    ///         The method is not thread-safe for the document: do not use the document on another thread during the call.
+    ///     </para>
+    /// </remarks>
+    /// <param name="document">The document to add the field to; edited in place. Must not be encrypted.</param>
+    /// <param name="fieldName">
+    ///     The name of the new field. Must be non-empty, must not contain a period (a new field is always a top-level
+    ///     field), and must not be the name of an existing field or the parent of existing fields.
+    /// </param>
+    /// <param name="pageIndex">The zero-based index of the page that holds the field's widget; 0 by default.</param>
+    /// <param name="rectangle">
+    ///     The area of the widget in page space (default user space, origin at the lower left), at least one point
+    ///     wide and high, or <see langword="null"/> (the default) for an invisible field, which has an empty
+    ///     rectangle and cannot show a visible appearance when signed.
+    /// </param>
+    /// <param name="fieldLock">
+    ///     The lock recorded on the field (FieldMDP, applied by the signature that fills it), or <see langword="null"/>
+    ///     (the default) for none.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> or <paramref name="fieldName"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the name is empty or contains a period, the rectangle is smaller than one point wide or high,
+    ///     or the field lock is invalid.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the page index is outside the document.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document is encrypted.</exception>
+    /// <exception cref="PdfSigningException">
+    ///     Thrown when a field of that name exists or the name is used by a field hierarchy, or the document is
+    ///     certified at a level that does not permit new signature fields.
+    /// </exception>
+    /// <exception cref="PdfFormatException">Thrown when an object of the document cannot be read.</exception>
+    public static void AddEmptySignatureField(
+        PdfDocument document,
+        string fieldName,
+        int pageIndex = 0,
+        PdfRectangle? rectangle = null,
+        PdfFieldLock? fieldLock = null)
+    {
+        // Validate before any edit, so a refused call changes nothing
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(fieldName);
+        if (document.IsEncrypted)
+        {
+            throw new PdfUnsupportedFeatureException(
+                "Adding signature fields to encrypted documents is not supported, because writing encryption is not supported.");
+        }
+
+        fieldLock?.Validate(nameof(fieldLock));
+        if (rectangle is { } area && (Math.Abs(area.Width) < 1 || Math.Abs(area.Height) < 1))
+        {
+            throw new ArgumentException("The field rectangle must be at least one point wide and high.", nameof(rectangle));
+        }
+
+        // A certification below level 3 forbids new signature widgets afterwards
+        if (SignatureFieldReader.GetDocMdpSignature(document, out _) is { } docMdp &&
+            (SignatureFieldReader.GetCertificationLevel(document, docMdp) ?? PdfCertificationLevel.FormFilling) !=
+            PdfCertificationLevel.FormFillingAndAnnotations)
+        {
+            throw new PdfSigningException(
+                "The document is certified at a level that does not permit new signature fields; add the field before certifying.");
+        }
+
+        var fields = SignatureFieldReader.ReadFields(document, out _);
+        SignatureFieldBuilder.AddEmpty(document, fields, fieldName, pageIndex, rectangle, fieldLock);
     }
 
     /// <summary>

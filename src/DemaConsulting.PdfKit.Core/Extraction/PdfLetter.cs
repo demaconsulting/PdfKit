@@ -76,13 +76,20 @@ public sealed record PdfLetter
     public string FontName => Font.BaseFontName;
 
     /// <summary>
-    ///     Gets the font size the text state sets (<c>Tf</c>), in unscaled text space units.
+    ///     Gets the font size the text state sets (<c>Tf</c>), in unscaled text space units: the number passed to
+    ///     <c>SetFont</c>, not the size on the page.
     /// </summary>
+    /// <remarks>
+    ///     A text matrix or graphics scale (<c>Tm</c>, <c>cm</c>) can make the glyphs larger or smaller than this
+    ///     number, so it is not the size in points. For the size at which the glyph is drawn on the page, use
+    ///     <see cref="PointSize"/>; the two are equal when no transformation scales the text.
+    /// </remarks>
     public double FontSize { get; internal init; }
 
     /// <summary>
     ///     Gets the size of the glyph on the page: the font size scaled by the text and graphics transformations (the
-    ///     length of the text rendering matrix's vertical axis), in page space units.
+    ///     length of the text rendering matrix's vertical axis), in page space units (points). Use this for "the font
+    ///     size as the reader sees it"; <see cref="FontSize"/> is the unscaled number from the <c>Tf</c> operator.
     /// </summary>
     public double PointSize { get; internal init; }
 

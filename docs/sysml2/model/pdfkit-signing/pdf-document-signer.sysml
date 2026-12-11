@@ -15,7 +15,7 @@ package PdfKitSigning_PdfDocumentSigner {
     private import PdfKitCore_PdfException::*;
 
     part def PdfDocumentSigner {
-        doc /* The public signing facade: signs a document or adds a document timestamp by one incremental update, leaving the document and its earlier signatures unchanged; refuses encrypted and repaired documents, signatures a certification forbids, and late certifications; adds the signature dictionary, permissions, appearance, and field, saves with placeholders, patches the byte range, builds the CMS or checks the timestamp token, and writes it in place, rebuilding once with a larger reservation when the estimate was too small; wraps signer and authority failures; always applies a filled field's own lock and refuses a different requested one; with the signing options, timestamp options, encodings, and result. */
+        doc /* The public signing facade: signs a document or adds a document timestamp by one incremental update, leaving the document and its earlier signatures unchanged; refuses encrypted and repaired documents, signatures a certification forbids, and late certifications; adds the signature dictionary, permissions, appearance, and field, saves with placeholders, patches the byte range, builds the CMS or checks the timestamp token, and writes it in place, rebuilding once with a larger reservation when the estimate was too small; wraps signer and authority failures; always applies a filled field's own lock and refuses a different requested one; with the signing options, timestamp options, encodings, and result; adds empty signature fields to a document for later signers, refusing a certification that forbids them. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

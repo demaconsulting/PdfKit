@@ -344,4 +344,83 @@ public class PdfDocumentSignerTests
         await Assert.ThrowsAsync<ArgumentException>(() => PdfDocumentSigner.AddDocumentTimestampAsync(
             pdf, authority, new PdfDocumentTimestampOptions { ContentsSize = 1 }, token));
     }
+
+    /// <summary>
+    ///     Proves that an empty signature field is added to the document in memory, then saved with the document, and
+    ///     is found as an empty signature field by a later signer, which fills it.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_AddEmptySignatureField_NewField_SavedAndFilledLater()
+    {
+        // Arrange: a document and a counting signer
+        var token = TestContext.Current.CancellationToken;
+        var signer = new AsyncTestSigner(TestCertificates.Rsa2048);
+        using var document = PdfDocument.Open(SigningTestDocuments.SimpleDocument());
+        var area = new PdfRectangle(72, 100, 272, 160);
+
+        // Act: add the field, save it incrementally, and sign it
+        PdfDocumentSigner.AddEmptySignatureField(document, "Reviewer", 0, area);
+        var saved = document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        var signed = await PdfDocumentSigner.SignAsync(
+            saved, signer, new PdfSignatureOptions { FieldName = "Reviewer", Appearance = new PdfSignatureAppearance() }, token);
+
+        // Assert: the saved field is empty, and signing it fills it in its own rectangle without a second field
+        using var reopened = PdfDocument.Open(saved);
+        var empty = Assert.Single(SignatureFieldReader.ReadFields(reopened, out _));
+        Assert.True(empty.IsSignature);
+        Assert.Null(empty.Value);
+        using var result = PdfDocument.Open(signed);
+        var filled = Assert.Single(SignatureFieldReader.ReadFields(result, out _));
+        Assert.Equal("Reviewer", filled.FullName);
+        Assert.NotNull(filled.Value);
+        Assert.Equal([72.0, 100.0, 272.0, 160.0], filled.Field.Get<PdfArray>("Rect")!.Select(item => ((PdfNumber)item).ToDouble()));
+        Assert.True(PdfSignatureVerifier.Verify(signed).AreAllIntact);
+    }
+
+    /// <summary>
+    ///     Proves that invalid requests to add an empty signature field are refused and change nothing: null arguments,
+    ///     a rectangle under one point, an invalid lock, a name in use, an encrypted document, and a document
+    ///     certified at a level that forbids new fields, while a document certified with annotations permitted accepts
+    ///     the field.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task PdfDocumentSigner_AddEmptySignatureField_InvalidRequests_RefusedWithoutEdit()
+    {
+        // Arrange: the form document, an encrypted fixture, and documents certified at levels 2 and 3
+        var token = TestContext.Current.CancellationToken;
+        using var form = PdfDocument.Open(SigningTestDocuments.FormDocument());
+        using var encrypted = PdfDocument.Open(Fixtures.Load("pyhanko-encrypted-signed.pdf"));
+        using var formFilling = PdfDocument.Open(await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.SimpleDocument(),
+            TestCertificates.Signer(),
+            new PdfSignatureOptions { Certification = PdfCertificationLevel.FormFilling },
+            token));
+        using var annotations = PdfDocument.Open(await PdfDocumentSigner.SignAsync(
+            SigningTestDocuments.SimpleDocument(),
+            TestCertificates.Signer(),
+            new PdfSignatureOptions { Certification = PdfCertificationLevel.FormFillingAndAnnotations },
+            token));
+
+        // Act / Assert: each invalid request is refused
+        Assert.Throws<ArgumentNullException>(() => PdfDocumentSigner.AddEmptySignatureField(null!, "Late"));
+        Assert.Throws<ArgumentNullException>(() => PdfDocumentSigner.AddEmptySignatureField(form, null!));
+        Assert.Throws<ArgumentException>(() => PdfDocumentSigner.AddEmptySignatureField(form, "Late", 0, new PdfRectangle(0, 0, 0.5, 10)));
+        Assert.Throws<ArgumentException>(() => PdfDocumentSigner.AddEmptySignatureField(
+            form, "Late", 0, null, new PdfFieldLock { Action = PdfFieldLockAction.Include }));
+        Assert.Throws<ArgumentException>(() => PdfDocumentSigner.AddEmptySignatureField(form, "a.b"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfDocumentSigner.AddEmptySignatureField(form, "Late", 3));
+        Assert.Throws<PdfSigningException>(() => PdfDocumentSigner.AddEmptySignatureField(form, "Approval"));
+        Assert.Throws<PdfUnsupportedFeatureException>(() => PdfDocumentSigner.AddEmptySignatureField(encrypted, "Late"));
+        Assert.Throws<PdfSigningException>(() => PdfDocumentSigner.AddEmptySignatureField(formFilling, "Late"));
+        Assert.Equal(2, SignatureFieldReader.ReadFields(form, out _).Count);
+        Assert.Single(SignatureFieldReader.ReadFields(formFilling, out _));
+
+        // Act: a certification that permits annotations accepts a new field
+        PdfDocumentSigner.AddEmptySignatureField(annotations, "Late");
+
+        // Assert: the field is added
+        Assert.Contains(SignatureFieldReader.ReadFields(annotations, out _), field => field.FullName == "Late");
+    }
 }

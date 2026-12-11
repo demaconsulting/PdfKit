@@ -31,6 +31,86 @@ namespace DemaConsulting.PdfKit.Signing;
 ///         throws. Stateless and thread-safe.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Verify a file against a trusted root certificate and walk the findings the way a reviewer would, judging
+///     trust, completeness, and later changes:
+///     <code language="csharp">
+///     using System.Security.Cryptography.X509Certificates;
+///     using DemaConsulting.PdfKit.Signing;
+///
+///     // Trust only the organization's root certificate (for timestamp authorities too, unless TimestampChainPolicy is set)
+///     // X509CertificateLoader needs .NET 9 or later; on .NET 8 use new X509Certificate2(path, password)
+///     using var root = X509CertificateLoader.LoadCertificateFromFile("root.cer");
+///     var chainPolicy = new X509ChainPolicy
+///     {
+///         TrustMode = X509ChainTrustMode.CustomRootTrust,
+///         RevocationMode = X509RevocationMode.NoCheck, // use Online when the CA publishes CRL or OCSP information
+///     };
+///     chainPolicy.CustomTrustStore.Add(root);
+///
+///     var verification = PdfSignatureVerifier.Verify(
+///         await File.ReadAllBytesAsync("contract-approved.pdf"),
+///         new PdfVerificationOptions { ChainPolicy = chainPolicy });
+///
+///     Console.WriteLine($"{verification.Signatures.Count} signature(s) in {verification.RevisionCount} revision(s)");
+///     foreach (var issue in verification.Issues) // problems outside any one signature, such as a form too large to read
+///     {
+///         Console.WriteLine($"  Document issue {issue.Kind}: {issue.Message}");
+///     }
+///
+///     foreach (var signature in verification.Signatures)
+///     {
+///         // Name, Reason and SigningTime are as signed; the signing time is only the signer's claim
+///         Console.WriteLine(
+///             $"{signature.FieldName} ({signature.Kind}) by {signature.Name}: {signature.Reason}, {signature.SigningTime:u}");
+///
+///         // Intact: unchanged since the key signed it, and only permitted changes were made later.
+///         // Trusted: intact, and the signer certificate chains to the root above
+///         Console.WriteLine($"  intact {signature.IsIntact}, trusted {signature.IsTrusted}");
+///         if (signature.CertificationLevel is { } level)
+///         {
+///             Console.WriteLine($"  certifies the document, permitting changes up to {level}");
+///         }
+///
+///         if (signature.Timestamp is { } timestamp) // unlike the claimed signing time, the authority's time is proven
+///         {
+///             Console.WriteLine(
+///                 $"  timestamp {timestamp.Time:u}, valid {timestamp.IsValid}, authority trusted {timestamp.Chain?.IsValid}");
+///         }
+///
+///         if (signature.CoversWholeFile)
+///         {
+///             Console.WriteLine("  covers the whole file");
+///         }
+///         else
+///         {
+///             // It covers an earlier revision; each later revision is classified and judged against the certification
+///             // level and field locks (without a certification, changes up to annotations are permitted)
+///             Console.WriteLine(
+///                 $"  covers revision {signature.CoveredRevisionIndex} only; later changes: {signature.Modifications}, " +
+///                 $"permitted {signature.AreChangesPermitted}");
+///             foreach (var revision in signature.LaterRevisions)
+///             {
+///                 Console.WriteLine(
+///                     $"    revision {revision.RevisionIndex}: {revision.Level}, signed [{string.Join(", ", revision.AddedSignatureFields)}], " +
+///                     $"form fields changed [{string.Join(", ", revision.ChangedFields)}]");
+///             }
+///         }
+///
+///         foreach (var issue in signature.Issues)
+///         {
+///             Console.WriteLine($"  ISSUE {issue.Kind}: {issue.Message}");
+///         }
+///     }
+///
+///     // AreAllIntact also requires that every signature field was read. A signature covering the whole file shows that
+///     // no bytes follow the last signature unsigned
+///     var accept = verification.AreAllIntact
+///         &amp;&amp; verification.Signatures.All(signature =&gt; signature.IsTrusted)
+///         &amp;&amp; verification.Signatures.Any(signature =&gt; signature.CoversWholeFile);
+///     Console.WriteLine(accept ? "ACCEPTED" : "REJECTED");
+///     </code>
+/// </example>
 public static class PdfSignatureVerifier
 {
     /// <summary>

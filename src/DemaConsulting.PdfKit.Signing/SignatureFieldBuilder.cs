@@ -174,6 +174,64 @@ internal static class SignatureFieldBuilder
             return;
         }
 
+        AddWidget(document, target, value, appearance, fieldLock);
+    }
+
+    /// <summary>
+    ///     Adds a new empty signature field, without a value and appearance, for a later signer to sign.
+    /// </summary>
+    /// <remarks>
+    ///     The field is the same merged field and widget as a signed new field, minus <c>/V</c> and <c>/AP</c>, so that
+    ///     signing it later (<see cref="Resolve"/> then <see cref="Apply"/>) only adds the value and appearance. A
+    ///     field lock is recorded in the field's own <c>/Lock</c> dictionary, which every later signature of the field
+    ///     must apply. The form's signature flags are set, as for a signed field.
+    /// </remarks>
+    /// <param name="document">The document to add the field to.</param>
+    /// <param name="fields">The document's terminal fields.</param>
+    /// <param name="fieldName">The name of the new field.</param>
+    /// <param name="pageIndex">The page of the widget.</param>
+    /// <param name="rectangle">The rectangle of the widget, or null for an invisible field (an empty rectangle).</param>
+    /// <param name="fieldLock">The lock to record on the field, or null.</param>
+    /// <exception cref="ArgumentException">Thrown when the name is empty or contains a period.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the page index is outside the document.</exception>
+    /// <exception cref="PdfSigningException">
+    ///     Thrown when a field of that name exists, the name is used by a field hierarchy, or the page is not an
+    ///     indirect object.
+    /// </exception>
+    public static void AddEmpty(
+        PdfDocument document,
+        IReadOnlyList<SignatureFieldEntry> fields,
+        string fieldName,
+        int pageIndex,
+        PdfRectangle? rectangle,
+        PdfFieldLock? fieldLock)
+    {
+        // The name must be new; filling an existing field is signing, not adding
+        if (fields.Any(field => field.FullName == fieldName))
+        {
+            throw new PdfSigningException($"A field named \"{fieldName}\" already exists.");
+        }
+
+        var target = Resolve(document, fields, fieldName, "Signature", pageIndex, rectangle);
+        AddWidget(document, target, null, null, fieldLock);
+    }
+
+    /// <summary>
+    ///     Adds a new merged field and widget on the target's page and records it in the form and the page.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="target">The resolved new-field target.</param>
+    /// <param name="value">The reference to the signature dictionary, or null for an empty field.</param>
+    /// <param name="appearance">The reference to the appearance form, or null for none.</param>
+    /// <param name="fieldLock">The lock to record on the field, or null.</param>
+    /// <exception cref="PdfSigningException">Thrown when the page is not an indirect object.</exception>
+    private static void AddWidget(
+        PdfDocument document,
+        SignatureFieldTarget target,
+        PdfReference? value,
+        PdfReference? appearance,
+        PdfFieldLock? fieldLock)
+    {
         // A new merged field and widget on the page
         var page = target.Page!;
         if (page.ObjectId is not { } pageId)
@@ -187,11 +245,15 @@ internal static class SignatureFieldBuilder
             [PdfName.Subtype] = SignatureNames.Widget,
             [SignatureNames.FT] = SignatureNames.Sig,
             [SignatureNames.T] = PdfString.FromText(target.FullName),
-            [SignatureNames.V] = value,
             [SignatureNames.F] = new PdfInteger(AnnotationFlags),
             [PdfName.P] = new PdfReference(pageId),
             [SignatureNames.Rect] = ToArray(target.Rectangle),
         };
+        if (value is not null)
+        {
+            widget[SignatureNames.V] = value;
+        }
+
         if (appearance is not null)
         {
             widget[SignatureNames.AP] = new PdfDictionary { [PdfName.N] = appearance };

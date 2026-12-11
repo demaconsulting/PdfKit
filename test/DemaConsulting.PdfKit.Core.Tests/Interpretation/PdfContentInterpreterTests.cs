@@ -1358,6 +1358,7 @@ public class PdfContentInterpreterTests
         Assert.Equal(new PdfMatrix(100, 0, 0, 50, 10, 20), xobject.Placement);
         Assert.Equal((10.0, 20.0), xobject.Quad.BottomLeft);
         Assert.Equal((110.0, 70.0), xobject.Quad.TopRight);
+        Assert.Equal(new PdfRectangle(10, 20, 110, 70), xobject.Bounds);
         Assert.Equal(1, xobject.Location.OperationIndex);
 
         // Assert: the inline image with its expanded parameters and still-encoded data

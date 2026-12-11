@@ -36,10 +36,56 @@ namespace DemaConsulting.PdfKit;
 ///         to each Unicode scalar value, in order; no text means the glyphs carry no text.
 ///     </para>
 ///     <para>
+///         <strong>Glyph IDs.</strong> A glyph ID is an index into one particular font file; the same number is a
+///         different character in another font, and even another version of the same family. Never hard-code IDs from
+///         a table or another font: get them from the font you load, with <see cref="PdfEmbeddedFont.TryGetGlyphId"/>
+///         for a character (in OpenSans, for example, <c>H</c> is glyph 43 and <c>A</c> is 36, not a rule that holds
+///         elsewhere), or from your shaper run against that same file. PdfKit does not check that the glyphs look
+///         like the <c>text</c>: the glyphs are drawn as given and the text is only what extraction and search return,
+///         so a mismatch shows one text and extracts another.
+///     </para>
+///     <para>
 ///         <strong>Immutability.</strong> The constructor copies every list, so later changes to the caller's lists
 ///         have no effect. The run is immutable and thread-safe, and can be shown any number of times.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Show glyphs that a shaping engine chose, with kerning, and a ligature that stands for two characters, so that the text
+///     stays extractable:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     using var document = PdfDocument.Create();
+///     var page = document.AddPage(PdfPageSize.A4);
+///     var font = PdfEmbeddedFont.Load("OpenSans-Regular.ttf");
+///
+///     // The glyph IDs, clusters, and advances come from your shaper (for example DirectWrite or CoreText); PdfKit does no shaping.
+///     // Advances and offsets are in glyph space units (1/1000 of the font size), like PdfEmbeddedFont.GetAdvanceWidth
+///     font.TryGetGlyphId('A', out var glyphA);
+///     font.TryGetGlyphId('V', out var glyphV);
+///     var kerned = new PdfGlyphRun(
+///         glyphIds: [glyphA, glyphV, glyphA],
+///         text: "AVA",
+///         clusters: [0, 1, 2],
+///         advances: [font.GetAdvanceWidth(glyphA) - 80, font.GetAdvanceWidth(glyphV) - 80, font.GetAdvanceWidth(glyphA)]);
+///
+///     // One glyph for two characters: clusters give the index in the text where each glyph's cluster starts (without
+///     // clusters the text must have one Unicode scalar value per glyph); the text keeps "fi" extractable and searchable
+///     font.TryGetGlyphId('\uFB01', out var ligature);
+///     var fi = new PdfGlyphRun(glyphIds: [ligature], text: "fi", clusters: [0]);
+///
+///     var content = page.BeginContent();
+///     content.BeginText()
+///         .SetFont(font, 36)
+///         .MoveText(72, 700)
+///         .ShowGlyphs(kerned)
+///         .MoveText(0, -50)
+///         .ShowGlyphs(fi)
+///         .EndText();
+///     content.Finish();
+///     document.Save("glyphs.pdf");
+///     </code>
+/// </example>
 public sealed class PdfGlyphRun
 {
     /// <summary>

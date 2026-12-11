@@ -121,6 +121,14 @@ disallowed change by default (the certification is then not intact) and is accep
 `PdfKitSigning_Verify_NewSignatureFieldAfterCertification_StrictUnlessLenient`, and
 `PdfKitSigning_Verify_AnnotationAfterCertification_PermittedOnlyAtLevel3`.
 
+### Workflow: Empty Signature Fields
+
+A created document gets an empty signature field `Reviewer` before it is certified permitting form filling in the field
+`Author`; the reviewer then signs the prepared field with a visible appearance. With the strict default verification
+both signatures are intact and trusted, the certification reports the reviewer's field as the only added signature field
+and no created one, and the second signature covers the whole file. This scenario is tested by
+`PdfKitSigning_Workflow_CertifyWithPreCreatedField_SecondSignerFillsField_AllIntactStrict`.
+
 ### Workflow: Field Locks
 
 A change to a locked field after the signature is not permitted, while the same change without a lock is. This scenario

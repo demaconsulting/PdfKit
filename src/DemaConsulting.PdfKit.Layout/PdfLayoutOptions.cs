@@ -7,8 +7,11 @@ namespace DemaConsulting.PdfKit.Layout;
 /// <remarks>
 ///     <para>
 ///         The defaults suit most documents: tagged pages are laid out from their structure when it is usable, other
-///         pages by geometry; images become figures; content marked as <c>/Artifact</c> is kept out of the body; and at
-///         most 250 000 letters of a page are analyzed. The step options (<see cref="Words"/> to
+///         pages by geometry; images become figures; content marked as <c>/Artifact</c> is kept out of the body (it
+///         becomes a decoration, see <see cref="HonorArtifacts"/>); unmarked running headers, footers, and page
+///         numbers repeating across the analyzed pages are kept out of the body too (see
+///         <see cref="HeadersFooters"/>); and at most 250 000 letters of a page are analyzed. The step options
+///         (<see cref="Words"/> to
 ///         <see cref="HeadersFooters"/>) tune the geometric analysis; their values are ratios of the font size, so the
 ///         same values work at any scale.
 ///     </para>
@@ -38,7 +41,8 @@ public sealed record PdfLayoutOptions
     /// </summary>
     /// <remarks>
     ///     Headers and footers are found by comparing each page with its neighbors in this list, so analyze a range of
-    ///     consecutive pages for the best results.
+    ///     consecutive pages for the best results; with a single index nothing can be compared and no unmarked header
+    ///     or footer is found.
     /// </remarks>
     public IReadOnlyList<int>? PageIndexes { get; init; }
 
@@ -64,8 +68,14 @@ public sealed record PdfLayoutOptions
 
     /// <summary>
     ///     Gets a value indicating whether content marked as <c>/Artifact</c> is kept out of the body and reported as
-    ///     decorations; when false, it is analyzed like any other content. Default true.
+    ///     decorations (<see cref="PdfLayoutPage.Decorations"/>); when false, it is analyzed like any other content and
+    ///     is part of <see cref="PdfLayoutPage.Items"/>. Default true.
     /// </summary>
+    /// <remarks>
+    ///     This switch is for content the producer marked as page furniture. It does not switch off the detection of
+    ///     unmarked headers and footers by repetition (see <see cref="HeadersFooters"/>), which acts on the body blocks
+    ///     whatever this value is.
+    /// </remarks>
     public bool HonorArtifacts { get; init; } = true;
 
     /// <summary>
@@ -103,6 +113,24 @@ public sealed record PdfLayoutOptions
     /// <summary>
     ///     Gets the header and footer detection options. Default <see cref="PdfHeaderFooterOptions.Default"/>.
     /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Detection of headers, footers, page numbers, and margin texts by repetition is on by default and has no
+    ///         switch of its own: <see cref="PdfLayoutAnalyzer.Analyze"/> always compares the pages it lays out by
+    ///         geometry with their neighbors, and the blocks it finds are removed from
+    ///         <see cref="PdfLayoutPage.Items"/> and reported in <see cref="PdfLayoutPage.Decorations"/>. This record
+    ///         only tunes how eagerly it finds them (see <see cref="PdfHeaderFooterOptions"/>). Content marked as an
+    ///         artifact is handled by <see cref="HonorArtifacts"/> instead.
+    ///     </para>
+    ///     <para>
+    ///         Nothing repeats on fewer than two pages, and a repeating block is only taken for a decoration with at
+    ///         least three analyzed pages (two for a page number). To keep every unmarked block in the body, analyze
+    ///         one page at a time (<see cref="PdfLayoutAnalyzer.AnalyzePage"/>, or a single index in
+    ///         <see cref="PageIndexes"/>) or use <see cref="PdfLayoutAnalyzer.AnalyzeLetters"/>; to get the page's
+    ///         content without the decorations, use <see cref="PdfLayoutPage.Items"/> and ignore
+    ///         <see cref="PdfLayoutPage.Decorations"/>.
+    ///     </para>
+    /// </remarks>
     public PdfHeaderFooterOptions HeadersFooters { get; init; } = PdfHeaderFooterOptions.Default;
 
     /// <summary>

@@ -48,6 +48,8 @@ words:
   - AESV
   - Annot
   - Annots
+  - apimark
+  - ApiMark
   - asciihex
   - beginbfchar
   - beginbfrange
@@ -224,6 +226,7 @@ ignorePaths:
   - "**/generated/**"
   - "**/AGENT_REPORT_*.md"
   - "**/.agent-logs/**"
+  - "src/**/api/**"
   - "**/bin/**"
   - "**/obj/**"
 

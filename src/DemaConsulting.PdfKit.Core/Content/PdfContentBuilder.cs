@@ -47,6 +47,54 @@ namespace DemaConsulting.PdfKit;
 ///         values as integers. A builder is not thread-safe; use it from one thread, like its document.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Draw a page with text in a standard font and in an embedded font, right-aligned text measured with the font, a
+///     JPEG image that keeps its aspect ratio, and a semi-transparent fill:
+///     <code language="csharp">
+///     using DemaConsulting.PdfKit;
+///
+///     using var document = PdfDocument.Create();
+///     var page = document.AddPage(PdfPageSize.A4);
+///     var embedded = PdfEmbeddedFont.Load("OpenSans-Regular.ttf");
+///     var logo = PdfImage.FromJpeg(File.ReadAllBytes("logo.jpg"));
+///
+///     var content = page.BeginContent();
+///
+///     // Text goes between BeginText and EndText; the font is set before the first ShowText. A standard font needs no
+///     // embedding; an embedded font gets a subset of its glyphs written when the document is saved
+///     content.BeginText()
+///         .SetFont(PdfStandardFont.HelveticaBold, 24)
+///         .MoveText(72, 760)
+///         .ShowText("Quarterly report")
+///         .SetFont(embedded, 11)
+///         .MoveText(0, -28)
+///         .ShowText("Text in an embedded font: A to Z")
+///         .EndText();
+///
+///     // Measure a text with its font to align it: here right-aligned at the right margin (x = 523)
+///     var stampFont = PdfStandardFont.Helvetica;
+///     const string stamp = "Draft - 2026";
+///     var stampWidth = stampFont.MeasureWidth(stamp, 10);
+///     content.BeginText().SetFont(stampFont, 10).MoveText(523 - stampWidth, 800).ShowText(stamp).EndText();
+///
+///     // A JPEG fills the unit square, so DrawImage takes the rectangle; derive the height from the pixel aspect ratio
+///     const double imageWidth = 120;
+///     var imageHeight = imageWidth * logo.Height / logo.Width;
+///     content.DrawImage(logo, 72, 640 - imageHeight, imageWidth, imageHeight);
+///
+///     // Transparency is graphics state: set it inside SaveState/RestoreState so that it ends with the shape
+///     content.SaveState()
+///         .SetGraphicsState(new PdfExtGState { FillAlpha = 0.4 })
+///         .SetFillColor(PdfColor.FromRgb(0.1, 0.4, 0.8))
+///         .Rectangle(60, 560, 220, 50)
+///         .Fill()
+///         .RestoreState();
+///
+///     // Finish checks that the content is complete and stores it in the page; a builder never finished stores nothing
+///     content.Finish();
+///     document.Save("report.pdf");
+///     </code>
+/// </example>
 public sealed partial class PdfContentBuilder
 {
     /// <summary>
