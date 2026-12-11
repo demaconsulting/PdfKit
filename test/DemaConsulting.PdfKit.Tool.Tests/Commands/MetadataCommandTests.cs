@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
 
@@ -43,7 +44,7 @@ public class MetadataCommandTests
     public void MetadataCommand_Run_NoModifications_PrintsInformationAndXmpStatus()
     {
         // Arrange: a document with a title and no XMP
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(1, "Titled"));
 
         // Act: run the command
@@ -62,9 +63,9 @@ public class MetadataCommandTests
     public void MetadataCommand_Run_SetAndRemove_WritesChangedFile()
     {
         // Arrange: a document with a title and an author
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(1, "Old"));
-        var output = folder.File("b.pdf");
+        var output = folder.PathOf("b.pdf");
 
         // Act: change the title, drop the author, and add a date and a custom entry
         var (text, _) = Run(
@@ -100,7 +101,7 @@ public class MetadataCommandTests
     public void MetadataCommand_Run_ModificationWithoutOutput_ThrowsArgumentException()
     {
         // Arrange: an input file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(1));
 
         // Act / Assert: --set needs -o
@@ -114,11 +115,11 @@ public class MetadataCommandTests
     public void MetadataCommand_Run_OutputWithoutModification_ThrowsArgumentException()
     {
         // Arrange: an input file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(1));
 
         // Act / Assert: -o alone has nothing to write
-        Assert.Contains("--output requires", Assert.Throws<ArgumentException>(() => Run(folder, MetadataCommand.Run, path, "-o", folder.File("b.pdf"))).Message, StringComparison.Ordinal);
+        Assert.Contains("--output requires", Assert.Throws<ArgumentException>(() => Run(folder, MetadataCommand.Run, path, "-o", folder.PathOf("b.pdf"))).Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -128,9 +129,9 @@ public class MetadataCommandTests
     public void MetadataCommand_Run_InvalidAssignmentOrDate_ThrowsArgumentException()
     {
         // Arrange: an input file and an output path
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(1));
-        var output = folder.File("b.pdf");
+        var output = folder.PathOf("b.pdf");
 
         // Act / Assert: no equals sign, an empty key, and a date that is not a date
         Assert.Contains("Key=Value", Assert.Throws<ArgumentException>(() => Run(folder, MetadataCommand.Run, path, "-o", output, "--set", "Title")).Message, StringComparison.Ordinal);
@@ -146,15 +147,15 @@ public class MetadataCommandTests
     public void MetadataCommand_Run_XmpInAndOut_RoundTripsXmp()
     {
         // Arrange: a document, an XMP file, and an output that will receive the XMP
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(1));
-        var xmpIn = folder.File("in.xml");
+        var xmpIn = folder.PathOf("in.xml");
         File.WriteAllText(xmpIn, Xmp);
-        var withXmp = folder.File("b.pdf");
+        var withXmp = folder.PathOf("b.pdf");
 
         // Act: write the XMP, then read it out of the result and print the status
         Run(folder, MetadataCommand.Run, path, "-o", withXmp, "--xmp", xmpIn);
-        var xmpOut = folder.File(Path.Join("sub", "out.xml"));
+        var xmpOut = folder.PathOf(Path.Join("sub", "out.xml"));
         var (output, _) = Run(folder, MetadataCommand.Run, withXmp, "--xmp-out", xmpOut);
 
         // Assert: the XMP is present and the written file holds the title
@@ -169,11 +170,11 @@ public class MetadataCommandTests
     public void MetadataCommand_Run_XmpOutWithoutXmp_ThrowsInvalidOperationException()
     {
         // Arrange: a document without XMP
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(1));
 
         // Act / Assert: there is nothing to write
-        Assert.Throws<InvalidOperationException>(() => Run(folder, MetadataCommand.Run, path, "--xmp-out", folder.File("x.xml")));
+        Assert.Throws<InvalidOperationException>(() => Run(folder, MetadataCommand.Run, path, "--xmp-out", folder.PathOf("x.xml")));
     }
 
     /// <summary>
@@ -184,12 +185,12 @@ public class MetadataCommandTests
     public void MetadataCommand_Run_XmpOutIsAnInput_ThrowsArgumentException()
     {
         // Arrange: a PDF, an XMP input file, and an output name
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(1));
         var original = File.ReadAllBytes(path);
-        var xmpIn = folder.File("in.xml");
+        var xmpIn = folder.PathOf("in.xml");
         File.WriteAllText(xmpIn, Xmp);
-        var output = folder.File("b.pdf");
+        var output = folder.PathOf("b.pdf");
         var spelled = Path.Join(folder.Path, "sub", "..", "a.pdf");
 
         // Act / Assert: each spelling of an input, and the PDF output, is refused
@@ -216,9 +217,9 @@ public class MetadataCommandTests
     public void MetadataCommand_Run_IsoDate_IsAccepted(string value, string expected)
     {
         // Arrange: a document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(1));
-        var output = folder.File("b.pdf");
+        var output = folder.PathOf("b.pdf");
 
         // Act: set the creation date
         Run(folder, MetadataCommand.Run, path, "-o", output, "--set", $"CreationDate={value}");
@@ -242,12 +243,12 @@ public class MetadataCommandTests
     public void MetadataCommand_Run_NonIsoDate_ThrowsArgumentException(string value)
     {
         // Arrange: a document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(1));
 
         // Act / Assert: the date is rejected with a message that names the formats
         var exception = Assert.Throws<ArgumentException>(() =>
-            Run(folder, MetadataCommand.Run, path, "-o", folder.File("b.pdf"), "--set", $"ModDate={value}"));
+            Run(folder, MetadataCommand.Run, path, "-o", folder.PathOf("b.pdf"), "--set", $"ModDate={value}"));
         Assert.Contains("ISO 8601", exception.Message, StringComparison.Ordinal);
     }
 

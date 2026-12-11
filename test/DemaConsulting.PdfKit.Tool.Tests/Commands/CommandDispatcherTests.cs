@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Cli;
 using DemaConsulting.PdfKit.Tool.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
@@ -36,10 +37,10 @@ public class CommandDispatcherTests
     /// <param name="folder">The folder for the log file.</param>
     /// <param name="args">The command line after the log options.</param>
     /// <returns>The output and the exit code.</returns>
-    private static (string Output, int ExitCode) Dispatch(TempFolder folder, params string[] args)
+    private static (string Output, int ExitCode) Dispatch(ScratchDirectory folder, params string[] args)
     {
         // A log file that exists already is replaced, so every dispatch starts with an empty log
-        var log = folder.File("dispatch.log");
+        var log = folder.PathOf("dispatch.log");
         int exitCode;
         using (var context = Context.Create(["--silent", "--log", log, .. args]))
         {
@@ -57,7 +58,7 @@ public class CommandDispatcherTests
     public void CommandDispatcher_Run_KnownCommand_RunsIt()
     {
         // Arrange: a two-page document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(2));
 
         // Act: dispatch the info command
@@ -75,7 +76,7 @@ public class CommandDispatcherTests
     public void CommandDispatcher_Run_UnknownCommand_WritesErrorWithCommandList()
     {
         // Arrange: a temporary folder for the log
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
 
         // Act: dispatch a command that does not exist
         var (output, exitCode) = Dispatch(folder, "bogus");
@@ -93,10 +94,10 @@ public class CommandDispatcherTests
     public void CommandDispatcher_Run_ExpectedFailure_WritesErrorLine()
     {
         // Arrange: a path that does not exist
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
 
         // Act: dispatch info for it
-        var (output, exitCode) = Dispatch(folder, "info", folder.File("missing.pdf"));
+        var (output, exitCode) = Dispatch(folder, "info", folder.PathOf("missing.pdf"));
 
         // Assert: the error line is in the log and the exit code is 1
         Assert.Equal(1, exitCode);
@@ -110,7 +111,7 @@ public class CommandDispatcherTests
     public void CommandDispatcher_Run_UnsupportedCommandOption_WritesErrorLine()
     {
         // Arrange: a temporary folder for the log
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
 
         // Act: dispatch info with an option it does not have
         var (output, exitCode) = Dispatch(folder, "info", "--bogus", "a.pdf");
@@ -140,7 +141,7 @@ public class CommandDispatcherTests
     public void CommandDispatcher_Run_Command_SetsConsoleOutputEncodingToUtf8()
     {
         // Arrange: a document and the console encoding to restore afterwards
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(1));
         var original = Console.OutputEncoding;
         try

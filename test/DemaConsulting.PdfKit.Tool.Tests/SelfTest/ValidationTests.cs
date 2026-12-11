@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Cli;
 using DemaConsulting.PdfKit.Tool.SelfTest;
 
@@ -49,7 +50,7 @@ public class ValidationTests
     public void Validation_Run_WithSilentContext_PrintsSummary()
     {
         // Arrange: setup unique log file path to capture silent context output
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var logFile = workspace.PathOf("validation_test.log");
         using (var context = Context.Create(["--silent", "--log", logFile]))
         {
@@ -71,7 +72,7 @@ public class ValidationTests
     public void Validation_Run_InformationTable_AllRowsHaveSameWidth()
     {
         // Arrange: setup unique log file path to capture silent context output
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var logFile = workspace.PathOf("validation_test.log");
         using (var context = Context.Create(["--silent", "--log", logFile]))
         {
@@ -119,7 +120,7 @@ public class ValidationTests
     public void Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest()
     {
         // Arrange: a log file that captures the silent output
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var logFile = workspace.PathOf("validation_test.log");
         int exitCode;
         using (var context = Context.Create(["--silent", "--log", logFile]))
@@ -161,7 +162,7 @@ public class ValidationTests
     public void Validation_Run_WithTrxResultsFile_WritesTrxFile()
     {
         // Arrange: setup TRX file path for test results output
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var trxFile = workspace.PathOf("validation_test.trx");
         using var context = Context.Create(["--silent", "--results", trxFile]);
 
@@ -181,7 +182,7 @@ public class ValidationTests
     public void Validation_Run_WithResultsFileInMissingFolder_WritesFile()
     {
         // Arrange: a TRX path below a folder that does not exist
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var trxFile = workspace.PathOf(Path.Join("missing", "results", "validation.trx"));
         using var context = Context.Create(["--silent", "--results", trxFile]);
 
@@ -200,7 +201,7 @@ public class ValidationTests
     public void Validation_Run_WithResultsFolderBlockedByFile_ReportsError()
     {
         // Arrange: a file that stands where the folder of the results file must be, and a log to capture errors
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var blockingFile = workspace.Write("blocker.txt", "not a folder");
         var logFile = workspace.PathOf("validation_test.log");
         var trxFile = Path.Join(blockingFile, "validation.trx");
@@ -224,7 +225,7 @@ public class ValidationTests
     public void Validation_Run_WithXmlResultsFile_WritesXmlFile()
     {
         // Arrange: setup XML file path for JUnit results output
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var xmlFile = workspace.PathOf("validation_test.xml");
         using var context = Context.Create(["--silent", "--results", xmlFile]);
 
@@ -244,7 +245,7 @@ public class ValidationTests
     public void Validation_Run_WithUnsupportedResultsFormat_DoesNotWriteFile()
     {
         // Arrange: setup unsupported file extension and log file to capture error output
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var jsonFile = workspace.PathOf("validation_test.json");
         var logFile = workspace.PathOf("validation_test.log");
         using (var context = Context.Create(["--silent", "--results", jsonFile, "--log", logFile]))

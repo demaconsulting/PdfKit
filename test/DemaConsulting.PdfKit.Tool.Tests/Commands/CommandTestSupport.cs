@@ -20,6 +20,7 @@
 
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Objects;
 using DemaConsulting.PdfKit.Signing;
 using DemaConsulting.PdfKit.Tool.Cli;
@@ -27,47 +28,11 @@ using DemaConsulting.PdfKit.Tool.Cli;
 namespace DemaConsulting.PdfKit.Tool.Tests.Commands;
 
 /// <summary>
-///     Support for the command tests: a temporary folder, PDF documents generated with PdfKit, and a runner that
+///     Support for the command tests: PDF documents generated with PdfKit, and a runner that
 ///     captures the output of a command through a log file instead of the console.
 /// </summary>
 internal static class CommandTestSupport
 {
-    /// <summary>
-    ///     A temporary folder that is deleted when disposed; a thin wrapper over <see cref="TempWorkspace"/>.
-    /// </summary>
-    internal sealed class TempFolder : IDisposable
-    {
-        /// <summary>
-        ///     The workspace that owns the folder.
-        /// </summary>
-        private readonly TempWorkspace _workspace = TempWorkspace.Create();
-
-        /// <summary>
-        ///     Gets the path of the folder.
-        /// </summary>
-        public string Path => _workspace.Root;
-
-        /// <summary>
-        ///     Gets the path of a file name in the folder.
-        /// </summary>
-        /// <param name="name">The file name.</param>
-        /// <returns>The path.</returns>
-        public string File(string name) => _workspace.PathOf(name);
-
-        /// <summary>
-        ///     Writes bytes to a file in the folder.
-        /// </summary>
-        /// <param name="name">The file name.</param>
-        /// <param name="data">The bytes.</param>
-        /// <returns>The path of the file.</returns>
-        public string Write(string name, byte[] data) => _workspace.Write(name, data);
-
-        /// <summary>
-        ///     Deletes the folder and everything in it.
-        /// </summary>
-        public void Dispose() => _workspace.Dispose();
-    }
-
     /// <summary>
     ///     Creates a document whose page <c>n</c> shows the text <c>Sample page n</c>.
     /// </summary>
@@ -360,12 +325,12 @@ internal static class CommandTestSupport
     /// <param name="args">The arguments of the command.</param>
     /// <returns>The output the command wrote through the context and the exit code of the context.</returns>
     public static (string Output, int ExitCode) Run(
-        TempFolder folder,
+        ScratchDirectory folder,
         Action<Context, IReadOnlyList<string>> run,
         params string[] args)
     {
         // A log file that exists already is replaced, so every run starts with an empty log
-        var log = folder.File("run.log");
+        var log = folder.PathOf("run.log");
         int exitCode;
         using (var context = Context.Create(["--silent", "--log", log]))
         {

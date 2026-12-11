@@ -94,11 +94,12 @@ internal sealed class Context : IDisposable
     /// </summary>
     /// <remarks>
     ///     A trusted FileScope scope (links are followed, no roots are enforced, which is how the tool behaves for the
-    ///     person who runs it) whose base folder is the working directory at the time the context was created. Every
-    ///     relative path of the command line is resolved against that folder, never against hidden process state.
-    ///     The context owns the scope and disposes it.
+    ///     person who runs it) whose base folder is the working directory at the time the context was created
+    ///     (<see cref="Scope.Trusted()"/>, the one place the tool reads the working directory). Every relative path
+    ///     of the command line is resolved against that folder, never against hidden process state. The context owns
+    ///     the scope and disposes it.
     /// </remarks>
-    public Scope Files { get; } = Scope.Trusted(Environment.CurrentDirectory);
+    public Scope Files { get; } = Scope.Trusted();
 
     /// <summary>
     ///     Private constructor - use Create factory method instead.
@@ -157,9 +158,14 @@ internal sealed class Context : IDisposable
     /// </summary>
     /// <param name="logFile">Log file path</param>
     /// <remarks>
-    ///     The folder of the log file is created when it does not exist, and an existing log file is truncated (as
-    ///     before, a link in its place is written through). The old file is truncated only when the new one opens
-    ///     (<see cref="FileScopeGaps.OpenLog"/>), so a failure keeps the previous log.
+    ///     <para>
+    ///         The log is written entry by entry (so that it survives a crash), which an atomic write cannot do: it
+    ///         appears only when it is committed, and FileScope offers no stream that truncates a destination in
+    ///         place. The log is therefore created exclusively with <see cref="Scope.CreateNew"/>, which also creates
+    ///         the missing folder, after an existing log file has been deleted with <see cref="Scope.Delete"/>.
+    ///         A deletion that fails (for example because another process holds the log open) keeps the previous log
+    ///         and fails the open; a link in the place of the log is replaced and never written through.
+    ///     </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     Thrown when the folder cannot be created or the file cannot be opened.
@@ -170,7 +176,12 @@ internal sealed class Context : IDisposable
         {
             // Open with AutoFlush enabled so log entries are immediately written to disk
             // even if the application terminates unexpectedly before Dispose is called
-            _logWriter = new StreamWriter(FileScopeGaps.OpenLog(Files, logFile), new UTF8Encoding(false)) { AutoFlush = true };
+            if (Files.Exists(logFile))
+            {
+                Files.Delete(logFile);
+            }
+
+            _logWriter = new StreamWriter(Files.CreateNew(logFile), new UTF8Encoding(false)) { AutoFlush = true };
         }
         // Only the exceptions that FileScope and the open stream document are wrapped with context, which Main then
         // reports as an expected 'Error:' line with exit code 1; a malformed path, such as one with a NUL character,

@@ -20,83 +20,23 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
-using DemaConsulting.FileScope;
 
 namespace DemaConsulting.PdfKit.Tool.Tests;
 
 /// <summary>
-///     A temporary folder for one test, with a trusted file scope over it and helpers that create links.
+///     Creates links for the tests that check how the tool handles them.
 /// </summary>
 /// <remarks>
-///     This class deliberately mirrors the API of the <c>TempWorkspace</c> that is planned for the
-///     <c>DemaConsulting.FileScope.Testing</c> package, so that it can be replaced by that package without touching
-///     the tests. Every instance owns a new, uniquely named folder, so tests that use it can run in parallel, and no
-///     instance ever changes the working directory of the process.
+///     FileScope ships no link helpers (it documents these few lines for each test project to keep): hard links and
+///     junctions need no privilege on Windows, symbolic links need Developer Mode or elevation there. Every method
+///     reports whether the link could be created, so that a test can skip when the platform or user cannot.
 /// </remarks>
-internal sealed class TempWorkspace : IDisposable
+internal static class LinkHelper
 {
     /// <summary>
     ///     The name of the <c>cmd</c> built-in that creates hard links and junctions, which need no privilege.
     /// </summary>
     private const string WindowsLinkCommand = "mk" + "link";
-
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="TempWorkspace"/> class.
-    /// </summary>
-    /// <param name="root">The full path of the folder, which exists already.</param>
-    private TempWorkspace(string root)
-    {
-        Root = root;
-        Files = Scope.Trusted(root);
-    }
-
-    /// <summary>
-    ///     Gets the full path of the temporary folder.
-    /// </summary>
-    public string Root { get; }
-
-    /// <summary>
-    ///     Gets a trusted file scope over <see cref="Root"/>, for creating and reading fixtures.
-    /// </summary>
-    public Scope Files { get; }
-
-    /// <summary>
-    ///     Creates a workspace in a new, uniquely named temporary folder.
-    /// </summary>
-    /// <returns>The workspace; the caller disposes it.</returns>
-    public static TempWorkspace Create() =>
-        new(Directory.CreateTempSubdirectory("pdfkit_test_").FullName);
-
-    /// <summary>
-    ///     Gets the full path of a path relative to the folder, without creating anything.
-    /// </summary>
-    /// <param name="relative">The relative path, which may name nested folders.</param>
-    /// <returns>The full path.</returns>
-    public string PathOf(string relative) => FsPath.Join(Root, relative);
-
-    /// <summary>
-    ///     Writes a file in the folder, creating the folders on its way.
-    /// </summary>
-    /// <param name="relative">The relative path of the file.</param>
-    /// <param name="content">The bytes of the file.</param>
-    /// <returns>The full path of the file.</returns>
-    public string Write(string relative, byte[] content)
-    {
-        Files.WriteFile(relative, content);
-        return PathOf(relative);
-    }
-
-    /// <summary>
-    ///     Writes a text file in the folder as UTF-8 without a byte order mark, creating the folders on its way.
-    /// </summary>
-    /// <param name="relative">The relative path of the file.</param>
-    /// <param name="text">The text of the file.</param>
-    /// <returns>The full path of the file.</returns>
-    public string Write(string relative, string text)
-    {
-        Files.WriteAllText(relative, text);
-        return PathOf(relative);
-    }
 
     /// <summary>
     ///     Tries to create a directory link that needs no privilege on Windows (a junction) and a symbolic link
@@ -152,56 +92,6 @@ internal sealed class TempWorkspace : IDisposable
         OperatingSystem.IsWindows()
             ? TryRun("cmd", ["/c", WindowsLinkCommand, "/H", link, existing])
             : TryRun("ln", [existing, link]);
-
-    /// <summary>
-    ///     Deletes the folder and everything in it, without following links, and never throws.
-    /// </summary>
-    public void Dispose()
-    {
-        Files.Dispose();
-        try
-        {
-            DeleteTree(new DirectoryInfo(Root));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // A temporary folder that cannot be removed must not fail the test that used it
-        }
-    }
-
-    /// <summary>
-    ///     Deletes a folder tree, deleting each link itself and never entering it.
-    /// </summary>
-    /// <param name="folder">The folder to delete.</param>
-    private static void DeleteTree(DirectoryInfo folder)
-    {
-        foreach (var entry in folder.EnumerateFileSystemInfos())
-        {
-            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint) || entry.LinkTarget != null)
-            {
-                // A link: remove the link, never its target
-                if (entry is DirectoryInfo)
-                {
-                    Directory.Delete(entry.FullName, false);
-                }
-                else
-                {
-                    File.Delete(entry.FullName);
-                }
-            }
-            else if (entry is DirectoryInfo subFolder)
-            {
-                DeleteTree(subFolder);
-            }
-            else
-            {
-                File.SetAttributes(entry.FullName, FileAttributes.Normal);
-                File.Delete(entry.FullName);
-            }
-        }
-
-        folder.Delete(false);
-    }
 
     /// <summary>
     ///     Runs a helper program without a window and reports whether it succeeded.

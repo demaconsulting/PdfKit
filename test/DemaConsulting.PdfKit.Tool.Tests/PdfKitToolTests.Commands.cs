@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Tests.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
 
@@ -35,7 +36,7 @@ public partial class PdfKitToolTests
     /// <param name="output">Receives the standard output and standard error.</param>
     /// <param name="args">The arguments of the tool.</param>
     /// <returns>The exit code.</returns>
-    private int RunTool(TempFolder folder, out string output, params string[] args) =>
+    private int RunTool(ScratchDirectory folder, out string output, params string[] args) =>
         Runner.RunInDirectory(out output, folder.Path, "dotnet", [_dllPath, .. args]);
 
     /// <summary>
@@ -45,7 +46,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_InfoCommand_File_PrintsSummary()
     {
         // Arrange: a two-page file with a title
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         folder.Write("a.pdf", CreateDocument(2, "System test"));
 
         // Act: run the info command
@@ -66,7 +67,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_InfoCommand_EncryptedFile_PrintsEncryptionDetails()
     {
         // Arrange: an AES-128 encrypted file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         folder.Write("secret.pdf", LoadEncryptedFixture("encrypted-aes128-r4-user-password.pdf"));
 
         // Act: run info with the owner password, decrypt a copy, and run info on the copy
@@ -91,7 +92,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_TextCommand_PageRange_PrintsSelectedPages()
     {
         // Arrange: a three-page file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         folder.Write("a.pdf", CreateDocument(3));
 
         // Act: print pages 2 to the end, in reading order and raw
@@ -116,7 +117,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_StructureCommand_TaggedFile_PrintsTagTree()
     {
         // Arrange: a tagged file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         folder.Write("tagged.pdf", CreateTaggedDocument());
 
         // Act: run the structure command
@@ -134,7 +135,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_ModifyCommands_MergeAndPages_WriteNewFiles()
     {
         // Arrange: two files
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         folder.Write("a.pdf", CreateDocument(3));
         folder.Write("b.pdf", CreateDocument(2));
 
@@ -159,7 +160,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_MergeAndPages_BookmarksFieldsAndStructure_FollowPages()
     {
         // Arrange: a two-page file with bookmarks and fields, and a tagged file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         folder.Write("a.pdf", CreateFeatureDocument(2));
         folder.Write("tagged.pdf", CreateTaggedDocument());
 
@@ -174,13 +175,13 @@ public partial class PdfKitToolTests
         // Assert: every step succeeded and the features followed the pages
         Assert.Equal([0, 0, 0, 0, 0], [merge, select, delete, tagged, plain]);
         AssertFeatures(
-            folder.File("merged.pdf"),
+            folder.PathOf("merged.pdf"),
             ["Chapter 1", "Chapter 2", "Chapter 1", "Chapter 2"],
             ["Field 1", "Field 2", "Field 1_2", "Field 2_2"]);
-        AssertFeatures(folder.File("selected.pdf"), ["Chapter 1", "Chapter 2"], ["Field 2_2", "Field 1"]);
-        AssertFeatures(folder.File("deleted.pdf"), ["Chapter 1", "Chapter 2"], ["Field 1_2", "Field 2_2"]);
-        Assert.Equal(["Tagged heading", "Tagged paragraph text"], ReadTaggedText(folder.File("tagged-out.pdf")));
-        Assert.Empty(ReadTaggedText(folder.File("plain-out.pdf")));
+        AssertFeatures(folder.PathOf("selected.pdf"), ["Chapter 1", "Chapter 2"], ["Field 2_2", "Field 1"]);
+        AssertFeatures(folder.PathOf("deleted.pdf"), ["Chapter 1", "Chapter 2"], ["Field 1_2", "Field 2_2"]);
+        Assert.Equal(["Tagged heading", "Tagged paragraph text"], ReadTaggedText(folder.PathOf("tagged-out.pdf")));
+        Assert.Empty(ReadTaggedText(folder.PathOf("plain-out.pdf")));
     }
 
     /// <summary>
@@ -190,7 +191,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_ModifyCommands_OutputIsInput_RefusesAndKeepsInput()
     {
         // Arrange: a file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(2));
         var original = File.ReadAllBytes(path);
 
@@ -216,7 +217,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_DecryptCommand_File_WritesCopy()
     {
         // Arrange: a file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         folder.Write("a.pdf", CreateDocument(1));
 
         // Act: decrypt it
@@ -225,7 +226,7 @@ public partial class PdfKitToolTests
         // Assert: the copy exists
         Assert.Equal(0, exitCode);
         Assert.Contains("copy.pdf", output, StringComparison.Ordinal);
-        Assert.True(File.Exists(folder.File("copy.pdf")));
+        Assert.True(File.Exists(folder.PathOf("copy.pdf")));
     }
 
     /// <summary>
@@ -235,7 +236,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_VerifyCommand_Signatures_ExitCodeFollowsVerdict()
     {
         // Arrange: a signed file, its certificate, a tampered copy, and an unsigned file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var signed = CreateSignedDocument(out var certificate);
         folder.Write("signed.pdf", signed);
         folder.Write("tampered.pdf", Tamper(signed));
@@ -263,7 +264,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_CheckUaCommand_Files_ExitCodeFollowsIssues()
     {
         // Arrange: an untagged file and a clean PDF/UA file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         folder.Write("plain.pdf", CreateDocument(1));
         folder.Write("clean.pdf", CreateCleanPdfUaDocument());
 
@@ -285,7 +286,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_CommandErrors_MissingFileBadRangeUnknownCommand_ReportErrorWithExitCodeOne()
     {
         // Arrange: a one-page file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         folder.Write("a.pdf", CreateDocument(1));
         folder.Write("text.pdf", "not a PDF"u8.ToArray());
 
@@ -304,7 +305,7 @@ public partial class PdfKitToolTests
         Assert.Contains("Error: Unknown command 'bogus'", unknownOutput, StringComparison.Ordinal);
         Assert.DoesNotContain("   at ", missingOutput + rangeOutput + malformedOutput + unknownOutput, StringComparison.Ordinal);
         Assert.True(string.IsNullOrWhiteSpace(silentOutput), silentOutput);
-        Assert.Contains("Error: File not found", File.ReadAllText(folder.File("tool.log")), StringComparison.Ordinal);
+        Assert.Contains("Error: File not found", File.ReadAllText(folder.PathOf("tool.log")), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -314,7 +315,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_CommandOutput_NonAsciiText_IsWrittenAsUtf8()
     {
         // Arrange: a file whose title has non-ASCII characters
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         folder.Write("a.pdf", CreateDocument(1, "Caf\u00e9 \u65e5\u672c"));
         var startInfo = new System.Diagnostics.ProcessStartInfo("dotnet")
         {
@@ -345,7 +346,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_CommandOutput_LogOption_WritesReportToLogFile()
     {
         // Arrange: a file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         folder.Write("a.pdf", CreateDocument(2));
 
         // Act: run info with --log and --silent
@@ -354,7 +355,7 @@ public partial class PdfKitToolTests
         // Assert: nothing on the console, the report in the log
         Assert.Equal(0, exitCode);
         Assert.True(string.IsNullOrWhiteSpace(output), output);
-        Assert.Contains("Pages: 2", File.ReadAllText(folder.File("info.log")), StringComparison.Ordinal);
+        Assert.Contains("Pages: 2", File.ReadAllText(folder.PathOf("info.log")), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -365,10 +366,10 @@ public partial class PdfKitToolTests
     public void PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput()
     {
         // Arrange: an input file and a link to its folder; platforms or users that cannot create links skip the test
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var input = workspace.Write("in.pdf", CreateDocument(2));
         var original = File.ReadAllBytes(input);
-        if (!TempWorkspace.TryCreateJunction(workspace.PathOf("alias"), workspace.Root))
+        if (!LinkHelper.TryCreateJunction(workspace.PathOf("alias"), workspace.Path))
         {
             Assert.Skip("This platform or user cannot create directory links.");
             return;
@@ -377,7 +378,7 @@ public partial class PdfKitToolTests
         // Act: decrypt the input into the same file, spelled through the link
         var exitCode = Runner.RunInDirectory(
             out var output,
-            workspace.Root,
+            workspace.Path,
             "dotnet",
             _dllPath,
             "decrypt",
@@ -398,7 +399,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles()
     {
         // Arrange: two files
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         folder.Write("a.pdf", CreateDocument(3));
         folder.Write("b.pdf", CreateDocument(2));
 

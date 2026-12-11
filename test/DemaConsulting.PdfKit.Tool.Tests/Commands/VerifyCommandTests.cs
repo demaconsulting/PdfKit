@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
 
@@ -35,7 +36,7 @@ public class VerifyCommandTests
     public void VerifyCommand_Run_IntactSignature_PassesWithoutTrustEvaluation()
     {
         // Arrange: a signed document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("signed.pdf", CreateSignedDocument(out _));
 
         // Act: verify it without trust roots
@@ -61,7 +62,7 @@ public class VerifyCommandTests
     public void VerifyCommand_Run_TrustRootIsSigner_ReportsTrusted()
     {
         // Arrange: a signed document and its self-signed certificate as the trust root
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("signed.pdf", CreateSignedDocument(out var certificate));
         var root = folder.Write("root.cer", certificate);
 
@@ -81,7 +82,7 @@ public class VerifyCommandTests
     public void VerifyCommand_Run_TrustRootIsPemFile_ReportsTrusted()
     {
         // Arrange: a signed document and its certificate as a PEM file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("signed.pdf", CreateSignedDocument(out var certificate));
         var root = folder.Write("root.pem", System.Text.Encoding.ASCII.GetBytes(ToPem(certificate)));
 
@@ -100,7 +101,7 @@ public class VerifyCommandTests
     public void VerifyCommand_Run_TrustRootIsPemBundle_UsesEveryCertificate()
     {
         // Arrange: a signed document and a bundle that holds another certificate first and the signer second
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("signed.pdf", CreateSignedDocument(out var certificate));
         CreateSignedDocument(out var other, "CN=PdfKit Test Other Root");
         var bundle = folder.Write(
@@ -122,7 +123,7 @@ public class VerifyCommandTests
     public void VerifyCommand_Run_PemFileWithoutCertificate_ThrowsInvalidDataException()
     {
         // Arrange: a document and a PEM file that announces a certificate but holds none that decodes
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("plain.pdf", CreateDocument(1));
         var broken = folder.Write(
             "broken.pem",
@@ -147,7 +148,7 @@ public class VerifyCommandTests
     public void VerifyCommand_Run_TrustRootIsOtherCertificate_FailsNotTrusted()
     {
         // Arrange: a signed document and the certificate of another signed document as the trust root
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("signed.pdf", CreateSignedDocument(out _));
         CreateSignedDocument(out var otherCertificate, "CN=PdfKit Test Other Signer");
         var root = folder.Write("other.cer", otherCertificate);
@@ -168,7 +169,7 @@ public class VerifyCommandTests
     public void VerifyCommand_Run_TamperedDocument_FailsNotIntact()
     {
         // Arrange: a signed document with a changed header byte
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("tampered.pdf", Tamper(CreateSignedDocument(out _)));
 
         // Act: verify it
@@ -186,7 +187,7 @@ public class VerifyCommandTests
     public void VerifyCommand_Run_UnsignedDocument_FailsNoSignatures()
     {
         // Arrange: a plain document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("plain.pdf", CreateDocument(1));
 
         // Act: verify it
@@ -204,12 +205,12 @@ public class VerifyCommandTests
     public void VerifyCommand_Run_BadTrustFile_ThrowsException()
     {
         // Arrange: a document, a missing certificate, and a file that is not a certificate
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("plain.pdf", CreateDocument(1));
         var notCertificate = folder.Write("bad.cer", "not a certificate"u8.ToArray());
 
         // Act / Assert: the missing file and the bad file are both reported
-        Assert.Throws<FileNotFoundException>(() => Run(folder, VerifyCommand.Run, path, "--trust", folder.File("missing.cer")));
+        Assert.Throws<FileNotFoundException>(() => Run(folder, VerifyCommand.Run, path, "--trust", folder.PathOf("missing.cer")));
         Assert.Throws<InvalidDataException>(() => Run(folder, VerifyCommand.Run, path, "--trust", notCertificate));
     }
 
@@ -220,7 +221,7 @@ public class VerifyCommandTests
     public void VerifyCommand_Run_NotAPdf_ThrowsInvalidDataException()
     {
         // Arrange: a text file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("text.pdf", "not a pdf"u8.ToArray());
 
         // Act / Assert: the file cannot be read

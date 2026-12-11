@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Cli;
 using DemaConsulting.PdfKit.Tool.Tests.Cli;
 
@@ -220,7 +221,7 @@ public class ProgramTests
     public void Program_Main_WithBlockedLogFolder_ReportsErrorAndReturnsOne()
     {
         // Arrange: a file that stands where the folder of the log file must be; capture stderr
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var blockingFile = workspace.Write("blocker.txt", "not a folder");
         var originalError = Console.Error;
         try
@@ -250,8 +251,8 @@ public class ProgramTests
     public void Program_Main_LogPathWithNulCharacter_ReportsErrorAndReturnsOne()
     {
         // Arrange: a log path that is not a valid path on any platform; capture stderr
-        using var workspace = TempWorkspace.Create();
-        var logFile = Path.Join(workspace.Root, "bad\0name.log");
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
+        var logFile = Path.Join(workspace.Path, "bad\0name.log");
         var originalError = Console.Error;
         try
         {
@@ -280,8 +281,8 @@ public class ProgramTests
     public void Program_Main_ResultsPathWithNulCharacter_ReportsErrorAndReturnsOne()
     {
         // Arrange: a results path that is not a valid path on any platform; capture stdout and stderr
-        using var workspace = TempWorkspace.Create();
-        var resultsFile = Path.Join(workspace.Root, "bad\0name.trx");
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
+        var resultsFile = Path.Join(workspace.Path, "bad\0name.trx");
         var originalOut = Console.Out;
         var originalError = Console.Error;
         try
@@ -344,7 +345,7 @@ public class ProgramTests
     public void Program_Run_WithCommand_PrintsCommandOutputWithoutBanner()
     {
         // Arrange: a PDF file and a console capture
-        using var folder = new Commands.CommandTestSupport.TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", Commands.CommandTestSupport.CreateDocument(2));
         var originalOut = Console.Out;
         try
@@ -433,7 +434,7 @@ public class ProgramTests
     public void Program_Main_CommandFails_ReturnsOneAndWritesError()
     {
         // Arrange: a path that does not exist and an error capture
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var originalErr = Console.Error;
         try
         {

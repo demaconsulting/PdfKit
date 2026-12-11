@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
 
@@ -35,7 +36,7 @@ public class CheckUaCommandTests
     public void CheckUaCommand_Run_UntaggedDocument_PrintsIssuesAndFails()
     {
         // Arrange: a plain document without tags
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("plain.pdf", CreateDocument(1));
 
         // Act: check it
@@ -54,7 +55,7 @@ public class CheckUaCommandTests
     public void CheckUaCommand_Run_CleanPdfUaDocument_PassesWithExitCodeZero()
     {
         // Arrange: a tagged, PDF/UA-identified document without text
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("clean.pdf", CreateCleanPdfUaDocument());
 
         // Act: check it
@@ -72,7 +73,7 @@ public class CheckUaCommandTests
     public void CheckUaCommand_Run_StandardFont_ReportsOnlyFontIssueWithPage()
     {
         // Arrange: a tagged document that shows text in Helvetica, which cannot be embedded
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("tagged.pdf", CreateTaggedDocument());
 
         // Act: check it
@@ -91,7 +92,7 @@ public class CheckUaCommandTests
     public void CheckUaCommand_Run_NoFile_ThrowsArgumentException()
     {
         // Arrange: a context that writes to a log
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
 
         // Act / Assert: the file is required
         Assert.Throws<ArgumentException>(() => Run(folder, CheckUaCommand.Run));

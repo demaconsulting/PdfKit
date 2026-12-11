@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Cli;
 using DemaConsulting.PdfKit.Tool.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
@@ -36,10 +37,10 @@ public class CommandsSubsystemTests
     /// <param name="folder">The folder for the log file.</param>
     /// <param name="args">The command line.</param>
     /// <returns>The output and the exit code.</returns>
-    private static (string Output, int ExitCode) Dispatch(TempFolder folder, params string[] args)
+    private static (string Output, int ExitCode) Dispatch(ScratchDirectory folder, params string[] args)
     {
         // A log file that exists already is replaced, so every dispatch starts with an empty log
-        var log = folder.File("dispatch.log");
+        var log = folder.PathOf("dispatch.log");
         int exitCode;
         using (var context = Context.Create(["--silent", "--log", log, .. args]))
         {
@@ -57,12 +58,12 @@ public class CommandsSubsystemTests
     public void CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument()
     {
         // Arrange: two documents
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var a = folder.Write("a.pdf", CreateDocument(3));
         var b = folder.Write("b.pdf", CreateDocument(2));
-        var merged = folder.File("merged.pdf");
-        var selected = folder.File("selected.pdf");
-        var titled = folder.File("titled.pdf");
+        var merged = folder.PathOf("merged.pdf");
+        var selected = folder.PathOf("selected.pdf");
+        var titled = folder.PathOf("titled.pdf");
 
         // Act: merge, keep the last pages, set a title, then inspect and extract the text
         Assert.Equal(0, Dispatch(folder, "merge", "-o", merged, a, b).ExitCode);
@@ -87,9 +88,9 @@ public class CommandsSubsystemTests
     public void CommandsSubsystem_InfoEncrypted_UserAndOwnerPassword_ReportsCredentialThenDecryptedCopy()
     {
         // Arrange: an RC4-40 encrypted file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("secret.pdf", LoadEncryptedFixture("encrypted-rc4-40-r2-user-password.pdf"));
-        var copy = folder.File("plain.pdf");
+        var copy = folder.PathOf("plain.pdf");
 
         // Act: inspect with each password, decrypt, and inspect the copy
         var user = Dispatch(folder, "info", path, "--password", "user-secret");
@@ -113,16 +114,16 @@ public class CommandsSubsystemTests
     public void CommandsSubsystem_MergeAndPages_CarryFeaturesWithPages()
     {
         // Arrange: a two-page and a one-page file with bookmarks and fields, and a tagged file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var a = folder.Write("a.pdf", CreateFeatureDocument(2));
         var b = folder.Write("b.pdf", CreateFeatureDocument(1));
         var tagged = folder.Write("tagged.pdf", CreateTaggedDocument());
-        var merged = folder.File("merged.pdf");
-        var selected = folder.File("selected.pdf");
-        var deleted = folder.File("deleted.pdf");
-        var plain = folder.File("plain.pdf");
-        var mergedTagged = folder.File("merged-tagged.pdf");
-        var plainTagged = folder.File("plain-tagged.pdf");
+        var merged = folder.PathOf("merged.pdf");
+        var selected = folder.PathOf("selected.pdf");
+        var deleted = folder.PathOf("deleted.pdf");
+        var plain = folder.PathOf("plain.pdf");
+        var mergedTagged = folder.PathOf("merged-tagged.pdf");
+        var plainTagged = folder.PathOf("plain-tagged.pdf");
 
         // Act: merge, select from the merge, delete from the merge, merge without features, and merge tagged files
         Assert.Equal(0, Dispatch(folder, "merge", "-o", merged, a, b).ExitCode);
@@ -150,7 +151,7 @@ public class CommandsSubsystemTests
     public void CommandsSubsystem_CheckCommands_GoodAndBadFiles_ReturnExpectedExitCodes()
     {
         // Arrange: a signed document, a tampered copy, and a PDF/UA document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var signed = CreateSignedDocument(out _);
         var good = folder.Write("signed.pdf", signed);
         var bad = folder.Write("tampered.pdf", Tamper(signed));
@@ -171,7 +172,7 @@ public class CommandsSubsystemTests
     public void CommandsSubsystem_OutputProtection_InputAsOutput_RefusedByEveryWritingCommand()
     {
         // Arrange: an input file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(2));
         var original = File.ReadAllBytes(path);
 
@@ -200,9 +201,9 @@ public class CommandsSubsystemTests
     public void CommandsSubsystem_Decrypt_CopyOfDocument_CanBeInspected()
     {
         // Arrange: a document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("a.pdf", CreateDocument(2, "Copy me"));
-        var copy = folder.File("copy.pdf");
+        var copy = folder.PathOf("copy.pdf");
 
         // Act: decrypt it, then inspect the copy
         Assert.Equal(0, Dispatch(folder, "decrypt", path, "-o", copy).ExitCode);

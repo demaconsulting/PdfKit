@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.HelpCards.Catalog;
 using DemaConsulting.HelpCards.Testing;
 using DemaConsulting.PdfKit.Tool.Cli;
@@ -140,7 +141,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_ValidateWithTrxResults_Requested_GeneratesTrxFile()
     {
         // Arrange: temporary TRX results file path
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var resultsFile = workspace.PathOf("integration_test.trx");
 
         // Act: run validation with TRX results output
@@ -168,7 +169,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_ResultAlias_LegacyFlag_WritesResultsFile()
     {
         // Arrange: temporary TRX results file path; use legacy --result alias
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var resultsFile = workspace.PathOf("integration_test.trx");
 
         // Act: run validation with legacy --result alias
@@ -192,7 +193,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_ValidateWithBadExtension_ExtensionInvalid_ReturnsNonZero()
     {
         // Arrange: unsupported results file extension triggers WriteError → ExitCode 1
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var resultsFile = workspace.PathOf("integration_test.bad");
 
         // Act: run validation with unsupported extension
@@ -237,7 +238,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_LogFlag_Provided_WritesOutputToFile()
     {
         // Arrange: temporary log file path
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var logFile = workspace.PathOf("integration_test.log");
 
         // Act: run the tool with log flag
@@ -264,7 +265,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_ValidateWithXmlResults_Requested_GeneratesJUnitFile()
     {
         // Arrange: temporary XML results file path
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var resultsFile = workspace.PathOf("integration_test.xml");
 
         // Act: run validation with JUnit XML results output
@@ -312,7 +313,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_OutputFiles_MissingFolder_CreatesFolders()
     {
         // Arrange: log and results paths below folders that do not exist
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var logFile = workspace.PathOf(Path.Join("logs", "tool.log"));
         var resultsFile = workspace.PathOf(Path.Join("results", "validation.trx"));
 
@@ -340,7 +341,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_LogFlag_FolderCannotBeCreated_ReportsError()
     {
         // Arrange: a file that stands where the folder of the log file must be
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var blockingFile = workspace.Write("blocker.txt", "not a folder");
 
         // Act: run the tool with a log file inside the blocking file
@@ -364,7 +365,7 @@ public partial class PdfKitToolTests
     public void PdfKitTool_ResultsFlag_FolderCannotBeCreated_ReportsError()
     {
         // Arrange: a file that stands where the folder of the results file must be
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var blockingFile = workspace.Write("blocker.txt", "not a folder");
 
         // Act: run validation with the results file inside the blocking file
@@ -390,8 +391,8 @@ public partial class PdfKitToolTests
     public void PdfKitTool_LogFlag_FollowedByOption_ReportsMissingValue()
     {
         // Arrange: an empty working folder, so a stray file named '--silent' would be visible
-        using var workspace = TempWorkspace.Create();
-        var workDir = workspace.Root;
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
+        var workDir = workspace.Path;
 
         // Act: run the tool with another option where the log file name belongs
         var exitCode = Runner.RunInDirectory(

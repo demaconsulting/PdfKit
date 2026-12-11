@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Cli;
 
 namespace DemaConsulting.PdfKit.Tool.Tests;
@@ -171,7 +172,7 @@ public class ContextTests
     public void Context_Create_LogFlag_OpensLogFile()
     {
         // Arrange: setup test conditions
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var logFile = workspace.PathOf("test.log");
 
         // Act: execute the operation being tested
@@ -512,7 +513,7 @@ public class ContextTests
     public void Context_WriteError_WritesToLogFile()
     {
         // Arrange: setup test conditions
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var logFile = workspace.PathOf("test.log");
 
         // Act - use silent to avoid console output; verify the error still goes to the log
@@ -536,8 +537,8 @@ public class ContextTests
     {
         // Arrange: a path that cannot be opened as a file (directory or invalid characters)
         // Use a directory path so it cannot be opened as a file
-        using var workspace = TempWorkspace.Create();
-        var invalidLogPath = workspace.Root; // the folder itself, not a file
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
+        var invalidLogPath = workspace.Path; // the folder itself, not a file
 
         // Act & Assert
         Assert.Throws<InvalidOperationException>(() => Context.Create(["--log", invalidLogPath]));
@@ -550,7 +551,7 @@ public class ContextTests
     public void Context_Create_LogFlag_MissingFolder_CreatesLogFile()
     {
         // Arrange: a log file path below a folder that does not exist
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var logFile = workspace.PathOf(Path.Join("missing", "deeper", "output.log"));
 
         // Act: open the log and write to it
@@ -570,7 +571,7 @@ public class ContextTests
     public void Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent()
     {
         // Arrange: a log file with old content
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var logFile = workspace.Write("old.log", "OLD CONTENT THAT IS LONGER THAN THE NEW LOG");
 
         // Act: open the log and write to it
@@ -583,7 +584,30 @@ public class ContextTests
         var content = File.ReadAllText(logFile);
         Assert.Contains("New message", content);
         Assert.DoesNotContain("OLD CONTENT", content);
-        Assert.Equal([logFile], Directory.GetFileSystemEntries(workspace.Root));
+        Assert.Equal([logFile], Directory.GetFileSystemEntries(workspace.Path));
+    }
+
+    /// <summary>
+    ///     Test that a log file that is a hard link to another file is replaced as a name and never written through.
+    /// </summary>
+    [Fact]
+    public void Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile()
+    {
+        // Arrange: a file and a hard link to its data, which hard links need no privilege to create
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
+        var other = workspace.Write("other.txt", "OTHER FILE");
+        var logFile = workspace.PathOf("linked.log");
+        Assert.True(LinkHelper.TryCreateHardLink(logFile, other), "A hard link should be creatable on every platform.");
+
+        // Act: open the log through the hard link and write to it
+        using (var context = Context.Create(["--log", logFile]))
+        {
+            context.WriteLine("New message");
+        }
+
+        // Assert: the other file keeps its content and the log name holds the new message
+        Assert.Equal("OTHER FILE", File.ReadAllText(other));
+        Assert.Contains("New message", File.ReadAllText(logFile));
     }
 
     /// <summary>
@@ -593,7 +617,7 @@ public class ContextTests
     public void Context_Create_LogFlag_OpenFails_KeepsPreviousLog()
     {
         // Arrange: a log file with old content that another handle holds exclusively, so it cannot be opened again
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var logFile = workspace.Write("old.log", "PREVIOUS LOG");
         using var holder = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.None);
 
@@ -669,7 +693,7 @@ public class ContextTests
     public void Context_Create_LogFlag_FolderCannotBeCreated_ThrowsInvalidOperationException()
     {
         // Arrange: a file that stands where the folder of the log file must be
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var blockingFile = workspace.Write("blocker.txt", "not a folder");
 
         // Act & Assert: the usual log-open error is reported

@@ -39,6 +39,7 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest</AnalysisLevel>
+    <FileScopeBannedApis>true</FileScopeBannedApis>
 
     <!-- SBOM Configuration -->
     <GenerateSBOM>true</GenerateSBOM>
@@ -49,7 +50,7 @@
 
   <!-- Runtime Dependencies -->
   <ItemGroup>
-    <PackageReference Include="DemaConsulting.FileScope" Version="0.1.0-beta.2" />
+    <PackageReference Include="DemaConsulting.FileScope" Version="0.1.0-beta.3" />
     <PackageReference Include="DemaConsulting.HelpCards" Version="0.1.0" />
     <PackageReference Include="DemaConsulting.TestResults" Version="1.10.0" />
   </ItemGroup>
@@ -81,16 +82,12 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <!-- Banned-API analyzer: BannedSymbols.txt bans direct System.IO file-system access so that all file and path
-         access goes through DemaConsulting.FileScope (see docs/design/shared/file-scope.md) -->
+    <!-- Banned-API analyzer: FileScope's shipped list (FileScopeBannedApis) bans direct System.IO file-system access so
+         that all file and path access goes through DemaConsulting.FileScope (see docs/design/shared/file-scope.md) -->
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="4.14.0">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-  </ItemGroup>
-
-  <ItemGroup>
-    <AdditionalFiles Include="BannedSymbols.txt" />
   </ItemGroup>
 
   <!-- Project References -->

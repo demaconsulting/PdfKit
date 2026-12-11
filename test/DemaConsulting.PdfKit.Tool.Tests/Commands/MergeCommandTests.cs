@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
 
@@ -35,10 +36,10 @@ public class MergeCommandTests
     public void MergeCommand_Run_TwoFiles_ConcatenatesPages()
     {
         // Arrange: a two-page file and a one-page file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var a = folder.Write("a.pdf", CreateDocument(2));
         var b = folder.Write("b.pdf", CreateDocument(1));
-        var output = folder.File("merged.pdf");
+        var output = folder.PathOf("merged.pdf");
 
         // Act: merge b first, then a
         var (text, exitCode) = Run(folder, MergeCommand.Run, "-o", output, b, a);
@@ -57,11 +58,11 @@ public class MergeCommandTests
     public void MergeCommand_Run_BookmarksAndFields_FollowPagesUnlessSwitchedOff()
     {
         // Arrange: a two-page and a one-page file, each with bookmarks and fields
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var a = folder.Write("a.pdf", CreateFeatureDocument(2));
         var b = folder.Write("b.pdf", CreateFeatureDocument(1));
-        var all = folder.File("all.pdf");
-        var plain = folder.File("plain.pdf");
+        var all = folder.PathOf("all.pdf");
+        var plain = folder.PathOf("plain.pdf");
 
         // Act: merge by default, then without bookmarks and fields
         Run(folder, MergeCommand.Run, "-o", all, a, b);
@@ -79,11 +80,11 @@ public class MergeCommandTests
     public void MergeCommand_Run_DocumentInfo_FromFirstInputUnlessSwitchedOff()
     {
         // Arrange: a titled and an untitled file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var titled = folder.Write("titled.pdf", CreateDocument(1, "First title"));
         var other = folder.Write("other.pdf", CreateDocument(1, "Second title"));
-        var kept = folder.File("kept.pdf");
-        var dropped = folder.File("dropped.pdf");
+        var kept = folder.PathOf("kept.pdf");
+        var dropped = folder.PathOf("dropped.pdf");
 
         // Act
         Run(folder, MergeCommand.Run, "-o", kept, titled, other);
@@ -103,10 +104,10 @@ public class MergeCommandTests
     public void MergeCommand_Run_Structure_KeptUnlessSwitchedOff()
     {
         // Arrange: a tagged file named twice
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var tagged = folder.Write("tagged.pdf", CreateTaggedDocument());
-        var kept = folder.File("kept.pdf");
-        var plain = folder.File("plain.pdf");
+        var kept = folder.PathOf("kept.pdf");
+        var plain = folder.PathOf("plain.pdf");
 
         // Act: merge by default, then without the structure
         Run(folder, MergeCommand.Run, "-o", kept, tagged, tagged);
@@ -126,10 +127,10 @@ public class MergeCommandTests
     public void MergeCommand_Run_InputWithRange_TakesOnlyThosePages()
     {
         // Arrange: a four-page file and a one-page file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var a = folder.Write("a.pdf", CreateDocument(4));
         var b = folder.Write("b.pdf", CreateDocument(1));
-        var output = folder.File("merged.pdf");
+        var output = folder.PathOf("merged.pdf");
 
         // Act: take pages 2-3 and 4 of a, then all of b
         Run(folder, MergeCommand.Run, "--output", output, $"{a}:2-3,4", b);
@@ -150,10 +151,10 @@ public class MergeCommandTests
     public void MergeCommand_SplitRanges_Argument_SplitsOnlyRanges(string argument, string path, string? ranges)
     {
         // Arrange: a scope over a folder; the path is rooted or does not exist, so only the shape of the argument counts
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
 
         // Act: split the argument
-        var result = MergeCommand.SplitRanges(workspace.Files, argument);
+        var result = MergeCommand.SplitRanges(workspace.Scope, argument);
 
         // Assert: only a trailing range list is split off
         Assert.Equal((path, ranges), result);
@@ -168,11 +169,11 @@ public class MergeCommandTests
         // Arrange: a file whose name ends in a colon and digits; a colon is not valid in a Windows file name, so on
         // Windows the file has a plain name and the test only shows that an existing file is never split
         var name = OperatingSystem.IsWindows() ? "a.pdf" : "a.pdf:2";
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var path = workspace.Write(name, CreateDocument(1));
 
         // Act / Assert: the whole argument is the path while the file exists
-        Assert.Equal((path, null), MergeCommand.SplitRanges(workspace.Files, path));
+        Assert.Equal((path, null), MergeCommand.SplitRanges(workspace.Scope, path));
     }
 
     /// <summary>
@@ -188,12 +189,12 @@ public class MergeCommandTests
             Assert.Skip("A colon is not valid in a Windows folder name.");
         }
 
-        using var workspace = TempWorkspace.Create();
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var folder = workspace.PathOf("folder:1");
         Directory.CreateDirectory(folder);
 
         // Act: split the argument that names the folder
-        var result = MergeCommand.SplitRanges(workspace.Files, folder);
+        var result = MergeCommand.SplitRanges(workspace.Scope, folder);
 
         // Assert: the folder is not a file, so the range is split off
         Assert.Equal((workspace.PathOf("folder"), "1"), result);
@@ -206,7 +207,7 @@ public class MergeCommandTests
     public void MergeCommand_Run_OutputIsInput_ThrowsArgumentException()
     {
         // Arrange: an input file
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var a = folder.Write("a.pdf", CreateDocument(1));
         var original = File.ReadAllBytes(a);
 
@@ -225,7 +226,7 @@ public class MergeCommandTests
     public void MergeCommand_Run_MissingOutputOrInputs_ThrowsArgumentException()
     {
         // Arrange: a context that writes to a log
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var a = folder.Write("a.pdf", CreateDocument(1));
 
         // Act / Assert: no output, then no input
@@ -240,10 +241,10 @@ public class MergeCommandTests
     public void MergeCommand_Run_RangeOutOfRange_ThrowsArgumentException()
     {
         // Arrange: a one-page input
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var a = folder.Write("a.pdf", CreateDocument(1));
 
         // Act / Assert: page 2 does not exist
-        Assert.Throws<ArgumentException>(() => Run(folder, MergeCommand.Run, "-o", folder.File("o.pdf"), $"{a}:2"));
+        Assert.Throws<ArgumentException>(() => Run(folder, MergeCommand.Run, "-o", folder.PathOf("o.pdf"), $"{a}:2"));
     }
 }

@@ -178,7 +178,7 @@ internal static class Validation
 
         try
         {
-            using var tempDir = new TemporaryDirectory();
+            using var tempDir = ScratchDirectory.Create("pdfkit_validation_");
             var logFile = tempDir.PathOf("version-test.log");
 
             // Build command line arguments
@@ -201,7 +201,7 @@ internal static class Validation
             if (exitCode == 0)
             {
                 // Read log content
-                var logContent = tempDir.Files.ReadAllText(logFile);
+                var logContent = tempDir.Scope.ReadAllText(logFile);
 
                 // Verify version string is in log (version contains dots like 0.0.0)
                 var versionPattern = new System.Text.RegularExpressions.Regex(
@@ -250,7 +250,7 @@ internal static class Validation
 
         try
         {
-            using var tempDir = new TemporaryDirectory();
+            using var tempDir = ScratchDirectory.Create("pdfkit_validation_");
             var logFile = tempDir.PathOf("help-test.log");
 
             // Build command line arguments
@@ -273,7 +273,7 @@ internal static class Validation
             if (exitCode == 0)
             {
                 // Read log content
-                var logContent = tempDir.Files.ReadAllText(logFile);
+                var logContent = tempDir.Scope.ReadAllText(logFile);
 
                 // Verify help text is in log
                 if (logContent.Contains("Usage:") && logContent.Contains("Options:"))
@@ -317,7 +317,7 @@ internal static class Validation
     /// </remarks>
     private static void RunCommandTests(Context context, DemaConsulting.TestResults.TestResults testResults)
     {
-        (string Name, Action<TemporaryDirectory> Check)[] tests =
+        (string Name, Action<ScratchDirectory> Check)[] tests =
         [
             ("PdfKitTool_InfoCommand", CheckInfoCommand),
             ("PdfKitTool_TextCommand", CheckTextCommand),
@@ -336,7 +336,7 @@ internal static class Validation
             var test = CreateTestResult(name);
             try
             {
-                using var tempDir = new TemporaryDirectory();
+                using var tempDir = ScratchDirectory.Create("pdfkit_validation_");
                 check(tempDir);
                 test.Outcome = DemaConsulting.TestResults.TestOutcome.Passed;
                 context.WriteLine($"✓ {name} - Passed");
@@ -356,7 +356,7 @@ internal static class Validation
     ///     Checks that <c>info</c> reports the pages and the title of a generated document.
     /// </summary>
     /// <param name="dir">The temporary folder of the test.</param>
-    private static void CheckInfoCommand(TemporaryDirectory dir)
+    private static void CheckInfoCommand(ScratchDirectory dir)
     {
         var path = WriteDocument(dir, "info.pdf", 2, "Self-test");
         var (exitCode, output) = RunCommand(dir, "info", path);
@@ -367,7 +367,7 @@ internal static class Validation
     ///     Checks that <c>text</c> prints the text of the pages, in reading order and raw.
     /// </summary>
     /// <param name="dir">The temporary folder of the test.</param>
-    private static void CheckTextCommand(TemporaryDirectory dir)
+    private static void CheckTextCommand(ScratchDirectory dir)
     {
         var path = WriteDocument(dir, "text.pdf", 2);
         var (exitCode, output) = RunCommand(dir, "text", path, "--pages", "2");
@@ -380,10 +380,10 @@ internal static class Validation
     ///     Checks that <c>structure</c> prints the tag tree of a generated tagged document.
     /// </summary>
     /// <param name="dir">The temporary folder of the test.</param>
-    private static void CheckStructureCommand(TemporaryDirectory dir)
+    private static void CheckStructureCommand(ScratchDirectory dir)
     {
         var path = dir.PathOf("tagged.pdf");
-        dir.Files.WriteFile(path, CreateTaggedDocument());
+        dir.Scope.WriteFile(path, CreateTaggedDocument());
         var (exitCode, output) = RunCommand(dir, "structure", path);
         Expect(exitCode == 0 && output.Contains("H1") && output.Contains("Self-test heading"), $"structure gave exit code {exitCode}: {output}");
     }
@@ -392,7 +392,7 @@ internal static class Validation
     ///     Checks that <c>merge</c> combines pages of two documents.
     /// </summary>
     /// <param name="dir">The temporary folder of the test.</param>
-    private static void CheckMergeCommand(TemporaryDirectory dir)
+    private static void CheckMergeCommand(ScratchDirectory dir)
     {
         var first = WriteDocument(dir, "first.pdf", 2);
         var second = WriteDocument(dir, "second.pdf", 2);
@@ -407,7 +407,7 @@ internal static class Validation
     ///     Checks that <c>pages</c> deletes and rotates pages.
     /// </summary>
     /// <param name="dir">The temporary folder of the test.</param>
-    private static void CheckPagesCommand(TemporaryDirectory dir)
+    private static void CheckPagesCommand(ScratchDirectory dir)
     {
         var path = WriteDocument(dir, "pages.pdf", 3);
         var shorter = dir.PathOf("shorter.pdf");
@@ -423,7 +423,7 @@ internal static class Validation
     ///     Checks that <c>metadata</c> sets a title that it then prints.
     /// </summary>
     /// <param name="dir">The temporary folder of the test.</param>
-    private static void CheckMetadataCommand(TemporaryDirectory dir)
+    private static void CheckMetadataCommand(ScratchDirectory dir)
     {
         var path = WriteDocument(dir, "metadata.pdf", 1);
         var titled = dir.PathOf("titled.pdf");
@@ -437,7 +437,7 @@ internal static class Validation
     ///     Checks that <c>decrypt</c> writes a readable copy of a document.
     /// </summary>
     /// <param name="dir">The temporary folder of the test.</param>
-    private static void CheckDecryptCommand(TemporaryDirectory dir)
+    private static void CheckDecryptCommand(ScratchDirectory dir)
     {
         var path = WriteDocument(dir, "decrypt.pdf", 2);
         var copy = dir.PathOf("copy.pdf");
@@ -451,22 +451,22 @@ internal static class Validation
     ///     Checks that <c>verify</c> trusts the signature of a signed document, and rejects a tampered copy.
     /// </summary>
     /// <param name="dir">The temporary folder of the test.</param>
-    private static void CheckVerifyCommand(TemporaryDirectory dir)
+    private static void CheckVerifyCommand(ScratchDirectory dir)
     {
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest("CN=PdfKit Self-Test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
         var root = dir.PathOf("root.cer");
-        dir.Files.WriteFile(root, certificate.Export(X509ContentType.Cert));
+        dir.Scope.WriteFile(root, certificate.Export(X509ContentType.Cert));
 
         // Sign a generated document, then change a byte of the header version of a copy to break its digest
-        var unsigned = dir.Files.ReadAllBytes(WriteDocument(dir, "unsigned.pdf", 1));
+        var unsigned = dir.Scope.ReadAllBytes(WriteDocument(dir, "unsigned.pdf", 1));
         var signed = PdfDocumentSigner.SignAsync(unsigned, new PdfCertificateSigner(certificate)).GetAwaiter().GetResult();
         var signedPath = dir.PathOf("signed.pdf");
-        dir.Files.WriteFile(signedPath, signed);
+        dir.Scope.WriteFile(signedPath, signed);
         var tamperedPath = dir.PathOf("tampered.pdf");
         signed[7] = signed[7] == (byte)'3' ? (byte)'4' : (byte)'3';
-        dir.Files.WriteFile(tamperedPath, signed);
+        dir.Scope.WriteFile(tamperedPath, signed);
 
         var (exitCode, output) = RunCommand(dir, "verify", signedPath, "--trust", root);
         var (tamperedExitCode, tamperedOutput) = RunCommand(dir, "verify", tamperedPath);
@@ -478,7 +478,7 @@ internal static class Validation
     ///     Checks that <c>check-ua</c> reports the issues of an untagged document with exit code 1.
     /// </summary>
     /// <param name="dir">The temporary folder of the test.</param>
-    private static void CheckCheckUaCommand(TemporaryDirectory dir)
+    private static void CheckCheckUaCommand(ScratchDirectory dir)
     {
         var path = WriteDocument(dir, "untagged.pdf", 1);
         var (exitCode, output) = RunCommand(dir, "check-ua", path);
@@ -491,7 +491,7 @@ internal static class Validation
     /// <param name="dir">The temporary folder of the test.</param>
     /// <param name="args">The command and its arguments.</param>
     /// <returns>The exit code and the log text.</returns>
-    private static (int ExitCode, string Output) RunCommand(TemporaryDirectory dir, params string[] args)
+    private static (int ExitCode, string Output) RunCommand(ScratchDirectory dir, params string[] args)
     {
         var log = dir.PathOf($"{Guid.NewGuid()}.log");
         int exitCode;
@@ -501,7 +501,7 @@ internal static class Validation
             exitCode = testContext.ExitCode;
         }
 
-        return (exitCode, dir.Files.ReadAllText(log));
+        return (exitCode, dir.Scope.ReadAllText(log));
     }
 
     /// <summary>
@@ -527,7 +527,7 @@ internal static class Validation
     /// <param name="pageCount">The number of pages.</param>
     /// <param name="title">The title of the document, or <see langword="null"/> for none.</param>
     /// <returns>The path of the file.</returns>
-    private static string WriteDocument(TemporaryDirectory dir, string name, int pageCount, string? title = null)
+    private static string WriteDocument(ScratchDirectory dir, string name, int pageCount, string? title = null)
     {
         using var document = PdfDocument.Create();
         for (var number = 1; number <= pageCount; number++)
@@ -539,7 +539,7 @@ internal static class Validation
 
         document.Info.Title = title;
         var path = dir.PathOf(name);
-        dir.Files.WriteFile(path, document.ToArray());
+        dir.Scope.WriteFile(path, document.ToArray());
         return path;
     }
 
@@ -674,66 +674,5 @@ internal static class Validation
         test.Outcome = DemaConsulting.TestResults.TestOutcome.Failed;
         test.ErrorMessage = $"Exception: {ex.Message}";
         context.WriteError($"✗ {testName} - FAILED: {ex.Message}");
-    }
-
-    /// <summary>
-    ///     Represents a temporary directory that is automatically deleted when disposed.
-    /// </summary>
-    /// <remarks>
-    ///     FileScope has no scratch folder or folder-tree deletion yet (both are planned), so the folder is created
-    ///     and deleted by <see cref="FileScopeGaps"/>, the one unit that uses the System.IO types banned by
-    ///     <c>BannedSymbols.txt</c>. Every file inside the folder is read and written through <see cref="Files"/>.
-    /// </remarks>
-    private sealed class TemporaryDirectory : IDisposable
-    {
-        /// <summary>
-        ///     Gets the path to the temporary directory.
-        /// </summary>
-        public string DirectoryPath { get; }
-
-        /// <summary>
-        ///     Gets the file scope whose base folder is the temporary directory.
-        /// </summary>
-        public Scope Files { get; }
-
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="TemporaryDirectory"/> class.
-        /// </summary>
-        /// <exception cref="InvalidOperationException">Thrown when the folder cannot be created.</exception>
-        public TemporaryDirectory()
-        {
-            try
-            {
-                DirectoryPath = FileScopeGaps.CreateScratchFolder("pdfkit_validation_");
-                Files = Scope.Trusted(DirectoryPath);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                throw new InvalidOperationException($"Failed to create temporary directory: {ex.Message}", ex);
-            }
-        }
-
-        /// <summary>
-        ///     Gets the path of an entry of the temporary directory.
-        /// </summary>
-        /// <param name="name">The relative path of the entry.</param>
-        /// <returns>The path of the entry.</returns>
-        public string PathOf(string name) => FsPath.Join(DirectoryPath, name);
-
-        /// <summary>
-        ///     Deletes the temporary directory and all its contents.
-        /// </summary>
-        public void Dispose()
-        {
-            Files.Dispose();
-            try
-            {
-                FileScopeGaps.DeleteTree(DirectoryPath);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Ignore cleanup errors during disposal
-            }
-        }
     }
 }

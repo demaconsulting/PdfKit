@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
 
@@ -35,7 +36,7 @@ public class TextCommandTests
     public void TextCommand_Run_AllPages_PrintsEachPageAfterSeparator()
     {
         // Arrange: a three-page document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("three.pdf", CreateDocument(3));
 
         // Act: run the command
@@ -57,7 +58,7 @@ public class TextCommandTests
     public void TextCommand_Run_PageRange_PrintsOnlyThosePages()
     {
         // Arrange: a four-page document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("four.pdf", CreateDocument(4));
 
         // Act: ask for pages 2 and 4
@@ -77,7 +78,7 @@ public class TextCommandTests
     public void TextCommand_Run_RawOption_PrintsContentOrderText()
     {
         // Arrange: a two-page document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("two.pdf", CreateDocument(2));
 
         // Act: run the command with --raw
@@ -97,7 +98,7 @@ public class TextCommandTests
     public void TextCommand_Run_TaggedDocument_PrintsStructureText()
     {
         // Arrange: a tagged document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("tagged.pdf", CreateTaggedDocument());
 
         // Act: run the command
@@ -117,7 +118,7 @@ public class TextCommandTests
     public void TextCommand_Run_IncludeDecorations_KeepsDecorationsInPosition()
     {
         // Arrange: a four-page document with a header, a footer, and a page number on every page
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("decorated.pdf", CreateDecoratedDocument(4));
 
         // Act: run the command without and with the option, for all pages (detection needs the neighboring pages)
@@ -146,7 +147,7 @@ public class TextCommandTests
     public void TextCommand_Run_PageOutOfRange_ThrowsArgumentException()
     {
         // Arrange: a one-page document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("one.pdf", CreateDocument(1));
 
         // Act / Assert: page 2 does not exist

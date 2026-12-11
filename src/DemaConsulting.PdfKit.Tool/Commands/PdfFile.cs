@@ -122,7 +122,16 @@ internal static class PdfFile
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(path);
-        return files.TryGetInfo(path, out var info, out _) && info.Kind == EntryKind.File;
+        try
+        {
+            return files.FileExists(path);
+        }
+        catch (Exception ex) when (ex is PathException or PathAccessException)
+        {
+            // A path the scope refuses (such as 'a.pdf:1-3', where ':' names an alternate stream on Windows) does not
+            // name a file; FileScope has no Try form of FileExists
+            return false;
+        }
     }
 
     /// <summary>
@@ -187,9 +196,9 @@ internal static class PdfFile
     /// <returns>The output path.</returns>
     /// <remarks>
     ///     Two paths name the same file when their real paths are equal under the comparison of
-    ///     <see cref="PathIdentity"/>: FileScope reports the real path of an existing entry (links, junctions, and
-    ///     the on-disk spelling resolved), and for an output that does not exist yet, the real path of its folder
-    ///     plus its name.
+    ///     <see cref="PathIdentity"/> (<see cref="Scope.TryGetRealPath"/> resolves links, junctions, and the on-disk
+    ///     spelling, also for an output that does not exist yet), or when both exist and have the same file identity
+    ///     (<see cref="Scope.TryIsSameFile"/>), which also recognizes two hard links of one file.
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="files"/> or <paramref name="inputs"/> is null.</exception>
     /// <exception cref="ArgumentException">
@@ -206,7 +215,7 @@ internal static class PdfFile
         }
 
         var realOutput = RealPath(files, output);
-        if (inputs.Any(input => PathIdentity.Comparer.Equals(RealPath(files, input), realOutput)))
+        if (inputs.Any(input => IsSame(files, input, output, realOutput)))
         {
             throw new ArgumentException($"The output file '{output}' is the input file; choose a different output file");
         }
@@ -215,28 +224,25 @@ internal static class PdfFile
     }
 
     /// <summary>
+    ///     Decides whether an input path and the output path name the same file.
+    /// </summary>
+    /// <param name="files">The file scope that resolves the paths.</param>
+    /// <param name="input">The input path as the user wrote it.</param>
+    /// <param name="output">The output path as the user wrote it.</param>
+    /// <param name="realOutput">The real path of the output.</param>
+    /// <returns><see langword="true"/> when both paths name one file.</returns>
+    private static bool IsSame(Scope files, string input, string output, string realOutput) =>
+        PathIdentity.Comparer.Equals(RealPath(files, input), realOutput) ||
+        (files.TryIsSameFile(input, output, out var same, out _) && same);
+
+    /// <summary>
     ///     Finds the real path of a path, so that two spellings of one file compare equal.
     /// </summary>
     /// <param name="files">The file scope that resolves the path.</param>
     /// <param name="path">The path as the user wrote it.</param>
-    /// <returns>
-    ///     The real path of the entry when it exists; otherwise the real path of its folder joined with its name when
-    ///     the folder exists; otherwise the lexically resolved path.
-    /// </returns>
-    private static string RealPath(Scope files, string path)
-    {
-        var resolved = files.Resolve(path);
-        if (files.TryGetInfo(resolved, out var info, out _))
-        {
-            return info.FinalPath;
-        }
-
-        var folder = Path.GetDirectoryName(resolved);
-        return folder != null && files.TryGetInfo(folder, out var folderInfo, out _)
-            ? FsPath.Join(folderInfo.FinalPath, Path.GetFileName(resolved))
-            : resolved;
-    }
-
+    /// <returns>The real path, or the lexically resolved path when FileScope cannot determine a real path.</returns>
+    private static string RealPath(Scope files, string path) =>
+        files.TryGetRealPath(path, out var real, out _) ? real : files.Resolve(path);
     /// <summary>
     ///     Saves a document to a file, creating the folder of the file when it does not exist.
     /// </summary>
@@ -246,7 +252,7 @@ internal static class PdfFile
     /// <param name="options">The save options, or <see langword="null"/> for the defaults.</param>
     /// <remarks>
     ///     The document is streamed into a temporary file next to the output, which then replaces the output in one
-    ///     step (see <see cref="FileScopeGaps.WriteAtomic"/>), so no PDF is held in memory twice, a failure leaves no
+    ///     step (see <see cref="Scope.Write(string, Action{Stream})"/>), so no PDF is held in memory twice, a failure leaves no
     ///     partial output, and an output that is a symbolic or hard link to another file (such as an input) never
     ///     truncates that file.
     /// </remarks>
@@ -258,7 +264,7 @@ internal static class PdfFile
         ArgumentNullException.ThrowIfNull(document);
         try
         {
-            FileScopeGaps.WriteAtomic(files, output, stream => document.Save(stream, options));
+            files.Write(output, stream => document.Save(stream, options));
         }
         catch (PdfException ex)
         {

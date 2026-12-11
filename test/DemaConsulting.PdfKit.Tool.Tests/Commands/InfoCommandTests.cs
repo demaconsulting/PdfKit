@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Tool.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
 
@@ -35,7 +36,7 @@ public class InfoCommandTests
     public void InfoCommand_Run_PlainDocument_PrintsSummary()
     {
         // Arrange: a two-page document with a title
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("plain.pdf", CreateDocument(2, "Plain sample"));
 
         // Act: run the command
@@ -61,17 +62,17 @@ public class InfoCommandTests
     public void InfoCommand_Run_MixedPageSizes_PrintsOneLinePerSize()
     {
         // Arrange: three pages: Letter, A4 rotated, Letter
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         using (var document = PdfDocument.Create())
         {
             document.AddPage(PdfPageSize.Letter);
             document.AddPage(PdfPageSize.A4).Rotation = 90;
             document.AddPage(PdfPageSize.Letter);
-            File.WriteAllBytes(folder.File("mixed.pdf"), document.ToArray());
+            File.WriteAllBytes(folder.PathOf("mixed.pdf"), document.ToArray());
         }
 
         // Act: run the command
-        var (output, _) = Run(folder, InfoCommand.Run, folder.File("mixed.pdf"));
+        var (output, _) = Run(folder, InfoCommand.Run, folder.PathOf("mixed.pdf"));
 
         // Assert: the Letter pages share a line even though they are not adjacent
         Assert.Contains("Pages: 3", output, StringComparison.Ordinal);
@@ -86,18 +87,18 @@ public class InfoCommandTests
     public void InfoCommand_Run_BoxesDifferInOriginOrFraction_PrintsOneLineEach()
     {
         // Arrange: three pages with the same displayed size: one at the origin, one shifted, one 0.001 points wider
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         using (var document = PdfDocument.Create())
         {
             document.AddPage(new PdfRectangle(0, 0, 612, 792));
             document.AddPage(new PdfRectangle(10, 10, 622, 802));
             document.AddPage(new PdfRectangle(0, 0, 612.001, 792));
             document.AddPage(new PdfRectangle(0, 0, 612, 792));
-            File.WriteAllBytes(folder.File("boxes.pdf"), document.ToArray());
+            File.WriteAllBytes(folder.PathOf("boxes.pdf"), document.ToArray());
         }
 
         // Act: run the command
-        var (output, _) = Run(folder, InfoCommand.Run, folder.File("boxes.pdf"));
+        var (output, _) = Run(folder, InfoCommand.Run, folder.PathOf("boxes.pdf"));
 
         // Assert: only the identical pages 1 and 4 share a line
         Assert.Contains("pages 1,4: MediaBox 612 x 792 pt", output, StringComparison.Ordinal);
@@ -112,7 +113,7 @@ public class InfoCommandTests
     public void InfoCommand_Run_TaggedDocument_ReportsTagged()
     {
         // Arrange: a tagged document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("tagged.pdf", CreateTaggedDocument());
 
         // Act: run the command
@@ -129,7 +130,7 @@ public class InfoCommandTests
     public void InfoCommand_Run_SignedAndTamperedDocuments_SummarizesSignatures()
     {
         // Arrange: a signed document and a copy with a changed byte
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var signed = CreateSignedDocument(out _);
         var intactPath = folder.Write("signed.pdf", signed);
         var tamperedPath = folder.Write("tampered.pdf", Tamper(signed));
@@ -150,7 +151,7 @@ public class InfoCommandTests
     public void InfoCommand_Run_InvalidArguments_ThrowsArgumentException()
     {
         // Arrange: a context that writes to a log
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
 
         // Act / Assert: each invalid call is an argument error
         Assert.Throws<ArgumentException>(() => Run(folder, InfoCommand.Run));
@@ -165,10 +166,10 @@ public class InfoCommandTests
     public void InfoCommand_Run_MissingFile_ThrowsFileNotFoundException()
     {
         // Arrange: a path that does not exist
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
 
         // Act / Assert: the command reports the missing file
-        Assert.Throws<FileNotFoundException>(() => Run(folder, InfoCommand.Run, folder.File("missing.pdf")));
+        Assert.Throws<FileNotFoundException>(() => Run(folder, InfoCommand.Run, folder.PathOf("missing.pdf")));
     }
 
     /// <summary>
@@ -194,7 +195,7 @@ public class InfoCommandTests
         string openedWith)
     {
         // Arrange: an encrypted fixture on disk
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write(fileName, LoadEncryptedFixture(fileName));
         string[] args = password is null ? [path] : [path, "--password", password];
 
@@ -221,7 +222,7 @@ public class InfoCommandTests
     public void InfoCommand_Run_PlainDocument_PrintsNoEncryptionDetails()
     {
         // Arrange: a plain document
-        using var folder = new TempFolder();
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("plain.pdf", CreateDocument(1));
 
         // Act: run the command
