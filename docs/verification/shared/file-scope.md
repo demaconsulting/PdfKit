@@ -6,16 +6,15 @@ are defined in the FileScope Shared Package Requirements document (`docs/reqstre
 ### Verification Approach
 
 FileScope is verified by its own repository. Here, each advertised feature that the `pdfkit` tool relies on is proven
-through tests of PdfKitTool that use the real package, never a mock or test double: unit tests of `PdfFile`,
-`Context`, `Validation`, and `Program` (`PdfFileTests.cs`, `ContextTests.cs`, `ValidationTests.cs`, and
-`ProgramTests.cs`), and system tests that run the built tool as a process (`PdfKitToolTests.cs` and
-`PdfKitToolTests.Commands.cs`). The tests create their temporary folders with `ScratchDirectory.Create("pdfkit_test_")`
-of FileScope (a uniquely named folder per test with a trusted scope over it); `LinkHelper`
-(`test/DemaConsulting.PdfKit.Tool.Tests/LinkHelper.cs`) creates symbolic links, junctions, and hard links where the
-platform allows, and `ScratchDirectoryExtensions` writes fixture files into the folder. The tests of the Core library
-that need temporary files use `ScratchDirectory` in the same way. Link scenarios skip where the link cannot be created,
-except the refusal of a hard link to an input and the replacement of a hard link at the log path, which need no
-privilege and always run; every requirement also has tests that run everywhere.
+through tests of PdfKitTool that use the real package, never a mock or test double: unit tests of `PdfFile`, `Context`,
+`Validation`, and `Program` (`PdfFileTests.cs`, `ContextTests.cs`, `ValidationTests.cs`, and `ProgramTests.cs`), and
+system tests that run the built tool as a process (`PdfKitToolTests.cs` and `PdfKitToolTests.Commands.cs`). The tests
+create their temporary folders with `ScratchDirectory.Create("pdfkit_test_")` of FileScope (a uniquely named folder per
+test with a trusted scope over it); `LinkHelper` (`test/DemaConsulting.PdfKit.Tool.Tests/LinkHelper.cs`) creates
+symbolic links, junctions, and hard links where the platform allows, and `ScratchDirectoryExtensions` writes fixture
+files into the folder. The tests of the Core library that need temporary files use `ScratchDirectory` in the same way.
+Link scenarios skip where the link cannot be created, except the refusal of a hard link to an input, which needs no
+privilege and always runs; every requirement also has tests that run everywhere.
 
 The tests prove that the tool gets what it needs from the package; they do not re-verify the internals of the package
 (race safety, link policies, glob matching, and the other features that the tool does not use). The banned-API list
@@ -65,21 +64,9 @@ and a results folder that is a file is reported as an error. Tested by
 `Validation_Run_WithResultsFolderBlockedByFile_ReportsError`, `PdfKitTool_OutputFiles_MissingFolder_CreatesFolders`, and
 `PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles`.
 
-**Exclusive Create** (`PdfKit-Shared-FileScope-ExclusiveCreate`): The log file is created exclusively after the old log
-was deleted: its missing folders are created, an old log is replaced and not appended to, a log that is a hard link to
-another file is replaced and the other file keeps its content, a log whose old file cannot be deleted (another handle
-holds it) fails the open and keeps the previous content, and a log folder that cannot be created is an error. Tested by
-`Context_Create_LogFlag_MissingFolder_CreatesLogFile`,
-`Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent`,
-`Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile`,
-`Context_Create_LogFlag_OpenFails_KeepsPreviousLog`, and
-`Context_Create_LogFlag_FolderCannotBeCreated_ThrowsInvalidOperationException`.
-
 **Existence Check** (`PdfKit-Shared-FileScope-ExistenceCheck`): `PdfFile.IsFile` is true for a file only, and false for
-a folder, a missing path, and a path that the scope refuses (a NUL character); the log file is deleted only when it
-exists, so a new log is created both next to an old log and in a missing folder. Tested by
-`PdfFile_IsFile_FileFolderMissingAndInvalid_OnlyFileIsTrue`,
-`Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent`, and `Context_Create_LogFlag_MissingFolder_CreatesLogFile`.
+a folder, a missing path, and a path that the scope refuses (a NUL character). Tested by
+`PdfFile_IsFile_FileFolderMissingAndInvalid_OnlyFileIsTrue`.
 
 **Real Path** (`PdfKit-Shared-FileScope-RealPath`): An output that is the input through a parent-segment spelling, a
 relative dot-segment spelling, a letter-case variant (Windows and macOS), a symbolic link to the input, a link to the
@@ -103,8 +90,7 @@ self-tests run in a `ScratchDirectory` that holds their documents and logs, and 
 library keeps its fixtures in one; a successful `merge` and `pages` run leaves no file behind next to its output. The
 link-safe tree deletion (never entering a link or touching its target) is a behavior of the package itself, which its
 own repository verifies. Tested by `Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest`,
-`Validation_Run_WithSilentContext_ExitCodeIsZero`, `PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles`, and
-`Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent`.
+`Validation_Run_WithSilentContext_ExitCodeIsZero`, and `PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles`.
 
 **Join Paths** (`PdfKit-Shared-FileScope-JoinPaths`): The paths of the scratch folder of the self-test and of the test
 workspace are built with `FsPath.Join`, and every command self-test and save into a nested folder works on them. The
@@ -126,7 +112,6 @@ exit code 1, with no `Unexpected error`. Tested by `Program_Main_LogPathWithNulC
 - **`PdfKit-Shared-FileScope-BaseFolder`**: Base Folder scenario
 - **`PdfKit-Shared-FileScope-ReadFile`**: Read File scenario
 - **`PdfKit-Shared-FileScope-AtomicWrite`**: Atomic Write scenario
-- **`PdfKit-Shared-FileScope-ExclusiveCreate`**: Exclusive Create scenario
 - **`PdfKit-Shared-FileScope-ExistenceCheck`**: Existence Check scenario
 - **`PdfKit-Shared-FileScope-RealPath`**: Real Path scenario
 - **`PdfKit-Shared-FileScope-FileIdentity`**: File Identity scenario

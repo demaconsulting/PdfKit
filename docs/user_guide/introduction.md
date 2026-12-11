@@ -4303,10 +4303,9 @@ Write output to a log file:
 pdfkit --log output.log
 ```
 
-The folder of the log file is created when it does not exist, for example with
-`--log artifacts/logs/tool.log`. An existing log file is replaced, not appended to, and only when the old file can be
-deleted, so a log that cannot be opened keeps the previous one; a link or hard link at its place is replaced, and the
-file it points to is not changed.
+The folder of the log file is created when it does not exist, for example with `--log artifacts/logs/tool.log`. An
+existing log file is overwritten, not appended to, and only once the new log is open, so a log that cannot be opened
+keeps the previous one.
 
 ## Error Handling
 

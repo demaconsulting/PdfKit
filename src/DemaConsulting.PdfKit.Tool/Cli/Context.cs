@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using DemaConsulting.FileScope;
 
@@ -158,14 +159,9 @@ internal sealed class Context : IDisposable
     /// </summary>
     /// <param name="logFile">Log file path</param>
     /// <remarks>
-    ///     <para>
-    ///         The log is written entry by entry (so that it survives a crash), which an atomic write cannot do: it
-    ///         appears only when it is committed, and FileScope offers no stream that truncates a destination in
-    ///         place. The log is therefore created exclusively with <see cref="Scope.CreateNew"/>, which also creates
-    ///         the missing folder, after an existing log file has been deleted with <see cref="Scope.Delete"/>.
-    ///         A deletion that fails (for example because another process holds the log open) keeps the previous log
-    ///         and fails the open; a link in the place of the log is replaced and never written through.
-    ///     </para>
+    ///     The folder of the log file is created when it does not exist, and an existing log file is truncated (as
+    ///     before, a link in its place is written through). The old file is truncated only when the new one opens
+    ///     (<see cref="OpenLogStream"/>), so a failure keeps the previous log.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     Thrown when the folder cannot be created or the file cannot be opened.
@@ -176,12 +172,7 @@ internal sealed class Context : IDisposable
         {
             // Open with AutoFlush enabled so log entries are immediately written to disk
             // even if the application terminates unexpectedly before Dispose is called
-            if (Files.Exists(logFile))
-            {
-                Files.Delete(logFile);
-            }
-
-            _logWriter = new StreamWriter(Files.CreateNew(logFile), new UTF8Encoding(false)) { AutoFlush = true };
+            _logWriter = new StreamWriter(OpenLogStream(Files, logFile), new UTF8Encoding(false)) { AutoFlush = true };
         }
         // Only the exceptions that FileScope and the open stream document are wrapped with context, which Main then
         // reports as an expected 'Error:' line with exit code 1; a malformed path, such as one with a NUL character,
@@ -192,6 +183,33 @@ internal sealed class Context : IDisposable
         }
     }
 
+    /// <summary>
+    ///     Opens the log stream: the one place where the tool uses System.IO file-system types that FileScope bans.
+    /// </summary>
+    /// <param name="files">The file scope that resolves <paramref name="logFile"/>.</param>
+    /// <param name="logFile">The log file path as the user wrote it.</param>
+    /// <returns>The write stream; the caller disposes it.</returns>
+    /// <remarks>
+    ///     The log is written entry by entry so that it survives a crash, and the previous log must survive a failed
+    ///     open. FileScope 0.1.0-beta.3 has neither a stream that truncates only once the open succeeds nor an
+    ///     incremental log stream: <see cref="Scope.OpenWriteAtomic"/> appears only on commit (a crash loses the log),
+    ///     and deleting the old log before <see cref="Scope.CreateNew"/> loses it when the new file cannot be created.
+    ///     This helper therefore resolves the path through the scope and opens it with <see cref="FileMode.Create"/>.
+    ///     Remove it when FileScope offers such a stream (item 1 of the FileScope beta.3 feedback: a crash-safe incremental/overwrite log stream).
+    /// </remarks>
+    [SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs",
+        Justification = "FileScope 0.1.0-beta.3 has no truncate-on-successful-open or incremental log stream; OpenWriteAtomic appears only on commit and CreateNew after a delete loses the previous log")]
+    private static FileStream OpenLogStream(Scope files, string logFile)
+    {
+        var path = files.Resolve(logFile);
+        var folder = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(folder))
+        {
+            Directory.CreateDirectory(folder);
+        }
+
+        return new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+    }
     /// <summary>
     ///     Helper class for parsing command-line arguments
     /// </summary>

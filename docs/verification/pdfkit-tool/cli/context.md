@@ -27,8 +27,8 @@ N/A - standard test environment.
   the tool given in place of a required value, and its message has no parameter-name suffix.
 - `ExitCode` is 1 after `WriteError` is called and 0 otherwise.
 - Silent mode suppresses console output but does not affect the log file.
-- An existing log file is replaced (never appended to, and a link or hard link at its path is replaced and never written
-  through), and it is kept when it cannot be deleted so the new log cannot be opened.
+- An existing log file is overwritten (never appended to) only once the new log is open, so it is kept when the new log
+  cannot be opened.
 
 #### Test Scenarios
 
@@ -197,22 +197,15 @@ an `InvalidOperationException` whose message starts with `Failed to open log fil
 This scenario is tested by
 `Context_Create_LogFlag_FolderCannotBeCreated_ThrowsInvalidOperationException`.
 
-**Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent**: `Context.Create` is called with a `--log`
-path of an existing file that holds longer old content, and `WriteLine` is called; the log file holds only
-the new message and the folder holds nothing else, because the old file is deleted and a new one created, never appended
-to. This scenario is tested by
+**Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent**: `Context.Create` is called with a `--log` path of an
+existing file that holds longer old content, and `WriteLine` is called; the log file holds only the new message and the
+folder holds nothing else, because the old content is truncated, never appended to. This scenario is tested by
 `Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent`.
 
-**Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile**: A file and a hard link to its data
-are created (no privilege is needed); `Context.Create` is called with `--log` for the hard link and `WriteLine` is
-called; the other file keeps its content and the link name holds the new message, because the link is replaced and never
-written through. This scenario is tested by
-`Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile`.
-
 **Context_Create_LogFlag_OpenFails_KeepsPreviousLog**: A log file with old content is held open exclusively by another
-handle, so it cannot be deleted; `Context.Create` is called with `--log` for it and throws an
+handle, so it cannot be opened for writing; `Context.Create` is called with `--log` for it and throws an
 `InvalidOperationException` whose message contains `Failed to open log file`, and the previous content is still in the
-file, because the old log is replaced only when it can be deleted. This scenario is tested by
+file, because the log is truncated only when the new one opens. This scenario is tested by
 `Context_Create_LogFlag_OpenFails_KeepsPreviousLog`.
 
 **Trusted file scope** (`PdfKitTool-Context-Files`): The scope of the run is a trusted scope over the working

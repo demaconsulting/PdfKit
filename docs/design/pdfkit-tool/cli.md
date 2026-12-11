@@ -87,11 +87,11 @@ passes it to all other units that produce output.
 owning all output, because the `help` command is answered before a `Context` exists.
 
 The subsystem depends on the Shared Package FileScope (see *FileScope*, the Shared Package integration design):
-`Context` owns the file scope of the run and replaces the log file through it (`Exists`, `Delete`, and `CreateNew`,
-which
-also creates the folder of the log file). The tool has no suppression of the banned-API rule: `Context`, `PdfFile`, and
-`Validation` reach the file system only through FileScope.
-the HelpCards OTS library and reads the tool version from `Program.Version`.
+`Context` owns the file scope of the run and resolves the log path with it. `Context.OpenLogStream` is the one place
+with a targeted suppression of the banned-API rule: it opens the log with `FileMode.Create` and creates the log folder,
+which FileScope 0.1.0-beta.3 cannot do (no stream that truncates only once the open succeeds). `PdfFile` and
+`Validation` reach the file system only through FileScope. Otherwise `Context` uses only .NET BCL types (`Console`,
+`StreamWriter`); `HelpCommand` uses the HelpCards OTS library and reads the tool version from `Program.Version`.
 
 `Context` only parses the command name and its arguments; it does not know the commands. The
 global options (`--silent`, `--log`, and the others) are accepted before and after the command and

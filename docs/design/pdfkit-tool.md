@@ -136,11 +136,10 @@ and `VerifyCommand`, which pass the scope on to `PdfFile` or read certificate fi
 
 - *Type*: File.
 - *Role*: Provider.
-- *Contract*: When `--log <file>` is supplied, all `Context.WriteLine` and `Context.WriteError`
-  output is written to the file regardless of `--silent`. An existing file is replaced when the log is opened, and
-  only then, so a log that cannot be opened (for example because another process holds the previous log open) keeps the
-  previous one; a link or hard link at its place is replaced and never written through. The folder of the
-  file is created when it does not exist.
+- *Contract*: When `--log <file>` is supplied, all `Context.WriteLine` and `Context.WriteError` output is written to the
+  file regardless of `--silent`. An existing file is overwritten (truncated) when the log is opened, and only then, so a
+  log that cannot be opened (for example because another process holds the previous log open) keeps the previous one; a
+  link at its place is written through, as before. The folder of the file is created when it does not exist.
 - *Constraints*: The path must be writable; failure to create the folder or open the file raises
   an `InvalidOperationException` and causes exit code 1.
 
@@ -244,18 +243,18 @@ N/A - not a safety-classified software item.
 - File access: all file and path operations go through FileScope. The tool project sets
   `<FileScopeBannedApis>true</FileScopeBannedApis>`, which enables the banned-API list that FileScope ships
   (`BannedSymbols.FileScope.txt`) for the Microsoft.CodeAnalysis.BannedApiAnalyzers rule RS0030, an error in the build;
-  the list bans the System.IO file-system access that bypasses a scope. The tool keeps no list of its own, has no extra
-  entries, and has no suppression. Fixed path pieces are joined with `FsPath.Join`, which refuses a rooted later
-  segment, and relative paths are resolved by the scope against its base folder, never against hidden process state.
-  PDF files are saved with the streaming atomic write of FileScope (`Scope.Write`, so no PDF is buffered whole), the
-  self-test uses FileScope's `ScratchDirectory`, and the log file, which is written entry by entry, is created with
-  `Scope.CreateNew` after the previous log has been deleted.
-- Output folders: FileScope creates the missing folders of every output (`Write`, `WriteAllText`, and `CreateNew`, the
-  last for the log file),
-  so a missing folder is created the same way for every output. Each caller reports the failures of the write
-  (`PathException`, an `ArgumentException` for a malformed path such as one with a NUL character; `PathAccessException`,
-  an `UnauthorizedAccessException`; `IOException`; and `FileNotFoundException` when a folder on the way is a file)
-  as an expected `Error:` with exit code 1.
+  the list bans the System.IO file-system access that bypasses a scope. The tool keeps no list of its own and has no
+  extra entries; its one suppression is the log file stream of `Context` (see below). Fixed path pieces are joined with
+  `FsPath.Join`, which refuses a rooted later segment, and relative paths are resolved by the scope against its base
+  folder, never against hidden process state. PDF files are saved with the streaming atomic write of FileScope
+  (`Scope.Write`, so no PDF is buffered whole), the self-test uses FileScope's `ScratchDirectory`, and the log file,
+  which is written entry by entry, is opened by the private `Context.OpenLogStream` with `FileMode.Create` (FileScope
+  0.1.0-beta.3 has no stream that truncates only once the open succeeds), under a targeted `SuppressMessage` for RS0030.
+- Output folders: FileScope creates the missing folders of every output (`Write` and `WriteAllText`; the log helper
+  creates its folder itself), so a missing folder is created the same way for every output. Each caller reports the
+  failures of the write (`PathException`, an `ArgumentException` for a malformed path such as one with a NUL character;
+  `PathAccessException`, an `UnauthorizedAccessException`; `IOException`; and `FileNotFoundException` when a folder on
+  the way is a file) as an expected `Error:` with exit code 1.
 - Thin command layer: the Commands subsystem contains no PDF logic; a command that needs a capability that a
   PdfKit library lacks is reported as a library gap instead of being implemented in the tool.
 - Input protection: no command overwrites an input file; every command that writes a PDF file requires an

@@ -71,27 +71,6 @@ sections:
               - PdfKitTool_OutputFiles_MissingFolder_CreatesFolders
               - PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles
 
-          - id: PdfKit-Shared-FileScope-ExclusiveCreate
-            title: >-
-              FileScope shall create a file exclusively as a writable stream, creating its missing folders and
-              failing when the name already exists, and shall delete a file, failing when the file cannot be
-              deleted.
-            justification: |
-              The log file is written entry by entry so that it survives a crash, which a write that
-              replaces the destination in one step cannot do, because that write appears only when it is
-              committed. The tool deletes the previous log and then creates the new one exclusively, so the
-              new log never reuses a link or hard link at the log path and never appends to an old log.
-              Creating its folders makes the log folder appear like every other output folder, and a delete
-              that fails (for example because another process holds the old log open) keeps the previous
-              log, which may be the only record of an earlier run.
-            tags: [shared]
-            tests:
-              - Context_Create_LogFlag_MissingFolder_CreatesLogFile
-              - Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent
-              - Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile
-              - Context_Create_LogFlag_OpenFails_KeepsPreviousLog
-              - Context_Create_LogFlag_FolderCannotBeCreated_ThrowsInvalidOperationException
-
           - id: PdfKit-Shared-FileScope-RealPath
             title: >-
               FileScope shall report the real path of an existing file or folder, or of a path that does not
@@ -134,13 +113,10 @@ sections:
               an answer.
             justification: |
               The merge command must tell a file name from a file name with a page range, so it asks whether
-              a path is a file and treats a refused path as not a file. The log file is deleted only when it
-              exists, so that creating a log never fails because there is nothing to delete.
+              a path is a file and treats a refused path as not a file.
             tags: [shared]
             tests:
               - PdfFile_IsFile_FileFolderMissingAndInvalid_OnlyFileIsTrue
-              - Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent
-              - Context_Create_LogFlag_MissingFolder_CreatesLogFile
 
           - id: PdfKit-Shared-FileScope-ScratchWorkspace
             title: >-
@@ -157,7 +133,6 @@ sections:
               - Validation_Run_PdfCommands_EveryCommandHasPassingSelfTest
               - Validation_Run_WithSilentContext_ExitCodeIsZero
               - PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles
-              - Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent
 
           - id: PdfKit-Shared-FileScope-TrustedScope
             title: >-

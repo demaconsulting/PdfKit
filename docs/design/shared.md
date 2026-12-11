@@ -33,7 +33,7 @@ of the Core library also use it, for their scratch folders; the shipped librarie
 - **Enforce the integration.** The tool project enables the banned-API list that FileScope ships
   (`<FileScopeBannedApis>true</FileScopeBannedApis>`, checked by the BannedApiAnalyzers rule RS0030, an error in the
   build), so the features that the tool relies on cannot be silently skipped by new code. The tool has no list of its
-  own and no suppression.
+  own and one targeted suppression (the log file stream of `Context`, see *FileScope*).
 - **Prerelease dependencies.** A package that is a prerelease makes the dependent package a prerelease: a stable
   `DemaConsulting.PdfKit.Tool` would fail packing with NU5104 (FileScope is at 0.1.0-beta.3). See *PdfKitTool*,
   Dependencies, and the release process in `CONTRIBUTING.md`.

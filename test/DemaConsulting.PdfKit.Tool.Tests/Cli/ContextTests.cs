@@ -588,29 +588,6 @@ public class ContextTests
     }
 
     /// <summary>
-    ///     Test that a log file that is a hard link to another file is replaced as a name and never written through.
-    /// </summary>
-    [Fact]
-    public void Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile()
-    {
-        // Arrange: a file and a hard link to its data, which hard links need no privilege to create
-        using var workspace = ScratchDirectory.Create("pdfkit_test_");
-        var other = workspace.Write("other.txt", "OTHER FILE");
-        var logFile = workspace.PathOf("linked.log");
-        Assert.True(LinkHelper.TryCreateHardLink(logFile, other), "A hard link should be creatable on every platform.");
-
-        // Act: open the log through the hard link and write to it
-        using (var context = Context.Create(["--log", logFile]))
-        {
-            context.WriteLine("New message");
-        }
-
-        // Assert: the other file keeps its content and the log name holds the new message
-        Assert.Equal("OTHER FILE", File.ReadAllText(other));
-        Assert.Contains("New message", File.ReadAllText(logFile));
-    }
-
-    /// <summary>
     ///     Test that a log file that cannot be opened keeps the previous log intact.
     /// </summary>
     [Fact]

@@ -54,6 +54,6 @@ need no fixture files, network, or installed certificates: each generates small 
 reads the log, and checks the exit code and a fragment of the report.
 
 Each command self-test creates a `ScratchDirectory`, the scratch workspace of FileScope: a uniquely named folder with a
-trusted scope over it, deleted with everything in it (never entering a link) when the test ends. The tool has no
-suppression of the banned-API rule for the System.IO file-system types (see *PdfKitTool*, Design Constraints). A failure
+trusted scope over it, deleted with everything in it (never entering a link) when the test ends. The self-test needs no
+suppression of the banned-API rule (see *PdfKitTool*, Design Constraints). A failure
 to create the folder is recorded as a test failure by the broad `catch (Exception)` of the test runner.
