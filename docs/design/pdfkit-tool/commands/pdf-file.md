@@ -37,8 +37,10 @@ import pages.
 **ReadAllText**: Reads the text of an input file as UTF-8 through a scope (the `--xmp` file); the parameters,
 preconditions, and failures are those of `ReadAllBytes`.
 
-**Exists**: Decides whether a path names an existing entry through `Scope.TryGetInfo`, without ever throwing for a path
-the scope refuses (returns `false` then); `merge` uses it to decide whether `file.pdf:1-3` names a file.
+**IsFile**: Decides whether a path names an existing regular file through `Scope.TryGetInfo` (`EntryKind.File`; a link
+to a file counts), without ever throwing for a path the scope refuses; it is `false` for a missing path, a folder,
+another kind of entry, and a refused path. `merge` uses it to decide whether `file.pdf:1-3` names a file, so a folder
+never holds back the split of a range.
 
 **Open** (path): Opens a PDF file by reading its bytes with `ReadAllBytes` and calling the byte
 overload.
@@ -87,14 +89,17 @@ harmless (see below).
 - *Postconditions*: The folder of `output` exists and the file holds the document; an existing file is
   replaced.
 
-Serializes the document with `PdfDocument.ToArray` and writes the bytes with `Scope.WriteFile`, which writes a temporary
-file in the folder of `output` and then moves it over `output` in one step, creating the missing folders. The
-destination is never opened for writing, so an output that is a symbolic or hard link to another file (such as an input)
-replaces the link and never truncates the file it points to, and a failed save leaves no partial output and no temporary
-file.
+Streams the document into the output with `PdfDocument.Save(Stream, options)` through `FileScopeGaps.WriteAtomic`,
+which resolves `output` with the scope, creates a temporary file next to it exclusively through `Scope.CreateNew`
+(creating the missing folders), and then moves it over `output` in one step. No PDF is held in memory twice (the
+document is not copied to an array first). The destination is never opened for writing, so an output that is a
+symbolic or hard link to another file (such as an input) replaces the link and never truncates the file it points to,
+and a failed save leaves the existing output in place and no temporary file. FileScope has no streaming atomic writer
+yet, which is why the final replace is done by `FileScopeGaps` (see its design).
 
-**WriteText**: Writes text as UTF-8 without a byte order mark with `Scope.WriteAllText`, with the same safeguards as
-`Save`; used for the `--xmp-out` file.
+**WriteText**: Writes text as UTF-8 without a byte order mark with `Scope.WriteAllText`, which FileScope itself writes
+to a temporary file and moves over the destination, so it has the same safeguards as `Save`; used for the `--xmp-out`
+file.
 
 **DescribeInfo**: Describes a document information dictionary as `Key: value` lines.
 
@@ -118,14 +123,15 @@ scope or null inputs and `ArgumentException` when the output is missing (`"An ou
 or names an input (`"The output file '{output}' is the input file; choose a different output file"`). `Save` throws
 `ArgumentNullException` for a null scope or document and `InvalidDataException` (`"Cannot write '{output}': {message}"`)
 when the library cannot write the document; exceptions of FileScope writing (a folder on the way that is a file, access
-refusals, and `IOException`) propagate. `DescribeInfo` and `ReadFailure` throw `ArgumentNullException` for a null
-parameter. `PdfFile` does not report errors itself; the `CommandDispatcher` turns these exceptions into an `Error:`
-message and exit code 1.
+refusals, and `IOException`) propagate, and the temporary file is removed first. `DescribeInfo` and `ReadFailure` throw
+`ArgumentNullException` for a null parameter. `PdfFile` does not report errors itself; the `CommandDispatcher` turns
+these exceptions into an `Error:` message and exit code 1.
 
 #### Dependencies
 
-- **FileScope** (Shared Package) — `Scope.ReadAllBytes`, `ReadAllText`, `Resolve`, `TryGetInfo`, `WriteFile`, and
+- **FileScope** (Shared Package) — `Scope.ReadAllBytes`, `ReadAllText`, `Resolve`, `TryGetInfo` (with `EntryKind`), and
   `WriteAllText`, `PathIdentity.Comparer`, and `FsPath.Join`.
+- **FileScopeGaps** — `WriteAtomic`, which `Save` uses for the streaming atomic write.
 - **DemaConsulting.PdfKit** library — `PdfDocument`, `PdfDocumentInfo`, `PdfSaveOptions`, `PdfImportOptions`,
   `PdfException`, `PdfPasswordException`, and `PdfString`.
 - **.NET BCL** — `Path.GetDirectoryName` and `Path.GetFileName` (not banned, they do not touch the file system),
@@ -139,7 +145,7 @@ message and exit code 1.
 - **MergeCommand**, **PagesCommand**, **MetadataCommand**, and **DecryptCommand** — call
   `RequireOutput` and `Save` for the output file, passing `Context.Files`.
 - **MergeCommand** and **PagesCommand** — call `ReadImportOptions` with `ImportFlags`; **MergeCommand** also calls
-  `Exists` to split `file.pdf:1-3`.
+  `IsFile` to split `file.pdf:1-3`.
 - **MetadataCommand** — also calls `ReadAllText` and `WriteText`; **VerifyCommand** — also calls `ReadAllBytes` for the
   `--trust` certificate files.
 - **InfoCommand** and **MetadataCommand** — call `DescribeInfo`.

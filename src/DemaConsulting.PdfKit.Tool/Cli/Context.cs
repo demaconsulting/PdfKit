@@ -157,9 +157,9 @@ internal sealed class Context : IDisposable
     /// </summary>
     /// <param name="logFile">Log file path</param>
     /// <remarks>
-    ///     The folder of the log file is created when it does not exist, and an existing log file (or a link in its
-    ///     place) is replaced rather than written through. FileScope offers no stream that replaces a file, so the
-    ///     old file is deleted and the new one is created exclusively through <see cref="Files"/>.
+    ///     The folder of the log file is created when it does not exist, and an existing log file is truncated (as
+    ///     before, a link in its place is written through). The old file is truncated only when the new one opens
+    ///     (<see cref="FileScopeGaps.OpenLog"/>), so a failure keeps the previous log.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     Thrown when the folder cannot be created or the file cannot be opened.
@@ -168,15 +168,9 @@ internal sealed class Context : IDisposable
     {
         try
         {
-            // Replace an existing log file; the scope creates the missing folders of the new one
-            if (Files.Exists(logFile))
-            {
-                Files.Delete(logFile);
-            }
-
             // Open with AutoFlush enabled so log entries are immediately written to disk
             // even if the application terminates unexpectedly before Dispose is called
-            _logWriter = new StreamWriter(Files.CreateNew(logFile), new UTF8Encoding(false)) { AutoFlush = true };
+            _logWriter = new StreamWriter(FileScopeGaps.OpenLog(Files, logFile), new UTF8Encoding(false)) { AutoFlush = true };
         }
         // Only the exceptions that FileScope and the open stream document are wrapped with context, which Main then
         // reports as an expected 'Error:' line with exit code 1; a malformed path, such as one with a NUL character,

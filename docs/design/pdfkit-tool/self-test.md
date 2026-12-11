@@ -54,8 +54,9 @@ need no fixture files, network, or installed certificates: each generates small 
 reads the log, and checks the exit code and a fragment of the report.
 
 The `TemporaryDirectory` nested class manages temporary directory creation and deletion, and owns the FileScope scope
-over the directory. It is the one place where the tool suppresses the banned-API rule for the System.IO file-system
-types (FileScope has no scratch folder or folder-tree deletion yet; see *PdfKitTool*, Design Constraints). Its
+over the directory. It creates and deletes the folder through `FileScopeGaps`, the one unit where the tool suppresses
+the banned-API rule for the System.IO file-system types (FileScope has no scratch folder or folder-tree deletion yet;
+see *PdfKitTool*, Design Constraints). Its
 constructor wraps `IOException`, `UnauthorizedAccessException`, and `ArgumentException` in
 `InvalidOperationException`. Its `Dispose` method attempts best-effort deletion; `IOException`
 and `UnauthorizedAccessException` during cleanup are silently ignored.

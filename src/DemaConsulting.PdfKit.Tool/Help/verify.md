@@ -36,9 +36,9 @@ of a file and prints one block for each:
 
 The report ends with whether the verification was complete for the whole document.
 
-**Trust.** `--trust <file>` names a certificate file (DER or PEM) that is accepted as a trust root; repeat the
-option for several. With at least one, the chain of every signer must lead to exactly those roots; revocation is not
-checked. Without `--trust`, trust is not evaluated and the report says so.
+**Trust.** `--trust <file>` names a certificate file (DER, or PEM with one or more certificates) that is accepted as a
+trust root; repeat the option for several. With at least one, the chain of every signer must lead to exactly those
+roots; revocation is not checked. Without `--trust`, trust is not evaluated and the report says so.
 
 **Exit code.** 0 when every signature is intact (and trusted, when `--trust` is given) and the verification was
 complete. Otherwise 1 with a `Verification failed:` line: a file with no signature at all, an incomplete

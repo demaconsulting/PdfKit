@@ -204,6 +204,8 @@ here.
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
     - **Context (Unit)** — command-line argument parser and I/O owner
+    - **FileScopeGaps (Unit)** — the file operations FileScope does not offer yet (the only use of the banned System.IO
+      types)
     - **HelpCommand (Unit)** — built-in help command
   - **Commands (Subsystem)** — PDF commands
     - **CommandDispatcher (Unit)** — dispatches the command named on the command line
@@ -424,7 +426,7 @@ src/
 │                                   PdfDocumentTimestampOptions.cs, PdfSubFilter.cs, PdfSigningResult.cs)
 └── DemaConsulting.PdfKit.Tool/   — PdfKitTool dotnet tool (command pdfkit)
     ├── Program.cs                — entry point and execution orchestrator
-    ├── Cli/                      — command-line interface subsystem (Context.cs, HelpCommand.cs)
+    ├── Cli/                      — command-line interface subsystem (Context.cs, FileScopeGaps.cs, HelpCommand.cs)
     ├── Commands/                 — PDF commands subsystem (CommandDispatcher.cs, ArgumentReader.cs,
     │                               PageRangeParser.cs, PdfFile.cs, and one {Command}Command.cs per command)
     ├── Help/                     — built-in help cards (Markdown with front matter), embedded in the assembly

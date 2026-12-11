@@ -21,6 +21,7 @@
 using System.Globalization;
 using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Objects;
+using DemaConsulting.PdfKit.Tool.Cli;
 
 namespace DemaConsulting.PdfKit.Tool.Commands;
 
@@ -108,17 +109,20 @@ internal static class PdfFile
     }
 
     /// <summary>
-    ///     Decides whether a path names an existing entry, without ever throwing for a path the scope refuses.
+    ///     Decides whether a path names an existing regular file, without ever throwing for a path the scope refuses.
     /// </summary>
     /// <param name="files">The file scope that resolves <paramref name="path"/>.</param>
     /// <param name="path">The path, as the user wrote it.</param>
-    /// <returns><see langword="true"/> when the entry exists; <see langword="false"/> when it does not or the path is refused.</returns>
+    /// <returns>
+    ///     <see langword="true"/> when the path names a file (a link to a file counts); <see langword="false"/> when it
+    ///     does not exist, names a folder or another kind of entry, or is refused.
+    /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="files"/> or <paramref name="path"/> is null.</exception>
-    public static bool Exists(Scope files, string path)
+    public static bool IsFile(Scope files, string path)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(path);
-        return files.TryGetInfo(path, out _, out _);
+        return files.TryGetInfo(path, out var info, out _) && info.Kind == EntryKind.File;
     }
 
     /// <summary>
@@ -241,9 +245,10 @@ internal static class PdfFile
     /// <param name="output">The output path; an existing file is replaced.</param>
     /// <param name="options">The save options, or <see langword="null"/> for the defaults.</param>
     /// <remarks>
-    ///     FileScope writes the saved bytes to a temporary file in the folder of the output and then moves it over the
-    ///     output in one step, so a failure leaves no partial output and an output that is a symbolic or hard link to
-    ///     another file (such as an input) never truncates that file.
+    ///     The document is streamed into a temporary file next to the output, which then replaces the output in one
+    ///     step (see <see cref="FileScopeGaps.WriteAtomic"/>), so no PDF is held in memory twice, a failure leaves no
+    ///     partial output, and an output that is a symbolic or hard link to another file (such as an input) never
+    ///     truncates that file.
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="files"/> or <paramref name="document"/> is null.</exception>
     /// <exception cref="InvalidDataException">Thrown when the document cannot be written as a PDF file.</exception>
@@ -253,7 +258,7 @@ internal static class PdfFile
         ArgumentNullException.ThrowIfNull(document);
         try
         {
-            files.WriteFile(output, document.ToArray(options));
+            FileScopeGaps.WriteAtomic(files, output, stream => document.Save(stream, options));
         }
         catch (PdfException ex)
         {

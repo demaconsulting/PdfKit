@@ -75,6 +75,72 @@ public class VerifyCommandTests
     }
 
     /// <summary>
+    ///     Test that a PEM certificate file is accepted as a trust root.
+    /// </summary>
+    [Fact]
+    public void VerifyCommand_Run_TrustRootIsPemFile_ReportsTrusted()
+    {
+        // Arrange: a signed document and its certificate as a PEM file
+        using var folder = new TempFolder();
+        var path = folder.Write("signed.pdf", CreateSignedDocument(out var certificate));
+        var root = folder.Write("root.pem", System.Text.Encoding.ASCII.GetBytes(ToPem(certificate)));
+
+        // Act: verify with the PEM trust root
+        var (output, exitCode) = Run(folder, VerifyCommand.Run, path, "--trust", root);
+
+        // Assert: trusted and passed
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Trusted: yes", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that every certificate of a PEM bundle is a trust root.
+    /// </summary>
+    [Fact]
+    public void VerifyCommand_Run_TrustRootIsPemBundle_UsesEveryCertificate()
+    {
+        // Arrange: a signed document and a bundle that holds another certificate first and the signer second
+        using var folder = new TempFolder();
+        var path = folder.Write("signed.pdf", CreateSignedDocument(out var certificate));
+        CreateSignedDocument(out var other);
+        var bundle = folder.Write(
+            "bundle.pem",
+            System.Text.Encoding.ASCII.GetBytes(ToPem(other) + ToPem(certificate)));
+
+        // Act: verify with the bundle
+        var (output, exitCode) = Run(folder, VerifyCommand.Run, path, "--trust", bundle);
+
+        // Assert: the second certificate of the bundle made the signature trusted
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Trusted: yes", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a PEM file without a certificate block is an error.
+    /// </summary>
+    [Fact]
+    public void VerifyCommand_Run_PemFileWithoutCertificate_ThrowsInvalidDataException()
+    {
+        // Arrange: a document and a PEM file that announces a certificate but holds none that decodes
+        using var folder = new TempFolder();
+        var path = folder.Write("plain.pdf", CreateDocument(1));
+        var broken = folder.Write(
+            "broken.pem",
+            "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"u8.ToArray());
+
+        // Act / Assert: the file is reported as not a certificate
+        Assert.Throws<InvalidDataException>(() => Run(folder, VerifyCommand.Run, path, "--trust", broken));
+    }
+
+    /// <summary>
+    ///     Encodes a DER certificate as a PEM block.
+    /// </summary>
+    /// <param name="der">The DER bytes.</param>
+    /// <returns>The PEM text, ending with a line break.</returns>
+    private static string ToPem(byte[] der) =>
+        new string(System.Security.Cryptography.PemEncoding.Write("CERTIFICATE", der)) + "\n";
+
+    /// <summary>
     ///     Test that a trust root that is another certificate leaves the signature untrusted and fails.
     /// </summary>
     [Fact]

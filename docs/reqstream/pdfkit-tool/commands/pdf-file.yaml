@@ -60,6 +60,7 @@ sections:
                   link must be replaced, never written through.
                 children:
                   - PdfKit-Shared-FileScope-AtomicWrite
+                  - PdfKitTool-FileScopeGaps-AtomicWrite
                 tests:
                   - PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile
                   - PdfFile_Save_ExistingOutput_ReplacesAtomicallyAndLeavesNoTemporaryFile
@@ -68,6 +69,19 @@ sections:
                   - PdfFile_Save_FolderOfOutputIsFile_ThrowsAndKeepsFile
                   - PdfFile_WriteText_OutputIsFolder_ThrowsAndLeavesNoTemporaryFile
                   - PdfFile_WriteText_MissingFolder_WritesUtf8WithoutPreamble
+
+              - id: PdfKitTool-PdfFile-InputFile
+                title: >-
+                  The PdfFile class shall tell whether a path names an existing regular file, and never take
+                  a folder, a missing path, or a path that the file scope refuses for one.
+                justification: |
+                  The merge command must decide whether an argument such as `report.pdf:1-3` is a file
+                  name or a file name with a page range. Only a file can be an input, so a folder with a
+                  name that ends in a colon and digits must not stop the range from being split, and a
+                  path that cannot be checked must be answered, never raised, because the argument may
+                  well be a file name with a range.
+                tests:
+                  - PdfFile_IsFile_FileFolderMissingAndInvalid_OnlyFileIsTrue
 
               - id: PdfKitTool-PdfFile-DescribeInfo
                 title: >-

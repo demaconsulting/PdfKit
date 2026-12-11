@@ -51,11 +51,15 @@ not intact; or, only when `trustEvaluated`, a signature is not trusted. A failur
 
 - *Parameters*: `IReadOnlyList<string> trustFiles` — the certificate file paths.
 - *Returns*: `X509ChainPolicy` with `TrustMode = CustomRootTrust` and
-  `RevocationMode = NoCheck`; each certificate is added to `CustomTrustStore`.
+  `RevocationMode = NoCheck`; every certificate of every trust file is added to `CustomTrustStore`.
 
-**LoadCertificate**: Loads a certificate file (DER or PEM): reads the bytes with `PdfFile.ReadAllBytes` through the
-file scope of the context and loads them with `X509CertificateLoader.LoadCertificate`. It throws
-`FileNotFoundException` when the file is missing and `InvalidDataException` when it is not a certificate.
+**LoadCertificates**: Loads the certificates of a trust file, which is either PEM or DER: reads the bytes with
+`PdfFile.ReadAllBytes` through the file scope of the context. A file whose text contains a
+`-----BEGIN CERTIFICATE-----` line is PEM, and every certificate block of it is imported with
+`X509Certificate2Collection.ImportFromPem`, so a bundle contributes all its certificates as trust roots; any other
+file is loaded as one DER certificate with `X509CertificateLoader.LoadCertificate`. It throws
+`FileNotFoundException` when the file is missing and `InvalidDataException` when the file is not a certificate or a
+PEM file holds no decodable certificate.
 
 **WriteSignature**: Writes the block of one signature or timestamp: the one-based number, the
 field name, and the kind; the signer (the certificate subject, else the signature name, else
@@ -69,8 +73,9 @@ file`, `revision {n} of {count}`, or `a byte range that does not end at a revisi
 
 `Run` throws `ArgumentNullException` for a null context and propagates `ArgumentException` for
 invalid arguments. `PdfFile.ReadAllBytes` and `PdfFile.ReadFailure` produce `InvalidDataException`
-when the file cannot be read as a PDF document. `LoadCertificate` throws `FileNotFoundException`
-for a missing trust file and `InvalidDataException` for one that is not a certificate. A failed
+when the file cannot be read as a PDF document. `LoadCertificates` throws `FileNotFoundException`
+for a missing trust file and `InvalidDataException` for one that is not a certificate or a PEM file without a
+decodable certificate. A failed
 verdict is not an exception: it is written with `Context.WriteError`, so the report is still
 printed. The caller turns exceptions into an `Error:` message and exit code 1.
 
@@ -81,8 +86,8 @@ printed. The caller turns exceptions into an `Error:` message and exit code 1.
 - **Context** — receives the report and the verdict.
 - **PdfKitSigning** — `PdfSignatureVerifier.Verify`, `PdfVerificationOptions.ChainPolicy`, and the
   result types.
-- **System.Security.Cryptography.X509Certificates** — `X509ChainPolicy` with custom root trust and
-  `X509CertificateLoader`.
+- **System.Security.Cryptography.X509Certificates** — `X509ChainPolicy` with custom root trust,
+  `X509Certificate2Collection.ImportFromPem`, and `X509CertificateLoader`.
 
 #### Callers
 

@@ -237,9 +237,9 @@ allowed to open and change.
 the signer, the time, the SubFilter, whether the signature is intact, whether it is trusted, the revision it covers, how
 later changes are classified and whether they are permitted, the timestamp, and any issues; it ends with whether the
 verification covered the whole document. With `--trust`, the certificate chain of each signer must lead to one of the
-given certificates (DER or PEM files; revocation is not checked); without it, trust is not evaluated. The exit code is 0
-only when the file has at least one signature, the verification was complete, every signature is intact, and, with
-`--trust`, trusted.
+given certificates (DER files, or PEM files with one or more certificates; revocation is not checked); without it, trust
+is not evaluated. The exit code is 0 only when the file has at least one signature, the verification was complete, every
+signature is intact, and, with `--trust`, trusted.
 
 `pdfkit check-ua <file>` runs the PDF/UA checks of the library and prints one line per issue, with the page where there
 is one. The exit code is 0 when there are no issues and 1 otherwise; a clean result shows that the tested rules hold and
@@ -4294,8 +4294,8 @@ pdfkit --log output.log
 ```
 
 The folder of the log file is created when it does not exist, for example with
-`--log artifacts/logs/tool.log`. An existing log file is replaced, not appended to, and a link at its place is
-replaced rather than written through.
+`--log artifacts/logs/tool.log`. An existing log file is overwritten, not appended to, and only when the new log opens,
+so a log that cannot be opened keeps the previous one; a link at its place is written through.
 
 ## Error Handling
 

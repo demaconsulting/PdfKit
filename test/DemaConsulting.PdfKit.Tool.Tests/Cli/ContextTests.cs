@@ -587,6 +587,26 @@ public class ContextTests
     }
 
     /// <summary>
+    ///     Test that a log file that cannot be opened keeps the previous log intact.
+    /// </summary>
+    [Fact]
+    public void Context_Create_LogFlag_OpenFails_KeepsPreviousLog()
+    {
+        // Arrange: a log file with old content that another handle holds exclusively, so it cannot be opened again
+        using var workspace = TempWorkspace.Create();
+        var logFile = workspace.Write("old.log", "PREVIOUS LOG");
+        using var holder = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        // Act: opening the log fails
+        var exception = Assert.Throws<InvalidOperationException>(() => Context.Create(["--log", logFile]));
+        holder.Dispose();
+
+        // Assert: the error names the log file and the previous content is untouched
+        Assert.Contains("Failed to open log file", exception.Message, StringComparison.Ordinal);
+        Assert.Equal("PREVIOUS LOG", File.ReadAllText(logFile));
+    }
+
+    /// <summary>
     ///     Test that the first argument that is not an option is the command, and the rest are its arguments.
     /// </summary>
     [Fact]

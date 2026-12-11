@@ -6,12 +6,13 @@ are defined in the FileScope Shared Package Requirements document (`docs/reqstre
 ### Verification Approach
 
 FileScope is verified by its own repository. Here, each advertised feature that the `pdfkit` tool relies on is proven
-through tests of PdfKitTool that use the real package, never a mock or test double: unit tests of `PdfFile`, `Context`,
-`Validation`, and `Program` (`PdfFileTests.cs`, `ContextTests.cs`, `ValidationTests.cs`, and `ProgramTests.cs`), and
-system tests that run the built tool as a process (`PdfKitToolTests.cs` and `PdfKitToolTests.Commands.cs`). The tests
-use `TempWorkspace` (`test/DemaConsulting.PdfKit.Tool.Tests/TempWorkspace.cs`), which creates a uniquely named temporary
-folder per test with a trusted scope over it and creates symbolic links, junctions, and hard links where the platform
-allows. Link scenarios skip where the link cannot be created; every requirement also has tests that run everywhere.
+through tests of PdfKitTool that use the real package, never a mock or test double: unit tests of `PdfFile`,
+`FileScopeGaps`, `Validation`, and `Program` (`PdfFileTests.cs`, `FileScopeGapsTests.cs`, `ValidationTests.cs`, and
+`ProgramTests.cs`), and system tests that run the built tool as a process (`PdfKitToolTests.cs` and
+`PdfKitToolTests.Commands.cs`). The tests use `TempWorkspace`
+(`test/DemaConsulting.PdfKit.Tool.Tests/TempWorkspace.cs`), which creates a uniquely named temporary folder per test
+with a trusted scope over it and creates symbolic links, junctions, and hard links where the platform allows. Link
+scenarios skip where the link cannot be created; every requirement also has tests that run everywhere.
 
 The tests prove that the tool gets what it needs from the package; they do not re-verify the internals of the package
 (race safety, link policies, glob matching, and the other features that the tool does not use).
@@ -34,23 +35,22 @@ text; a missing file raises `FileNotFoundException` with the path, and a command
 `VerifyCommand_Run_TrustRootIsSigner_ReportsTrusted`, and
 `PdfKitTool_CommandErrors_MissingFileBadRangeUnknownCommand_ReportErrorWithExitCodeOne`.
 
-**Atomic Write** (`PdfKit-Shared-FileScope-AtomicWrite`): A save into a missing folder creates the folder and replaces a
-stale file; saving over an existing output leaves only the output in the folder; a hard link at the destination is
-replaced and the other file keeps its data; a folder of the output that is a file, or an output that is a folder, makes
-the write throw and leaves the existing entries unchanged and no temporary file; text is written as UTF-8 without a byte
-order mark; a successful `merge` and `pages` run leaves no temporary file; and the missing folders of the log and
-results files are created. Tested by `PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile`,
-`PdfFile_Save_ExistingOutput_ReplacesAtomicallyAndLeavesNoTemporaryFile`,
-`PdfFile_Save_OutputIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile`,
-`PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged`, `PdfFile_Save_FolderOfOutputIsFile_ThrowsAndKeepsFile`,
-`PdfFile_WriteText_MissingFolder_WritesUtf8WithoutPreamble`,
+**Atomic Write** (`PdfKit-Shared-FileScope-AtomicWrite`): Text is written as UTF-8 without a byte order mark into a
+folder that does not exist yet; a text output that is an existing folder makes the write throw and leaves the folder
+unchanged and no temporary file; the results file of the self-validation is written into a missing folder, and a results
+folder that is a file is reported as an error; and the missing folders of the log and results files are created. A saved
+PDF file does not use this feature, because the write takes the whole content; its streaming replace is verified with
+the `FileScopeGaps` unit and `PdfFile` tests. Tested by `PdfFile_WriteText_MissingFolder_WritesUtf8WithoutPreamble`,
 `PdfFile_WriteText_OutputIsFolder_ThrowsAndLeavesNoTemporaryFile`,
-`PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles`, and `PdfKitTool_OutputFiles_MissingFolder_CreatesFolders`.
+`Validation_Run_WithResultsFileInMissingFolder_WritesFile`,
+`Validation_Run_WithResultsFolderBlockedByFile_ReportsError`, and `PdfKitTool_OutputFiles_MissingFolder_CreatesFolders`.
 
-**Exclusive Create** (`PdfKit-Shared-FileScope-ExclusiveCreate`): The log file is created exclusively after the old one
-is deleted, its missing folders are created, and an existing log is replaced, not appended to. Tested by
-`Context_Create_LogFlag_OpensLogFile`, `Context_Create_LogFlag_MissingFolder_CreatesLogFile`,
-`Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent`, and `PdfKitTool_LogFlag_Provided_WritesOutputToFile`.
+**Exclusive Create** (`PdfKit-Shared-FileScope-ExclusiveCreate`): The temporary file of a saved PDF file is created
+exclusively next to the destination (its missing folders are created) and removed when the write fails, and a successful
+`merge` and `pages` run leaves no temporary file. Tested by
+`FileScopeGaps_WriteAtomic_StreamsToTemporaryFileThenReplaces`,
+`FileScopeGaps_WriteAtomic_WriteFails_KeepsDestinationAndLeavesNoTemporaryFile`,
+`FileScopeGaps_WriteAtomic_MissingFolders_CreatesThem`, and `PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles`.
 
 **Real Path** (`PdfKit-Shared-FileScope-RealPath`): An output that is the input through a parent-segment spelling, a
 relative dot-segment spelling, a letter-case variant (Windows and macOS), a symbolic link to the input, a link to the

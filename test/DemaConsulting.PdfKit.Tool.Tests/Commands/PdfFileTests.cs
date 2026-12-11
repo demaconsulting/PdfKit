@@ -30,6 +30,24 @@ namespace DemaConsulting.PdfKit.Tool.Tests.Commands;
 public class PdfFileTests
 {
     /// <summary>
+    ///     Test that only a regular file is reported as an input file, never a folder, a missing entry, or a refused path.
+    /// </summary>
+    [Fact]
+    public void PdfFile_IsFile_FileFolderMissingAndInvalid_OnlyFileIsTrue()
+    {
+        // Arrange: a file, a folder, and a scope over their folder
+        using var workspace = TempWorkspace.Create();
+        var file = workspace.Write("a.pdf", CreateDocument(1));
+        var folder = workspace.PathOf("folder");
+        Directory.CreateDirectory(folder);
+
+        // Act / Assert: only the file counts
+        Assert.True(PdfFile.IsFile(workspace.Files, file));
+        Assert.False(PdfFile.IsFile(workspace.Files, folder));
+        Assert.False(PdfFile.IsFile(workspace.Files, workspace.PathOf("missing.pdf")));
+        Assert.False(PdfFile.IsFile(workspace.Files, "bad\0name.pdf"));
+    }
+    /// <summary>
     ///     Test that opening a file that does not exist reports the file name.
     /// </summary>
     [Fact]

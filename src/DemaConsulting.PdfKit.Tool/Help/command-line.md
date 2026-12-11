@@ -39,7 +39,7 @@ work with every command and may stand before or after it.
 | `-v`, `--version` | Print only the version. |
 | `-?`, `-h`, `--help` | Print the short usage text. |
 | `--silent` | Hide console output. Errors still set exit code 1. |
-| `--log <file>` | Also write the output to a file. A missing folder is created, and an existing file is replaced. |
+| `--log <file>` | Also write the output to a file. A missing folder is created, and an existing file is overwritten. |
 | `--validate` | Run the self-tests; see [[self-validation]]. |
 | `--results <file>` | Write the self-test results as `.trx` or `.xml`. `--result` also works. |
 | `--depth <n>` | First heading level of the self-test report, 1 to 6; default 1. |

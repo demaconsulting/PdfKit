@@ -46,40 +46,39 @@ sections:
 
           - id: PdfKit-Shared-FileScope-AtomicWrite
             title: >-
-              FileScope shall write a file by replacing the destination in one step, creating its missing
-              folders, replacing a link or hard link at the destination instead of writing through it, and
-              leaving neither a partial file nor a temporary file when the write fails.
+              FileScope shall write a text or byte content to a file by replacing the destination in one step,
+              creating its missing folders, replacing a link or hard link at the destination instead of writing
+              through it, and leaving neither a partial file nor a temporary file when the write fails.
             justification: |
-              A failed or interrupted write must not destroy an existing output or leave a half-written PDF
-              file for a later step to pick up. An output that is a link to an input must not truncate the
-              input. The folders of an output, such as `artifacts/logs/`, commonly do not exist yet.
+              A failed or interrupted write must not destroy an existing output or leave a half-written file
+              for a later step to pick up. An output that is a link to an input must not truncate the input.
+              The folders of an output, such as `artifacts/logs/`, commonly do not exist yet. The tool relies
+              on this for its text outputs (the results file and the XMP text file); a saved PDF file is
+              streamed and replaced by the tool itself, because the write takes the whole content.
             tags: [shared]
             tests:
-              - PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile
-              - PdfFile_Save_ExistingOutput_ReplacesAtomicallyAndLeavesNoTemporaryFile
-              - PdfFile_Save_OutputIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile
-              - PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged
-              - PdfFile_Save_FolderOfOutputIsFile_ThrowsAndKeepsFile
               - PdfFile_WriteText_MissingFolder_WritesUtf8WithoutPreamble
               - PdfFile_WriteText_OutputIsFolder_ThrowsAndLeavesNoTemporaryFile
-              - PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles
+              - Validation_Run_WithResultsFileInMissingFolder_WritesFile
+              - Validation_Run_WithResultsFolderBlockedByFile_ReportsError
               - PdfKitTool_OutputFiles_MissingFolder_CreatesFolders
 
           - id: PdfKit-Shared-FileScope-ExclusiveCreate
             title: >-
               FileScope shall create a file exclusively, creating its missing folders and failing when the
-              name already exists, and shall delete a file.
+              name already exists, and shall delete a file without throwing.
             justification: |
-              A stream that stays open for the whole run, such as the log file, cannot be written through the
-              replace-in-one-step write of FileScope. Deleting an existing file and then creating the new one
-              exclusively makes sure the tool never writes through a link that stands where the log file
-              belongs, and that no other process slips in a file between the check and the creation.
+              A document that is streamed to its output cannot be written through the replace-in-one-step
+              write of FileScope, so the tool streams into a temporary file and replaces the destination
+              itself. Creating the temporary file exclusively makes sure it never overwrites another file,
+              creating its folders makes the output folder appear like every other output, and a delete that
+              does not throw lets a failed write remove the temporary file without hiding its own error.
             tags: [shared]
             tests:
-              - Context_Create_LogFlag_OpensLogFile
-              - Context_Create_LogFlag_MissingFolder_CreatesLogFile
-              - Context_Create_LogFlag_ExistingLogFile_ReplacesOldContent
-              - PdfKitTool_LogFlag_Provided_WritesOutputToFile
+              - FileScopeGaps_WriteAtomic_StreamsToTemporaryFileThenReplaces
+              - FileScopeGaps_WriteAtomic_WriteFails_KeepsDestinationAndLeavesNoTemporaryFile
+              - FileScopeGaps_WriteAtomic_MissingFolders_CreatesThem
+              - PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles
 
           - id: PdfKit-Shared-FileScope-RealPath
             title: >-

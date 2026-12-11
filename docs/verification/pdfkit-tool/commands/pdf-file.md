@@ -26,12 +26,17 @@ N/A - standard test environment.
   returned.
 - `Save` creates a missing output folder and replaces an existing file in one step, leaves no temporary file, and
   replaces a link at the output instead of writing through it.
+- `IsFile` is true only for an existing regular file; a folder, a missing path, and a refused path are false.
 - `DescribeInfo` lists the standard entries in a fixed order with ISO 8601 dates, then the custom text
   entries, or a single line when there are none.
 - `ImportFlags` holds the three feature flags, and `ReadImportOptions` imports every feature unless its flag is given
   and passes the document-information choice of the command through.
 
 #### Test Scenarios
+
+**PdfFile_IsFile_FileFolderMissingAndInvalid_OnlyFileIsTrue**: A file, a folder, a missing path, and a path with a NUL
+character are checked through the scope; only the file is reported as a file and none of them throws. This scenario is
+tested by `PdfFile_IsFile_FileFolderMissingAndInvalid_OnlyFileIsTrue`.
 
 **PdfFile_Open_MissingFile_ThrowsFileNotFoundException**: A path that does not exist is opened; a
 `FileNotFoundException` is thrown whose message contains "File not found" and the file name. This

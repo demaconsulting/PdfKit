@@ -142,15 +142,15 @@ Sets `test.Outcome` to `Failed`, records `ex.Message` as `test.ErrorMessage`, an
 `context.WriteError` with a failure message.
 
 **TemporaryDirectory** (nested class): Manages a scratch directory for test execution.
-Implements `IDisposable`. It is the one place where the tool uses the System.IO file-system types that
-`BannedSymbols.txt` bans (the class suppresses rule RS0030 with a justification), because FileScope has no scratch
-folder or folder-tree deletion yet. The constructor calls `Directory.CreateTempSubdirectory` (a private,
+Implements `IDisposable`. It holds no suppression of its own: the folder is created and deleted by `FileScopeGaps`, the
+one unit that uses the System.IO file-system types that `BannedSymbols.txt` bans, because FileScope has no scratch
+folder or folder-tree deletion yet. The constructor calls `FileScopeGaps.CreateScratchFolder` (a private,
 uniquely named folder in the system temporary folder), creates a trusted `Scope` over it (`Files`), and wraps
 `IOException`, `UnauthorizedAccessException`, and `ArgumentException` in
 `InvalidOperationException`. `PathOf` builds the path of an entry with `FsPath.Join`, which refuses a rooted name.
 Every file inside the folder is read and written through `Files`. `Dispose` disposes the scope and then attempts
-best-effort deletion of the directory tree; `IOException` and `UnauthorizedAccessException` during cleanup are silently
-ignored.
+best-effort deletion of the directory tree with `FileScopeGaps.DeleteTree`, which never enters a link;
+`IOException` and `UnauthorizedAccessException` during cleanup are silently ignored.
 
 #### Error Handling
 
@@ -172,6 +172,7 @@ the method returns without writing a file, causing `context.ExitCode` to return 
   each PDF command.
 - **FileScope** (Shared Package) — `Scope.WriteAllText` writes the results file and creates its folder; the scope of
   the scratch directory reads and writes the test files; `FsPath.Join` builds their paths.
+- **FileScopeGaps** — `CreateScratchFolder` and `DeleteTree` create and delete the scratch directory.
 - **PdfKitCore** — `PdfDocument` and the content builder generate the documents that the command
   self-tests read.
 - **PdfKitSigning** — `PdfDocumentSigner` and `PdfCertificateSigner` sign the document of the

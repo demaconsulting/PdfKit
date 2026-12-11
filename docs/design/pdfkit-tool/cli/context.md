@@ -53,14 +53,15 @@ other than the global options; empty when there is no command.
 - *Postconditions*: All flag properties reflect the parsed argument state; the log file is open
   if `--log` was supplied.
 
-Delegates to the private `ArgumentParser` helper to parse flags, then opens the log file by
-calling `OpenLogFile` if `--log` was present. `OpenLogFile` deletes an existing log file (or a link at its place) and
-then creates the new one exclusively through `Files.CreateNew`, which creates the missing folders, so a log file in a
-folder that does not exist yet can be written and a link never redirects the log; FileScope offers no stream that
-replaces a file, so the delete and the exclusive creation do that. Throws `ArgumentException` for unknown options
-before the command and for malformed arguments; throws `InvalidOperationException` if the folder cannot be created or
-the log file cannot be opened. When opening the log file fails, `Create` disposes the context, so the scope is not
-leaked.
+Delegates to the private `ArgumentParser` helper to parse flags, then opens the log file by calling `OpenLogFile` if
+`--log` was present. `OpenLogFile` opens the log through `FileScopeGaps.OpenLog`, which resolves the path with `Files`,
+creates the missing folder, and opens the file for writing with truncation, so a log file in a folder that does not
+exist yet can be written. An existing log file is overwritten (truncated) and, as before FileScope was adopted, a link
+in its place is written through; the old content is discarded only when the new stream opens, so a failure keeps the
+previous log. FileScope offers no overwrite stream, which is why `FileScopeGaps` does this. Throws `ArgumentException`
+for unknown options before the command and for malformed arguments; throws `InvalidOperationException` if the folder
+cannot be created or the log file cannot be opened. When opening the log file fails, `Create` disposes the context, so
+the scope is not leaked.
 
 **WriteLine**: Writes a message to standard output and to the log file.
 
@@ -114,8 +115,9 @@ available.
 
 #### Dependencies
 
-- **FileScope** (Shared Package) — `Scope.Trusted` creates the scope; `Exists`, `Delete`, and `CreateNew` replace the
-  log file and create its folder.
+- **FileScope** (Shared Package) — `Scope.Trusted` creates the scope, and `Scope.Resolve` resolves the log path (inside
+  `FileScopeGaps.OpenLog`).
+- **FileScopeGaps** — `OpenLog` opens the log stream and creates its folder.
 - **.NET BCL** — `Console`, `StreamWriter`, `UTF8Encoding`, and `Environment.CurrentDirectory` (read once, when the
   scope is created).
 

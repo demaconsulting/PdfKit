@@ -155,25 +155,44 @@ internal static class VerifyCommand
         };
         foreach (var file in trustFiles)
         {
-            policy.CustomTrustStore.Add(LoadCertificate(files, file));
+            foreach (var certificate in LoadCertificates(files, file))
+            {
+                policy.CustomTrustStore.Add(certificate);
+            }
         }
 
         return policy;
     }
 
     /// <summary>
-    ///     Loads a certificate file (DER or PEM).
+    ///     Loads the certificates of a certificate file: one DER certificate, or every certificate of a PEM file.
     /// </summary>
     /// <param name="files">The file scope that reads the file.</param>
     /// <param name="file">The path of the file.</param>
-    /// <returns>The certificate.</returns>
+    /// <returns>The certificates; at least one.</returns>
+    /// <remarks>
+    ///     A file is PEM when its text contains a <c>-----BEGIN CERTIFICATE-----</c> line; all such blocks are loaded
+    ///     (a bundle holds several roots). Any other file is read as one DER certificate.
+    /// </remarks>
     /// <exception cref="InvalidDataException">Thrown when the file is missing or is not a certificate.</exception>
-    private static X509Certificate2 LoadCertificate(Scope files, string file)
+    private static List<X509Certificate2> LoadCertificates(Scope files, string file)
     {
         var bytes = PdfFile.ReadAllBytes(files, file);
         try
         {
-            return X509CertificateLoader.LoadCertificate(bytes);
+            if (System.Text.Encoding.ASCII.GetString(bytes).Contains("-----BEGIN CERTIFICATE-----", StringComparison.Ordinal))
+            {
+                var collection = new X509Certificate2Collection();
+                collection.ImportFromPem(System.Text.Encoding.ASCII.GetString(bytes));
+                if (collection.Count == 0)
+                {
+                    throw new InvalidDataException($"Cannot read the trust certificate '{file}': the PEM file holds no certificate");
+                }
+
+                return [.. collection];
+            }
+
+            return [X509CertificateLoader.LoadCertificate(bytes)];
         }
         catch (System.Security.Cryptography.CryptographicException ex)
         {

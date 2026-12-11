@@ -176,6 +176,30 @@ public class MergeCommandTests
     }
 
     /// <summary>
+    ///     Test that a folder is never taken for an input file, so a range is split off an argument that names a
+    ///     folder (a name with a colon is valid on Unix only).
+    /// </summary>
+    [Fact]
+    public void MergeCommand_SplitRanges_ExistingFolder_IsSplit()
+    {
+        // Arrange: a folder whose name ends in a colon and digits
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("A colon is not valid in a Windows folder name.");
+        }
+
+        using var workspace = TempWorkspace.Create();
+        var folder = workspace.PathOf("folder:1");
+        Directory.CreateDirectory(folder);
+
+        // Act: split the argument that names the folder
+        var result = MergeCommand.SplitRanges(workspace.Files, folder);
+
+        // Assert: the folder is not a file, so the range is split off
+        Assert.Equal((workspace.PathOf("folder"), "1"), result);
+    }
+
+    /// <summary>
     ///     Test that an output equal to an input is refused and nothing is written.
     /// </summary>
     [Fact]

@@ -95,7 +95,7 @@ internal static class MergeCommand
     internal static (string Path, string? Ranges) SplitRanges(Scope files, string argument)
     {
         var colon = argument.LastIndexOf(':');
-        if (colon > 0 && PageRangeParser.LooksLikeRange(argument[(colon + 1)..]) && !PdfFile.Exists(files, argument))
+        if (colon > 0 && PageRangeParser.LooksLikeRange(argument[(colon + 1)..]) && !PdfFile.IsFile(files, argument))
         {
             return (argument[..colon], argument[(colon + 1)..]);
         }

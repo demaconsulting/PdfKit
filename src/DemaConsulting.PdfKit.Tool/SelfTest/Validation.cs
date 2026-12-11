@@ -680,12 +680,10 @@ internal static class Validation
     ///     Represents a temporary directory that is automatically deleted when disposed.
     /// </summary>
     /// <remarks>
-    ///     FileScope has no scratch folder or folder-tree deletion yet (both are planned), so this is the one place
-    ///     where the tool uses the System.IO file-system types that <c>BannedSymbols.txt</c> bans: it creates the
-    ///     folder with the operating system's private temporary-folder rules and deletes the tree. Every file inside
-    ///     the folder is read and written through <see cref="Files"/>.
+    ///     FileScope has no scratch folder or folder-tree deletion yet (both are planned), so the folder is created
+    ///     and deleted by <see cref="FileScopeGaps"/>, the one unit that uses the System.IO types banned by
+    ///     <c>BannedSymbols.txt</c>. Every file inside the folder is read and written through <see cref="Files"/>.
     /// </remarks>
-#pragma warning disable RS0030 // Banned API: no FileScope equivalent for a scratch folder (see remarks)
     private sealed class TemporaryDirectory : IDisposable
     {
         /// <summary>
@@ -706,7 +704,7 @@ internal static class Validation
         {
             try
             {
-                DirectoryPath = Directory.CreateTempSubdirectory("pdfkit_validation_").FullName;
+                DirectoryPath = FileScopeGaps.CreateScratchFolder("pdfkit_validation_");
                 Files = Scope.Trusted(DirectoryPath);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
@@ -730,10 +728,7 @@ internal static class Validation
             Files.Dispose();
             try
             {
-                if (Directory.Exists(DirectoryPath))
-                {
-                    Directory.Delete(DirectoryPath, true);
-                }
+                FileScopeGaps.DeleteTree(DirectoryPath);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -741,5 +736,4 @@ internal static class Validation
             }
         }
     }
-#pragma warning restore RS0030
 }

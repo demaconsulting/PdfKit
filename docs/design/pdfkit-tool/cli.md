@@ -8,7 +8,7 @@ The `Cli` subsystem is the boundary between the host environment's command-line 
 the tool's internal logic. It owns argument parsing, output channel management, and exit-code
 tracking. All other subsystems receive a `Context` object from this subsystem to read parsed
 flags and write output. It also answers the built-in `help` command. The `Cli` subsystem
-contains two units: `Context` and `HelpCommand`.
+contains three units: `Context`, `FileScopeGaps`, and `HelpCommand`.
 
 ### Interfaces
 
@@ -17,7 +17,8 @@ contains two units: `Context` and `HelpCommand`.
 - *Type*: In-process .NET static method.
 - *Role*: Provider.
 - *Contract*: Parses `string[] args` into flag properties and opens the log file if `--log` is
-  present, creating the folder of the log file when it does not exist. Returns a fully
+  present, creating the folder of the log file when it does not exist; an existing log file is overwritten and is kept
+  when the new one cannot be opened. Returns a fully
   initialized `Context`. Accepts `--result` as a legacy alias for `--results`. The first argument
   that is not an option is the PDF command (`Context.Command`); the arguments after it, other than
   the global options, are `Context.CommandArguments`, which the `Commands` subsystem validates.
@@ -86,7 +87,11 @@ passes it to all other units that produce output.
 owning all output, because the `help` command is answered before a `Context` exists.
 
 The subsystem depends on the Shared Package FileScope (see *FileScope*, the Shared Package integration design):
-`Context` owns the file scope of the run and creates the log file through it, which creates the folder of the log file.
+`Context` owns the file scope of the run and opens the log file through `FileScopeGaps`, which resolves the path with
+the scope and creates the folder of the log file. `FileScopeGaps` is the one unit that uses the System.IO types banned
+by `BannedSymbols.txt` (a streaming atomic writer, an overwrite stream for the log, and a scratch folder with tree
+deletion, none of which FileScope offers yet); `Context`, `PdfFile`, and `Validation` call it, and it calls nothing of
+the tool.
 Otherwise `Context` uses only .NET BCL types (`Console`, `StreamWriter`); `HelpCommand` uses
 the HelpCards OTS library and reads the tool version from `Program.Version`.
 

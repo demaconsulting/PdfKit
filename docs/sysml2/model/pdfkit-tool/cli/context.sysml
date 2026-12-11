@@ -1,5 +1,6 @@
 package PdfKitTool_Context {
     private import SoftwareItemMetadata::*;
+    private import PdfKitTool_FileScopeGaps::*;
 
     part def Context {
         doc /* Command-line argument parser and I/O owner for one tool invocation. */
@@ -13,6 +14,8 @@ package PdfKitTool_Context {
         }
     }
 
-    // Owns the file scope of the run, and creates the log file and its folder through it
+    // Owns the file scope of the run
     dependency Context to SharedPackages::FileScope;
+    // Opens the log stream and creates its folder
+    dependency Context to FileScopeGaps;
 }

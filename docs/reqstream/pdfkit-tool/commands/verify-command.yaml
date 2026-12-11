@@ -46,16 +46,22 @@ sections:
               - id: PdfKitTool-VerifyCommand-TrustRoots
                 title: >-
                   The VerifyCommand class shall build the chain policy from the --trust certificate files
-                  (custom root trust, no revocation check), evaluate trust only when they are given, and
+                  (a DER certificate, or every certificate of a PEM file; custom root trust, no revocation
+                  check), evaluate trust only when they are given, and
                   report a missing or invalid certificate file or an unreadable PDF as an error.
                 justification: |
                   Trust is a decision of the user, so the signer chain is built against exactly the
-                  roots the user names rather than the machine's trust store. Revocation checking would
+                  roots the user names rather than the machine's trust store. Certificate authorities
+                  publish roots as PEM, often several in one bundle, so a PEM file contributes all its
+                  certificates. Revocation checking would
                   need network access and is not part of this offline check. A certificate file that
                   cannot be loaded must not silently weaken the check.
                 tests:
                   - VerifyCommand_Run_IntactSignature_PassesWithoutTrustEvaluation
                   - VerifyCommand_Run_TrustRootIsSigner_ReportsTrusted
+                  - VerifyCommand_Run_TrustRootIsPemFile_ReportsTrusted
+                  - VerifyCommand_Run_TrustRootIsPemBundle_UsesEveryCertificate
+                  - VerifyCommand_Run_PemFileWithoutCertificate_ThrowsInvalidDataException
                   - VerifyCommand_Run_TrustRootIsOtherCertificate_FailsNotTrusted
                   - VerifyCommand_Run_BadTrustFile_ThrowsException
                   - VerifyCommand_Run_NotAPdf_ThrowsInvalidDataException

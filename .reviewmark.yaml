@@ -2311,6 +2311,21 @@ reviews:
       - "src/DemaConsulting.PdfKit.Tool/Cli/Context.cs"                     # unit source
       - "test/DemaConsulting.PdfKit.Tool.Tests/Cli/ContextTests.cs"         # unit tests
 
+  # PdfKitTool-Cli-FileScopeGaps Review (one per unit)
+  - id: PdfKitTool-Cli-FileScopeGaps
+    title: Review that PdfKitTool Cli FileScopeGaps Implementation is Correct
+    context:
+      - "docs/design/pdfkit-tool.md"
+      - "docs/reqstream/pdfkit-tool.yaml"
+      - "docs/design/pdfkit-tool/cli.md"
+      - "docs/reqstream/pdfkit-tool/cli.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-tool/cli/file-scope-gaps.yaml"               # unit requirements
+      - "docs/design/pdfkit-tool/cli/file-scope-gaps.md"                    # unit design
+      - "docs/verification/pdfkit-tool/cli/file-scope-gaps.md"              # unit verification
+      - "src/DemaConsulting.PdfKit.Tool/Cli/FileScopeGaps.cs"               # unit source
+      - "test/DemaConsulting.PdfKit.Tool.Tests/Cli/FileScopeGapsTests.cs"   # unit tests
+
   # PdfKitTool-Cli-HelpCommand Review (one per unit)
   - id: PdfKitTool-Cli-HelpCommand
     title: Review that PdfKitTool Cli HelpCommand Implementation is Correct

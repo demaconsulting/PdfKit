@@ -137,8 +137,9 @@ and `VerifyCommand`, which pass the scope on to `PdfFile` or read certificate fi
 - *Type*: File.
 - *Role*: Provider.
 - *Contract*: When `--log <file>` is supplied, all `Context.WriteLine` and `Context.WriteError`
-  output is written to the file regardless of `--silent`. An existing file is replaced when the log is opened (deleted,
-  then created exclusively), not written through, so a link at its place never redirects the log. The folder of the
+  output is written to the file regardless of `--silent`. An existing file is overwritten (truncated) when the log is
+  opened, and only then, so a log that cannot be opened keeps the previous one; as before FileScope was adopted, a link
+  at its place is written through. The folder of the
   file is created when it does not exist.
 - *Constraints*: The path must be writable; failure to create the folder or open the file raises
   an `InvalidOperationException` and causes exit code 1.
@@ -244,11 +245,14 @@ N/A - not a safety-classified software item.
   `DirectoryInfo`, `FileStream`, `Path.Combine`, `Path.Join`, `Path.GetFullPath`, `Path.GetTempPath`,
   `Path.GetTempFileName`, and the `StreamReader` and `StreamWriter` constructors that take a path. Fixed path pieces
   are joined with `FsPath.Join`, which refuses a rooted later segment, and relative paths are resolved by the scope
-  against its base folder, never against hidden process state. The only suppression is the private
-  `TemporaryDirectory` class of `Validation`, because FileScope has no scratch folder or folder-tree deletion yet; it
-  creates its folder with `Directory.CreateTempSubdirectory` and removes the tree, and every file inside the folder
-  goes through a scope. The suppression and `BannedSymbols.txt` are to be revisited when FileScope offers those.
-- Output folders: FileScope creates the missing folders of every output (`WriteFile`, `WriteAllText`, and `CreateNew`),
+  against its base folder, never against hidden process state. The only suppression is in the `FileScopeGaps` unit of
+  the Cli subsystem, which provides what FileScope does not offer yet: a streaming atomic writer (the temporary file is
+  created and removed through the scope and the final replace uses `File.Move`; `PdfFile.Save` uses it, so no PDF is
+  buffered whole), an overwrite stream for the log file (truncated only when it opens), and a scratch folder with tree
+  deletion (used by `Validation`). Each method is removed when FileScope offers the matching feature, and
+  `BannedSymbols.txt` is to be revisited then.
+- Output folders: FileScope creates the missing folders of every output (`WriteAllText` and `CreateNew`, the latter for
+  the temporary file of a saved PDF file), and `FileScopeGaps` creates the folder of the log file,
   so a missing folder is created the same way for every output. Each caller reports the failures of the write
   (`PathException`, an `ArgumentException` for a malformed path such as one with a NUL character; `PathAccessException`,
   an `UnauthorizedAccessException`; `IOException`; and `FileNotFoundException` when a folder on the way is a file)

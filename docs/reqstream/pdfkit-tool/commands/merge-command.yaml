@@ -21,12 +21,13 @@ sections:
                   them, so an input may carry a trailing page-range list after its last colon. That
                   suffix is only a range list when the text is a range and the whole argument is not
                   an existing file name, so drive letters and file names containing a colon still
-                  work as paths.
+                  work as paths; a folder is never an input file, so it does not hold the suffix back.
                 tests:
                   - MergeCommand_Run_TwoFiles_ConcatenatesPages
                   - MergeCommand_Run_InputWithRange_TakesOnlyThosePages
                   - MergeCommand_SplitRanges_Argument_SplitsOnlyRanges
                   - MergeCommand_SplitRanges_ExistingFile_IsNotSplit
+                  - MergeCommand_SplitRanges_ExistingFolder_IsSplit
 
               - id: PdfKitTool-MergeCommand-Inputs
                 title: >-

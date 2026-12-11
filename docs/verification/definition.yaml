@@ -135,6 +135,7 @@ input-files:
   - docs/verification/pdfkit-tool/program.md
   - docs/verification/pdfkit-tool/cli.md
   - docs/verification/pdfkit-tool/cli/context.md
+  - docs/verification/pdfkit-tool/cli/file-scope-gaps.md
   - docs/verification/pdfkit-tool/cli/help-command.md
   - docs/verification/pdfkit-tool/commands.md
   - docs/verification/pdfkit-tool/commands/command-dispatcher.md
