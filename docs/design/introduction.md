@@ -293,9 +293,8 @@ and PdfKitSigning projects so that the libraries ship inside the tool package, a
 PdfKitTool on the three systems; the runtime OTS item CryptographyPkcs reaches the tool through PdfKitSigning and is
 modeled as a part of PdfKitTool too. Every file and path operation of the tool goes through the Shared Package
 FileScope, also a part of PdfKitTool; the banned-API list that FileScope ships keeps the System.IO file-system types
-out of the tool, with the single documented exception of the `--log` stream (`Context.OpenLogStream`, a targeted
-RS0030 suppression, because FileScope has no truncate-on-successful-open stream; see *Shared Package Integration
-Design*). The Core, Layout, and
+out of the tool, with no exception and no suppression (the `--log` stream is opened with `Scope.CreateOrReplace`; see
+*Shared Package Integration Design*). The Core, Layout, and
 Signing libraries do not use FileScope, so they stay free of it.
 
 The diagram below complements the structure view by showing the systems in their run-time context:

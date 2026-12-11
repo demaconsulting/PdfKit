@@ -13,6 +13,6 @@ package PdfKitTool_Context {
         }
     }
 
-    // Owns the trusted file scope of the run, and resolves the log path through it
+    // Owns the trusted file scope of the run, and opens the log through it (Scope.CreateOrReplace)
     dependency Context to SharedPackages::FileScope;
 }

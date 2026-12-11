@@ -572,7 +572,7 @@ public class ContextTests
     {
         // Arrange: a log file with old content
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
-        var logFile = workspace.Write("old.log", "OLD CONTENT THAT IS LONGER THAN THE NEW LOG");
+        var logFile = workspace.WriteText("old.log", "OLD CONTENT THAT IS LONGER THAN THE NEW LOG");
 
         // Act: open the log and write to it
         using (var context = Context.Create(["--log", logFile]))
@@ -588,25 +588,93 @@ public class ContextTests
     }
 
     /// <summary>
+    ///     Test that a log file that is a hard link to another file is replaced as a name and never written through.
+    /// </summary>
+    [Fact]
+    public void Context_Create_LogFlag_LogIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile()
+    {
+        // Arrange: a file and a hard link to its data, which hard links need no privilege to create
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
+        var other = workspace.WriteText("other.txt", "OTHER FILE");
+        var logFile = LinkGate.Create(workspace, LinkKind.HardLink, "linked.log", "other.txt");
+
+        // Act: open the log through the hard link and write to it
+        using (var context = Context.Create(["--log", logFile]))
+        {
+            context.WriteLine("New message");
+        }
+
+        // Assert: the other file keeps its content and the log name holds the new message
+        Assert.Equal("OTHER FILE", File.ReadAllText(other));
+        Assert.Contains("New message", File.ReadAllText(logFile));
+    }
+
+    /// <summary>
     ///     Test that a log file that cannot be opened keeps the previous log intact.
     /// </summary>
     [Fact]
     public void Context_Create_LogFlag_OpenFails_KeepsPreviousLog()
     {
-        // Arrange: a log file with old content that another handle holds exclusively, so it cannot be opened again
+        // Arrange: a log file with old content that cannot be replaced: on Windows another handle holds it, so the
+        // new file cannot be renamed over it; elsewhere the folder is read-only, so the new file cannot be created
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
-        var logFile = workspace.Write("old.log", "PREVIOUS LOG");
-        using var holder = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.None);
+        var logFile = workspace.WriteText("logs/old.log", "PREVIOUS LOG");
+        var folder = workspace.PathOf("logs");
+        FileStream? holder = null;
+        var original = OperatingSystem.IsWindows() ? default : File.GetUnixFileMode(folder);
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                holder = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.None);
+            }
+            else
+            {
+                File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                if (CanCreateFile(workspace, "logs/probe.tmp"))
+                {
+                    Assert.Skip("The process ignores folder permissions (for example it runs as root).");
+                }
+            }
 
-        // Act: opening the log fails
-        var exception = Assert.Throws<InvalidOperationException>(() => Context.Create(["--log", logFile]));
-        holder.Dispose();
+            // Act: opening the log fails
+            var exception = Assert.Throws<InvalidOperationException>(() => Context.Create(["--log", logFile]));
 
-        // Assert: the error names the log file and the previous content is untouched
-        Assert.Contains("Failed to open log file", exception.Message, StringComparison.Ordinal);
+            // Assert: the error names the log file
+            Assert.Contains("Failed to open log file", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            holder?.Dispose();
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(folder, original);
+            }
+        }
+
+        // Assert: the previous content is untouched
         Assert.Equal("PREVIOUS LOG", File.ReadAllText(logFile));
     }
 
+    /// <summary>
+    ///     Tells whether a file can be created in the scratch folder, and removes it again.
+    /// </summary>
+    /// <param name="workspace">The scratch folder.</param>
+    /// <param name="relative">The relative path of the probe file.</param>
+    /// <returns><see langword="true"/> when the file could be created.</returns>
+    private static bool CanCreateFile(ScratchDirectory workspace, string relative)
+    {
+        try
+        {
+            workspace.WriteText(relative, "probe");
+            workspace.Scope.Delete(relative);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
     /// <summary>
     ///     Test that the first argument that is not an option is the command, and the rest are its arguments.
     /// </summary>
@@ -671,7 +739,7 @@ public class ContextTests
     {
         // Arrange: a file that stands where the folder of the log file must be
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
-        var blockingFile = workspace.Write("blocker.txt", "not a folder");
+        var blockingFile = workspace.WriteText("blocker.txt", "not a folder");
 
         // Act & Assert: the usual log-open error is reported
         var exception = Assert.Throws<InvalidOperationException>(() =>

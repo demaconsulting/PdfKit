@@ -73,21 +73,31 @@ directory, and
 asserts the content contains both `"Usage:"` and `"Options:"`. Records pass or fail. Any
 exception is caught by a broad `catch (Exception)` and recorded via `HandleTestException`.
 
-**RunCommandTests**: Runs one self-test for each PDF command.
+**RunCommandTests**: Runs one self-test for each PDF command and the self-test of the protection of an input.
 
 - *Parameters*: `Context context`, `DemaConsulting.TestResults.TestResults testResults`.
 - *Returns*: `void`.
 
-Holds a table of nine (name, check) pairs: `PdfKitTool_InfoCommand`, `PdfKitTool_TextCommand`,
-`PdfKitTool_StructureCommand`, `PdfKitTool_MergeCommand`, `PdfKitTool_PagesCommand`,
-`PdfKitTool_MetadataCommand`, `PdfKitTool_DecryptCommand`, `PdfKitTool_VerifyCommand`, and
-`PdfKitTool_CheckUaCommand`. For each pair it creates a `ScratchDirectory`, calls the check
-(`CheckInfoCommand`, `CheckTextCommand`, and so on) with it, records a pass, writes
-`✓ {name} - Passed`, and records any exception via `HandleTestException`, so that one failing
-command does not stop the others. Each check follows the same pattern: it generates its input
-documents, runs the command with `RunCommand`, and calls `Expect` on the exit code and a fragment
-of the report; the checks of `merge`, `pages`, `metadata`, and `decrypt` also run `info` (or
-`metadata`) on the output file to prove what was written.
+Holds a table of ten (name, check) pairs: `PdfKitTool_InfoCommand`, `PdfKitTool_TextCommand`,
+`PdfKitTool_StructureCommand`, `PdfKitTool_MergeCommand`, `PdfKitTool_PagesCommand`, `PdfKitTool_MetadataCommand`,
+`PdfKitTool_DecryptCommand`, `PdfKitTool_VerifyCommand`, `PdfKitTool_CheckUaCommand`, and
+`PdfKitTool_OutputIsInputRefusal`. For each pair it calls `RunSelfTest`, which creates a `ScratchDirectory`, calls the
+check (`CheckInfoCommand`, `CheckTextCommand`, and so on) with it, records a pass, writes `✓ {name} - Passed`, and
+records any exception via `HandleTestException`, so that one failing command does not stop the others. A check has the
+signature `Func<ScratchDirectory, string?>`: it returns `null` when it passed, returns a reason when the machine cannot
+provide what the self-test needs, and throws for every failure (the checks without anything to skip are adapted by
+`Passing`). Each check follows the same pattern: it generates its input documents, runs the command with `RunCommand`,
+and calls `Expect` on the exit code and a fragment of the report; the checks of `merge`, `pages`, `metadata`, and
+`decrypt` also run `info` (or `metadata`) on the output file to prove what was written.
+
+`CheckHardLinkOutputRefusal` (`PdfKitTool_OutputIsInputRefusal`) writes a document, creates a hard link to it with
+`ScratchDirectory.TryCreateLink(LinkKind.HardLink, ...)`, runs `decrypt` with the link as the output (through
+`RunCommand`), and expects exit code 1, the message `is the input file`, and an input that is byte for byte unchanged.
+Only when the hard link cannot be created does the check return the reason of FileScope; `RunSelfTest` then records the
+outcome `Inconclusive` with the reason as the error message and writes `- {name} - Skipped: {reason}`. Every other
+failure of the check, including a `NotSupportedException` from the command, is an exception and fails the self-test. The
+overload that takes the link creator exists so that tests can prove both paths. `Run` counts an `Inconclusive` test in
+`Total Tests:` and neither in `Passed:` nor in `Failed:`, so a skipped test does not fail the validation.
 
 **RunCommand**: Runs the tool with a command line and returns the exit code and the report.
 

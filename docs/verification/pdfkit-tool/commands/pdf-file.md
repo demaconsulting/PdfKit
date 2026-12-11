@@ -4,13 +4,15 @@
 
 `PdfFile` is verified with unit tests defined in `PdfFileTests.cs`. The tests use real files in a
 scratch folder that each test creates with a unique name and deletes afterward (FileScope's `ScratchDirectory`, which
-owns a trusted FileScope scope over the folder; `ScratchDirectoryExtensions` writes the fixtures and `LinkHelper`,
-both in `test/DemaConsulting.PdfKit.Tool.Tests/`, creates symbolic links, junctions, and hard links where the platform
-allows), and documents that the
+owns a trusted FileScope scope over the folder and writes the fixtures with `Write` and `WriteText`; the test helper
+`LinkGate` in `test/DemaConsulting.PdfKit.Tool.Tests/` creates the hard links, symbolic links, and junctions through
+FileScope), and documents that the
 tests generate with the PdfKit library, so no mocking or test doubles are required. FileScope is used as it is. Tests
 call the methods directly with the scope of the workspace and assert on the returned values, the files written, or the
-thrown exception type and message. The link scenarios skip on platforms or users that cannot create the link; the
-others run everywhere, including the refusal of an output that is a hard link to an input.
+thrown exception type and message. A link scenario is skipped, with the reason of FileScope, on a machine that cannot
+create the kind of link, and fails instead when the run requires it (`FILESCOPE_REQUIRE_LINKS=1`, set in CI). The
+refusal of an output that is a hard link to an input, and the replacement of a hard link, need no privilege and are
+the evidence that always runs.
 
 #### Test Environment
 
@@ -27,7 +29,8 @@ N/A - standard test environment.
   different output is returned.
 - `Save` creates a missing output folder and replaces an existing file in one step through the streaming atomic write
   of FileScope, leaves no temporary file, and replaces a link at the output instead of writing through it.
-- `IsFile` is true only for an existing regular file; a folder, a missing path, and a refused path are false.
+- `IsFile` is true only for an existing regular file; a folder, a missing path, and a refused path are false, without
+  an exception.
 - `DescribeInfo` lists the standard entries in a fixed order with ISO 8601 dates, then the custom text
   entries, or a single line when there are none.
 - `ImportFlags` holds the three feature flags, and `ReadImportOptions` imports every feature unless its flag is given
@@ -81,13 +84,13 @@ required; it is returned. This scenario is tested by
 
 **PdfFile_OutputIsSymbolicLinkToInput_RefusedAndSaveKeepsTarget**: An output that is a symbolic link to an input is
 refused with the "is the input file" message, and saving a document over the link replaces the link with a regular file
-and leaves the input byte-for-byte unchanged. The scenario is skipped where symbolic links cannot be created (for
-example Windows without the privilege). This scenario is tested by
+and leaves the input byte-for-byte unchanged. The scenario is skipped with the reason where symbolic links cannot be
+created (for example Windows without the privilege), and fails when CI requires them. This scenario is tested by
 `PdfFile_OutputIsSymbolicLinkToInput_RefusedAndSaveKeepsTarget`.
 
 **PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException**: An output reached through a
-directory link (a junction on Windows) to the folder of the input is refused. The scenario is skipped where directory
-links cannot be created. This scenario is tested by
+directory link (a junction on Windows) to the folder of the input is refused. The scenario is skipped with the reason
+where directory links cannot be created, and fails when CI requires them. This scenario is tested by
 `PdfFile_RequireOutput_FolderIsSymbolicLinkToInputFolder_ThrowsArgumentException`.
 
 **PdfFile_Save_ExistingOutput_ReplacesAtomicallyAndLeavesNoTemporaryFile**: A document is saved over an existing output;
@@ -96,13 +99,13 @@ the folder then holds only the output, which is the new document. This scenario 
 
 **PdfFile_Save_OutputIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile**: A document is saved over a hard link to
 another file that is not an input; the other file keeps its data and the link name holds the new document. The scenario
-is skipped where hard links cannot be created. This scenario is tested by
-`PdfFile_Save_OutputIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile`.
+is skipped with the reason where hard links cannot be created (it fails when CI requires them). This scenario is tested
+by `PdfFile_Save_OutputIsHardLinkToOtherFile_ReplacesLinkAndKeepsOtherFile`.
 
 **PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged**: A document is saved over a hard link to the input; the
 input keeps its data and the link name holds the new document, because the destination is replaced by a move and never
-written through. The scenario is skipped where hard links cannot be created. This scenario is tested by
-`PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged`.
+written through. The scenario is skipped with the reason where hard links cannot be created (it fails when CI requires
+them). This scenario is tested by `PdfFile_Save_OutputIsHardLinkToInput_KeepsInputUnchanged`.
 
 **PdfFile_RequireOutput_OutputIsHardLinkToInput_ThrowsArgumentException**: A hard link to the input is created (no
 privilege is needed, so the scenario always runs) and required as the output; its real path differs from the input,

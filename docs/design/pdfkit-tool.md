@@ -137,9 +137,11 @@ and `VerifyCommand`, which pass the scope on to `PdfFile` or read certificate fi
 - *Type*: File.
 - *Role*: Provider.
 - *Contract*: When `--log <file>` is supplied, all `Context.WriteLine` and `Context.WriteError` output is written to the
-  file regardless of `--silent`. An existing file is overwritten (truncated) when the log is opened, and only then, so a
-  log that cannot be opened (for example because another process holds the previous log open) keeps the previous one; a
-  link at its place is written through, as before. The folder of the file is created when it does not exist.
+  file regardless of `--silent`. An existing file is replaced when the new log is opened (it is not appended to), and
+  only then, so a log that cannot be opened (for example because the folder is read-only or, on Windows, another process
+  holds the previous log open) keeps the previous one; a link or hard link at its place is replaced as a name, and the
+  file it points to is not changed. The folder of the file is created when it does not exist. Every entry survives a
+  crash, because the log is flushed after each entry.
 - *Constraints*: The path must be writable; failure to create the folder or open the file raises
   an `InvalidOperationException` and causes exit code 1.
 
@@ -172,11 +174,11 @@ and `VerifyCommand`, which pass the scope on to `PdfFile` or read certificate fi
 
 ## Dependencies
 
-- **FileScope** (Shared Package): every file and path operation of the tool, except the `--log` stream of
-  `Context.OpenLogStream`, goes through the `DemaConsulting.FileScope` package (see *FileScope*, the Shared Package
+- **FileScope** (Shared Package): every file and path operation of the tool goes through the `DemaConsulting.FileScope`
+  package (see *FileScope*, the Shared Package
   integration design). The tool project references it directly and enables the banned-API list that FileScope ships (see
   Design Constraints). FileScope targets `net10.0` and `net11.0` only, like the tool; the shipped libraries PdfKitCore,
-  PdfKitLayout, and PdfKitSigning do not use it. **Prerelease note**: FileScope (0.1.0-beta.3) is a prerelease package,
+  PdfKitLayout, and PdfKitSigning do not use it. **Prerelease note**: FileScope (0.1.0-beta.4) is a prerelease package,
   so a stable `DemaConsulting.PdfKit.Tool` package version would fail packing with NU5104 ("A stable release of a
   package should not have a prerelease dependency"). Releases of the tool must remain prerelease until FileScope ships a
   stable version; the release guidance in `CONTRIBUTING.md` (*Release Process*) records this, and the README and the
@@ -240,19 +242,17 @@ N/A - not a safety-classified software item.
   read-only thereafter.
 - Resource lifecycle: `Context` implements `IDisposable`; callers must dispose it to flush and
   close any open log file handle.
-- File access: all file and path operations go through FileScope, except the `--log` stream (`Context.OpenLogStream`).
-  The tool project sets `<FileScopeBannedApis>true</FileScopeBannedApis>`, which enables the banned-API list that
-  FileScope ships (`BannedSymbols.FileScope.txt`) for the Microsoft.CodeAnalysis.BannedApiAnalyzers rule RS0030, an
-  error in the build; the list bans the System.IO file-system access that bypasses a scope. The tool keeps no list of
-  its own and has no extra entries; its one suppression is the log file stream of `Context` (see below). Fixed path
-  pieces are joined with `FsPath.Join`, which refuses a rooted later segment, and relative paths are resolved by the
-  scope against its base folder, never against hidden process state. PDF files are saved with the streaming atomic write
-  of FileScope (`Scope.Write`, so no PDF is buffered whole), the self-test uses FileScope's `ScratchDirectory`, and the
-  log file, which is written entry by entry, is opened by the private `Context.OpenLogStream` with `FileMode.Create`
-  (FileScope 0.1.0-beta.3 has no stream that truncates only once the open succeeds), under a targeted `SuppressMessage`
-  for RS0030.
-- Output folders: FileScope creates the missing folders of every output (`Write` and `WriteAllText`; the log helper
-  creates its folder itself), so a missing folder is created the same way for every output. Each caller reports the
+- File access: all file and path operations go through FileScope, with no exception. The tool project sets
+  `<FileScopeBannedApis>true</FileScopeBannedApis>`, which enables the banned-API list that FileScope ships
+  (`BannedSymbols.FileScope.txt`) for the Microsoft.CodeAnalysis.BannedApiAnalyzers rule RS0030, an error in the
+  build; the list bans the System.IO file-system access that bypasses a scope. The tool keeps no list of its own and has
+  no extra entries and no suppression. Fixed path pieces are joined with `FsPath.Join`, which refuses a rooted later
+  segment, and relative paths are resolved by the scope against its base folder, never against hidden process state.
+  PDF files are saved with the streaming atomic write of FileScope (`Scope.Write`, so no PDF is buffered whole), the
+  self-test uses FileScope's `ScratchDirectory`, and the log file, which is written entry by entry, is opened with
+  `Scope.CreateOrReplace` (FileScope 0.1.0-beta.4), which replaces the destination when it is opened.
+- Output folders: FileScope creates the missing folders of every output (`Write`, `WriteAllText`, and
+  `CreateOrReplace`), so a missing folder is created the same way for every output. Each caller reports the
   failures of the write (`PathException`, an `ArgumentException` for a malformed path such as one with a NUL character;
   `PathAccessException`, an `UnauthorizedAccessException`; `IOException`; and `FileNotFoundException` when a folder on
   the way is a file) as an expected `Error:` with exit code 1.

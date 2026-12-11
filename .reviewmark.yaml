@@ -2233,8 +2233,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Tool.Tests/PdfKitToolTests.cs"          # system integration tests
       - "test/DemaConsulting.PdfKit.Tool.Tests/PdfKitToolTests.Commands.cs"  # PDF command system tests
       - "test/DemaConsulting.PdfKit.Tool.Tests/Runner.cs"                   # system test process runner
-      - "test/DemaConsulting.PdfKit.Tool.Tests/LinkHelper.cs"               # test helper that creates links
-      - "test/DemaConsulting.PdfKit.Tool.Tests/ScratchDirectoryExtensions.cs"  # test helper that writes fixtures
+      - "test/DemaConsulting.PdfKit.Tool.Tests/LinkGate.cs"                 # test helper that creates links
       - "test/DemaConsulting.PdfKit.Tool.Tests/AssemblyInfo.cs"             # test assembly configuration
 
   # PdfKitTool-Design Review (one per system)

@@ -44,6 +44,7 @@ sections:
                 children:
                   - PdfKit-Shared-FileScope-RealPath
                   - PdfKit-Shared-FileScope-FileIdentity
+                  - PdfKit-Shared-FileScope-RequiredLinks
                 tests:
                   - PdfFile_RequireOutput_SameAsInput_ThrowsArgumentException
                   - PdfFile_RequireOutput_RelativeDotSegmentSpelling_ThrowsArgumentException
@@ -64,6 +65,7 @@ sections:
                   link must be replaced, never written through.
                 children:
                   - PdfKit-Shared-FileScope-AtomicWrite
+                  - PdfKit-Shared-FileScope-ScratchFixtures
                 tests:
                   - PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile
                   - PdfFile_Save_ExistingOutput_ReplacesAtomicallyAndLeavesNoTemporaryFile
@@ -82,9 +84,11 @@ sections:
                   name or a file name with a page range. Only a file can be an input, so a folder with a
                   name that ends in a colon and digits must not stop the range from being split, and a
                   path that cannot be checked must be answered, never raised, because the argument may
-                  well be a file name with a range.
+                  well be a file name with a range. The file scope answers that question without throwing,
+                  so the class needs no exception handling for it.
                 children:
                   - PdfKit-Shared-FileScope-ExistenceCheck
+                  - PdfKit-Shared-FileScope-NativePath
                 tests:
                   - PdfFile_IsFile_FileFolderMissingAndInvalid_OnlyFileIsTrue
 

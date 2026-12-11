@@ -45,9 +45,12 @@ its build machine.
 
 **Report.** The output is Markdown. It starts with a heading and a table of
 the tool version, machine name, operating system, .NET runtime, and time
-stamp. Each test prints one line marked `Passed`, or `Failed` with a
-reason, and the report ends with `Total Tests`, `Passed`, and `Failed`
-lines. The exit code is 0 only when every test passes. `--depth` sets the
+stamp. Each test prints one line marked `Passed`, `Failed` with a
+reason, or `Skipped` with a reason (the check that an output that is a hard
+link to the input is refused, on a machine that cannot create a hard link),
+and the report ends with `Total Tests`, `Passed`, and `Failed`
+lines; a skipped test counts in the total only. The exit code is 0 only when
+every test passes or is skipped. `--depth` sets the
 level of the first heading, as [[#depth]] shows.
 
 **Results files.** `--results <file>` also writes the outcome; the

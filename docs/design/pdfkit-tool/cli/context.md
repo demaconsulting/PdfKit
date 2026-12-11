@@ -54,16 +54,18 @@ other than the global options; empty when there is no command.
   if `--log` was supplied.
 
 Delegates to the private `ArgumentParser` helper to parse flags, then opens the log file by calling `OpenLogFile` if
-`--log` was present. `OpenLogFile` opens the log with the private `OpenLogStream` helper: the path is resolved by the
-file scope, the missing folder is created, and the file is opened with `FileMode.Create` (truncated only once the open
-succeeds, so a log that cannot be opened, for example because another process holds the previous log open, keeps the
-previous one; a link at the path is written through, as before). The stream is wrapped in a `StreamWriter` (UTF-8
-without a byte order mark, `AutoFlush`). The log is written entry by entry so that it survives a crash; FileScope
-0.1.0-beta.3 has no stream that truncates only once the open succeeds, and an atomic write appears only when it is
-committed, so `OpenLogStream` is the one place that uses the System.IO types banned by FileScope (a targeted
-`SuppressMessage` for RS0030). Throws `ArgumentException` for unknown options before the command and for malformed
-arguments; throws `InvalidOperationException` if the folder cannot be created or the log file cannot be opened. When
-opening the log file fails, `Create` disposes the context, so the scope is not leaked.
+`--log` was present. `OpenLogFile` opens the log with `Scope.CreateOrReplace` (FileScope feature FS-FEAT-027): the file
+scope resolves the path, creates the missing folder, and replaces an existing log with a new, empty file when the stream
+is opened. The old log is therefore replaced, not appended to, and only when the new one opens, so a log that cannot be
+opened, for example because the folder is read-only or, on Windows, another process holds the previous log open, keeps
+the previous one. A link or hard link at the path is replaced as a name and never written through, so the file it points
+to is not changed. The stream is wrapped in a `StreamWriter` (UTF-8 without a byte order mark, `AutoFlush`), so that
+every entry written before a crash survives; the tool needs no stream of its own and no suppression of the banned-API
+rule. On Windows the open log cannot be read by another process that does not share delete access, because the handle
+holds delete access (a known platform note of FileScope); the tool reads the log only after it was closed. Throws
+`ArgumentException` for unknown options before the command and for malformed arguments; throws
+`InvalidOperationException` if the folder cannot be created or the log file cannot be opened. When opening the log file
+fails, `Create` disposes the context, so the scope is not leaked.
 
 **WriteLine**: Writes a message to standard output and to the log file.
 
@@ -117,8 +119,8 @@ available.
 
 #### Dependencies
 
-- **FileScope** (Shared Package) — `Scope.Trusted()` creates the scope, and `Scope.Resolve` resolves the log path.
-- **.NET BCL** — `Console`, `StreamWriter`, `UTF8Encoding`, and, in `OpenLogStream`, `Directory` and `FileStream`.
+- **FileScope** (Shared Package) — `Scope.Trusted()` creates the scope, and `Scope.CreateOrReplace` opens the log.
+- **.NET BCL** — `Console`, `StreamWriter`, and `UTF8Encoding`.
 
 #### Callers
 

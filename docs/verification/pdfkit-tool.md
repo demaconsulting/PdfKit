@@ -24,9 +24,10 @@ Integration tests run on .NET 10.0 and .NET 11.0 across Windows, Linux, and macO
 All scenarios are expected to produce identical results on all supported runtime and platform
 combinations. Temporary files and directories are created and cleaned up within each test. The tests create their
 folders with FileScope's `ScratchDirectory` (`ScratchDirectory.Create("pdfkit_test_")`, which owns a trusted FileScope
-scope over its folder for the fixtures); `ScratchDirectoryExtensions` writes the fixtures and `LinkHelper` creates the
-symbolic links, junctions, and hard links of the link scenarios (test helpers in
-`test/DemaConsulting.PdfKit.Tool.Tests/`), which skip where the platform or user cannot create them.
+scope over its folder for the fixtures, written with its `Write` and `WriteText` helpers); the test helper `LinkGate`
+creates the hard links, symbolic links, and junctions of the link scenarios through FileScope (in
+`test/DemaConsulting.PdfKit.Tool.Tests/`), which skip, with the reason of FileScope, where the platform or user cannot
+create them and fail instead when the run requires them (`FILESCOPE_REQUIRE_LINKS=1`, set in CI).
 
 ## Acceptance Criteria
 
@@ -180,8 +181,9 @@ unchanged. This scenario is tested by `PdfKitTool_ModifyCommands_OutputIsInput_R
 
 **PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput**: `decrypt` is run with an output
 path that reaches the folder of the input through a directory link (a junction on Windows). The exit code is 1, the
-output says `is the input file`, and the input file is unchanged. The scenario is skipped where directory links
-cannot be created. This scenario is tested by
+output says `is the input file`, and the input file is unchanged; the input is in `real/in.pdf` and the link `alias`
+points to `real`. The scenario is skipped with the reason where directory links cannot be created, and fails when CI
+requires them. This scenario is tested by
 `PdfKitTool_DecryptCommand_OutputThroughJunctionToInputFolder_RefusesAndKeepsInput`.
 
 **PdfKitTool_ModifyCommands_Success_LeaveNoTemporaryFiles**: `merge` and then `pages` are run in a folder with relative

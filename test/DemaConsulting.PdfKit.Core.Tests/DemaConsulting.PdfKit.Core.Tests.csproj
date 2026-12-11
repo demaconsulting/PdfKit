@@ -47,7 +47,7 @@
 
   <!-- File access: tests use a FileScope scratch directory for temporary files that are cleaned up on disposal -->
   <ItemGroup>
-    <PackageReference Include="DemaConsulting.FileScope" Version="0.1.0-beta.3" />
+    <PackageReference Include="DemaConsulting.FileScope" Version="0.1.0-beta.4" />
   </ItemGroup>
 
   <!-- Security pin: coverlet.MTP transitively brings in System.Text.Json 10.0.12-10.0.14 (via

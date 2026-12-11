@@ -317,41 +317,81 @@ internal static class Validation
     /// </remarks>
     private static void RunCommandTests(Context context, DemaConsulting.TestResults.TestResults testResults)
     {
-        (string Name, Action<ScratchDirectory> Check)[] tests =
+        (string Name, Func<ScratchDirectory, string?> Check)[] tests =
         [
-            ("PdfKitTool_InfoCommand", CheckInfoCommand),
-            ("PdfKitTool_TextCommand", CheckTextCommand),
-            ("PdfKitTool_StructureCommand", CheckStructureCommand),
-            ("PdfKitTool_MergeCommand", CheckMergeCommand),
-            ("PdfKitTool_PagesCommand", CheckPagesCommand),
-            ("PdfKitTool_MetadataCommand", CheckMetadataCommand),
-            ("PdfKitTool_DecryptCommand", CheckDecryptCommand),
-            ("PdfKitTool_VerifyCommand", CheckVerifyCommand),
-            ("PdfKitTool_CheckUaCommand", CheckCheckUaCommand)
+            ("PdfKitTool_InfoCommand", Passing(CheckInfoCommand)),
+            ("PdfKitTool_TextCommand", Passing(CheckTextCommand)),
+            ("PdfKitTool_StructureCommand", Passing(CheckStructureCommand)),
+            ("PdfKitTool_MergeCommand", Passing(CheckMergeCommand)),
+            ("PdfKitTool_PagesCommand", Passing(CheckPagesCommand)),
+            ("PdfKitTool_MetadataCommand", Passing(CheckMetadataCommand)),
+            ("PdfKitTool_DecryptCommand", Passing(CheckDecryptCommand)),
+            ("PdfKitTool_VerifyCommand", Passing(CheckVerifyCommand)),
+            ("PdfKitTool_CheckUaCommand", Passing(CheckCheckUaCommand)),
+            ("PdfKitTool_OutputIsInputRefusal", CheckHardLinkOutputRefusal)
         ];
 
         foreach (var (name, check) in tests)
         {
-            var startTime = DateTime.UtcNow;
-            var test = CreateTestResult(name);
-            try
-            {
-                using var tempDir = ScratchDirectory.Create("pdfkit_validation_");
-                check(tempDir);
-                test.Outcome = DemaConsulting.TestResults.TestOutcome.Passed;
-                context.WriteLine($"✓ {name} - Passed");
-            }
-            // Generic catch is justified here as this is a test framework - any exception should be
-            // recorded as a test failure to ensure robust test execution and reporting.
-            catch (Exception ex)
-            {
-                HandleTestException(test, context, name, ex);
-            }
-
-            FinalizeTestResult(test, startTime, testResults);
+            RunSelfTest(context, testResults, name, check);
         }
     }
 
+    /// <summary>
+    ///     Adapts a check that has nothing to skip to the signature of a check that can skip.
+    /// </summary>
+    /// <param name="check">The check, which throws when the self-test fails.</param>
+    /// <returns>A check that always returns <see langword="null"/> when it does not throw.</returns>
+    private static Func<ScratchDirectory, string?> Passing(Action<ScratchDirectory> check) => dir =>
+    {
+        check(dir);
+        return null;
+    };
+
+    /// <summary>
+    ///     Runs one self-test in its own scratch folder and records the outcome.
+    /// </summary>
+    /// <param name="context">The context for output.</param>
+    /// <param name="testResults">The test results collection.</param>
+    /// <param name="name">The name of the self-test.</param>
+    /// <param name="check">
+    ///     The check: it returns <see langword="null"/> when the self-test passed, a reason when the machine cannot
+    ///     provide what the self-test needs (the self-test is then reported as skipped, neither passed nor failed), and
+    ///     throws for every failure.
+    /// </param>
+    internal static void RunSelfTest(
+        Context context,
+        DemaConsulting.TestResults.TestResults testResults,
+        string name,
+        Func<ScratchDirectory, string?> check)
+    {
+        var startTime = DateTime.UtcNow;
+        var test = CreateTestResult(name);
+        try
+        {
+            using var tempDir = ScratchDirectory.Create("pdfkit_validation_");
+            var skipReason = check(tempDir);
+            if (skipReason == null)
+            {
+                test.Outcome = DemaConsulting.TestResults.TestOutcome.Passed;
+                context.WriteLine($"✓ {name} - Passed");
+            }
+            else
+            {
+                test.Outcome = DemaConsulting.TestResults.TestOutcome.Inconclusive;
+                test.ErrorMessage = skipReason;
+                context.WriteLine($"- {name} - Skipped: {skipReason}");
+            }
+        }
+        // Generic catch is justified here as this is a test framework - any exception should be
+        // recorded as a test failure to ensure robust test execution and reporting.
+        catch (Exception ex)
+        {
+            HandleTestException(test, context, name, ex);
+        }
+
+        FinalizeTestResult(test, startTime, testResults);
+    }
     /// <summary>
     ///     Checks that <c>info</c> reports the pages and the title of a generated document.
     /// </summary>
@@ -485,6 +525,44 @@ internal static class Validation
         Expect(exitCode == 1 && output.Contains("NotTagged"), $"check-ua gave exit code {exitCode}: {output}");
     }
 
+    /// <summary>
+    ///     Checks that an output that is a hard link to the input is refused and the input is not changed.
+    /// </summary>
+    /// <param name="dir">The temporary folder of the test.</param>
+    /// <returns><see langword="null"/> when the check passed; the reason when the machine cannot create a hard link.</returns>
+    private static string? CheckHardLinkOutputRefusal(ScratchDirectory dir) =>
+        CheckHardLinkOutputRefusal(dir, static d => d.TryCreateLink(
+            LinkKind.HardLink, "alias.pdf", "input.pdf", out var alias, out var reason) ? (true, alias) : (false, reason));
+
+    /// <summary>
+    ///     Checks the refusal of a hard-linked output with a given way to create the hard link.
+    /// </summary>
+    /// <param name="dir">The temporary folder of the test.</param>
+    /// <param name="createLink">
+    ///     Creates the hard link <c>alias.pdf</c> to <c>input.pdf</c> in the folder; returns whether it worked and the
+    ///     full path of the link, or the reason when it did not.
+    /// </param>
+    /// <returns><see langword="null"/> when the check passed; the reason when the hard link cannot be created.</returns>
+    /// <remarks>
+    ///     Only a link that cannot be created is a skip; every failure of the check itself throws.
+    /// </remarks>
+    internal static string? CheckHardLinkOutputRefusal(
+        ScratchDirectory dir,
+        Func<ScratchDirectory, (bool Created, string AliasOrReason)> createLink)
+    {
+        var input = WriteDocument(dir, "input.pdf", 1);
+        var (created, aliasOrReason) = createLink(dir);
+        if (!created)
+        {
+            return $"a hard link cannot be created here: {aliasOrReason}";
+        }
+
+        var before = dir.Scope.ReadAllBytes(input);
+        var (exitCode, output) = RunCommand(dir, "decrypt", input, "-o", aliasOrReason);
+        Expect(exitCode == 1 && output.Contains("is the input file"), $"decrypt to a hard link of the input gave exit code {exitCode}: {output}");
+        Expect(before.AsSpan().SequenceEqual(dir.Scope.ReadAllBytes(input)), "the input file was changed");
+        return null;
+    }
     /// <summary>
     ///     Runs the tool with a command line, writing only to a log file, and reads the log.
     /// </summary>
