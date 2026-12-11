@@ -1598,7 +1598,7 @@ public class PdfContentInterpreterTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxContentBytes = -1 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxContentValues = -1 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxFontBytes = -1 }));
-        Assert.Throws<ArgumentNullException>(() => interpreter.Run((PdfPage)null!));
+        Assert.Throws<ArgumentNullException>(() => interpreter.Run(null!));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run(null!, null, resolver, PdfMatrix.Identity));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run([], null, null!, PdfMatrix.Identity));
         Assert.Throws<ArgumentException>(() => interpreter.Run([null!], null, resolver, PdfMatrix.Identity));

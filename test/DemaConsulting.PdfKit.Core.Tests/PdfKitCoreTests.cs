@@ -2162,6 +2162,7 @@ public partial class PdfKitCoreTests
         }
         catch (Exception exception)
         {
+            // Intentional catch-all: this harness exists to hand any unexpected exception type to the caller's assertion
             return exception;
         }
     }
