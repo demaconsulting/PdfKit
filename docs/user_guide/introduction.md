@@ -896,7 +896,7 @@ with the transformation, colors, line style, text state, font, and transparency 
   text rendering matrix, origin, advance, box, and rendering mode.
 - `PaintPath` (`PdfPathEvent`): a path is filled or stroked, with its segments in page space (`PdfPath`) and the fill
   rule. `Clip` (`PdfClipEvent`): a clipping path, a form's bounding box, or the text clip at the end of a text object.
-- `PaintImage` (`PdfImageEvent`): an image XObject or inline image with its placement, outline, and bounds in page\n
+- `PaintImage` (`PdfImageEvent`): an image XObject or inline image with its placement, outline, and bounds in page
   space; the data is not decoded. `PaintShading` (`PdfShadingEvent`): the `sh` operator.
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint` (`PdfMarkedContentEvent`): marked content, with the tag,
   the properties (named properties resolved), and the MCID.
@@ -2989,7 +2989,7 @@ Create every field the later signers need before the certifying signature, becau
 using var document = PdfDocument.Open("attestation.pdf");
 
 // Prepare a visible field for the reviewer and an invisible one for the approver, before certifying
-PdfDocumentSigner.AddEmptySignatureField(document, "Reviewer", pageIndex: 0, new PdfRectangle(72, 72, 272, 132));
+PdfDocumentSigner.AddEmptySignatureField(document, "Reviewer", pageIndex: 0, rectangle: new PdfRectangle(72, 72, 272, 132));
 PdfDocumentSigner.AddEmptySignatureField(document, "Approver");
 
 // The author certifies, permitting form filling and signing the prepared fields; the new fields are saved first,
@@ -3685,7 +3685,7 @@ glyph; every open content run still ends, no issue is reported, and the next run
 - `PaintPath(in PdfPathEvent e)`: `Path`, `Fill`, `FillRule`, `Stroke`, and `Close`.
 - `Clip(in PdfClipEvent e)`: `Path`, `FillRule`, and `Kind` (`PdfClipKind`: `Path`, `FormBoundingBox`, or `Text`).
 - `PaintImage(in PdfImageEvent e)`: `Stream` (XObject) or `Operation` (inline), `Dictionary`, `ResourceName`,
-  `ObjectId`, `EncodedData`, `Placement`, `Quad`, `Bounds` (the axis-aligned rectangle of `Quad` in page space), and\n
+  `ObjectId`, `EncodedData`, `Placement`, `Quad`, `Bounds` (the axis-aligned rectangle of `Quad` in page space), and
   `IsImageMask`.
 - `PaintShading(in PdfShadingEvent e)`: `Shading` and `ResourceName`.
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint(in PdfMarkedContentEvent e)`: `Tag`, `Properties`,
