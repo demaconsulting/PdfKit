@@ -71,6 +71,7 @@ pdfkit help                                         # all commands and topics, w
 Or from code, open a document and extract the text of a page, with the position of every letter:
 
 ```csharp
+using System;
 using DemaConsulting.PdfKit;
 
 using var document = PdfDocument.Open("letter.pdf");
@@ -84,6 +85,8 @@ Console.WriteLine($"First letter at ({box.X:0.##}, {box.Y:0.##})");
 With the `DemaConsulting.PdfKit.Layout` package, read the blocks of each page in reading order:
 
 ```csharp
+using System;
+using System.Linq;
 using DemaConsulting.PdfKit;
 using DemaConsulting.PdfKit.Layout;
 
@@ -100,10 +103,13 @@ foreach (var page in PdfLayoutAnalyzer.Analyze(document).Pages)
 With the `DemaConsulting.PdfKit.Signing` package, sign a document by incremental update and verify the result:
 
 ```csharp
+using System;
+using System.IO;
 using System.Security.Cryptography.X509Certificates;
 using DemaConsulting.PdfKit;
 using DemaConsulting.PdfKit.Signing;
 
+var password = Environment.GetEnvironmentVariable("SIGNER_PASSWORD");
 using var certificate = X509CertificateLoader.LoadPkcs12FromFile("signer.pfx", password);
 
 using (var document = PdfDocument.Open("report.pdf"))
