@@ -295,11 +295,16 @@ internal static class CommandTestSupport
     ///     Creates a one-page document signed with a new self-signed certificate.
     /// </summary>
     /// <param name="certificate">Receives the bytes of the signer certificate (DER), for use as a trust root.</param>
+    /// <param name="subject">
+    ///     The subject of the signer certificate. Give each certificate of a test its own subject: two self-signed
+    ///     certificates with one subject and no key identifiers cannot be told apart by name, and the chain builder of
+    ///     some platforms (OpenSSL on Linux) then picks the wrong one as the issuer.
+    /// </param>
     /// <returns>The bytes of the signed document.</returns>
-    public static byte[] CreateSignedDocument(out byte[] certificate)
+    public static byte[] CreateSignedDocument(out byte[] certificate, string subject = "CN=PdfKit Test Signer")
     {
         using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest("CN=PdfKit Test Signer", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         using var signerCertificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
         certificate = signerCertificate.Export(X509ContentType.Cert);
 

@@ -102,7 +102,7 @@ public class VerifyCommandTests
         // Arrange: a signed document and a bundle that holds another certificate first and the signer second
         using var folder = new TempFolder();
         var path = folder.Write("signed.pdf", CreateSignedDocument(out var certificate));
-        CreateSignedDocument(out var other);
+        CreateSignedDocument(out var other, "CN=PdfKit Test Other Root");
         var bundle = folder.Write(
             "bundle.pem",
             System.Text.Encoding.ASCII.GetBytes(ToPem(other) + ToPem(certificate)));
@@ -111,7 +111,7 @@ public class VerifyCommandTests
         var (output, exitCode) = Run(folder, VerifyCommand.Run, path, "--trust", bundle);
 
         // Assert: the second certificate of the bundle made the signature trusted
-        Assert.Equal(0, exitCode);
+        Assert.True(exitCode == 0, $"verify exited with {exitCode}: {output}");
         Assert.Contains("Trusted: yes", output, StringComparison.Ordinal);
     }
 
@@ -149,7 +149,7 @@ public class VerifyCommandTests
         // Arrange: a signed document and the certificate of another signed document as the trust root
         using var folder = new TempFolder();
         var path = folder.Write("signed.pdf", CreateSignedDocument(out _));
-        CreateSignedDocument(out var otherCertificate);
+        CreateSignedDocument(out var otherCertificate, "CN=PdfKit Test Other Signer");
         var root = folder.Write("other.cer", otherCertificate);
 
         // Act: verify with the other root
