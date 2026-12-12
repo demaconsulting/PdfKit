@@ -77,6 +77,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The remaining IDE0028 findings are collections created with a comparer, which the rule would rewrite to the
+         collection-expression argument syntax [with(comparer)] of C# 15; that syntax is not adopted yet -->
+    <AssemblyAttribute Include="System.Diagnostics.CodeAnalysis.SuppressMessageAttribute">
+      <_Parameter1>Style</_Parameter1>
+      <_Parameter2>IDE0028:Simplify collection initialization</_Parameter2>
+      <Justification>Collections created with a comparer would be rewritten to the C# 15 collection-expression argument syntax, which is not adopted yet.</Justification>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <None Include="..\..\Icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
