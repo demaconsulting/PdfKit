@@ -191,6 +191,7 @@ sections:
             tests:
               - PdfLayoutAnalyzer_Analyze_HiddenTextDefault_IncludedAndCountedWithoutIssue
               - PdfLayoutAnalyzer_Analyze_HiddenTextMarkAndExclude_FlagOrRemoveWithIssue
+              - PdfLayoutAnalyzer_Analyze_HiddenTextMarkOnGeometryPath_SplitsWordsAtHiddenBoundary
               - PdfLayoutAnalyzer_Analyze_HiddenTextOnStructurePath_MarkedAndExcluded
               - PdfLayoutAnalyzer_Analyze_OptionalContentLayer_HiddenByDefaultVisibleByContext
               - PdfLayoutAnalyzer_Analyze_HiddenTextOptions_OverrideAndValidate
@@ -277,3 +278,35 @@ sections:
               - PdfLayoutAnalyzer_Options_Defaults_Documented
               - PdfLayoutAnalyzer_AnnotationAppearances_OptionsValidationAndOverride
               - PdfLayoutAnalyzer_AnnotationAppearances_Cancellation_Throws
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-RegionOptions
+            title: >-
+              The PdfLayoutAnalyzer unit shall report the structured regions of a tagged page in the page's regions
+              unless the structured regions option (default on) is switched off, leave the page's items, blocks, text,
+              and decorations unchanged by them, report no regions for a page laid out by geometry, and find the
+              outermost region of an item.
+            justification: |
+              Regions are additional information next to the items, so consumers that only read blocks keep their
+              results; the option bounds the work for consumers that do not use them.
+            tests:
+              - PdfKitLayout_Regions_TaggedTable_RowsCellsSpansAndHeaders
+              - StructureLayout_Layout_Regions_TableAndListGroupItems_OffBySetting
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-TextUnderRegion
+            title: >-
+              The PdfLayoutAnalyzer unit shall give the words and the text of a layout page under a region (a
+              quadrilateral, several quadrilaterals, or a rectangle in page space or in display space) by the overlap
+              rule of PdfKitCore applied to the letters of each word (at least half of them for the center and
+              half-area rules, one for any, all for contained), in reading order with the body first and the
+              decorations after, with a space between the words of a block and a line feed between blocks, exactly for
+              rotated text, regions, and pages, and give the words and the text a text markup annotation marks and a
+              link covers.
+            justification: |
+              Quoting highlights and labeling links with the words the layout found gives the word breaks and the
+              reading order that letter geometry alone cannot.
+            tests:
+              - PdfLayoutPage_GetWordsIn_OverlapRules_ApplyToLettersOfWords
+              - PdfLayoutPage_GetWordsInAndGetTextIn_PageAndDisplayRegions_SameWordsInReadingOrder
+              - PdfLayoutPage_GetWordsIn_RotatedPageAndTiltedQuadrilateral_Exact
+              - PdfLayoutPage_GetWordsIn_DecorationsAndInvalidArguments
+              - PdfLayoutAnnotationExtensions_MarkedAndLinkText_FromLayoutPage

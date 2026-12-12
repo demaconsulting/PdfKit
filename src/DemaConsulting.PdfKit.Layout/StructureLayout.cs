@@ -311,7 +311,10 @@ internal sealed class StructureLayout
             ? HeaderFooterDetector.Artifacts(glyphs, _settings.Words, _settings.Lines, cancellationToken, _settings.MarkHidden)
             : [];
         PdfLayoutItem.Number(builder.Items);
-        return new StructurePage(builder.Items, decorations, isTruncated, isApproximate, isLetterLimitReached);
+        var regions = _settings.StructuredRegions
+            ? new StructureRegions(_pageRanges, page.Index, builder.Items, cancellationToken).Build(_roots)
+            : [];
+        return new StructurePage(builder.Items, decorations, isTruncated, isApproximate, isLetterLimitReached, regions);
     }
 
     /// <summary>

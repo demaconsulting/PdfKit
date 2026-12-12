@@ -69,4 +69,10 @@ internal sealed record LayoutSettings
     ///     every word is hidden or visible as a whole: true only for <see cref="PdfHiddenTextHandling.Mark"/>.
     /// </summary>
     public bool MarkHidden => HiddenText == PdfHiddenTextHandling.Mark;
+
+    /// <summary>
+    ///     Gets a value indicating whether the tables and lists of a tagged page are reported as regions (see
+    ///     <see cref="PdfLayoutOptions.StructuredRegions"/>).
+    /// </summary>
+    public bool StructuredRegions { get; init; } = true;
 }

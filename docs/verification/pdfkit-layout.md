@@ -59,6 +59,10 @@ built in memory. They run on every target framework (`net8.0` to `net11.0`) and,
 - The text of annotations is not read by default; with the annotation kinds option the answers of a filled form and the
   text of free text and stamps are reported as separate items with their field names, apart from the body, whose text,
   structure verdict, and issues do not change.
+- The tables and lists of tagged pages are reported as regions next to the items (rows, cells with grid columns, spans,
+  and header flags, list items with labels, bodies, and nested lists), a table on two pages is reported on each with the
+  same identity and its rows' positions in the whole table, and the items do not change.
+- The words and text under a region, a highlight, or a link follow the documented overlap rule, in reading order.
 
 ## Test Scenarios
 
@@ -236,6 +240,39 @@ the body is the heading. With widgets the page has two items in page order: the 
 (source appearance) and the second's value (source form value), each with its field name; with every kind the stamp's
 text follows, with no field name. The body text, the number of items, the tagged verdict, and the issues of the document
 are the same for every selection. This scenario is tested by `PdfKitLayout_AnnotationText_FilledForm_SeparateItems`.
+
+### Structured Regions: Table With Spans and Headers
+
+A document written with the structure builder has a table with a caption, a header row of two `TH` cells (one with a
+column scope), a body whose first cell spans two rows through an attribute class, a cell that names its header, and a
+last cell spanning two columns. It is analyzed with the defaults, without regions, and by geometry. The page has one
+table region whose content items are all seven blocks, read first at index 0, with the caption and summary, four rows
+(the first in the head), grid columns 0 and 1 (the cell after the tall one is pushed right), the spans, the scope, the
+identifiers and the header names, and the text of each cell; without regions, and by geometry, there are none and the
+blocks are the same. This scenario is tested by `PdfKitLayout_Regions_TaggedTable_RowsCellsSpansAndHeaders`.
+
+### Structured Regions: Table Across Two Pages
+
+One table has two rows on the first page and one on the second. Each page reports its own rows (indexes 0 and 1, and 2)
+of the same table (equal element identifier and path, three rows in all, pages 0 to 1); the second page analyzed alone
+has the same identifier and path. This scenario is tested by
+`PdfKitLayout_Regions_TableAcrossTwoPages_JoinedByElementIdentity`.
+
+### Structured Regions: Nested Lists and Cells
+
+A decimal list of two items, the second with a paragraph and a bulleted list of two items, gives one outer list whose
+eight blocks are all its content items, items with label and body, and the bulleted list as a region of the second item
+that is not part of its body; a list inside a table cell is the cell's region and not part of its text; a list written
+directly in a list is an item of its own. These scenarios are tested by
+`PdfKitLayout_Regions_NestedList_LabelsBodiesAndNestedRegion` and
+`PdfKitLayout_Regions_ListInTableCellAndListInList_NestedRegions`.
+
+### Text Under a Region: Highlight and Link
+
+A line of text with a highlight over "brown fox" (quadrilateral) and a link over "jumps" is analyzed; the highlight
+quotes "brown fox", the link gives the Markdown link `[jumps](https://example.com/jump)`, and a display-space region
+over the whole page gives the whole sentence. This scenario is tested by
+`PdfKitLayout_TextUnderRegion_HighlightAndLink_QuotedFromLayout`.
 
 ### Cancellation: Analyze Honored
 

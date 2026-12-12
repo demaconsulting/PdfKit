@@ -1,0 +1,144 @@
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Layout;
+
+/// <summary>
+///     A structured region of a page: a table or a list the tagged structure declares, with the layout items that make
+///     it up grouped into rows and cells, or list items with their labels and bodies.
+/// </summary>
+/// <remarks>
+///     <para>
+///         <b>Compatibility.</b> Regions are reported next to the items, not among them:
+///         <see cref="PdfLayoutPage.Items"/>, <see cref="PdfLayoutPage.Blocks"/>, and <see cref="PdfLayoutPage.GetText"/>
+///         are the same with and without regions, and every block of a table cell or list item is still an item (a
+///         <c>TH</c> or <c>TD</c> is a block; a <c>Lbl</c> and an <c>LBody</c> are blocks). A consumer that only reads
+///         blocks is not affected; a consumer that wants tables and lists reads <see cref="PdfLayoutPage.Regions"/>
+///         and uses <see cref="FirstItemIndex"/> to put each region where its first content is read:
+///         iterate <see cref="PdfLayoutPage.Items"/>, emit the region when <see cref="PdfLayoutItem.ReadingIndex"/>
+///         equals <see cref="FirstItemIndex"/>, and skip the items <see cref="PdfLayoutPage.GetRegionOf"/> reports as
+///         belonging to a region. Regions exist only for pages laid out from the tagged structure
+///         (<see cref="PdfLayoutSource.Structure"/>) and only while <see cref="PdfLayoutOptions.StructuredRegions"/> is
+///         set (the default); tables detected by geometry are not supported.
+///     </para>
+///     <para>
+///         <b>Nesting.</b> <see cref="PdfLayoutPage.Regions"/> holds the outermost regions only. A table or list inside
+///         a table cell or a list item is in that cell's or item's <c>Regions</c>; its items are also among the
+///         <see cref="ContentItems"/> of the outer region, but not among the cell's or list item's own blocks.
+///     </para>
+///     <para>
+///         <b>Across pages.</b> A region reports what is on its page: a table that continues on the next page is
+///         reported on each page with that page's rows, and a list with that page's items. Every page's region carries
+///         the same <see cref="StructureElementId"/> (when the element is an indirect object) and
+///         <see cref="StructurePath"/>, the same <see cref="FirstPageIndex"/> and <see cref="LastPageIndex"/>, and the
+///         position of each row or item in the whole table or list, so the parts can be joined. This holds when all
+///         pages of the document are analyzed together: a page analyzed alone
+///         (<see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions)"/> or
+///         <see cref="PdfLayoutOptions.PageIndexes"/>) reads only its own part of the structure, so the counts, row and
+///         item indexes, and page range then describe that part; the identifier and path are the same either way.
+///         Tables that the
+///         producer tagged as separate tables per page (a new <c>/Table</c> element on each page) cannot be joined by
+///         the structure and are separate regions.
+///     </para>
+///     <para>
+///         Instances are immutable and safe to share between threads. The class cannot be derived from outside this
+///         library.
+///     </para>
+/// </remarks>
+public abstract class PdfLayoutRegion
+{
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="PdfLayoutRegion"/> class.
+    /// </summary>
+    /// <param name="kind">The kind of the region.</param>
+    /// <param name="element">The structure element of the region.</param>
+    /// <param name="contentItems">The items of the region in reading order; must not be empty.</param>
+    /// <param name="firstPageIndex">The first page the region's element has content on.</param>
+    /// <param name="lastPageIndex">The last page the region's element has content on.</param>
+    private protected PdfLayoutRegion(
+        PdfLayoutRegionKind kind,
+        PdfLogicalElement element,
+        IReadOnlyList<PdfLayoutItem> contentItems,
+        int firstPageIndex,
+        int lastPageIndex)
+    {
+        Kind = kind;
+        StructureElement = element;
+        ContentItems = contentItems;
+        FirstPageIndex = firstPageIndex;
+        LastPageIndex = lastPageIndex;
+        FirstItemIndex = contentItems.Min(item => item.ReadingIndex);
+        DisplayBounds = LayoutGeometry.Union(contentItems.Select(item => item.DisplayBounds));
+        StructurePath = ComputePath(element);
+    }
+
+    /// <summary>
+    ///     Gets the kind of the region: <see cref="PdfLayoutRegionKind.Table"/> for a <see cref="PdfLayoutTable"/>,
+    ///     <see cref="PdfLayoutRegionKind.List"/> for a <see cref="PdfLayoutList"/>.
+    /// </summary>
+    public PdfLayoutRegionKind Kind { get; }
+
+    /// <summary>
+    ///     Gets the structure element of the region (the <c>/Table</c> or <c>/L</c> element).
+    /// </summary>
+    public PdfLogicalElement StructureElement { get; }
+
+    /// <summary>
+    ///     Gets the identifier of the structure element's dictionary, or null when the element is a direct object.
+    ///     Equal on every page the region continues on, so the parts of a table or list that spans pages can be joined.
+    /// </summary>
+    public PdfObjectId? StructureElementId => StructureElement.Element.ObjectId;
+
+    /// <summary>
+    ///     Gets the position of the structure element in the tree as the indexes of its ancestors and itself among
+    ///     their parents, separated by slashes (for example <c>0/3/1</c>). Always set, equal on every page the region
+    ///     continues on, and equal between separate analyses of the same document, so it identifies the region even
+    ///     when the element is a direct object.
+    /// </summary>
+    public string StructurePath { get; }
+
+    /// <summary>
+    ///     Gets the bounds of everything the region holds on this page, in display space (the union of the bounds of
+    ///     <see cref="ContentItems"/>).
+    /// </summary>
+    public PdfDisplayRectangle DisplayBounds { get; }
+
+    /// <summary>
+    ///     Gets the reading index (<see cref="PdfLayoutItem.ReadingIndex"/>) of the region's first item: where the
+    ///     region is read among the items of the page.
+    /// </summary>
+    public int FirstItemIndex { get; }
+
+    /// <summary>
+    ///     Gets the zero-based index of the first page the region's structure element has content on, which is this
+    ///     page for a region that does not continue from an earlier one.
+    /// </summary>
+    public int FirstPageIndex { get; }
+
+    /// <summary>
+    ///     Gets the zero-based index of the last page the region's structure element has content on.
+    /// </summary>
+    public int LastPageIndex { get; }
+
+    /// <summary>
+    ///     Gets every item of the page that belongs to the region, nested regions included, in reading order
+    ///     (ascending <see cref="PdfLayoutItem.ReadingIndex"/>). Never empty.
+    /// </summary>
+    public IReadOnlyList<PdfLayoutItem> ContentItems { get; }
+
+    /// <summary>
+    ///     Computes the path of an element in the structure tree.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <returns>The indexes among the parents from the outermost ancestor, separated by slashes.</returns>
+    private static string ComputePath(PdfLogicalElement element)
+    {
+        var indexes = new List<int>();
+        for (PdfStructureElement? node = element.Element; node is not null; node = node.Parent)
+        {
+            indexes.Add(node.IndexInParent);
+        }
+
+        indexes.Reverse();
+        return string.Join('/', indexes.Select(index => index.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    }
+}

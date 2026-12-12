@@ -197,6 +197,18 @@ public sealed record PdfLayoutOptions
     public PdfAnnotationAppearanceKinds AnnotationAppearances { get; init; } = PdfAnnotationAppearanceKinds.None;
 
     /// <summary>
+    ///     Gets a value indicating whether the tables and lists of a page laid out from the tagged structure are
+    ///     reported in <see cref="PdfLayoutPage.Regions"/>. Default <see langword="true"/>.
+    /// </summary>
+    /// <remarks>
+    ///     The regions are reported next to the items and change none of them (see <see cref="PdfLayoutRegion"/>), so
+    ///     the default is on; set it to <see langword="false"/> to skip building them (their cost is linear in the
+    ///     elements of the tables and lists on the page). It has no effect on pages laid out by geometry, which have
+    ///     no regions.
+    /// </remarks>
+    public bool StructuredRegions { get; init; } = true;
+
+    /// <summary>
     ///     Checks every value and resolves the settings of the analysis.
     /// </summary>
     /// <returns>The settings of the analysis.</returns>
@@ -240,6 +252,7 @@ public sealed record PdfLayoutOptions
             HonorArtifacts = HonorArtifacts,
             MaxLetters = MaxLettersPerPage,
             HiddenText = handling,
+            StructuredRegions = StructuredRegions,
             AnnotationAppearances = AnnotationAppearances != PdfAnnotationAppearanceKinds.None
                 ? AnnotationAppearances
                 : Text?.AnnotationAppearances ?? PdfAnnotationAppearanceKinds.None,

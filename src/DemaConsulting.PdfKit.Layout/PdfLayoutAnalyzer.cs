@@ -599,6 +599,8 @@ public static class PdfLayoutAnalyzer
             IsReadingOrderApproximate = result.IsReadingOrderApproximate,
             Issues = issues,
             AnnotationTexts = annotations.Texts,
+            Regions = result.Regions ?? [],
+            DisplayTransform = page.DisplayTransform,
             UnmappedGlyphCount = logical.UnmappedGlyphCount,
             HiddenGlyphCount = logical.HiddenGlyphCount,
             HiddenGlyphReasonCounts = logical.HiddenGlyphReasonCounts,
@@ -647,10 +649,10 @@ public static class PdfLayoutAnalyzer
 
         // Artifacts become decorations and stay out of the body when honored
         var body = settings.HonorArtifacts ? [.. glyphs.Where(glyph => !glyph.IsArtifact)] : glyphs;
-        var decorations = settings.HonorArtifacts ? HeaderFooterDetector.Artifacts(glyphs, settings.Words, settings.Lines, cancellationToken) : [];
+        var decorations = settings.HonorArtifacts ? HeaderFooterDetector.Artifacts(glyphs, settings.Words, settings.Lines, cancellationToken, settings.MarkHidden) : [];
 
-        // Words, lines, and blocks
-        var words = WordGrouper.Group(body, settings.Words, cancellationToken);
+        // Words, lines, and blocks; with hidden text marked, a word never mixes hidden and visible letters
+        var words = WordGrouper.Group(body, settings.Words, cancellationToken, settings.MarkHidden);
         var blocks = BlockSegmenter.Segment(LineGrouper.Group(words, settings.Lines, cancellationToken), settings.Blocks, cancellationToken);
         return new GeometryPage(page, glyphs, blocks, decorations, images, textTruncated || isLetterLimitReached || annotations.IsTruncated, coverage, pageIssues, unmappedGlyphCount, hidden.Count, hidden.Reasons, annotations.Texts);
     }
@@ -692,6 +694,7 @@ public static class PdfLayoutAnalyzer
             HiddenGlyphCount = prepared.HiddenGlyphCount,
             HiddenGlyphReasonCounts = prepared.HiddenGlyphReasonCounts,
             AnnotationTexts = prepared.AnnotationTexts,
+            DisplayTransform = page.DisplayTransform,
         };
     }
 

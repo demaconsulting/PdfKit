@@ -969,8 +969,64 @@ shown without spaces run together: use the layout analysis to group the letters 
 annotation text as separate items (see *Annotation Text Items* under *Layout Analysis*).
 
 `PdfTextExtractor.ExtractAnnotationAppearances(page, options)` extracts only the annotations (the letters, the text, and
-the issues of the annotation pass), for a caller that handles the page's content itself, and
-`AddAnnotationAppearances(interpreter, token)` runs the pass after a page that you ran with your own interpreter.
+the issues of the annotation pass), for a caller that handles the page's content itself.
+
+### Text Under a Region
+
+To quote what a highlight marks or to label a link with the text it covers, ask the page text for the letters in a
+region. The region may be a `PdfQuadrilateral` (the corners of one `QuadPoints` entry, rotated or not), a list of them,
+a `PdfRectangle` in page space, or a `PdfDisplayRectangle` in the display space of the page as a viewer shows it (after
+the crop box and `/Rotate`):
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("reviewed.pdf");
+var page = document.Pages[0];
+var text = PdfTextExtractor.Extract(page);
+
+foreach (var annotation in page.GetAnnotations())
+{
+    switch (annotation)
+    {
+        case PdfTextMarkupAnnotation highlight:
+            Console.WriteLine($"{highlight.Title}: \"{highlight.GetMarkedText(text)}\" - {highlight.Contents}");
+            break;
+        case PdfLinkAnnotation { Action: PdfUriAction uri } link:
+            Console.WriteLine($"[{link.GetLinkText(text)}]({uri.Uri})");
+            break;
+    }
+}
+
+var letters = text.GetLettersIn(new PdfRectangle(72, 690, 300, 710)); // any region, in page space
+Console.WriteLine(text.GetTextIn(page.ToDisplay(new PdfRectangle(72, 690, 300, 710)))); // the same, in display space
+```
+
+`GetLettersIn` returns the letters in content order, each once, and `GetTextIn` their text: each letter's text, with a
+space where the letters are apart (more than a fifth of the point size) or on another line and the text has none. It
+does not remove hyphens or reorder; use the layout analysis (*Text Under a Region in a Layout* under *Layout
+Analysis*) for text grouped into words and lines. `PdfTextMarkupAnnotation.GetMarkedLetters`/`GetMarkedText` and
+`PdfLinkAnnotation.GetLinkLetters`/`GetLinkText` choose the annotation's quadrilaterals, or its rectangle when it has no
+`QuadPoints`, and leave out the letters that annotation appearances drew (`SourceAnnotation` set), so the quote is the
+page's own text. Hidden letters are not filtered (check `PdfLetter.IsHidden`).
+
+**The overlap rule.** A letter is a quadrilateral (its glyph box, which follows the letter's own rotation), and so is a
+region, so rotated text and rotated highlights are handled exactly; the rule decides when a letter is "in" the region.
+Pass a `PdfOverlapRule` as the last argument:
+
+| Rule | A letter is in the region when |
+| --- | --- |
+| `Center` (default) | the center of its box is in the region (the boundary counts) |
+| `HalfArea` | at least half of its box's area is in the region |
+| `Any` | its box shares some area with the region (touching an edge does not count) |
+| `Contained` | all of its box is in the region |
+
+The center rule is the default because it needs no area computation and a letter cannot be in two regions that merely
+share an edge (one highlight per line quotes each letter once). Comparisons tolerate a rounding error of about a
+billionth, so exactly half, or exactly on the boundary, counts as in. A region whose corners are twisted or dented (a
+bow tie) is replaced by its bounds, a region without area contains no letter, and a letter without area (a zero-width
+glyph) is judged by its center. `PdfLetter.IsIn(region, rule)` tests one letter. A display-space region is mapped back
+to page space with the inverse of `PdfPage.DisplayTransform` (`PdfMatrix.TryInvert`), so it is exact on rotated pages.
 
 ### Cancellation
 
@@ -2183,6 +2239,120 @@ body whatever the options say and reports them as items (it extracts nothing, so
 undefined flag throws `ArgumentOutOfRangeException` naming the option. What the annotation text can and cannot do is
 described under *Annotation Text* in *Extracting Text*.
 
+### Tables and Lists
+
+A page laid out from its tags reports the tables and lists the producer declared as `PdfLayoutPage.Regions`, next to
+the items: the rows, cells, and list items that `Items` flattens into blocks (a `TH` or `TD` is one block; a `Lbl` and
+an `LBody` are two blocks). **The regions do not change `Items`, `Blocks`, or `GetText`**, so code that reads blocks
+works as before; a region only groups items that are already there. `PdfLayoutOptions.StructuredRegions` (default
+`true`) can be set to `false` to skip building them. Pages laid out by geometry (untagged, or poorly tagged) have no
+regions; finding tables from the positions of text or ruled lines is not supported yet.
+
+```csharp
+var layout = PdfLayoutAnalyzer.Analyze(document);
+foreach (var page in layout.Pages)
+{
+    var emitted = new HashSet<PdfLayoutRegion>();
+    foreach (var item in page.Items)
+    {
+        // The region that holds the item is written where its first item is read; its other items are skipped
+        if (page.GetRegionOf(item) is { } region)
+        {
+            if (item.ReadingIndex == region.FirstItemIndex && emitted.Add(region))
+            {
+                Write(region);
+            }
+        }
+        else if (item is PdfLayoutBlock block)
+        {
+            Console.WriteLine(block.Text);
+        }
+    }
+}
+
+static void Write(PdfLayoutRegion region)
+{
+    switch (region)
+    {
+        case PdfLayoutTable table:
+            foreach (var row in table.Rows)
+            {
+                Console.WriteLine("| " + string.Join(" | ", row.Cells.Select(cell => cell.Text.Replace('\n', ' '))) + " |");
+            }
+
+            break;
+        case PdfLayoutList list:
+            foreach (var item in list.ListItems)
+            {
+                Console.WriteLine($"{item.LabelText ?? "-"} {item.BodyText}");
+                foreach (var nested in item.Regions) { Write(nested); }
+            }
+
+            break;
+    }
+}
+```
+
+**Tables.** A `PdfLayoutTable` has `CaptionBlocks` and `CaptionText`, `Summary`, `Rows`, `RowCount` (all rows of the
+table, on every page), and `ColumnCount`. A `PdfLayoutTableRow` has `Index` (in the whole table), `Section` (`THead`,
+`TBody`, `TFoot`, or null), `IsHeader`, `Cells`, and `DisplayBounds`. A `PdfLayoutTableCell` has `Column` (the grid
+column of its left edge, which accounts for cells of earlier rows that span down), `RowSpan` and `ColSpan` (from the
+element's table attributes, directly in `/A` or through its attribute classes `/C`, default 1), the header flags
+`IsHeaderCell` (a `TH`), `IsInHead` (in a `THead`), and `IsHeader` (either), `Scope` (`/Row`, `/Column`, or `/Both`),
+`Id` and `HeaderIds` (the `/ID` and `/Headers` that tie data cells to their headers; `PdfLayoutTable.FindCellById`
+finds a cell), `Items`, `Blocks`, `Text`, `Regions` (a table or list inside the cell), and `DisplayBounds`. A row whose
+cells are all empty has no page and is not reported.
+
+**Lists.** A `PdfLayoutList` has `ListNumbering` (`/Decimal`, `/Disc`, and so on; `/None` when not stated), `ListItems`,
+and `ItemCount`. A `PdfLayoutListItem` has `LabelBlocks` and `LabelText` (the bullet or number, null when the item has
+no `Lbl`), `BodyItems`, `BodyBlocks`, and `BodyText` (the `LBody`, or the item's own content when it has none),
+`Regions` (nested lists, which are not part of the body), `Index`, and `DisplayBounds`.
+
+**Where a region is read.** Every region has `FirstItemIndex`, the reading index of its first item, `DisplayBounds`, and
+`ContentItems`, all its items (nested regions' included) in reading order. `PdfLayoutPage.GetRegionOf(item)` returns the
+outermost region an item is in, or null; `PdfLayoutPage.Regions` holds the outermost regions only, in reading order.
+
+**Tables that span pages.** Each page reports the part of the table on it: its rows, with the same `StructureElementId`
+(the table element's object identifier, null for a direct object), the same `StructurePath` (the table element's
+position in the tree, always set), the same `FirstPageIndex` and `LastPageIndex`, and each row's `Index` in the whole
+table, so you can join the parts by element identity. This holds when the document's pages are analyzed together;
+analyzing a page alone (`AnalyzePage`, or `PageIndexes`) reads only that page's part of the tags, so the counts and
+indexes then describe that part, though the identifier and path are the same. A producer that starts a new `/Table` on
+each page gives separate regions that the tags cannot join. Rows repeated on every page as artifacts are decorations,
+not rows. The regions follow the tags as written: cells outside rows, and rows in wrappers other than `THead`, `TBody`,
+and `TFoot`, are not placed in the table's grid, though their items stay in `ContentItems`. Nesting is read down to
+eight levels and the grid is cut at 1,024 columns.
+
+### Text Under a Region in a Layout
+
+`PdfLayoutPage.GetWordsIn(region, rule)` and `GetTextIn(region, rule)` give the words and the text of the page under a
+region, the way PdfKitCore's `PdfPageText.GetLettersIn` gives letters (see *Text Under a Region* under *Extracting
+Text*): the region is a `PdfQuadrilateral`, a list of them, or a `PdfRectangle` in page space, or a
+`PdfDisplayRectangle` in the display space of `PdfLayoutItem.DisplayBounds`. A word is selected by the overlap rule
+applied to its letters: with `Center` (the default) and `HalfArea` when at least half of its letters are selected, with
+`Any` when one is, with `Contained` when all are, so a word that a highlight mostly covers is quoted whole. The words
+are in reading order, the body first and then the decorations (links often lie on running headers and footers), and
+hidden words are included (see `PdfLayoutWord.IsHidden`). `GetTextIn` joins the words of a block with spaces and
+separates blocks with a line feed. The extensions in `PdfLayoutAnnotationExtensions` do the same for annotations:
+
+```csharp
+var page = PdfLayoutAnalyzer.AnalyzePage(document, 0);
+foreach (var annotation in document.Pages[0].GetAnnotations())
+{
+    switch (annotation)
+    {
+        case PdfTextMarkupAnnotation highlight:
+            Console.WriteLine($"\"{highlight.GetMarkedText(page)}\" - {highlight.Contents}");
+            break;
+        case PdfLinkAnnotation { Action: PdfUriAction uri } link:
+            Console.WriteLine($"[{link.GetLinkText(page)}]({uri.Uri})");
+            break;
+    }
+}
+```
+
+`GetMarkedWords` and `GetLinkWords` return the words. The annotation must belong to the page the layout was made from.
+
 ### Options and Limits
 
 `PdfLayoutOptions` holds the options of the analysis; every value has a documented default, so `null` or
@@ -2198,6 +2368,7 @@ Distances are ratios of the font size, so the same values work at any scale. Inv
 | `IncludeImages`, `HonorArtifacts` | true, true | Figures from images; artifacts as decorations |
 | `MaxLettersPerPage` | 250 000 | Letters analyzed per page |
 | `HiddenText`, `OptionalContent` | `Include`, null | Keep, mark, or exclude hidden text; the layers that are on |
+| `StructuredRegions` | true | Report tagged tables and lists in `PdfLayoutPage.Regions` |
 | `AnnotationAppearances` | `None` | The kinds of annotation whose text is reported apart from the body |
 | `Words`, `Lines`, `Blocks` | defaults | Word gaps, line gutters, paragraph spacing, columns |
 | `Figures`, `ReadingOrder`, `HeadersFooters` | defaults | Figure limits, reading-order tolerance, repetition |
@@ -4644,9 +4815,15 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 
 `PdfTextExtractor` also has
 `static PdfPageText ExtractAnnotationAppearances(PdfPage page, PdfTextExtractionOptions? options = null)` and the
-overload with a `CancellationToken`, which extract only the annotations selected by the options, and
-`void AddAnnotationAppearances(PdfContentInterpreter interpreter, CancellationToken cancellationToken)`, which runs the
-annotation pass into an extractor whose page you ran yourself (see *Annotation Text*).
+overload with a `CancellationToken`, which extract only the annotations selected by the options (see *Annotation Text*).
+
+`public enum PdfOverlapRule` (`Center`, `HalfArea`, `Any`, `Contained`) decides when a letter is in a region (see *Text
+Under a Region*). `PdfPageText` has `IReadOnlyList<PdfLetter> GetLettersIn(region, PdfOverlapRule rule = Center)` and
+`string GetTextIn(region, PdfOverlapRule rule = Center)` for a `PdfQuadrilateral`, an `IReadOnlyList<PdfQuadrilateral>`,
+a `PdfRectangle` (page space), and a `PdfDisplayRectangle` (display space); `PdfLetter` has `bool IsIn(region,
+PdfOverlapRule rule = Center)` for a quadrilateral, a rectangle, and a list; `PdfMatrix` has `bool TryInvert(out
+PdfMatrix inverse)`. `PdfTextMarkupAnnotation` has `GetMarkedLetters(PdfPageText, rule)` and `GetMarkedText`, and
+`PdfLinkAnnotation` has `GetLinkLetters(PdfPageText, rule)` and `GetLinkText`.
 
 `public sealed record PdfExtractionIssue(PdfExtractionIssueKind Kind, PdfExtractionIssueSeverity Severity, string
 Message)`: a problem found while extracting, with optional `int? PageIndex`, `PdfContentLocation? Location`,
@@ -4913,8 +5090,24 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 `Blocks`, `Figures`, `Decorations`, `IReadOnlyList<PdfLayoutAnnotationText> AnnotationTexts` (empty unless annotation
 text was requested), `Columns`, `PdfStructureCoverage? Coverage`, `double BodyFontSize`, `IsTruncated`,
 `IsReadingOrderApproximate`, `IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`,
-`int HiddenGlyphCount`, `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`, and
-`string GetText(PdfBlockTextOptions? options = null)`.
+`int HiddenGlyphCount`, `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`,
+`IReadOnlyList<PdfLayoutRegion> Regions` (tagged tables and lists, outermost only; empty by geometry),
+`PdfLayoutRegion? GetRegionOf(PdfLayoutItem item)`, `IReadOnlyList<PdfLayoutWord> GetWordsIn(region, PdfOverlapRule
+rule = Center)` and `string GetTextIn(region, rule)` (for a `PdfQuadrilateral`, an `IReadOnlyList<PdfQuadrilateral>`, a
+`PdfRectangle`, or a `PdfDisplayRectangle`), and `string GetText(PdfBlockTextOptions? options = null)`.
+
+`public static class PdfLayoutAnnotationExtensions`: `GetMarkedWords`/`GetMarkedText(this PdfTextMarkupAnnotation,
+PdfLayoutPage, PdfOverlapRule rule = Center)` and `GetLinkWords`/`GetLinkText(this PdfLinkAnnotation, PdfLayoutPage,
+rule)`.
+
+`public abstract class PdfLayoutRegion` (`Kind` of `PdfLayoutRegionKind` `Table` or `List`, `StructureElement`,
+`PdfObjectId? StructureElementId`, `string StructurePath`, `DisplayBounds`, `FirstItemIndex`, `FirstPageIndex`,
+`LastPageIndex`, `ContentItems`) with `PdfLayoutTable` (`Rows`, `RowCount`, `ColumnCount`, `CaptionBlocks`,
+`CaptionText`, `Summary`, `FindCellById`), `PdfLayoutTableRow` (`Index`, `Section`, `IsHeader`, `Cells`,
+`DisplayBounds`), `PdfLayoutTableCell` (`Column`, `RowSpan`, `ColSpan`, `IsHeaderCell`, `IsInHead`, `IsHeader`, `Scope`,
+`Id`, `HeaderIds`, `Items`, `Blocks`, `Text`, `Regions`, `DisplayBounds`), `PdfLayoutList` (`ListNumbering`,
+`ListItems`, `ItemCount`), and `PdfLayoutListItem` (`Index`, `LabelBlocks`, `LabelText`, `BodyItems`, `BodyBlocks`,
+`BodyText`, `Regions`, `DisplayBounds`); see *Tables and Lists* under *Layout Analysis*.
 
 `public sealed class PdfLayoutAnnotationText`: `PdfAnnotation Annotation`, `int AnnotationIndex`, `string? FieldName`,
 `PdfAnnotationTextSource Source` (`Appearance` or `FormValue`), `string Text`, `IReadOnlyList<PdfLayoutWord> Words`

@@ -420,6 +420,41 @@ sections:
         tests:
           - PdfKitLayout_AnnotationText_FilledForm_SeparateItems
 
+      - id: PdfKitLayout-StructuredRegions
+        title: >-
+          The library shall report the tables and lists a tagged page declares as structured regions next to the page's
+          items — tables with caption, rows, cells, grid columns, row and column spans, header flags, scope, and header
+          identifiers, lists with items made of label and body and nested lists, each with its bounds and the item where
+          it is read — identify the structure element of each region and the position of its rows or items in the whole
+          table or list so that parts on several pages can be joined, and leave the items, blocks, and text of the page
+          unchanged.
+        tags: [system]
+        justification: |
+          Converting a document to Markdown needs the rows, cells, and list items that the tags declare but that the
+          flattened items hide; reporting them next to the items keeps existing consumers' results unchanged.
+        children:
+          - PdfKitLayout-StructureLayout-Regions
+          - PdfKitLayout-PdfLayoutAnalyzer-RegionOptions
+        tests:
+          - PdfKitLayout_Regions_TaggedTable_RowsCellsSpansAndHeaders
+          - PdfKitLayout_Regions_TableAcrossTwoPages_JoinedByElementIdentity
+          - PdfKitLayout_Regions_NestedList_LabelsBodiesAndNestedRegion
+          - PdfKitLayout_Regions_ListInTableCellAndListInList_NestedRegions
+
+      - id: PdfKitLayout-TextUnderRegion
+        title: >-
+          The library shall give the words and the text of a layout page under a region, and under a highlight, an
+          underline, a strike-out, or a link, by the documented overlap rule of PdfKitCore, in reading order and exactly
+          for rotated text, regions, and pages.
+        tags: [system]
+        justification: |
+          Quoting highlighted text and labeling links with the words the layout found gives the word breaks and the
+          reading order that the geometry of letters alone cannot, and saves every consumer the geometry work.
+        children:
+          - PdfKitLayout-PdfLayoutAnalyzer-TextUnderRegion
+        tests:
+          - PdfKitLayout_TextUnderRegion_HighlightAndLink_QuotedFromLayout
+
       - id: PdfKitLayout-Options
         title: >-
           The library shall work with documented default options and reject unusable option values and arguments,

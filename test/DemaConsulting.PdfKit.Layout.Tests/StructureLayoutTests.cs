@@ -427,6 +427,86 @@ public class StructureLayoutTests
     }
 
     /// <summary>
+    ///     Proves that tables and lists become regions that group the page's items by their structure elements
+    ///     (rows, cells, list items, labels, and bodies), and that no region is built when the setting is off.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_Regions_TableAndListGroupItems_OffBySetting()
+    {
+        // Arrange: a table of one row with two cells, then a list of one item with a label and a body
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("TD", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Left"))
+                .Tagged("TD", 1, content => content.TextLines(PdfStandardFont.Helvetica, Size, 200, 700, Leading, "Right"))
+                .Tagged("Lbl", 2, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 600, Leading, "1."))
+                .Tagged("LBody", 3, content => content.TextLines(PdfStandardFont.Helvetica, Size, 100, 600, Leading, "Item"))
+                .Finish();
+            var row = structure.Element(structure.Element(null, "Table", pages[0]), "TR");
+            structure.Mcid(structure.Element(row, "TD"), 0);
+            structure.Mcid(structure.Element(row, "TD"), 1);
+            var item = structure.Element(structure.Element(null, "L", pages[0]), "LI");
+            structure.Mcid(structure.Element(item, "Lbl"), 2);
+            structure.Mcid(structure.Element(item, "LBody"), 3);
+        });
+
+        // Act: lay out the page with regions (the default) and without
+        var page = Layout(document);
+        var without = Layout(document, settings: new LayoutSettings { StructuredRegions = false });
+
+        // Assert: the table's cells and the list's label and body, in reading order, with the items grouped under them
+        Assert.Equal([PdfLayoutRegionKind.Table, PdfLayoutRegionKind.List], page.Regions!.Select(region => region.Kind));
+        var table = Assert.IsType<PdfLayoutTable>(page.Regions![0]);
+        Assert.Equal(["Left", "Right"], Assert.Single(table.Rows).Cells.Select(cell => cell.Text));
+        var item1 = Assert.Single(Assert.IsType<PdfLayoutList>(page.Regions[1]).ListItems);
+        Assert.Equal(("1.", "Item"), (item1.LabelText, item1.BodyText));
+        Assert.Equal([0, 2], page.Regions.Select(region => region.FirstItemIndex));
+
+        // Assert: the items are the same without regions, and none are built
+        Assert.Empty(without.Regions!);
+        Assert.Equal(page.Items.Count, without.Items.Count);
+    }
+
+    /// <summary>
+    ///     Proves that tables nested deeper than the nesting limit stay readable: the levels below the limit are
+    ///     reported as plain content of the last region, never as regions, and the walk does not recurse.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_Regions_DeepTableNesting_CutAtLimit()
+    {
+        // Arrange: tables nested in the cell of the table above, twelve levels deep, with text at the bottom
+        const int Levels = 12;
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("P", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Deep"))
+                .Finish();
+            var cell = structure.Element(null, "Table", pages[0]);
+            for (var level = 0; level < Levels; level++)
+            {
+                cell = structure.Element(structure.Element(structure.Element(cell, "TR"), "TD"), "Table");
+            }
+
+            structure.Mcid(structure.Element(cell, "P"), 0);
+        });
+
+        // Act: lay out the page
+        var page = Layout(document);
+
+        // Assert: one outermost table, regions nested at most the documented number of levels, the text still an item
+        var depth = 0;
+        PdfLayoutRegion? region = Assert.Single(page.Regions!);
+        while (region is PdfLayoutTable table)
+        {
+            depth++;
+            region = table.Rows.SelectMany(row => row.Cells).SelectMany(cell => cell.Regions).FirstOrDefault();
+        }
+
+        Assert.Equal(StructureRegions.MaxNesting, depth);
+        Assert.Equal("Deep", Assert.Single(page.Items.OfType<PdfLayoutBlock>()).Text);
+    }
+
+    /// <summary>
     ///     Lays out one page of a tagged document from its logical structure, read with artifacts.
     /// </summary>
     /// <param name="document">The document.</param>

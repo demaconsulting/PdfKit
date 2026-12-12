@@ -429,6 +429,36 @@ public class PdfLayoutAnalyzerTests
     }
 
     /// <summary>
+    ///     Proves that on the geometry path (both the analyzer's own extraction and caller-extracted letters) Mark splits
+    ///     a word where visible letters meet hidden ones, so that no word mixes the two.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Analyze_HiddenTextMarkOnGeometryPath_SplitsWordsAtHiddenBoundary()
+    {
+        // Arrange: a visible word immediately followed by an invisible one, with no space between them
+        using var document = RawPdfFile.OpenText("BT /F1 12 Tf 72 700 Td (Visible) Tj 3 Tr (Hidden) Tj ET");
+        var page = document.Pages[0];
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var options = new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark };
+
+        // Act: analyze with Mark by the analyzer and from the extracted letters, and with the default
+        var marked = PdfLayoutAnalyzer.Analyze(document, options, TestContext.Current.CancellationToken).Pages[0];
+        var fromLetters = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, options, TestContext.Current.CancellationToken);
+        var included = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: two words, the first visible and the second hidden, on both entry points
+        foreach (var layout in new[] { marked, fromLetters })
+        {
+            var words = layout.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).ToList();
+            Assert.Equal(["Visible", "Hidden"], words.Select(word => word.Text));
+            Assert.Equal([false, true], words.Select(word => word.IsHidden));
+        }
+
+        // Assert: without Mark the letters stay in one word, as before
+        Assert.Equal(["VisibleHidden"], included.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Select(word => word.Text));
+    }
+
+    /// <summary>
     ///     Proves that hidden text is handled on the structure path too: the page is laid out from its tags, the
     ///     marked block is entirely hidden, the issue and counts of the extraction reach the layout page, and Exclude
     ///     removes the hidden element's text, including when the caller supplies the content options.

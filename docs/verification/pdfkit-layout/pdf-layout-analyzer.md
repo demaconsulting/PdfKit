@@ -31,6 +31,10 @@ N/A - standard test environment; the documents are built in memory.
 - The annotation kinds option reports the selected annotations' text as separate items on both paths and for caller
   letters, leaves the body, the structure verdict, and the results unchanged, merges its issues into the page's, and by
   default reads no annotation.
+- Regions are reported next to the items (the option, on by default, switches them off), change none of the page's
+  items, and the words and text under a region or an annotation follow the overlap rule of the words' letters, in
+  reading order, with the body first and then the decorations, exactly for rotated text, regions, and pages.
+- Mark splits a word where visible letters meet hidden ones on the geometry path as on the others.
 
 ### Test Scenarios
 
@@ -237,3 +241,33 @@ scenario is tested by `PdfLayoutAnalyzer_AnnotationAppearances_OptionsValidation
 **PdfLayoutAnalyzer_AnnotationAppearances_Cancellation_Throws**: a cancelled token stops an analysis that extracts
 annotations with `OperationCanceledException`, and the document analyzes normally afterwards. This scenario is tested by
 `PdfLayoutAnalyzer_AnnotationAppearances_Cancellation_Throws`.
+
+**PdfLayoutAnalyzer_Analyze_HiddenTextMarkOnGeometryPath_SplitsWordsAtHiddenBoundary**: "Visible" followed without a
+gap by the invisible "Hidden" is two words with Mark, the first visible and the second hidden, both from the analyzer's
+own extraction and from caller-extracted letters, and one word "VisibleHidden" by default. This scenario is tested by
+`PdfLayoutAnalyzer_Analyze_HiddenTextMarkOnGeometryPath_SplitsWordsAtHiddenBoundary`.
+
+**PdfLayoutPage_GetWordsIn_OverlapRules_ApplyToLettersOfWords**: regions over the first two, three, four, and five
+letters of "Hello" select it by Center and HalfArea from three letters, by Any from one, and by Contained only from
+five; a region off the text selects nothing. This scenario is tested by
+`PdfLayoutPage_GetWordsIn_OverlapRules_ApplyToLettersOfWords`.
+
+**PdfLayoutPage_GetWordsInAndGetTextIn_PageAndDisplayRegions_SameWordsInReadingOrder**: the display bounds of "World",
+its letters' union in page space, and its quadrilateral all select it and give "World"; the whole page gives the four
+words in reading order and "Hello World Next line"; two regions given in the opposite order give "World Next". This
+scenario is tested by `PdfLayoutPage_GetWordsInAndGetTextIn_PageAndDisplayRegions_SameWordsInReadingOrder`.
+
+**PdfLayoutPage_GetWordsIn_RotatedPageAndTiltedQuadrilateral_Exact**: on a page rotated 90 degrees the display bounds of
+a word find it; on a page with text tilted 45 degrees the quadrilateral of the first word's letters selects it alone by
+Contained while the page's box selects both words. This scenario is tested by
+`PdfLayoutPage_GetWordsIn_RotatedPageAndTiltedQuadrilateral_Exact`.
+
+**PdfLayoutPage_GetWordsIn_DecorationsAndInvalidArguments**: a footer artifact is found after the body's words, giving
+"Body" and "Footer text" separated by a line feed; a null list and an undefined rule are refused. This scenario is
+tested by `PdfLayoutPage_GetWordsIn_DecorationsAndInvalidArguments`.
+
+**PdfLayoutAnnotationExtensions_MarkedAndLinkText_FromLayoutPage**: a highlight over "World" (quadrilateral in "Z"
+order), a strike-out over "Next" (rectangle only), a link over "Hello", an underline whose two quadrilaterals cover
+"World" and "Next" (giving "World Next" across the two lines), and a link over "line" give their words and text from the
+layout page; null arguments and an undefined rule are refused. This scenario is tested by
+`PdfLayoutAnnotationExtensions_MarkedAndLinkText_FromLayoutPage`.

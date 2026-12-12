@@ -43,8 +43,13 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         decoration. Instances are immutable and safe to share between threads.
 ///     </para>
 /// </remarks>
-public sealed class PdfLayoutPage
+public sealed partial class PdfLayoutPage
 {
+    /// <summary>
+    ///     The region of each item that belongs to one, built on first use.
+    /// </summary>
+    private readonly Lazy<IReadOnlyDictionary<PdfLayoutItem, PdfLayoutRegion>> _regionOf;
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfLayoutPage"/> class.
     /// </summary>
@@ -54,6 +59,42 @@ public sealed class PdfLayoutPage
         Items = items;
         Blocks = [.. items.OfType<PdfLayoutBlock>()];
         Figures = [.. items.OfType<PdfLayoutFigure>()];
+        _regionOf = new Lazy<IReadOnlyDictionary<PdfLayoutItem, PdfLayoutRegion>>(() =>
+            Regions.SelectMany(region => region.ContentItems.Select(item => (item, region))).ToDictionary(pair => pair.item, pair => pair.region));
+    }
+
+    /// <summary>
+    ///     Gets the tables and lists of the page the tagged structure declares, outermost only, in reading order (by
+    ///     <see cref="PdfLayoutRegion.FirstItemIndex"/>); empty by geometry (<see cref="PdfLayoutSource.Geometry"/>),
+    ///     when <see cref="PdfLayoutOptions.StructuredRegions"/> is off, and when the page has none. Never null.
+    /// </summary>
+    /// <remarks>
+    ///     Regions do not change <see cref="Items"/>, <see cref="Blocks"/>, or <see cref="GetText"/>: they group items
+    ///     that are already there (see <see cref="PdfLayoutRegion"/> for how to read them in reading order and how
+    ///     tables that continue across pages are joined). Regions of the page's decorations are not reported.
+    /// </remarks>
+    public IReadOnlyList<PdfLayoutRegion> Regions { get; internal init; } = [];
+
+    /// <summary>
+    ///     Gets the display transformation of the page, which maps page space to the display space of the items; null
+    ///     for a page that was not built from a <see cref="PdfPage"/>.
+    /// </summary>
+    internal PdfMatrix? DisplayTransform { get; init; }
+
+    /// <summary>
+    ///     Finds the outermost region an item belongs to.
+    /// </summary>
+    /// <remarks>
+    ///     Use it while reading <see cref="Items"/> in order to skip the items a region already holds. Costs one lookup
+    ///     after the first call, which indexes the regions' items.
+    /// </remarks>
+    /// <param name="item">The item; must not be null.</param>
+    /// <returns>The region whose <see cref="PdfLayoutRegion.ContentItems"/> hold the item, or null when it is in none.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="item"/> is null.</exception>
+    public PdfLayoutRegion? GetRegionOf(PdfLayoutItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return Regions.Count > 0 && _regionOf.Value.TryGetValue(item, out var region) ? region : null;
     }
 
     /// <summary>

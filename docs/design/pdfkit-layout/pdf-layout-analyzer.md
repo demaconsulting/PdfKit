@@ -30,6 +30,7 @@ and `PdfLayoutPage.cs`.
 | `HiddenText` | `Include` | `PdfHiddenTextHandling`: keep, mark, or exclude hidden letters (see *Hidden text*) |
 | `OptionalContent` | null | `PdfOptionalContentContext` forwarded to the text and image extraction |
 | `AnnotationAppearances` | `None` | `PdfAnnotationAppearanceKinds` whose text is reported apart |
+| `StructuredRegions` | true | Tables and lists of tagged pages are reported in `PdfLayoutPage.Regions` (see below) |
 | `Words`, `Lines`, `Blocks`, `Figures`, `ReadingOrder`, `HeadersFooters` | each `Default` | Step options |
 
 `Validate()` checks every step record (not null, valid), `Mode`, `HiddenText`, and the flags of `AnnotationAppearances`
@@ -64,6 +65,28 @@ contribute none), `ToString()`. The page issues are, in order, PdfKitCore's extr
 structure path the structure tree's issues attributed to the page, the issues of the annotation extraction, then the
 layout's own limits on the structure path (on the geometry path the annotation issues come after the letter limit
 issue and before the graph limit issue; see *Issues*).
+
+*Regions.* `PdfLayoutPage.Regions` (`IReadOnlyList<PdfLayoutRegion>`, empty by default and on geometry pages) holds the
+outermost tables and lists that `StructureLayout` built (see that unit for the types and the algorithm), copied from
+`StructurePage.Regions` by `StructuredPage`. They are a collection next to the items, not item kinds: `Items`,
+`Blocks`, `Figures`, and `GetText` do not change, so a consumer that only reads blocks is not affected, and a consumer
+that wants tables and lists emits each region where `FirstItemIndex` equals an item's reading index and skips the items
+`GetRegionOf(item)` reports as belonging to a region (a lazily built dictionary of the regions' content items, by
+reference). `StructuredRegions` only saves the work. The page also keeps the page's display transformation
+(`DisplayTransform`, internal, set from `PdfPage.DisplayTransform` by both paths) for the text helpers.
+
+*Text under a region.* `GetWordsIn(region, rule)` and `GetTextIn(region, rule)` (partial class `PdfLayoutPage.Text.cs`)
+take a quadrilateral, a list of quadrilaterals, or a rectangle in page space, or a `PdfDisplayRectangle`, which is
+mapped to page space with the inverse of the stored display transformation (`PdfMatrix.TryInvert`; an unknown or
+singular transformation throws `InvalidOperationException`). The words searched are those of the body blocks in reading
+order followed by those of the decorations' blocks (links and highlights also lie on running headers and footers); the
+annotation texts are not searched. A word is selected by the PdfKitCore rule (`PdfLetter.IsIn`) applied to its visible
+letters (the glyphs that are not white space and have a letter): with `Center` and `HalfArea` when at least half of
+them are selected, with `Any` when one is, with `Contained` when all are; a word with no visible letter is never
+selected. The text is the selected words' text (words with empty text skipped) joined with a space within a block and
+a line feed between blocks. Hidden words are included (`PdfLayoutWord.IsHidden` tells). `PdfLayoutAnnotationExtensions`
+(public static class) adds `GetMarkedWords`/`GetMarkedText` for `PdfTextMarkupAnnotation` and
+`GetLinkWords`/`GetLinkText` for `PdfLinkAnnotation`, which use the quadrilaterals or else the rectangle.
 
 `PdfLayoutDocument` (public sealed class, immutable): `Pages`, `IsTagged` (`PdfStructureTree.IsTagged`), `UsedStructure`
 (some page from the structure), `BodyFontSize` (over all pages' blocks), `IsTruncated` (any page), `Issues` (the

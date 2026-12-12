@@ -188,9 +188,9 @@ here.
   - **FigureDetector (Unit)** — figures among the drawn images, with their public model and options
   - **ReadingOrderDetector (Unit)** — the reading order of blocks and figures, with its options
   - **HeaderFooterDetector (Unit)** — repeating headers, footers, page numbers, and artifacts as decorations
-  - **StructureLayout (Unit)** — the layout of a page from the tagged structure
-  - **PdfLayoutAnalyzer (Unit)** — public facade: path selection, extraction, options, the result model, and the opt-in
-    annotation text items
+  - **StructureLayout (Unit)** — the layout of a page from the tagged structure, with the table and list regions
+  - **PdfLayoutAnalyzer (Unit)** — public facade: path selection, extraction, options, the result model, the opt-in
+    annotation text items, and the text under regions and annotations
 - **PdfKitSigning (System)** — the `DemaConsulting.PdfKit.Signing` library package
   - **PdfSigningTypes (Unit)** — the shared signing exception, certification levels, and field lock
   - **PdfCertificateSigner (Unit)** — the signer contract and the local-certificate signer, with the algorithms
@@ -390,7 +390,8 @@ src/
 │   ├── Extraction/               — Extraction subsystem (PdfTextExtractor.cs, PdfLetter.cs, PdfPageText.cs,
 │   │                               PdfTextExtractionOptions.cs, PdfExtractionIssue.cs, PdfExtractionIssueKind.cs,
 │   │                               PdfExtractionIssueSeverity.cs, ExtractionIssueMapper.cs, ExtractionVisibility.cs,
-│   │                               PdfHiddenReason.cs, PdfHiddenTextHandling.cs, PdfImageExtractor.cs,
+│   │                               PdfHiddenReason.cs, PdfHiddenTextHandling.cs, PdfOverlapRule.cs,
+│   │                               PdfRegionGeometry.cs, PdfImageExtractor.cs,
 │   │                               PdfPageImage.cs, PdfPageImageSource.cs, PdfImageExtractionOptions.cs)
 │   ├── Structure/                — Structure subsystem (PdfStructureTree.cs, StructureTreeReader.cs,
 │   │                               ContentOwnerKey.cs, PdfMarkInfo.cs, PdfStructureReadOptions.cs,
@@ -420,10 +421,13 @@ src/
 │   │                               PdfReadingOrderOptions.cs)
 │   ├── HeaderFooterDetector.cs   — HeaderFooterDetector unit (also HeaderFooterPage.cs, HeaderFooterResult.cs,
 │   │                               PdfLayoutDecoration.cs, PdfLayoutDecorationKind.cs, PdfHeaderFooterOptions.cs)
-│   ├── StructureLayout.cs        — StructureLayout unit (also StructurePage.cs, LayoutSettings.cs)
+│   ├── StructureLayout.cs        — StructureLayout unit (also StructureRegions.cs, PdfLayoutRegion.cs,
+│   │                               PdfLayoutRegionKind.cs, PdfLayoutTable.cs, PdfLayoutTableRow.cs,
+│   │                               PdfLayoutTableCell.cs, PdfLayoutList.cs, PdfLayoutListItem.cs, StructurePage.cs,
+│   │                               LayoutSettings.cs)
 │   └── PdfLayoutAnalyzer.cs      — PdfLayoutAnalyzer unit (also AnnotationLayout.cs, PdfLayoutAnnotationText.cs,
-│                                   PdfLayoutOptions.cs, PdfLayoutMode.cs, PdfLayoutSource.cs, PdfLayoutDocument.cs,
-│                                   PdfLayoutPage.cs)
+│                                   PdfLayoutAnnotationExtensions.cs, PdfLayoutOptions.cs, PdfLayoutMode.cs,
+│                                   PdfLayoutSource.cs, PdfLayoutDocument.cs, PdfLayoutPage.cs, PdfLayoutPage.Text.cs)
 ├── DemaConsulting.PdfKit.Signing/ — PdfKitSigning library (one folder; units by file)
 │   ├── PdfSigningException.cs    — PdfSigningTypes unit (also PdfCertificationLevel.cs, PdfFieldLock.cs,
 │   │                               PdfFieldLockAction.cs)

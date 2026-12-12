@@ -251,6 +251,29 @@ that cut it short sets `IsTruncated`. `AnalyzeLetters` takes the letters that ha
 body before the geometry path and reports them the same way. Placing the items in the reading order is a possible
 follow-up.
 
+**Structured regions: a collection next to the items (decision).** Tables and lists a tagged page declares are
+reported as `PdfLayoutPage.Regions` (`PdfLayoutTable`, `PdfLayoutList`), built by the StructureLayout unit from the
+items and their structure elements. They are not additional item kinds because the items are the unit of reading order
+and of every existing consumer: a new `PdfLayoutItemKind` or a table item among `Items` would break a consumer that
+switches on the kind or sums the blocks, while a table that is one item would hide its cells' blocks from `GetText`.
+A separate collection changes none of the items, blocks, or text (it only groups items that are already there), so the
+default is on; `PdfLayoutOptions.StructuredRegions` skips the work. The reading-order placement is stated by
+`FirstItemIndex`, the item where the region's first content is read, and `GetRegionOf(item)` tells a consumer that walks
+`Items` which items to skip once it emitted the region. A table that continues on another page is one `PdfLayoutTable`
+per page with that page's rows and the same `StructureElementId` and `StructurePath`, the same page range, and rows
+that know their index in the whole table; this is exact when the document's pages are analyzed together, and a page
+analyzed alone counts only what its own reading holds. Tables that producers tag as separate tables per page cannot be
+joined by the structure. Tables found by geometry (untagged ruled or aligned text) are out of scope for now: pages laid
+out by geometry have no regions, and a geometric detector would add regions of the same types.
+
+**Text under a region (decision).** `PdfLayoutPage.GetWordsIn` and `GetTextIn` and the annotation extensions apply
+PdfKitCore's overlap rule to the letters of each word instead of defining a word-level geometry, so one rule and one set
+of edge cases (rotation, boundary, half area) hold for letters and words; the word is selected when at least half of its
+letters are for `Center` and `HalfArea` (a highlight that mostly covers a word quotes it whole and one that grazes it
+does not), when one is for `Any`, and when all are for `Contained`. The body is searched first and the decorations
+after, because links and highlights also lie on running headers and footers, and hidden words are included because the
+caller decides about them with `IsHidden` (or excludes them with the hidden text option).
+
 ### Limits
 
 | Limit | Default | Effect when reached |

@@ -27,6 +27,9 @@ N/A - standard test environment; the tagged pages are built in memory.
 - Missed content is appended in geometric order; artifacts become decorations or missed content; the letter limit
   keeps the first letters in content order and flags the page.
 - Results are deterministic, and invalid arguments are rejected.
+- Tables and lists become regions that group the page's items by their structure elements, with the setting off none
+  are built, and tables nested deeper than the limit stay plain content (the system tests of the library verify rows,
+  spans, headers, pages, and nesting through the analyzer).
 
 ### Test Scenarios
 
@@ -99,3 +102,12 @@ a token that is not cancelled lays the page out. This scenario is tested by
 page, an element without content and an unknown object report none, and a letter limit of 5 marks the first page as
 truncated with `IsLetterLimitReached`. This scenario is tested by
 `StructureLayout_PagesOf_ElementObjects_PagesWithContent`.
+
+**StructureLayout_Layout_Regions_TableAndListGroupItems_OffBySetting**: a table of one row with two cells and a list of
+one item with a label and a body give a table region (one row of the cells "Left" and "Right") and a list region (one
+item with label "1." and body "Item") whose first items are 0 and 2; with the setting off no region is built and the
+items are the same. This scenario is tested by `StructureLayout_Layout_Regions_TableAndListGroupItems_OffBySetting`.
+
+**StructureLayout_Layout_Regions_DeepTableNesting_CutAtLimit**: tables nested twelve levels deep in table cells give
+regions nested exactly the documented eight levels, below which the text is plain content, and the text is still one
+item. This scenario is tested by `StructureLayout_Layout_Regions_DeepTableNesting_CutAtLimit`.

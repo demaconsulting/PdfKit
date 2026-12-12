@@ -10,7 +10,9 @@ inference, so a page whose structure PdfKitCore reports usable is laid out from 
 on the page become blocks and figures in logical order, carrying their structure types, heading levels, and elements.
 The content the structure misses and the artifacts are accounted for so that no letter is lost.
 
-Source files: `src/DemaConsulting.PdfKit.Layout/StructureLayout.cs`, `StructurePage.cs`, and `LayoutSettings.cs`.
+Source files: `src/DemaConsulting.PdfKit.Layout/StructureLayout.cs`, `StructureRegions.cs`, `StructurePage.cs`,
+`LayoutSettings.cs`, and the region result types `PdfLayoutRegion.cs`, `PdfLayoutRegionKind.cs`, `PdfLayoutTable.cs`,
+`PdfLayoutTableRow.cs`, `PdfLayoutTableCell.cs`, `PdfLayoutList.cs`, and `PdfLayoutListItem.cs`.
 
 ### Data Model
 
@@ -21,10 +23,22 @@ logical structure and lays out any of its pages.
 
 `LayoutSettings` (internal sealed record) is the validated form of the public layout options shared by both analysis
 paths: `Words`, `Lines`, `Blocks`, `Figures`, `ReadingOrder` (the step option records), `IncludeImages`,
-`HonorArtifacts`, and `MaxLetters` (at least 1).
+`HonorArtifacts`, `MaxLetters` (at least 1), and `StructuredRegions` (default true).
 
 `StructurePage` (internal sealed record) is the result for one page: `Items` (numbered, in reading order),
-`Decorations` (from the artifacts), `IsTruncated`, and `IsReadingOrderApproximate`.
+`Decorations` (from the artifacts), `IsTruncated`, `IsReadingOrderApproximate`, and `Regions` (the outermost tables and
+lists in reading order).
+
+The region result types are public immutable classes: `PdfLayoutRegion` (abstract; `Kind`, `StructureElement`,
+`StructureElementId`, `StructurePath`, `DisplayBounds`, `FirstItemIndex`, `FirstPageIndex`, `LastPageIndex`,
+`ContentItems`) with `PdfLayoutTable` (`Rows`, `RowCount`, `ColumnCount`, `CaptionBlocks`, `CaptionText`, `Summary`,
+`FindCellById`) of `PdfLayoutTableRow` (`Index`, `Section`, `IsHeader`, `Cells`, `DisplayBounds`) of
+`PdfLayoutTableCell` (`Column`, `RowSpan`, `ColSpan`, `IsHeaderCell`, `IsInHead`, `IsHeader`, `Scope`, `Id`,
+`HeaderIds`, `Items`, `Blocks`, `Text`, `Regions`, `DisplayBounds`), and `PdfLayoutList` (`ListNumbering`, `ListItems`,
+`ItemCount`) of `PdfLayoutListItem` (`Index`, `LabelBlocks`, `LabelText`, `BodyItems`, `BodyBlocks`, `BodyText`,
+`Regions`, `DisplayBounds`). Regions are a collection next to the items, not item kinds: the items, `Blocks`, and
+`GetText` of a page are unchanged, which is the compatibility decision (an additional `Kind` among the items would break
+consumers that switch on it; the option `StructuredRegions` only saves the work).
 
 `StructureRole` (internal nested enum): `Container`, `Block`, `Figure`. Private nested types: `Pending` (an item found
 by the walk with its kind, element, letters, and images, before the letters are projected), `PendingKind` (`Block`,
@@ -83,6 +97,36 @@ elements and c content items.
    by `ReadingOrderDetector.Order` and appended after the structured items.
 5. *Decorations.* When artifacts are honored, `HeaderFooterDetector.Artifacts` turns the artifact glyphs into one
    decoration per artifact sequence. Finally `PdfLayoutItem.Number` numbers the items in their final order.
+6. *Regions.* Unless `LayoutSettings.StructuredRegions` is off, `StructureRegions` groups the numbered items into
+   tables and lists (see below) and `StructurePage.Regions` carries the outermost ones in reading order.
+
+**StructureRegions(ranges, pageIndex, items, token).Build(roots)** (`StructureRegions.cs`, one instance per page).
+An index maps each structure element to its items (every item carries its element). `FindRegions` walks the elements
+with an explicit stack in logical order, skipping those whose subtree does not reach the page, and builds a region at
+each `Table` or `L` it reaches without descending into it (`Collect` gathers the items of a subtree the same way, in
+reading-index order, optionally leaving out nested regions and named subtrees such as a label).
+
+- *Table.* The rows of the whole table are its `TR` children and the `TR` children of its `THead`, `TBody`, and `TFoot`
+  children, in order, with the section; `Caption` children give the caption blocks. A grid is computed over all rows
+  (not only those on the page) with a per-column count of rows still occupied by a row span: a cell is placed at the
+  next free column, its column span (cut at 1,024 columns) occupies the columns for its row span, and at the end of each
+  row every count falls by one, so `Column` is right for rows on any page and `ColumnCount` is the right edge.
+  `RowSpan`, `ColSpan`, `/Scope`, `/ID`, and `/Headers` are read by PdfKitCore's `PdfStructureElement` from the
+  element's own table attributes and its classes (`/A` and `/C`). Only rows whose subtree has content on the page are
+  built; a row's cells are all its `TH`/`TD` children, those without content on the page with no items. A cell's items
+  are those of its subtree without nested regions; the regions inside it are `FindRegions` of its children at the next
+  level.
+- *List.* The items of the whole list are its `LI` children and `L` children (an `L` written directly in an `L` becomes
+  an item of its own with no label and no body). For an `LI`: the label blocks are those of its `Lbl` children, the body
+  items those of the rest of the item (its `LBody`, or the item's own content when it has none) without nested regions,
+  and the nested regions are `FindRegions` of its children. Only items with something on the page are built.
+- *Common.* A region is built only when it has items on the page (`ContentItems`, all items under the element, nested
+  regions included, in reading order); `FirstItemIndex` is the smallest reading index, `DisplayBounds` the union of the
+  items' bounds, `StructureElementId` the element's object identifier and `StructurePath` the indexes from the root, and
+  `FirstPageIndex`/`LastPageIndex` the element's page range, so the parts of a table on several pages carry the same
+  identity. Nesting is cut at `MaxNesting` (8) levels: deeper tables and lists are plain content of the region above, so
+  the only recursion (a region inside a cell inside a region) is bounded. All walks poll the token every 256 elements.
+  Tables detected from geometry (no tags) are out of scope: untagged pages have no regions.
 
 **RoleOf(element)**, **TypeOf(element)**, **InContentOrder(letters)**, **ComparePaths(first, second)**, and
 **HasArea(page)** are internal helpers used by the steps above and by the analyzer (`HasArea` guards figure detection

@@ -12,9 +12,11 @@ namespace DemaConsulting.PdfKit.Layout;
 /// <param name="IsTruncated">Whether the page's text extraction or the letter limit cut the page's letters short.</param>
 /// <param name="IsReadingOrderApproximate">Whether the content the structure misses was ordered approximately.</param>
 /// <param name="IsLetterLimitReached">Whether the page had more letters than the letter limit, so the rest were not analyzed.</param>
+/// <param name="Regions">The tables and lists of the page, outermost only, in reading order; empty when regions are off.</param>
 internal sealed record StructurePage(
     IReadOnlyList<PdfLayoutItem> Items,
     IReadOnlyList<PdfLayoutDecoration> Decorations,
     bool IsTruncated,
     bool IsReadingOrderApproximate,
-    bool IsLetterLimitReached = false);
+    bool IsLetterLimitReached = false,
+    IReadOnlyList<PdfLayoutRegion>? Regions = null);
