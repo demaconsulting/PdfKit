@@ -43,3 +43,20 @@ sections:
                   - NameTreeReader_Find_NodeBudget_StopsSearch
                   - NameTreeReader_Find_ManyDuplicateKids_BudgetStopsSearch
                   - NameTreeReader_Find_LeavesSharingHugeNames_BudgetStopsSearch
+
+              - id: PdfKitCore-NameTreeReader-ReadAll
+                title: >-
+                  The NameTreeReader unit shall read every key and value pair of a name tree in tree order, ignoring the
+                  limits, keeping string and name keys (and a key that occurs twice) with their values unresolved, and
+                  skipping nodes, keys, and values that cannot be loaded, an odd last element, and a missing or invalid
+                  root; visit each node at most once, follow at most 32 levels, charge each kid entry and each pair to a
+                  budget of 1,048,576 entries before it is resolved, and report that the budget ended the read.
+                justification: |
+                  A consumer that lists every entry, such as the embedded files of a document, reads the tree once
+                  instead of searching it key by key; the bounds of the lookup apply to the whole read so that hostile
+                  trees end it, and the truncation flag lets the consumer say that its list is incomplete.
+                tests:
+                  - NameTreeReader_ReadAll_KidsAndWrongLimits_EveryPairInOrder
+                  - NameTreeReader_ReadAll_CycleAndDamage_ReadOnceAndSkipped
+                  - NameTreeReader_ReadAll_BudgetAndDepth_TruncatedAndIgnored
+                  - NameTreeReader_ReadAll_ManyDuplicateKids_BudgetStops

@@ -1786,3 +1786,21 @@ sections:
           - PdfKitCore-Document-AnnotationText
         tests:
           - PdfKitCore_TextUnderRegion_HighlightAndLink_QuotedFromRotatedPage
+
+      - id: PdfKitCore-EmbeddedFiles
+        title: >-
+          The library shall list the files embedded in a document — the attachments of the catalog's name tree, file
+          attachment annotations with their pages and annotations, and associated files with their relationships — with
+          each file's name, description, media type, size, dates, and checksum, give the data of a file decoded on
+          request within size limits, give the description of a PDF portfolio, report the defects of damaged
+          specifications as typed issues, and read hostile files within fixed bounds without writing any file.
+        tags: [system]
+        justification: |
+          Attachments carry what the page does not: the structured data of a hybrid invoice, the sources of a report,
+          the files of a portfolio. Applications that review, convert, or archive documents must be able to list and
+          extract them, and a damaged or hostile attachment structure must not make a document unreadable or the read
+          unbounded.
+        children:
+          - PdfKitCore-Document-EmbeddedFiles
+        tests:
+          - PdfKitCore_EmbeddedFiles_AttachedFile_ListedAndExtracted

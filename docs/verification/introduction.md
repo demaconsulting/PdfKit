@@ -61,6 +61,8 @@ not software items, and have no verification design here.
     - **PdfOptionalContent (Unit)** — optional content (layers) of a document: groups, configurations, and the
       evaluation of whether content in a layer is visible
     - **PdfForm (Unit)** — interactive form (AcroForm) of a document: fields, values, button states, and widgets
+    - **PdfEmbeddedFiles (Unit)** — files embedded in a document: attachments, file attachment annotations, associated
+      files, and the portfolio description
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs

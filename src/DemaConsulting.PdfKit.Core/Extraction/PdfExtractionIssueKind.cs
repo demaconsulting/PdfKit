@@ -162,4 +162,26 @@ public enum PdfExtractionIssueKind
     ///     reported as <see cref="LimitReached"/> instead. Reported in <see cref="PdfPageText.Issues"/>.
     /// </summary>
     AnnotationAppearance = 19,
+
+    /// <summary>
+    ///     A defect of the document's embedded files: a file specification that has no embedded file stream (an
+    ///     external or broken one), an entry that cannot be read, a date or text that cannot be decoded, a name that
+    ///     occurs twice in the name tree, or a damaged portfolio schema. The damaged part is skipped or read as absent.
+    ///     A limit that cut the reading short (entries, files, annotation scan, associated files, or schema fields) is
+    ///     reported as <see cref="LimitReached"/> instead. Reported in <see cref="PdfEmbeddedFiles.Issues"/>.
+    /// </summary>
+    EmbeddedFileDefect = 20,
+
+    /// <summary>
+    ///     A defect of document-level metadata that is not an embedded file: a page label range, the document
+    ///     language, or an XMP packet that cannot be read. The damaged part is skipped or read as absent. A limit that
+    ///     cut the reading short is reported as <see cref="LimitReached"/> instead.
+    /// </summary>
+    MetadataDefect = 21,
+
+    /// <summary>
+    ///     A defect of an image's description (for example an unusable <c>/Decode</c> array or color space entry) that
+    ///     does not stop the image from being listed. The damaged part is read as absent.
+    /// </summary>
+    ImageDefect = 22,
 }

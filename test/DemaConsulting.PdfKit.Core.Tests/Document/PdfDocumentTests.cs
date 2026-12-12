@@ -37,6 +37,33 @@ public class PdfDocumentTests
         Assert.Equal("x", Assert.Single(form!.Fields).Value);
         Assert.Throws<ObjectDisposedException>(() => document.Form);
     }
+
+    /// <summary>
+    ///     Proves that the embedded files member is never null, is empty for a document that embeds nothing, is read
+    ///     on first access and cached, and throws once the document is disposed.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_EmbeddedFiles_Lazy_EmptyAndCached()
+    {
+        // Arrange: a created document, which embeds nothing, and a file with one attachment
+        var document = AnnotationTestFile.CreateDocument(1);
+        using var withFile = EmbeddedFileTestFile.Open(
+            "/AF [10 0 R]",
+            [EmbeddedFileTestFile.Spec("(a.txt)", 20)],
+            more: builder => EmbeddedFileTestFile.Stream(builder, 20, EmbeddedFileTestFile.Bytes("a")));
+
+        // Act: read the lists twice, then dispose the first document
+        var none = document.EmbeddedFiles;
+        var files = withFile.EmbeddedFiles;
+        var again = withFile.EmbeddedFiles;
+        document.Dispose();
+
+        // Assert: empty for the created document, the file for the other (cached), and a throw after disposal
+        Assert.Empty(none);
+        Assert.Equal("a.txt", Assert.Single(files).Name);
+        Assert.Same(files, again);
+        Assert.Throws<ObjectDisposedException>(() => document.EmbeddedFiles);
+    }
     /// <summary>
     ///     Proves that opening from a stream reads from the current position and leaves the stream open.
     /// </summary>

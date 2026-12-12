@@ -73,6 +73,8 @@ here.
     - **PdfOptionalContent (Unit)** — optional content (layers) of a document: groups, configurations, and the
       evaluation of whether content in a layer is visible
     - **PdfForm (Unit)** — interactive form (AcroForm) of a document: fields, values, button states, and widgets
+    - **PdfEmbeddedFiles (Unit)** — files embedded in a document: attachments, file attachment annotations, associated
+      files, and the portfolio description
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs
@@ -337,6 +339,8 @@ src/
 │   │                               PdfForm.cs, PdfForm.Reader.cs, PdfFormField.cs, PdfFormWidget.cs,
 │   │                               PdfFormChoiceOption.cs, PdfFormFieldType.cs, PdfFormFieldFlag.cs,
 │   │                               PdfDocument.Form.cs,
+│   │                               PdfEmbeddedFiles.cs, PdfEmbeddedFiles.Reader.cs, PdfEmbeddedFile.cs,
+│   │                               PdfEmbeddedFileSource.cs, PdfPortfolio.cs, PdfDocument.EmbeddedFiles.cs,
 │   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, NameTreeReader.cs,
 │   │                               NumberTreeReader.cs, TreeWriter.cs)
 │   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs,
@@ -389,7 +393,8 @@ src/
 │   │                               PdfPathSegmentKind.cs, PathBuilder.cs, TextPositioner.cs)
 │   ├── Extraction/               — Extraction subsystem (PdfTextExtractor.cs, PdfLetter.cs, PdfPageText.cs,
 │   │                               PdfTextExtractionOptions.cs, PdfExtractionIssue.cs, PdfExtractionIssueKind.cs,
-│   │                               PdfExtractionIssueSeverity.cs, ExtractionIssueMapper.cs, ExtractionVisibility.cs,
+│   │                               PdfExtractionIssueSeverity.cs, ExtractionIssueMapper.cs, ExtractionIssueLog.cs,
+│   │                               ExtractionVisibility.cs,
 │   │                               PdfHiddenReason.cs, PdfHiddenTextHandling.cs, PdfOverlapRule.cs,
 │   │                               PdfRegionGeometry.cs, PdfImageExtractor.cs,
 │   │                               PdfPageImage.cs, PdfPageImageSource.cs, PdfImageExtractionOptions.cs)

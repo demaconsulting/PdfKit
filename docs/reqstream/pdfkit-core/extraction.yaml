@@ -181,6 +181,7 @@ sections:
               - PdfKitCore-PdfTextExtractor-FontIssues
               - PdfKitCore-PdfTextExtractor-LimitIssues
               - PdfKitCore-PdfTextExtractor-IssueModel
+              - PdfKitCore-PdfTextExtractor-SnapshotIssues
               - PdfKitCore-PdfImageExtractor-Issues
             tests:
               - ExtractionSubsystem_MalformedPage_IssuesAndUnmappedReported

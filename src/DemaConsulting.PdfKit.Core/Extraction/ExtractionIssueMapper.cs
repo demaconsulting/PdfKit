@@ -153,6 +153,30 @@ internal static class ExtractionIssueMapper
         new(PdfExtractionIssueKind.FormDefect, PdfExtractionIssueSeverity.Warning, message);
 
     /// <summary>
+    ///     Creates the issue for a defect of the embedded files.
+    /// </summary>
+    /// <param name="message">The description.</param>
+    /// <returns>A <see cref="PdfExtractionIssueKind.EmbeddedFileDefect"/> warning.</returns>
+    internal static PdfExtractionIssue CreateEmbeddedFileDefect(string message) =>
+        new(PdfExtractionIssueKind.EmbeddedFileDefect, PdfExtractionIssueSeverity.Warning, message);
+
+    /// <summary>
+    ///     Creates the issue for a defect of document-level metadata (page labels, the language, or XMP).
+    /// </summary>
+    /// <param name="message">The description.</param>
+    /// <returns>A <see cref="PdfExtractionIssueKind.MetadataDefect"/> warning.</returns>
+    internal static PdfExtractionIssue CreateMetadataDefect(string message) =>
+        new(PdfExtractionIssueKind.MetadataDefect, PdfExtractionIssueSeverity.Warning, message);
+
+    /// <summary>
+    ///     Creates the issue for a defect of an image's description.
+    /// </summary>
+    /// <param name="message">The description.</param>
+    /// <returns>A <see cref="PdfExtractionIssueKind.ImageDefect"/> warning.</returns>
+    internal static PdfExtractionIssue CreateImageDefect(string message) =>
+        new(PdfExtractionIssueKind.ImageDefect, PdfExtractionIssueSeverity.Warning, message);
+
+    /// <summary>
     ///     Creates the issue that summarizes the annotations of a page that were skipped when their appearance text was
     ///     extracted.
     /// </summary>

@@ -33,6 +33,7 @@ package PdfKitCore_PdfTextExtractor {
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueKind.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueSeverity.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueMapper.cs",
+                "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueLog.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionVisibility.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenReason.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenTextHandling.cs"
@@ -41,7 +42,8 @@ package PdfKitCore_PdfTextExtractor {
                 "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorTests.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorHiddenTextTests.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorAnnotationTests.cs",
-                "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfPageTextRegionTests.cs"
+                "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfPageTextRegionTests.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/Extraction/ExtractionIssueLogTests.cs"
             );
             designFiles = ("docs/design/pdfkit-core/extraction/pdf-text-extractor.md");
             verificationFiles = ("docs/verification/pdfkit-core/extraction/pdf-text-extractor.md");

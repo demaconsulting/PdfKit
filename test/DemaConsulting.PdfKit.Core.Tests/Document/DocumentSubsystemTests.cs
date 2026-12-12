@@ -1649,4 +1649,49 @@ public class DocumentSubsystemTests
         Assert.Equal("World", marked);
         Assert.Equal("Hello", linked);
     }
+
+    /// <summary>
+    ///     Proves that the Document subsystem reads the embedded files of a document end to end: a name-tree attachment
+    ///     stored compressed, a file attachment annotation on a page, and an associated file with a relationship, with
+    ///     the portfolio description, the decoded data, and the checksum.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_EmbeddedFiles_Document_Read()
+    {
+        // Arrange: a portfolio with a compressed attachment in the name tree, an annotation on page 2, and a catalog /AF
+        using var document = EmbeddedFileTestFile.Open(
+            "/Names << /EmbeddedFiles << /Names [(report.txt) 10 0 R] >> >> /AF [12 0 R] /Collection << /View /T /Schema << /Size << /Subtype /Size /N (Size) >> >> >>",
+            [
+                EmbeddedFileTestFile.Spec("(report.txt)", 20, "/Desc (Quarterly report)"),
+                "<< /Type /Annot /Subtype /FileAttachment /Rect [10 10 20 20] /FS 13 0 R >>",
+                EmbeddedFileTestFile.Spec("(data.csv)", 21, "/AFRelationship /Data"),
+                EmbeddedFileTestFile.Spec("(note.bin)", 22),
+            ],
+            ["", "/Annots [11 0 R]"],
+            builder =>
+            {
+                EmbeddedFileTestFile.Stream(builder, 20, EmbeddedFileTestFile.Bytes("hello world"), "/Params << /CheckSum <5EB63BBBE01EEED093CB22BB8F5ACDC3> >>", flate: true);
+                EmbeddedFileTestFile.Stream(builder, 21, EmbeddedFileTestFile.Bytes("a,b"));
+                EmbeddedFileTestFile.Stream(builder, 22, EmbeddedFileTestFile.Bytes("note"));
+            });
+
+        // Act: read the files
+        var files = document.EmbeddedFiles;
+
+        // Assert: three files from the three places, in the documented order
+        Assert.Equal(["report.txt", "note.bin", "data.csv"], files.Select(file => file.Name).ToArray());
+        Assert.Equal(
+            [PdfEmbeddedFileSource.NameTree, PdfEmbeddedFileSource.Annotation, PdfEmbeddedFileSource.Associated],
+            files.Select(file => file.Source).ToArray());
+        Assert.Equal((1, "Data"), (files[1].PageIndex, files[2].Relationship));
+
+        // Assert: the descriptive entries, decoded data, and checksum of the compressed attachment
+        Assert.Equal("Quarterly report", files[0].Description);
+        Assert.Equal("hello world", Encoding.ASCII.GetString(files[0].GetBytes()));
+        Assert.True(files[0].VerifyCheckSum());
+
+        // Assert: the portfolio, and a clean read
+        Assert.Equal(("T", "Size"), (files.Portfolio!.View, Assert.Single(files.Portfolio.Schema).Key));
+        Assert.Empty(files.Issues);
+    }
 }

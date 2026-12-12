@@ -23,7 +23,8 @@ Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening,
 `Document/PdfDocument.Destinations.cs` (page and named destination lookups), `Document/PdfDocument.Structure.cs` (the
 structure builder and its completion at save), `Document/PdfDocument.Issues.cs` (document-level issues,
 `ValidatePages`, and the `Open` overloads with options), `Document/PdfOpenOptions.cs`, and
-`Document/PdfRevision.cs`. The `PdfDocument` files are one partial class.
+`Document/PdfRevision.cs`, and `Document/PdfDocument.EmbeddedFiles.cs` (the embedded files member). The `PdfDocument`
+files are one partial class.
 
 #### Data Model
 
@@ -264,6 +265,11 @@ the catalog. The interpreter and the extractors reach it through the page's reso
 **Form** (property, in `PdfDocument.Form.cs`): throws `ObjectDisposedException` when disposed; on first access reads the
 catalog with `PdfForm.Read` (a `PdfException` while loading the catalog reads as no form) and caches the result, null
 included. The snapshot does not follow later edits of the catalog.
+
+**EmbeddedFiles** (property, in `PdfDocument.EmbeddedFiles.cs`): throws `ObjectDisposedException` when disposed; on
+first access reads the catalog with `PdfEmbeddedFiles.Read` and caches the result; a `PdfException` while loading the
+catalog gives an empty snapshot with one `EmbeddedFileDefect` issue (never null). The snapshot does not follow later
+edits of the document.
 
 #### Error Handling
 

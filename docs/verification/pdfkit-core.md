@@ -74,6 +74,10 @@ are:
 - **Forms**: a hand-written two-page application form from the `FormTestFile` helper (written in PDF syntax by the
   independent `PdfTestFileBuilder`, so each entry is visible in the test), opened with `PdfDocument`. Expected values
   are the field names, values, export values, and rectangles written. The test resides in `PdfKitCoreTests.Forms.cs`.
+- **Embedded files**: a hand-written file from the `EmbeddedFileTestFile` helper (written in PDF syntax by the
+  independent `PdfTestFileBuilder`, so each entry is visible in the test) with a compressed attachment in the name
+  tree, opened with `PdfDocument`. Expected values are the name, description, media type, size, and bytes written. The
+  test resides in `PdfKitCoreTests.EmbeddedFiles.cs`.
 - **Annotation appearances and annotation text**: hand-written one-page files from the `AppearanceTestFile` helper
   (written in PDF syntax by the independent `PdfTestFileBuilder`), opened with `PdfDocument`: check boxes in each state,
   a button whose state comes from its field's value, a stamp with a form turned by a quarter turn, and a page with text
@@ -937,6 +941,16 @@ button, and a signed signature field, and a file without a form. Asserts the eig
 (five filled, one signed), the form-level default appearance and signature flags, no issues, the text and maximum
 length, the export values of the check box and of the radio group, the selected export and display values, the pages
 and rectangle of the widgets, the push button caption, the signature, and no form for the plain file.
+
+### Embedded Files: Attached File Listed and Extracted
+
+**Test**: `PdfKitCore_EmbeddedFiles_AttachedFile_ListedAndExtracted`
+
+Opens a hand-written document with a `FlateDecode` compressed XML invoice in the embedded-files name tree (with a
+description, a media type written as `application#2Fxml`, the relationship `Data`, and a stated size) and a file without
+attachments. Asserts the file found by name with its description, media type, relationship, and size, the name tree as
+its only source, the decoded bytes equal to the bytes written (also through `OpenRead`), a limit of ten bytes refused
+with `PdfFormatException`, no issues, and an empty list for the plain file.
 
 ### Annotation Appearance: Widget States Selected and Mapped
 

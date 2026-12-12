@@ -8,7 +8,7 @@ package PdfKitCore_NameTreeReader {
     private import PdfKitCore_PdfDictionary::*;
 
     part def NameTreeReader {
-        doc /* Looks a key up in a PDF name tree by bytes, guided by the kids' limits with a full second pass when limits excluded a kid, visiting each node once per pass, at most 32 levels deep and 1,048,576 tree entries per lookup (the root, each kid entry, and each name and value pair, charged before it is resolved), and skipping damaged nodes; also provides the tolerant resolution shared by the readers of document structure. */
+        doc /* Looks a key up in a PDF name tree by bytes, guided by the kids' limits with a full second pass when limits excluded a kid, visiting each node once per pass, at most 32 levels deep and 1,048,576 tree entries per lookup (the root, each kid entry, and each name and value pair, charged before it is resolved), and skipping damaged nodes; also reads every key and value pair of a name tree in tree order within the same bounds; and provides the tolerant resolution shared by the readers of document structure. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Document/NameTreeReader.cs");

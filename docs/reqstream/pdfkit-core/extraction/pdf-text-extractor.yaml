@@ -457,3 +457,20 @@ sections:
                   library offers word-based text for callers that need more.
                 tests:
                   - PdfPageText_GetTextIn_GapsAndLineBreaks_InsertSpaces
+
+              - id: PdfKitCore-PdfTextExtractor-SnapshotIssues
+                title: >-
+                  The PdfTextExtractor unit shall define the embedded file, metadata, and image defect issue kinds (with
+                  the numeric values 20, 21, and 22, never renumbered) and create their warnings, and give the snapshots
+                  of document data a shared, thread-safe issue log that keeps each distinct message once in the order
+                  found, keeps at most 100 defects followed by one defect that says so, always keeps the issues that
+                  report a limit, marks the log as truncated when a limit is reported, and returns copies of its
+                  issues.
+                justification: |
+                  Every read-only snapshot of document data (embedded files, page labels, metadata) reports damage and
+                  limits the way the form does; one tested log keeps their rules identical, and explicit values keep
+                  the published enumeration stable for consumers.
+                tests:
+                  - ExtractionIssueLog_Add_DuplicateMessages_KeptOnceInOrder
+                  - ExtractionIssueLog_Add_MoreThanMaxIssues_CappedWithLimitKept
+                  - ExtractionIssueLog_Snapshot_IsCopy_AndFactoriesCreateKinds

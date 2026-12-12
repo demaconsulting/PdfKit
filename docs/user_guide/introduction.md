@@ -877,6 +877,9 @@ severities are **not exhaustive**: later versions add members, so handle values 
 | `UnmappedGlyphs` | Glyphs of one font have no Unicode text; `Count` says how many |
 | `StructureDefect` | A defect of the tagged structure (see *Linking Structure to Content*) |
 | `FormDefect` | A defect of the interactive form, reported in `PdfForm.Issues` (see *Reading Forms*) |
+| `EmbeddedFileDefect` | A defect of the embedded files, reported in `PdfEmbeddedFiles.Issues` |
+| `MetadataDefect` | A defect of document-level metadata (page labels, the language, or XMP) |
+| `ImageDefect` | A defect of an image's description that does not stop it from being listed |
 | `Other` | Anything not covered above |
 
 `PdfExtractionIssueSeverity` is `Information` (tolerated, nothing lost), `Warning` (tolerated, but content may be wrong
@@ -1843,6 +1846,84 @@ list (10,000), and the length of a value (1 MiB) are bounded. Each defect is an 
 stored appearances of widgets are read only through `GetAppearance` and the opt-in annotation text (see *Appearance
 Streams* and *Annotation Text*). The form is a snapshot, read when first requested: read `document.Form`
 again from a reopened document after changing the catalog.
+
+## Reading Embedded Files
+
+A PDF can carry other files: the attachments a viewer lists, files attached at a place on a page, the source data of a
+hybrid invoice, or the contents of a portfolio. `PdfDocument.EmbeddedFiles` lists them. It is never `null` (an empty
+collection when the document embeds nothing), and each item is a `PdfEmbeddedFile`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("invoice.pdf");
+foreach (var file in document.EmbeddedFiles)
+{
+    Console.WriteLine($"{file.Name} ({file.MediaType}, {file.Size} bytes, {file.Source}): {file.Description}");
+}
+
+// invoice.xml (text/xml, 1432 bytes, Associated): Invoice data
+// terms.pdf (application/pdf, 90213 bytes, NameTree): General terms
+```
+
+**Where files are found.** `Source` is a set of flags, because one file can be reached in several places:
+`NameTree` (the catalog's `/Names /EmbeddedFiles`, the attachments a viewer lists), `Annotation` (a file attachment
+annotation; `PageIndex` and `Annotation` say which), and `Associated` (the `/AF` array of the catalog, or of a page, in
+which case `PageIndex` is that page). A file reached in more than one place is listed once, identified by its embedded
+file stream. The order is: the name tree's files in tree order, the file attachment annotations in page order, the
+catalog's associated files, then the pages' associated files.
+
+**Names and properties.** `Name` is the Unicode name (`/UF`) when there is one, else the name (`/F`), else the key the
+file has in the name tree (`TreeName`), decoded as a text string. `Description`, `MediaType` (the stream's `/Subtype`,
+so `application/pdf`), `Relationship` (`Source`, `Data`, `Alternative`, `Supplement`, `EncryptedPayload`, `FormData`,
+`Schema`, `Unspecified`, or another name), `Size` (what the document states in `/Params`; `EncodedSize` is the length
+of the stored bytes), `Created`, `Modified`, and `CheckSum` (lowercase hexadecimal) are read when present. A value that
+is present but not valid, such as a date that cannot be parsed, reads as `null` and is reported in `Issues`.
+`CollectionItem` has the values of the file's columns in a portfolio, as text. `Find(name)` finds the first file whose
+`Name` or `TreeName` equals a name (ordinal). `FileSpecification` and `Stream` give the underlying objects.
+
+**The data.** Listing decodes nothing. `GetBytes()` decodes the stream through all of its filters, `OpenRead()` gives a
+read-only `Stream` over the decoded bytes (dispose it), and every call decodes afresh. Each filter's output is limited
+to 512 MiB; pass a limit of your own to refuse a hostile file early:
+
+```csharp
+var file = document.EmbeddedFiles.Find("terms.pdf")!;
+try
+{
+    byte[] bytes = file.GetBytes(maxBytes: 20_000_000);
+    Console.WriteLine($"{bytes.Length} bytes, checksum {(file.VerifyCheckSum() is true ? "matches" : "not verified")}");
+}
+catch (PdfFormatException ex)
+{
+    Console.WriteLine($"Refused: {ex.Message}");    // malformed data, or more than 20,000,000 bytes
+}
+```
+
+`GetBytes(long)` throws `ArgumentOutOfRangeException` for a negative limit or one above `Array.MaxLength`,
+`PdfFormatException` when the data is malformed or larger than the limit, and `PdfUnsupportedFeatureException` for a
+filter PdfKit does not know. `VerifyCheckSum()` compares the MD5 digest of the data with the checksum the document
+states (it answers `null` when there is none or it is not 16 bytes). In an encrypted document the data is already
+decrypted; the bytes of a file whose relationship is `EncryptedPayload` are returned as stored, and it is the
+application's business to decrypt them.
+
+**Writing a file to disk.** The library never writes files, and `Name` is whatever the document's author wrote: it can
+contain `..`, path separators, a drive letter, a device name, or control characters. Never use it as a path. Choose a
+file name of your own (or reduce `Name` to a sanitized name with no directory part and no reserved names), and write
+inside a directory you control.
+
+**Portfolios.** `EmbeddedFiles.Portfolio` is not `null` when the catalog has a `/Collection` dictionary, that is,
+when the document asks to be shown as a portfolio. It gives `InitialDocument`, `View` (`D` details, `T` tiles, `H`
+hidden), the `Schema` (a `PdfPortfolioField` per column with `Key`, `Name`, `FieldType`, `Order`, `IsVisible`, and
+`IsEditable`), and the `SortKeys`.
+
+**Damaged and hostile files.** Reading never throws for malformed data and never loops: the name tree is read with the
+limits of the name tree reader (32 levels, 1,048,576 entries, cycles and shared nodes end), at most 10,000 files are
+listed, at most 1,000,000 page annotation entries are scanned, at most 1,000 entries of each `/AF` array are read, and
+names are cut at 4,096 characters. A specification that names an external file, or has no embedded stream, is skipped
+and reported. Each defect is an issue of kind `EmbeddedFileDefect` in `Issues`, each limit an issue of kind
+`LimitReached` whose `LimitName` says which one (`EmbeddedFileEntries`, `EmbeddedFiles`,
+`EmbeddedFileAnnotationScan`, `EmbeddedFileAssociated`, or `PortfolioSchemaFields`), and `IsTruncated` is then set. The
+list is a snapshot, read when first requested.
 
 ## Reading Tagged Structure
 
@@ -4906,6 +4987,22 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 `public sealed class PdfFormWidget`: `Field`, `Dictionary`, `ObjectId`, `Rectangle` (null when invalid), `Flags`,
 `AppearanceState`, `OnState`, `IsChecked`, `ExportValue`, `NormalCaption`, `RolloverCaption`, `AlternateCaption`,
 `PageIndex`, `DisplayRectangle`, and `GetAnnotation()`.
+
+### PdfEmbeddedFiles, PdfEmbeddedFile, and PdfPortfolio
+
+`PdfDocument.EmbeddedFiles` is the `PdfEmbeddedFiles` of the document (never null).
+
+`public sealed class PdfEmbeddedFiles : IReadOnlyList<PdfEmbeddedFile>`: `Count`, the indexer, `Portfolio`
+(`PdfPortfolio?`), `IsTruncated`, `Issues`, and `PdfEmbeddedFile? Find(string name)`.
+
+`public sealed class PdfEmbeddedFile`: `Source` (`PdfEmbeddedFileSource`, flags `None`, `NameTree`, `Annotation`,
+`Associated`), `Name`, `TreeName`, `PageIndex`, `Annotation`, `ObjectId`, `FileSpecification`, `Stream`, `Description`,
+`MediaType`, `Relationship`, `Size`, `EncodedSize`, `Created`, `Modified`, `CheckSum`, `CollectionItem`,
+`byte[] GetBytes()`, `byte[] GetBytes(long maxBytes)`, `Stream OpenRead()`, `bool? VerifyCheckSum()`, and `ToString()`.
+
+`public sealed class PdfPortfolio`: `Dictionary`, `InitialDocument`, `View`, `Schema`
+(`IReadOnlyList<PdfPortfolioField>`), and `SortKeys`. `public sealed record PdfPortfolioField(string Key, string? Name,
+string? FieldType, int? Order, bool IsVisible, bool IsEditable)`.
 
 ### PdfAction and PdfDestination
 

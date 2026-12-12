@@ -541,3 +541,17 @@ sections:
                   - PdfForm_NoAcroForm_FormIsNull
                   - PdfForm_Cached_SameInstanceOnSecondAccess
                   - PdfForm_DisposedDocument_ThrowsObjectDisposedException
+
+              - id: PdfKitCore-PdfDocument-EmbeddedFiles
+                title: >-
+                  The PdfDocument unit shall give the files embedded in the document, read on first access and cached
+                  (the snapshot not following later edits of the document), never null (an empty collection when the
+                  document embeds nothing and one with an issue when the catalog cannot be loaded), and throw the
+                  disposed-object exception once the document is disposed.
+                justification: |
+                  Consumers find the attachments of a document through the document; reading them once keeps documents
+                  without attachments free of cost and spares callers a null check.
+                tests:
+                  - PdfDocument_EmbeddedFiles_Lazy_EmptyAndCached
+                  - PdfEmbeddedFiles_NoNames_Empty
+                  - PdfEmbeddedFiles_Cached_SameInstance

@@ -1,0 +1,111 @@
+### PdfEmbeddedFiles
+
+#### Verification Approach
+
+The `PdfEmbeddedFiles` unit is verified with unit tests in `Document/PdfEmbeddedFilesTests.cs` (the document member also
+in `Document/PdfDocumentTests.cs`). Each test opens a hand-written document from the `EmbeddedFileTestFile` helper,
+whose catalog entries, file specifications, annotations, and pages (objects 3 and up) are written in PDF syntax by the
+independent `PdfTestFileBuilder`, with the embedded file streams added by the helper (stored plain, or compressed with
+`PdfStream.Create` and `FlateDecode`), so the entry that produces each expected value is visible in the test and no
+PdfKit writer is involved in the structure under test. Expected values are hand-evaluated: the names (a UTF-16 name
+written as hexadecimal digits), the dates (`D:20250607080910+02'00'` is 8:09:10 at an offset of two hours), the checksum
+(the MD5 digest of `hello world`, an independent constant), and the relationships. The encrypted document is built with
+the independent `PdfTestEncryptor`. Damaged and hostile structures are produced directly: a name tree whose kids list
+the root and a leaf twice, an associated files array that lists one file 1,001 times, a name tree of 10,001 distinct
+files, a specification without `/EF`, with a string, and with an `/EF` that points to a missing object, damaged
+parameters, and a name of 5,000 characters. The tests that cut the files and the associated entries at their bounds
+check the bound against the internal constants, which the tests of this repository may read. The bounds of 1,000,000
+annotation entries scanned, 1,000 portfolio schema fields, and 100 collection item entries are not exercised by a test
+(they would need very large generated files); they are constants of the reader checked by review. The bound of 1,048,576
+name tree entries is the bound of `NameTreeReader.ReadAll`, which its own tests prove with small budgets.
+
+#### Test Environment
+
+N/A - standard test environment.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- The files of a flat and of a branching name tree are listed in tree order with their names and keys; a file reached
+  in the name tree and the catalog's associated files is listed once with both sources.
+- A file attachment annotation gives its file with the page index and the annotation of the page; other annotations are
+  ignored; the associated files of the catalog and of a page are listed with their relationships.
+- The name is the decoded Unicode name, else the plain name, else the tree key; a repeated key lists both files.
+- The description, media type, relationship, size, dates, checksum, and collection item are read, and entries that are
+  not valid read as absent with one issue each.
+- The data is decoded only on request, through the stream's filters, afresh on each call, as an array or a read-only
+  stream, within the default or the caller's limit; an invalid limit is refused; the decrypted data of an encrypted
+  document is returned; the checksum is verified when it is an MD5 digest and not otherwise.
+- The portfolio description is read with its schema in order, its view, its initial document, and its sort keys, and is
+  absent without a `/Collection`.
+- Cycles, the number of files, the associated files per array, and the length of names are bounded and reported;
+  specifications without an embedded stream are skipped and reported; nothing throws for malformed data.
+
+#### Test Scenarios
+
+**PdfEmbeddedFiles_NameTree_FlatAndKids_ListedInOrder**: a tree whose root has two leaves with three files and a flat
+tree with one give the files in tree order with their names, keys, name tree source, and stream identifier; `Find` finds
+by name and refuses null; nothing is reported. This scenario is tested by
+`PdfEmbeddedFiles_NameTree_FlatAndKids_ListedInOrder`.
+
+**PdfEmbeddedFiles_Names_UfPreferredOverF_Decoded**: a specification with both names gives the decoded UTF-16 Unicode
+name, one with only `/F` that name, and one with neither its tree key. This scenario is tested by
+`PdfEmbeddedFiles_Names_UfPreferredOverF_Decoded`.
+
+**PdfEmbeddedFiles_Annotations_FileAttachment_PageAndAnnotation**: on the second page a text annotation is ignored and a
+file attachment gives its file with the annotation source, page index 1, no tree key, the dictionary of the page's own
+annotation, its description, and its bytes. This scenario is tested by
+`PdfEmbeddedFiles_Annotations_FileAttachment_PageAndAnnotation`.
+
+**PdfEmbeddedFiles_Associated_CatalogAndPage_ListedOnce**: a file in the name tree and the catalog's `/AF` is listed
+once with both flags and no page, and a page's associated file is listed with its page index and relationship, in the
+documented order. This scenario is tested by `PdfEmbeddedFiles_Associated_CatalogAndPage_ListedOnce`.
+
+**PdfEmbeddedFiles_Properties_DescSizeDatesChecksumMediaRelationship**: a file with every descriptive entry gives its
+description, the media type with the escaped slash decoded, the relationship, the stated and stored size, the dates (one
+with an offset), the lowercase checksum, the collection item with a string, a number, a name, and a prefixed nested
+item, and no issue. This scenario is tested by `PdfEmbeddedFiles_Properties_DescSizeDatesChecksumMediaRelationship`.
+
+**PdfEmbeddedFiles_GetBytes_FlateDecoded**, **PdfEmbeddedFiles_GetBytes_MaxBytesExceeded_Throws** (boundary, error
+path), **PdfEmbeddedFiles_OpenRead_ReadsDecodedBytes**: a compressed file decodes to the bytes written, each call into a
+new array, and is stored smaller; a limit of 100 refuses a 1,000-byte file with `PdfFormatException`, 2,000 allows it,
+and a negative limit and one over the maximum array length are refused; the stream is read-only and seekable and holds
+the bytes. These scenarios are tested by the tests of the same names.
+
+**PdfEmbeddedFiles_VerifyCheckSum_MatchesAndMismatches**: matching data gives true, other data under the same checksum
+false, a file without a checksum and one with a four-byte checksum null. This scenario is tested by
+`PdfEmbeddedFiles_VerifyCheckSum_MatchesAndMismatches`.
+
+**PdfEmbeddedFiles_EncryptedDocument_BytesDecrypted**: in an RC4 encrypted document the name and the data of a file are
+the decrypted ones. This scenario is tested by `PdfEmbeddedFiles_EncryptedDocument_BytesDecrypted`.
+
+**PdfEmbeddedFiles_Portfolio_SchemaAndViewRead**: a collection with an initial document, the tile view, three fields
+(two ordered, one hidden), a field that is not a dictionary, and a two-key sort gives the schema in order with the
+defaults of the entries that are absent, the sort keys, the collection's dictionary, and one issue; a bare collection
+has the details view and nothing else. This scenario is tested by `PdfEmbeddedFiles_Portfolio_SchemaAndViewRead`.
+
+**PdfEmbeddedFiles_NoEmbeddedStream_SkippedWithIssue** (error path): a specification without `/EF`, a string, and an
+`/EF` that points to a missing object are skipped with one defect each that says why while the good file is listed, and
+the snapshot is not truncated. This scenario is tested by `PdfEmbeddedFiles_NoEmbeddedStream_SkippedWithIssue`.
+
+**PdfEmbeddedFiles_NameTreeCycle_Terminates** (error path): kids that list the root and a leaf twice give the file once
+without issues. This scenario is tested by `PdfEmbeddedFiles_NameTreeCycle_Terminates`.
+
+**PdfEmbeddedFiles_TooManyEntries_Truncated_LimitIssue**, **PdfEmbeddedFiles_TooManyFiles_ListedUpToLimit** (boundary):
+an `/AF` array that lists one file 1,001 times gives the file and one limit issue named `EmbeddedFileAssociated` with
+the value 1,000 and the snapshot truncated; a name tree of 10,001 distinct files lists 10,000 and reports the limit
+`EmbeddedFiles`. These scenarios are tested by the tests of the same names.
+
+**PdfEmbeddedFiles_DamagedParams_WarnsAndNull** (error path): a date that cannot be parsed, a date that is a number, a
+negative size, and a checksum that is not a string read as absent with one defect each, and the checksum is not
+verified. This scenario is tested by `PdfEmbeddedFiles_DamagedParams_WarnsAndNull`.
+
+**PdfEmbeddedFiles_DuplicateKeysAndLongNames_ReportedAndCut** (boundary): a key listed twice with different files lists
+both with the shared key and one defect; a name of 5,000 characters is cut to 4,096 with one defect. This scenario is
+tested by `PdfEmbeddedFiles_DuplicateKeysAndLongNames_ReportedAndCut`.
+
+**PdfEmbeddedFiles_NoNames_Empty** (boundary), **PdfEmbeddedFiles_Cached_SameInstance**,
+**PdfDocument_EmbeddedFiles_Lazy_EmptyAndCached** (error path): a document that embeds nothing has an empty list that
+can be enumerated and indexed only in range, no portfolio, no issues, and no truncation; the snapshot is the same
+instance on every access; a created document has an empty one and the member throws `ObjectDisposedException` after
+disposal. These scenarios are tested by the tests of the same names.

@@ -209,7 +209,9 @@ and `PdfAnnotationTextSource`, the optional content types
 `PdfOptionalContent`, `PdfOptionalContentGroup`, `PdfOptionalContentUsage`, `PdfOptionalContentConfiguration`,
 `PdfOptionalContentContext`, `PdfOptionalContentOrderItem`, `PdfOptionalContentAutoState`, `PdfOptionalContentEvent`,
 and `PdfOptionalContentBaseState`, the hidden content types `PdfHiddenReason` and `PdfHiddenTextHandling`, the form
-types `PdfForm`, `PdfFormField`, `PdfFormWidget`, `PdfFormChoiceOption`, `PdfFormFieldType`, and `PdfFormFieldFlag`,
+types `PdfForm`, `PdfFormField`, `PdfFormWidget`, `PdfFormChoiceOption`, `PdfFormFieldType`, and `PdfFormFieldFlag`, the
+embedded file types `PdfEmbeddedFiles`, `PdfEmbeddedFile`, `PdfEmbeddedFileSource`, `PdfPortfolio`, and
+`PdfPortfolioField`,
 `PdfAction`,
 `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`, `PdfDestination`, and
 `PdfDestinationKind`, and the exceptions)
@@ -351,6 +353,13 @@ The system exposes the following public API to external consumers:
   page index, rectangle and display rectangle, flags, appearance and on-state, checked state, export value, captions,
   `GetAnnotation`), the record struct `PdfFormChoiceOption`, and the enumerations `PdfFormFieldType` and
   `PdfFormFieldFlag`; the issue kinds `FormDefect` and `AnnotationAppearance` of extraction
+- **Embedded files**: `PdfDocument.EmbeddedFiles` (never null), `PdfEmbeddedFiles` (a read-only list of files with
+  `Portfolio`, `IsTruncated`, `Issues`, and `Find`), `PdfEmbeddedFile` (source flags, name, tree name, page index,
+  annotation, object identifier, file specification, stream, description, media type, relationship, stated and stored
+  size, dates, checksum, collection item, `GetBytes()`, `GetBytes(maxBytes)`, `OpenRead`, and `VerifyCheckSum`),
+  `PdfPortfolio` (initial document, view, schema, and sort keys) with the record `PdfPortfolioField`, and the flags
+  enumeration `PdfEmbeddedFileSource`; the issue kinds `EmbeddedFileDefect`, `MetadataDefect`, and `ImageDefect` of
+  extraction
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |

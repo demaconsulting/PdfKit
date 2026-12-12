@@ -805,6 +805,34 @@ sections:
             tests:
               - DocumentSubsystem_Form_FilledDocument_Read
 
+          - id: PdfKitCore-Document-EmbeddedFiles
+            title: >-
+              The Document subsystem shall read the files embedded in a document from the catalog on first use and cache
+              them: the attachments of the name tree, the files of file attachment annotations with their pages and
+              annotations, and the associated files of the catalog and the pages, each file listed once with the places
+              it was found, with its name, description, media type, relationship, size, dates, checksum, and
+              collection item, the portfolio description, the data of a file decoded lazily within size limits, bounded
+              in count and size and safe against cycles, and report each defect it tolerates as an issue without
+              failing.
+            justification: |
+              Embedded files are reached through several structures that a damaged or hostile file can make cyclic,
+              huge, or inconsistent; reading them once, without decoding any data, and describing what was skipped lets
+              every consumer share one view of the attachments and decide for itself what to extract.
+            children:
+              - PdfKitCore-PdfEmbeddedFiles-NameTree
+              - PdfKitCore-PdfEmbeddedFiles-Annotations
+              - PdfKitCore-PdfEmbeddedFiles-Associated
+              - PdfKitCore-PdfEmbeddedFiles-Names
+              - PdfKitCore-PdfEmbeddedFiles-Properties
+              - PdfKitCore-PdfEmbeddedFiles-Data
+              - PdfKitCore-PdfEmbeddedFiles-Portfolio
+              - PdfKitCore-PdfEmbeddedFiles-Bounds
+              - PdfKitCore-PdfEmbeddedFiles-Issues
+              - PdfKitCore-PdfDocument-EmbeddedFiles
+              - PdfKitCore-NameTreeReader-ReadAll
+            tests:
+              - DocumentSubsystem_EmbeddedFiles_Document_Read
+
           - id: PdfKitCore-Document-AnnotationAppearance
             title: >-
               The Document subsystem shall select the appearance stream an annotation shows (normal, rollover, or down,

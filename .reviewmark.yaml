@@ -77,6 +77,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Annotations.cs"  # metadata and annotation system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.OptionalContent.cs"  # optional content system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Forms.cs"      # form system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFiles.cs"  # embedded file system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Structure.cs"  # tagged structure system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"  # tagged writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
@@ -561,6 +562,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Issues.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.OptionalContent.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Form.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.EmbeddedFiles.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfOpenOptions.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
@@ -793,6 +795,25 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfFormFieldType.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfFormFieldFlag.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfFormTests.cs"      # unit tests
+
+  # PdfKitCore-Document-PdfEmbeddedFiles Review (one per unit)
+  - id: PdfKitCore-Document-PdfEmbeddedFiles
+    title: Review that PdfKitCore Document PdfEmbeddedFiles Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-embedded-files.yaml"         # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-embedded-files.md"              # unit design
+      - "docs/verification/pdfkit-core/document/pdf-embedded-files.md"        # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFiles.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFiles.Reader.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFile.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFileSource.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPortfolio.cs"             # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfEmbeddedFilesTests.cs"  # unit tests
 
   # PdfKitCore-Document-PdfAction Review (one per unit)
   - id: PdfKitCore-Document-PdfAction
@@ -1645,6 +1666,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueKind.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueSeverity.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueMapper.cs"  # unit source (shared with images)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueLog.cs"   # unit source (snapshot issue logs)
       - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionVisibility.cs"  # unit source (shared with images)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenReason.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenTextHandling.cs"  # unit source
@@ -1652,6 +1674,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorHiddenTextTests.cs"  # unit tests (hidden)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorAnnotationTests.cs"  # unit tests (annot.)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfPageTextRegionTests.cs"  # unit tests (regions)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/ExtractionIssueLogTests.cs"  # unit tests (issue log)
 
   # PdfKitCore-Extraction-PdfImageExtractor Review (one per unit)
   - id: PdfKitCore-Extraction-PdfImageExtractor

@@ -456,3 +456,9 @@ error path): the form of a document is null without `/AcroForm` or when the entr
 access, is the same instance on every access (not following a later catalog edit), and throws `ObjectDisposedException`
 after disposal. These scenarios are tested by the tests of the same names, which belong to the *PdfDocument* and
 *PdfForm* units.
+
+**PdfDocument_EmbeddedFiles_Lazy_EmptyAndCached**, **PdfEmbeddedFiles_NoNames_Empty**, and
+**PdfEmbeddedFiles_Cached_SameInstance** (boundary, error path): the embedded files of a created document are an empty
+collection (never null), those of a file with an attachment are read on first access and are the same instance on every
+access, and the member throws `ObjectDisposedException` after disposal. These scenarios are tested by the tests of the
+same names, which belong to the *PdfDocument* and *PdfEmbeddedFiles* units.

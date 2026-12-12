@@ -348,6 +348,13 @@ the selected export and display values; the widgets know their pages (from `/P` 
 display rectangle of the text field's widget is the hand-computed one, and the widget gives the page's annotation. This
 scenario is tested by `DocumentSubsystem_Form_FilledDocument_Read`.
 
+**DocumentSubsystem_EmbeddedFiles_Document_Read**: a document with a compressed attachment in the name tree, a file
+attachment annotation on the second page, an associated file in the catalog's `/AF`, and a portfolio collection with
+one schema field lists the three files in the documented order (tree, annotation, associated) with their sources; the
+annotation's file has the page index 1, the associated file its `Data` relationship, the attachment its description, its
+decoded bytes, and a matching MD5 checksum; the portfolio has the tile view and its field; and nothing is reported. This
+scenario is tested by `DocumentSubsystem_EmbeddedFiles_Document_Read`.
+
 **DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped**: a check box in the state Yes, a text
 field with one appearance stream, and a free text note whose 200 by 40 form is turned 90 degrees give the state Yes, a
 pure translation to (100, 580), and a page map that sends the form's corners (0, 0) and (200, 40) to (340, 300) and

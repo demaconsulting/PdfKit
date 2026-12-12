@@ -63,6 +63,15 @@ namespace DemaConsulting.PdfKit;
 ///         </item>
 ///         <item>
 ///             <description>
+///                 <b>Embedded files</b>: <see cref="PdfDocument.EmbeddedFiles"/> lists the files a document embeds
+///                 (<see cref="PdfEmbeddedFiles"/>): the attachments of the name tree, file attachment annotations,
+///                 and associated files, each a <see cref="PdfEmbeddedFile"/> with its name, description, media type,
+///                 dates, and relationship, whose data is decoded on request within size limits, and the
+///                 <see cref="PdfPortfolio"/> description of a PDF portfolio.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
 ///                 <b>Annotations and links</b>: <see cref="PdfAnnotation"/> and its subtypes (such as
 ///                 <see cref="PdfLinkAnnotation"/>), with <see cref="PdfAction"/> and
 ///                 <see cref="PdfDestination"/>. <see cref="PdfAnnotation.GetAppearance(PdfAppearanceKind)"/> selects

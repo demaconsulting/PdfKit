@@ -18,7 +18,8 @@ selected annotation, tags the letters with the annotation and form field, and re
 Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs`, `PdfTextExtractor.Annotations.cs` (the
 annotation pass), `PdfLetter.cs`, `PdfPageText.cs`, `PdfTextExtractionOptions.cs`, `PdfAnnotationAppearanceKinds.cs`,
 `PdfAnnotationText.cs`, `PdfAnnotationTextSource.cs`, `PdfExtractionIssue.cs`, `PdfExtractionIssueKind.cs`,
-`PdfExtractionIssueSeverity.cs`, and `ExtractionIssueMapper.cs` (shared with the image extractor).
+`PdfExtractionIssueSeverity.cs`, `ExtractionIssueMapper.cs` (shared with the image extractor), and
+`ExtractionIssueLog.cs` (the thread-safe, bounded issue list of the snapshots of document data).
 
 #### Data Model
 
@@ -69,8 +70,18 @@ default; the key `source` carries the name of the original `PdfContentIssueKind`
 the document-level kinds `PageTreeCycle` (11), `SkippedPageTreeNode` (12), `InvalidPageContents` (13), `ReplacedObject`
 (14), and `PageAccessFailure` (15), which `PdfDocument.Issues`, `PdfDocument.ValidatePages`, and
 `PdfPage.GetContentStreams(out issues)` report (see the *Document* subsystem); then `HiddenText` (16), `OptionalContent`
-(17), `FormDefect` (18), and `AnnotationAppearance` (19, the summary or a defect of annotation text extraction);
+(17), `FormDefect` (18), `AnnotationAppearance` (19, the summary or a defect of annotation text extraction),
+`EmbeddedFileDefect` (20, a defect of the embedded files), `MetadataDefect` (21, a defect of page labels, the
+language, or XMP), and `ImageDefect` (22, a defect of an image's description), each created as a warning by a
+`CreateXxxDefect` factory of `ExtractionIssueMapper`;
 consumers must tolerate values they do not know. `PdfExtractionIssueSeverity` has `Information`, `Warning`, and `Error`.
+
+**ExtractionIssueLog** (internal sealed class, thread-safe, added after `0.1.0-beta.1`): the issue list of the
+snapshots of document data (`PdfEmbeddedFiles`, and the later page labels and metadata), constructed with the factory
+of its defect kind and the noun of its "more than" message. `AddDefect` and `AddLimit` record an issue once per
+distinct message; at most 100 defects (`MaxIssues`) are kept, followed by one defect that says later ones are not
+recorded; an issue of kind `LimitReached` is always kept and sets `IsTruncated`; `Snapshot` returns a copy. It repeats
+the rules `PdfForm` applies to its own list, which is left as it is.
 
 **Mapping of content issues.** `ExtractionIssueMapper` (internal static class, stateless) maps each
 `PdfContentIssueKind` the interpreter reports to one extraction kind and severity; the image extractor uses the same
